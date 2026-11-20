@@ -118,7 +118,7 @@ for index in "${!cases[@]}"; do
     run=$(gh pr checks "${pulls[$index]}" --json name,link --jq '.[] | select(.name == "ci-ok") | .link' | sed -E 's#.*/runs/([0-9]+)/.*#\1#')
     if [ -n "$run" ]; then
       gh run view "$run" --log-failed 2>/dev/null \
-        | grep -oE '\[[A-Za-z0-9:_/.-]+\] [^ ]+:[0-9]+: .*|a failed tool: .*' | sort -u | head -n 4 | sed 's/^/         /' || true
+        | grep -oE '\[[A-Za-z0-9:_/.-]+\] [^ ]+:[0-9]+: .*|##\[error\]a failed tool: .*' | sort -u | head -n 4 | sed 's/^/         /' || true
     fi
   fi
 done
