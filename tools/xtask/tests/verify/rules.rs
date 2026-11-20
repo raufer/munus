@@ -7,6 +7,7 @@
 use xtask::finding::Exit;
 
 use crate::fake::{Answer, Fake, MANIFEST, TOOLCHAIN, exits, run, tool_lines, toolchain};
+use crate::known::recorded;
 
 /// What ast-grep printed for the planted crate of `cases/planted.txt`.
 const AST_GREP: &str = include_str!("cases/ast-grep.txt");
@@ -102,6 +103,157 @@ fn a_file_past_500_lines_and_a_folder_past_15_modules_are_found() {
         [
             "[STRUCT-001] tools/xtask/src/big.rs:501: The file holds 501 lines, and a file holds at most 500. — fix: Split the file by concern into modules of at most 500 lines each, and move each module's tests with it.",
             "[STRUCT-006] tools/xtask/src/many/mod.rs:1: The folder `tools/xtask/src/many` holds 16 modules, and a folder holds at most 15. — fix: Group related modules into a folder of their own, so that each folder holds at most 15.",
+        ]
+    );
+}
+
+/// The planted file of a crate's tests: tests with docstrings, under one
+/// attribute or several, and doc comments that are no test's docstring.
+const TESTED: &str = include_str!("cases/sizes/tested.txt");
+/// What a real ast-grep answered when asked, by the rule of a test's
+/// docstring, of `TESTED` with lines added after it: its command line, the
+/// rule's text among it, and the 13 lines of the tests' docstrings it found.
+const DOCSTRINGS: &str = include_str!("cases/sizes/docstrings.txt");
+/// The lines of `TESTED` that count: its 92, less its tests' docstrings.
+const COUNTED: usize = 79;
+
+/// Returns the machine whose crate holds `text` at `src/tested.rs`, and whose
+/// ast-grep answers as `DOCSTRINGS` recorded when it is asked by that rule's
+/// text, and prints nothing otherwise.
+fn tested(text: &str) -> Fake {
+    let (fake, _, _) = recorded(DOCSTRINGS);
+    fake.with_file(&format!("{SRC}/tested.rs"), text)
+}
+
+/// A file of 500 lines besides its tests' docstrings fits.
+///
+/// Scenario: a crate's file of 513 lines: a file of tests whose docstrings
+/// hold 13 lines, and comments after it up to 500 lines that count; ast-grep
+/// finds the docstrings' lines as it found them in a real run.
+///
+/// Expected behavior:
+/// - `verify --fast` exits clean and prints no finding;
+/// - ast-grep was asked for the tests' docstrings once, of that file alone.
+#[test]
+fn a_file_of_500_lines_besides_its_tests_docstrings_fits() {
+    let fake = tested(&format!("{TESTED}{}", "// x\n".repeat(500 - COUNTED)));
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::Clean);
+    assert_eq!(run.out, Vec::<String>::new());
+    let asked = fake.lines("id: test-docstring");
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].ends_with("--json=stream tools/xtask/src/tested.rs"), "{asked:?}");
+}
+
+/// One line more than 500, besides its tests' docstrings, is the finding.
+///
+/// Scenario: the same file of tests as when it fits, with one comment more
+/// after it: 514 lines, of which 501 count.
+///
+/// Expected behavior:
+/// - `verify --fast` gives one `STRUCT-001` finding, at the file's 514th line,
+///   the first past 500 that counts, which says the 501 lines it counted and
+///   the 13 of the docstrings that it did not.
+#[test]
+fn one_line_more_than_500_besides_the_tests_docstrings_is_the_finding() {
+    let fake = tested(&format!("{TESTED}{}", "// x\n".repeat(501 - COUNTED)));
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(
+        run.out,
+        [
+            "[STRUCT-001] tools/xtask/src/tested.rs:514: The file holds 501 lines, not counting the 13 lines of its tests' docstrings, and a file holds at most 500. — fix: Split the file by concern into modules of at most 500 lines each, and move each module's tests with it."
+        ]
+    );
+}
+
+/// The doc of a helper beside the tests counts, so it can push a file past
+/// 500 lines.
+///
+/// Scenario: the same file of tests, with comments after it up to 498 lines
+/// that count, then a helper whose doc is two `///` lines: 501 lines that
+/// count, and 499 without the helper's doc.
+///
+/// Expected behavior:
+/// - `verify --fast` gives one `STRUCT-001` finding, at the helper, the first
+///   line past 500 that counts, which says the 501 lines it counted and the
+///   13 of the tests' docstrings that it did not.
+#[test]
+fn a_file_pushed_past_500_lines_by_a_helper_s_doc_is_the_finding() {
+    let text = format!(
+        "{TESTED}{}/// A helper's doc.\n/// Its second line.\nfn pushed() {{}}\n",
+        "// x\n".repeat(498 - COUNTED)
+    );
+    let fake = tested(&text);
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(
+        run.out,
+        [
+            "[STRUCT-001] tools/xtask/src/tested.rs:514: The file holds 501 lines, not counting the 13 lines of its tests' docstrings, and a file holds at most 500. — fix: Split the file by concern into modules of at most 500 lines each, and move each module's tests with it."
+        ]
+    );
+}
+
+/// A file of tests with no docstring counts every line, as it did.
+///
+/// Scenario: the same file of tests with every `///` line taken out, and
+/// comments after it up to 501 lines; ast-grep finds no docstring in it, as
+/// it found none in a real run.
+///
+/// Expected behavior:
+/// - `verify --fast` gives one `STRUCT-001` finding, at line 501, which says
+///   the 501 lines it counted and names no docstring.
+#[test]
+fn a_file_of_tests_with_no_docstring_counts_every_line_as_it_did() {
+    let bare: String = TESTED
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("///"))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    let added = "// x\n".repeat(501 - bare.lines().count());
+    let fake = Fake::clean().with_file(&format!("{SRC}/tested.rs"), &format!("{bare}{added}"));
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(
+        run.out,
+        [
+            "[STRUCT-001] tools/xtask/src/tested.rs:501: The file holds 501 lines, and a file holds at most 500. — fix: Split the file by concern into modules of at most 500 lines each, and move each module's tests with it."
+        ]
+    );
+}
+
+/// A file past 500 lines whose tests' docstrings cannot be found is a tool
+/// failure, never a file that fits.
+///
+/// Scenario: the same file of tests as when it fits, 513 lines, on a machine
+/// where ast-grep is not on `PATH`.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 2 and prints no finding;
+/// - its one tool line says that `ast-grep` was not found, with how to
+///   install its pinned version.
+#[test]
+fn a_long_file_whose_docstrings_cannot_be_found_is_a_tool_failure() {
+    let fake = tested(&format!("{TESTED}{}", "// x\n".repeat(500 - COUNTED)))
+        .answering("id: test-docstring", Answer::Missing);
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::ToolFailed);
+    assert_eq!(run.out, Vec::<String>::new());
+    assert_eq!(
+        tool_lines(&run.err),
+        [
+            "tool `ast-grep` failed: The program `ast-grep` was not found on `PATH`. — fix: Install it with `cargo install --locked ast-grep --version 0.51.3`."
         ]
     );
 }

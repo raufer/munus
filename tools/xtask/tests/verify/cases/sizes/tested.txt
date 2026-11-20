@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A planted file for the size rule: tests with docstrings, and doc comments that are no test's.
+
+/// Returns one; a helper's doc, which is counted.
+fn one() -> u32 {
+    1
+}
+
+/// A test at the file's top level.
+///
+/// Scenario: none.
+///
+/// Expected behavior:
+/// - it passes.
+#[test]
+fn a_test_at_the_top_level() {
+    assert_eq!(one(), 1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::one;
+
+    /// A test in a module, under two attributes.
+    ///
+    /// Expected behavior:
+    /// - it passes.
+    #[test]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "a reason over lines"
+    )]
+    fn a_test_under_two_attributes() {
+        assert_eq!(Some(one()).unwrap(), 1);
+    }
+
+    #[test]
+    /// A docstring between the attribute and `fn`.
+    fn a_test_with_its_doc_after_its_attribute() {
+        assert_eq!(one(), 1);
+    }
+
+    /// A test under a path that ends in `test`.
+    #[tokio::test]
+    async fn a_test_under_a_path() {
+        assert_eq!(one(), 1);
+    }
+
+    /// A doc that a plain comment interrupts.
+    // a plain comment
+    #[test]
+    fn a_test_after_a_plain_comment() {
+        assert_eq!(one(), 1);
+    }
+
+    //// Four slashes: a plain comment.
+    #[test]
+    fn a_test_under_four_slashes() {
+        assert_eq!(one(), 1);
+    }
+
+    /// A helper beside the tests, which is counted.
+    fn helper() -> u32 {
+        one()
+    }
+
+    /// Not a test: `#[cfg(test)]` is no test attribute.
+    #[cfg(test)]
+    fn under_cfg_test() -> u32 {
+        helper()
+    }
+
+    /// Not a test: `#[testing]` does not end in `test`.
+    #[testing]
+    fn under_testing() {}
+
+    fn holds_a_test() {
+        /// A test inside a function's body, which the harness does not collect.
+        #[test]
+        fn inside_a_body() {
+            assert_eq!(1, 1);
+        }
+    }
+
+    const _: () = {
+        /// A test inside a `const` block.
+        #[test]
+        fn inside_a_const_block() {
+            assert_eq!(1, 1);
+        }
+    };
+}
