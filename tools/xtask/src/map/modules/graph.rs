@@ -71,10 +71,13 @@ fn resolve_within(read: &Crate, from: &Module, path: &[String], depth: u8) -> Op
             }
             (module, path.get(taken..)?)
         }
-        first => (name_in(read, from, first, depth)?, path.get(1..)?),
+        first => (
+            name_in(read, from, first, depth, Seen::Within)?,
+            path.get(1..)?,
+        ),
     };
     for part in rest {
-        match name_in(read, &current, part, depth + 1) {
+        match name_in(read, &current, part, depth + 1, seen(from, &current)) {
             Some(next) if next != current => current = next,
             Some(_) | None => break,
         }
@@ -82,10 +85,31 @@ fn resolve_within(read: &Crate, from: &Module, path: &[String], depth: u8) -> Op
     Some(current)
 }
 
+/// Names where a module's names are looked at from: inside it or a module
+/// it holds, where a private `use` is seen too, or outside, where only what
+/// a `pub use` gives is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Seen {
+    /// From the module itself or one it holds.
+    Within,
+    /// From any other module.
+    Outside,
+}
+
+/// How `module`'s names are seen from `from`.
+fn seen(from: &Module, module: &Module) -> Seen {
+    if from.starts_with(module) {
+        Seen::Within
+    } else {
+        Seen::Outside
+    }
+}
+
 /// The module that `name`, in `module`, lands in: a child module; the module
 /// itself for an item of its own; where its `use` names; or where a glob of
-/// it brings the name from.
-fn name_in(read: &Crate, module: &Module, name: &str, depth: u8) -> Option<Module> {
+/// it brings the name from. Seen from outside, only a `pub use` and a
+/// `pub use` glob bring a name on.
+fn name_in(read: &Crate, module: &Module, name: &str, depth: u8, from: Seen) -> Option<Module> {
     if depth > 8 {
         return None;
     }
@@ -96,25 +120,36 @@ fn name_in(read: &Crate, module: &Module, name: &str, depth: u8) -> Option<Modul
     if read.items.contains(&(module.clone(), name.to_owned())) {
         return Some(module.clone());
     }
-    if let Some(path) = read.aliases.get(&(module.clone(), name.to_owned())) {
+    let key = (module.clone(), name.to_owned());
+    if let Some(path) = read.aliases.get(&key)
+        && (from == Seen::Within || read.exported.contains(&key))
+    {
         return resolve_within(read, module, path, depth + 1);
     }
-    globbed(read, module, name, depth).map(|(_, found)| found)
+    globbed(read, module, name, depth, from).map(|(_, found)| found)
 }
 
 /// The module whose glob, in `module`, brings `name`, and where the name
-/// lands.
-fn globbed(read: &Crate, module: &Module, name: &str, depth: u8) -> Option<(Module, Module)> {
+/// lands; seen from outside, a `pub use` glob alone.
+fn globbed(
+    read: &Crate,
+    module: &Module,
+    name: &str,
+    depth: u8,
+    from: Seen,
+) -> Option<(Module, Module)> {
     read.globs
         .get(module)
         .into_iter()
         .flatten()
-        .find_map(|glob| {
+        .filter(|(_, public)| from == Seen::Within || *public)
+        .find_map(|(glob, _)| {
             let target = resolve_within(read, module, glob, depth + 1)?;
             if &target == module {
                 return None;
             }
-            name_in(read, &target, name, depth + 1).map(|found| (target, found))
+            name_in(read, &target, name, depth + 1, seen(module, &target))
+                .map(|found| (target, found))
         })
 }
 
@@ -139,7 +174,7 @@ fn named(read: &Crate, used: &Use) -> Option<Module> {
     {
         return None;
     }
-    let (target, _) = globbed(read, &used.from, first, 0)?;
+    let (target, _) = globbed(read, &used.from, first, 0, Seen::Within)?;
     let to = resolve(read, &used.from, &used.path)?;
     (to != target).then_some(to)
 }

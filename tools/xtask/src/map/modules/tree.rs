@@ -10,7 +10,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::map::modules::syntax::{Attribute, ITEMS, attribute, path_from, starts_path, use_tree};
+use crate::map::modules::syntax::{
+    Attribute, ITEMS, attribute, found_public, path_from, starts_path, use_tree,
+};
 use crate::map::modules::tokens::{Located, Token, tokens};
 use crate::system::System;
 
@@ -52,8 +54,12 @@ pub struct Crate {
     /// Each name that a module's `use` gives, and the path it names, as
     /// written in that module.
     pub aliases: BTreeMap<(Module, String), Vec<String>>,
-    /// Each module's globs, each path as written in that module.
-    pub globs: BTreeMap<Module, Vec<Vec<String>>>,
+    /// Each name that a module's `pub use` gives, which a glob of that
+    /// module brings to another.
+    pub exported: BTreeSet<(Module, String)>,
+    /// Each module's globs, each path as written in that module, and whether
+    /// it is a `pub use`, which a glob of that module brings on.
+    pub globs: BTreeMap<Module, Vec<(Vec<String>, bool)>>,
     /// Each name that a module declares as an item.
     pub items: BTreeSet<(Module, String)>,
     /// Every use.
@@ -163,16 +169,20 @@ impl Reading {
                     self.module_item(found, at, &module, &mut place, into, &mut declared)
                 }
                 Token::Word(keyword) if keyword == "use" => {
+                    let public = found_public(found, at);
                     let (leaves, end) = use_tree(found, at + 1, Vec::new());
                     for leaf in leaves {
                         if leaf.glob {
                             into.globs
                                 .entry(module.clone())
                                 .or_default()
-                                .push(leaf.path.clone());
+                                .push((leaf.path.clone(), public));
                         } else if let Some(name) = leaf.rename.or_else(|| leaf.path.last().cloned())
                             && name != "_"
                         {
+                            if public {
+                                into.exported.insert((module.clone(), name.clone()));
+                            }
                             into.aliases
                                 .insert((module.clone(), name), leaf.path.clone());
                         }

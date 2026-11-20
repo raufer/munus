@@ -30,6 +30,19 @@ pub enum Attribute {
     Other,
 }
 
+/// Whether the `use` at `at` is public: `pub use` or `pub(…) use`.
+#[must_use]
+pub fn found_public(found: &[Located], at: usize) -> bool {
+    let before = |back: usize| {
+        at.checked_sub(back)
+            .and_then(|index| found.get(index))
+            .map(|found| &found.token)
+    };
+    before(1) == Some(&Token::Word("pub".to_owned()))
+        || (before(1) == Some(&Token::Mark(')'))
+            && (2..=5).any(|back| before(back) == Some(&Token::Word("pub".to_owned()))))
+}
+
 /// Whether the name at `at` opens a path in the code: a name, then `::`,
 /// and no `::` before it.
 #[must_use]
@@ -183,32 +196,25 @@ pub fn use_tree(found: &[Located], at: usize, mut prefix: Vec<String>) -> (Vec<L
         prefix.pop();
     }
     let rename = renamed(found, index);
-    if let Some((_, here)) = &rename {
+    if rename.is_some() {
         index += 2;
-        line = *here;
     }
     paths.push(Leaf {
         path: prefix,
-        rename: rename.map(|(name, _)| name),
+        rename,
         glob: false,
         line,
     });
     (paths, skip_to_end(found, index))
 }
 
-/// The name that `as` at `at` gives, and its line.
-fn renamed(found: &[Located], at: usize) -> Option<(String, u32)> {
-    match (found.get(at), found.get(at + 1)) {
-        (
-            Some(Located {
-                token: Token::Word(word),
-                ..
-            }),
-            Some(Located {
-                token: Token::Word(name),
-                line,
-            }),
-        ) if word == "as" => Some((name.clone(), *line)),
+/// The name that `as` at `at` gives.
+fn renamed(found: &[Located], at: usize) -> Option<String> {
+    match (
+        found.get(at).map(|found| &found.token),
+        found.get(at + 1).map(|found| &found.token),
+    ) {
+        (Some(Token::Word(word)), Some(Token::Word(name))) if word == "as" => Some(name.clone()),
         _ => None,
     }
 }

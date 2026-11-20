@@ -45,18 +45,19 @@ impl System for Files {
 }
 
 /// The lines of `driver.rs` that lie on a knot, in a crate whose root
-/// declares `driver` and `form` and names `form`'s `Query` again, where
-/// `form` uses `driver` at its top and `driver` holds `text`.
+/// declares `driver` and `form`, names `form`'s `Query` again and brings
+/// all of `form`'s items by a glob, where `form` uses `driver` at its top
+/// and `driver` holds `text`.
 fn knotted(text: &str) -> Vec<u32> {
     let files = Files(
         [
             (
                 "c/src/lib.rs",
-                "mod driver;\nmod form;\npub use form::Query;\n",
+                "mod driver;\nmod form;\npub use form::Query;\npub use form::*;\n",
             ),
             (
                 "c/src/form.rs",
-                "use crate::driver::Built;\n\npub struct Query;\n",
+                "use crate::driver::Built;\n\npub struct Query;\n\npub struct Glob;\n",
             ),
             ("c/src/driver.rs", text),
         ]
@@ -75,19 +76,21 @@ fn knotted(text: &str) -> Vec<u32> {
 /// Each way a module names another of its crate is a use on the circle it closes, at its own line.
 ///
 /// Scenario: a crate whose module `form` uses `driver`, and whose root names
-/// `form`'s `Query` again; `driver` names `form` once, in one of the ways
-/// Rust allows, the way varying from case to case: a `use` at its top, a
-/// path in the code with no `use`, `super` renamed, a glob, a nested group
-/// with `self`, a renamed leaf of a group, a `use` in a function's body or in
-/// an inline module, `self::super`, a name that the root's glob brings, a
-/// leaf on its own line of a group, and the root's name for `form`'s item.
+/// `form`'s `Query` again and brings `form`'s items by a glob; `driver`
+/// names `form` once, in one of the ways Rust allows, the way varying from
+/// case to case: a `use` at its top, a path in the code with no `use`,
+/// `super` renamed, a glob, a nested group with `self`, a renamed leaf of a
+/// group, a `use` in a function's body or in an inline module,
+/// `self::super`, a module that the root's glob brings, a leaf on its own
+/// line of a group, the root's name for `form`'s item, and the root's glob
+/// for `form`'s other item.
 ///
 /// Expected behavior:
 /// - in each case, the one line of `driver` on the knot is the line that
 ///   names `form`.
 #[test]
 fn each_way_a_module_names_another_is_a_use_on_the_circle_it_closes_at_its_own_line() {
-    let cases: [(&str, u32); 12] = [
+    let cases: [(&str, u32); 13] = [
         ("use crate::form::Query;\n", 1),
         ("type Planted = crate::form::Query;\n", 1),
         ("use super::form as planted;\n", 1),
@@ -103,6 +106,7 @@ fn each_way_a_module_names_another_is_a_use_on_the_circle_it_closes_at_its_own_l
         ("use super::*;\n\nfn planted() {\n    form::Query;\n}\n", 4),
         ("use crate::{\n    Other,\n    form::Query,\n};\n", 3),
         ("use crate::Query;\n", 1),
+        ("use crate::Glob;\n", 1),
     ];
     for (text, line) in cases {
         assert_eq!(knotted(text), [line], "{text}");
@@ -112,19 +116,24 @@ fn each_way_a_module_names_another_is_a_use_on_the_circle_it_closes_at_its_own_l
 /// A name a `use` or a glob already brought, and a test's module, add no line of their own.
 ///
 /// Scenario: the same crate; `driver` names `form` by `use crate::form;`
-/// and then calls through `form::`, or brings `form`'s items by a glob and
-/// then names `Query::` in its code; in a last case, only a module under
+/// and then calls through `form::`, once with the root's items brought by
+/// `use super::*;` beside it; or it brings `form`'s items by a glob and then
+/// names `Query::` in its code; in a last case, only a module under
 /// `#[cfg(test)]` names `form`.
 ///
 /// Expected behavior:
 /// - the `use` and the glob are each the one line on the knot, and the
-///   code's paths through them none;
+///   code's paths through them none, the root's glob beside them or not;
 /// - the test's module gives no line.
 #[test]
 fn a_name_a_use_or_a_glob_brought_and_a_test_s_module_add_no_line_of_their_own() {
     assert_eq!(
         knotted("use crate::form;\n\nfn planted() {\n    form::Query;\n}\n"),
         [1]
+    );
+    assert_eq!(
+        knotted("use super::*;\nuse crate::form;\n\nfn planted() {\n    form::Query;\n}\n"),
+        [2]
     );
     assert_eq!(
         knotted("use crate::form::*;\n\nfn planted() {\n    Query::new();\n}\n"),
