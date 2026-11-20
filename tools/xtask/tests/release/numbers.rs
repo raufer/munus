@@ -47,6 +47,14 @@ fn two_crates(cli: &str) -> Fake {
         )
 }
 
+/// A stable crate and an internal one, each at its number, are clean.
+///
+/// Scenario: a workspace with two published crates: `munus-wire`, stable, which
+/// inherits the program's version, and `munus-cli`, internal, at the internal
+/// crates' number.
+///
+/// Expected behavior:
+/// - the stage runs with no tool failure and gives no finding.
 #[test]
 fn a_stable_and_an_internal_crate_each_at_their_number_are_clean() {
     assert_eq!(
@@ -55,6 +63,19 @@ fn a_stable_and_an_internal_crate_each_at_their_number_are_clean() {
     );
 }
 
+/// A published crate in neither list, and a tool in one, are findings.
+///
+/// Scenario: the two crates with `packaging/release.toml` listing another crate
+/// in the place of `munus-wire`; and, apart, with the tool `xtask` listed among
+/// the internal crates.
+///
+/// Expected behavior:
+/// - the stage runs with no tool failure each time;
+/// - the crate in neither list gives one finding, at
+///   `crates/wire/Cargo.toml:1`, which says that it is in neither
+///   `stable-crates` nor `internal-crates`;
+/// - the listed tool gives one finding, at `packaging/release.toml:1`, which
+///   says that the home lists `xtask`, a member outside `crates/`.
 #[test]
 fn a_published_crate_in_neither_list_and_a_tool_in_one_are_findings() {
     let neither = RELEASE_HOME.1.replace("\"munus-wire\"", "\"munus-other\"");
@@ -71,6 +92,24 @@ fn a_published_crate_in_neither_list_and_a_tool_in_one_are_findings() {
     assert!(second[0].contains("lists `xtask`, a member outside `crates/`"));
 }
 
+/// Internal crates at two numbers, at a number not `0.0.N`, or inheriting the
+/// program's version, are findings.
+///
+/// Scenario: the two crates with `munus-cli` one internal number ahead of what
+/// the root manifest requires; with it at the program's version; and with it
+/// inheriting the program's version.
+///
+/// Expected behavior:
+/// - the stage runs with no tool failure each time;
+/// - one number ahead gives three findings, the first at the `cli` line of the
+///   root `Cargo.toml`, which says that `Cargo.toml` states `munus-cli` at the
+///   tree's internal number, and the internal crates are at the one ahead;
+/// - at the program's version, a finding says that the internal crates are at
+///   the program's version, and an internal crate's version is `0.0.N`;
+/// - inheriting gives one finding, at line 3 of the manifest of `munus-cli`,
+///   which says that the internal crate inherits the program's version;
+/// - the first finding of one number ahead, and that of inheriting, each name
+///   each internal crate's manifest as a place to mend.
 #[test]
 fn internal_crates_at_two_numbers_at_a_number_not_zero_zero_n_or_inheriting_are_findings() {
     let other = release_internal_after(1);
@@ -144,6 +183,23 @@ fn against(fake: Fake, base: &str) -> Vec<String> {
     outcome.findings.iter().map(ToString::to_string).collect()
 }
 
+/// A bump moves both numbers, the internal one by one.
+///
+/// Scenario: the root manifest measured against a base that holds the tree's
+/// own, with the producer's files and manifests following it: both numbers
+/// bumped, the program to the next minor and the internal crates by one; the
+/// program alone; the internal crates alone; and the program bumped with the
+/// internal crates by two.
+///
+/// Expected behavior:
+/// - both bumped gives no finding;
+/// - the program alone gives one finding, at the line of `Cargo.toml` that
+///   states the version, which says that the program moves from its version to
+///   the next and the internal crates from theirs to the same;
+/// - the internal crates alone give a first finding which says that a release
+///   moves both;
+/// - the internal crates by two give a first finding which says that a release
+///   moves them by one, to the next internal number.
 #[test]
 fn a_bump_moves_both_numbers_the_internal_one_by_one() {
     let (now, n) = (release_version(), release_internal());
@@ -199,6 +255,19 @@ fn a_bump_moves_both_numbers_the_internal_one_by_one() {
     );
 }
 
+/// No artefact but an internal crate's carries the internal number.
+///
+/// Scenario: the producer lists the `darwin-arm64` npm package at the internal
+/// crates' number; and, apart, the package of the internal crate `munus-cli` at
+/// the program's version.
+///
+/// Expected behavior:
+/// - the stage runs with no tool failure each time;
+/// - the npm package gives one finding, at `packaging/package.py:1`, which says
+///   that it carries the internal crates' version;
+/// - the crate gives two findings, for its package and its bill, both at
+///   `packaging/package.py:1`, one of which says that the crate's package does
+///   not carry the internal crates' version.
 #[test]
 fn no_artefact_but_an_internal_crate_s_carries_the_internal_number() {
     let (now, n) = (release_version(), release_internal());
@@ -249,6 +318,19 @@ const PUBLISHED: [(&str, &str, &str); 4] = [
 ];
 const LOCKFILE: &str = include_str!("../../../../Cargo.lock");
 
+/// A correct bump of the tree's own files, in every place, passes.
+///
+/// Scenario: the tree's own root manifest, published crates' manifests and
+/// lockfile, each bumped: the program and the stable crates to the next minor,
+/// and the internal crates `munus-cli` and `munus-kernel` by one, in the
+/// workspace's version, the path dependencies' versions, each crate's own
+/// version and the lockfile's entries; the producer's files and manifests
+/// follow it; measured against a base whose root manifest is the tree's own.
+///
+/// Expected behavior:
+/// - the bumped root manifest differs from the tree's;
+/// - the bumped lockfile differs from the tree's;
+/// - the stage gives no finding.
 #[test]
 fn a_correct_bump_of_the_tree_s_own_files_in_every_place_passes() {
     let (now, n) = (release_version(), release_internal());

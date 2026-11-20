@@ -73,6 +73,23 @@ mod tests {
 
     const ONE: &str = "npm-scope = \"@x\"\n\n[[build-licence-exception]]\npackage = \"pathspec\"\nlicence = \"MPL-2.0\"\n";
 
+    /// The one licence exception alone passes, and any other list of exceptions
+    /// is found.
+    ///
+    /// Scenario: a home that states one build-licence exception, `pathspec`
+    /// under MPL-2.0; then that home with a second exception, `tomlkit` under
+    /// GPL-3.0-only; with the one exception naming `tomlkit`; with it under
+    /// GPL-3.0-only; with a key `reached-through` added to it; and a home that
+    /// states no exception.
+    ///
+    /// Expected behavior:
+    /// - the one exception gives no finding;
+    /// - a second exception gives one finding, at line 3, where the first
+    ///   exception opens, which says that the list is other than the one;
+    /// - the exception for another package gives one finding;
+    /// - the exception under another licence gives one finding;
+    /// - the exception with another key gives one finding;
+    /// - a home with no exception gives one finding.
     #[test]
     fn the_one_exception_alone_passes_and_any_other_list_is_found() {
         assert_eq!(exceptions(ONE), Vec::new());

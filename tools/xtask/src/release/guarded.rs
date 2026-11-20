@@ -285,6 +285,20 @@ mod tests {
 
     const CRATES: &str = "The job `publish-crates` does not check the signed approval";
 
+    /// The guarded steps, each in its one form, pass.
+    ///
+    /// Scenario: a workflow whose four publishing jobs each download the run's
+    /// digests to `sums` and check the signed approval over them and the files
+    /// the job uploads, in a step of its own, with only the image's check or
+    /// crates.io's credential between it and the upload; whose `approval`
+    /// checks without `--report` in a run that publishes; whose `boms` builds
+    /// the bills twice from the commit's time, compares them and holds the
+    /// notices to them; whose `chooser` makes its bill steady and compares a
+    /// second; whose `digests` writes `SHA256SUMS` over the artefacts; and
+    /// whose `publish-npm` checks that its npm can stage before it stages.
+    ///
+    /// Expected behavior:
+    /// - the workflow gives no finding.
     #[test]
     fn the_guarded_steps_in_their_one_form_pass() {
         assert_eq!(
@@ -296,6 +310,19 @@ mod tests {
         );
     }
 
+    /// An approval guarded, or its failure swallowed, in each form, is found.
+    ///
+    /// Scenario: the workflow with `publish-crates`' approval line in turn
+    /// followed by `|| true`, `|| :`, `|| exit 0`, `|| echo`, `; true`, `| tee`
+    /// or `&`, preceded by `set +e`, or put inside `if false`; what varies is
+    /// the form. And copies in which the approval steps of `publish-crates` and
+    /// `publish-pypi` carry `if: ${{ false }}`, or `continue-on-error: true`.
+    ///
+    /// Expected behavior:
+    /// - each form gives a finding which says that
+    ///   ``The job `publish-crates` does not check the signed approval``;
+    /// - the steps under `if:` give that finding;
+    /// - the steps with `continue-on-error` give that finding.
     #[test]
     fn an_approval_guarded_or_swallowed_in_each_form_is_found() {
         for form in [
@@ -325,6 +352,18 @@ mod tests {
         assert!(refused(&let_through, CRATES));
     }
 
+    /// An approval over other sums, or over other files than the job uploads,
+    /// is found.
+    ///
+    /// Scenario: the workflow with `publish-crates`' approval over a committed
+    /// sums file; with no `--upload`; with its upload under another folder;
+    /// with the digests' download taken out of `approval` and `publish-crates`;
+    /// and with `publish-crates` downloading another artefact than `digests`,
+    /// or the digests to another folder than `sums`.
+    ///
+    /// Expected behavior:
+    /// - each gives a finding which says that
+    ///   ``The job `publish-crates` does not check the signed approval``.
     #[test]
     fn an_approval_over_other_sums_or_other_files_is_found() {
         let committed = jobs().replacen(
@@ -349,6 +388,16 @@ mod tests {
         }
     }
 
+    /// The image's check, guarded or with its failure swallowed, is found.
+    ///
+    /// Scenario: the workflow with `publish-pypi`'s check of the action's image
+    /// followed by `|| echo stale image`, or by `; true`; and with the check
+    /// under `if: ${{ false }}`.
+    ///
+    /// Expected behavior:
+    /// - each swallowed form gives a finding which says that
+    ///   ``The job `publish-pypi` does not check the signed approval``;
+    /// - the check under `if:` gives that finding.
     #[test]
     fn the_image_check_guarded_or_swallowed_is_found() {
         let image = "      - run: python3 -I packaging/package.py image-digest\n";
@@ -375,6 +424,14 @@ mod tests {
         ));
     }
 
+    /// crates.io's credential minted before the approval is found.
+    ///
+    /// Scenario: the workflow with crates.io's credential minted in the step
+    /// before `publish-crates`' approval, not after it.
+    ///
+    /// Expected behavior:
+    /// - a finding says that
+    ///   ``The job `publish-crates` mints its credential before`` the approval.
     #[test]
     fn crates_io_s_credential_before_the_approval_is_found() {
         let credential = "      - uses: rust-lang/crates-io-auth-action@abc\n";
@@ -390,6 +447,13 @@ mod tests {
         ));
     }
 
+    /// A job `approval` that only reports is found.
+    ///
+    /// Scenario: the workflow whose job `approval` runs the gate with
+    /// `--report` in a run that publishes too.
+    ///
+    /// Expected behavior:
+    /// - a finding says that ``The job `approval` does not check``.
     #[test]
     fn an_approval_job_that_only_reports_is_found() {
         let report_only = jobs().replace(
@@ -399,6 +463,15 @@ mod tests {
         assert!(refused(&report_only, "The job `approval` does not check"));
     }
 
+    /// An upload outside the publishing jobs is found.
+    ///
+    /// Scenario: the workflow with `PyPI`'s action used in `attest`; and with a
+    /// fifth job, `publish-extra`, that uploads with `uv publish`.
+    ///
+    /// Expected behavior:
+    /// - `attest` gives a finding which says that ``The job `attest` uploads``;
+    /// - the fifth job gives a finding which says that
+    ///   ``The job `publish-extra` uploads``.
     #[test]
     fn an_upload_outside_the_publishing_jobs_is_found() {
         let attest = jobs().replace(
@@ -413,6 +486,26 @@ mod tests {
         assert!(refused(&fifth, "The job `publish-extra` uploads"));
     }
 
+    /// The bills built twice, the notices held to them, the sums written from
+    /// the artefacts, and npm's version are held.
+    ///
+    /// Scenario: the workflow with one line taken out at a time: `boms`'
+    /// `diff -r` of its two sets of bills, its `notices-cover`, `chooser`'s
+    /// `cmp`, `digests`' line that writes `SHA256SUMS`, and `publish-npm`'s
+    /// check that its npm can stage; what varies is the line. And, apart,
+    /// `boms` without its setting of `SOURCE_DATE_EPOCH`.
+    ///
+    /// Expected behavior:
+    /// - without the `diff -r` or the `notices-cover`, a finding says that
+    ///   ``The job `boms` does not build``;
+    /// - without the `cmp`, a finding says that
+    ///   ``The job `chooser` does not make``;
+    /// - without the sums' line, a finding says that
+    ///   ``The job `digests` does not write``;
+    /// - without npm's check, a finding says that
+    ///   ``The job `publish-npm` does not check that its npm can stage``;
+    /// - without the commit's time, a finding says that
+    ///   ``The job `boms` does not build``.
     #[test]
     fn the_bills_twice_the_notices_and_npm_s_version_are_held() {
         for (gone, words) in [

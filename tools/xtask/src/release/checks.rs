@@ -273,6 +273,24 @@ mod tests {
         Stated::example()
     }
 
+    /// A name without the version, or outside what the homes state, is a
+    /// finding.
+    ///
+    /// Scenario: the homes state the version `0.1.0`, the scope `@munus` and
+    /// the project `munus`; the producer lists five files: an archive and a
+    /// crate as they must be, a wheel at `0.0.9`, an npm package outside the
+    /// scope, and a wheel of another project; and, apart, the producer lists
+    /// nothing.
+    ///
+    /// Expected behavior:
+    /// - the five give three findings;
+    /// - the first opens by saying that the wheel at `0.0.9` does not carry the
+    ///   version;
+    /// - the second opens by saying that the npm package is not in the scope
+    ///   `@munus`;
+    /// - the third opens by saying that the other wheel is not of the project
+    ///   `munus`;
+    /// - an empty listing gives one finding.
     #[test]
     fn a_name_without_the_version_or_outside_the_homes_is_a_finding() {
         let listing = "munus-0.1.0-x86_64-apple-darwin.tar.gz\nmunus-wire-0.1.0.crate\nmunus-0.0.9-py3-none-macosx_11_0_arm64.whl\nother-darwin-arm64-0.1.0.tgz\nmunus_x-0.1.0-py3-none-any.whl\n";
@@ -302,6 +320,30 @@ mod tests {
         )
     }
 
+    /// Every npm manifest and the wheel's metadata carry the scope, the project
+    /// and the version.
+    ///
+    /// Scenario: the homes state the version `0.1.0`, the scope `@munus` and
+    /// the project `munus`; the producer prints the manifests of one platform's
+    /// package, `@munus/darwin-arm64`, and of the package that chooses, and the
+    /// wheel's `METADATA`, whose body holds a second `Version:` line; then the
+    /// same with the package that chooses depending on the platform's at
+    /// `^0.1.0`; with the platform's `os` as `macos`; with `METADATA` naming
+    /// `0.0.9`; a package `@other/x` at `0.2.0` with no files and no optional
+    /// dependencies, and no metadata; and a text that is not JSON.
+    ///
+    /// Expected behavior:
+    /// - as printed, no finding;
+    /// - the caret gives one finding, which says that the package depends on
+    ///   `@munus/darwin-arm64` at `^0.1.0`;
+    /// - `macos` gives a first finding which says that the package is for `os`
+    ///   `macos` and `cpu` `arm64`;
+    /// - `0.0.9` gives a first finding which says that `METADATA` names `munus`
+    ///   at `0.0.9`;
+    /// - the other package gives findings which say that it is outside the
+    ///   scope `@munus`, that it is at `0.2.0`, that it names no `NOTICE`, and
+    ///   that it depends on `[]`;
+    /// - the text that is not JSON gives one finding.
     #[test]
     fn every_manifest_and_the_metadata_carry_the_scope_the_project_and_the_version() {
         assert_eq!(

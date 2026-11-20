@@ -118,6 +118,23 @@ fn line_of(text: &str, start: &str) -> usize {
         .map_or(0, |index| index + 1)
 }
 
+/// The release's files, as the tree holds them, are clean.
+///
+/// Scenario: the fake machine with the release's workflow, its producer, the
+/// script that asks the registries, the npm launcher and the two locks as the
+/// tree holds them, and every program answering as on a clean tree.
+///
+/// Expected behavior:
+/// - the stage runs with no tool failure and gives no finding;
+/// - it runs `uv` five times, then once for each script's cases in the order
+///   the stage lists them, each of these as the whole line
+///   `uv run --no-project <script> <command>`;
+/// - it runs the launcher's cases with `node packaging/npm/check.js`;
+/// - its first two runs of `uv` are the producer's `files` and `manifests`,
+///   each the whole line;
+/// - its third asks the gate about the closed environment's approved run, and
+///   its fourth about the open environment's unapproved run, each by how its
+///   line ends.
 #[test]
 fn the_release_s_files_as_the_tree_holds_them_are_clean() {
     let fake = tree();
@@ -139,6 +156,16 @@ fn the_release_s_files_as_the_tree_holds_them_are_clean() {
     assert!(ran[3].ends_with("gate/open.json /r/target/xtask/release/gate/policies.json /r/target/xtask/release/gate/unapproved.json"));
 }
 
+/// The release's workflow holds the shape that CI asks of every workflow.
+///
+/// Scenario: the release's workflow as the tree holds it, judged as
+/// `cargo xtask ci shape` judges a workflow; and a copy of it that downloads
+/// the platforms' artefacts and the chooser's by one braced pattern.
+///
+/// Expected behavior:
+/// - the workflow as held gives no finding;
+/// - the braced pattern gives a finding which says that the workflow fetches
+///   the run's artefacts by name.
 #[test]
 fn the_workflow_holds_the_shape_that_ci_asks_of_every_workflow() {
     let path = ".github/workflows/release.yml";
@@ -159,6 +186,13 @@ fn the_workflow_holds_the_shape_that_ci_asks_of_every_workflow() {
     );
 }
 
+/// A plain version bump that moves every place passes.
+///
+/// Scenario: the tree's release files with the root `Cargo.toml` at the next
+/// minor version, and the producer's files and manifests at that version.
+///
+/// Expected behavior:
+/// - the stage runs with no tool failure and gives no finding.
 #[test]
 fn a_plain_version_bump_moves_every_place_and_passes() {
     let now = release_version();
@@ -183,6 +217,21 @@ fn a_plain_version_bump_moves_every_place_and_passes() {
     assert_eq!(found(&fake), Vec::<String>::new());
 }
 
+/// A pre-release passes with the wheels in `PyPI`'s spelling, and not in the
+/// version's own.
+///
+/// Scenario: the tree's release files with the root `Cargo.toml` at the next
+/// minor's first release candidate, `-rc.1`, and the producer's files and
+/// manifests at that version, the wheels and their `METADATA` spelt as `PyPI`
+/// spells it (`rc1`); then the producer listing the wheels in the version's own
+/// spelling.
+///
+/// Expected behavior:
+/// - with the wheels in `PyPI`'s spelling, the stage runs with no tool failure
+///   and gives no finding;
+/// - with them in the version's own spelling, it gives one finding, which says
+///   that the `darwin-arm64` wheel does not carry the workspace's version in
+///   `PyPI`'s spelling.
 #[test]
 fn a_pre_release_passes_with_the_wheels_in_pypi_s_spelling_and_not_in_semver_s() {
     let now = release_version();
@@ -214,6 +263,17 @@ fn a_pre_release_passes_with_the_wheels_in_pypi_s_spelling_and_not_in_semver_s()
     assert!(found[0].contains(&format!("`munus-{next}-py3-none-macosx_11_0_arm64.whl` does not carry the workspace's version `{pypi}`")));
 }
 
+/// A version in no form of a release is a finding, and the producer is not
+/// asked.
+///
+/// Scenario: the tree's release files with the workspace's version in the root
+/// `Cargo.toml` set to `0.2.0+build.1`, a version with build metadata.
+///
+/// Expected behavior:
+/// - the stage runs with no tool failure and gives one finding, at the line of
+///   `Cargo.toml` that states the version;
+/// - it says that `0.2.0+build.1` is not `X.Y.Z` or `X.Y.Z-alpha.N`;
+/// - the producer is never run.
 #[test]
 fn a_version_in_no_form_of_a_release_is_a_finding_and_the_producer_is_not_asked() {
     let now = release_version();
@@ -237,6 +297,20 @@ fn a_version_in_no_form_of_a_release_is_a_finding_and_the_producer_is_not_asked(
     assert!(!fake.ran("package.py"));
 }
 
+/// A workspace dependency and the lockfile at another version are findings that
+/// name every place.
+///
+/// Scenario: a workspace with the published crate `munus-wire`, which inherits
+/// the workspace's version; the root `Cargo.toml`'s `[workspace.dependencies]`
+/// entry for it at `0.0.9`; and a `Cargo.lock` that states it at `0.0.9`.
+///
+/// Expected behavior:
+/// - the stage runs with no tool failure and gives two findings, at line 5 of
+///   `Cargo.lock` and at the `wire` line of `Cargo.toml`, in that order;
+/// - the first says that `Cargo.lock` states `munus-wire` at `0.0.9`, and the
+///   program is at the workspace's version;
+/// - the second says the same of `Cargo.toml`;
+/// - each names both places, `[workspace.dependencies]` and `Cargo.lock`.
 #[test]
 fn a_workspace_dependency_and_the_lockfile_at_another_version_are_findings_that_name_every_place() {
     let now = release_version();
@@ -277,6 +351,19 @@ fn a_workspace_dependency_and_the_lockfile_at_another_version_are_findings_that_
     );
 }
 
+/// A line that spells the version or the scope is a finding at that line.
+///
+/// Scenario: the tree's release files with a comment naming a folder at the
+/// workspace's version added as the workflow's last line, and a line that sets
+/// the scope `@munus` added to the script that asks the registries.
+///
+/// Expected behavior:
+/// - the stage runs with no tool failure and gives two findings, at the
+///   workflow's last line and at the script's line, in that order;
+/// - the first says that the line spells the version, which `Cargo.toml` states
+///   once;
+/// - the second says that the line spells the scope `@munus`, which
+///   `packaging/release.toml` states once.
 #[test]
 fn a_line_that_spells_the_version_or_the_scope_is_a_finding_at_that_line() {
     let workflow = format!(
@@ -315,6 +402,17 @@ fn a_line_that_spells_the_version_or_the_scope_is_a_finding_at_that_line() {
     );
 }
 
+/// A home that states no scope is a finding at the home, and nothing else is
+/// judged.
+///
+/// Scenario: the tree's release files with `npm-scope` taken out of
+/// `packaging/release.toml`.
+///
+/// Expected behavior:
+/// - the stage runs with no tool failure and gives one finding, at
+///   `packaging/release.toml:1`;
+/// - it says that the home states no `npm-scope`;
+/// - the producer is never run.
 #[test]
 fn a_home_that_states_no_scope_is_a_finding_at_the_home_and_nothing_else_is_judged() {
     let home = fake::RELEASE_HOME.1.replace("npm-scope = \"@munus\"", "");
@@ -327,6 +425,16 @@ fn a_home_that_states_no_scope_is_a_finding_at_the_home_and_nothing_else_is_judg
     assert!(!fake.ran("package.py"));
 }
 
+/// An artefact that the producer names at another version is a finding.
+///
+/// Scenario: the producer lists the `darwin-arm64` npm package at `0.0.9`, and
+/// every other file at the workspace's version.
+///
+/// Expected behavior:
+/// - the stage runs with no tool failure and gives one finding, at
+///   `packaging/package.py:1`;
+/// - it says that `munus-darwin-arm64-0.0.9.tgz` does not carry the workspace's
+///   version.
 #[test]
 fn an_artefact_the_producer_names_at_another_version_is_a_finding() {
     let listing = release_listing().replace(
@@ -343,6 +451,18 @@ fn an_artefact_the_producer_names_at_another_version_is_a_finding() {
     );
 }
 
+/// A platform's package, or the wheel's metadata, at another version is a
+/// finding.
+///
+/// Scenario: the producer's manifests with the first platform's npm package at
+/// `0.0.9`; and, apart, with the wheel's `METADATA` naming `0.0.9`.
+///
+/// Expected behavior:
+/// - the stage runs with no tool failure each time;
+/// - the package gives one finding, at `packaging/package.py:1`, which says
+///   that the npm package `@munus/darwin-arm64` is at `0.0.9`;
+/// - the metadata gives one finding, at the same place, which says that
+///   `METADATA` names `munus` at `0.0.9`.
 #[test]
 fn a_platform_s_package_or_the_metadata_at_another_version_is_a_finding() {
     let now = release_version();
@@ -362,6 +482,19 @@ fn a_platform_s_package_or_the_metadata_at_another_version_is_a_finding() {
     assert!(second[0].contains("`METADATA` names `munus` at `0.0.9`"));
 }
 
+/// A publishing job outside the gate is a finding at the job.
+///
+/// Scenario: the tree's workflow with every publishing job's gate run with
+/// `--report`, so that it refuses nothing.
+///
+/// Expected behavior:
+/// - the stage runs with no tool failure and gives eight findings;
+/// - four of them say that a job differs from what
+///   `tools/xtask/src/release/held.yml` holds;
+/// - each finding that says a job does not run `packaging/gate.py`, taken in
+///   the order `publish-crates`, `publish-pypi`, `publish-npm`,
+///   `publish-github`, opens at that job's line of the workflow and says that
+///   the job does not run it as its first step after the checkout.
 #[test]
 fn a_publishing_job_outside_the_gate_is_a_finding_at_the_job() {
     let workflow = WORKFLOW.1.replace(
@@ -401,6 +534,15 @@ fn a_publishing_job_outside_the_gate_is_a_finding_at_the_job() {
     }
 }
 
+/// A gate that lets an open environment through is a finding.
+///
+/// Scenario: the gate passes the open environment's unapproved run, and prints
+/// that it passes.
+///
+/// Expected behavior:
+/// - the stage runs with no tool failure and gives one finding, at
+///   `packaging/gate.py:1`;
+/// - it says that the gate gives 0 refusals of four, and passes.
 #[test]
 fn a_gate_that_lets_an_open_environment_through_is_a_finding() {
     let fake = tree().answering("gate/open.json", exits(0, "gate.py: passes\n"));
@@ -419,6 +561,17 @@ fn with_a_published_crate() -> String {
     )
 }
 
+/// A published crate that states its own version is a finding at that line.
+///
+/// Scenario: a workspace with the published crate `munus-wire`, whose manifest
+/// states the workspace's version as its own; and then the same crate
+/// inheriting the workspace's version.
+///
+/// Expected behavior:
+/// - the stage runs with no tool failure each time;
+/// - the crate that states its own gives one finding, at line 3 of its
+///   manifest, which says that `munus-wire` states a version of its own;
+/// - the crate that inherits gives no finding.
 #[test]
 fn a_published_crate_that_states_its_own_version_is_a_finding_at_that_line() {
     let fake = tree()
@@ -444,6 +597,17 @@ fn a_published_crate_that_states_its_own_version_is_a_finding_at_that_line() {
     assert_eq!(self::found(&fake), Vec::<String>::new());
 }
 
+/// The stage runs for a file of the release or the root manifest, and for
+/// nothing else.
+///
+/// Scenario: a workspace with the published crate `munus-wire`, and a change of
+/// one file at a time: `packaging/release.toml`, the release's workflow, the
+/// root `Cargo.toml` and the crate's manifest; then the crate's source and
+/// `Cargo.lock`. What varies is the changed file.
+///
+/// Expected behavior:
+/// - each of the first four runs the stage;
+/// - each of the last two skips it.
 #[test]
 fn the_stage_runs_for_a_file_of_the_release_or_the_root_manifest_and_for_nothing_else() {
     let decide = |tracked: &str| {

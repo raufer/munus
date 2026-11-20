@@ -62,6 +62,20 @@ fn with_release_tools(found: &str) -> Fake {
         )
 }
 
+/// `doctor --release` checks the release's tools, and `doctor` alone does not.
+///
+/// Scenario: the fake machine with the release's six tools pinned in
+/// `[package.metadata.pins]`, each reporting its pin; and, apart, another such
+/// machine.
+///
+/// Expected behavior:
+/// - `doctor --release` exits 0;
+/// - it asks `cargo cyclonedx` and `cargo about` for their versions;
+/// - it asks `twine`, `check-wheel-contents`, `wheel` and `pypi-attestations`
+///   for theirs through `uvx --from <tool>==<pin>`, each by its whole command;
+/// - it asks neither nextest nor `rustc` for its version;
+/// - `doctor` on the other machine exits 0, and asks neither `cargo cyclonedx`
+///   nor `twine`.
 #[test]
 fn doctor_release_checks_the_release_s_tools_alone() {
     let fake = with_release_tools("0.5.10");
@@ -81,6 +95,16 @@ fn doctor_release_checks_the_release_s_tools_alone() {
     assert!(!fake.ran("cyclonedx --version") && !fake.ran("twine"));
 }
 
+/// `doctor --release` finds a release tool at another version, at its pin.
+///
+/// Scenario: the release's tools pinned, with `cargo-cyclonedx` reporting
+/// `0.5.9` where its pin is `0.5.10`.
+///
+/// Expected behavior:
+/// - `doctor --release` exits with findings;
+/// - it prints one line, the whole `PIN-001` finding at line 14 of
+///   `tools/xtask/Cargo.toml`: the version reported against the pin, with
+///   installing the pinned version, or moving the pin, as its fix.
 #[test]
 fn doctor_release_finds_the_release_s_tool_at_another_version_at_its_pin() {
     let checked = run("doctor --release", &with_release_tools("0.5.9"));
@@ -94,6 +118,18 @@ fn doctor_release_finds_the_release_s_tool_at_another_version_at_its_pin() {
     );
 }
 
+/// `doctor --release` finds the release's tools unpinned, and fails as a tool
+/// when one is missing.
+///
+/// Scenario: a clean machine whose manifest pins none of the release's tools;
+/// and a machine with the tools pinned where `cargo cyclonedx` is not
+/// installed, and answers that there is no such command.
+///
+/// Expected behavior:
+/// - with no pins, `doctor --release` exits with findings, six lines;
+/// - among them, one says that the tool `cargo-cyclonedx` has no pin, and one
+///   that `cargo-about` has none;
+/// - with `cargo cyclonedx` missing, it exits as a tool that failed.
 #[test]
 fn doctor_release_finds_the_release_s_tools_unpinned_and_fails_when_one_is_missing() {
     let unpinned = run("doctor --release", &Fake::clean());

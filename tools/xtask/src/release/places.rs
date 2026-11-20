@@ -348,6 +348,20 @@ mod tests {
     use super::internal_number;
     use crate::release::stated::python_spelling;
 
+    /// A version takes the release's forms, and `PyPI` spells a pre-release its
+    /// own way.
+    ///
+    /// Scenario: a table of versions in the release's forms, plain and with
+    /// each pre-release (`alpha`, `beta`, `rc`), each beside its spelling for
+    /// `PyPI`; and a table of versions in no form of a release: two parts,
+    /// four, a leading zero, build metadata, a pre-release with no number, with
+    /// a number that has a leading zero or under another word, a pre-release
+    /// with build metadata, a leading `v`, and the empty string. What varies is
+    /// the version.
+    ///
+    /// Expected behavior:
+    /// - each version of the first table is spelt for `PyPI` as beside it;
+    /// - no version of the second table has a spelling for `PyPI`.
     #[test]
     fn a_version_takes_the_release_s_forms_and_pypi_spells_a_pre_release_its_way() {
         for (version, spelt) in [
@@ -379,6 +393,16 @@ mod tests {
         }
     }
 
+    /// An internal crate is numbered `0.0.N`, from one.
+    ///
+    /// Scenario: the versions `0.0.1` and `0.0.12`, and versions in no such
+    /// form: `0.0.0`, `0.1.0`, `0.0.01`, `0.0.1-rc.1`, `1.0.0` and the empty
+    /// string.
+    ///
+    /// Expected behavior:
+    /// - `0.0.1` is the internal number 1;
+    /// - `0.0.12` is the internal number 12;
+    /// - none of the others is an internal number.
     #[test]
     fn an_internal_crate_is_numbered_zero_zero_n_from_one() {
         assert_eq!(internal_number("0.0.1"), Some(1));

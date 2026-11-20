@@ -53,6 +53,19 @@ pub fn page_order(page: &str) -> Vec<Finding> {
 
 #[cfg(test)]
 mod tests {
+    /// The page names the publishing jobs in the order the workflow runs them.
+    ///
+    /// Scenario: a page whose second line names the four publishing jobs, in
+    /// the sentence that states their order, as the workflow chains them; then
+    /// that page with `publish-crates` and `publish-pypi` swapped; and a page
+    /// with no such sentence.
+    ///
+    /// Expected behavior:
+    /// - the page in the workflow's order gives no finding;
+    /// - the swapped page gives one finding, at line 2, which says that the
+    ///   workflow runs them in another order;
+    /// - the page with no such sentence gives a first finding which says that
+    ///   it does not say the order.
     #[test]
     fn the_page_names_the_publishing_jobs_in_the_workflow_s_order() {
         let right = "x\nThe publishing jobs run in this order, each after the one before: `publish-npm`, `publish-crates`, `publish-pypi`, `publish-github`. More.\n";

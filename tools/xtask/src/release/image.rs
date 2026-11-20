@@ -112,6 +112,26 @@ mod tests {
             .collect()
     }
 
+    /// The action's image is checked right before the action, and in a dry run.
+    ///
+    /// Scenario: a workflow whose `prove-musl` checks the image of `PyPI`'s
+    /// publishing action by its digest, and whose `publish-pypi` checks the
+    /// signed approval, then the image, then uses the action at the image's
+    /// tag; and four copies of it: the check before the action replaced by
+    /// `true`; the action at another commit than the image's tag; `prove-musl`
+    /// holding another digest; and another step between the check and the
+    /// action.
+    ///
+    /// Expected behavior:
+    /// - the workflow is read as one YAML document, and gives no finding;
+    /// - with the check replaced, the first finding says that `publish-pypi`
+    ///   does not check the action's image;
+    /// - with the action at another commit, the first finding says that
+    ///   `publish-pypi` does not check;
+    /// - with another digest, the first finding says that `prove-musl` does not
+    ///   check the `PyPI` action's image as `publish-pypi` does;
+    /// - with a step between the check and the action, the first finding says
+    ///   that `publish-pypi` does not check.
     #[test]
     fn the_action_s_image_is_checked_before_it_and_in_a_dry_run() {
         assert!(super::parsed::document(JOBS).is_ok());

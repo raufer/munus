@@ -134,6 +134,19 @@ fn at_script(message: &str) -> Finding {
 mod tests {
     use super::{CASES, answers};
 
+    /// Each registry's three answers give their outcomes.
+    ///
+    /// Scenario: the twelve cases of what a registry answers, three on each of
+    /// the four channels, and what `published.py check` printed for them: each
+    /// case's outcome as it must be, the script passing; then the outcome of
+    /// the first case that must stop, crates.io holding other bytes, printed as
+    /// `skip`; then a run that failed and printed nothing.
+    ///
+    /// Expected behavior:
+    /// - every outcome as it must be gives no finding;
+    /// - the `skip` gives one finding, which says that when crates.io holds
+    ///   other bytes the script says `skip`;
+    /// - the failed run gives one finding.
     #[test]
     fn each_registry_s_three_answers_give_their_outcomes() {
         let right = CASES

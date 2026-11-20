@@ -124,6 +124,23 @@ pub fn answers(answer: (&str, usize, bool, &str)) -> Vec<Finding> {
 mod tests {
     use super::answers;
 
+    /// A case that fails, a failure that no case explains, and a lost case are
+    /// each found.
+    ///
+    /// Scenario: a script's answer against the count of cases that the stage
+    /// holds for it: two cases that pass, the script passing, and a count of
+    /// two; the second case failing; the script failing while both cases pass;
+    /// and two cases passing where the stage holds three.
+    ///
+    /// Expected behavior:
+    /// - two passing cases, the script passing and the count matching, give no
+    ///   finding;
+    /// - the failing case gives one finding, which says
+    ///   ``A case of `x.py` fails: two``;
+    /// - the script failing while both cases pass gives a first finding which
+    ///   says that no case says why;
+    /// - two cases where the stage holds three give a first finding which says
+    ///   that the script holds 2 cases, and the stage holds 3.
     #[test]
     fn a_failed_case_a_silent_failure_and_a_lost_case_are_each_found() {
         let two = "pass: one\npass: two\n";
