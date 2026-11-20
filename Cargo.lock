@@ -364,7 +364,7 @@ dependencies = [
 
 [[package]]
 name = "munus-cli"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "jsonschema",
  "munus-wire",
@@ -373,7 +373,7 @@ dependencies = [
 
 [[package]]
 name = "munus-kernel"
-version = "0.1.0"
+version = "0.0.1"
 
 [[package]]
 name = "munus-wire"

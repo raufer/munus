@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+# The one home of what a release names and where it builds. The version is not
+# here: every artefact takes `version` of `[workspace.package]` in the root
+# `Cargo.toml`. `package.py` and `.github/workflows/release.yml` read this
+# file, and the stage `release` of `cargo xtask verify` holds that nothing else
+# states the scope, the project or the version. `docs/release.md` says what a
+# release is.
+
+# The project on PyPI that the wheels go to.
+pypi-project = "munus"
+
+# Each published crate, as stable or as internal. A stable crate promises its
+# interface and carries the program's version, `version` of
+# `[workspace.package]` in the root `Cargo.toml`. An internal crate promises
+# nothing and states its own `0.0.N`, one N for every internal crate, raised by
+# one at every release whether it changed or not.
+stable-crates = ["munus", "munus-wire"]
+internal-crates = ["munus-cli", "munus-kernel"]
+
+# The scope on npm. The package that chooses a platform is `<scope>/munus`;
+# each platform's package is `<scope>/<npm>`.
+npm-scope = "@munus"
+
+# One entry for each platform: the Rust target it is built for, on GitHub's
+# runner `runner`; `npm`, Node's `process.platform` and `process.arch` joined
+# by `-`, as the launcher looks the package up; and `wheel`, the platform tags
+# of its wheel. Linux is built against musl, statically, so that one binary
+# runs with glibc or with musl, and its wheel carries both tags.
+# The Node that runs npm in the release's jobs, exactly, inside the range
+# that `engines.node` of `site/package.json` admits; its npm must stage
+# (`npm stage`, npm 11.15.0 or later), which `publish-npm` checks.
+node = "26.11.1"
+# The Python that `build` makes the wheel's environment with, exactly, which
+# the pinned `uv` installs.
+python = "3.14.10"
+
+[[platform]]
+target = "aarch64-apple-darwin"
+runner = "macos-15"
+npm = "darwin-arm64"
+wheel = ["macosx_11_0_arm64"]
+
+[[platform]]
+target = "x86_64-apple-darwin"
+runner = "macos-15-intel"
+npm = "darwin-x64"
+wheel = ["macosx_10_12_x86_64"]
+
+[[platform]]
+target = "aarch64-unknown-linux-musl"
+runner = "ubuntu-24.04-arm"
+npm = "linux-arm64"
+wheel = ["manylinux_2_17_aarch64", "manylinux2014_aarch64", "musllinux_1_1_aarch64"]
+
+[[platform]]
+target = "x86_64-unknown-linux-musl"
+runner = "ubuntu-24.04"
+npm = "linux-x64"
+wheel = ["manylinux_2_17_x86_64", "manylinux2014_x86_64", "musllinux_1_1_x86_64"]
+
+# The one licence outside `allow` of `deny.toml` that the release admits, and
+# only for the package it names: pathspec, which hatchling needs to write the
+# wheels. It runs at build time alone, and none of its code is in an artefact:
+# a wheel holds one list of files and names no dependency. `package.py
+# build-licences` refuses any other package under it, and any wider exception.
+[[build-licence-exception]]
+package = "pathspec"
+licence = "MPL-2.0"

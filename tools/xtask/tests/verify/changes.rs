@@ -52,6 +52,7 @@ fn with_nothing_changed_no_stage_runs_and_each_says_why() {
             "gen",
             "nextest",
             "doctest",
+            "release",
             "models/rebuild-1",
             "models/reference"
         ]
@@ -59,7 +60,7 @@ fn with_nothing_changed_no_stage_runs_and_each_says_why() {
     );
     assert_eq!(
         run.err.last().map(String::as_str),
-        Some("note: `verify` ran 0 of 21 stage(s) in 0.00 s.")
+        Some("note: `verify` ran 0 of 22 stage(s) in 0.00 s.")
     );
     assert!(
         !fake.ran("cargo clippy")

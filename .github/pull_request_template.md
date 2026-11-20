@@ -6,7 +6,7 @@
 
 ## What it touches
 
-<!-- The paths, and any held path among them (`.github/CODEOWNERS`). -->
+<!-- The paths, and any held path among them (`HELD` of `tools/xtask/src/ci/held.rs`, which `.github/CODEOWNERS` follows). -->
 
 ## The gates it ran
 

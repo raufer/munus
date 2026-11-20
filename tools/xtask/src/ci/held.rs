@@ -33,7 +33,7 @@ pub const OWNERS: &str = ".github/CODEOWNERS";
 /// specification and its models, the licence, the workflows and this file,
 /// the policy files, `verify`'s own code and configuration, and what
 /// configures the lints, the format and the tests' runs wherever it sits.
-pub const HELD: [&str; 22] = [
+pub const HELD: [&str; 23] = [
     "/docs/spec/",
     "/models/",
     "/LICENSE",
@@ -41,6 +41,7 @@ pub const HELD: [&str; 22] = [
     "/LICENSES/",
     "/.github/",
     "/.github/CODEOWNERS",
+    "/packaging/",
     "/deny.toml",
     "/clippy.toml",
     "/REUSE.toml",

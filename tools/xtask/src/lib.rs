@@ -44,6 +44,7 @@ pub mod finding;
 pub mod r#gen;
 pub mod known;
 pub mod map;
+pub mod release;
 pub mod report;
 pub mod rules;
 pub mod stage;
@@ -109,7 +110,9 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             }
             finish(&outcome, format, out, err)
         }
-        Command::Doctor { format } => finish(&doctor::check(&context, system), format, out, err),
+        Command::Doctor { format, tools } => {
+            finish(&doctor::check(&context, system, tools), format, out, err)
+        }
         Command::Ci(ask) => match ci::lines(&ask, &context, system) {
             Ok(lines) => print(&lines, out),
             Err(outcome) => finish(&outcome, Format::Text, out, err),
