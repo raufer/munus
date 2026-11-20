@@ -107,7 +107,7 @@ fn uses(step: &Value, prefix: &str) -> bool {
 /// and `*` and `?` as globs, can read `word`, letters of either case alike.
 /// A pattern with a glob this does not read (`[`, `{`, `!`) can read any
 /// word.
-pub(super) fn could_be(pattern: &str, word: &str) -> bool {
+pub(in crate::ci) fn could_be(pattern: &str, word: &str) -> bool {
     let mut glob = String::new();
     let mut rest = pattern;
     while let Some((head, tail)) = rest.split_once("${{") {
@@ -151,17 +151,18 @@ pub(super) fn could_be(pattern: &str, word: &str) -> bool {
 /// checked before it runs, and with no token where it runs. A download of
 /// anything else is not held here.
 pub(super) fn fetched(found: &mut Found<'_>, id: &str, steps: &[Value], uploaded: &Uploaded) {
-    let downloads: Vec<&Value> = steps
+    let downloads: Vec<(usize, &Value)> = steps
         .iter()
-        .filter(|step| uses(step, DOWNLOAD) && uploaded.fetched_by(step))
+        .enumerate()
+        .filter(|(_, step)| uses(step, DOWNLOAD) && uploaded.fetched_by(step))
         .collect();
     let mut folders = Vec::new();
-    for download in &downloads {
+    for &(at, download) in &downloads {
         let by_id = download.pointer("/with/artifact-ids").is_some();
         let by_name =
             download.pointer("/with/name").is_some() || download.pointer("/with/pattern").is_some();
         if !by_id || by_name {
-            found.at(DOWNLOAD, &format!("The job `{id}` fetches the run's artefacts by name, which code that the run executed could have written"), "Fetch by `artifact-ids`, the id that the job that made the artefact gives as an output.");
+            found.at_step(id, at, DOWNLOAD, &format!("The job `{id}` fetches the run's artefacts by name, which code that the run executed could have written"), "Fetch by `artifact-ids`, the id that the job that made the artefact gives as an output.");
         }
         let folder = download
             .pointer("/with/path")
@@ -176,29 +177,34 @@ pub(super) fn fetched(found: &mut Found<'_>, id: &str, steps: &[Value], uploaded
     if downloads.is_empty() {
         return;
     }
-    let scripts: Vec<(&str, &Value)> = steps
+    let scripts: Vec<(usize, &str, &Value)> = steps
         .iter()
-        .filter_map(|step| {
+        .enumerate()
+        .filter_map(|(at, step)| {
             step.get("run")
                 .and_then(Value::as_str)
-                .map(|run| (run, step))
+                .map(|run| (at, run, step))
         })
         .collect();
-    let checked = scripts.iter().position(|(run, _)| run.contains(CHECK));
-    for (index, (run, step)) in scripts.iter().enumerate() {
+    let checked = scripts
+        .iter()
+        .find(|(_, run, _)| run.contains(CHECK))
+        .map(|&(at, _, _)| at);
+    for &(at, run, step) in &scripts {
+        let near = run.lines().next().unwrap_or_default().trim();
         let touches =
             folders.iter().any(|folder| run.contains(folder.as_str())) || run.contains(JUDGE);
         if !touches || run.contains(CHECK) {
             if touches && tokened(step) {
-                found.at(run.lines().next().unwrap_or_default().trim(), &format!("A step of `{id}` that holds what it fetched also holds a token"), "Read the API in a step of its own, and run the fetched tool in a step with no token.");
+                found.at_step(id, at, near, &format!("A step of `{id}` that holds what it fetched also holds a token"), "Read the API in a step of its own, and run the fetched tool in a step with no token.");
             }
             continue;
         }
-        if checked.is_none_or(|checked| checked > index) {
-            found.at(run.lines().next().unwrap_or_default().trim(), &format!("The job `{id}` runs what it fetched before a step checks it with `{CHECK}`"), "Check the fetched file against the SHA-256 that the job that made it gives, before anything runs it.");
+        if checked.is_none_or(|checked| checked > at) {
+            found.at_step(id, at, near, &format!("The job `{id}` runs what it fetched before a step checks it with `{CHECK}`"), "Check the fetched file against the SHA-256 that the job that made it gives, before anything runs it.");
         }
         if tokened(step) {
-            found.at(run.lines().next().unwrap_or_default().trim(), &format!("A step of `{id}` runs what it fetched with a token in its environment"), "Read the API in a step of its own, and run the fetched tool in a step with no token.");
+            found.at_step(id, at, near, &format!("A step of `{id}` runs what it fetched with a token in its environment"), "Read the API in a step of its own, and run the fetched tool in a step with no token.");
         }
     }
 }

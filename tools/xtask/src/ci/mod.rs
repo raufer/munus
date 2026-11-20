@@ -13,7 +13,7 @@
 //!   a pull request's base, and `HEAD` on `main`, where a change judged on
 //!   its pull request is not judged again.
 //! - `ci shape` holds every workflow and action under `.github/` to the shape
-//!   of [`shape`].
+//!   of [`shape`], and `.github/CODEOWNERS` to the held paths of [`held`].
 //! - `ci verdict --due JOBS --jobs FILE` reads the run's own list of jobs, as
 //!   GitHub's API gives it, and answers once for the job `ci-ok`
 //!   ([`verdict`]). It reads no manifest, so the job that runs it needs no
@@ -21,6 +21,7 @@
 //! - `ci rules --rules FILE` holds the rules that GitHub applies to `main`, as
 //!   its API gives them, to what the repository expects ([`rules`]).
 
+pub mod held;
 pub mod plan;
 pub mod rules;
 pub mod shape;
@@ -163,7 +164,7 @@ fn refused(message: &str) -> ToolFailure {
 #[must_use]
 pub fn answer(ask: &Ask, system: &dyn System) -> Outcome {
     match ask {
-        Ask::Shape => held(system),
+        Ask::Shape => shaped(system),
         Ask::Verdict { due, jobs } => {
             let workflow = system.read(Path::new(WORKFLOW)).unwrap_or_default();
             match read(system, jobs, "the run's list of jobs") {
@@ -195,8 +196,9 @@ fn read(system: &dyn System, path: &Path, what: &str) -> Result<String, Outcome>
     })
 }
 
-/// Every workflow and every action under `.github/`, held to its shape.
-fn held(system: &dyn System) -> Outcome {
+/// Every workflow and every action under `.github/`, held to its shape, and
+/// the code-owners file held to the held paths.
+fn shaped(system: &dyn System) -> Outcome {
     let workflows = system.list(Path::new(".github/workflows"));
     let actions = system
         .list(Path::new(".github/actions"))
@@ -236,6 +238,10 @@ fn held(system: &dyn System) -> Outcome {
         }
     }
     outcome.findings.extend(shape::across(&workflows));
+    match system.read(Path::new(held::OWNERS)) {
+        Ok(text) => outcome.findings.extend(held::findings(&text)),
+        Err(why) => outcome.findings.push(held::unread(&why)),
+    }
     outcome.settle();
     outcome
 }
