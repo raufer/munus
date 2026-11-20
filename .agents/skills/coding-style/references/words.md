@@ -24,7 +24,10 @@ root `Cargo.toml` deny the rest, and a broken intra-doc link fails too.
   `crates/contexts/plane/domain/kernel/src/shape/task.rs`.
 
 A module's `//!` block says what the module holds and why it is shaped so.
-`modules.md` says how its first line is used.
+`modules.md` says how its first line is used. A test's doc comment has a form
+of its own, its scenario and its expected behavior, which the reference
+`docstrings.md` of [`writing-tests`](../../writing-tests/references/docstrings.md)
+gives.
 
 ## Comments
 

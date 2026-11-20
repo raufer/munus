@@ -39,16 +39,16 @@ failure reads as the claim that broke:
   `models/reference/tests/test_switches.py`.
 
 Never a name that says nothing (`works`, `basic`, `test_1`), and never two
-claims joined where two tests would each fail alone.
+claims joined where two tests would each fail alone. The same sentence opens
+the test's docstring, which `docstrings.md` gives.
 
 ## The body: arrange, act, assert
 
-Read `verify_on_a_clean_tree_exits_zero_and_prints_no_finding` in
-`tools/xtask/tests/verify/contract.rs`:
+Read the body of `verify_on_a_clean_tree_exits_zero_and_prints_no_finding`
+in `tools/xtask/tests/verify/contract.rs`; `docstrings.md` gives it whole,
+with its docstring:
 
 ```rust
-#[test]
-fn verify_on_a_clean_tree_exits_zero_and_prints_no_finding() {
     let fake = Fake::clean();
 
     let run = run("verify", &fake);
