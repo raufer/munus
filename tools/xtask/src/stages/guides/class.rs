@@ -222,6 +222,19 @@ mod tests {
         .to_vec()
     }
 
+    /// Each place has the class of the list, and a crate the class of its
+    /// words.
+    ///
+    /// Scenario: a workspace of five crates, `wire`, `cli`, `kernel`, `egress`
+    /// under `utils` and the tool `xtask`, and a table of folders, each with
+    /// the class its hub has: the root, the workspace hub, rows, a context and
+    /// its layer, crates with words of their own and without, a folder inside a
+    /// crate, members, and folders where no hub belongs. What varies is the
+    /// folder.
+    ///
+    /// Expected behavior:
+    /// - each folder of the table has the class beside it, and none where no
+    ///   hub belongs.
     #[test]
     fn each_place_has_the_class_of_the_list_and_a_crate_by_its_words() {
         let crates = crates();
@@ -256,6 +269,18 @@ mod tests {
         }
     }
 
+    /// A hub is required at each crate, each folder above it, and each member
+    /// on disk.
+    ///
+    /// Scenario: the same five crates, and the folders on disk `docs`, `tools`,
+    /// `sdk`, `sdk/python` and `LICENSES`.
+    ///
+    /// Expected behavior:
+    /// - the hubs required are, in order, the root, `crates`, `crates/cli`,
+    ///   `crates/cli/cli`, `crates/contexts` and each folder down to the
+    ///   kernel, `crates/utils`, `crates/utils/egress`, `crates/wire`, `docs`,
+    ///   `sdk`, `sdk/python` and `tools`, and no other: not `tools/xtask` and
+    ///   not `LICENSES`.
     #[test]
     fn a_hub_is_required_at_each_crate_each_folder_above_it_and_each_member_on_disk() {
         let folders: BTreeSet<String> = ["docs", "tools", "sdk", "sdk/python", "LICENSES"]

@@ -274,6 +274,17 @@ mod tests {
     use super::size_of;
     use crate::rules::size::{file_finding, folder_findings};
 
+    /// The size of a finding of `sizes` is read from the words of the stage's
+    /// own finding.
+    ///
+    /// Scenario: the finding of a file of 612 lines and the finding of a folder
+    /// of 16 modules, as the stage `sizes` words them, and a message that holds
+    /// no size.
+    ///
+    /// Expected behavior:
+    /// - the size read from the file's finding is 612;
+    /// - the size read from the folder's finding is 16;
+    /// - the message with no size gives none.
     #[test]
     fn the_size_of_a_finding_of_sizes_is_read_from_the_stage_s_own_wording() {
         let text = "x\n".repeat(612);

@@ -420,6 +420,18 @@ fn pinned(value: &str) -> bool {
 mod tests {
     use super::{always, parse, pinned};
 
+    /// A `uses:` is pinned when it names a full commit in lower case, or the
+    /// repository's own action in the self-repository form.
+    ///
+    /// Scenario: six values of `uses:`: a checkout at a full commit of 40
+    /// characters, the repository's own action written `$/…`, the same action
+    /// written by a relative path, a checkout at a version's tag, one at a
+    /// short commit, and one at a full commit in capitals.
+    ///
+    /// Expected behavior:
+    /// - the full commit and the action written `$/…` are pinned;
+    /// - the relative path, the tag, the short commit and the commit in
+    ///   capitals are not.
     #[test]
     fn a_use_is_pinned_by_its_full_commit_or_is_the_repository_s_own() {
         assert!(pinned(
@@ -434,6 +446,20 @@ mod tests {
         ));
     }
 
+    /// `on` stays a key when a workflow is read, and a key given twice is
+    /// refused.
+    ///
+    /// Scenario: a document that holds `on:` with `push:` under it and the line
+    /// `yes: no`; a document that gives `jobs` twice; and three conditions:
+    /// `always()` written as an expression, written bare, and `false` as an
+    /// expression.
+    ///
+    /// Expected behavior:
+    /// - the first document is read, with the key `on` and the key `yes` whose
+    ///   value is the word `no`;
+    /// - the document with `jobs` twice is refused;
+    /// - `always()` is read as always in both spellings, and the expression of
+    ///   `false` is not.
     #[test]
     fn on_stays_a_key_and_a_key_given_twice_is_refused() {
         let document = parse("on:\n  push:\nyes: no\n");

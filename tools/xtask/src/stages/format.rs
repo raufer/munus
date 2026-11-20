@@ -237,6 +237,18 @@ mod tests {
     use super::{findings, unparsed};
     use std::path::Path;
 
+    /// Each file that `rustfmt` would change is one finding, at its first
+    /// change.
+    ///
+    /// Scenario: what `cargo fmt --check` printed of three changes: two in a
+    /// crate's root, the first a hunk at line 2 whose first changed line is its
+    /// fourth, and one in another crate's `main.rs` at line 1.
+    ///
+    /// Expected behavior:
+    /// - the findings are, in order, `[rustfmt]` at line 5 of `a/src/lib.rs`
+    ///   and `[rustfmt]` at line 1 of `b/src/main.rs`, each asserted whole: the
+    ///   file is not laid out as `rustfmt` lays it out, and the fix is to run
+    ///   `cargo fmt --all`.
     #[test]
     fn each_file_with_a_change_is_one_finding_at_its_first_change() {
         let stdout = "Diff in /r/a/src/lib.rs:2:\n a\n b\n c\n-x\n+y\n d\nDiff in /r/a/src/lib.rs:12:\n-x\nDiff in /r/b/src/main.rs:1:\n-z\n";
@@ -255,6 +267,12 @@ mod tests {
         );
     }
 
+    /// `cargo fmt --check` that prints no change has no finding.
+    ///
+    /// Scenario: `cargo fmt --check` prints nothing.
+    ///
+    /// Expected behavior:
+    /// - there is no finding.
     #[test]
     fn output_with_no_change_has_no_finding() {
         assert_eq!(findings("", Path::new("/r")), []);
@@ -272,6 +290,24 @@ mod tests {
             .collect()
     }
 
+    /// Each file that a diagnostic of the parser names is one finding, at its
+    /// first diagnostic, and nothing else is.
+    ///
+    /// Scenario: what `cargo fmt --check` printed on standard error: a module
+    /// that does not parse, with the line that fails to resolve it; the crate's
+    /// root that does not parse, which no other line names; a diagnostic with a
+    /// code; two diagnostics in one file; cargo fmt's own refusal of a package
+    /// that is not a member; and an error in rustfmt's configuration.
+    ///
+    /// Expected behavior:
+    /// - the module is one finding at line 30, that the file does not parse,
+    ///   with the parser's words;
+    /// - the crate's root is one finding at line 44;
+    /// - the diagnostic with a code is one finding at line 43, without its
+    ///   code;
+    /// - the two diagnostics in one file are one finding, at the first one's
+    ///   line 34;
+    /// - the refusal and the error in the configuration are no finding.
     #[test]
     fn each_file_named_by_a_diagnostic_of_the_parser_is_one_finding_and_nothing_else_is() {
         // The crate's root, which rustfmt names in no line of its own.

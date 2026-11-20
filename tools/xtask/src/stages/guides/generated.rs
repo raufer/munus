@@ -159,6 +159,23 @@ mod tests {
         tree
     }
 
+    /// A map's line links a child's hub, and takes the child's own line, or
+    /// else its hub's first line.
+    ///
+    /// Scenario: a tree of the crates `wire`, `cli` under `crates/cli`, and the
+    /// tool `xtask`; hubs at the root, `crates`, `crates/cli`, `crates/wire`
+    /// and `tools`; the row `crates/cli` says that it speaks only the wire, and
+    /// ranks before `wire`; `wire`'s crate opens with the line that it is the
+    /// published language; the crate `cli` has no first line and no hub; and
+    /// `xtask` has no hub.
+    ///
+    /// Expected behavior:
+    /// - the root's map links `crates/` and `tools/`, each with its hub's first
+    ///   line, made small;
+    /// - the map of `crates` links `cli/` with the row's line, then `wire/`
+    ///   with its crate's line, in their rank;
+    /// - the map of `crates/cli` names `cli/` with no link and no line;
+    /// - the map of `tools` names `xtask/` with no link and no line.
     #[test]
     fn a_map_line_links_a_child_s_hub_and_takes_its_own_line_or_its_hub_s() {
         let tree = tree();
@@ -181,6 +198,17 @@ mod tests {
         assert_eq!(map(&tree, "tools"), ["- `xtask/`"]);
     }
 
+    /// A hub's generated first line is its unit's line, and a hub written by
+    /// hand has none.
+    ///
+    /// Scenario: the same tree, where the hub of `crates/cli` holds a block for
+    /// its generated line, the crate `cli` has no first line, and the hub of
+    /// `crates` holds no block.
+    ///
+    /// Expected behavior:
+    /// - the first line of `crates/cli` is the row's line;
+    /// - the first line of `crates/cli/cli` is empty;
+    /// - `crates` has no generated first line.
     #[test]
     fn a_hub_s_first_line_is_its_unit_s_line_and_hand_text_has_none() {
         let tree = tree();
@@ -193,6 +221,19 @@ mod tests {
         assert_eq!(first_line(&tree, "crates"), None);
     }
 
+    /// Only a hub's generated blocks are rewritten.
+    ///
+    /// Scenario: the same tree, where the hub of `crates/cli` holds an old
+    /// generated line and a line of hand text after it, the root's hub holds an
+    /// old generated map between its hand text, and the hub of `crates` holds
+    /// no block.
+    ///
+    /// Expected behavior:
+    /// - the hub of `crates/cli` is rewritten with the row's line in its block,
+    ///   and its hand text as it was;
+    /// - the root's hub is rewritten with its two map lines in its block, and
+    ///   its hand text as it was;
+    /// - the hub of `crates` is not rewritten.
     #[test]
     fn only_the_blocks_are_rewritten() {
         let tree = tree();
@@ -212,6 +253,18 @@ mod tests {
         assert_eq!(regenerated(&tree, "crates"), None);
     }
 
+    /// A first letter is made small only where it opens a word of small
+    /// letters.
+    ///
+    /// Scenario: five lines: two that open with a capital before small letters,
+    /// one that opens with an acronym, one that opens with a name of letters
+    /// and digits, and one that opens with a code span.
+    ///
+    /// Expected behavior:
+    /// - `The program` becomes `the program`, and `A reference` becomes
+    ///   `a reference`;
+    /// - `API calls`, `A2A's metadata` and the line that opens with `xtask` in
+    ///   a code span stay as they are.
     #[test]
     fn a_first_letter_is_made_small_only_where_it_opens_a_word_of_small_letters() {
         assert_eq!(small("The program"), "the program");

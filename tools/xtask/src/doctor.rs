@@ -419,6 +419,18 @@ mod tests {
     const TOOLCHAIN: &str =
         "# a comment\n[toolchain]\nchannel = \"1.100.0\"\ncomponents = [\"clippy\"]\n";
 
+    /// A tool's version is read from the first line of what it prints.
+    ///
+    /// Scenario: what each pinned tool prints when asked its version: `rustc`
+    /// and `cargo-nextest` with a commit and a date after it, `cargo-nextest`
+    /// with a second line; `reuse` after a comma; `uv` with a platform;
+    /// `ast-grep` and `cargo-deny` bare; one after `Version:`; one after a `v`;
+    /// one alone; and a line that holds no version.
+    ///
+    /// Expected behavior:
+    /// - the versions read are, in that order, 1.100.0, 0.9.152, 6.3.0, 0.13.6,
+    ///   0.51.3, 0.21.0, 1.14.0, 26.11.1 and 10.15.1;
+    /// - the line with no version gives none.
     #[test]
     fn a_version_is_read_from_each_tool_s_first_line() {
         assert_eq!(
@@ -442,6 +454,18 @@ mod tests {
         assert_eq!(version("no version here"), None);
     }
 
+    /// A pin is found at its own line inside the table of pins, and else at the
+    /// table's line.
+    ///
+    /// Scenario: a manifest whose table `[package.metadata.pins]`, at line 4,
+    /// pins `ast-grep` and `uv`, the pin of `uv` at line 6, and whose later
+    /// table `[other]` gives `uv` again; and a manifest with no table of pins.
+    ///
+    /// Expected behavior:
+    /// - the pin of `uv` is at line 6, not at the line of `[other]`;
+    /// - `reuse`, which the table does not pin, is at the table's line 4;
+    /// - the table itself is at line 4;
+    /// - in the manifest with no table, `uv` is at line 1.
     #[test]
     fn a_pin_is_found_on_its_own_line_inside_the_table() {
         assert_eq!(line_of(MANIFEST, TABLE, Some("uv")), 6);
@@ -450,6 +474,16 @@ mod tests {
         assert_eq!(line_of("[package]\n", TABLE, Some("uv")), 1);
     }
 
+    /// The compiler's pin is the channel of the toolchain's file.
+    ///
+    /// Scenario: a toolchain's file whose table `[toolchain]` states the
+    /// channel 1.100.0 at line 3 under a comment; a file whose table states no
+    /// channel; a file whose channel is outside the table; and an empty file.
+    ///
+    /// Expected behavior:
+    /// - the pin read is 1.100.0, at line 3;
+    /// - the file with no channel, the file whose channel is outside the table,
+    ///   and the empty file give no pin.
     #[test]
     fn the_compiler_s_pin_is_the_toolchain_file_s_channel() {
         assert_eq!(channel(TOOLCHAIN), Some("1.100.0".to_owned()));

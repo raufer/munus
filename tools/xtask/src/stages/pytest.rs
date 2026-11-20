@@ -362,6 +362,22 @@ mod tests {
     use super::{Counts, Pytest, counts};
     use crate::junit::Failed;
 
+    /// pytest's last line of counts gives how many tests the suite holds, and
+    /// how many it left out.
+    ///
+    /// Scenario: six outputs of pytest: 453 passed; a line between equal signs
+    /// of 1 failed, 451 passed, 1 skipped, 2 deselected and 3 warnings; 128
+    /// passed and 6 deselected, followed by a later line; no tests ran; a line
+    /// of a model's own counts that is not pytest's; and nothing.
+    ///
+    /// Expected behavior:
+    /// - 453 passed hold 453 tests, none left out;
+    /// - the line between equal signs holds 455 tests, 1 skipped and 2
+    ///   deselected;
+    /// - 128 passed and 6 deselected hold 134 tests, 6 deselected, the later
+    ///   line passed over;
+    /// - no tests ran holds none;
+    /// - the model's own line and the empty output give no counts.
     #[test]
     fn the_last_line_of_counts_gives_what_the_suite_holds_and_left_out() {
         let counted = |skipped, deselected, held| Counts {
@@ -389,6 +405,16 @@ mod tests {
         assert_eq!(counts(""), None);
     }
 
+    /// A suite that left a test out is a finding at its project, and one that
+    /// ran every test is not.
+    ///
+    /// Scenario: the suite of `models/reference`, which holds 453 tests; once
+    /// with 1 skipped and 2 deselected, once with none left out.
+    ///
+    /// Expected behavior:
+    /// - the first is the whole
+    ///   ``[pytest] models/reference/pyproject.toml:1: The suite of `models/reference` ran 450 of the 453 test(s) it holds: 1 skipped and 2 deselected. — fix: Run `uv run pytest -q -rs` in `models/reference` to read which tests it leaves out, and let each run; a test that must go is removed, with a `Test-Change` trailer that names it.``;
+    /// - the second is no finding.
     #[test]
     fn a_suite_that_left_a_test_out_is_found_at_its_project_and_one_that_ran_all_is_not() {
         let model = Pytest::new("models/reference");
@@ -416,6 +442,15 @@ mod tests {
         );
     }
 
+    /// A failed test of a model is a finding at the line that raised.
+    ///
+    /// Scenario: the test `test_planted` of `models/reference`, which starts at
+    /// line 31 of `tests/test_decisions.py`, and whose assertion `1 == 2`
+    /// raised at line 33 of that file.
+    ///
+    /// Expected behavior:
+    /// - the finding is the whole
+    ///   ``[pytest] models/reference/tests/test_decisions.py:33: The test `test_planted` failed: assert 1 == 2. — fix: Run `uv run pytest tests/test_decisions.py::test_planted` in `models/reference` to read its output, and correct the test or the model.``.
     #[test]
     fn a_failed_test_is_found_at_the_line_that_raised() {
         let case = Failed {
@@ -433,6 +468,15 @@ mod tests {
         );
     }
 
+    /// Without a traceback, a failed test is a finding where it starts.
+    ///
+    /// Scenario: the test `test_x` of `models/m`, in `tests/test_x.py` at line
+    /// 9 as pytest counts from 0, which failed with no message and no
+    /// traceback.
+    ///
+    /// Expected behavior:
+    /// - the finding is at line 10 of `models/m/tests/test_x.py`;
+    /// - its message is ``The test `test_x` failed.``.
     #[test]
     fn without_a_traceback_the_test_is_found_where_it_starts() {
         let case = Failed {
@@ -451,6 +495,13 @@ mod tests {
         assert_eq!(found.message, "The test `test_x` failed.");
     }
 
+    /// An error of collection with no file is a finding at the model's project.
+    ///
+    /// Scenario: the module `tests.test_x` of `models/m`, which failed to be
+    /// collected, with no file and no line.
+    ///
+    /// Expected behavior:
+    /// - the finding is at line 1 of `models/m/pyproject.toml`.
     #[test]
     fn a_collection_error_with_no_file_is_found_at_the_project() {
         let case = Failed {

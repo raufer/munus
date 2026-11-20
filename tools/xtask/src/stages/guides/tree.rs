@@ -366,6 +366,16 @@ mod tests {
         tree
     }
 
+    /// A file's first doc line is the first line of its module's docs.
+    ///
+    /// Scenario: three texts: a licence line, then a module's doc of a first
+    /// line and more; a module's doc whose first line is empty; and code with
+    /// no doc.
+    ///
+    /// Expected behavior:
+    /// - the first text's line is `Reads a thing.`;
+    /// - the doc whose first line is empty has none;
+    /// - the code with no doc has none.
     #[test]
     fn a_first_doc_line_is_the_first_line_of_the_module_s_docs() {
         assert_eq!(
@@ -376,6 +386,21 @@ mod tests {
         assert_eq!(first_doc_line("fn main() {}\n"), None);
     }
 
+    /// Each unit is the child of the nearest place above it, in the map's
+    /// order.
+    ///
+    /// Scenario: a tree of the crates `wire`, `cli` under `crates/cli`, and the
+    /// tool `xtask`, with hubs at the root, `crates`, `crates/cli`,
+    /// `crates/cli/cli`, `crates/wire` and `tools`, and the row `crates/cli`
+    /// ranked before `crates/wire`.
+    ///
+    /// Expected behavior:
+    /// - the root's children are `crates` and `tools`;
+    /// - the children of `crates` are `crates/cli` and `crates/wire`, in their
+    ///   rank;
+    /// - the child of `crates/cli` is `crates/cli/cli`;
+    /// - the child of `tools` is `tools/xtask`;
+    /// - `crates/wire` has no child.
     #[test]
     fn each_unit_is_the_child_of_the_nearest_place_above_it_in_the_map_s_order() {
         let tree = tree();
@@ -387,6 +412,15 @@ mod tests {
         assert_eq!(tree.children("crates/wire"), Vec::<String>::new());
     }
 
+    /// A chain is the root and each place down to the folder.
+    ///
+    /// Scenario: the same tree, and the chain to `crates/cli/cli`; the hubs of
+    /// the root and of `crates/cli`.
+    ///
+    /// Expected behavior:
+    /// - the chain is the root, `crates`, `crates/cli` and `crates/cli/cli`;
+    /// - the root's hub is `AGENTS.md`;
+    /// - the hub of `crates/cli` is `crates/cli/AGENTS.md`.
     #[test]
     fn a_chain_is_the_root_and_each_place_down_to_the_folder() {
         assert_eq!(

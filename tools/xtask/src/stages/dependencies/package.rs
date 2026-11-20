@@ -215,6 +215,16 @@ mod tests {
         }
     }
 
+    /// A crate that may be published and states no `readme` is a finding at its
+    /// manifest.
+    ///
+    /// Scenario: the crate `munus-wire`, which may be published, and lacks only
+    /// `readme` of what a registry shows.
+    ///
+    /// Expected behavior:
+    /// - it gives one finding;
+    /// - the finding opens with
+    ///   ``[package] crates/wire/Cargo.toml:1: The published crate `munus-wire` states no `readme` ``.
     #[test]
     fn a_published_crate_that_states_no_readme_is_a_finding_at_its_manifest() {
         let lines: Vec<String> = unstated(&wire(&["readme"]))
@@ -226,6 +236,21 @@ mod tests {
         assert!(lines[0].starts_with("[package] crates/wire/Cargo.toml:1: The published crate `munus-wire` states no `readme`"));
     }
 
+    /// A refusal of `cargo package` falls on the crate that cargo names, or
+    /// else on the one it was verifying.
+    ///
+    /// Scenario: the crate `munus-wire`; once, cargo packages and verifies it
+    /// and then cannot read a schema; once, cargo packages `munus-cli` and then
+    /// cannot verify the manifest of `munus-wire`, because a dependency does
+    /// not specify a version.
+    ///
+    /// Expected behavior:
+    /// - the first refusal gives one finding, on the manifest of `munus-wire`,
+    ///   whose message says that `cargo package` refused `munus-wire` because
+    ///   it could not read the file;
+    /// - the second refusal's finding is on the manifest of `munus-wire`, and
+    ///   its message ends with
+    ///   ``dependency `gitdep` does not specify a version.``.
     #[test]
     fn a_refusal_falls_on_the_crate_cargo_names_or_was_verifying() {
         let member = wire(&[]);
@@ -255,6 +280,16 @@ mod tests {
         );
     }
 
+    /// A package without the licence's files is a finding for each file it
+    /// lacks.
+    ///
+    /// Scenario: the package of `munus-wire` listed with `LICENSE` and no
+    /// `NOTICE`; and listed with both.
+    ///
+    /// Expected behavior:
+    /// - the first gives one finding, which opens with
+    ///   ``The package of `munus-wire` holds no `NOTICE` ``;
+    /// - the second gives none.
     #[test]
     fn a_package_without_the_licence_s_files_is_a_finding_for_each() {
         let listed = "Cargo.toml\nLICENSE\nREADME.md\nsrc/lib.rs\n";
@@ -270,6 +305,14 @@ mod tests {
         assert_eq!(unlicensed(&wire(&[]), "LICENSE\nNOTICE\n"), Vec::new());
     }
 
+    /// A tool that may be published is told to say that it is not.
+    ///
+    /// Scenario: the member `xtask`, outside `crates/`, whose manifest states
+    /// no `publish = false`.
+    ///
+    /// Expected behavior:
+    /// - the finding, up to its fix, is
+    ///   ``[package] tools/xtask/Cargo.toml:1: `xtask` is a member outside `crates/`, and a member outside `crates/` states `publish = false`: a tool is never published.``.
     #[test]
     fn a_tool_that_may_be_published_is_told_to_say_it_is_not() {
         let tool = Package {

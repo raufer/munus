@@ -128,6 +128,16 @@ fn judged(due: &str, list: &str) -> (Exit, Vec<String>) {
     (exit, printed)
 }
 
+/// A run whose every due job succeeded is green, and a job it was not due may
+/// be skipped.
+///
+/// Scenario: a run due `plan` and `verify`, whose list of jobs holds `plan` and
+/// `verify` succeeded, `advisories` skipped, and `ci-ok` still running;
+/// `cargo xtask ci verdict` judges it on a machine that holds the workflow and
+/// the list and starts no program.
+///
+/// Expected behavior:
+/// - the verdict exits 0 and prints nothing on standard output.
 #[test]
 fn every_due_job_that_succeeded_is_green_and_a_job_not_due_may_be_skipped() {
     let list = listed(&[
@@ -139,6 +149,15 @@ fn every_due_job_that_succeeded_is_green_and_a_job_not_due_may_be_skipped() {
     assert_eq!(judged("plan verify", &list), (Exit::Clean, Vec::new()));
 }
 
+/// A due job that was skipped is not a success.
+///
+/// Scenario: a run due `plan` and `verify`, whose `plan` succeeded and whose
+/// `verify`, at line 7 of the workflow, was skipped.
+///
+/// Expected behavior:
+/// - the verdict exits 1;
+/// - it prints the one whole finding
+///   ``[ci-ok] .github/workflows/ci.yml:7: The job `verify` was due, and it was skipped: a job that did not run is not a success. — fix: Read the log of `verify` in this run, mend what it reports, and run the workflow again; `ci-ok` is green only when every job the run is due succeeds.``.
 #[test]
 fn a_due_job_that_was_skipped_is_not_a_success() {
     let list = listed(&[("plan", "success"), ("verify", "skipped")]);
@@ -154,6 +173,17 @@ fn a_due_job_that_was_skipped_is_not_a_success() {
     );
 }
 
+/// A due job missing from the run's list never started, as when the workflow
+/// drops it.
+///
+/// Scenario: a run due `plan` and `verify`, whose list of jobs holds `plan`,
+/// succeeded, and no `verify`.
+///
+/// Expected behavior:
+/// - the verdict exits 1;
+/// - it prints one finding;
+/// - the finding opens with
+///   ``[ci-ok] .github/workflows/ci.yml:7: The job `verify` was due, and it is not in the run's list of jobs: it never started.``.
 #[test]
 fn a_due_job_missing_from_the_list_never_started_as_when_the_workflow_drops_it() {
     let list = listed(&[("plan", "success")]);
@@ -165,6 +195,17 @@ fn a_due_job_missing_from_the_list_never_started_as_when_the_workflow_drops_it()
     assert!(printed[0].starts_with("[ci-ok] .github/workflows/ci.yml:7: The job `verify` was due, and it is not in the run's list of jobs: it never started."));
 }
 
+/// A due job that failed, was cancelled or timed out makes the run red, each
+/// with its own words.
+///
+/// Scenario: a run due `plan` and `verify`, whose `plan` succeeded. What varies
+/// is how `verify` ended: failed, cancelled, or timed out.
+///
+/// Expected behavior:
+/// - each verdict exits 1;
+/// - each prints one finding, which says `verify` was due and, in turn, that it
+///   failed, that it was cancelled before it passed, or that it ended
+///   `timed_out`, which is not `success`.
 #[test]
 fn a_due_job_that_failed_was_cancelled_or_timed_out_is_red_each() {
     for (conclusion, said) in [
@@ -184,6 +225,15 @@ fn a_due_job_that_failed_was_cancelled_or_timed_out_is_red_each() {
     }
 }
 
+/// A job that ran and failed makes the run red, though the run was not due it.
+///
+/// Scenario: a run due `plan` and `verify`, both succeeded, whose `advisories`,
+/// at line 9 of the workflow, ran and failed.
+///
+/// Expected behavior:
+/// - the verdict exits 1;
+/// - its first finding opens with
+///   ``[ci-ok] .github/workflows/ci.yml:9: The job `advisories` was not due, and it ran and it failed.``.
 #[test]
 fn a_job_that_ran_and_failed_is_red_though_the_run_was_not_due_it() {
     let list = listed(&[
@@ -198,6 +248,13 @@ fn a_job_that_ran_and_failed_is_red_though_the_run_was_not_due_it() {
     assert!(printed[0].starts_with("[ci-ok] .github/workflows/ci.yml:9: The job `advisories` was not due, and it ran and it failed."));
 }
 
+/// A due job that has not ended is not a success.
+///
+/// Scenario: a run due `plan`, whose `plan` has no conclusion yet.
+///
+/// Expected behavior:
+/// - the verdict gives one finding;
+/// - its message is ``The job `plan` was due, and it has not ended.``.
 #[test]
 fn a_job_that_has_not_ended_is_not_a_success() {
     let found = verdict(
@@ -216,6 +273,18 @@ fn a_job_that_has_not_ended_is_not_a_success() {
     );
 }
 
+/// A list of jobs that cannot be read, or a run due nothing, is a tool failure
+/// and never green.
+///
+/// Scenario: a run due `plan` whose list is not JSON; one whose list holds no
+/// `jobs`; a run due nothing, whose `plan` succeeded; and a list with a job
+/// that has no `name`.
+///
+/// Expected behavior:
+/// - the list that is not JSON exits 2;
+/// - the list with no `jobs` exits 2;
+/// - the run due nothing exits 2;
+/// - the job with no `name` is refused with ``A job has no `name`.``.
 #[test]
 fn a_list_that_cannot_be_read_or_a_run_due_nothing_is_a_failed_tool_never_green() {
     assert_eq!(judged("plan", "not json").0, Exit::ToolFailed);
@@ -244,6 +313,19 @@ fn change(paths: &[&str]) -> Change {
     }
 }
 
+/// The plan is due `verify` on every change, and the advisories on a change to
+/// a dependency or on the schedule.
+///
+/// Scenario: a pull request that changes `README.md`; a pull request that
+/// changes a crate's manifest; the schedule; and a run started by hand on a
+/// branch, and on `main`.
+///
+/// Expected behavior:
+/// - the first pull request is due `plan` and `verify`;
+/// - the pull request that changes a manifest is due `plan`, `verify` and
+///   `advisories`;
+/// - the schedule is due `plan`, `advisories` and `rules`;
+/// - the run by hand on a branch is refused, and the one on `main` is planned.
 #[test]
 fn the_plan_is_due_verify_on_every_change_and_the_advisories_on_a_dependency_or_the_schedule() {
     assert_eq!(
@@ -308,6 +390,14 @@ fn verify_judges_the_change_against_the_base_that_the_plan_gives() {
     );
 }
 
+/// The job `advisories` audits the site's lockfile with pnpm at its pin.
+///
+/// Scenario: the workflow `.github/workflows/ci.yml` as committed, its steps of
+/// the job `advisories`.
+///
+/// Expected behavior:
+/// - a step fetches `pnpm` checked against the checksum of its pin, and it
+///   comes before the step that runs `pnpm --dir site audit`.
 #[test]
 fn the_advisories_job_audits_the_site_s_lockfile_with_pnpm_at_its_pin() {
     let document = xtask::ci::shape::parse(CI).unwrap_or_default();
