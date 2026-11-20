@@ -107,7 +107,7 @@ fn uses(step: &Value, prefix: &str) -> bool {
 /// and `*` and `?` as globs, can read `word`, letters of either case alike.
 /// A pattern with a glob this does not read (`[`, `{`, `!`) can read any
 /// word.
-pub(super) fn could_be(pattern: &str, word: &str) -> bool {
+pub(in crate::ci) fn could_be(pattern: &str, word: &str) -> bool {
     let mut glob = String::new();
     let mut rest = pattern;
     while let Some((head, tail)) = rest.split_once("${{") {

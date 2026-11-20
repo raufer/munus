@@ -68,3 +68,16 @@ fn a_scan_whose_self_check_runs_after_it_is_found() {
     assert!(moved.contains(&format!("          fi\n{CANARY}")));
     assert_eq!(found(&moved), unproved());
 }
+
+#[test]
+fn a_self_check_written_in_a_comment_is_not_run() {
+    let commented = CI.replacen(CANARY, &CANARY.replacen("bash", "# bash", 1), 1);
+    let trailing = CI.replacen(
+        CANARY,
+        "          echo checked # bash .github/secrets-canary.sh \"$RUNNER_TEMP/canary\"\n",
+        1,
+    );
+
+    assert_eq!(found(&commented), unproved());
+    assert_eq!(found(&trailing), unproved());
+}

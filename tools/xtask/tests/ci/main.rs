@@ -11,6 +11,7 @@ mod held;
 mod rules;
 mod scanned;
 mod shape;
+mod swallowed;
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;

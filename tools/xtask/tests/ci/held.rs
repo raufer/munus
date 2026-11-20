@@ -98,10 +98,82 @@ fn a_later_line_that_names_no_owner_takes_the_path_from_its_owner() {
 #[test]
 fn a_folder_that_holds_a_held_path_covers_it_and_a_line_of_every_path_too() {
     let without = planted("/.github/CODEOWNERS @raufer\n", "");
-    let everything = findings("* @raufer\n");
+    let everything: Vec<String> = findings("* @raufer\n")
+        .into_iter()
+        .map(|finding| finding.message)
+        .collect();
 
     assert_eq!(without, Vec::new());
-    assert_eq!(everything, Vec::new());
+    assert_eq!(
+        everything,
+        [
+            "The line `*` holds a path that `HELD` of `tools/xtask/src/ci/held.rs` does not, so the held paths are stated in two places that can drift."
+        ]
+    );
+}
+
+/// The findings of the file with `line` appended, as in `planted`.
+fn appended(line: &str) -> Vec<(String, String)> {
+    planted(
+        "**/conftest.py @raufer\n",
+        &format!("**/conftest.py @raufer\n{line}\n"),
+    )
+}
+
+/// The line, from 1, that a line appended to the file takes.
+fn last() -> usize {
+    OWNERS.lines().count() + 1
+}
+
+/// What a later line that reaches into `/tools/xtask/` with fewer owners
+/// says, at the appended line.
+fn reaching(pattern: &str) -> (String, String) {
+    (
+        format!(".github/CODEOWNERS:{}", last()),
+        format!(
+            "The line `{pattern}` comes after the line `/tools/xtask/` that holds `/tools/xtask/`, can match a path inside it, and names fewer of its owners, so a change there merges without their review."
+        ),
+    )
+}
+
+#[test]
+fn a_later_line_under_a_held_folder_with_no_owner_or_another_owner_is_found() {
+    let ownerless = appended("/tools/xtask/src/ci/held.rs");
+    let another = appended("/tools/xtask/src/ci/held.rs @someone-else");
+
+    assert_eq!(ownerless, [reaching("/tools/xtask/src/ci/held.rs")]);
+    assert_eq!(another, [reaching("/tools/xtask/src/ci/held.rs")]);
+}
+
+#[test]
+fn a_later_glob_that_reaches_into_a_held_folder_is_found() {
+    for glob in ["*.rs", "**/held.rs"] {
+        let found = appended(glob);
+
+        assert!(found.contains(&reaching(glob)), "{found:?}");
+        assert!(
+            found
+                .iter()
+                .all(|(at, _)| *at == format!(".github/CODEOWNERS:{}", last())),
+            "{found:?}"
+        );
+    }
+}
+
+#[test]
+fn a_later_line_under_a_held_folder_that_keeps_its_owners_is_no_finding() {
+    assert_eq!(appended("/tools/xtask/src/ @raufer"), Vec::new());
+}
+
+#[test]
+fn a_held_line_that_held_does_not_list_is_found() {
+    assert_eq!(
+        appended("/packaging/ @raufer"),
+        [(
+            format!(".github/CODEOWNERS:{}", last()),
+            "The line `/packaging/` holds a path that `HELD` of `tools/xtask/src/ci/held.rs` does not, so the held paths are stated in two places that can drift.".to_owned()
+        )]
+    );
 }
 
 /// Runs `cargo xtask ci shape` on a machine that holds the workflow, the

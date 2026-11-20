@@ -3,11 +3,14 @@
 //! `.github/secrets-canary.sh`, runs in the same job and before the scan,
 //! since a scan whose scanner has not just found what it must is no proof.
 //! A scan is a line of a script that runs `betterleaks` to read anything;
-//! asking it its version or its help is not one.
+//! asking it its version or its help is not one. A script is read as code
+//! ([`shell`](super::shell)): the self-check named in a comment is not run.
+//! That the self-check's failure fails its step is the rule of
+//! [`swallowed`](super::swallowed).
 
 use serde_json::Value;
 
-use super::Found;
+use super::{Found, shell};
 
 /// The self-check of the scan, as a script calls it.
 pub const CANARY: &str = ".github/secrets-canary.sh";
@@ -21,10 +24,8 @@ const IDLE: [&str; 4] = ["version", "--version", "help", "--help"];
 /// The rule of a job that scans: the self-check runs first, in the same job.
 pub(super) fn scanned(found: &mut Found<'_>, id: &str, steps: &[Value]) {
     let lines = steps.iter().enumerate().flat_map(|(at, step)| {
-        step.get("run")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .lines()
+        shell::code(step.get("run").and_then(Value::as_str).unwrap_or_default())
+            .into_iter()
             .map(move |line| (at, line))
     });
     let mut checked = false;
