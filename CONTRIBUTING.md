@@ -2,7 +2,7 @@
 
 munus is built from one text, the kernel specification, [`docs/spec/kernel.md`](docs/spec/kernel.md), and checked against its models. A change to what the kernel does starts there.
 
-To ask a question or propose a change, open an issue. To report a vulnerability, follow [`SECURITY.md`](SECURITY.md) instead.
+To ask a question or propose a change, open an issue. To report a vulnerability, follow [`SECURITY.md`](SECURITY.md) instead. Everyone who takes part in the project follows its [code of conduct](CODE_OF_CONDUCT.md).
 
 ## How a change is made
 
