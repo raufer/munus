@@ -8,7 +8,9 @@
 //! scripts and the one gzip. `packaging/review.py check` holds which release
 //! is the last. `packaging/gate.py check` holds each condition of the gate,
 //! and `packaging/published.py cases` each registry's whole path, on recorded
-//! answers of GitHub and of the registries. `packaging/npm/check.js` runs the
+//! answers of GitHub and of the registries. `packaging/approval.py check`
+//! signs and verifies with keys it makes, and holds each refusal of the
+//! signed approval and of a change to its signers. `packaging/npm/check.js` runs the
 //! package that chooses with no platform's package, with `MUNUS_BINARY`, and
 //! with its platform's package, and holds that it asks no network. Each
 //! prints one line a case, `pass: …` or `FAIL: …`. A failed case, a script
@@ -27,11 +29,12 @@ pub const CHOOSER_CASES: &str = "packaging/npm/check.js";
 
 /// Each script of `packaging/` that `uv` runs with its own cases: its path,
 /// the argument that runs them, and how many cases it holds.
-pub const SCRIPTS: [(&str, &str, usize); 4] = [
+pub const SCRIPTS: [(&str, &str, usize); 5] = [
     ("packaging/package.py", "check", 50),
     ("packaging/review.py", "check", 6),
     ("packaging/gate.py", "check", 17),
     ("packaging/published.py", "cases", 13),
+    ("packaging/approval.py", "check", 32),
 ];
 
 /// How many cases the chooser's script holds.

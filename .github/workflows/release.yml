@@ -22,6 +22,14 @@ on:
         description: Publish to crates.io, PyPI and npm once the owner approves. Unticked, a dry run that publishes nothing.
         type: boolean
         default: false
+      approval:
+        description: The signed approval, as `packaging/approval.py sign` prints it (base64 of the armoured signature). Needed to publish.
+        type: string
+        default: ""
+      expires:
+        description: When the signed approval expires, as `packaging/approval.py sign` prints it (UTC, to the second).
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -491,6 +499,37 @@ jobs:
   # environment `release` is a gate; and nothing runs beside the credential
   # but the upload and what reads the registry. The stage `release` of
   # `cargo xtask verify` holds this shape.
+  # The signed approval: a person's signature over this run's repository,
+  # commit, version and checksums (packaging/approval.py). It refuses a run
+  # that publishes without one; a dry run prints its verdict.
+  approval:
+    name: the signed approval
+    needs: [plan, digests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: digests
+          path: sums
+      - name: Check the signed approval against this run's own facts
+        env:
+          APPROVAL: ${{ inputs.approval }}
+          EXPIRES: ${{ inputs.expires }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          ssh -V
+          if [ "$PUBLISH" = true ]; then
+            python3 -I packaging/approval.py gate --sums sums/SHA256SUMS
+          else
+            python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --report | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
   publish-crates:
     name: publish to crates.io
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
@@ -510,6 +549,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I packaging/gate.py
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: digests
+          path: sums
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: crates
@@ -539,6 +582,11 @@ jobs:
       - id: auth
         if: ${{ steps.left.outputs.count != '0' }}
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Check the signed approval, immediately before the upload
+        env:
+          APPROVAL: ${{ inputs.approval }}
+          EXPIRES: ${{ inputs.expires }}
+        run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS
       - name: Publish each crate that crates.io does not hold, in the order of their dependencies, without building them
         if: ${{ steps.left.outputs.count != '0' }}
         env:
@@ -571,6 +619,10 @@ jobs:
         run: python3 -I packaging/gate.py
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: digests
+          path: sums
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
           pattern: platform-*
           path: artefacts
           merge-multiple: true
@@ -584,6 +636,11 @@ jobs:
           if [ -s left.txt ]; then python3 -I packaging/package.py check-wheel wheels/*.whl; fi
           count=$(wc -l < left.txt | tr -d ' ')
           echo "count=$count" >> "$GITHUB_OUTPUT"
+      - name: Check the signed approval, immediately before the upload
+        env:
+          APPROVAL: ${{ inputs.approval }}
+          EXPIRES: ${{ inputs.expires }}
+        run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS
       - if: ${{ steps.left.outputs.count != '0' }}
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
@@ -592,7 +649,7 @@ jobs:
   publish-npm:
     name: stage on npm
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
-    needs: [review, attest, prove, prove-musl]
+    needs: [review, attest, prove, prove-musl, approval]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release
@@ -611,6 +668,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I packaging/gate.py
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: digests
+          path: sums
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: site/package.json
@@ -624,6 +685,11 @@ jobs:
         with:
           name: chooser
           path: artefacts
+      - name: Check the signed approval, immediately before the upload
+        env:
+          APPROVAL: ${{ inputs.approval }}
+          EXPIRES: ${{ inputs.expires }}
+        run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS
       - name: Stage each platform's package, then the package that chooses, for the owner's approval
         run: |
           npm --version
@@ -660,8 +726,17 @@ jobs:
         run: python3 -I packaging/gate.py
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: digests
+          path: sums
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
           path: artefacts
           merge-multiple: true
+      - name: Check the signed approval, immediately before the upload
+        env:
+          APPROVAL: ${{ inputs.approval }}
+          EXPIRES: ${{ inputs.expires }}
+        run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS
       - name: Make the release as a draft, attach each asset it does not hold, then publish it
         run: |
           assets=(artefacts/*.tar.gz artefacts/*.cdx.json artefacts/*.sigstore.json artefacts/SHA256SUMS)

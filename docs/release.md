@@ -56,20 +56,21 @@ It is started by hand alone (`workflow_dispatch`), and the stage `release` refus
 | `chooser` | packs `@munus/munus`, and writes its bill of materials with `npm sbom`, listing the four platforms' packages | read the repository |
 | `boms` | installs `cargo-cyclonedx` at its pin, checks the release's tools with `cargo xtask doctor --release`, and writes a CycloneDX bill of materials for the program on each platform and for each crate | read the repository |
 | `digests` | checks that the run made every file `packaging/package.py files` names and nothing else, and lists each with its size and SHA-256 in the summary and in `SHA256SUMS` | read the repository |
+| `approval` | checks the signed approval (below) against this run's own repository, commit, version and `SHA256SUMS`: refuses a run that publishes without one, and prints its verdict in a dry run | read the repository |
 | `attest` | one for each bill of materials: names its artefacts and their digests; in a release, and only then, GitHub's attestation of build provenance for them, and one that binds the bill to them, each kept as a Sigstore bundle | `id-token`, `attestations` |
 | `prove` | one for each platform, on its own runner: checks the wheel against the one list and PyPI's tag rule (`package.py check-wheel`), then with `twine check --strict`, `check-wheel-contents` and `wheel unpack` (each file against its `RECORD`, and the program executable); `uvx --offline --no-index` runs the program from the wheel, and `npx --offline` from the two npm packages, with npm's registry set to an address that nothing listens on; each answer must be one JSON line with `ok` true | read the repository |
 | `prove-musl` | the same runs on Alpine, in a container on each Linux runner, with `uv` installed from `packaging/musl/uv.txt` with every hash required | read the repository |
-| `publish-crates` | refuses unless the gate holds; packages the crates again, without building them, and checks each is byte for byte the one attested; asks crates.io which it holds; for the rest, asks crates.io for a short-lived credential by trusted publishing, and publishes them without building them | `id-token`, read environments |
-| `publish-pypi` | refuses unless the gate holds; asks PyPI which wheels it holds; checks the rest against the one list and PyPI's tag rule again; uploads them by trusted publishing with PyPI's own action, which makes a PEP 740 attestation for each wheel. It stays in this workflow: PyPI's attestations are refused from a reusable one | `id-token`, read environments |
-| `publish-npm` | refuses unless the gate holds; stages each platform's package, then `@munus/munus`, in the order `package.py npm-order` gives, those that npm does not hold, by trusted publishing, with provenance; each staged version waits for a maintainer's second factor | `id-token`, read environments |
-| `publish-github` | refuses unless the gate holds; after the three registries: makes the release `v<version>` as a draft, attaches each asset it does not hold, and publishes it | write the repository's contents, read environments |
+| `publish-crates` | refuses unless the gate holds, and checks the signed approval again in the step right before its upload; packages the crates again, without building them, and checks each is byte for byte the one attested; asks crates.io which it holds; for the rest, asks crates.io for a short-lived credential by trusted publishing, and publishes them without building them | `id-token`, read environments |
+| `publish-pypi` | refuses unless the gate holds, and checks the signed approval again in the step right before its upload; asks PyPI which wheels it holds; checks the rest against the one list and PyPI's tag rule again; uploads them by trusted publishing with PyPI's own action, which makes a PEP 740 attestation for each wheel. It stays in this workflow: PyPI's attestations are refused from a reusable one | `id-token`, read environments |
+| `publish-npm` | refuses unless the gate holds, and checks the signed approval again in the step right before its upload; stages each platform's package, then `@munus/munus`, in the order `package.py npm-order` gives, those that npm does not hold, by trusted publishing, with provenance; each staged version waits for a maintainer's second factor | `id-token`, read environments |
+| `publish-github` | refuses unless the gate holds, and checks the signed approval again in the step right before its upload; after the three registries: makes the release `v<version>` as a draft, attaches each asset it does not hold, and publishes it | write the repository's contents, read environments |
 | `verify` | checks every channel as a person will (below), after the release; until each staged npm version is approved it fails, and is run again once they are | read the repository and its attestations |
 
-The publishing jobs run only when the run was started by hand, with `publish` ticked, from `main`, on a public repository, after `review`, `attest`, `prove` and `prove-musl` have passed, and after the environment's approval. In them nothing but the upload and what asks the registry runs beside the credential: the crates are not compiled there (`--no-verify`), since the job `crates` built each from its package and the bytes are checked equal.
+The publishing jobs run only when the run was started by hand, with `publish` ticked, from `main`, on a public repository, after `review`, `attest`, `prove`, `prove-musl` and `approval` have passed, and after the environment's approval. In them nothing but the upload and what asks the registry runs beside the credential: the crates are not compiled there (`--no-verify`), since the job `crates` built each from its package and the bytes are checked equal.
 
 Each publishing job can be run again. Before uploading a version it asks its registry: a version the registry holds with the same digest is left out; one it holds with other bytes stops the job (below); the rest is uploaded. A failure in transit is mended by running the failed job again, never by a new version. The stage `release` hands the check a registry's three answers on each of the four channels and holds each outcome.
 
-A release that stops half published is finished, never started over: run its failed jobs again, and each registry keeps what it holds. The order is fixed: crates.io, PyPI and npm, each platform's npm package before `@munus/munus`, and the release on GitHub last, once the three hold the version; the stage `release` holds npm's order and that the release on GitHub waits on the three. PyPI shows a release's wheels one by one, as each is uploaded, so for a moment it can offer some platforms' wheels and not others.
+A release that stops half published is finished, never started over: run its failed jobs again, and each registry keeps what it holds. The publishing jobs run in this order, each after the one before: `publish-npm`, `publish-crates`, `publish-pypi`, `publish-github`. What can be undone goes first: npm's staging, which a person approves or rejects; then crates.io and PyPI, which are permanent; then the release on GitHub; and last the person's `npm stage approve`, each platform's package before `@munus/munus`. The stage `release` holds each job's `needs:`, npm's order, and that this page names the jobs in the workflow's order. PyPI shows a release's wheels one by one, as each is uploaded, so for a moment it can offer some platforms' wheels and not others.
 
 PyPI's wheels carry PyPI's own attestations, which `pypa/gh-action-pypi-publish` makes at the upload; the stage `release` holds that the job uploads with that action and does not turn them off. A dry run uploads nothing, so it makes none.
 
@@ -90,14 +91,45 @@ GitHub enforces an environment's required reviewers only where they are availabl
 
 An answer that cannot be read is a refusal. A refusal fails the job before any credential is asked for, and the step's log gives each reason, as ``gate.py: the environment `release` is no gate: it names no required reviewer.`` The job `review` prints the environment's part of the verdict in every run, without failing, so a maintainer sees it before approving. The stage `release` holds that each job bound to the environment has this shape, and asks the gate about an approved run of an environment that is a gate and an unapproved run of one that is not.
 
-"Prevent self-review" stays off: one maintainer both starts a release and approves it, and with that option on no one could approve.
+GitHub's environment approval is a second check once the repository is public. It does not need a person: whoever holds the maintainer's login, through GitHub's site or its API, can give it. What needs a person is the signed approval.
+
+## The signed approval
+
+A release publishes only with a person's signature over what it publishes. `packaging/approval.py sign` makes it: an OpenSSH signature (`ssh-keygen -Y sign`, the sshsig format), under the namespace `munus-release-approval`, over this text, each line ending in a line feed:
+
+```
+munus release approval v1
+repository <owner>/<name>, in lower case
+commit <the full sha the run is on>
+version <X.Y.Z>
+sha256sums <the SHA-256 of the run's SHA256SUMS>
+expires <UTC, to the second, ending in Z>
+```
+
+The run takes the signature and its expiry as two inputs, `approval` and `expires`. The job `approval`, and each publishing job again in the step right before its upload, rebuild the text from the run's own facts: its repository, its commit, the version of the root `Cargo.toml`, the digest of the `SHA256SUMS` this run made; only the expiry comes from the input. The expiry must be in the future and at most seven days ahead. `ssh-keygen -Y find-principals` must find the key in `.github/allowed_signers`, as the commit the run is on holds it, and `ssh-keygen -Y verify` must verify the text with that principal and the namespace. So a signature made over a dry run's checksums publishes only bytes equal to that dry run's. A signers file that is missing or holds no key holds no signer: every publish is refused.
+
+`.github/allowed_signers` is in ssh-keygen's ALLOWED SIGNERS format, one key a line, its principal a GitHub login, the line restricted to the namespaces `munus-release-approval` and `munus-signers-change`. A change to it is refused by `cargo xtask verify` unless `.github/allowed_signers.sig` beside it, by a key that the base's file holds, verifies over `munus allowed signers v1` and the new file's SHA-256, under `munus-signers-change`. The first key, which nothing can sign, is enrolled by a pull request of its own, on the owner's word.
+
+The person runs, at a terminal, from a checkout whose `origin/main` is fetched:
+
+```sh
+python3 packaging/approval.py sign --run <the dry run's id> --key <the key's handle> [--provider <the security key's library>]
+```
+
+It shows the version, the commit and every artefact's name and digest, asks before it signs, signs once (one touch, when the key lives in a security key or the Mac's Secure Enclave), verifies its own signature against `main`'s signers file, and prints the command that starts the publishing run with the two inputs. It refuses to run with no terminal on its input or under a coding agent's environment, since a prompt that an agent raised is one a person might touch without reading.
+
+| | |
+|---|---|
+| Stopped | an agent, or anyone holding the maintainer's login, that starts a release and approves it through GitHub's API or site |
+| Not stopped | someone who rewrites the workflow or the signers' rule through a merged pull request (visible, on held paths); a compromised machine that waits for a touch made for something else; a person who touches without reading |
 
 ## What a maintainer sets up once
 
 The repository's settings must hold:
 
-1. An environment named `release` on the repository, whose required reviewer is the maintainer who approves releases, with "prevent self-review" off, administrators not allowed to bypass it, and deployments limited to the branch `main`. The job `review` says whether GitHub holds it so.
+1. An environment named `release` on the repository, whose required reviewer is the maintainer who approves releases, with administrators not allowed to bypass it, and deployments limited to the branch `main`. The job `review` says whether GitHub holds it so.
 2. Immutable releases, on.
+3. The first key of `.github/allowed_signers`, the maintainer's, by a pull request of its own.
 
 In each registry, a trusted publisher names the repository `reveal-hub/munus`, the workflow's file `release.yml` and the environment `release`, all three.
 
@@ -107,6 +139,8 @@ In each registry, a trusted publisher names the repository `reveal-hub/munus`, t
 
 ## The first release
 
+The repository starts public: its first commit is the tree this page describes, and the environment `release` and the first signer are set up (above) before the first run.
+
 1. **TestPyPI, before anything else**: PyPI's rule admits each of a Linux wheel's tags, and other projects' wheels on PyPI carry a glibc and a musl tag in one name; this release has not uploaded one yet, and the check costs a minute. Upload one Linux wheel of a dry run to TestPyPI, with a TestPyPI account's credential:
 
    ```sh
@@ -114,32 +148,34 @@ In each registry, a trusted publisher names the repository `reveal-hub/munus`, t
    ```
 
    `twine`'s pin is in `[package.metadata.pins]` of `tools/xtask/Cargo.toml`. If TestPyPI accepts it, go on. If it refuses the name, each Linux platform needs two wheels, one tagged `manylinux_2_17` and one `musllinux_1_1`, holding the same binary: a change to `packaging/release.toml` and the producer, made before the first release.
-2. Make the repository public, and declare the environment `release` (above). Merge the release's change to `main`, start the workflow from `main` with `publish` unticked, and read the dry run as below; its `review` must say that the environment is a gate.
-3. **crates.io**, from a clean checkout of that commit, with a credential that may publish new crates and expires within the day:
+2. Start the workflow from `main` with `publish` unticked, and read the dry run as below; its `review` must say that the environment is a gate. Its artefacts are kept 14 days: the steps below use them within that time, or start again from a new dry run.
+3. **npm first, which can be undone**: download the dry run's artefacts, and stage the five packages from them, each platform's first, then `@munus/munus`. Approve none of them yet. Staging a new package makes the public placeholder `0.0.0-stage`; a version staged by hand carries no provenance, which the trusted publisher gives the later ones.
+
+   ```sh
+   npm stage publish munus-darwin-arm64-<version>.tgz   # and the three others
+   npm stage publish munus-munus-<version>.tgz
+   npm stage list
+   ```
+
+   Then set up trusted publishing on each package as above. Nothing permanent is published before staging has worked.
+4. **crates.io**, from a clean checkout of the dry run's commit, with a credential that may publish new crates and expires within the day:
 
    ```sh
    cargo publish --locked -p munus-wire -p munus-kernel -p munus-cli -p munus
    ```
 
    Cargo publishes the four in the order of their dependencies. The workflow later compares each published crate with the one it built, so publish from that same commit, unchanged. Revoke the credential, then set up trusted publishing on each crate as above.
-4. Start the workflow from `main` with `publish` ticked, read the review, and approve the environment `release`. `publish-crates` finds the four crates held as built and publishes nothing; `publish-pypi` uploads the wheels; `publish-npm` stops at the first package npm does not hold yet, and names it; `publish-github` and `verify` wait on it.
-5. **npm**: download that run's artefacts, and stage the five packages from them, each platform's first, then `@munus/munus`:
-
-   ```sh
-   npm stage publish munus-darwin-arm64-<version>.tgz   # and the three others
-   npm stage publish munus-munus-<version>.tgz
-   npm stage list
-   npm stage approve <stage-id>   # each platform's first, `@munus/munus` last
-   ```
-
-   Then set up trusted publishing on each package as above, and re-run the run's failed jobs: `publish-npm` finds the five held as built and passes, `publish-github` makes the release and tags `v<version>`, and `verify` checks every channel.
+5. **The signed approval**: `python3 packaging/approval.py sign --run <the dry run's id> --key <the key's handle>`, at a terminal. It signs over the dry run's `SHA256SUMS`, so the publishing run publishes only bytes equal to the dry run's.
+6. Start the publishing run with the command it prints, read the review, and approve the environment `release` each time a publishing job asks for it. `publish-npm` finds the five staged packages, `publish-crates` the four crates held as built, `publish-pypi` uploads the wheels, `publish-github` makes the release and tags `v<version>`.
+7. **Last, the person**: `npm stage approve <stage-id>` for each platform's package first and `@munus/munus` last, with the second factor; then re-run `verify`.
 
 ## Every later release
 
-1. A pull request bumps the version (above). Once it is on `main`, start the workflow from `main` with `publish` ticked.
-2. Read the review and the dry run's parts of the run, then approve the environment `release` each time a publishing job asks for it.
-3. Approve the five staged npm versions: `npm stage list`, then `npm stage approve <stage-id>` for each platform's package first and `@munus/munus` last, with the second factor: approved first, `@munus/munus` would install with no platform's package to run.
-4. Re-run the job `verify` once the npm versions are approved, if it failed before.
+1. A pull request bumps the version (above). Once it is on `main`, start the workflow from `main` with `publish` unticked, and read the dry run.
+2. Sign the approval over the dry run (`approval.py sign --run <its id>`), within its 14 days, and start the publishing run with the command it prints.
+3. Read the review, then approve the environment `release` each time a publishing job asks for it.
+4. Approve the five staged npm versions, last: `npm stage list`, then `npm stage approve <stage-id>` for each platform's package first and `@munus/munus` last, with the second factor: approved first, `@munus/munus` would install with no platform's package to run.
+5. Re-run the job `verify` once the npm versions are approved, if it failed before.
 
 Do not start another publishing run while staged npm versions wait: the workflow cannot see a staged version, and what npm does with a version staged twice is not known here.
 
@@ -149,6 +185,7 @@ The publishing jobs stop when a registry holds this release's version with bytes
 
 ## Reading a dry run
 
+- **approval** prints its verdict on the run's signed approval: a dry run carries none, and refuses so, as `approval.py: refused: the approval expired at ` or `the run carries no approval`, or, with no key in the signers file, that it holds no key.
 - **plan** lists every file of the release; **digests** checks the run made exactly those, and its summary is the table of each file, its size and its SHA-256.
 - **crates** prints `Packaging munus-wire`, `munus-cli`, `munus`, `munus-kernel` and a `Verifying` line for each: a crate that does not build from its package fails here.
 - **build** prints each artefact's SHA-256 beside the binary's. The binary in the archive, the wheel and the npm package of a platform is the same file.
@@ -161,12 +198,12 @@ The publishing jobs stop when a registry holds this release's version with bytes
 
 The job `review` writes into the run's summary:
 
-- the last release, the newest tag `v*` that `main` holds, and every commit since it;
+- the last release, the one GitHub published last (a tag pushed without a release moves nothing), and every commit since it;
 - every path those commits change, with each path that `.github/CODEOWNERS` names marked as held;
 - each crate of `Cargo.lock` added, removed or moved to another version, which is what changed in the bills of materials, since each bill lists the crates of the lockfile that its artefact is built from;
 - whether the environment `release` is a gate.
 
-With the job `digests`, the summary also holds each artefact's SHA-256, which is the digest that its attestations name. Before the first tag, the review says that everything is new and lists every crate the lockfile holds.
+With the job `digests`, the summary also holds each artefact's SHA-256, which is the digest that its attestations name. Before the first published release, the review says that everything is new and lists every crate the lockfile holds.
 
 ## Verifying a release
 
@@ -183,10 +220,10 @@ npm audit signatures   # in a project that installed @munus/munus
 
 The second refuses an attestation that a pull request or another branch made; add `--predicate-type https://cyclonedx.org/bom` to check an artefact's bill of materials. Each attestation's bundle is also an asset of the release, for a check offline (`--bundle`).
 
-## On the day the repository is public
+## A public repository
 
 - **Attestations** are made in a release, and never in a dry run. A public repository's attestations go to Sigstore's public instance and its transparency log, which anyone can read and nobody can rewrite.
-- **The gate**: no publishing job runs while the repository is private.
+- **The gate**: no publishing job runs on a private repository.
 - **npm's provenance** is made only for a public package published from a public repository; the job `publish-npm` runs only then.
 
 ## Risks of the first day
@@ -195,7 +232,8 @@ Checked by no one before the first release:
 
 - that PyPI takes this release's own wheel with both sets of tags, which its rule and other projects' wheels say it does (the TestPyPI step above settles it; `uv` installs the wheel on glibc and on musl);
 - what npm does with a version staged a second time;
-- the gate against the environment as GitHub will hold it: before the repository was public, GitHub held the environment `release` with deployments limited to `main`, no required reviewer and administrators allowed to bypass it, and the gate refused it;
+- the gate against the environment as GitHub will hold it on the public repository;
+- the signed approval on a run that publishes, which no dry run reaches: a dry run shows only its refusal;
 - `publish-github` and `verify`, which no dry run reaches.
 
 The launcher was run under pnpm and under Yarn's plug-and-play from local files with no registry, on macOS arm64 only.

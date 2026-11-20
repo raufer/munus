@@ -21,11 +21,13 @@ pub mod cases;
 pub mod checks;
 pub mod held;
 pub mod licence;
+pub mod page;
 pub mod parsed;
 pub mod places;
 pub mod publishing;
 pub mod rerun;
 pub mod shape;
+pub mod signers;
 pub mod stated;
 
 use crate::context::Context;
@@ -74,13 +76,19 @@ impl Stage for Release {
             || context.change.touches(PACKAGING)
             || context.change.touches(WORKFLOW)
             || context.change.touches("Cargo.toml")
+            || context.change.touches(signers::SIGNERS)
+            || context.change.touches(page::PAGE)
         {
             Decision::Run
         } else {
             Decision::Skip(context.change.untouched(
-                "nothing of a release: not `packaging/`, its workflow, the root `Cargo.toml` or a published crate's manifest",
+                "nothing of a release: not `packaging/`, its workflow, its signers, its page, the root `Cargo.toml` or a published crate's manifest",
             ))
         }
+    }
+
+    fn detail(&self, context: &Context) -> Option<String> {
+        signers::note(context)
     }
 
     fn run(&self, context: &Context, system: &dyn System) -> Outcome {
@@ -97,6 +105,12 @@ impl Stage for Release {
         findings.extend(shape::shape(&workflow));
         findings.extend(shape::triggers(&workflow));
         findings.extend(publishing::publishing(&workflow));
+        let page = system
+            .read(&context.root.join(page::PAGE))
+            .unwrap_or_default();
+        if !page.is_empty() {
+            findings.extend(page::page_order(&page));
+        }
         let home = system.read(&context.root.join(HOME)).unwrap_or_default();
         findings.extend(licence::exceptions(&home));
         let recorded = held::held(context, system);
@@ -104,6 +118,11 @@ impl Stage for Release {
             return with(recorded, findings);
         }
         findings.extend(recorded.findings);
+        let signed = signers::held(context, system);
+        if !signed.failures.is_empty() {
+            return with(signed, findings);
+        }
+        findings.extend(signed.findings);
         if places::python_spelling(&stated.version).is_none() {
             // The producer refuses such a version, and its finding is above.
             return Outcome::found(findings);

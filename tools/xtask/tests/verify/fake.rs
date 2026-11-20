@@ -232,6 +232,7 @@ impl Fake {
             ("review.py check", exits(0, &passing(release_cases(1)))),
             ("gate.py check", exits(0, &passing(release_cases(2)))),
             ("published.py cases", exits(0, &passing(release_cases(3)))),
+            ("approval.py check", exits(0, &passing(release_cases(4)))),
             (
                 "npm/check.js",
                 exits(0, &passing(xtask::release::cases::CHOOSER_COUNT)),

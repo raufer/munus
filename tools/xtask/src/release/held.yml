@@ -107,6 +107,13 @@
         {
           "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
           "with": {
+            "name": "digests",
+            "path": "sums"
+          }
+        },
+        {
+          "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+          "with": {
             "name": "crates",
             "path": "attested"
           }
@@ -128,6 +135,14 @@
           "id": "auth",
           "if": "${{ steps.left.outputs.count != '0' }}",
           "uses": "rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9"
+        },
+        {
+          "env": {
+            "APPROVAL": "${{ inputs.approval }}",
+            "EXPIRES": "${{ inputs.expires }}"
+          },
+          "name": "Check the signed approval, immediately before the upload",
+          "run": "python3 -I packaging/approval.py gate --sums sums/SHA256SUMS"
         },
         {
           "env": {
@@ -172,9 +187,24 @@
         {
           "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
           "with": {
+            "name": "digests",
+            "path": "sums"
+          }
+        },
+        {
+          "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+          "with": {
             "merge-multiple": true,
             "path": "artefacts"
           }
+        },
+        {
+          "env": {
+            "APPROVAL": "${{ inputs.approval }}",
+            "EXPIRES": "${{ inputs.expires }}"
+          },
+          "name": "Check the signed approval, immediately before the upload",
+          "run": "python3 -I packaging/approval.py gate --sums sums/SHA256SUMS"
         },
         {
           "name": "Make the release as a draft, attach each asset it does not hold, then publish it",
@@ -195,7 +225,8 @@
         "review",
         "attest",
         "prove",
-        "prove-musl"
+        "prove-musl",
+        "approval"
       ],
       "permissions": {
         "actions": "read",
@@ -218,6 +249,13 @@
           "run": "python3 -I packaging/gate.py"
         },
         {
+          "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+          "with": {
+            "name": "digests",
+            "path": "sums"
+          }
+        },
+        {
           "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
           "with": {
             "node-version-file": "site/package.json",
@@ -238,6 +276,14 @@
             "name": "chooser",
             "path": "artefacts"
           }
+        },
+        {
+          "env": {
+            "APPROVAL": "${{ inputs.approval }}",
+            "EXPIRES": "${{ inputs.expires }}"
+          },
+          "name": "Check the signed approval, immediately before the upload",
+          "run": "python3 -I packaging/approval.py gate --sums sums/SHA256SUMS"
         },
         {
           "name": "Stage each platform's package, then the package that chooses, for the owner's approval",
@@ -276,6 +322,13 @@
         {
           "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
           "with": {
+            "name": "digests",
+            "path": "sums"
+          }
+        },
+        {
+          "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+          "with": {
             "merge-multiple": true,
             "path": "artefacts",
             "pattern": "platform-*"
@@ -285,6 +338,14 @@
           "id": "left",
           "name": "Keep the wheels that PyPI does not hold",
           "run": "mkdir wheels\npython3 -I packaging/published.py pypi artefacts > left.txt\nwhile read -r wheel; do mv \"$wheel\" wheels/; done < left.txt\nls -l wheels\nif [ -s left.txt ]; then python3 -I packaging/package.py check-wheel wheels/*.whl; fi\ncount=$(wc -l < left.txt | tr -d ' ')\necho \"count=$count\" >> \"$GITHUB_OUTPUT\"\n"
+        },
+        {
+          "env": {
+            "APPROVAL": "${{ inputs.approval }}",
+            "EXPIRES": "${{ inputs.expires }}"
+          },
+          "name": "Check the signed approval, immediately before the upload",
+          "run": "python3 -I packaging/approval.py gate --sums sums/SHA256SUMS"
         },
         {
           "if": "${{ steps.left.outputs.count != '0' }}",
@@ -499,6 +560,16 @@
     "on": {
       "workflow_dispatch": {
         "inputs": {
+          "approval": {
+            "default": "",
+            "description": "The signed approval, as `packaging/approval.py sign` prints it (base64 of the armoured signature). Needed to publish.",
+            "type": "string"
+          },
+          "expires": {
+            "default": "",
+            "description": "When the signed approval expires, as `packaging/approval.py sign` prints it (UTC, to the second).",
+            "type": "string"
+          },
           "publish": {
             "default": false,
             "description": "Publish to crates.io, PyPI and npm once the owner approves. Unticked, a dry run that publishes nothing.",

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Who may approve a release (packaging/approval.py), in ssh-keygen's ALLOWED
+# SIGNERS format: one key a line, its principal a GitHub login, the line
+# restricted to the approval's namespace and to the namespace of a change to
+# this file, as
+#
+#   <login> namespaces="munus-release-approval,munus-signers-change" ssh-ed25519 AAAA...
+#
+# It holds no key: until one is enrolled, every publish is refused. A change
+# to this file is refused by `cargo xtask verify` unless a key that the base's
+# file holds signs it (`allowed_signers.sig`, beside it); the first key, which
+# nothing can sign, is enrolled on the owner's word, by the rule for merging.

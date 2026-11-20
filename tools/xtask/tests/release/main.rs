@@ -15,6 +15,7 @@ mod fake;
 
 mod doctor;
 mod numbers;
+mod signers;
 
 use xtask::ci::shape;
 use xtask::context::Context;

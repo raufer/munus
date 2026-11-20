@@ -52,8 +52,21 @@ pub const CHAIN: [&str; 4] = [
     "publish-github",
 ];
 
-/// What the first publishing job waits on: every proof and the review.
-const PROOFS: [&str; 4] = ["review", "attest", "prove", "prove-musl"];
+/// What the first publishing job waits on: every proof, the review and the
+/// signed approval.
+const PROOFS: [&str; 5] = ["review", "attest", "prove", "prove-musl", "approval"];
+
+/// The check of the signed approval, as a step runs it.
+const APPROVAL: &str = "packaging/approval.py gate";
+
+/// Each uploading job, and how its upload step is known: an executed line
+/// that holds the text, or the action it uses.
+const UPLOADS: [(&str, &str); 4] = [
+    ("publish-crates", "cargo publish"),
+    ("publish-pypi", PYPI_ACTION),
+    ("publish-npm", "npm stage publish"),
+    ("publish-github", "gh release create"),
+];
 
 /// Words of an executed line that let its failure through.
 const SWALLOWED: [&str; 5] = ["|| true", "|| :", "|| exit 0", "set +e", "; true"];
@@ -129,6 +142,42 @@ pub fn publishing(text: &str) -> Vec<Finding> {
         &format!("Read the order from `python3 -I {NPM_ORDER} --within artefacts`."),
         &|job| parsed::step_running(job, NPM_ORDER).is_some(),
     );
+    need(
+        "approval",
+        "does not check the signed approval of a run that publishes",
+        &format!(
+            "Run `python3 -I {APPROVAL} --sums sums/SHA256SUMS`, with `--report` only when `publish` is not ticked."
+        ),
+        &|job| parsed::step_running(job, APPROVAL).is_some(),
+    );
+    for (name, upload) in UPLOADS {
+        need(
+            name,
+            "does not check the signed approval in the step immediately before its upload",
+            &format!(
+                "Run `python3 -I {APPROVAL} --sums sums/SHA256SUMS` in the step right before the upload, without `--report`."
+            ),
+            &|job| {
+                let steps = parsed::steps(job);
+                let at = steps.iter().position(|step| {
+                    parsed::executed(step)
+                        .iter()
+                        .any(|line| line.contains(upload))
+                        || step
+                            .get("uses")
+                            .and_then(Value::as_str)
+                            .is_some_and(|uses| uses.starts_with(upload))
+                });
+                at.and_then(|index| index.checked_sub(1))
+                    .and_then(|before| steps.get(before))
+                    .is_some_and(|step| {
+                        let lines = parsed::executed(step);
+                        lines.iter().any(|line| line.contains(APPROVAL))
+                            && !lines.iter().any(|line| line.contains("--report"))
+                    })
+            },
+        );
+    }
     for (index, name) in CHAIN.iter().enumerate() {
         let before: Vec<&str> = index
             .checked_sub(1)
@@ -239,7 +288,7 @@ fn at(line: u32, message: &str, fix: &str) -> Finding {
 mod tests {
     use super::publishing;
 
-    const JOBS: &str = "jobs:\n  build:\n    steps:\n      - run: |\n          uv pip install --no-config --python wheel-env --require-hashes --only-binary :all: -r packaging/wheel/build.txt\n      - run: wheel-env/bin/python -I packaging/package.py build-licences\n      - run: |\n          cargo build --release --locked -p munus\n          wheel-env/bin/python -I packaging/package.py platform --target x\n  prove-musl:\n    steps:\n      - run: |\n          pip install --quiet --require-hashes --only-binary :all: -r /w/packaging/musl/uv.txt\n  prove:\n    steps:\n      - run: python3 -I packaging/package.py check-wheel \"artefacts/$WHEEL\"\n  publish-npm:\n    needs: [review, attest, prove, prove-musl]\n    steps:\n      - run: order=$(python3 -I packaging/package.py npm-order --within artefacts)\n  publish-crates:\n    needs: [publish-npm]\n    steps:\n      - run: cargo publish --locked --no-verify \"${args[@]}\"\n  publish-pypi:\n    needs: [publish-crates]\n    steps:\n      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n      - uses: pypa/gh-action-pypi-publish@abc # v1\n        with:\n          packages-dir: wheels/\n  publish-github:\n    needs: [plan, publish-pypi]\n";
+    const JOBS: &str = "jobs:\n  build:\n    steps:\n      - run: |\n          uv pip install --no-config --python wheel-env --require-hashes --only-binary :all: -r packaging/wheel/build.txt\n      - run: wheel-env/bin/python -I packaging/package.py build-licences\n      - run: |\n          cargo build --release --locked -p munus\n          wheel-env/bin/python -I packaging/package.py platform --target x\n  prove-musl:\n    steps:\n      - run: |\n          pip install --quiet --require-hashes --only-binary :all: -r /w/packaging/musl/uv.txt\n  prove:\n    steps:\n      - run: python3 -I packaging/package.py check-wheel \"artefacts/$WHEEL\"\n  approval:\n    steps:\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n  publish-npm:\n    needs: [review, attest, prove, prove-musl, approval]\n    steps:\n      - run: order=$(python3 -I packaging/package.py npm-order --within artefacts)\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - run: npm stage publish --provenance x.tgz\n  publish-crates:\n    needs: [publish-npm]\n    steps:\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - run: cargo publish --locked --no-verify \"${args[@]}\"\n  publish-pypi:\n    needs: [publish-crates]\n    steps:\n      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - uses: pypa/gh-action-pypi-publish@abc # v1\n        with:\n          packages-dir: wheels/\n  publish-github:\n    needs: [plan, publish-pypi]\n    steps:\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - run: gh release create v1 --draft\n";
 
     fn said(text: &str) -> Vec<String> {
         publishing(text)
@@ -267,8 +316,8 @@ mod tests {
         ));
         assert!(holds(&off_unquoted, "attestations on"), "{off_unquoted:?}");
         let late = said(&JOBS.replace(
-            "      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n      - uses: pypa/gh-action-pypi-publish@abc # v1\n",
-            "      - uses: pypa/gh-action-pypi-publish@abc # v1\n      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n",
+            "      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - uses: pypa/gh-action-pypi-publish@abc # v1\n",
+            "      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - uses: pypa/gh-action-pypi-publish@abc # v1\n      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n",
         ));
         assert!(holds(&late, "before it uploads"), "{late:?}");
         let commented = said(&JOBS.replace(
@@ -361,5 +410,65 @@ mod tests {
             "env:\n  NODE_AUTH_TOKEN: ${{{{ secrets.NPM_TOKEN }}}}\n{JOBS}"
         ));
         assert!(holds(&secret, "names a stored secret"), "{secret:?}");
+    }
+
+    #[test]
+    fn each_upload_is_preceded_by_the_signed_approval_s_check() {
+        let check = "      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n";
+        for (upload, job) in [
+            ("      - run: cargo publish", "publish-crates"),
+            (
+                "      - uses: pypa/gh-action-pypi-publish@abc # v1\n",
+                "publish-pypi",
+            ),
+            ("      - run: npm stage publish", "publish-npm"),
+            ("      - run: gh release create", "publish-github"),
+        ] {
+            let unchecked = said(&JOBS.replace(&format!("{check}{upload}"), upload));
+            assert!(
+                holds(
+                    &unchecked,
+                    &format!(
+                        "The job `{job}` does not check the signed approval in the step immediately before its upload"
+                    )
+                ),
+                "{job}: {unchecked:?}"
+            );
+            let reported = said(&JOBS.replace(
+                &format!("{check}{upload}"),
+                &format!(
+                    "{}{upload}",
+                    check.replace("SHA256SUMS\n", "SHA256SUMS --report\n")
+                ),
+            ));
+            assert!(
+                holds(&reported, &format!("The job `{job}` does not check")),
+                "{job}: {reported:?}"
+            );
+        }
+        let early = said(&JOBS.replace(
+            "      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n",
+            "      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n",
+        ));
+        assert!(
+            holds(
+                &early,
+                "The job `publish-pypi` does not check the signed approval"
+            ),
+            "{early:?}"
+        );
+        let skipped = said(&JOBS.replace(
+            "    needs: [review, attest, prove, prove-musl, approval]\n",
+            "    needs: [review, attest, prove, prove-musl]\n",
+        ));
+        assert!(
+            holds(
+                &skipped,
+                "The job `publish-npm` does not wait on review, attest, prove, prove-musl, approval"
+            ),
+            "{skipped:?}"
+        );
+        let gone = said(&JOBS.replace("  approval:\n", "  approval-later:\n"));
+        assert!(holds(&gone, "has no job `approval`"), "{gone:?}");
     }
 }
