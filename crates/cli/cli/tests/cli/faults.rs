@@ -35,6 +35,20 @@ fn written(tree: Result<&Tree, munus_cli::Error>, words: &[&str]) -> (u8, String
     )
 }
 
+/// A fault of the program prints `internal_error` and exits 1.
+///
+/// Scenario: the outermost writer, `cli::run`, given two lines: `faulty qqq`, on the program's
+/// tree with one more leaf, `faulty`, whose run meets a fault, a value that did not become
+/// JSON; and `describe`, where the tree itself could not be made.
+///
+/// Expected behavior:
+/// - `faulty qqq` exits 1 and prints one line on standard output;
+/// - that line's command is `faulty`, its reason `internal_error` and its `args` the name
+///   `qqq`;
+/// - its first next action is the literal retry, `munus faulty qqq`;
+/// - standard error is asserted whole, one line: ``note: `munus` stopped on a fault of its own:
+///   a value did not become JSON, or the JSON did not become a value.``;
+/// - `describe` with no tree exits 1, with the command `munus` and no `args`.
 #[test]
 fn a_fault_of_the_program_prints_internal_error_and_exits_one() -> Result<(), Failed> {
     let tree = with(planted("faulty", faulty)?)?;
@@ -76,6 +90,15 @@ impl Write for Closed {
     }
 }
 
+/// A write that fails exits 1, with a note.
+///
+/// Scenario: the program's tree and the line `describe`, run by the outermost writer,
+/// `cli::run`, whose standard output is a stream whose reader is gone, as a closed pipe's
+/// is.
+///
+/// Expected behavior:
+/// - it exits 1, and standard error is asserted whole, one line:
+///   ``note: `munus` stopped on a fault of its own: a stream could not be written.``.
 #[test]
 fn a_write_that_fails_exits_one_with_a_note() -> Result<(), Failed> {
     let tree = munus_cli::tree()?;
@@ -99,6 +122,18 @@ fn a_write_that_fails_exits_one_with_a_note() -> Result<(), Failed> {
     Ok(())
 }
 
+/// The census splits a line into words as a shell splits it.
+///
+/// Scenario: five literal commands: `munus describe 'legal hold'`, a quoted word with a
+/// space; `munus describe 'it'\''s'`, a quote escaped between two quoted parts; `munus`
+/// alone; `other describe`, of another program; and `munus 'open`, a quote left open.
+///
+/// Expected behavior:
+/// - the first is the words `describe` and `legal hold`;
+/// - the second is the words `describe` and `it's`;
+/// - `munus` alone is no words;
+/// - `other describe` is not read;
+/// - `munus 'open` is not read.
 #[test]
 fn a_line_is_split_as_a_shell_splits_it() {
     let words = |words: &[&str]| Some(words.iter().map(|word| (*word).to_owned()).collect());

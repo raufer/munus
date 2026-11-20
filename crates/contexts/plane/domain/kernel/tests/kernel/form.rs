@@ -182,6 +182,21 @@ fn world(asking: &Asking) -> Answers {
     world
 }
 
+/// The example reads the principal, then the entry alone, then the rest in one round.
+///
+/// Scenario: the example of the form, a decider that reads what an act's admission reads
+/// first and decides nothing, asked at time 0 about ana's credential, the seat of the
+/// role `agent` at the point `ana` in the space `work`, the id `a1` and the role `review`; its
+/// questions answered round by round from a world that holds ana as the principal, no entry
+/// under the id, no chain, no declared role and no epoch.
+///
+/// Expected behavior:
+/// - every question it names is one the world answers, and it returns its output within 16
+///   rounds;
+/// - the questions of its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`
+///   and `Epochs` together;
+/// - the principal it read is ana;
+/// - the entry, the chain and the role it read are none, and it read no epoch.
 #[test]
 fn the_example_reads_the_principal_then_the_entry_alone_then_the_rest_in_one_round() {
     let asking = asking();
@@ -196,6 +211,19 @@ fn the_example_reads_the_principal_then_the_entry_alone_then_the_rest_in_one_rou
     );
 }
 
+/// A read left out of a decider's first half costs a round, which the count of rounds sees.
+///
+/// Scenario: two deciders asked the same at time 0 and answered from the same world: the
+/// example of the form, and the same example with the read of the epochs left out of its
+/// first half, its checks unchanged.
+///
+/// Expected behavior:
+/// - every question either names is one the world answers, and each returns its output within
+///   16 rounds;
+/// - the two reach the same output;
+/// - the questions of the one with a read left out are, by kind, `Principal`, then `Entry`,
+///   then `Chain` and `Role`, then `Epochs` alone;
+/// - the example takes 3 rounds, and the one with a read left out 4.
 #[test]
 fn a_read_left_out_of_the_first_half_costs_a_round_that_the_count_sees() {
     let asking = asking();
@@ -209,6 +237,13 @@ fn a_read_left_out_of_the_first_half_costs_a_round_that_the_count_sees() {
     assert_eq!((rounds.len(), more.len()), (3, 4));
 }
 
+/// A call with every answer already known names no question.
+///
+/// Scenario: the example of the form, called once at time 0 with every answer of its world
+/// already known.
+///
+/// Expected behavior:
+/// - it returns its output.
 #[test]
 fn a_call_with_every_answer_known_names_no_question() {
     let asking = asking();
