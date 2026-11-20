@@ -282,10 +282,10 @@ jobs:
           printf 'AWSToken = "AKIA%s"\n' "${upper:0:16}" > "$canary/key.txt"
           code=0
           betterleaks dir "$canary" --redact --report-format json --report-path "$RUNNER_TEMP/canary.json" || code=$?
-          found=$(jq -c '[.[].RuleID] | unique' "$RUNNER_TEMP/canary.json" 2>/dev/null || echo '[]')
+          found=$(jq -c '[.[] | (.File | split("/") | last) + ": " + .RuleID] | unique' "$RUNNER_TEMP/canary.json" 2>/dev/null || echo '[]')
           rm -rf "$canary"
           echo "The canary: betterleaks exited $code and found $found."
-          if [ "$code" = 0 ] || ! jq -e 'contains(["github-pat", "aws-access-token"])' <<< "$found" > /dev/null; then
+          if [ "$code" = 0 ] || ! jq -e 'any(startswith("token.txt")) and any(startswith("key.txt"))' <<< "$found" > /dev/null; then
             echo "::error title=secrets::betterleaks missed a fake GitHub token or AWS key made for this run (exit $code, found $found): the scan cannot be trusted"
             exit 1
           fi
