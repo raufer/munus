@@ -219,6 +219,20 @@ mod tests {
     use super::{command, resolve};
     use crate::Tree;
 
+    /// The words after `describe` become a key and a name, or a refusal gives the template
+    /// back.
+    ///
+    /// Scenario: the leaf `describe` reading six sets of words: none; `tree`, a key alone
+    /// that needs no name; `legal hold`, a name in two words; `word legal hold`, a key and
+    /// that name; `word`, a key with no name; and one empty word.
+    ///
+    /// Expected behavior:
+    /// - no words give no arguments;
+    /// - `tree` gives the key `tree` alone;
+    /// - `legal hold` gives the name `legal hold`;
+    /// - `word legal hold` gives the key `word` and the name `legal hold`;
+    /// - `word` and the empty word are each refused with details that hold the template
+    ///   alone, `usage` as `munus describe [<key>] [<name>]`, asserted whole.
     #[test]
     fn the_words_become_a_key_and_a_name_or_the_template_is_given_back() {
         let leaf = command().unwrap().leaf().clone();
@@ -243,6 +257,16 @@ mod tests {
         assert_eq!(resolved(&[""]), Err(template));
     }
 
+    /// A word is answered with its meaning and the section of the table of words.
+    ///
+    /// Scenario: a tree that holds the leaf `describe` alone, run on the words `legal hold`,
+    /// a word of the table of words of §12.
+    ///
+    /// Expected behavior:
+    /// - the outcome is a result;
+    /// - the result's word is `legal hold`;
+    /// - its section is `§12`;
+    /// - its meaning begins `an owner's instruction`.
     #[test]
     fn a_word_is_answered_with_its_meaning_and_the_section_of_the_table() {
         let describe = command().unwrap();

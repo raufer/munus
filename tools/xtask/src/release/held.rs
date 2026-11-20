@@ -209,6 +209,27 @@ mod tests {
     const WORKFLOW: &str = "on:\n  workflow_dispatch:\npermissions: {}\njobs:\n  build:\n    permissions:\n      contents: read\n    steps:\n      - run: make\n  publish:\n    environment: release\n    permissions:\n      id-token: write\n    steps:\n      - run: upload\n";
     const LOCK: &str = "# a lock\nhatchling==1.33.0 \\\n    --hash=sha256:aa \\\n    --hash=sha256:bb\n    # via x\n";
 
+    /// The record's view holds the jobs that hold a credential, the workflow's
+    /// own keys, and each lock's hashes.
+    ///
+    /// Scenario: a workflow started by hand with two jobs, `build`, which reads
+    /// the repository, and `publish`, in the environment `release` with
+    /// `id-token: write`; and a lock of one package, `hatchling`, with two
+    /// hashes. Then copies: `publish` running another command; `build` running
+    /// another command; a `push` trigger added; one of the lock's hashes taken
+    /// out; and the workflow's token read in `build`'s step; and an empty lock.
+    ///
+    /// Expected behavior:
+    /// - the view holds `publish` and not `build`;
+    /// - it holds the trigger `workflow_dispatch`;
+    /// - it holds `hatchling` with its two hashes;
+    /// - the view against itself differs nowhere;
+    /// - `publish` changed differs in `jobs.publish` alone;
+    /// - `build` changed differs nowhere;
+    /// - the trigger added differs in `workflow` alone;
+    /// - the hash taken out differs in `locks.lock.txt` alone;
+    /// - the token in `build` differs in `jobs.build` alone;
+    /// - an empty lock's view holds no package.
     #[test]
     fn the_view_holds_the_credentialed_jobs_the_workflow_s_keys_and_each_hash() {
         let held = view(WORKFLOW, &[("lock.txt", LOCK.to_owned())]).unwrap_or_default();

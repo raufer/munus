@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The crate's one error: what stopped a call of a store or of an anchor.
+//!
+//! A head or a signal that moved since the read, and a cursor that is too old, are answers,
+//! and no error: [`Commit::Moved`](crate::Commit::Moved) and
+//! [`Feed::TooOld`](crate::Feed::TooOld) carry them. Each member here is a condition with a
+//! stable code, and its message names no value.
+
+use std::fmt;
+
+/// Names what stopped a call of the store or the anchor.
+///
+/// # Examples
+///
+/// ```
+/// use munus_store::Error;
+///
+/// assert_eq!(Error::StaleEra.code(), "stale_era");
+/// assert!(Error::ALL.contains(&Error::NotBuilt));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Error {
+    /// The store has not built this call: what an implementation built in parts answers
+    /// (§13).
+    NotBuilt,
+    /// The store or the anchor could not be reached, or did not answer.
+    Unavailable,
+    /// What is read does not hold what was written: a backup, an export, or the store's own
+    /// data.
+    Unreadable,
+    /// The call names an era that is not the store's: a step written before a restore or a
+    /// promotion, or a restore or an import whose era is not after the store's.
+    StaleEra,
+    /// The step holds no entry.
+    EmptyStep,
+    /// An entry of the step does not follow the one before it: in the same generation at the
+    /// next revision, or at a later generation and a later revision (§1.1).
+    NotNext,
+    /// An entry of the step takes a time before that of the entry it follows (§1.1).
+    TimeBehind,
+    /// An entry of the step is recorded under an id that its author already has an entry
+    /// under (§9, clause 3).
+    IdRecorded,
+    /// An import was asked of a store that already holds a ledger.
+    NotEmpty,
+    /// An advance or a record names a value of the anchor that is not after the one it holds.
+    AdvanceBehind,
+}
+
+impl Error {
+    /// Every member, in the order of the sum.
+    pub const ALL: &'static [Self] = &[
+        Self::NotBuilt,
+        Self::Unavailable,
+        Self::Unreadable,
+        Self::StaleEra,
+        Self::EmptyStep,
+        Self::NotNext,
+        Self::TimeBehind,
+        Self::IdRecorded,
+        Self::NotEmpty,
+        Self::AdvanceBehind,
+    ];
+
+    /// Returns the member's code, which is stable: a caller and a log name the condition by
+    /// it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(munus_store::Error::IdRecorded.code(), "id_recorded");
+    /// ```
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::NotBuilt => "not_built",
+            Self::Unavailable => "unavailable",
+            Self::Unreadable => "unreadable",
+            Self::StaleEra => "stale_era",
+            Self::EmptyStep => "empty_step",
+            Self::NotNext => "not_next",
+            Self::TimeBehind => "time_behind",
+            Self::IdRecorded => "id_recorded",
+            Self::NotEmpty => "not_empty",
+            Self::AdvanceBehind => "advance_behind",
+        }
+    }
+
+    /// Returns what happened, as a clause that names no value.
+    const fn message(self) -> &'static str {
+        match self {
+            Self::NotBuilt => "the store has not built this call",
+            Self::Unavailable => "the store or the anchor could not be reached, or did not answer",
+            Self::Unreadable => "what was read does not hold what was written",
+            Self::StaleEra => "the call names an era that is not the store's",
+            Self::EmptyStep => "the step holds no entry",
+            Self::NotNext => "an entry of the step does not follow the one before it",
+            Self::TimeBehind => {
+                "an entry of the step takes a time before that of the entry it follows"
+            }
+            Self::IdRecorded => {
+                "an entry of the step is recorded under an id its author already has an entry under"
+            }
+            Self::NotEmpty => "an import was asked of a store that already holds a ledger",
+            Self::AdvanceBehind => "a value of the anchor would not move forward",
+        }
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.message())
+    }
+}
+
+impl std::error::Error for Error {}
