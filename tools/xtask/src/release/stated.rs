@@ -248,7 +248,7 @@ impl Spelled {
 }
 
 /// Every file under `folder`, at any depth.
-fn under(system: &dyn System, folder: &Path) -> Vec<PathBuf> {
+pub(crate) fn under(system: &dyn System, folder: &Path) -> Vec<PathBuf> {
     system
         .list(folder)
         .into_iter()
