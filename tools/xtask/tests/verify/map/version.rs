@@ -38,11 +38,26 @@ fn map_findings(dependency: &str) -> Vec<String> {
         .collect()
 }
 
+/// A crate depended on by version and named like a tool is not the tool.
+///
+/// Scenario: in git, a change to the manifest of `wire`, in which `munus-wire`
+/// declares `xtask = "0.1.0"`, by version and with no path, beside the tool
+/// `xtask` of the workspace.
+///
+/// Expected behavior:
+/// - the map gives no finding.
 #[test]
 fn a_crate_by_version_named_like_a_tool_is_not_the_tool() {
     assert_eq!(map_findings("xtask"), Vec::<String>::new());
 }
 
+/// A crate depended on by version and named like its own dependent is another release of it.
+///
+/// Scenario: in git, a change to the manifest of `wire`, in which `munus-wire`
+/// declares `munus-wire = "0.1.0"`, by version and with no path.
+///
+/// Expected behavior:
+/// - the map gives no finding.
 #[test]
 fn a_crate_by_version_named_like_its_own_dependent_is_another_release_of_it() {
     assert_eq!(map_findings("munus-wire"), Vec::<String>::new());

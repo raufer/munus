@@ -42,6 +42,17 @@ fn rewriting() -> Fake {
     Fake::clean().with_var("SNAPSHOTS", "overwrite")
 }
 
+/// The stages that run tests start their programs without the variable, and pin it empty.
+///
+/// Scenario: outside git, the tool is started with `SNAPSHOTS` set to
+/// `overwrite`, which tells a snapshot test to write its files again.
+///
+/// Expected behavior:
+/// - `verify` exits 0;
+/// - nextest found `SNAPSHOTS` unset;
+/// - the doc tests found `SNAPSHOTS` unset;
+/// - nextest and the doc tests each ran once, each given
+///   `--config env.SNAPSHOTS=""`.
 #[test]
 fn the_stages_that_run_tests_start_their_programs_without_the_variable_and_pin_it_empty() {
     let fake = rewriting();
@@ -60,6 +71,17 @@ fn the_stages_that_run_tests_start_their_programs_without_the_variable_and_pin_i
     }
 }
 
+/// Every other program, and every other variable, pass as they are.
+///
+/// Scenario: outside git, the tool is started with `SNAPSHOTS` set to
+/// `overwrite` and `HOME` set to `/home`.
+///
+/// Expected behavior:
+/// - `verify` exits 0;
+/// - rustfmt, clippy, rustdoc and `reuse lint` each found `SNAPSHOTS` as it was
+///   set, and none was given the entry that pins it empty;
+/// - nextest and the doc tests each found `HOME` as it was set;
+/// - clippy found `CARGO_BUILD_WARNINGS` set to `deny`.
 #[test]
 fn every_other_program_and_every_other_variable_pass_as_they_are() {
     let fake = rewriting().with_var("HOME", "/home");
@@ -91,6 +113,16 @@ fn every_other_program_and_every_other_variable_pass_as_they_are() {
     );
 }
 
+/// `verify` says in its last note that the tests ran without a variable that was set.
+///
+/// Scenario: outside git, the tool is started with `SNAPSHOTS` set to
+/// `overwrite`, and runs the tests.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 0;
+/// - its last line on standard error is the note that the tests ran without
+///   `SNAPSHOTS`, set in the environment, so that `verify` rewrites no file;
+/// - that note is printed once.
 #[test]
 fn verify_says_in_its_last_note_that_the_tests_ran_without_a_variable_that_was_set() {
     let fake = rewriting();
@@ -102,6 +134,15 @@ fn verify_says_in_its_last_note_that_the_tests_ran_without_a_variable_that_was_s
     assert_eq!(run.err.iter().filter(|line| *line == NOTE).count(), 1);
 }
 
+/// With no such variable set, `verify` adds no note.
+///
+/// Scenario: outside git, the tool is started with `HOME` set, and no variable
+/// that tells a test to rewrite its files.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 0;
+/// - no line on standard error says that the tests ran without a variable;
+/// - its last line on standard error is the note that `verify` ran.
 #[test]
 fn with_no_such_variable_set_verify_adds_no_note() {
     let fake = Fake::clean().with_var("HOME", "/home");
@@ -117,6 +158,17 @@ fn with_no_such_variable_set_verify_adds_no_note() {
     );
 }
 
+/// With the variable set and no test run, `verify` adds no note.
+///
+/// Scenario: the tool is started with `SNAPSHOTS` set, and runs no test, two
+/// ways, which is what varies: `verify --fast` outside git, and `verify` in git
+/// with a change to `README.md` alone.
+///
+/// Expected behavior:
+/// - in each case `verify` exits 0;
+/// - in each case neither nextest nor `cargo test` ran;
+/// - in each case no line on standard error says that the tests ran without a
+///   variable.
 #[test]
 fn with_the_variable_set_and_no_test_run_verify_adds_no_note() {
     let lints_alone = rewriting();
@@ -140,6 +192,24 @@ fn with_the_variable_set_and_no_test_run_verify_adds_no_note() {
     }
 }
 
+/// An entry for the variable in the tree's cargo configuration is a finding, and no test starts.
+///
+/// Scenario: the tree's `.cargo/config.toml` sets `SNAPSHOTS` under `[env]` at
+/// its seventh line, as in two real runs in which an edited snapshot was
+/// written again through it: as a string, or as a table that forces the value.
+/// The tool is started with `SNAPSHOTS` unset or set. What varies is the
+/// entry's form and the environment.
+///
+/// Expected behavior:
+/// - in each case `verify --tests` exits 1;
+/// - in each case it prints one finding, `[rewrite]` at
+///   `.cargo/config.toml:7`, which says that the file sets `SNAPSHOTS` for every
+///   program that cargo starts, so no test was started;
+/// - in each case neither nextest nor `cargo test` ran;
+/// - in each case the note of `doctest` says that it started no test, and that
+///   `[rewrite]` says where;
+/// - in each case no line on standard error says that the tests ran without a
+///   variable.
 #[test]
 fn an_entry_for_the_variable_in_the_tree_s_cargo_configuration_is_a_finding_and_no_test_starts() {
     for (form, configuration) in [("a string", PLAIN), ("a forced table", FORCED)] {
@@ -167,6 +237,17 @@ fn an_entry_for_the_variable_in_the_tree_s_cargo_configuration_is_a_finding_and_
     }
 }
 
+/// A configuration that sets no listed variable gives no finding.
+///
+/// Scenario: the tree's cargo configuration is either the tree's own, or the
+/// tree's own with `SNAPSHOTS` set outside `[env]`, and `RUST_BACKTRACE`,
+/// `SNAPSHOTS_DIR` and a lower-case `snapshots` set under it. What varies is
+/// the configuration.
+///
+/// Expected behavior:
+/// - in each case `verify --tests` exits 0 and prints no finding;
+/// - in each case nextest ran once;
+/// - in each case the doc tests ran once.
 #[test]
 fn a_configuration_that_sets_no_listed_variable_gives_no_finding() {
     let others = format!(
@@ -184,6 +265,19 @@ fn a_configuration_that_sets_no_listed_variable_gives_no_finding() {
     }
 }
 
+/// The older name of the configuration is read too.
+///
+/// Scenario: two trees: in one, the cargo configuration is `.cargo/config`, the
+/// older name, setting `SNAPSHOTS` as a string at its seventh line; in the
+/// other, `.cargo/config` beside a `.cargo/config.toml` that sets it as a
+/// forced table at its seventh line.
+///
+/// Expected behavior:
+/// - with the older name alone, `verify --tests` exits 1, with one finding,
+///   `[rewrite]` at `.cargo/config:7`;
+/// - with the older name alone, neither nextest nor `cargo test` ran;
+/// - with both files, it prints two findings, in order: `[rewrite]` at
+///   `.cargo/config:7` and at `.cargo/config.toml:7`.
 #[test]
 fn the_older_name_of_the_configuration_is_read_too() {
     let alone = Fake::clean().with_file("/r/.cargo/config", PLAIN);
@@ -203,6 +297,16 @@ fn the_older_name_of_the_configuration_is_read_too() {
     );
 }
 
+/// An entry in a file that the configuration includes is a finding too.
+///
+/// Scenario: the tree's `.cargo/config.toml` includes `more.toml`, which
+/// includes `config.toml` back and sets `SNAPSHOTS` under `[env]`, at its third
+/// line.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 1;
+/// - it prints one finding, `[rewrite]` at `.cargo/more.toml:3`;
+/// - neither nextest nor `cargo test` ran.
 #[test]
 fn an_entry_in_a_file_that_the_configuration_includes_is_a_finding_too() {
     let fake = Fake::clean()
