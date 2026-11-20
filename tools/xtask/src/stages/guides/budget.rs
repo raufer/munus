@@ -177,6 +177,20 @@ mod tests {
     use crate::stages::guides::tree::Tree;
     use std::collections::BTreeSet;
 
+    /// A chain of hubs within its allowances in tokens, and past 32 KiB in
+    /// bytes, is a finding.
+    ///
+    /// Scenario: three hubs, the root, `crates` and `crates/cli`, each written
+    /// in a character of three bytes so that each is within its allowance in
+    /// tokens and the chain to `crates/cli` holds 50,400 bytes; then the same
+    /// tree without the hub of `crates/cli`.
+    ///
+    /// Expected behavior:
+    /// - the chain gives one finding;
+    /// - it is a `GUIDE-002` finding at line 1 of `crates/cli/AGENTS.md`,
+    ///   saying the hubs read on the way hold 50,400 bytes together, over the
+    ///   32,768;
+    /// - without the hub of `crates/cli`, there is no finding.
     #[test]
     fn a_chain_within_its_allowances_in_tokens_past_32_kib_in_bytes_fails() {
         // Each `—` is one character and three bytes, so every hub is within
@@ -197,6 +211,15 @@ mod tests {
         assert_eq!(findings(&tree, &Scope::All, &BTreeSet::new()), Vec::new());
     }
 
+    /// A token is four characters, rounded up, and not four bytes.
+    ///
+    /// Scenario: four texts: empty, four letters, five letters, and four
+    /// characters two of which take three bytes each.
+    ///
+    /// Expected behavior:
+    /// - the empty text is 0 tokens;
+    /// - four letters are 1 token, and five are 2;
+    /// - the four characters of more bytes are 1 token.
     #[test]
     fn a_token_is_four_characters_rounded_up_and_not_four_bytes() {
         assert_eq!(tokens(""), 0);
@@ -205,6 +228,18 @@ mod tests {
         assert_eq!(tokens("— — "), 1);
     }
 
+    /// A hub that the change grew ends two percent under its allowance, and one
+    /// it kept may fill it.
+    ///
+    /// Scenario: the allowances in tokens of a language hub, a hub and a map
+    /// hub, each for a hub that grew; and the root's, for a hub that the change
+    /// kept.
+    ///
+    /// Expected behavior:
+    /// - a grown language hub ends at 2,352 tokens of 2,400;
+    /// - a grown hub ends at 588 of 600;
+    /// - a grown map hub ends at 245 of 250;
+    /// - the kept root may hold its whole 1,200.
     #[test]
     fn a_grown_hub_ends_two_percent_under_its_allowance() {
         assert_eq!(ceiling(2_400, Growth::Grown), 2_352);
@@ -213,6 +248,12 @@ mod tests {
         assert_eq!(ceiling(1_200, Growth::Kept), 1_200);
     }
 
+    /// Numbers are written with commas between their thousands.
+    ///
+    /// Scenario: 7, 7,800, 32,768 and 1,234,567.
+    ///
+    /// Expected behavior:
+    /// - they are written `7`, `7,800`, `32,768` and `1,234,567`.
     #[test]
     fn numbers_are_written_with_commas() {
         assert_eq!(thousands(7), "7");

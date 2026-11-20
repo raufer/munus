@@ -305,6 +305,16 @@ fn unreached(tree: &Tree) -> Vec<String> {
 mod tests {
     use super::{claimed, defines, joined, link};
 
+    /// An item is defined by its keyword, or as a variant.
+    ///
+    /// Scenario: a text that defines a function `run`, a constant
+    /// `SHARED_REASONS`, a struct `SystemClock`, and the variants `TimedOut`
+    /// and `Usage`, and binds a variable `run_it`.
+    ///
+    /// Expected behavior:
+    /// - `run`, `SHARED_REASONS`, `SystemClock`, `TimedOut` and `Usage` are
+    ///   each defined;
+    /// - `ru`, `run_it`, `System` and `answer` are not.
     #[test]
     fn an_item_is_defined_by_its_keyword_or_as_a_variant() {
         let text = "pub fn run(x: u8) {}\npub(crate) const SHARED_REASONS: [u8; 0] = [];\npub struct SystemClock;\n    TimedOut,\n    Usage(String),\nlet run_it = 1;\n";
@@ -318,6 +328,21 @@ mod tests {
     }
     use crate::stages::guides::tree::Tree;
 
+    /// A path in a hub is read from the hub's folder, and never leaves the
+    /// repository.
+    ///
+    /// Scenario: paths written in the hubs of `site`, `crates/cli`, the root
+    /// and `tools`, one of them climbing out of the root; and links of the hub
+    /// of `docs` to a page's anchor, to an anchor alone, and of the root's hub
+    /// to a page on the web.
+    ///
+    /// Expected behavior:
+    /// - `../docs` from `site` is `docs`, and `../wire/AGENTS.md` from
+    ///   `crates/cli` is `crates/wire/AGENTS.md`;
+    /// - `../app` from the root leaves the repository, and is no path;
+    /// - `xtask/src/` from `tools` is `tools/xtask/src/`;
+    /// - the link to a page's anchor names `docs/spec/kernel.md`;
+    /// - the link to an anchor alone and the link to the web name no path.
     #[test]
     fn a_path_is_read_from_the_hub_s_folder_and_never_leaves_the_repository() {
         assert_eq!(joined("site", "../docs"), Some("docs".to_owned()));
@@ -338,6 +363,24 @@ mod tests {
         assert_eq!(link("", "https://example.com/x"), None);
     }
 
+    /// A code span claims a path when its first part is at the root or beside
+    /// the hub.
+    ///
+    /// Scenario: a tree that holds `crates`, `crates/cli`, `crates/cli/cli` and
+    /// `docs`; three spans: one in the hub of `crates/cli` whose first part is
+    /// beside it, one in the hub of `site` whose first part is at the root and
+    /// that ends with a full stop, and a path that climbs from `site`; and
+    /// spans of prose in the hub of `docs`: a path whose first part is nowhere,
+    /// a command, a placeholder, a call, a path from `/`, a file name alone and
+    /// an option.
+    ///
+    /// Expected behavior:
+    /// - `cli/src/write.rs` from `crates/cli` claims
+    ///   `crates/cli/cli/src/write.rs`, then `cli/src/write.rs`;
+    /// - `docs/spec/kernel.md.` from `site` claims `site/docs/spec/kernel.md`,
+    ///   then `docs/spec/kernel.md`;
+    /// - `../docs` from `site` claims `docs` alone;
+    /// - each span of prose claims no path.
     #[test]
     fn a_span_claims_a_path_when_its_first_part_is_at_the_root_or_beside_the_hub() {
         let mut tree = Tree::default();

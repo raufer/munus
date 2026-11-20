@@ -177,6 +177,18 @@ mod tests {
     use super::failures;
     use std::path::Path;
 
+    /// A failed doc test is a finding at its example.
+    ///
+    /// Scenario: what `cargo test --doc` printed for two failed examples: one
+    /// of `add`, at line 5 of a crate's root named from the root, and one of
+    /// `x::Y::new`, at line 40 of a file named by its whole path under the root
+    /// `/r`.
+    ///
+    /// Expected behavior:
+    /// - the findings are, in order, the whole `[doctest]` finding at line 5 of
+    ///   `a/src/lib.rs` for `add` and the whole `[doctest]` finding at line 40
+    ///   of `b/src/x.rs` for `x::Y::new`, each with the fix to run
+    ///   `cargo test --doc --workspace` and correct the example or the item.
     #[test]
     fn a_failed_doc_test_is_found_at_its_example() {
         let stdout = "running 2 tests\ntest a/src/lib.rs - add (line 5) ... FAILED\n\nfailures:\n\n---- a/src/lib.rs - add (line 5) stdout ----\nTest executable failed (exit status: 101).\n\n---- /r/b/src/x.rs - x::Y::new (line 40) stdout ----\n";
@@ -195,6 +207,12 @@ mod tests {
         );
     }
 
+    /// A run of doc tests that passes has no finding.
+    ///
+    /// Scenario: what `cargo test --doc` printed for one example that passed.
+    ///
+    /// Expected behavior:
+    /// - there is no finding.
     #[test]
     fn a_passing_run_has_no_finding() {
         let stdout = "running 1 test\ntest a/src/lib.rs - add (line 5) ... ok\n";

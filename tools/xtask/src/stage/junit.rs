@@ -262,6 +262,20 @@ E       assert 1 == 2
 
 tests/test_decisions.py:33: AssertionError</failure></testcase><testcase classname="tests.test_decisions" name="test_a_child_is_never_given_more_than_its_parent_has_left" file="tests/test_decisions.py" line="35" time="0.001" /></testsuite></testsuites>"#;
 
+    /// nextest's report gives each failed case, with its message and its text.
+    ///
+    /// Scenario: the report that nextest wrote for a crate with two failing
+    /// tests, `outer` of the binary `a::outer` and `tests::fails` of the
+    /// library `a`, whose assertion of `left == right` failed at line 27 of its
+    /// file, and one passing test.
+    ///
+    /// Expected behavior:
+    /// - the failed cases are `outer` of `a::outer` and `tests::fails` of `a`,
+    ///   in that order;
+    /// - the second's message is the line that says where its thread panicked,
+    ///   with its quotes read as written;
+    /// - the second's text opens with that line, then the failed assertion with
+    ///   its message.
     #[test]
     fn nextest_s_report_gives_each_failed_case_with_its_message_and_text() {
         let cases = failed(NEXTEST).expect("the report is well formed");
@@ -278,6 +292,19 @@ tests/test_decisions.py:33: AssertionError</failure></testcase><testcase classna
         assert!(cases[1].text.starts_with("thread 'tests::fails' (17917391) panicked at a/src/lib.rs:27:9:\nassertion `left == right` failed: one and one\n"));
     }
 
+    /// pytest's report gives the failed case with its file, its line and its
+    /// traceback.
+    ///
+    /// Scenario: the report that pytest wrote for a model with one planted
+    /// failure, `test_planted` at line 31 of `tests/test_decisions.py`, whose
+    /// assertion `1 == 2` failed, and one passing case.
+    ///
+    /// Expected behavior:
+    /// - one case failed;
+    /// - its file is `tests/test_decisions.py`, and its line 31;
+    /// - its message is `assert 1 == 2`;
+    /// - its text holds the line of the assertion, its `>` read as written;
+    /// - its text ends with the place of the `AssertionError`, line 33.
     #[test]
     fn pytest_s_report_gives_the_case_with_its_file_line_and_traceback() {
         let cases = failed(PYTEST).expect("the report is well formed");
@@ -294,6 +321,17 @@ tests/test_decisions.py:33: AssertionError</failure></testcase><testcase classna
         );
     }
 
+    /// The escapes, an ampersand and a section of character data in a failure
+    /// are read as written.
+    ///
+    /// Scenario: a failed case whose message holds escaped quotes, an ampersand
+    /// and apostrophes, and whose text holds an escaped `<`, an ampersand, a
+    /// character by its number, and a section of character data with a tag, an
+    /// ampersand and quotes.
+    ///
+    /// Expected behavior:
+    /// - the message reads `expected "a & b", got 'c'`;
+    /// - the text reads `left < right & A raw <tag> & "quotes" end`.
     #[test]
     fn escapes_an_ampersand_and_cdata_in_a_failure_are_read_as_written() {
         let xml = r#"<testcase name="t" classname="c"><failure message="expected &quot;a &amp; b&quot;, got &apos;c&apos;">left &lt; right &amp; &#x41;<![CDATA[ raw <tag> & "quotes" ]]>end</failure></testcase>"#;
@@ -304,6 +342,14 @@ tests/test_decisions.py:33: AssertionError</failure></testcase><testcase classna
         assert_eq!(cases[0].text, "left < right & A raw <tag> & \"quotes\" end");
     }
 
+    /// An error of pytest with no text keeps its file and its line.
+    ///
+    /// Scenario: a case at line 31 of `tests/test_x.py` that ends in an `error`
+    /// element with the message `collection failure` and no text.
+    ///
+    /// Expected behavior:
+    /// - its file is `tests/test_x.py`;
+    /// - its message is `collection failure`, and its text is empty.
     #[test]
     fn a_pytest_error_with_no_text_keeps_its_file_and_line() {
         let xml = r#"<testcase classname="tests.test_x" name="test_y" file="tests/test_x.py" line="31" time="0.0"><error message="collection failure"/></testcase>"#;
@@ -317,6 +363,13 @@ tests/test_decisions.py:33: AssertionError</failure></testcase><testcase classna
         );
     }
 
+    /// A report with no failure has no failed case.
+    ///
+    /// Scenario: a report of one case that passed, with escaped text on its
+    /// standard output.
+    ///
+    /// Expected behavior:
+    /// - it is read, with no failed case.
     #[test]
     fn a_report_with_no_failure_has_no_failed_case() {
         let xml = r#"<testcase name="a" classname="b" time="1"><system-out>&lt;fine&gt;</system-out></testcase>"#;
@@ -324,6 +377,14 @@ tests/test_decisions.py:33: AssertionError</failure></testcase><testcase classna
         assert_eq!(failed(xml), Ok(Vec::new()));
     }
 
+    /// Every case of a report gives its time, failed or passed.
+    ///
+    /// Scenario: the report that nextest wrote for the crate with two failing
+    /// tests and one passing.
+    ///
+    /// Expected behavior:
+    /// - the cases are `outer` of `a::outer` in 11 milliseconds, `tests::fails`
+    ///   of `a` in 11 and `tests::passes` of `a` in 13, in that order.
     #[test]
     fn every_case_gives_its_time_failed_or_passed() {
         let cases = timed(NEXTEST).expect("the report is well formed");
@@ -342,6 +403,14 @@ tests/test_decisions.py:33: AssertionError</failure></testcase><testcase classna
         );
     }
 
+    /// A case with no time, or a time that is no number, gives no time.
+    ///
+    /// Scenario: a report of three cases: one with no time, one whose time is
+    /// the word `fast`, and one of 4.5 seconds.
+    ///
+    /// Expected behavior:
+    /// - one case gives a time;
+    /// - it is 4,500 milliseconds.
     #[test]
     fn a_case_with_no_time_or_a_time_that_is_no_number_gives_none() {
         let xml = r#"<testcase name="a" classname="b"/><testcase name="c" classname="d" time="fast"/><testcase name="e" classname="f" time="4.5"/>"#;
@@ -352,6 +421,13 @@ tests/test_decisions.py:33: AssertionError</failure></testcase><testcase classna
         assert_eq!(cases[0].took, Duration::from_millis(4500));
     }
 
+    /// A report that is not well formed is refused.
+    ///
+    /// Scenario: a report whose `failure` element is never closed.
+    ///
+    /// Expected behavior:
+    /// - it is refused, with a reason that opens with
+    ///   `the report is not well formed at byte`.
     #[test]
     fn a_report_that_is_not_well_formed_is_refused() {
         let refused =
