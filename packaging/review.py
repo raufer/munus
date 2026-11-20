@@ -66,6 +66,17 @@ def last_release() -> tuple[str | None, str]:
     return tag, ""
 
 
+def listed(diff: str, prefixes: list[str]) -> list[str]:
+    """Each path of `git diff --name-status`, as the approver reads it: every
+    one, with the paths `.github/CODEOWNERS` holds marked."""
+    lines = []
+    for line in diff.splitlines():
+        status, _, path = line.partition("\t")
+        mark = " **held**" if any(path.startswith(prefix.rstrip("*")) for prefix in prefixes) else ""
+        lines.append(f"- {status} `{path}`{mark}")
+    return lines
+
+
 def check() -> None:
     """The cases of `last_published`, on recorded answers of GitHub."""
     def release(tag: str, published: str | None, draft: bool = False, pre: bool = False) -> dict:
@@ -78,6 +89,7 @@ def check() -> None:
         ("a pre-release published last is the last release", last_published(json.dumps([release("v9.3.0-rc.1", "2026-12-02T10:00:00Z", pre=True)]) + two) == "v9.3.0-rc.1"),
         ("the order of the answer does not matter, the time does", last_published(json.dumps([release("v9.1.0", "2026-11-01T10:00:00Z"), release("v9.2.0", "2026-12-01T10:00:00Z")])) == "v9.2.0"),
         ("with no release published there is no last release", last_published("[]") is None and last_published("") is None),
+        ("the approver reads every changed path, the workflow and `packaging/` among them, the held ones marked", listed("M\t.github/workflows/release.yml\nA\tpackaging/approval.py\nM\tREADME.md\n", [".github/", "packaging/"]) == ["- M `.github/workflows/release.yml` **held**", "- A `packaging/approval.py` **held**", "- M `README.md`"]),
         ("pages joined by a line are read as one answer", last_published(json.dumps([release("v9.1.0", "2026-11-01T10:00:00Z")]) + "\n" + json.dumps([release("v9.2.0", "2026-12-01T10:00:00Z")]) + "\n") == "v9.2.0"),
     ]
     for what, passed in cases:
@@ -121,10 +133,8 @@ def main() -> None:
     print(f"### Commits since `{since}`\n\n{commits or '(none)'}\n")
     prefixes = held()
     print("### Paths changed" + ("" if prefixes else " (no `.github/CODEOWNERS`, so no path is marked as held)") + "\n")
-    for line in git("diff", "--name-status", "--no-renames", f"{since}..HEAD").splitlines():
-        status, _, path = line.partition("\t")
-        mark = " **held**" if any(path.startswith(prefix.rstrip("*")) for prefix in prefixes) else ""
-        print(f"- {status} `{path}`{mark}")
+    for line in listed(git("diff", "--name-status", "--no-renames", f"{since}..HEAD"), prefixes):
+        print(line)
     before = locked(git("show", f"{since}:Cargo.lock"))
     print("\n### Crates added, removed or moved in `Cargo.lock`\n")
     for name in sorted(set(before) | set(now)):

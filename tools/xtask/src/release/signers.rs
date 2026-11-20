@@ -31,7 +31,7 @@ pub fn note(context: &Context) -> Option<String> {
         .then_some(())
         .filter(|()| context.change.touches(SIGNERS))
         .map(|()| {
-            format!("`{SIGNERS}` changed: a key of the base's file must sign it; where that file holds no key, the first signer is enrolled on the owner's word, by the rule for merging.")
+            format!("`{SIGNERS}` changed: a key of the base's file must sign it; where the base holds no key, the change that adds the first is held by the rule for merging.")
         })
 }
 

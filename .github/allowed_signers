@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Who may approve a release (packaging/approval.py), in ssh-keygen's ALLOWED
-# SIGNERS format: one key a line, its principal a GitHub login, the line
-# restricted to the approval's namespace and to the namespace of a change to
-# this file, as
+# SIGNERS format. A line is one person's key, held in hardware (an `sk-` key
+# type), for one GitHub login, restricted to the namespace of the release's
+# approval and to the namespace of a change to this file, as
 #
-#   <login> namespaces="munus-release-approval,munus-signers-change" ssh-ed25519 AAAA...
+#   <login> namespaces="munus-release-approval,munus-signers-change" sk-ecdsa-sha2-nistp256@openssh.com AAAA...
 #
-# It holds no key: until one is enrolled, every publish is refused. A change
-# to this file is refused by `cargo xtask verify` unless a key that the base's
-# file holds signs it (`allowed_signers.sig`, beside it); the first key, which
-# nothing can sign, is enrolled on the owner's word, by the rule for merging.
+# No other form is admitted: no software key, no pattern or list of
+# principals, no `cert-authority`. A change to this file is refused by
+# `cargo xtask verify` unless a key that the base's file holds signs the new
+# file (`allowed_signers.sig`, beside it, which `approval.py signers` checks).
+raufer namespaces="munus-release-approval,munus-signers-change" sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBL4rZBiHwnWBxc6GYz+n5wBX3JLn7VMYqWYSozx9uwVheqS5H5M9RZ1UtjC5DATw4x2eXRNFvTtXrXt8LuC7XKQAAAAEc3NoOg==

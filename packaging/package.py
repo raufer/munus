@@ -50,6 +50,8 @@ Run with `uv run --no-project packaging/package.py <command>`:
 - `notices-cover --notices F --boms D --tree T` refuses notices that do not
   name every crate that a bill of materials in D lists and the program links
   (T, from `cargo tree`); it prints a bill's crate that is not linked.
+- `steady-bom FILE...` makes each bill the same bytes on every run of one
+  commit: its time from `SOURCE_DATE_EPOCH`, its serial from its content.
 - `image-digest` pulls `IMAGE` (the PyPI action's image, by its tag) and
   refuses unless its digest is `IMAGE_DIGEST`, the recorded one.
 - `notices-name` prints the name of the notices as a file of the release.
@@ -72,6 +74,8 @@ if sys.version_info < (3, 11):
 
 import argparse
 import base64
+import contextlib
+import datetime
 import email
 import gzip
 import hashlib
@@ -85,6 +89,7 @@ import subprocess
 import tarfile
 import tempfile
 import tomllib
+import uuid
 import warnings
 import zipfile
 import zlib
@@ -719,22 +724,26 @@ def build_licence_problems(found: dict[str, str | None], allow: set[str], except
     return problems
 
 
-def build_licences(release: Release) -> None:
+def build_licences(release: Release, installed=None, canonical=None) -> None:
     """Checks the licence of every package installed beside this interpreter,
     which is the build's environment, against the policy: `allow` of
     `deny.toml`, and `release.toml`'s exceptions. Exits non-zero on any
-    problem."""
-    from importlib.metadata import distributions
+    problem. `installed` and `canonical` are the environment's distributions
+    and `packaging`'s parser of licence expressions, unless a case gives
+    stand-ins."""
+    if installed is None:
+        from importlib.metadata import distributions
 
-    found = {normal(d.metadata["Name"]): licences_of(d.metadata) for d in distributions()}
-    # The build's environment holds `packaging`, whose parser of licence
-    # expressions reads each first: one it refuses is not read at all.
-    from packaging.licenses import InvalidLicenseExpression, canonicalize_license_expression
-
+        installed = list(distributions())
+    if canonical is None:
+        # The build's environment holds `packaging`, whose parser of licence
+        # expressions reads each first: one it refuses is not read at all.
+        from packaging.licenses import canonicalize_license_expression as canonical
+    found = {normal(d.metadata["Name"]): licences_of(d.metadata) for d in installed}
     for package, expression in found.items():
         try:
-            found[package] = canonicalize_license_expression(expression) if expression else None
-        except InvalidLicenseExpression:
+            found[package] = canonical(expression) if expression else None
+        except ValueError:
             found[package] = f"{expression} (refused by packaging)"
     allow = set(read_toml(POLICY)["licenses"]["allow"])
     problems = build_licence_problems(found, allow, release.exceptions, set(locked(BUILD_LOCK.read_text())))
@@ -780,7 +789,30 @@ def boms(release: Release, out: Path) -> list[Path]:
             written.append(files.pop(crate).rename(out / names[bundle]))
         for left in files.values():
             left.unlink(missing_ok=True)
+    steady_boms(written)
     return written
+
+
+def steady_bom(text: str, epoch: str) -> str:
+    """A CycloneDX bill made the same bytes on every run of one commit: its
+    time is the commit's (`epoch`, seconds since 1970, as
+    `SOURCE_DATE_EPOCH` gives it), and its serial number a UUID derived from
+    its own content, in place of the random one and the moment it was
+    written."""
+    if not epoch.isdigit():
+        sys.exit("package.py: `SOURCE_DATE_EPOCH` must give the commit's time, in seconds, so that a bill is the same on every run.")
+    bom = json.loads(text)
+    bom.pop("serialNumber", None)
+    bom.setdefault("metadata", {})["timestamp"] = datetime.datetime.fromtimestamp(int(epoch), datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    body = json.dumps(bom, sort_keys=True, ensure_ascii=False)
+    bom = {"serialNumber": f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, body)}", **bom}
+    return json.dumps(bom, indent=2, ensure_ascii=False) + "\n"
+
+
+def steady_boms(paths: list[Path]) -> None:
+    epoch = os.environ.get("SOURCE_DATE_EPOCH", "")
+    for path in paths:
+        path.write_text(steady_bom(path.read_text(encoding="utf-8"), epoch), encoding="utf-8")
 
 
 def answer(file: Path) -> None:
@@ -1034,10 +1066,50 @@ def self_check(release: Release) -> None:
     results.append(("the action's image at the recorded digest passes", image_problem(image, "sha256:aa", docker("sha256:aa")) is None))
     results.append(("the action's image at another digest is refused", "the record holds sha256:aa" in (image_problem(image, "sha256:aa", docker("sha256:bb")) or "")))
     results.append(("an image that cannot be pulled is refused", "failed" in (image_problem(image, "sha256:aa", docker("sha256:aa", pulls=False)) or "")))
+    one = json.dumps({"bomFormat": "CycloneDX", "serialNumber": "urn:uuid:aaaa", "metadata": {"timestamp": "2026-11-20T12:00:00.1Z"}, "components": [{"name": "serde"}]})
+    two = json.dumps({"bomFormat": "CycloneDX", "serialNumber": "urn:uuid:bbbb", "metadata": {"timestamp": "2026-11-20T13:00:00.9Z"}, "components": [{"name": "serde"}]})
+    other = one.replace('"serde"', '"memchr"')
+    results.append(("two bills of one content, written at two moments, are the same bytes", steady_bom(one, "1700000000") == steady_bom(two, "1700000000")))
+    results.append(("a bill's time is the commit's and its serial comes from its content", json.loads(steady_bom(one, "1700000000"))["metadata"]["timestamp"] == "2023-11-14T22:13:20Z" and steady_bom(one, "1700000000") != steady_bom(other, "1700000000")))
+    try:
+        steady_bom(one, "")
+        results.append(("a bill is not written without the commit's time", False))
+    except SystemExit:
+        results.append(("a bill is not written without the commit's time", True))
     order = npm_order(release)
     platforms = [release.npm_file(p["npm"]) for p in release.platforms]
     results.append(("npm receives every platform's package once, then the package that chooses, last", order[:-1] == platforms and order[-1] == release.npm_file(PROGRAM)))
     manifests = [release.platform_manifest(p) for p in release.platforms] + [release.chooser_manifest()]
+    template = (ROOT / "packaging" / "notices" / "notices.hbs").read_text(encoding="utf-8")
+    results.append(("the notices' template keeps the standard library's and musl's own notices", "The Rust standard library (MIT OR Apache-2.0)" in template and "musl (MIT)" in template and "Copyright © 2005-2020 Rich Felker" in template))
+    results.append(("the notices' template prints each licence's text as it is, unescaped", "{{{text}}}" in template and re.search(r"(?<!\{)\{\{text\}\}(?!\})", template) is None))
+    with tempfile.TemporaryDirectory() as folder:
+        packed = npm_package(release, platform["npm"], release.platform_manifest(platform), (f"bin/{PROGRAM}", program), Path(folder))
+        archived = archive(release, platform["target"], program, Path(folder))
+        with tarfile.open(packed) as tar:
+            in_npm = f"package/{NOTICES}" in tar.getnames()
+        with tarfile.open(archived) as tar:
+            in_archive = any(name.endswith(f"/{NOTICES}") for name in tar.getnames())
+    results.append(("an npm package and an archive each hold the notices", in_npm and in_archive))
+
+    class Installed:
+        def __init__(self, text: str) -> None:
+            self.metadata = email.message_from_string(text)
+
+    stand_ins = [Installed(f"Name: {name}\nLicense-Expression: {licence}\n\n") for name, licence in [("hatchling", "MIT"), ("packaging", "Apache-2.0 OR BSD-2-Clause"), ("pathspec", "MPL-2.0"), ("pluggy", "MIT"), ("tomlkit", "MIT"), ("trove-classifiers", "Apache-2.0")]]
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            build_licences(release, stand_ins, lambda e: e)
+        clean = True
+    except SystemExit:
+        clean = False
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            build_licences(release, [*stand_ins[:4], Installed("Name: tomlkit\nLicense-Expression: GPL-3.0-only\n\n"), stand_ins[5]], lambda e: e)
+        refused_gpl = False
+    except SystemExit as stop:
+        refused_gpl = "GPL-3.0-only" in str(stop.code)
+    results.append(("the licence check's own path passes the build's tools and refuses one under the GPL", clean and refused_gpl))
     results.append(("no npm package runs a script when it is installed", not any("scripts" in m for m in manifests)))
     bom = {"components": [{"type": "library", "name": "serde", "version": "1.0.0"}, {"type": "library", "name": "memchr", "version": "2.7.0"}]}
     linked = linked_crates("munus v1.0.0 (/w)\nserde v1.0.0\nmemchr v2.7.0\n")
@@ -1107,6 +1179,7 @@ def main() -> None:
     commands.add_parser("check")
     commands.add_parser("notices-name")
     commands.add_parser("image-digest")
+    commands.add_parser("steady-bom").add_argument("files", nargs="+", type=Path)
     commands.add_parser("build-licences")
     commands.add_parser("runtime").add_argument("name", choices=["node", "python"])
     commands.add_parser("npm-can-stage").add_argument("version")
@@ -1145,6 +1218,8 @@ def main() -> None:
         self_check(release)
     elif args.command == "notices-name":
         print(release.notices_file())
+    elif args.command == "steady-bom":
+        steady_boms(args.files)
     elif args.command == "image-digest":
         image, wanted = os.environ["IMAGE"], os.environ["IMAGE_DIGEST"]
         problem = image_problem(image, wanted)

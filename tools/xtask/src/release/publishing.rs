@@ -15,6 +15,8 @@
 //! with every hash required, and checks their licences before it packs; and
 //! every `pip install` of the workflow installs a lock of `packaging/` with
 //! every hash required, as `prove-musl` installs `uv`.
+//! The step that checks the signed approval before each upload is held by
+//! [`super::guarded`].
 //! A dry run publishes nothing: each publishing job runs only when `publish`
 //! is ticked, which [`super::shape`] holds, so it makes no attestation.
 
@@ -56,20 +58,15 @@ pub const CHAIN: [&str; 4] = [
 /// signed approval.
 const PROOFS: [&str; 5] = ["review", "attest", "prove", "prove-musl", "approval"];
 
-/// The check of the signed approval, as a step runs it.
-const APPROVAL: &str = "packaging/approval.py gate";
-
-/// Each uploading job, and how its upload step is known: an executed line
-/// that holds the text, or the action it uses.
-const UPLOADS: [(&str, &str); 4] = [
-    ("publish-crates", "cargo publish"),
-    ("publish-pypi", PYPI_ACTION),
-    ("publish-npm", "npm stage publish"),
-    ("publish-github", "gh release create"),
-];
-
 /// Words of an executed line that let its failure through.
-const SWALLOWED: [&str; 5] = ["|| true", "|| :", "|| exit 0", "set +e", "; true"];
+const SWALLOWED: [&str; 6] = [
+    "|| true",
+    "|| :",
+    "|| exit 0",
+    "|| echo",
+    "set +e",
+    "; true",
+];
 
 /// The finding of each publishing rule that the workflow's `text` breaks.
 /// A text with no jobs, as when the workflow cannot be read, holds no rule
@@ -142,58 +139,6 @@ pub fn publishing(text: &str) -> Vec<Finding> {
         &format!("Read the order from `python3 -I {NPM_ORDER} --within artefacts`."),
         &|job| parsed::step_running(job, NPM_ORDER).is_some(),
     );
-    need(
-        "approval",
-        "does not check the signed approval of a run that publishes",
-        &format!(
-            "Run `python3 -I {APPROVAL} --sums sums/SHA256SUMS`, with `--report` only when `publish` is not ticked."
-        ),
-        &|job| parsed::step_running(job, APPROVAL).is_some(),
-    );
-    for (name, upload) in UPLOADS {
-        need(
-            name,
-            "does not check the signed approval in the step immediately before its upload",
-            &format!(
-                "Run `python3 -I {APPROVAL} --sums sums/SHA256SUMS` in the step right before the upload, without `--report`."
-            ),
-            &|job| {
-                let steps = parsed::steps(job);
-                let at = steps.iter().position(|step| {
-                    parsed::executed(step)
-                        .iter()
-                        .any(|line| line.contains(upload))
-                        || step
-                            .get("uses")
-                            .and_then(Value::as_str)
-                            .is_some_and(|uses| uses.starts_with(upload))
-                });
-                // The image's check may stand between the approval and the
-                // action it guards; the approval's comes before it.
-                let image = |index: usize| {
-                    steps.get(index).is_some_and(|step| {
-                        parsed::executed(step)
-                            .iter()
-                            .any(|line| line.contains(crate::release::image::IMAGE_CHECK))
-                    })
-                };
-                at.and_then(|index| index.checked_sub(1))
-                    .map(|before| {
-                        if image(before) {
-                            before.saturating_sub(1)
-                        } else {
-                            before
-                        }
-                    })
-                    .and_then(|before| steps.get(before))
-                    .is_some_and(|step| {
-                        let lines = parsed::executed(step);
-                        lines.iter().any(|line| line.contains(APPROVAL))
-                            && !lines.iter().any(|line| line.contains("--report"))
-                    })
-            },
-        );
-    }
     for (index, name) in CHAIN.iter().enumerate() {
         let before: Vec<&str> = index
             .checked_sub(1)
@@ -429,50 +374,7 @@ mod tests {
     }
 
     #[test]
-    fn each_upload_is_preceded_by_the_signed_approval_s_check() {
-        let check = "      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n";
-        for (upload, job) in [
-            ("      - run: cargo publish", "publish-crates"),
-            (
-                "      - uses: pypa/gh-action-pypi-publish@abc # v1\n",
-                "publish-pypi",
-            ),
-            ("      - run: npm stage publish", "publish-npm"),
-            ("      - run: gh release create", "publish-github"),
-        ] {
-            let unchecked = said(&JOBS.replace(&format!("{check}{upload}"), upload));
-            assert!(
-                holds(
-                    &unchecked,
-                    &format!(
-                        "The job `{job}` does not check the signed approval in the step immediately before its upload"
-                    )
-                ),
-                "{job}: {unchecked:?}"
-            );
-            let reported = said(&JOBS.replace(
-                &format!("{check}{upload}"),
-                &format!(
-                    "{}{upload}",
-                    check.replace("SHA256SUMS\n", "SHA256SUMS --report\n")
-                ),
-            ));
-            assert!(
-                holds(&reported, &format!("The job `{job}` does not check")),
-                "{job}: {reported:?}"
-            );
-        }
-        let early = said(&JOBS.replace(
-            "      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n",
-            "      - run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n",
-        ));
-        assert!(
-            holds(
-                &early,
-                "The job `publish-pypi` does not check the signed approval"
-            ),
-            "{early:?}"
-        );
+    fn the_chain_waits_on_one_job_before_it_and_no_other_publishing_job() {
         let skipped = said(&JOBS.replace(
             "    needs: [review, attest, prove, prove-musl, approval]\n",
             "    needs: [review, attest, prove, prove-musl]\n",
@@ -484,7 +386,51 @@ mod tests {
             ),
             "{skipped:?}"
         );
-        let gone = said(&JOBS.replace("  approval:\n", "  approval-later:\n"));
-        assert!(holds(&gone, "has no job `approval`"), "{gone:?}");
+        let second = said(&JOBS.replace(
+            "    needs: [plan, publish-pypi]\n",
+            "    needs: [plan, publish-pypi, publish-crates]\n",
+        ));
+        assert!(
+            holds(
+                &second,
+                "The job `publish-github` does not wait on publish-pypi"
+            ),
+            "{second:?}"
+        );
+        let first = said(&JOBS.replace(
+            "    needs: [review, attest, prove, prove-musl, approval]\n",
+            "    needs: [review, attest, prove, prove-musl, approval, publish-github]\n",
+        ));
+        assert!(
+            holds(&first, "The job `publish-npm` does not wait on review"),
+            "{first:?}"
+        );
+    }
+
+    #[test]
+    fn each_form_that_lets_a_failure_through_is_found() {
+        for form in ["|| true", "|| :", "|| exit 0", "|| echo skipped", "; true"] {
+            let swallowed = said(&JOBS.replace(
+                "      - run: wheel-env/bin/python -I packaging/package.py build-licences\n",
+                &format!("      - run: |\n          wheel-env/bin/python -I packaging/package.py build-licences {form}\n"),
+            ));
+            assert!(
+                holds(
+                    &swallowed,
+                    &format!(
+                        "lets a failure through: `wheel-env/bin/python -I packaging/package.py build-licences {form}`"
+                    )
+                ),
+                "{form}: {swallowed:?}"
+            );
+        }
+        let unset = said(&JOBS.replace(
+            "      - run: wheel-env/bin/python -I packaging/package.py build-licences\n",
+            "      - run: |\n          set +e\n          wheel-env/bin/python -I packaging/package.py build-licences\n",
+        ));
+        assert!(
+            holds(&unset, "lets a failure through: `set +e`"),
+            "{unset:?}"
+        );
     }
 }

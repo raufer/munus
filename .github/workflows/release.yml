@@ -3,11 +3,14 @@
 # packs every artefact, writes each one's bill of materials, attests them, and
 # proves that `uvx` and `npx` run the program from the files alone. Started by
 # hand, it is a dry run unless `publish` is ticked; then, from `main` alone and
-# only on a public repository, four jobs publish, each bound to the
-# environment `release`, and each refuses to go on unless that environment is
-# a gate and a reviewer approved this run (packaging/gate.py): crates.io,
-# PyPI and npm, then the release on GitHub, last. It is started by hand
-# alone; a pull request is judged by the stage `release` of
+# only on a public repository, with a person's signed approval of this
+# commit and these checksums (packaging/approval.py, the inputs `approval`
+# and `expires`), four jobs publish, one after the other: npm's staging,
+# crates.io, PyPI, then the release on GitHub. Each is bound to the
+# environment `release`, refuses to go on unless that environment is a gate
+# (packaging/gate.py), and checks the signed approval and what it uploads
+# against the signed sums right before its upload. A person approves npm's
+# staged versions last. A pull request is judged by the stage `release` of
 # `cargo xtask verify`. docs/release.md says what each job does.
 #
 # No job uses an Actions cache, here or in an action (`enable-cache` and
@@ -245,7 +248,11 @@ jobs:
           # runner's platform, and `npm sbom` reads it.
           python3 -I packaging/package.py bom-folder --platforms platforms --out bom/munus
           (cd bom/munus && npm install --package-lock-only --ignore-scripts > /dev/null)
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
           (cd bom/munus && npm sbom --package-lock-only --sbom-format cyclonedx) > "$file.cdx.json"
+          (cd bom/munus && npm sbom --package-lock-only --sbom-format cyclonedx) > again.cdx.json
+          python3 -I packaging/package.py steady-bom "$file.cdx.json" again.cdx.json
+          cmp "$file.cdx.json" again.cdx.json
           python3 -c 'import json,sys; print([c["name"] for c in json.load(open(sys.argv[1]))["components"]])' "$file.cdx.json"
           shasum -a 256 out/*.tgz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -289,8 +296,12 @@ jobs:
           cargo install --locked --features cli cargo-about --version "$pin"
       - name: Check the release's tools against their pins
         run: cargo xtask doctor --release
-      - name: Write a bill of materials for the program on each platform, and for each crate
-        run: python3 -I packaging/package.py boms --out out
+      - name: Write a bill of materials for the program on each platform, and for each crate, twice, the same bytes from the commit
+        run: |
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          python3 -I packaging/package.py boms --out out
+          python3 -I packaging/package.py boms --out again
+          diff -r out again
       - name: Write the notices of every crate the program links, and hold them against the bills
         run: |
           mkdir -p notices
@@ -616,14 +627,16 @@ jobs:
           cat left.txt
           count=$(wc -l < left.txt | tr -d ' ')
           echo "count=$count" >> "$GITHUB_OUTPUT"
-      - id: auth
-        if: ${{ steps.left.outputs.count != '0' }}
-        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
-      - name: Check the signed approval, immediately before the upload
+      - name: Check the signed approval, and what this job uploads against the signed sums
         env:
           APPROVAL: ${{ inputs.approval }}
           EXPIRES: ${{ inputs.expires }}
-        run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS
+        run: |
+          shopt -s nullglob
+          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload attested/*.crate
+      - id: auth
+        if: ${{ steps.left.outputs.count != '0' }}
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
       - name: Publish each crate that crates.io does not hold, in the order of their dependencies, without building them
         if: ${{ steps.left.outputs.count != '0' }}
         env:
@@ -673,11 +686,13 @@ jobs:
           if [ -s left.txt ]; then python3 -I packaging/package.py check-wheel wheels/*.whl; fi
           count=$(wc -l < left.txt | tr -d ' ')
           echo "count=$count" >> "$GITHUB_OUTPUT"
-      - name: Check the signed approval, immediately before the upload
+      - name: Check the signed approval, and what this job uploads against the signed sums
         env:
           APPROVAL: ${{ inputs.approval }}
           EXPIRES: ${{ inputs.expires }}
-        run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS
+        run: |
+          shopt -s nullglob
+          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload wheels/*.whl
       - name: Check the PyPI action's image by its digest, seconds before the action pulls the same tag
         env:
           IMAGE: ghcr.io/pypa/gh-action-pypi-publish:7245906fb61fa33a13554f9d5fb856fe61758086
@@ -730,11 +745,13 @@ jobs:
         with:
           name: chooser
           path: artefacts
-      - name: Check the signed approval, immediately before the upload
+      - name: Check the signed approval, and what this job uploads against the signed sums
         env:
           APPROVAL: ${{ inputs.approval }}
           EXPIRES: ${{ inputs.expires }}
-        run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS
+        run: |
+          shopt -s nullglob
+          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload artefacts/*.tgz
       - name: Stage each platform's package, then the package that chooses, for the owner's approval
         run: |
           python3 -I packaging/package.py npm-can-stage "$(npm --version)"
@@ -777,11 +794,13 @@ jobs:
         with:
           path: artefacts
           merge-multiple: true
-      - name: Check the signed approval, immediately before the upload
+      - name: Check the signed approval, and what this job uploads against the signed sums
         env:
           APPROVAL: ${{ inputs.approval }}
           EXPIRES: ${{ inputs.expires }}
-        run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS
+        run: |
+          shopt -s nullglob
+          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json
       - name: Make the release as a draft, attach each asset it does not hold, then publish it
         run: |
           assets=(artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json artefacts/*.sigstore.json artefacts/SHA256SUMS)

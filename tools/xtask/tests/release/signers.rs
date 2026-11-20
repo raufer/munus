@@ -25,7 +25,7 @@ fn signers_changed(fake: Fake, base: &str) -> Vec<String> {
     assert!(
         Release
             .detail(&context)
-            .is_some_and(|note| note.contains("owner's word"))
+            .is_some_and(|note| note.contains("held by the rule for merging"))
     );
     let mut outcome = Release.run(&context, &fake);
     outcome.settle();

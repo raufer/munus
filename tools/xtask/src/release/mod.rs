@@ -12,13 +12,14 @@
 //! workflow and asks the gate, `packaging/gate.py`, about an environment that
 //! is a gate and one that is not. [`rerun`] hands `packaging/published.py`
 //! a fake registry's three answers on each registry. [`publishing`] holds
-//! the checks before each upload, npm's order, `PyPI`'s attestations and the
+//! the checks before each upload, [`guarded`] the signed approval's step, npm's order, `PyPI`'s attestations and the
 //! release on GitHub last; [`cases`] runs the producer's and the chooser's
 //! own cases. The scripts run through `uv` and Node, so the stage is of the
 //! tests' kind.
 
 pub mod cases;
 pub mod checks;
+pub mod guarded;
 pub mod held;
 pub mod image;
 pub mod licence;
@@ -106,6 +107,7 @@ impl Stage for Release {
         findings.extend(shape::shape(&workflow));
         findings.extend(shape::triggers(&workflow));
         findings.extend(publishing::publishing(&workflow));
+        findings.extend(guarded::guarded(&workflow));
         findings.extend(image::image(&workflow));
         let page = system
             .read(&context.root.join(page::PAGE))
