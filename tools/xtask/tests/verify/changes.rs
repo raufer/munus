@@ -40,6 +40,7 @@ fn with_nothing_changed_no_stage_runs_and_each_says_why() {
             "reuse",
             "deny",
             "shear",
+            "features",
             "package",
             "site",
             "inheritance",
@@ -60,7 +61,7 @@ fn with_nothing_changed_no_stage_runs_and_each_says_why() {
     );
     assert_eq!(
         run.err.last().map(String::as_str),
-        Some("note: `verify` ran 0 of 22 stage(s) in 0.00 s.")
+        Some("note: `verify` ran 0 of 23 stage(s) in 0.00 s.")
     );
     assert!(
         !fake.ran("cargo clippy")

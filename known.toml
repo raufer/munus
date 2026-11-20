@@ -10,6 +10,7 @@
 "crates/cli/cli/src/command.rs: use crate::{Error, describe};" = "`command` and `describe` of `cli` use each other; the change that next restructures the command tree's modules breaks the circle, and drops this row"
 "crates/wire/src/leaf.rs: use crate::{Code, Open, Path, Reason, Text};" = "`leaf` and `open` of `wire` use each other; the change that next restructures the wire's modules breaks the circle, and drops this row"
 "crates/wire/src/line.rs: use crate::{Code, NextAction, Open, Output, Reason, Text};" = "`line` and `output` of `wire` use each other; the change that next restructures the wire's modules breaks the circle, and drops this row"
+"tools/xtask/src/release/places.rs: use crate::release::stated::Stated;" = "`release::places` and `release::stated` of `xtask` use each other; the change that next restructures the release's modules breaks the circle, and drops this row"
 "tools/xtask/src/change/affected.rs: use crate::change::reads::Reads;" = "`change::affected` and `change::reads` of `xtask` use each other; the change that next restructures what a change affects breaks the circle, and drops this row"
 "tools/xtask/src/change/affected.rs: use crate::context::{Context, Package};" = "`change` and `context` of `xtask` use each other; the change that next restructures the changed set and the context breaks the circle, and drops this row"
 
