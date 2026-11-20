@@ -104,8 +104,11 @@ fn an_untracked_file_in_a_model_is_part_of_the_change() {
     assert!(fake.ran("models-reference.xml") && !fake.ran("models-rebuild-1.xml"));
 }
 
+/// A change to the tool runs its stages on its crate, and nextest is given
+/// the crate and no narrower choice: every test of the crate runs, and a
+/// crate that holds no test is no failure.
 #[test]
-fn a_change_to_the_tool_runs_its_stages_on_its_crate_and_the_module_s_tests() {
+fn a_change_to_the_tool_runs_its_stages_on_its_crate_and_every_test_of_it() {
     let fake = Fake::clean().in_git(
         "M\0tools/xtask/src/stages/format.rs\0D\0tools/xtask/src/old/gone.rs\0",
         "",
@@ -122,11 +125,12 @@ fn a_change_to_the_tool_runs_its_stages_on_its_crate_and_the_module_s_tests() {
     ] {
         assert!(fake.ran(stage), "{stage}");
     }
-    let nextest = fake.lines("nextest run");
-    assert_eq!(nextest.len(), 1);
-    assert!(nextest[0].starts_with(
-        "cargo nextest run -p xtask -E (package(xtask) & (test(/^old::/) | test(/^stages::format::/))) --no-tests warn"
-    ));
+    assert_eq!(
+        fake.lines("nextest run"),
+        [
+            "cargo nextest run -p xtask --no-tests warn --profile verify --config-file /r/tools/xtask/nextest.toml --tool-config-file xtask-store:/r/target/xtask/nextest-store.toml --user-config-file none --cargo-message-format json --config env.SNAPSHOTS=\"\""
+        ]
+    );
     assert!(!fake.ran("uv run"));
 }
 

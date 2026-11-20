@@ -11,7 +11,7 @@ use std::process::Command;
 use std::time::Instant;
 
 /// Holds one program to run: what, with which arguments, where, and with which
-/// variables added to the environment it inherits.
+/// variables added to the environment it inherits, and which taken from it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Invocation {
     /// The program, as found on `PATH`, or a path to it.
@@ -22,6 +22,9 @@ pub struct Invocation {
     pub cwd: PathBuf,
     /// Variables set for this program alone.
     pub env: Vec<(String, String)>,
+    /// Variables of the environment it inherits that this program starts
+    /// without. A variable that `env` sets is set all the same.
+    pub unset: Vec<String>,
 }
 
 impl Invocation {
@@ -33,6 +36,7 @@ impl Invocation {
             args: args.iter().map(|arg| (*arg).to_owned()).collect(),
             cwd: cwd.to_path_buf(),
             env: Vec::new(),
+            unset: Vec::new(),
         }
     }
 
@@ -40,6 +44,14 @@ impl Invocation {
     #[must_use]
     pub fn with_env(mut self, name: &str, value: &str) -> Self {
         self.env.push((name.to_owned(), value.to_owned()));
+        self
+    }
+
+    /// Returns this invocation, started without one more variable of the
+    /// environment it inherits.
+    #[must_use]
+    pub fn without_env(mut self, name: &str) -> Self {
+        self.unset.push(name.to_owned());
         self
     }
 
@@ -168,18 +180,13 @@ pub struct OsSystem;
 
 impl System for OsSystem {
     fn run(&self, invocation: &Invocation) -> Result<Output, RunError> {
-        let output = Command::new(&invocation.program)
-            .args(&invocation.args)
-            .current_dir(&invocation.cwd)
-            .envs(invocation.env.iter().map(|(name, value)| (name, value)))
-            .output()
-            .map_err(|error| {
-                if error.kind() == io::ErrorKind::NotFound {
-                    RunError::NotFound
-                } else {
-                    RunError::Refused(error.to_string())
-                }
-            })?;
+        let output = command(invocation).output().map_err(|error| {
+            if error.kind() == io::ErrorKind::NotFound {
+                RunError::NotFound
+            } else {
+                RunError::Refused(error.to_string())
+            }
+        })?;
         Ok(Output {
             code: output.status.code(),
             stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -234,10 +241,48 @@ impl System for OsSystem {
     }
 }
 
+/// Returns the command that starts `invocation`'s program: in its directory,
+/// in the environment this program was started with, less the variables the
+/// invocation takes from it, then with those it sets.
+fn command(invocation: &Invocation) -> Command {
+    let mut command = Command::new(&invocation.program);
+    command.args(&invocation.args).current_dir(&invocation.cwd);
+    for name in &invocation.unset {
+        command.env_remove(name);
+    }
+    command.envs(invocation.env.iter().map(|(name, value)| (name, value)));
+    command
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Invocation, Output};
+    use super::{Invocation, Output, command};
+    use std::ffi::OsStr;
     use std::path::Path;
+
+    /// The machine starts a program without the variables that its invocation
+    /// takes from the environment, and with those it sets: `EDITOR`, taken
+    /// and set, is set. The command is built and no program is started.
+    #[test]
+    fn a_program_starts_without_the_variables_its_invocation_takes_from_the_environment() {
+        let invocation = Invocation::new("cargo", &["test"], Path::new("/r"))
+            .with_env("EDITOR", "ed")
+            .without_env("SNAPSHOTS")
+            .without_env("EDITOR")
+            .with_env("RUSTDOCFLAGS", "-D warnings");
+
+        let command = command(&invocation);
+
+        let changed: Vec<(&OsStr, Option<&OsStr>)> = command.get_envs().collect();
+        assert_eq!(
+            changed,
+            [
+                (OsStr::new("EDITOR"), Some(OsStr::new("ed"))),
+                (OsStr::new("RUSTDOCFLAGS"), Some(OsStr::new("-D warnings"))),
+                (OsStr::new("SNAPSHOTS"), None),
+            ]
+        );
+    }
 
     #[test]
     fn an_invocation_is_shown_as_typed_with_the_program_s_name() {

@@ -6,6 +6,19 @@
 //! under the target directory, so that a run writes nothing into the tree.
 //! The stage runs when the change touches a file under the model's folder,
 //! and no other model's suite runs for it.
+//!
+//! A suite that skips or deselects a test fails its stage, whatever skipped
+//! it: the count that pytest's last line gives of what ran is held against
+//! the count of what the suite holds. A run that prints no such line cannot
+//! be counted, and is a failed tool. A test that pytest never collected is
+//! neither skipped nor deselected, so each test of the source must also be a
+//! case of the report ([`held`]).
+//!
+//! pytest is given the model's `pyproject.toml` as its configuration, and
+//! started without the variables of [`UNSET`], so that no other file and no
+//! variable of the caller's chooses what it runs.
+
+pub mod held;
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
@@ -16,6 +29,10 @@ use crate::system::{Invocation, Output, System};
 
 /// pytest's exit code when it collected no test.
 const NO_TESTS: i32 = 5;
+
+/// The variables that would add options or plugins to every run of pytest,
+/// which the stage starts it without.
+pub const UNSET: [&str; 2] = ["PYTEST_ADDOPTS", "PYTEST_PLUGINS"];
 
 /// One model's tests.
 #[derive(Clone, Debug)]
@@ -41,7 +58,7 @@ impl Pytest {
     fn invocation(&self, context: &Context, report: &str) -> Invocation {
         let environment = context.scratch("venv").join(self.key());
         let examples = context.scratch("hypothesis").join(self.key());
-        Invocation::new(
+        let invocation = Invocation::new(
             "uv",
             &[
                 "run",
@@ -54,12 +71,19 @@ impl Pytest {
                 "junit_family=xunit1",
                 "--junitxml",
                 report,
+                "-c",
+                "pyproject.toml",
+                "--rootdir",
+                ".",
             ],
             &context.root.join(&self.model),
         )
         .with_env("UV_PROJECT_ENVIRONMENT", &environment.to_string_lossy())
         .with_env("HYPOTHESIS_STORAGE_DIRECTORY", &examples.to_string_lossy())
-        .with_env("PYTHONDONTWRITEBYTECODE", "1")
+        .with_env("PYTHONDONTWRITEBYTECODE", "1");
+        UNSET
+            .iter()
+            .fold(invocation, |invocation, name| invocation.without_env(name))
     }
 
     /// The findings that pytest's and uv's exit say without a report: no test
@@ -138,10 +162,47 @@ impl Stage for Pytest {
             Ok(output) => output,
             Err(failed) => return failed,
         };
-        if output.succeeded() {
-            return Outcome::default();
+        let counted = counts(&output.stdout);
+        let left_out = counted.and_then(|counted| self.left_out(counted));
+        let mut outcome = Outcome::found(held::others(context, system, &self.model));
+        if let Ok(xml) = system.read(&report) {
+            match held::unrun(context, system, &self.model, &xml) {
+                Ok(unrun) => outcome.findings.extend(unrun),
+                Err(failed) => outcome.absorb(failed),
+            }
+        } else if output.succeeded() {
+            outcome.failures.push(ToolFailure::new(
+                "uv",
+                &format!(
+                    "`uv run pytest` wrote no report, so what the suite of `{}` ran is unknown.",
+                    self.model
+                ),
+                &format!(
+                    "Run `uv run pytest -q --junitxml report.xml` in `{}`, and remove what keeps it from writing its report.",
+                    self.model
+                ),
+            ));
         }
-        let mut findings = self.said(&output);
+        if output.succeeded() {
+            outcome.absorb(match counted {
+                Some(_) => Outcome::found(left_out.into_iter().collect()),
+                None => Outcome::failed(ToolFailure::new(
+                    "uv",
+                    &format!(
+                        "`uv run pytest` printed no line of counts, so what the suite of `{}` ran is unknown.",
+                        self.model
+                    ),
+                    &format!(
+                        "Run `uv run pytest -q` in `{}`, and remove what keeps it from printing its last line of counts.",
+                        self.model
+                    ),
+                )),
+            });
+            return outcome;
+        }
+        let mut findings = outcome.findings;
+        findings.extend(self.said(&output));
+        findings.extend(left_out);
         // With no report, uv or pytest stopped before any test ran: a tool's
         // failure, judged below.
         match tool.cases(system, &report) {
@@ -157,7 +218,76 @@ impl Stage for Pytest {
     }
 }
 
+/// What pytest's last line of counts says of a suite: how many tests it
+/// holds, and how many of them it skipped and deselected.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    /// Every test the suite holds: what ran, what was skipped and what was
+    /// deselected.
+    pub held: u64,
+    /// The tests it skipped.
+    pub skipped: u64,
+    /// The tests it deselected.
+    pub deselected: u64,
+}
+
+/// Returns the counts of pytest's last line of counts, such as `1 failed,
+/// 451 passed, 1 skipped, 2 deselected in 3.21s`; `None` when it printed no
+/// such line.
+#[must_use]
+pub fn counts(stdout: &str) -> Option<Counts> {
+    stdout.lines().rev().find_map(|line| {
+        let line = line.trim().trim_matches('=').trim();
+        let (said, took) = line.rsplit_once(" in ")?;
+        if !took.starts_with(|first: char| first.is_ascii_digit()) {
+            return None;
+        }
+        let mut counted = Counts::default();
+        if said == "no tests ran" {
+            return Some(counted);
+        }
+        for part in said.split(", ") {
+            let (number, word) = part.split_once(' ')?;
+            let number: u64 = number.parse().ok()?;
+            match word {
+                "skipped" => counted.skipped += number,
+                "deselected" => counted.deselected += number,
+                "passed" | "failed" | "xfailed" | "xpassed" | "error" | "errors" => {}
+                "warning" | "warnings" => continue,
+                _ => return None,
+            }
+            counted.held += number;
+        }
+        Some(counted)
+    })
+}
+
 impl Pytest {
+    /// Returns the finding for a suite that left a test out, at the model's
+    /// `pyproject.toml`; `None` when every test it holds ran.
+    #[must_use]
+    pub fn left_out(&self, counted: Counts) -> Option<Finding> {
+        let left = counted.skipped + counted.deselected;
+        (left > 0).then(|| {
+            at_file(
+                "pytest",
+                &format!("{}/pyproject.toml", self.model),
+                &format!(
+                    "The suite of `{}` ran {} of the {} test(s) it holds: {} skipped and {} deselected",
+                    self.model,
+                    counted.held - left,
+                    counted.held,
+                    counted.skipped,
+                    counted.deselected
+                ),
+                &format!(
+                    "Run `uv run pytest -q -rs` in `{}` to read which tests it leaves out, and let each run; a test that must go is removed, with a `Test-Change` trailer that names it",
+                    self.model
+                ),
+            )
+        })
+    }
+
     /// Returns the finding for one failed test: at the line of the test file
     /// where it failed, else where the test starts, else at the model's
     /// `pyproject.toml`.
@@ -199,8 +329,62 @@ impl Pytest {
 
 #[cfg(test)]
 mod tests {
-    use super::Pytest;
+    use super::{Counts, Pytest, counts};
     use crate::junit::Failed;
+
+    #[test]
+    fn the_last_line_of_counts_gives_what_the_suite_holds_and_left_out() {
+        let counted = |skipped, deselected, held| Counts {
+            held,
+            skipped,
+            deselected,
+        };
+
+        assert_eq!(
+            counts("....\n453 passed in 14.47s\n"),
+            Some(counted(0, 0, 453))
+        );
+        assert_eq!(
+            counts(
+                "x\n= 1 failed, 451 passed, 1 skipped, 2 deselected, 3 warnings in 3.21s (0:00:03) =\n"
+            ),
+            Some(counted(1, 2, 455))
+        );
+        assert_eq!(
+            counts("128 passed, 6 deselected in 4.07s\nextra: printed after\n"),
+            Some(counted(0, 6, 134))
+        );
+        assert_eq!(counts("no tests ran in 0.01s\n"), Some(counted(0, 0, 0)));
+        assert_eq!(counts("explored: 3 walks, 9 checked steps\n"), None);
+        assert_eq!(counts(""), None);
+    }
+
+    #[test]
+    fn a_suite_that_left_a_test_out_is_found_at_its_project_and_one_that_ran_all_is_not() {
+        let model = Pytest::new("models/reference");
+
+        assert_eq!(
+            model
+                .left_out(Counts {
+                    held: 453,
+                    skipped: 1,
+                    deselected: 2,
+                })
+                .map(|found| found.to_string())
+                .as_deref(),
+            Some(
+                "[pytest] models/reference/pyproject.toml:1: The suite of `models/reference` ran 450 of the 453 test(s) it holds: 1 skipped and 2 deselected. — fix: Run `uv run pytest -q -rs` in `models/reference` to read which tests it leaves out, and let each run; a test that must go is removed, with a `Test-Change` trailer that names it."
+            )
+        );
+        assert_eq!(
+            model.left_out(Counts {
+                held: 453,
+                skipped: 0,
+                deselected: 0,
+            }),
+            None
+        );
+    }
 
     #[test]
     fn a_failed_test_is_found_at_the_line_that_raised() {

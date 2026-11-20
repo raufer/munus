@@ -2,6 +2,12 @@
 //! The format check: `rustfmt` over every crate, checked and never rewritten,
 //! with one finding for each file that it would change.
 //!
+//! rustfmt reads the configuration nearest each file, and one below the root
+//! would replace the root's. `--config-path` names the root's, or an empty
+//! one when the root holds none, so that every file is laid out by the same
+//! rules, and a configuration below the root is refused
+//! ([`crate::stages::nested`]).
+//!
 //! A file that does not parse is one finding, never rustfmt's failure. Where
 //! the compiler reported that file, the finding is the compiler's, which
 //! `clippy` and `rustdoc` print as one, and rustfmt's is dropped by
@@ -11,13 +17,13 @@
 //! their lines and words can differ for one fault.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::context::Context;
-use crate::finding::{Finding, Outcome, relative};
+use crate::finding::{Finding, Outcome, ToolFailure, relative};
 use crate::stage::{Decision, Kind, Note, Report, Stage};
 use crate::stages::cargo_messages::place;
-use crate::stages::{Tool, cargo_for, rust_decision};
+use crate::stages::{Tool, cargo_for, nested, rust_decision};
 use crate::system::System;
 
 /// The stage's name, and the id of its findings.
@@ -48,21 +54,68 @@ impl Stage for Format {
             NAME,
             "Install the formatter with `rustup component add rustfmt`.",
         );
+        let configuration = match root_configuration(context, system) {
+            Ok(configuration) => configuration,
+            Err(failed) => return failed,
+        };
         let invocation = cargo_for(
             context,
             &["fmt"],
             "--all",
-            &["--check", "--", "--color", "never"],
+            &[
+                "--check",
+                "--",
+                "--color",
+                "never",
+                "--config-path",
+                &configuration.to_string_lossy(),
+            ],
         );
-        match tool.launch(system, &invocation) {
+        let mut outcome = match tool.launch(system, &invocation) {
             Ok(output) => {
                 let mut findings = findings(&output.stdout, &context.root);
                 findings.extend(unparsed(&output.stderr, &context.root));
                 tool.judge(&invocation, &output, findings)
             }
             Err(failed) => failed,
-        }
+        };
+        outcome.absorb(Outcome::found(nested(
+            context,
+            system,
+            NAME,
+            &CONFIGURATIONS,
+        )));
+        outcome
     }
+}
+
+/// The names of rustfmt's configuration, in the order rustfmt looks for them
+/// in a folder, which `verify` reads at the root alone.
+pub const CONFIGURATIONS: [&str; 2] = [".rustfmt.toml", "rustfmt.toml"];
+
+/// Returns the configuration that rustfmt is given for every file: the
+/// root's, else an empty one written under the target directory, so that a
+/// configuration below the root is never read.
+fn root_configuration(context: &Context, system: &dyn System) -> Result<PathBuf, Outcome> {
+    if let Some(found) = CONFIGURATIONS
+        .iter()
+        .map(|name| context.root.join(name))
+        .find(|path| system.read(path).is_ok())
+    {
+        return Ok(found);
+    }
+    let empty = context.scratch("rustfmt.toml");
+    system.write(&empty, "").map_err(|why| {
+        Outcome::failed(ToolFailure::new(
+            NAME,
+            &format!("`{}` cannot be written: {why}", empty.display()),
+            &format!(
+                "Make `{}` writable, and run `cargo xtask verify` again.",
+                context.target.display()
+            ),
+        ))
+    })?;
+    Ok(empty)
 }
 
 /// Returns one finding for each file that rustfmt's standard error names in
