@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["registry.v1"]
+text = "The registry of reasons and codes is published as data, each reason with its code, its message, its causes, its fix and the keys of its details."

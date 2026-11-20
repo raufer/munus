@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["description.v1"]
+text = "What `munus describe` returns is one object whose one key names what it describes: `leaf`, `tree`, `word`, `reason` or `code`."
