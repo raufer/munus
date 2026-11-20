@@ -34,6 +34,22 @@ fn a_change_under_docs_runs_the_site_and_no_rust_stage() {
 }
 
 #[test]
+fn a_change_to_the_lockfile_audits_nothing_and_the_note_says_the_audit_is_ci_s() {
+    let fake = Fake::clean().in_git("M\0site/pnpm-lock.yaml\0", "");
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::Clean);
+    assert!(!fake.ran("audit"));
+    assert!(
+        run.err.iter().any(|line| line.starts_with("note: `site` ran in ")
+            && line.ends_with("It audits no package of `site/pnpm-lock.yaml` against the advisories, which needs the network: the job `advisories` of `.github/workflows/ci.yml` does.")),
+        "{:?}",
+        run.err
+    );
+}
+
+#[test]
 fn a_change_under_site_runs_the_site() {
     let fake = Fake::clean().in_git("M\0site/sidebars.js\0", "");
 

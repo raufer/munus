@@ -88,6 +88,12 @@ impl Stage for Site {
         let findings = report::findings(&printed, &list, &context.root, &read);
         Tool::new("docusaurus", INSTALL).judge(&build, &output, findings)
     }
+
+    fn detail(&self, _context: &Context) -> Option<String> {
+        Some(format!(
+            "It audits no package of `{FOLDER}/pnpm-lock.yaml` against the advisories, which needs the network: the job `advisories` of `.github/workflows/ci.yml` does."
+        ))
+    }
 }
 
 /// An invocation of pnpm in the member's folder, with colour and the update

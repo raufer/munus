@@ -401,14 +401,16 @@ jobs:
             target
           key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', '**/clippy.toml', 'models/*/uv.lock', 'site/pnpm-lock.yaml') }}
 
-  # The advisories of the dependencies, which need the network: on the
-  # schedule, and when the change touches a manifest, the lockfile, the policy
-  # or what plans.
+  # The advisories of the dependencies, the crates' and the site's, which need
+  # the network: on the schedule, and when the change touches a manifest, a
+  # lockfile, the policy or what plans. `verify` stays offline, and its note
+  # says that this audit is CI's.
   advisories:
     needs: plan
     if: ${{ contains(needs.plan.outputs.due, 'advisories') }}
     runs-on: ubuntu-24.04
-    # A cold build of cargo-deny, then one fetch of the advisory database.
+    # A cold build of cargo-deny, one fetch of the advisory database, and one
+    # request of the npm registry's audit.
     timeout-minutes: 20
     permissions:
       contents: read
@@ -434,6 +436,25 @@ jobs:
 
       - name: Check the advisories
         run: cargo deny check advisories
+
+      - name: Install pnpm at its pin
+        uses: $/.github/actions/release-tool
+        with:
+          name: pnpm
+          url: https://github.com/pnpm/pnpm/releases/download/v${{ steps.pins.outputs.pnpm }}/pnpm-linux-x64
+          sha256: ${{ steps.pins.outputs.pnpm-sha256 }}
+          programs: pnpm
+
+      # Every package of `site/pnpm-lock.yaml`, the build's and the dev
+      # server's alike, as `cargo deny` judges every crate of `Cargo.lock`.
+      # The audit reads the lockfile alone, and pnpm's build carries its own
+      # Node, so nothing is installed.
+      - name: Audit the site's lockfile
+        run: |
+          if ! pnpm --dir site audit; then
+            echo "::error title=advisories::pnpm audit found a package of site/pnpm-lock.yaml with a known advisory, or could not ask the registry: the step's log names each. Update the package, or override it in site/package.json past the advisory."
+            exit 1
+          fi
 
   # The rules that GitHub applies to `main`, held to what the repository
   # expects: on the schedule.
