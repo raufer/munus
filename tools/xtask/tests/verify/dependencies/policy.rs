@@ -215,6 +215,16 @@ fn every_case_of_the_policy_holds_the_policy_it_ran_under() {
     );
 }
 
+/// A policy that allows no licence is one finding at the policy.
+///
+/// Scenario: on a scratch repository of the tree, `deny.toml` is emptied,
+/// and cargo-deny refuses each of 51 crates, recorded from a real run.
+///
+/// Expected behavior:
+/// - the run prints what the real run printed: one `[deny]` finding at
+///   `deny.toml:1`, saying the policy allows no licence;
+/// - the case holds the policy it ran under, an empty file, and cargo-deny's
+///   51 refusals.
 #[test]
 fn a_policy_that_allows_no_licence_is_one_finding_at_the_policy() {
     let case = include_str!("../cases/deny/deny-emptied.txt");

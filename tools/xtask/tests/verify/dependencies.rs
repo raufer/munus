@@ -125,6 +125,18 @@ fn a_tool_whose_manifest_drops_publish_false_is_refused_in_the_rule_s_words() {
     assert!(out[0].contains("a member outside `crates/` states `publish = false`"));
 }
 
+/// A dependency of tests that turns on a feature of a shipped crate is found, with who asks.
+///
+/// Scenario: on a scratch repository of the tree with no row of `features`
+/// in its list, `cli` gains for its tests `jsonschema-value` with the feature
+/// that turns on `arbitrary_precision` of `serde_json`, recorded from a real
+/// run of `verify --fast`.
+///
+/// Expected behavior:
+/// - the run prints what the real run printed: the tree's own finding at the
+///   line of `jsonschema`, and the sixth at the line of `jsonschema-value`;
+/// - the sixth names `jsonschema-value`, the feature, the package and `cli`;
+/// - its fix names `jsonschema-value` as the dependency that brings it.
 #[test]
 fn a_dependency_of_tests_that_turns_on_a_feature_of_a_shipped_crate_is_found_with_who_asks() {
     let case = include_str!("cases/features/features-test-only.txt");
@@ -147,6 +159,15 @@ fn a_dependency_of_tests_that_turns_on_a_feature_of_a_shipped_crate_is_found_wit
     );
 }
 
+/// The same dependency without the feature adds no finding.
+///
+/// Scenario: the same scratch repository, where `cli` gains
+/// `jsonschema-value` for its tests with no feature.
+///
+/// Expected behavior:
+/// - the run prints what the real run printed: the tree's own finding alone,
+///   at the line of `jsonschema`;
+/// - the case names no `arbitrary_precision`.
 #[test]
 fn the_same_dependency_without_the_feature_adds_no_finding() {
     assert_eq!(
@@ -167,6 +188,19 @@ fn features_table() -> String {
     format!("[features]\n{}\n", rows.join("\n"))
 }
 
+/// The features one dependency turns on in one package are one finding, which the tree's row admits.
+///
+/// Scenario: the control above, where `referencing`, through `jsonschema`,
+/// turns on five features of `hashbrown`; it is replayed once more with the
+/// tree's own table of `features` as the list, and so is the case of the
+/// sixth.
+///
+/// Expected behavior:
+/// - the real run printed one finding naming the five features in sorted
+///   order;
+/// - with the tree's row, the control prints nothing;
+/// - with the tree's row, the case of the sixth prints the sixth alone, at
+///   the line of `jsonschema-value`.
 #[test]
 fn the_features_one_dependency_turns_on_in_one_package_are_one_finding_that_the_tree_s_row_admits()
 {

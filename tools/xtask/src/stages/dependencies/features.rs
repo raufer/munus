@@ -157,8 +157,8 @@ fn judged<'c>(
                 .or_default()
                 .push(feature);
         }
-        for ((named, via), mut features) in asked {
-            features.sort();
+        // The features come from a sorted set, so they are named sorted.
+        for ((named, via), features) in asked {
             let which = match features.as_slice() {
                 [one] => format!("the feature `{one}`"),
                 _ => format!("the features {}", joined(&features)),

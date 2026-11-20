@@ -282,6 +282,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Instant;
 
+    /// A machine that holds these files under `/r` and nothing else.
     struct Files(Vec<(&'static str, &'static str)>);
 
     impl System for Files {
@@ -316,17 +317,30 @@ mod tests {
         }
     }
 
+    /// The crate whose root file is `c/src/lib.rs` among `files`.
     fn crate_of(files: Vec<(&'static str, &'static str)>) -> Crate {
         read("c/src/lib.rs", Path::new("/r"), &Files(files))
     }
 
+    /// Modules are found in files, in folders, by `#[path]` and inline, and a test's apart.
+    ///
+    /// Scenario: the crate's root declares `a` in a file with a child of its
+    /// own, `b` as a folder's `mod.rs`, `c` by `#[path]`, `d` inline with an
+    /// inline child, and under `#[cfg(test)]` a module `tests` in a file and a
+    /// module `inline` inline.
+    ///
+    /// Expected behavior:
+    /// - the modules are the root, `a`, `a::x`, `b`, `c`, `d`, `d::e` and
+    ///   `inline`, and the file of `tests` is not read;
+    /// - `tests` and `inline` are a test's modules.
     #[test]
     fn modules_are_found_in_files_folders_by_path_and_inline() {
         let read = crate_of(vec![
             (
                 "c/src/lib.rs",
-                "mod a;\nmod b;\n#[path = \"other.rs\"]\nmod c;\nmod d { mod e {} }\n",
+                "mod a;\nmod b;\n#[path = \"other.rs\"]\nmod c;\nmod d { mod e {} }\n#[cfg(test)]\nmod tests;\n#[cfg(test)]\nmod inline {}\n",
             ),
+            ("c/src/tests.rs", "mod never;\n"),
             ("c/src/a.rs", "mod x;\n"),
             ("c/src/a/x.rs", ""),
             ("c/src/b/mod.rs", ""),
@@ -338,9 +352,22 @@ mod tests {
             .keys()
             .map(|module| module.join("::"))
             .collect();
-        assert_eq!(names, ["", "a", "a::x", "b", "c", "d", "d::e"]);
+        assert_eq!(names, ["", "a", "a::x", "b", "c", "d", "d::e", "inline"]);
+        let tests: Vec<String> = read.tests.iter().map(|module| module.join("::")).collect();
+        assert_eq!(tests, ["inline", "tests"]);
     }
 
+    /// Each path of a `use`, and each path from `crate`, `super` or `self`, is a use at its line.
+    ///
+    /// Scenario: the crate's root names `a::b` again as `c` by `pub use`, uses
+    /// a tree of paths with a `self` and a glob, and in a function calls
+    /// through `super`, reads a field of `self` and calls through `crate`.
+    ///
+    /// Expected behavior:
+    /// - the uses are `a::b`, `crate::x`, `crate::x::y`, `crate::z`,
+    ///   `super::g` and `crate::k::l`, each at its line, and the field of
+    ///   `self` is none;
+    /// - the root gives the name `c` to the path `a::b`.
     #[test]
     fn each_path_of_a_use_and_each_path_from_crate_super_or_self_is_a_use_at_its_line() {
         let read = crate_of(vec![(

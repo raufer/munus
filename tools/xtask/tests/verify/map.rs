@@ -269,6 +269,17 @@ fn a_root_manifest_that_cannot_be_read_is_the_tool_s_failure() {
     );
 }
 
+/// A change to a manifest or the map runs the lint, and a change to anything else it reads not does not.
+///
+/// Scenario: in git, on the clean machine, the one changed path is first the
+/// map, then a hub.
+///
+/// Expected behavior:
+/// - with the map changed, `verify --fast` passes and reads `cargo metadata`
+///   twice, the context's and the lint's;
+/// - with the hub changed, it passes and reads it once, the context's;
+/// - the stage `map` notes that the change touches no manifest, not the map,
+///   no example or bench, and no Rust file.
 #[test]
 fn a_change_to_a_manifest_or_the_map_runs_the_lint_and_any_other_does_not() {
     let fake = Fake::clean().in_git("M\0crates/map.toml\0", "");

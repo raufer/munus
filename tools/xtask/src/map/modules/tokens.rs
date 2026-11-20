@@ -163,6 +163,7 @@ fn word(chars: &[char], at: usize) -> (Option<Token>, usize) {
 mod tests {
     use super::{Token, tokens};
 
+    /// The names of `source`, each with its line.
     fn words(source: &str) -> Vec<(String, u32)> {
         tokens(source)
             .into_iter()
@@ -173,6 +174,17 @@ mod tests {
             .collect()
     }
 
+    /// Comments, strings and characters hold no name, a lifetime is a name, and lines are kept.
+    ///
+    /// Scenario: a source whose `crate::` paths sit in a line comment, a
+    /// nested block comment, a string and a raw string with quotes inside,
+    /// beside a function with lifetimes, a character, and a `use` of a raw
+    /// name on its eighth line.
+    ///
+    /// Expected behavior:
+    /// - the names are the function's, its lifetimes' and its types', each
+    ///   `let` and `_`, and the last `use` with `crate` and `gen` without its
+    ///   `r#`, each at the line it is on.
     #[test]
     fn comments_strings_characters_and_lifetimes_hide_no_name_and_keep_the_lines() {
         let source = "// use crate::a;\n/* use crate::b; /* nested */ */\nfn f<'a>(x: &'a str) -> char {\n    let _ = \"crate::c\";\n    let _ = r#\"crate::d \"quoted\" \"#;\n    'x'\n}\nuse crate::r#gen;\n";
@@ -199,6 +211,14 @@ mod tests {
         );
     }
 
+    /// A string keeps its text.
+    ///
+    /// Scenario: a `#[path]` attribute that names a file, and on the next line
+    /// the `mod` it is on.
+    ///
+    /// Expected behavior:
+    /// - one token is the string's text, `other.rs`;
+    /// - the last token is on the second line.
     #[test]
     fn a_string_keeps_its_text() {
         let found = tokens("#[path = \"other.rs\"]\nmod a;");

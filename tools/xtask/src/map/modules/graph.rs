@@ -90,10 +90,9 @@ pub fn edges(read: &Crate) -> Vec<Edge> {
             continue;
         };
         let from = &used.from;
-        if from.starts_with(&to) || to.starts_with(from) {
-            continue;
-        }
         let shared = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
+        // A module and one that holds it share all of the shorter path, so
+        // one of the two has no module under the shared parent: no edge.
         let (Some(a), Some(b)) = (from.get(..=shared), to.get(..=shared)) else {
             continue;
         };
@@ -193,6 +192,7 @@ mod tests {
     use super::{cycles, edges};
     use crate::map::modules::tree::{Crate, Use};
 
+    /// A module's path, from `a::b`.
     fn module(path: &str) -> Vec<String> {
         path.split("::")
             .filter(|part| !part.is_empty())
@@ -200,6 +200,8 @@ mod tests {
             .collect()
     }
 
+    /// A crate of `modules`, each use `(from, path, line)`, where `again`
+    /// names `a` again at the root and `c::tests` is a test's module.
     fn crate_with(modules: &[&str], uses: &[(&str, &str, u32)]) -> Crate {
         Crate {
             modules: modules
@@ -242,6 +244,14 @@ mod tests {
             .collect()
     }
 
+    /// Two modules that use each other are a cycle, and a parent with its child is not.
+    ///
+    /// Scenario: `a::x` uses `b`, and `b` uses `a` through the name `again`
+    /// that the root gives it again; `c` uses its child `d`, and `d` its
+    /// parent; `b` also uses a crate outside the workspace.
+    ///
+    /// Expected behavior:
+    /// - the one cycle is `a` and `b`, at the first use of each side.
     #[test]
     fn two_modules_that_use_each_other_are_a_cycle_and_a_parent_with_its_child_is_not() {
         let read = crate_with(
@@ -258,6 +268,13 @@ mod tests {
         assert_eq!(found(&read), [["a -> b at 3", "b -> a at 7"]]);
     }
 
+    /// A circle of three is named from its first module, in order.
+    ///
+    /// Scenario: `a` uses `b`, `b` uses `c` by `super`, and `c` uses an item
+    /// of `a`.
+    ///
+    /// Expected behavior:
+    /// - the one cycle runs `a`, `b`, `c` and back to `a`, each step at its use.
     #[test]
     fn a_circle_of_three_is_named_from_its_first_module_in_order() {
         let read = crate_with(
@@ -275,6 +292,43 @@ mod tests {
         );
     }
 
+    /// Two circles, the second downstream of the first, are each a cycle.
+    ///
+    /// Scenario: `a` and `b` use each other, `b` uses `c`, and `c` and `d`
+    /// use each other; `c` is reached from the first circle and is not in it.
+    ///
+    /// Expected behavior:
+    /// - the cycles are `a` with `b`, and `c` with `d`, each named from its
+    ///   first module.
+    #[test]
+    fn a_circle_downstream_of_another_is_a_cycle_of_its_own() {
+        let read = crate_with(
+            &["", "a", "b", "c", "d"],
+            &[
+                ("a", "crate::b", 1),
+                ("b", "crate::a", 2),
+                ("b", "crate::c", 3),
+                ("c", "crate::d", 4),
+                ("d", "crate::c", 5),
+            ],
+        );
+
+        assert_eq!(
+            found(&read),
+            [
+                ["a -> b at 1", "b -> a at 2"],
+                ["c -> d at 4", "d -> c at 5"]
+            ]
+        );
+    }
+
+    /// Uses in one direction are no cycle, and a test's use is none of them.
+    ///
+    /// Scenario: `a` uses `b` and `c`, and `b` uses `c`; the test module
+    /// `c::tests` uses `a`, which would close a circle if it counted.
+    ///
+    /// Expected behavior:
+    /// - there is no cycle.
     #[test]
     fn uses_in_one_direction_are_no_cycle_and_a_test_s_use_is_none_of_them() {
         let read = crate_with(

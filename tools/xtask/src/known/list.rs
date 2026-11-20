@@ -414,6 +414,15 @@ mod tests {
         assert_eq!(list.entries, []);
     }
 
+    /// A lint that no stage judging the list produces is refused.
+    ///
+    /// Scenario: the list holds a table of `clippy::too_many_lines`, a lint
+    /// of the compiler's that no stage judging the list produces.
+    ///
+    /// Expected behavior:
+    /// - the table admits no entry;
+    /// - the first fault, at the table's line, names the lint and every lint
+    ///   the list may hold, `MAP-011` and `features` among them.
     #[test]
     fn a_lint_that_no_stage_judging_the_list_produces_is_refused() {
         let list = read("[\"clippy::too_many_lines\"]\n\"a.rs: fn f() {\" = \"long\"\n");
