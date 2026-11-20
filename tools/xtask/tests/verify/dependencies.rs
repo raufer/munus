@@ -11,6 +11,10 @@
 //! control, run through `cargo xtask verify --fast`; it is read and replayed
 //! as the known findings' cases are. `doctor` names each tool whose pin moves.
 
+mod licences;
+mod policy;
+mod stopped;
+
 use xtask::changed::{self, Base};
 use xtask::context::Context;
 use xtask::finding::{Exit, ToolFailure};

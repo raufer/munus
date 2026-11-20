@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The licence check: `reuse lint`, at the version pinned in this crate's
-//! manifest, run through `uvx` so that nothing is installed. The folders that
-//! the stage `site` writes into the tree are left out, as git leaves them out
-//! of a checkout, so that a run outside git gives a checkout's verdict.
+//! manifest, run through `uvx` so that nothing is installed.
+//!
+//! It reads no build folder ([`covered`]). `reuse lint` reads every file
+//! that git does not ignore, and every file at all outside git. So where the
+//! build folder lies inside the tree and git does not leave it out, the
+//! stage names the files itself, those a checkout would hold, and gives them
+//! to `reuse lint-file`: in git, what git tracks or would track; outside git,
+//! the tree less the build folder. The folders that the stage `site` writes
+//! into the tree are left out as git leaves them out of a checkout, so that a
+//! run outside git gives a checkout's verdict.
 
 use std::path::Path;
 
+use crate::changed::untracked;
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
 use crate::stage::{Kind, Stage};
 use crate::stages::{Tool, at_file, site};
-use crate::system::{Invocation, System};
+use crate::system::{Invocation, Output, System};
 
 /// The licence check.
 #[derive(Clone, Copy, Debug)]
@@ -49,11 +57,17 @@ impl Stage for Reuse {
             &format!("Install `uv` {uv}, which brings `uvx`, and put it on `PATH`."),
         );
         let package = package(version);
-        let invocation = Invocation::new(
-            "uvx",
-            &["--from", &package, "reuse", "lint", "--lines"],
-            &context.root,
-        );
+        let mut args = vec!["--from", package.as_str(), "reuse"];
+        let covered = covered(context, system);
+        match &covered {
+            Covered::Whole => args.extend(["lint", "--lines"]),
+            Covered::Files(files) if files.is_empty() => return Outcome::default(),
+            Covered::Files(files) => {
+                args.extend(["lint-file", "--lines"]);
+                args.extend(files.iter().map(String::as_str));
+            }
+        }
+        let invocation = Invocation::new("uvx", &args, &context.root);
         let output = match starter.launch(system, &invocation) {
             Ok(output) => output,
             Err(failed) => return failed,
@@ -66,6 +80,104 @@ impl Stage for Reuse {
         }
         Tool::new("reuse", "").judge(&invocation, &output, ours)
     }
+}
+
+/// Names what `reuse` is given to read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Covered {
+    /// The whole tree, which `reuse lint` walks itself: the build folder lies
+    /// outside the tree, or git leaves it out.
+    Whole,
+    /// These files, from the root, for `reuse lint-file`: the build folder
+    /// lies inside the tree, and nothing else would leave it out.
+    Files(Vec<String>),
+}
+
+/// Returns what `reuse` is to read so that it reads no build folder: the
+/// whole tree when the build folder lies outside it or git ignores it, and
+/// else the files a checkout would hold, less the build folder.
+#[must_use]
+pub fn covered(context: &Context, system: &dyn System) -> Covered {
+    let Ok(inside) = context.target.strip_prefix(&context.root) else {
+        return Covered::Whole;
+    };
+    let build = format!("{}/", inside.to_string_lossy().replace('\\', "/"));
+    let asked = system.run(&git(context, &["check-ignore", "-q", &build]));
+    match asked.ok().and_then(|output| output.code) {
+        Some(0) => Covered::Whole,
+        Some(1) => Covered::Files(
+            tracked(context, system)
+                .unwrap_or_else(|| walked(context, system))
+                .into_iter()
+                .filter(|path| kept(path, &build))
+                .collect(),
+        ),
+        Some(_) | None => Covered::Files(
+            walked(context, system)
+                .into_iter()
+                .filter(|path| kept(path, &build))
+                .collect(),
+        ),
+    }
+}
+
+/// Whether a path is one `reuse` reads: under neither the build folder, nor
+/// a folder that the stage `site` writes, nor git's own.
+fn kept(path: &str, build: &str) -> bool {
+    !path.starts_with(build)
+        && !site::WRITTEN.iter().any(|folder| path.starts_with(folder))
+        && !path.split('/').any(|part| part == ".git")
+}
+
+/// Every file that git tracks or would track and that is on disk, from the
+/// root; `None` when git cannot say.
+fn tracked(context: &Context, system: &dyn System) -> Option<Vec<String>> {
+    let listed = |extra: &[&str]| {
+        let mut args = vec!["ls-files", "-z"];
+        args.extend_from_slice(extra);
+        system
+            .run(&git(context, &args))
+            .ok()
+            .filter(Output::succeeded)
+            .map(|output| untracked(&output.stdout))
+    };
+    let all = listed(&["--cached", "--others", "--exclude-standard"])?;
+    let deleted = listed(&["--deleted"])?;
+    let mut files: Vec<String> = all
+        .into_iter()
+        .filter(|file| !deleted.iter().any(|gone| gone.path == file.path))
+        .map(|file| file.path)
+        .collect();
+    files.sort();
+    files.dedup();
+    Some(files)
+}
+
+/// Every file under the root, from the root, found by walking it; a folder
+/// with nothing in it is listed as itself, which `reuse` reads as no file.
+fn walked(context: &Context, system: &dyn System) -> Vec<String> {
+    let mut files = Vec::new();
+    let mut pending = vec![context.root.clone()];
+    while let Some(folder) = pending.pop() {
+        for entry in system.list(&folder) {
+            let path = relative(&entry.to_string_lossy(), &context.root);
+            if path.split('/').any(|part| part == ".git") {
+                continue;
+            }
+            if system.list(&entry).is_empty() {
+                files.push(path);
+            } else {
+                pending.push(entry);
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+/// Returns an invocation of git at the root.
+fn git(context: &Context, args: &[&str]) -> Invocation {
+    Invocation::new("git", args, &context.root)
 }
 
 /// Whether a finding is about a file that the stage `site` wrote into the
@@ -116,7 +228,7 @@ pub fn findings(stdout: &str, root: &Path) -> Vec<Finding> {
 
 #[cfg(test)]
 mod tests {
-    use super::{COPYRIGHT_FIX, LICENCE_FIX, findings, package};
+    use super::{COPYRIGHT_FIX, LICENCE_FIX, findings, kept, package};
     use std::path::Path;
 
     #[test]
@@ -145,5 +257,20 @@ mod tests {
     #[test]
     fn the_package_names_the_pinned_version() {
         assert_eq!(package("6.3.0"), "reuse[charset-normalizer]==6.3.0");
+    }
+
+    #[test]
+    fn a_path_under_the_build_folder_the_site_s_output_or_git_s_own_is_not_read() {
+        for path in [
+            "target/debug/a.d",
+            "site/node_modules/x/index.js",
+            "site/.docusaurus/a.json",
+            "crates/.git/HEAD",
+        ] {
+            assert!(!kept(path, "target/"), "{path}");
+        }
+        for path in ["crates/wire/src/lib.rs", "targets.md", "site/package.json"] {
+            assert!(kept(path, "target/"), "{path}");
+        }
     }
 }

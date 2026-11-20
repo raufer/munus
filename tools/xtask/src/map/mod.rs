@@ -17,11 +17,13 @@
 //! | `MAP-004` | `kernel` has no dependency at all, in its tests either |
 //! | `MAP-005` | `wire` and `cel` import nothing of the workspace |
 //! | `MAP-007` | only a host imports `infrastructure`, save the tests that may depend on `store-embedded` |
-//! | `MAP-012` | a fake or a suite is only ever a test's dependency |
+//! | `MAP-012` | a fake or a suite is only ever a test's dependency, and never that of a crate with an example or a bench, which Cargo gives the tests' dependencies |
 //!
 //! A crate is named in the map, in its rules and in its findings by its word
 //! ([`workspace::word`]): its package's name less `munus-`, which is its
-//! folder's name.
+//! folder's name. A dependency is matched to a member by its folder, and by
+//! its package's name where its manifest gives a version and no path; each
+//! declaration is found at its own line, under its own target table.
 //!
 //! A map with a fault is a `[map]` finding, and no crate is judged by it.
 
