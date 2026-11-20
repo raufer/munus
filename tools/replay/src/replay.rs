@@ -203,7 +203,7 @@ fn stand(standing: &mut Vec<Standing>, expect: &Map<String, Value>) -> Vec<usize
     let others: Vec<usize> = (0..standing.len())
         .filter(|index| !order.contains(index))
         .collect();
-    order.extend(others);
+    drop(others);
     order
 }
 
