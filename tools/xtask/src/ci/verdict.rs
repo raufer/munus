@@ -20,10 +20,10 @@ use serde_json::Value;
 
 use crate::finding::{Finding, Outcome, ToolFailure};
 
-use super::{REQUIRED, WORKFLOW};
+use super::{CHECK, WORKFLOW};
 
 /// The id of every finding: the name of the job that answers.
-pub const LINT: &str = REQUIRED;
+pub const LINT: &str = CHECK;
 
 /// The one way a job succeeds, as GitHub's API spells it.
 const SUCCESS: &str = "success";
@@ -90,7 +90,7 @@ pub fn verdict(due: &[String], listed: &[Job], workflow: &str) -> Vec<Finding> {
     }
     for job in listed
         .iter()
-        .filter(|job| job.name != REQUIRED && !due.contains(&job.name))
+        .filter(|job| job.name != CHECK && !due.contains(&job.name))
     {
         if let Some(how) =
             unsuccessful(job).filter(|_| job.conclusion.as_deref() != Some("skipped"))
@@ -152,7 +152,7 @@ fn finding(name: &str, workflow: &str, what: &str) -> Finding {
         line(workflow, name),
         &format!("The job `{name}` {what}"),
         &format!(
-            "Read the log of `{name}` in this run, mend what it reports, and run the workflow again; `{REQUIRED}` is green only when every job the run is due succeeds."
+            "Read the log of `{name}` in this run, mend what it reports, and run the workflow again; `{CHECK}` is green only when every job the run is due succeeds."
         ),
     )
 }

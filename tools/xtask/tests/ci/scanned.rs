@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The secret scan's self-check runs before the scan it proves, in the same
-//! job: the workflow as committed holds it, and the self-check taken out, or
-//! moved after the scan, is a finding at the scanning step's line.
+//! job, as the held scan step states it: the workflow as committed holds it,
+//! and the self-check taken out, moved after the scan, or written in a
+//! comment is the scan's step changed.
 
 use xtask::ci::shape::findings;
 
@@ -18,8 +19,8 @@ const CANARY: &str =
 const SCANNED: &str =
     "            exit 1\n          fi\n\n      # Every stage over the whole workspace";
 
-/// The step that scans.
-const STEP: &str = "      - name: Scan the change's commits and messages for secrets";
+/// The scan's held step.
+const SCAN: &str = "Scan the change's commits and messages for secrets";
 
 /// The line and the message of each finding of `text`.
 fn found(text: &str) -> Vec<(u32, String)> {
@@ -29,17 +30,18 @@ fn found(text: &str) -> Vec<(u32, String)> {
         .collect()
 }
 
-/// What the workflow's shape says of a scan with no self-check before it,
-/// at the scanning step's line.
-fn unproved() -> Vec<(u32, String)> {
+/// What the shape says of the scan's step changed, at its line.
+fn changed() -> Vec<(u32, String)> {
     let line = CI
         .lines()
-        .position(|line| line == STEP)
+        .position(|line| line == format!("      - name: {SCAN}"))
         .and_then(|at| u32::try_from(at + 1).ok())
         .unwrap_or(0);
     vec![(
         line,
-        "The job `verify` scans for secrets before `.github/secrets-canary.sh` shows, in the same job, that the scanner finds what it must.".to_owned(),
+        format!(
+            "The step `{SCAN}` of the job `verify` runs another script than the one `REQUIRED` states, so a failure of what it judges may not fail the run."
+        ),
     )]
 }
 
@@ -50,13 +52,27 @@ fn the_workflow_runs_the_self_check_before_its_scan() {
     assert_eq!(found(CI), Vec::new());
 }
 
+/// A scan whose self-check is taken out is found.
+///
+/// Scenario: the self-check's line is taken out of the held scan step.
+///
+/// Expected behavior:
+/// - one finding, the scan's step changed, at its line.
 #[test]
 fn a_scan_whose_self_check_is_taken_out_is_found() {
     let removed = CI.replacen(CANARY, "", 1);
 
-    assert_eq!(found(&removed), unproved());
+    assert_eq!(found(&removed), changed());
 }
 
+/// A scan whose self-check runs after it is found.
+///
+/// Scenario: the self-check's line is moved after the scan, in the same
+/// step.
+///
+/// Expected behavior:
+/// - the self-check stands after the scan's `fi`;
+/// - one finding, the scan's step changed, at its line.
 #[test]
 fn a_scan_whose_self_check_runs_after_it_is_found() {
     let moved = CI.replacen(CANARY, "", 1).replacen(
@@ -66,9 +82,17 @@ fn a_scan_whose_self_check_runs_after_it_is_found() {
     );
 
     assert!(moved.contains(&format!("          fi\n{CANARY}")));
-    assert_eq!(found(&moved), unproved());
+    assert_eq!(found(&moved), changed());
 }
 
+/// A self-check written in a comment is not run.
+///
+/// Scenario: the self-check's line is made a comment, and in another copy
+/// is written after `echo checked #`.
+///
+/// Expected behavior:
+/// - the comment is one finding, the scan's step changed;
+/// - the line after `echo` is one finding, the scan's step changed.
 #[test]
 fn a_self_check_written_in_a_comment_is_not_run() {
     let commented = CI.replacen(CANARY, &CANARY.replacen("bash", "# bash", 1), 1);
@@ -78,6 +102,6 @@ fn a_self_check_written_in_a_comment_is_not_run() {
         1,
     );
 
-    assert_eq!(found(&commented), unproved());
-    assert_eq!(found(&trailing), unproved());
+    assert_eq!(found(&commented), changed());
+    assert_eq!(found(&trailing), changed());
 }
