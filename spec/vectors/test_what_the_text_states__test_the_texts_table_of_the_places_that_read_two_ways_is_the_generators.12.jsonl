@@ -1,0 +1,3 @@
+{"vector":"test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.12","settings":{},"scenario":"tests/test_what_the_text_states.py::test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators"}
+{"step":1,"do":"act","act":"rule","by":"owner","declares":"role","name":"lock","declaration":{},"as":null,"expect":{"outcome":"admitted","entries":[{"generation":1,"revision":1,"time":0,"author":{"principal":"owner","seat":null,"capacity":null},"act":"rule","declared":["lock"],"outcome":"admitted","effects":[]}],"reads":[]}}
+{"step":2,"do":"act","act":"take","by":"bo","seat":"agent/bo","as":null,"expect":{"outcome":"refused","refusal":{"code":"undeclared","nearest":[]},"entries":[],"reads":[]}}
