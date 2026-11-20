@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The group of a step: a read by one of the four indexes, which also says the space's head
+//! as it was read; the store's time; and the one conditional commit, the only call that
+//! writes the ledger.
+//!
+//! An act and the reactions on the facts it names are one step (§9, clause 9), and the
+//! courier's reactions are steps too, so the courier reads and commits through this group as
+//! admission does. The commit checks, in this order: the era, then the space's head, then each
+//! signal the step rests on, then the step's own form; it writes everything or nothing, and
+//! answers only once what it wrote is durable (§9, clause 2).
+
+use kernel::shape::ledger::{Bookmark, Id, Measure, Signal, Space, Time};
+use kernel::shape::parties::{Author, Party};
+use kernel::shape::seats::{Region, Seat};
+
+use crate::{Era, Error};
+
+/// Names what a step asks of a store: a read by an index with the space's head, the store's
+/// time, and the one conditional commit.
+pub trait Ledger {
+    /// Reads a space by one of the four indexes, at one revision, and says the era and the
+    /// space's head it was read at (§8.3). A space with no entry has the head of generation 0
+    /// and revision 0.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unavailable`] when the store does not answer; [`Error::Unreadable`] when what
+    /// it holds does not read back; [`Error::NotBuilt`] when the store has not built the call.
+    fn read(&self, space: &Space, by: By) -> impl Future<Output = Result<Read, Error>> + Send;
+
+    /// Returns the store's time, which never runs back: the database's clock, or the one
+    /// host's (§1.1).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unavailable`] when the store does not answer; [`Error::NotBuilt`] when the
+    /// store has not built the call.
+    fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send;
+
+    /// Commits a step in one short transaction, and answers only once it is durable.
+    ///
+    /// It lands only if the step's era is the store's, the space's head is the one the step
+    /// expects, and each signal the step rests on still has the value it was read at. Where the
+    /// head moved it says so, and checks no signal; where only a signal changed it names each
+    /// that did. Either way it writes nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::StaleEra`] when the step's era is not the store's; [`Error::EmptyStep`],
+    /// [`Error::NotNext`], [`Error::TimeBehind`] and [`Error::IdRecorded`] when the step is
+    /// not one the ledger can take, in that order; [`Error::Unavailable`] when the store does
+    /// not answer, in which case the step may or may not have landed; [`Error::NotBuilt`] when
+    /// the store has not built the call. Nothing is written on any error but the last two.
+    fn commit(&self, step: Step) -> impl Future<Output = Result<Commit, Error>> + Send;
+}
+
+/// Names one of the four indexes, with its key: a read is by its key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum By {
+    /// By id: a fact (§1.2).
+    Fact(Id),
+    /// By id: the entries recorded under an id, of whichever author (§9, clause 3).
+    Entry(Id),
+    /// By party: the facts whose envelope names the party, under any label (§1.2): members,
+    /// and what a holder holds.
+    Party(Party),
+    /// By overlap of regions: the facts whose regions overlap this one (§3.1): the holders of
+    /// a seat.
+    Region(Region),
+    /// By due time: the facts of the space that fall due by this time (§8.2).
+    Due(Time),
+}
+
+/// Holds what one read found, with the era and the head it was read at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Read {
+    /// The store's era.
+    pub era: Era,
+    /// The space's head: the bookmark of its last entry.
+    pub head: Bookmark,
+    /// What was found, each once.
+    pub rows: Vec<Row>,
+}
+
+/// Holds one fact or entry as it was written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row {
+    /// Its id.
+    pub id: Id,
+    /// The bytes the plane wrote of it.
+    pub written: Vec<u8>,
+}
+
+/// Holds what one commit writes: the specification's step (§9, clause 2) as one commit
+/// writes it, as the wire's entry is the kernel's entry as it travels.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Step {
+    /// The space whose ledger it writes.
+    pub space: Space,
+    /// The era its writer holds: the check of the era.
+    pub era: Era,
+    /// The space's head as the read saw it.
+    pub expected: Bookmark,
+    /// Each signal the step rests on, at the value it was read at (§1.3).
+    pub signals: Vec<Guard>,
+    /// What fell due on the way and then the act's entry, in the order of their revisions.
+    pub entries: Vec<Recorded>,
+    /// Each fact the step made or moved, at its new value.
+    pub facts: Vec<Fact>,
+    /// What the step adds to each measure, in the same step (§1.4).
+    pub measures: Vec<Appended>,
+    /// The seats whose head the step advances, each by one (§4.6).
+    pub heads: Vec<Seat>,
+}
+
+/// Holds one signal a step rests on and the time of the value it was read at: the commit lands
+/// only while that value is the last.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Guard {
+    /// The signal.
+    pub signal: Signal,
+    /// What it names: a registration, a task or a set.
+    pub about: Id,
+    /// When the value it was read at came.
+    pub at: Time,
+}
+
+/// Holds one amount a step adds to one group of a measure, at the step's time (§1.4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Appended {
+    /// The measure.
+    pub measure: Measure,
+    /// The parties of the group it adds to.
+    pub group: Vec<Party>,
+    /// The amount.
+    pub amount: i64,
+}
+
+/// Holds one entry as a step writes it: the keys it is found by, in the kernel's types, and
+/// the bytes the plane wrote of it, its content kept apart.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recorded {
+    /// Its generation and revision (§1.1).
+    pub at: Bookmark,
+    /// The ledger's time.
+    pub time: Time,
+    /// Its author: the principal and the seat it named, or the plane.
+    pub author: Author,
+    /// The id it is recorded under, with its author: the record of the id (§9, clause 3).
+    pub id: Id,
+    /// The bytes the plane wrote of it, its content left out.
+    pub written: Vec<u8>,
+    /// Its content, kept apart, so that the entry stays when the content goes.
+    pub content: Vec<u8>,
+}
+
+/// Holds a fact's present state and the keys it is found by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fact {
+    /// Its id.
+    pub id: Id,
+    /// The bytes the plane wrote of its state.
+    pub written: Vec<u8>,
+    /// The keys it is found by.
+    pub keys: Keys,
+}
+
+/// Holds the keys a fact is found by: its rows in the indexes by party, by overlap of regions
+/// and by due time.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Keys {
+    /// The parties its envelope names.
+    pub parties: Vec<Party>,
+    /// The regions it covers, where it is a hold.
+    pub regions: Vec<Region>,
+    /// When it next falls due, or none.
+    pub due: Option<Time>,
+}
+
+/// Says what a commit did: landed at a head, or found what moved.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Commit {
+    /// The step landed, and this is the space's head after it.
+    Landed(Bookmark),
+    /// Something the step rests on moved, and nothing was written.
+    Moved(Moved),
+}
+
+/// Says what moved since the read: the space's head, or a signal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Moved {
+    /// The space's head is not the one the step expects; the signals were not checked.
+    Head {
+        /// The head as it is now.
+        now: Bookmark,
+    },
+    /// The head is where the step expects, and these signals have a later value.
+    Signal {
+        /// Each signal that changed, by what it names.
+        changed: Vec<(Signal, Id)>,
+    },
+}

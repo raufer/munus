@@ -317,6 +317,16 @@ mod tests {
         Stated::example()
     }
 
+    /// The version is found as a value of its own, and not inside another.
+    ///
+    /// Scenario: the version `0.1.0` against lines that hold it as a value (a
+    /// TOML string, an npm package's file name, a pin `uv==0.1.0`, after a `v`,
+    /// in a folder's path) and lines that hold it inside another number
+    /// (`v10.1.0` in an action's comment, `0.1.0.1`, `1.0.1.0`).
+    ///
+    /// Expected behavior:
+    /// - each line that holds it as a value holds the version;
+    /// - no line that holds it inside another number holds the version.
     #[test]
     fn the_version_is_found_as_a_value_and_not_inside_another() {
         assert!(has_version("version = \"0.1.0\"", "0.1.0"));
@@ -329,6 +339,15 @@ mod tests {
         assert!(!has_version("1.0.1.0", "0.1.0"));
     }
 
+    /// The scope is found as a name's scope or as a value.
+    ///
+    /// Scenario: the scope `@munus` against six lines: one without it, a
+    /// package's name `@munus/munus`, the scope as a double-quoted value,
+    /// `@munusx`, the scope as a single-quoted value, and `@munus-x`.
+    ///
+    /// Expected behavior:
+    /// - the scope is found on lines 2, 3 and 5, and on no other, the whole
+    ///   list.
     #[test]
     fn the_scope_is_found_as_a_name_s_scope_or_a_value() {
         let found = spelled(
@@ -346,6 +365,17 @@ mod tests {
         );
     }
 
+    /// A home without its key names the key.
+    ///
+    /// Scenario: a `Cargo.toml` that holds `[workspace]` and no
+    /// `workspace.package.version`; and a `packaging/release.toml` that states
+    /// `npm-scope`.
+    ///
+    /// Expected behavior:
+    /// - reading the version from `Cargo.toml` gives a finding, not a value;
+    /// - the finding's message opens with
+    ///   `` `Cargo.toml` states no `workspace.package.version` ``;
+    /// - reading `npm-scope` gives `@munus`.
     #[test]
     fn a_home_without_its_key_names_the_key() {
         let missing = key(

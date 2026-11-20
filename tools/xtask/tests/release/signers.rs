@@ -32,6 +32,20 @@ fn signers_changed(fake: Fake, base: &str) -> Vec<String> {
     outcome.findings.iter().map(ToString::to_string).collect()
 }
 
+/// The stage finds a change to the signers that the script judging it against
+/// the base's file refuses, and nothing in one it passes.
+///
+/// Scenario: a change to `.github/allowed_signers` against a base whose file
+/// holds one key; the script that judges it first refuses it, as a change with
+/// no signature beside it, and then passes it, naming the signer.
+///
+/// Expected behavior:
+/// - each time, the stage gives a note, and the note holds
+///   `held by the rule for merging`;
+/// - for the refused change, some finding opens with
+///   `[release] .github/allowed_signers:1` and holds
+///   `not signed by a key that the base holds` and `no signature beside it`;
+/// - for the passed change, no finding holds `allowed_signers`.
 #[test]
 fn a_change_to_the_signers_is_judged_against_the_base_s_file() {
     let refused = signers_changed(

@@ -53,6 +53,20 @@ pub fn page_order(page: &str) -> Vec<Finding> {
 
 #[cfg(test)]
 mod tests {
+    /// The rule on the page passes a page that names the publishing jobs in the
+    /// workflow's order, and finds one that does not.
+    ///
+    /// Scenario: a page whose second line names the four publishing jobs, in
+    /// the sentence that states their order, as the workflow chains them; then
+    /// that page with `publish-crates` and `publish-pypi` swapped; and a page
+    /// with no such sentence.
+    ///
+    /// Expected behavior:
+    /// - the page in the workflow's order gives no finding;
+    /// - the swapped page gives one finding, at line 2, whose message holds
+    ///   `and the workflow runs them`;
+    /// - the page with no such sentence gives a first finding whose message
+    ///   holds `does not say`.
     #[test]
     fn the_page_names_the_publishing_jobs_in_the_workflow_s_order() {
         let right = "x\nThe publishing jobs run in this order, each after the one before: `publish-npm`, `publish-crates`, `publish-pypi`, `publish-github`. More.\n";
