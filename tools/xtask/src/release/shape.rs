@@ -50,20 +50,14 @@ pub const APPROVED: &str = r#"[{"state":"approved","environments":[{"name":"rele
 /// A run's approvals when no one approved it.
 pub const UNAPPROVED: &str = "[]";
 
-/// What starts the workflow: by hand, and, while it lasts, a push to the one
-/// branch `release-dry-run`, for one full dry run.
-const TRIGGERS: [&str; 2] = ["workflow_dispatch", "push"];
+/// What starts the workflow: by hand, alone.
+const TRIGGER: &str = "workflow_dispatch";
 
-/// The one branch whose push the temporary trigger takes.
-const DRY_RUN: &str = "branches: [release-dry-run]";
-
-/// The finding of each trigger of the workflow's `text` but these, and of a
-/// push to any branch but `release-dry-run`.
+/// The finding of each trigger of the workflow's `text` but `TRIGGER`.
 #[must_use]
 pub fn triggers(text: &str) -> Vec<Finding> {
     let mut found = Vec::new();
     let mut inside = false;
-    let mut current = "";
     for (index, line) in text.lines().enumerate() {
         let number = u32::try_from(index + 1).unwrap_or(u32::MAX);
         if line == "on:" {
@@ -76,24 +70,13 @@ pub fn triggers(text: &str) -> Vec<Finding> {
         if !line.is_empty() && !line.starts_with(' ') {
             break;
         }
-        if let Some(key) = line
+        let key = line
             .strip_prefix("  ")
             .and_then(|rest| rest.strip_suffix(':'))
-        {
-            if key.starts_with(' ') || key.starts_with('#') {
-                continue;
-            }
-            current = key;
-            if !TRIGGERS.contains(&key) {
-                found.push(Finding::new(LINT, WORKFLOW, number, &format!("The workflow is started by `{key}`, and a release is started by hand alone"), "Take the trigger out: the release is `workflow_dispatch` alone, and a pull request is judged by the stage `release` of `cargo xtask verify`."));
-            }
-        } else if current == "push" && line.trim() != DRY_RUN && !line.trim().is_empty() {
-            found.push(Finding::new(LINT, WORKFLOW, number, "A push starts the release's dry run on a branch other than `release-dry-run`, and the one dry run is started by a push to that branch alone", &format!("Give the trigger `{DRY_RUN}` and nothing else, or take it out.")));
+            .filter(|key| !key.starts_with(' ') && !key.starts_with('#'));
+        if let Some(key) = key.filter(|key| *key != TRIGGER) {
+            found.push(Finding::new(LINT, WORKFLOW, number, &format!("The workflow is started by `{key}`, and a release is started by hand alone"), "Take the trigger out: the release is `workflow_dispatch` alone, and a pull request is judged by the stage `release` of `cargo xtask verify`."));
         }
-    }
-    let push = text.lines().any(|line| line == "  push:");
-    if push && !text.lines().any(|line| line.trim() == DRY_RUN) {
-        found.push(Finding::new(LINT, WORKFLOW, 1, "A push starts the release's dry run on any branch, and the one dry run is started by a push to `release-dry-run` alone", &format!("Give the trigger `{DRY_RUN}`, or take it out.")));
     }
     found
 }
@@ -283,22 +266,16 @@ mod tests {
     const JOB: &str = "jobs:\n  publish-x:\n    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}\n    environment: release\n    permissions:\n      id-token: write\n    steps:\n      - uses: actions/checkout@abc # v7\n        with:\n          persist-credentials: false\n      - name: Refuse unless the environment `release` is a gate\n        run: python3 -I packaging/gate.py\n      - run: publish\n";
 
     #[test]
-    fn the_release_is_started_by_hand_or_by_the_one_dry_run_branch_alone() {
+    fn the_release_is_started_by_hand_alone() {
         let by_hand = "on:\n  workflow_dispatch:\n    inputs: {}\n\npermissions: {}\n";
         let dry_run =
             "on:\n  workflow_dispatch:\n  push:\n    branches: [release-dry-run]\n\njobs:\n";
 
         assert_eq!(triggers(by_hand), Vec::new());
-        assert_eq!(triggers(dry_run), Vec::new());
-        let main = triggers("on:\n  workflow_dispatch:\n  push:\n    branches: [main]\n");
-        assert_eq!(main.len(), 2, "{main:?}");
-        assert!(
-            main[0]
-                .message
-                .contains("on a branch other than `release-dry-run`")
-        );
-        assert_eq!(triggers("on:\n  push:\n").len(), 1);
-        let pull = triggers("on:\n  pull_request:\n    types: [labeled]\n");
+        let push = triggers(dry_run);
+        assert_eq!(push.len(), 1);
+        assert!(push[0].message.contains("started by `push`"));
+        let pull = triggers("on:\n  workflow_dispatch:\n  pull_request:\n    types: [labeled]\n");
         assert_eq!(pull.len(), 1);
         assert!(pull[0].message.contains("started by `pull_request`"));
     }

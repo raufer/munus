@@ -45,7 +45,7 @@ The stage `release` names each of these places that disagrees, and refuses a cha
 
 ## What the workflow does
 
-It is started by hand (`workflow_dispatch`): with the input `publish` unticked it is a dry run; ticked, it publishes once approved, and refuses at its first step when it was started on any ref but `refs/heads/main` or the repository is private. A pull request that changes the release's files is judged by the stage `release` of `verify`, offline. While the pull request that brings the workflow is open, a temporary trigger lets its one full dry run be started by a push to the branch `release-dry-run`, which is deleted after the run; the trigger is removed before the merge. Every job runs on GitHub's own runners, states its least permissions, has a time limit, runs its shell with `-euo pipefail`, and uses actions pinned by commit; no job uses an Actions cache.
+It is started by hand alone (`workflow_dispatch`), and the stage `release` refuses any other trigger: with the input `publish` unticked it is a dry run; ticked, it publishes once approved, and refuses at its first step when it was started on any ref but `refs/heads/main` or the repository is private. A pull request that changes the release's files is judged by the stage `release` of `verify`, offline. Every job runs on GitHub's own runners, states its least permissions, has a time limit, runs its shell with `-euo pipefail`, and uses actions pinned by commit; no job uses an Actions cache.
 
 | Job | What it does | Permissions |
 |---|---|---|
