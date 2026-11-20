@@ -278,11 +278,13 @@ jobs:
           mkdir -p "$canary"
           alnum=$(openssl rand -base64 96 | tr -dc 'A-Za-z0-9')
           upper=$(openssl rand -base64 96 | tr -dc 'A-Z2-7')
-          printf 'token = "ghp_%s"\nkey = "AKIA%s"\n' "${alnum:0:36}" "${upper:0:16}" > "$canary/planted.txt"
+          printf 'GITHUB_TOKEN = "ghp_%s"\n' "${alnum:0:36}" > "$canary/token.txt"
+          printf 'AWSToken = "AKIA%s"\n' "${upper:0:16}" > "$canary/key.txt"
           code=0
           betterleaks dir "$canary" --redact --report-format json --report-path "$RUNNER_TEMP/canary.json" || code=$?
           found=$(jq -c '[.[].RuleID] | unique' "$RUNNER_TEMP/canary.json" 2>/dev/null || echo '[]')
           rm -rf "$canary"
+          echo "The canary: betterleaks exited $code and found $found."
           if [ "$code" = 0 ] || ! jq -e 'contains(["github-pat", "aws-access-token"])' <<< "$found" > /dev/null; then
             echo "::error title=secrets::betterleaks missed a fake GitHub token or AWS key made for this run (exit $code, found $found): the scan cannot be trusted"
             exit 1
