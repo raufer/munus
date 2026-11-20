@@ -1,0 +1,248 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The act's id (§9, clause 3)."
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "The act's digest, to which the id is bound (§9, clause 3)."
+    },
+    "outcome": {
+      "$ref": "#/$defs/OpenActOutcome",
+      "description": "The outcome recorded with what it opened, `admitted` or `gated`, where it has one (§13)."
+    },
+    "opened": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Fact"
+      },
+      "description": "What it opened or holds, each fact by its kind and its id (§13)."
+    },
+    "wake": {
+      "$ref": "#/$defs/Wake",
+      "description": "The decision on a wake, for a send that decided one (§13)."
+    }
+  },
+  "required": [
+    "id",
+    "digest",
+    "opened"
+  ],
+  "description": "What a write returns: its outcome, what it opened or holds and a wake's decision; and what a retry under its id is answered with (§13, Observations).",
+  "title": "Receipt",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "OpenActOutcome": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ActOutcome"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "ActOutcome": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "admitted",
+          "description": "An act admitted, in effect from its entry."
+        },
+        {
+          "type": "string",
+          "const": "gated",
+          "description": "An act gated: recorded, and not in effect (§5)."
+        },
+        {
+          "type": "string",
+          "const": "applied",
+          "description": "A reaction of the plane, applied, with the time at which it was due."
+        }
+      ],
+      "description": "How an entry was recorded (§1.1, `outcome`): an act admitted or gated, or a reaction of the plane applied."
+    },
+    "Fact": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/OpenFactKind",
+          "description": "The fact's kind."
+        },
+        "fact": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The fact's id."
+        }
+      },
+      "required": [
+        "kind",
+        "fact"
+      ],
+      "description": "A fact, by its kind and its id, as an entry's `effects` and a receipt name it (§1.1)."
+    },
+    "OpenFactKind": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FactKind"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "FactKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "scope",
+          "description": "Standing: a scope (§1.2)."
+        },
+        {
+          "type": "string",
+          "const": "seat",
+          "description": "Standing: a seat (§1.2)."
+        },
+        {
+          "type": "string",
+          "const": "registration",
+          "description": "Standing: a registration (§1.2)."
+        },
+        {
+          "type": "string",
+          "const": "binding",
+          "description": "Standing: a binding (§1.2)."
+        },
+        {
+          "type": "string",
+          "const": "grant",
+          "description": "Standing: a grant (§1.2)."
+        },
+        {
+          "type": "string",
+          "const": "selection",
+          "description": "Standing: a selection (§1.2)."
+        },
+        {
+          "type": "string",
+          "const": "subscription",
+          "description": "Standing: a subscription (§1.2)."
+        },
+        {
+          "type": "string",
+          "const": "task",
+          "description": "Commitment: a task (§1.2)."
+        },
+        {
+          "type": "string",
+          "const": "message",
+          "description": "Evidence: a message (§1.2)."
+        },
+        {
+          "type": "string",
+          "const": "report",
+          "description": "Evidence: a report (§1.2)."
+        },
+        {
+          "type": "string",
+          "const": "record",
+          "description": "Evidence: a record (§1.2)."
+        },
+        {
+          "type": "string",
+          "const": "clause",
+          "description": "Rule: a clause (§1.2)."
+        },
+        {
+          "type": "string",
+          "const": "declared_name",
+          "description": "Rule: a declared name (§1.2)."
+        },
+        {
+          "type": "string",
+          "const": "protocol",
+          "description": "Rule: a protocol (§1.2)."
+        },
+        {
+          "type": "string",
+          "const": "set",
+          "description": "A set of copies, or an ask's (§1.1, §4.7)."
+        },
+        {
+          "type": "string",
+          "const": "gated_act",
+          "description": "A gated act (§1.1, §5)."
+        },
+        {
+          "type": "string",
+          "const": "hold",
+          "description": "A hold (§1.1, §3)."
+        }
+      ],
+      "description": "The kind of a fact that an entry names (§1.1, `effects`)."
+    },
+    "Wake": {
+      "type": "object",
+      "properties": {
+        "decision": {
+          "$ref": "#/$defs/OpenWakeDecision",
+          "description": "The decision."
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Its reason, where it has one."
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "description": "The decision on a wake, with its reason (§13, the read `{receipt}` `wake`)."
+    },
+    "OpenWakeDecision": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WakeDecision"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "WakeDecision": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "granted",
+          "description": "The wake is granted."
+        },
+        {
+          "type": "string",
+          "const": "folded",
+          "description": "The wake is folded into one granted at that address less than the fold before (§6.7)."
+        },
+        {
+          "type": "string",
+          "const": "deferred",
+          "description": "The wake is deferred."
+        },
+        {
+          "type": "string",
+          "const": "at_the_pass",
+          "description": "A gated send asked for one, and it is decided at its pass."
+        }
+      ],
+      "description": "The decision on a wake that a receipt carries (§13, `{receipt}` `wake`; §6.7)."
+    }
+  }
+}

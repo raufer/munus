@@ -214,6 +214,17 @@ const CASES: &[Case] = &[
     ),
 ];
 
+/// Every planted fault is one finding with its fix, and the run exits 1.
+///
+/// Scenario: a planted crate holds one fault for each lint of the workspace's
+/// table and each method of `clippy.toml`; clippy, cargo and rustdoc answer
+/// what they printed for it in a real run. The table of cases gives, for each
+/// fault, the finding that `verify` prints.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1;
+/// - it prints the finding of each case, with its fix, in the table's order,
+///   and nothing else.
 #[test]
 fn every_planted_fault_is_one_finding_with_its_fix_and_the_run_exits_one() {
     let fake = Fake::clean()
@@ -230,6 +241,14 @@ fn every_planted_fault_is_one_finding_with_its_fix_and_the_run_exits_one() {
     assert_eq!(run.out, expected);
 }
 
+/// Each case's finding points at its planted line.
+///
+/// Scenario: the table of cases, each with the line it plants and its finding,
+/// and the planted crate's root and manifest. What varies is the case.
+///
+/// Expected behavior:
+/// - for each case, the line that its finding names, in the planted root or
+///   in the planted manifest, holds the fault that the case plants.
 #[test]
 fn each_case_s_finding_points_at_its_planted_line() {
     for case in CASES {
@@ -275,6 +294,15 @@ fn table() -> Vec<String> {
     entries
 }
 
+/// Every lint of the table has a case that must fail, and every case a lint.
+///
+/// Scenario: the entries of the lint table of the root `Cargo.toml`, as
+/// `<tool>.<lint>`, and the table of cases, each with the entry it proves.
+///
+/// Expected behavior:
+/// - the lint table holds more than 20 entries;
+/// - each entry is proved by a case;
+/// - each case proves an entry of the table.
 #[test]
 fn every_lint_of_the_table_has_a_case_that_must_fail_and_every_case_a_lint() {
     let entries = table();
@@ -295,6 +323,14 @@ fn every_lint_of_the_table_has_a_case_that_must_fail_and_every_case_a_lint() {
     }
 }
 
+/// Every disallowed method has a case that must fail.
+///
+/// Scenario: the methods that `clippy.toml` disallows, read by their `path`,
+/// and the table of cases.
+///
+/// Expected behavior:
+/// - `clippy.toml` disallows five methods;
+/// - for each, a case's finding says that the method is a disallowed one.
 #[test]
 fn every_disallowed_method_has_a_case_that_must_fail() {
     let methods: Vec<&str> = CLIPPY_TOML

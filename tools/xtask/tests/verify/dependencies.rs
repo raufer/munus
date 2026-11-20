@@ -24,6 +24,16 @@ use xtask::stages::dependencies::deny::Deny;
 use crate::fake::{Fake, MANIFEST, exits, heads, manifest, metadata};
 use crate::known::{NONE, recorded, replayed};
 
+/// A dependency under a licence that the policy does not allow is rejected at its line.
+///
+/// Scenario: a recorded change makes the program `munus` depend on
+/// `lazy_format`, whose licence, `MPL-2.0`, `deny.toml` does not allow; it is
+/// judged with `verify --fast`.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - its one finding is `[rejected]` at `crates/hosts/munus/Cargo.toml:20`,
+///   the dependency's line.
 #[test]
 fn a_dependency_under_a_licence_the_policy_does_not_allow_is_rejected_at_its_line() {
     assert_eq!(
@@ -32,6 +42,17 @@ fn a_dependency_under_a_licence_the_policy_does_not_allow_is_rejected_at_its_lin
     );
 }
 
+/// A dependency from a git source is refused at its line.
+///
+/// Scenario: a recorded change makes the program `munus` depend on `gitdep`
+/// from a git source, with no version; it is judged with `verify --fast`.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives two findings, in order: `[package]` at
+///   `crates/hosts/munus/Cargo.toml:1`, since a dependency with no version
+///   cannot be packaged, and `[source-not-allowed]` at line 20, the
+///   dependency's line.
 #[test]
 fn a_dependency_from_a_git_source_is_refused_at_its_line() {
     assert_eq!(
@@ -43,6 +64,16 @@ fn a_dependency_from_a_git_source_is_refused_at_its_line() {
     );
 }
 
+/// A second crate that depends on a supplier is `MAP-006`, and its wrapper is not.
+///
+/// Scenario: two recorded changes in which `deny.toml` names `rusqlite` a
+/// supplier, wrapped by `cli`, which depends on it: in the case, the program
+/// `munus` depends on `rusqlite` directly too, and in the control it does not.
+///
+/// Expected behavior:
+/// - the case's replay prints what the real run printed, and exits 1, with one
+///   finding, `MAP-006` at `crates/hosts/munus/Cargo.toml:20`;
+/// - the control's replay prints nothing, as the real run did, and exits 0.
 #[test]
 fn a_second_crate_that_depends_on_a_supplier_is_map_006_and_its_wrapper_is_not() {
     assert_eq!(
@@ -55,6 +86,16 @@ fn a_second_crate_that_depends_on_a_supplier_is_map_006_and_its_wrapper_is_not()
     );
 }
 
+/// The policy runs for a manifest, the lockfile or itself, and for nothing else.
+///
+/// Scenario: in git, a change of one path, which is what varies: `deny.toml`,
+/// `Cargo.lock`, the manifest of `wire`, or a source file of `wire`; the
+/// stage `deny` decides whether it runs.
+///
+/// Expected behavior:
+/// - `deny` runs for `deny.toml`, `Cargo.lock` and `crates/wire/Cargo.toml`;
+/// - for `crates/wire/src/lib.rs` it does not run, saying that the change
+///   touches no manifest, not `Cargo.lock` and not `deny.toml`.
 #[test]
 fn the_policy_runs_for_a_manifest_the_lockfile_or_itself_and_for_nothing_else() {
     let decide = |tracked: &str| {
@@ -80,6 +121,15 @@ fn the_policy_runs_for_a_manifest_the_lockfile_or_itself_and_for_nothing_else() 
     );
 }
 
+/// A dependency that only tests declare, and that nothing uses, is found.
+///
+/// Scenario: two recorded changes to `cli`: in the case, its tests declare
+/// `foldhash` and nothing uses it; in the control, a test of `cli` uses it.
+///
+/// Expected behavior:
+/// - the case's replay prints what the real run printed, and exits 1, with one
+///   finding, `[shear/unused_dependency]` at `crates/cli/cli/Cargo.toml:28`;
+/// - the control's replay prints nothing, as the real run did, and exits 0.
 #[test]
 fn a_dependency_that_only_tests_declare_and_nothing_uses_is_found() {
     assert_eq!(
@@ -92,6 +142,15 @@ fn a_dependency_that_only_tests_declare_and_nothing_uses_is_found() {
     );
 }
 
+/// A dependency of the product that nothing uses is found at its line.
+///
+/// Scenario: a recorded change makes `cli` declare `foldhash` as a dependency
+/// of the product, and nothing uses it.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - its one finding is `[shear/unused_dependency]` at
+///   `crates/cli/cli/Cargo.toml:26`.
 #[test]
 fn a_dependency_of_the_product_that_nothing_uses_is_found_at_its_line() {
     assert_eq!(
@@ -100,6 +159,17 @@ fn a_dependency_of_the_product_that_nothing_uses_is_found_at_its_line() {
     );
 }
 
+/// A published crate whose package holds neither licence file is refused, once for each.
+///
+/// Scenario: a recorded change leaves `LICENSE` and `NOTICE` out of the package
+/// of the published crate `munus-wire`; beside it, the recorded control of a
+/// dependency that a test uses, whose packages hold both.
+///
+/// Expected behavior:
+/// - the case's replay prints what the real run printed, and exits 1, with two
+///   `[package]` findings at `crates/wire/Cargo.toml:1`, one for each file;
+/// - the control prints no finding;
+/// - in the control, the packages were listed four times.
 #[test]
 fn a_published_crate_whose_package_holds_neither_licence_file_is_refused_for_each() {
     assert_eq!(
@@ -115,6 +185,16 @@ fn a_published_crate_whose_package_holds_neither_licence_file_is_refused_for_eac
     assert_eq!(fake.lines("--list").len(), 4);
 }
 
+/// A tool whose manifest drops `publish = false` is refused, in the rule's words.
+///
+/// Scenario: a recorded change drops `publish = false` from the manifest of
+/// `xtask`.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with one
+///   finding, `[package]` at `tools/xtask/Cargo.toml:1`;
+/// - the finding says that a member outside `crates/` states
+///   `publish = false`.
 #[test]
 fn a_tool_whose_manifest_drops_publish_false_is_refused_in_the_rule_s_words() {
     let run = replayed(include_str!("cases/package/package-tool-published.txt"));
@@ -133,6 +213,7 @@ fn a_tool_whose_manifest_drops_publish_false_is_refused_in_the_rule_s_words() {
 /// run of `verify --fast`.
 ///
 /// Expected behavior:
+/// - the run exits 1;
 /// - the run prints what the real run printed: the tree's own finding at the
 ///   line of `jsonschema`, and the sixth at the line of `jsonschema-value`;
 /// - the sixth names `jsonschema-value`, the feature, the package and `cli`;
@@ -165,6 +246,7 @@ fn a_dependency_of_tests_that_turns_on_a_feature_of_a_shipped_crate_is_found_wit
 /// `jsonschema-value` for its tests with no feature.
 ///
 /// Expected behavior:
+/// - the run exits 1;
 /// - the run prints what the real run printed: the tree's own finding alone,
 ///   at the line of `jsonschema`;
 /// - the case names no `arbitrary_precision`.
@@ -226,6 +308,19 @@ fn the_features_one_dependency_turns_on_in_one_package_are_one_finding_that_the_
     );
 }
 
+/// `doctor` names each tool of the dependencies whose pin moves.
+///
+/// Scenario: three tools, `cargo-deny`, `cargo-shear` and `jscpd`, each
+/// reporting its version; for each, its pin in the tool's manifest moves one
+/// version below it, as `cargo metadata` reports it too. What varies is the
+/// tool, its pin's line and the two versions.
+///
+/// Expected behavior:
+/// - for each tool, `doctor` exits 1;
+/// - for each tool, its one finding is `PIN-001` at the pin's line of
+///   `tools/xtask/Cargo.toml`, 9, 10 or 11, which says both versions, with the
+///   fix to install the pinned version with `cargo install --locked` or to set
+///   the pin to the version in use in the change that moves the tool.
 #[test]
 fn doctor_names_each_dependency_tool_whose_pin_moves() {
     for (tool, line, reported) in [
@@ -291,6 +386,17 @@ fn with_a_published_crate() -> String {
     )
 }
 
+/// A dry run of publishing packages each published crate offline, and holds it to what a registry asks.
+///
+/// Scenario: in git, a change to a source file of `wire`; the workspace holds
+/// `munus-wire`, which may be published and states no `readme`, beside
+/// `xtask`, which may not; the package's listing holds `LICENSE` and `NOTICE`.
+///
+/// Expected behavior:
+/// - `cargo package` ran twice, for `munus-wire` alone, offline and allowing
+///   a dirty tree: once to build the package, and once with `--list`;
+/// - its one finding is `[package]` at `crates/wire/Cargo.toml:1`, which says
+///   that the crate states no `readme`.
 #[test]
 fn a_dry_run_of_publishing_packages_each_published_crate_offline_and_holds_what_a_registry_asks() {
     let fake = Fake::clean()
@@ -315,6 +421,15 @@ fn a_dry_run_of_publishing_packages_each_published_crate_offline_and_holds_what_
 /// licence and the notice.
 const LISTED: &str = "Cargo.toml\nCargo.toml.orig\nLICENSE\nNOTICE\nREADME.md\nsrc/lib.rs\n";
 
+/// A published crate whose package holds no `NOTICE` is refused at its manifest.
+///
+/// Scenario: in git, a change to a source file of `wire`; `munus-wire` may be
+/// published and states its `readme`, and its package's listing holds no
+/// `NOTICE`.
+///
+/// Expected behavior:
+/// - its one finding is `[package]` at `crates/wire/Cargo.toml:1`, which says
+///   that the package holds no `NOTICE`.
 #[test]
 fn a_published_crate_whose_package_holds_no_notice_is_refused_at_its_manifest() {
     let fake = Fake::clean()
@@ -334,6 +449,15 @@ fn a_published_crate_whose_package_holds_no_notice_is_refused_at_its_manifest() 
     assert!(run.out[0].contains("holds no `NOTICE`"));
 }
 
+/// A tool that does not state `publish = false` is refused, and not packaged.
+///
+/// Scenario: in git, a change to the manifest of `xtask`, which `cargo metadata`
+/// describes with no `publish` setting.
+///
+/// Expected behavior:
+/// - `cargo package` never ran;
+/// - its one finding is `[package]` at `tools/xtask/Cargo.toml:1`, which says
+///   that a member outside `crates/` states `publish = false`.
 #[test]
 fn a_tool_that_does_not_state_publish_false_is_refused_and_not_packaged() {
     let fake = Fake::clean()

@@ -4,10 +4,10 @@
 use std::borrow::Cow;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
-use crate::line::{Is, OutputError, Refused, Success};
+use crate::line::{Is, NextAction, OutputError, Refused, Success, Written};
 use crate::{Error, ExitClass, Refusal, Text};
 
 /// How deep a line nests at most, in arrays and objects, the line itself counted: as deep as a reader reads.
@@ -81,72 +81,6 @@ pub enum Outcome {
         /// What the command says of the refusal.
         refusal: Refusal,
     },
-}
-
-/// A command that may follow, written so that it runs as it is.
-///
-/// A template, whose parameters are written `<name>`, is a leaf's
-/// `template`, never a next action. The command tree's census holds that
-/// each next action is a command of the tree, which only the tree can parse.
-///
-/// A parameter's type is the one the named command's `parameters` give it.
-///
-/// # Examples
-///
-/// ```
-/// use munus_wire::{NextAction, Text};
-///
-/// let next = NextAction::new(Text::new("munus describe describe")?, Text::new("Describe one command")?);
-/// assert_eq!(
-///     serde_json::to_string(&next)?,
-///     r#"{"command":"munus describe describe","description":"Describe one command"}"#,
-/// );
-/// # Ok::<(), Box<dyn std::error::Error>>(())
-/// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
-#[non_exhaustive]
-pub struct NextAction {
-    /// The command, written so that it runs as it is.
-    pub command: Text,
-    /// What the command does, in a few words.
-    pub description: Text,
-}
-
-/// How a next action's fields are read.
-#[derive(Deserialize)]
-#[serde(remote = "NextAction")]
-struct NextActionFields {
-    /// The command.
-    command: Text,
-    /// What it does.
-    description: Text,
-}
-
-crate::expect::own_object!(
-    NextAction,
-    fields NextActionFields,
-    "a next action, which is a JSON object"
-);
-
-impl NextAction {
-    /// Returns the next action that runs `command`, which does what `description` says.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use munus_wire::{NextAction, Text};
-    ///
-    /// let next = NextAction::new(Text::new("munus describe")?, Text::new("Describe the tree")?);
-    /// assert_eq!(next.command.as_str(), "munus describe");
-    /// # Ok::<(), munus_wire::Error>(())
-    /// ```
-    #[must_use]
-    pub const fn new(command: Text, description: Text) -> Self {
-        Self {
-            command,
-            description,
-        }
-    }
 }
 
 impl Output {
@@ -300,6 +234,50 @@ fn nesting(value: &Value) -> usize {
         }
     }
     deepest
+}
+
+impl Output {
+    /// Returns the output as its line, in the written form, without the end of the line: the one way a program writes it.
+    ///
+    /// A program prints this and then one `\n`, and writes an output in no
+    /// other way. In a string, besides what JSON requires, the line writes as
+    /// `\u` and four lower-case hexadecimal digits delete (U+007F), the C1
+    /// controls (U+0080 to U+009F, the next line among them), the line and
+    /// paragraph separators (U+2028, U+2029), and the bidirectional controls
+    /// (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069), so that
+    /// every reader of lines sees one line, and a terminal that shows it is
+    /// sent no control. Every other character is written as it is. A reader
+    /// accepts a line written either way, and reads the same output.
+    ///
+    /// # Errors
+    ///
+    /// The error of the JSON library, which an output that [`Output::new`]
+    /// made or a reader read does not give.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use serde_json::Map;
+    /// use munus_wire::{Outcome, Output, Text};
+    ///
+    /// let output = Output::new(
+    ///     Text::new("describe")?,
+    ///     Outcome::Result { args: Map::new(), result: serde_json::json!("a\u{2028}b") },
+    ///     Vec::new(),
+    /// )?;
+    /// let line = output.line()?;
+    /// assert_eq!(line, r#"{"ok":true,"command":"describe","args":{},"result":"a\u2028b","next_actions":[]}"#);
+    /// assert_eq!(serde_json::from_str::<Output>(&line)?, output);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn line(&self) -> Result<String, serde_json::Error> {
+        let mut written = Vec::new();
+        self.serialize(&mut serde_json::Serializer::with_formatter(
+            &mut written,
+            Written,
+        ))?;
+        String::from_utf8(written).map_err(serde::ser::Error::custom)
+    }
 }
 
 impl Serialize for Output {

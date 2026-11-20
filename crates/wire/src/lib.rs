@@ -14,8 +14,16 @@
 //! binds is a type that holds no other: a [`Text`], a [`Path`], a [`Name`] or
 //! a [`Section`], and a writer that gives one wrongly meets the crate's one
 //! [`Error`]. Each published shape has a JSON Schema committed beside the
-//! crate, [`OUTPUT_SCHEMA`] and [`DESCRIPTION_SCHEMA`], and examples of it,
-//! valid and invalid, in `fixtures/<shape>/`.
+//! crate, such as [`OUTPUT_SCHEMA`] and [`DESCRIPTION_SCHEMA`], and examples
+//! of it, valid and invalid, in `fixtures/<shape>/`.
+//!
+//! The kernel's words travel as an [`Act`], which a client sends, an
+//! [`Entry`] of the ledger and a [`Receipt`], each with its schema; a typed
+//! field of a declared kind is declared as a [`Field`], of a [`FieldType`]
+//! from a closed list. A number of 64 bits travels as a [`Natural`]. The
+//! kernel compares two digests: an act's, to which its id is bound, and its
+//! [`Content`]'s, which the guard on repeats compares; each is a [`Digest`]
+//! of a hashed form, RFC 8785, typed by what it is the digest of.
 //!
 //! # Examples
 //!
@@ -40,6 +48,7 @@ mod error;
 mod exit;
 mod expect;
 mod leaf;
+mod ledger;
 mod line;
 mod open;
 mod output;
@@ -52,13 +61,18 @@ mod text;
 pub use describe::{Description, Tree, TreeEntry, Word};
 pub use entry::{CodeEntry, ReasonEntry};
 pub use error::Error;
-pub use exit::ExitClass;
+pub use exit::{Code, ExitClass};
 pub use leaf::{Effect, Leaf, LeafError};
+pub use ledger::{
+    Act, ActName, ActOutcome, Author, Capacity, Content, Digest, Entry, Fact, FactKind, Field,
+    FieldType, Receipt, Strength, Wake, WakeDecision,
+};
+pub use line::NextAction;
 pub use open::{Open, Unknown};
-pub use output::{NextAction, Outcome, Output};
+pub use output::{Outcome, Output};
 pub use reason::Reason;
-pub use refusal::{Code, Refusal};
-pub use text::{Name, Path, Section, Text};
+pub use refusal::Refusal;
+pub use text::{Name, Natural, Path, Section, Text};
 
 /// The committed JSON Schema of an output, version 1, as its file holds it.
 ///
@@ -83,3 +97,47 @@ pub const OUTPUT_SCHEMA: &str = include_str!("../schemas/output.v1.json");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
 pub const DESCRIPTION_SCHEMA: &str = include_str!("../schemas/description.v1.json");
+
+/// The committed JSON Schema of an act, version 1, as its file holds it.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::ACT_SCHEMA)?;
+/// assert_eq!(schema["title"], "Act");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const ACT_SCHEMA: &str = include_str!("../schemas/act.v1.json");
+
+/// The committed JSON Schema of an entry of the ledger, version 1, as its file holds it.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::ENTRY_SCHEMA)?;
+/// assert_eq!(schema["title"], "Entry");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const ENTRY_SCHEMA: &str = include_str!("../schemas/entry.v1.json");
+
+/// The committed JSON Schema of a receipt, version 1, as its file holds it.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::RECEIPT_SCHEMA)?;
+/// assert_eq!(schema["title"], "Receipt");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const RECEIPT_SCHEMA: &str = include_str!("../schemas/receipt.v1.json");
+
+/// The committed JSON Schema of a typed field of a declared kind, version 1, as its file holds it.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::FIELD_SCHEMA)?;
+/// assert_eq!(schema["title"], "Field");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const FIELD_SCHEMA: &str = include_str!("../schemas/field.v1.json");

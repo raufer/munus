@@ -1,0 +1,10 @@
+[
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"send\",\"seat\":\"agent/bo\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"content\":\"A quote, please.\",\"note\":\"a later field\"}",
+    "written_back": "{\"id\":\"a1\",\"act\":\"send\",\"seat\":\"agent/bo\",\"declared\":[\"agent/cy\",[\"deadline\",\"1209600\"]],\"content\":\"A quote, please.\"}"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"seat\":\"agent/bo\",\"declared\":[],\"expires\":\"86400\"}",
+    "written_back": "{\"id\":\"a1\",\"act\":\"attend\",\"seat\":\"agent/bo\",\"declared\":[]}"
+  }
+]

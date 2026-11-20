@@ -4,17 +4,15 @@
 //! A reason is added by a change to this file and one to `refusal.rs`: a
 //! member of [`Reason`], its place in [`Reason::ALL`] and an arm in each
 //! `match` below, which the compiler then asks for, here; and its constructor
-//! on [`Refusal`], beside the others, there. The tests of
+//! on [`Refusal`](crate::Refusal), beside the others, there. The tests of
 //! this module hold that the list is whole, that no two members share a
 //! name, that each member's description in the schema is its message, and
 //! that each constructor gives the details its reason declares.
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::Code;
-#[cfg(doc)]
-use crate::Refusal;
+use crate::{Code, Open};
 
 /// A refusal that the plane can give, spelt on the wire as its name.
 ///
@@ -272,6 +270,12 @@ impl Reason {
             ],
             Self::TimedOut | Self::InternalError => &[],
         }
+    }
+}
+
+impl<'de> Deserialize<'de> for Open<Reason> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::open::read(deserializer)
     }
 }
 

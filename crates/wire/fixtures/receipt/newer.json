@@ -1,0 +1,6 @@
+[
+  {
+    "example": "{\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"outcome\":\"admitted\",\"opened\":[{\"kind\":\"task\",\"fact\":\"t1\"}],\"wake\":{\"decision\":\"granted\"},\"signature\":\"a later signature\"}",
+    "written_back": "{\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"outcome\":\"admitted\",\"opened\":[{\"kind\":\"task\",\"fact\":\"t1\"}],\"wake\":{\"decision\":\"granted\"}}"
+  }
+]

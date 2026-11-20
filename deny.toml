@@ -33,6 +33,8 @@ allow = [
     "Unlicense",
     # foldhash.
     "Zlib",
+    # hmac-sha256.
+    "ISC",
 ]
 # A licence that no crate carries any longer is a finding, so that the list
 # stays the list of what is in fact carried.

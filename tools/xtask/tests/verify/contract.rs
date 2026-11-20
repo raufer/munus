@@ -12,6 +12,17 @@ use xtask::system::System;
 
 use crate::fake::{Answer, Fake, MANIFEST, exits, heads, manifest, metadata, run, tool_lines};
 
+/// `verify` on a clean tree exits zero and prints no finding.
+///
+/// Scenario: the fake machine stands outside a git repository, so every stage
+/// runs, and each program it starts answers as it does on a clean tree; two
+/// models of the tree have a project of their own.
+///
+/// Expected behavior:
+/// - `verify` exits 0;
+/// - it prints nothing on standard output;
+/// - every line it prints on standard error is a note;
+/// - it runs a model's tests, through `uv run --locked pytest`.
 #[test]
 fn verify_on_a_clean_tree_exits_zero_and_prints_no_finding() {
     let fake = Fake::clean();
@@ -58,6 +69,25 @@ fn faulty() -> Fake {
         .with_file("/r/target/xtask/pytest/models-reference.xml", PYTEST_REPORT)
 }
 
+/// A fault for each stage exits 1, with one line each in the one format.
+///
+/// Scenario: outside git, each stage's tool reports one fault as it prints it:
+/// rustfmt a diff, clippy `map_identity`, rustdoc a broken link, `reuse lint` a
+/// file with no licence, nextest a failed test in its report, a doc test that
+/// fails, and the suite of `models/reference` a failed case in its report.
+///
+/// Expected behavior:
+/// - `verify` exits 1;
+/// - it gives seven findings, in order: `[pytest]` at
+///   `models/reference/tests/test_a.py:5`, `[nextest]` at
+///   `tools/xtask/src/finding.rs:27`, `[doctest]` at
+///   `tools/xtask/src/finding.rs:33`, `[clippy::map_identity]` at
+///   `tools/xtask/src/lib.rs:11`, `[rustfmt]` at `tools/xtask/src/main.rs:3`,
+///   `[reuse]` at `tools/xtask/src/planted.rs:1` and
+///   `[rustdoc::broken_intra_doc_links]` at `tools/xtask/src/stage.rs:4`;
+/// - each finding carries a fix that opens with a capital and ends with a full
+///   stop;
+/// - it reports no tool failure.
 #[test]
 fn a_fault_for_each_stage_exits_one_with_one_line_each_in_the_format() {
     let run = run("verify", &faulty());
@@ -87,6 +117,16 @@ fn a_fault_for_each_stage_exits_one_with_one_line_each_in_the_format() {
     assert_eq!(tool_lines(&run.err), Vec::<&str>::new());
 }
 
+/// A missing tool, alone, exits 2 and names the tool.
+///
+/// Scenario: outside git, `uv` is not on `PATH`, and every other tool is as
+/// pinned and finds nothing.
+///
+/// Expected behavior:
+/// - `verify` exits 2;
+/// - it prints nothing on standard output;
+/// - its one tool line says that `uv` was not found on `PATH`, with the fix to
+///   install `uv` at its pin, 0.13.6.
 #[test]
 fn a_missing_tool_alone_exits_two_and_names_the_tool() {
     let fake = Fake::clean().answering("uv run", Answer::Missing);
@@ -103,6 +143,15 @@ fn a_missing_tool_alone_exits_two_and_names_the_tool() {
     );
 }
 
+/// A missing `cargo` is named as `cargo`, with the toolchain's fix.
+///
+/// Scenario: outside git, the program that nextest's command line starts is
+/// not found, as when `cargo` is not on `PATH`, and `verify --tests` runs.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 2;
+/// - its one tool line says that `cargo` was not found on `PATH`, with the fix
+///   to install the Rust toolchain with `rustup`.
 #[test]
 fn a_missing_cargo_is_named_as_cargo_with_the_toolchain_s_fix() {
     let fake = Fake::clean().answering("nextest run", Answer::Missing);
@@ -118,6 +167,15 @@ fn a_missing_cargo_is_named_as_cargo_with_the_toolchain_s_fix() {
     );
 }
 
+/// A cargo command that cargo lacks is a tool that is not installed.
+///
+/// Scenario: outside git, `cargo nextest run` exits 101, and cargo says on
+/// standard error that it has no command `nextest`.
+///
+/// Expected behavior:
+/// - `verify` exits 2;
+/// - its one tool line says that `cargo-nextest` is not installed, with the
+///   fix to install it at its pin, 0.9.152.
 #[test]
 fn a_cargo_command_that_cargo_lacks_is_a_tool_not_installed() {
     let broken = Answer::Exits(
@@ -138,6 +196,17 @@ fn a_cargo_command_that_cargo_lacks_is_a_tool_not_installed() {
     );
 }
 
+/// A tool that crashes without a finding exits 2, with its last error.
+///
+/// Scenario: outside git, the suite of `models/reference` exits 2 and writes no
+/// report; it prints two lines on standard error, the last an error that no
+/// interpreter is found for the Python it asks for.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 2;
+/// - it prints one tool line, which says that `uv run` ended with code 2 and
+///   reported no finding, quotes the last error, and opens its fix with the
+///   command that runs the suite.
 #[test]
 fn a_tool_that_crashes_without_a_finding_exits_two_with_its_last_error() {
     let broken = Answer::Exits(
@@ -157,6 +226,15 @@ fn a_tool_that_crashes_without_a_finding_exits_two_with_its_last_error() {
     ));
 }
 
+/// A finding and a broken tool exit 1, and both are reported.
+///
+/// Scenario: outside git, rustfmt reports a diff in one file, and cargo has no
+/// command `nextest`.
+///
+/// Expected behavior:
+/// - `verify` exits 1, the finding outranking the failed tool;
+/// - its one finding is `[rustfmt]` at `tools/xtask/src/main.rs:3`;
+/// - it prints one tool line, a failure of `cargo-nextest`.
 #[test]
 fn a_finding_and_a_broken_tool_exit_one_and_both_are_reported() {
     let broken = Answer::Exits(
@@ -180,6 +258,16 @@ fn a_finding_and_a_broken_tool_exit_one_and_both_are_reported() {
     assert!(lines[0].starts_with("tool `cargo-nextest` failed:"));
 }
 
+/// `--fast` runs the lints alone, and `--tests` runs the tests alone.
+///
+/// Scenario: two clean machines outside git; `verify --fast` runs on one, and
+/// `verify --tests` on the other.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 0, and runs clippy but neither nextest nor a
+///   model's suite;
+/// - `verify --tests` exits 0, and runs nextest and the doc tests but not
+///   clippy.
 #[test]
 fn fast_runs_the_lints_alone_and_tests_runs_the_tests_alone() {
     let fake = Fake::clean();
@@ -191,6 +279,16 @@ fn fast_runs_the_lints_alone_and_tests_runs_the_tests_alone() {
     assert!(!fake.ran("cargo clippy") && fake.ran("nextest run") && fake.ran("cargo test --doc"));
 }
 
+/// `--format json` renders the same findings, one object a line.
+///
+/// Scenario: outside git, each stage's tool reports one fault, and `verify`
+/// renders its findings as JSON.
+///
+/// Expected behavior:
+/// - `verify --format json` exits 1;
+/// - it prints seven lines, one for each finding;
+/// - the first line is a JSON object whose `lint` is `pytest` and whose `line`
+///   is 5.
 #[test]
 fn json_renders_the_same_findings_one_object_a_line() {
     let run = run("verify --format json", &faulty());
@@ -202,6 +300,15 @@ fn json_renders_the_same_findings_one_object_a_line() {
     assert_eq!(first["line"], 5);
 }
 
+/// A command line that cannot be read exits 2, naming the argument it does not take.
+///
+/// Scenario: `verify` is given an argument it does not take, `--slow`.
+///
+/// Expected behavior:
+/// - `verify --slow` exits 2;
+/// - it prints one tool line;
+/// - its first line on standard error says that `verify` takes no argument
+///   `--slow`.
 #[test]
 fn a_command_line_that_cannot_be_read_exits_two_with_the_usage() {
     let run = run("verify --slow", &Fake::clean());
@@ -211,6 +318,13 @@ fn a_command_line_that_cannot_be_read_exits_two_with_the_usage() {
     assert!(run.err[0].contains("`verify` takes no argument `--slow`."));
 }
 
+/// `doctor` exits zero when every tool is as pinned.
+///
+/// Scenario: every tool reports the version that its pin names.
+///
+/// Expected behavior:
+/// - `doctor` exits 0;
+/// - it prints no finding.
 #[test]
 fn doctor_exits_zero_when_every_tool_is_as_pinned() {
     let run = run("doctor", &Fake::clean());
@@ -219,6 +333,16 @@ fn doctor_exits_zero_when_every_tool_is_as_pinned() {
     assert_eq!(run.out, Vec::<String>::new());
 }
 
+/// `doctor` finds a changed pin at its line, with the fix.
+///
+/// Scenario: the tool's manifest pins `uv` at 0.13.5, as `cargo metadata`
+/// reports it, and `uv --version` reports 0.13.6.
+///
+/// Expected behavior:
+/// - `doctor` exits 1;
+/// - its one finding is `PIN-001` at `tools/xtask/Cargo.toml:7`, the pin's
+///   line, which says both versions, with the fix to install 0.13.5 or to set
+///   the pin to 0.13.6 in the change that moves the tool.
 #[test]
 fn doctor_finds_a_changed_pin_at_its_line_with_the_fix() {
     let fake = Fake::clean()
@@ -236,6 +360,15 @@ fn doctor_finds_a_changed_pin_at_its_line_with_the_fix() {
     );
 }
 
+/// `doctor` exits 2 when a pinned tool is missing.
+///
+/// Scenario: `cargo-nextest` is not on `PATH`, and every other tool is as
+/// pinned.
+///
+/// Expected behavior:
+/// - `doctor` exits 2;
+/// - it prints one tool line;
+/// - its first line on standard error is a failure of `cargo-nextest`.
 #[test]
 fn doctor_exits_two_when_a_pinned_tool_is_missing() {
     let fake = Fake::clean().answering("nextest --version", Answer::Missing);
@@ -270,6 +403,17 @@ impl Stage for Planted {
     }
 }
 
+/// A stage registered beside the standard ones is run, and its finding reported.
+///
+/// Scenario: the standard stages on the clean machine, and beside them a stage
+/// `planted` that gives one finding, `FAKE-001` at `crates/planted.rs:3`;
+/// `verify` runs every stage and renders text.
+///
+/// Expected behavior:
+/// - `verify` exits 1;
+/// - it prints that finding alone, its message and its fix each opened with a
+///   capital and closed with a full stop;
+/// - a note says that `planted` ran.
 #[test]
 fn a_stage_registered_beside_the_standard_ones_is_run_and_reported() {
     let fake = Fake::clean();
@@ -301,6 +445,17 @@ fn a_stage_registered_beside_the_standard_ones_is_run_and_reported() {
 const SYNTAX: &str = r#"{"reason":"compiler-message","target":{"src_path":"/r/tools/xtask/src/main.rs"},"message":{"level":"error","code":null,"message":"unknown start of token: \\","spans":[{"file_name":"tools/xtask/src/main.rs","line_start":31,"is_primary":true}],"children":[]}}"#;
 const ABORTED: &str = r#"{"reason":"compiler-message","target":{"src_path":"/r/tools/xtask/src/main.rs"},"message":{"level":"error","code":null,"message":"Compilation failed, aborting rustdoc","spans":[],"children":[]}}"#;
 
+/// A syntax error that clippy and rustdoc both report is one line, under one id.
+///
+/// Scenario: clippy reports a syntax error twice, a message with no code at
+/// `tools/xtask/src/main.rs:31`, and rustdoc reports it once, with a summary
+/// that has neither a place nor a code.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1;
+/// - its one finding is `[rustc]` at `tools/xtask/src/main.rs:31`, with the
+///   compiler's message and the fix to read it whole with
+///   `cargo clippy --workspace --all-targets`.
 #[test]
 fn a_syntax_error_that_clippy_and_rustdoc_both_report_is_one_line_under_one_id() {
     let fake = Fake::clean()
@@ -324,6 +479,20 @@ fn a_syntax_error_that_clippy_and_rustdoc_both_report_is_one_line_under_one_id()
 const UNPARSED_FMT: &str = "error: unknown start of token: \\\n  --> /r/tools/xtask/src/stages/doc.rs:30:39\n   |\n30 |         let tool = Tool::new(\"cargo\", \\&CARGO_INSTALL);\n   |                                       ^\n\nError writing files: failed to resolve mod `doc`: cannot parse /r/tools/xtask/src/stages/doc.rs\n";
 const UNPARSED: &str = r#"{"reason":"compiler-message","target":{"src_path":"/r/tools/xtask/src/lib.rs"},"message":{"level":"error","code":null,"message":"unknown start of token: \\","spans":[{"file_name":"tools/xtask/src/stages/doc.rs","line_start":30,"is_primary":true}],"children":[]}}"#;
 
+/// A file that does not parse is the compiler's one finding, and no tool failure.
+///
+/// Scenario: a module of the tool that the build compiles does not parse:
+/// `cargo fmt --check` exits 1 with the parser's error on standard error, and
+/// clippy and rustdoc report it as a message with no code, at its line 30.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1;
+/// - its one finding is `[rustc]` at `tools/xtask/src/stages/doc.rs:30`, with
+///   the compiler's message and the fix to read it whole with
+///   `cargo clippy --workspace --all-targets`;
+/// - it reports no tool failure;
+/// - the note of `rustfmt` says that it ran with 0 findings and 0 failed
+///   tools.
 #[test]
 fn a_file_that_does_not_parse_is_the_compiler_s_one_finding_and_no_failed_tool() {
     let fake = Fake::clean()
@@ -358,6 +527,19 @@ fn a_file_that_does_not_parse_is_the_compiler_s_one_finding_and_no_failed_tool()
 const UNBUILT_FMT: &str = "error: unknown start of token: \\\n --> /r/tools/xtask/src/win.rs:4:18\n  |\n4 | fn f() { let a = \\&1; }\n  |                  ^\n\nError writing files: failed to resolve mod `win`: cannot parse /r/tools/xtask/src/win.rs\n";
 const UNBUILT: &str = "[rustfmt] tools/xtask/src/win.rs:4: The file does not parse: unknown start of token: \\. — fix: Correct the code at that line as the message says; `cargo fmt --all --check` prints the whole of it.";
 
+/// A file that does not parse, and that no build here compiles, is rustfmt's one finding.
+///
+/// Scenario: a module that `cfg` leaves out of this machine's build,
+/// `#[cfg(windows)] mod win;` in the tool's binary, does not parse:
+/// `cargo fmt --check` reports the parser's error, and clippy reports nothing.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1;
+/// - its one finding is `[rustfmt]` at `tools/xtask/src/win.rs:4`, which says
+///   that the file does not parse, with the fix to correct the code at that
+///   line;
+/// - it reports no tool failure;
+/// - the note of `rustfmt` says that it ran with 1 finding and 0 failed tools.
 #[test]
 fn a_file_that_does_not_parse_and_that_no_build_here_compiles_is_rustfmt_s_one_finding() {
     let fake = Fake::clean().answering(
@@ -375,6 +557,17 @@ fn a_file_that_does_not_parse_and_that_no_build_here_compiles_is_rustfmt_s_one_f
     ));
 }
 
+/// Two files that do not parse, one built and one not, are one line each.
+///
+/// Scenario: both modules at once: `cargo fmt --check` reports the parser's
+/// error for each, and clippy and rustdoc report the built one alone.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1;
+/// - it gives two findings, in order: `[rustc]` at
+///   `tools/xtask/src/stages/doc.rs:30` and `[rustfmt]` at
+///   `tools/xtask/src/win.rs:4`;
+/// - it reports no tool failure.
 #[test]
 fn two_files_that_do_not_parse_one_built_and_one_not_are_one_line_each() {
     let fake = Fake::clean()
@@ -401,6 +594,15 @@ fn two_files_that_do_not_parse_one_built_and_one_not_are_one_line_each() {
     assert_eq!(tool_lines(&run.err), Vec::<&str>::new());
 }
 
+/// A formatter that fails on files that parse is still a tool failure.
+///
+/// Scenario: `cargo fmt` exits 1, saying that a package is not a member of the
+/// workspace and printing its usage, with no error of the parser.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 2;
+/// - it prints one tool line, which begins by saying that `rustfmt` failed
+///   because `cargo fmt` ended with code 1.
 #[test]
 fn a_formatter_that_fails_on_a_file_that_parses_is_still_its_failure() {
     let refused = "package `nonexistent` is not a member of the workspace\nThis utility formats all bin and lib files of the current crate using rustfmt.\n";
@@ -417,6 +619,17 @@ fn a_formatter_that_fails_on_a_file_that_parses_is_still_its_failure() {
     assert!(lines[0].starts_with("tool `rustfmt` failed: `cargo fmt` ended with code 1"));
 }
 
+/// A finding that two stages report is printed once, and counted once.
+///
+/// Scenario: two stages alone, `first` and `second`, each giving the same
+/// finding, `FAKE-001` at `crates/planted.rs:3`; `verify` runs both and renders
+/// text.
+///
+/// Expected behavior:
+/// - `verify` exits 1;
+/// - it prints one line on standard output;
+/// - the note of `first` says that it ran with 1 finding;
+/// - the note of `second` says that it ran with 0 findings.
 #[test]
 fn a_finding_that_two_stages_report_is_printed_once_and_counted_once() {
     let fake = Fake::clean();

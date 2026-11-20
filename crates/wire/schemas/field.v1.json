@@ -1,0 +1,100 @@
+{
+  "type": "object",
+  "properties": {
+    "type": {
+      "$ref": "#/$defs/OpenFieldType",
+      "description": "The field's type."
+    },
+    "unit": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "The unit its number is in, where it has one."
+    },
+    "list": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "The list of values it is tied to, where it is a value."
+    },
+    "strength": {
+      "$ref": "#/$defs/OpenStrength",
+      "description": "How it is tied to that list, where it is."
+    }
+  },
+  "required": [
+    "type"
+  ],
+  "description": "A typed field of a declared kind of message, report or record, as its declaration states it (§6.6).",
+  "title": "Field",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "OpenFieldType": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FieldType"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "FieldType": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "value",
+          "description": "A value of a list of values, by its preferred name."
+        },
+        {
+          "type": "string",
+          "const": "number",
+          "description": "A whole number from −9223372036854775808 to 9223372036854775807, in decimal digits with no leading zero, and `-` before one below zero."
+        },
+        {
+          "type": "string",
+          "const": "timestamp",
+          "description": "An instant, in whole seconds, as the ledger's time is written: a [`Natural`]."
+        },
+        {
+          "type": "string",
+          "const": "text",
+          "description": "A free text, which is a value and never a name."
+        }
+      ],
+      "description": "The type of a typed field of a declared kind (§6.6): one of a closed list, which an adopter never extends."
+    },
+    "OpenStrength": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Strength"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "Strength": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "required",
+          "description": "A listed value only."
+        },
+        {
+          "type": "string",
+          "const": "extensible",
+          "description": "A listed value where one applies, otherwise one added to the list."
+        },
+        {
+          "type": "string",
+          "const": "open",
+          "description": "Any value."
+        }
+      ],
+      "description": "How a field is tied to its list of values."
+    }
+  }
+}

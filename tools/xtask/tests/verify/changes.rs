@@ -23,6 +23,7 @@ fn skipped(err: &[String]) -> Vec<String> {
 /// no path.
 ///
 /// Expected behavior:
+/// - `verify` exits 0;
 /// - `verify` passes and prints no finding;
 /// - its first note names the empty change against `main`;
 /// - each stage of the list, `features` after `shear` and `release` after
@@ -85,6 +86,21 @@ fn with_nothing_changed_no_stage_runs_and_each_says_why() {
     );
 }
 
+/// A change inside one model runs that model's suite alone.
+///
+/// Scenario: in git, the change against `main` modifies one file of the model
+/// `models/rebuild-1`, and nothing else.
+///
+/// Expected behavior:
+/// - `verify` exits 0;
+/// - it runs one model's suite, the suite of `models/rebuild-1`, and not the
+///   suite of `models/reference`;
+/// - it runs `reuse lint`;
+/// - it runs no clippy, no nextest and no doc test;
+/// - the stage `models/reference` notes that the change touches nothing under
+///   `models/reference`;
+/// - `clippy` notes that the change touches no Rust crate and no file of the
+///   workspace's build.
 #[test]
 fn a_change_inside_one_model_runs_that_model_s_suite_alone() {
     let fake = Fake::clean().in_git("M\0models/rebuild-1/kernel/admit.py\0", "");
@@ -107,6 +123,15 @@ fn a_change_inside_one_model_runs_that_model_s_suite_alone() {
     );
 }
 
+/// An untracked file in a model is part of the change.
+///
+/// Scenario: in git, the change against `main` holds no tracked path, and an
+/// untracked test file sits in the model `models/reference`.
+///
+/// Expected behavior:
+/// - `verify` exits 0;
+/// - it runs the suite of `models/reference`, and not the suite of
+///   `models/rebuild-1`.
 #[test]
 fn an_untracked_file_in_a_model_is_part_of_the_change() {
     let fake = Fake::clean().in_git("", "models/reference/tests/test_x.py\0");
@@ -120,6 +145,17 @@ fn an_untracked_file_in_a_model_is_part_of_the_change() {
 /// A change to the tool runs its stages on its crate, and nextest is given
 /// the crate and no narrower choice: every test of the crate runs, and a
 /// crate that holds no test is no failure.
+///
+/// Scenario: in git, the change against `main` modifies a file of the
+/// tool's stages and deletes a file of a folder `old` of its source.
+///
+/// Expected behavior:
+/// - `verify` exits 0;
+/// - `rustfmt`, `clippy`, `rustdoc` and the doc tests each run on
+///   `-p xtask`;
+/// - nextest runs once, on `-p xtask` with `--no-tests warn` and no
+///   narrower filter, with the tool's own configuration;
+/// - no model's suite runs.
 #[test]
 fn a_change_to_the_tool_runs_its_stages_on_its_crate_and_every_test_of_it() {
     let fake = Fake::clean().in_git(
@@ -147,6 +183,16 @@ fn a_change_to_the_tool_runs_its_stages_on_its_crate_and_every_test_of_it() {
     assert!(!fake.ran("uv run"));
 }
 
+/// A change to the workspace's build runs every crate's tests.
+///
+/// Scenario: in git, the change against `main` modifies `Cargo.lock`, and
+/// nothing else.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 0;
+/// - nextest runs over the whole workspace, with the profile `verify`;
+/// - the doc tests run over the whole workspace;
+/// - no model's suite runs.
 #[test]
 fn a_change_to_the_workspace_s_build_runs_every_crate() {
     let fake = Fake::clean().in_git("M\0Cargo.lock\0", "");
@@ -159,6 +205,15 @@ fn a_change_to_the_workspace_s_build_runs_every_crate() {
     assert!(!fake.ran("uv run"));
 }
 
+/// A change to the specification or to a hub runs the licence stage and the portal's build alone.
+///
+/// Scenario: in git, the change against `main` modifies `docs/spec/kernel.md`
+/// and `tools/AGENTS.md`, and nothing else.
+///
+/// Expected behavior:
+/// - `verify` exits 0;
+/// - it runs `reuse lint` and builds the portal with `pnpm run build`;
+/// - it runs no clippy, no nextest and no model's suite.
 #[test]
 fn a_change_to_the_specification_or_a_hub_runs_the_licence_check_and_the_site_alone() {
     let fake = Fake::clean().in_git("M\0docs/spec/kernel.md\0M\0tools/AGENTS.md\0", "");
@@ -170,6 +225,17 @@ fn a_change_to_the_specification_or_a_hub_runs_the_licence_check_and_the_site_al
     assert!(!fake.ran("cargo clippy") && !fake.ran("nextest run") && !fake.ran("uv run"));
 }
 
+/// Outside a git repository every stage runs, and a note says why.
+///
+/// Scenario: the clean machine stands outside a git repository, so the changed
+/// set is unknown.
+///
+/// Expected behavior:
+/// - `verify` exits 0;
+/// - its first note says that `/r` is not in a git repository, so the changed
+///   set is unknown and every stage runs;
+/// - no stage notes that it did not run;
+/// - clippy runs over the whole workspace, and both models' suites run.
 #[test]
 fn outside_a_git_repository_every_stage_runs_and_a_note_says_why() {
     let fake = Fake::clean();
@@ -191,6 +257,16 @@ fn outside_a_git_repository_every_stage_runs_and_a_note_says_why() {
     );
 }
 
+/// Outside a git repository a base is refused, with the fix.
+///
+/// Scenario: the clean machine stands outside a git repository, and `verify`
+/// is asked to measure the change against `--base main`.
+///
+/// Expected behavior:
+/// - `verify` exits 2;
+/// - its one tool line says that `git` failed, because `--base main` asks for a
+///   comparison with git and `/r` is not in a git repository, with the fix to
+///   run without `--base` or in a git checkout.
 #[test]
 fn outside_a_git_repository_a_base_is_refused_with_the_fix() {
     let run = run("verify --base main", &Fake::clean());
@@ -204,6 +280,15 @@ fn outside_a_git_repository_a_base_is_refused_with_the_fix() {
     );
 }
 
+/// A base that names no commit is refused.
+///
+/// Scenario: in git, `verify` is asked to measure the change against
+/// `--base nope`, and git finds no commit by that name.
+///
+/// Expected behavior:
+/// - `verify` exits 2;
+/// - its first tool line begins by saying that `git` failed, because
+///   `--base nope` names no commit.
 #[test]
 fn a_base_that_names_no_commit_is_refused() {
     let fake = Fake::clean()
@@ -218,6 +303,17 @@ fn a_base_that_names_no_commit_is_refused() {
     );
 }
 
+/// Without `git` on `PATH`, every stage runs.
+///
+/// Scenario: `git` is not on `PATH`, so the changed set is unknown, and
+/// `verify --fast` runs.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 0;
+/// - the first line on standard error says that `git` was not found on `PATH`,
+///   so the changed set is unknown and every stage runs;
+/// - each stage that did not run notes only that `--fast` runs the lints
+///   alone.
 #[test]
 fn without_git_on_the_path_every_stage_runs() {
     let fake = Fake::clean().answering("git rev-parse --show-toplevel", Answer::Missing);
@@ -365,6 +461,18 @@ fn others(heads: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// A change judged as its pull request judges it answers for its known entries and its moved tests.
+///
+/// Scenario: a recorded branch adds two entries to `known.toml` with no
+/// trailer, and its change here also moves a file of tests from
+/// `tools/xtask/src/old.rs` to `tools/xtask/src/report/old.rs`; it is judged
+/// against its base, `main`, with every stage but the tests.
+///
+/// Expected behavior:
+/// - `verify --fast --all --base main` exits 1;
+/// - the findings of the stages that judge a change are, in order, `KNOWN-001`
+///   at `known.toml:10` and at `known.toml:13`, and `TEST-016` at
+///   `tools/xtask/src/old.rs:1`.
 #[test]
 fn a_change_judged_as_its_pull_request_judges_it_answers_for_its_entries_and_its_moved_tests() {
     let fake = merged();
@@ -382,6 +490,18 @@ fn a_change_judged_as_its_pull_request_judges_it_answers_for_its_entries_and_its
     );
 }
 
+/// The merged commit, judged as `main`'s run judges it, has no change to answer for.
+///
+/// Scenario: the same recorded branch, merged, so that `main` stands at the
+/// merged commit whose tree is the branch's; it is judged once against `HEAD`,
+/// as `main`'s run judges it, and once against `main`, as its pull request did.
+///
+/// Expected behavior:
+/// - judged against `HEAD`, the stages that judge a change give no finding;
+/// - every other stage gives the same findings both ways;
+/// - a note of the run against `HEAD` says that the change, from the merged
+///   commit, holds 0 paths;
+/// - `verify` asked git for the merge base of the merged commit and `HEAD`.
 #[test]
 fn the_merged_commit_judged_as_main_s_run_judges_it_has_no_change_to_answer_for() {
     let fake = merged();
@@ -401,6 +521,19 @@ fn the_merged_commit_judged_as_main_s_run_judges_it_has_no_change_to_answer_for(
     assert!(fake.ran(&format!("git merge-base {MERGED} HEAD")));
 }
 
+/// The plan gives `verify` a pull request's base, and on `main` gives it `HEAD`.
+///
+/// Scenario: in git, a change to `README.md`, and `ci plan` asked for four
+/// events: a pull request with the base `main`, a push to `main`, a pull
+/// request with no base, and a schedule.
+///
+/// Expected behavior:
+/// - for the pull request, the jobs due are `plan` and `verify`, against
+///   `main`;
+/// - for the push to `main`, the jobs due are `plan` and `verify`, against
+///   `HEAD`;
+/// - for the pull request with no base, `ci plan` exits 2;
+/// - for the schedule, the jobs due are `plan`, `advisories` and `rules`.
 #[test]
 fn the_plan_gives_verify_a_pull_request_s_base_and_on_main_head() {
     let fake = Fake::clean().in_git("M\0README.md\0", "");

@@ -19,6 +19,14 @@ const KERNEL: &str = include_str!("../../../../crates/contexts/plane/domain/kern
 /// The toolchain file, which names the target.
 const TOOLCHAIN_FILE: &str = include_str!("../../../../rust-toolchain.toml");
 
+/// A use of `std` in the kernel fails its build for the target, at its line.
+///
+/// Scenario: a recorded change makes the kernel use `std`, at the 19th line of
+/// its `lib.rs`.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with one
+///   `[E0463]` finding at `crates/contexts/plane/domain/kernel/src/lib.rs:19`.
 #[test]
 fn a_use_of_std_in_the_kernel_fails_its_build_for_the_target_at_its_line() {
     assert_eq!(
@@ -27,6 +35,17 @@ fn a_use_of_std_in_the_kernel_fails_its_build_for_the_target_at_its_line() {
     );
 }
 
+/// A dependency added to the kernel is `MAP-004`, and one that needs `std` fails its build.
+///
+/// Scenario: a recorded change adds `memchr`, which needs `std`, to the
+/// kernel's dependencies.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives two findings, in order: `[E0463]` at
+///   `crates/contexts/plane/domain/kernel/Cargo.toml:1`, since the dependency
+///   does not build for the target, and `MAP-004` at line 21, the
+///   dependency's line.
 #[test]
 fn a_dependency_added_to_the_kernel_is_map_004_and_one_that_needs_std_fails_its_build() {
     assert_eq!(
@@ -38,6 +57,13 @@ fn a_dependency_added_to_the_kernel_is_map_004_and_one_that_needs_std_fails_its_
     );
 }
 
+/// A change to the kernel that builds with no `std` passes.
+///
+/// Scenario: a recorded change to a file of the kernel's `shape` that builds
+/// with no `std`.
+///
+/// Expected behavior:
+/// - the replay prints nothing, as the real run did, and exits 0.
 #[test]
 fn a_change_to_the_kernel_that_builds_with_no_std_passes() {
     assert_eq!(
@@ -46,6 +72,16 @@ fn a_change_to_the_kernel_that_builds_with_no_std_passes() {
     );
 }
 
+/// A rest pattern over fields that can be named is refused in the kernel.
+///
+/// Scenario: a recorded change destructures a struct of the kernel's `shape`
+/// with `..` over fields that can be named.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with one
+///   `[clippy::rest_pattern_accessible_field]` finding at
+///   `crates/contexts/plane/domain/kernel/src/shape/task.rs:172`;
+/// - the kernel's own source denies that lint at its top.
 #[test]
 fn a_rest_pattern_over_fields_that_can_be_named_is_refused_in_the_kernel() {
     assert_eq!(
@@ -57,6 +93,16 @@ fn a_rest_pattern_over_fields_that_can_be_named_is_refused_in_the_kernel() {
     assert!(KERNEL.contains("#![deny(clippy::rest_pattern_accessible_field)]"));
 }
 
+/// A position read by `matches!` or by `if let … else` is `SUM-001`.
+///
+/// Scenario: a recorded change reads two positions in the kernel's `shape`,
+/// one by `matches!` and one by `if let … else`.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives two `SUM-001` findings, in order, at
+///   `crates/contexts/plane/domain/kernel/src/shape/task.rs:172` and at line
+///   178.
 #[test]
 fn a_position_read_by_matches_or_by_if_let_else_is_sum_001() {
     assert_eq!(
@@ -68,6 +114,16 @@ fn a_position_read_by_matches_or_by_if_let_else_is_sum_001() {
     );
 }
 
+/// A toolchain file that stops naming the target is `PIN-001`, and one that names it passes.
+///
+/// Scenario: two recorded changes to `rust-toolchain.toml`: one takes
+/// `wasm32v1-none` out of its `targets`, and the other changes the file and
+/// still names it.
+///
+/// Expected behavior:
+/// - the first's replay prints what the real run printed, and exits 1, with
+///   one `PIN-001` finding at `rust-toolchain.toml:7`;
+/// - the second's replay prints nothing, as the real run did, and exits 0.
 #[test]
 fn a_toolchain_file_that_stops_naming_the_target_is_pin_001_at_its_table_and_one_that_names_it_passes()
  {
@@ -81,6 +137,16 @@ fn a_toolchain_file_that_stops_naming_the_target_is_pin_001_at_its_table_and_one
     );
 }
 
+/// `doctor` finds a toolchain file that does not name the target.
+///
+/// Scenario: `rust-toolchain.toml` names its `channel`, and no `targets`.
+///
+/// Expected behavior:
+/// - `doctor` exits 1;
+/// - its one finding is `PIN-001` at `rust-toolchain.toml:1`, which says that
+///   `targets` does not name `wasm32v1-none`, which the stage `wasm32v1-none`
+///   builds `munus-kernel` for, with the fix to add it;
+/// - the compiler was not asked for the target's folder.
 #[test]
 fn doctor_finds_a_toolchain_file_that_does_not_name_the_target() {
     let fake = Fake::clean().with_file(TOOLCHAIN, "[toolchain]\nchannel = \"1.100.0\"\n");
@@ -97,6 +163,13 @@ fn doctor_finds_a_toolchain_file_that_does_not_name_the_target() {
     assert!(!fake.ran("--print target-libdir"));
 }
 
+/// The toolchain file names the target that the kernel builds for.
+///
+/// Scenario: the root `rust-toolchain.toml`, as the tree holds it.
+///
+/// Expected behavior:
+/// - the targets it names are the one target that `doctor` holds the kernel's
+///   build to, `wasm32v1-none`, and no other.
 #[test]
 fn the_toolchain_file_names_the_target_that_the_kernel_builds_for() {
     let targets = xtask::doctor::toolchain::targets(TOOLCHAIN_FILE);
@@ -109,6 +182,17 @@ fn the_toolchain_file_names_the_target_that_the_kernel_builds_for() {
 const NAMED: &str = "[toolchain]\nchannel = \"1.100.0\"\ntargets = [\"wasm32v1-none\"]\n";
 const LIBDIR: &str = "/other/lib/rustlib/wasm32v1-none/lib";
 
+/// `doctor` finds a target that the toolchain file names and the compiler has not installed.
+///
+/// Scenario: `rust-toolchain.toml` names `wasm32v1-none` in its `targets`, and
+/// the compiler gives as the target's folder one that holds nothing.
+///
+/// Expected behavior:
+/// - `doctor` exits 1;
+/// - its one finding is `PIN-001` at `rust-toolchain.toml:3`, the line of
+///   `targets`, which says that the target is not installed for the compiler
+///   in use, with the fix to add it with `rustup target add wasm32v1-none` or
+///   to remove it from `targets`.
 #[test]
 fn doctor_finds_a_target_the_toolchain_file_names_and_the_compiler_has_not_installed() {
     let fake = Fake::clean()
@@ -126,6 +210,15 @@ fn doctor_finds_a_target_the_toolchain_file_names_and_the_compiler_has_not_insta
     );
 }
 
+/// `doctor` passes a target whose crates are installed.
+///
+/// Scenario: `rust-toolchain.toml` names `wasm32v1-none` in its `targets`, and
+/// the target's folder that the compiler gives holds `libcore.rlib`.
+///
+/// Expected behavior:
+/// - `doctor` exits 0 and prints no finding;
+/// - the compiler was asked once for the folder of `wasm32v1-none`, with
+///   `rustc --print target-libdir --target wasm32v1-none`.
 #[test]
 fn doctor_passes_a_target_whose_crates_are_installed() {
     let fake = Fake::clean()

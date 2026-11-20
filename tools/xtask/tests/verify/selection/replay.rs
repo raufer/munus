@@ -59,6 +59,19 @@ fn rerun(test: &str) -> String {
     )
 }
 
+/// A standing read dropped in the replay tool is found by its integration test.
+///
+/// Scenario: in git, a workspace of the tool and the replay tool; a change to
+/// the replay tool's `replay.rs` drops a standing read, a fault that only its
+/// integration tests find, and nextest fails with the report it wrote in a real
+/// run of every test of `replay`.
+///
+/// Expected behavior:
+/// - `verify --base main` exits 1;
+/// - nextest ran once, on every test of `replay` and no narrower choice;
+/// - its one finding is `[nextest]` at
+///   `tools/replay/tests/replay/vectors.rs:200`, which names the failed test
+///   and its assertion, with the fix to run it again.
 #[test]
 fn a_standing_read_dropped_in_the_replay_tool_is_found_by_its_integration_test() {
     let test = "vectors::a_fault_in_the_state_that_no_answer_shows_for_three_steps_is_caught_at_the_step_that_makes_it";
@@ -75,6 +88,19 @@ fn a_standing_read_dropped_in_the_replay_tool_is_found_by_its_integration_test()
     );
 }
 
+/// An outcome left uncompared in the replay tool is found by its integration tests.
+///
+/// Scenario: in git, a workspace of the tool and the replay tool; a change to
+/// the replay tool's `replay.rs` leaves an outcome uncompared, and nextest
+/// fails with the report it wrote in a real run of every test of `replay`.
+///
+/// Expected behavior:
+/// - `verify --base main` exits 1;
+/// - nextest ran once, on every test of `replay` and no narrower choice;
+/// - it gives three `[nextest]` findings, in order, at
+///   `tools/replay/tests/replay/said.rs:30`, at line 46 of the same file, and
+///   at `tools/replay/tests/replay/vectors.rs:48`, each naming its failed test
+///   and its assertion, with the fix to run it again.
 #[test]
 fn an_outcome_left_uncompared_in_the_replay_tool_is_found_by_its_integration_tests() {
     let found = found_in_replay(
@@ -96,6 +122,19 @@ fn an_outcome_left_uncompared_in_the_replay_tool_is_found_by_its_integration_tes
     );
 }
 
+/// A report that fails on anything not passed is found by the replay tool's integration test.
+///
+/// Scenario: in git, a workspace of the tool and the replay tool; a change to
+/// the replay tool's `report.rs` makes a run fail on any vector that did not
+/// pass, and nextest fails with the report it wrote in a real run of every
+/// test of `replay`.
+///
+/// Expected behavior:
+/// - `verify --base main` exits 1;
+/// - nextest ran once, on every test of `replay` and no narrower choice;
+/// - its one finding is `[nextest]` at `tools/replay/tests/replay/said.rs:73`,
+///   which names the failed test and its assertion,
+///   `!report::failed(&vectors)`, with the fix to run it again.
 #[test]
 fn a_report_that_fails_on_anything_not_passed_is_found_by_the_replay_tool_s_integration_test() {
     let test = "said::against_the_kernel_none_passes_none_fails_and_the_run_does_not_fail_for_what_is_not_built";
@@ -116,10 +155,23 @@ fn a_report_that_fails_on_anything_not_passed_is_found_by_the_replay_tool_s_inte
 /// configuration is the tool's, given as the one file nextest reads.
 const EVERY_TEST: &str = "cargo nextest run --workspace --profile verify --config-file /r/tools/xtask/nextest.toml --tool-config-file xtask-store:/r/target/xtask/nextest-store.toml --user-config-file none --cargo-message-format json --config env.SNAPSHOTS=\"\"";
 
+/// A repository's own nextest configuration is never read, so it leaves no test out.
+///
+/// Scenario: in git, a workspace of the tool and the replay tool, with the
+/// fault of a standing read dropped in `replay.rs`; nextest, given the
+/// tool's configuration, fails every test of the workspace with that fault's
+/// report.
 /// The real run beside it added `.config/nextest.toml`, whose profile
 /// `verify` sets `default-filter = "not binary_id(replay::replay)"`, to the
 /// first fault: before, nextest read it, left the replay tool's integration
 /// binary out and passed. nextest is never given that file now.
+///
+/// Expected behavior:
+/// - `verify --tests --base main` exits 1;
+/// - nextest ran once, on every test of the workspace, with the tool's
+///   configuration as the one file it reads;
+/// - its first finding is `[nextest]` at
+///   `tools/replay/tests/replay/vectors.rs:200`.
 #[test]
 fn a_repository_s_own_nextest_configuration_is_never_read_so_it_leaves_no_test_out() {
     let fake = Fake::clean()

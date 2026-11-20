@@ -178,6 +178,57 @@ constrained!(
     { "type": "string", "pattern": Section::PATTERN }
 );
 
+constrained!(
+    /// A whole number of 64 bits from zero, written as a string of decimal digits with no leading zero: a generation, a revision or a time in seconds.
+    ///
+    /// A number of 64 bits travels as a string, because numbers in A2A's
+    /// metadata are doubles, which hold a whole number exactly only up to
+    /// 2^53.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Error, Natural};
+    ///
+    /// assert_eq!(Natural::new("18446744073709551615")?.get(), u64::MAX);
+    /// assert_eq!(Natural::from(7).as_str(), "7");
+    /// assert_eq!(Natural::new("07"), Err(Error::NotANatural));
+    /// # Ok::<(), Error>(())
+    /// ```
+    Natural,
+    "1209600",
+    "a whole number written as a string",
+    |text| text.bytes().all(|byte| byte.is_ascii_digit())
+        && !(text.len() > 1 && text.starts_with('0'))
+        && text.parse::<u64>().is_ok(),
+    Error::NotANatural,
+    { "type": "string", "pattern": Natural::PATTERN, "maxLength": 20 }
+);
+
+impl Natural {
+    /// The pattern of a whole number written as a string, as a schema writes it; the schema bounds it to 20 digits, and the reader to 64 bits.
+    pub const PATTERN: &'static str = "^(0|[1-9][0-9]*)$";
+
+    /// Returns the number.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(munus_wire::Natural::new("1209600")?.get(), 1_209_600);
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn get(&self) -> u64 {
+        self.0.parse().unwrap_or_default()
+    }
+}
+
+impl From<u64> for Natural {
+    fn from(number: u64) -> Self {
+        Self(number.to_string())
+    }
+}
+
 impl Path {
     /// The pattern of a path, as a schema writes it.
     pub const PATTERN: &'static str = "^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)*$";
@@ -217,7 +268,51 @@ fn is_word(word: &str, joiner: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Name, Path, Section, Text};
+    use super::{Name, Natural, Path, Section, Text};
+
+    /// A whole number of 64 bits is written in decimal digits with no leading zero, and read as its number.
+    ///
+    /// Scenario: five texts in the form, from `0` to the largest number of 64
+    /// bits; and eleven that are not: the empty text, a leading zero, a sign
+    /// `+` or `-`, a fraction, an exponent, a space, a digit outside ASCII,
+    /// one past 64 bits, and a newline at the end; and the number 7, made.
+    ///
+    /// Expected behavior:
+    /// - each text in the form is a `Natural`, whose number is the one it spells;
+    /// - each of the others is refused;
+    /// - the number 7 is written `"7"`.
+    #[test]
+    fn a_whole_number_is_decimal_digits_with_no_leading_zero_and_reads_as_its_number() {
+        for (text, number) in [
+            ("0", 0),
+            ("7", 7),
+            ("1209600", 1_209_600),
+            ("9007199254740993", 9_007_199_254_740_993),
+            ("18446744073709551615", u64::MAX),
+        ] {
+            assert_eq!(
+                Natural::new(text).map(|natural| natural.get()),
+                Ok(number),
+                "{text}"
+            );
+        }
+        for text in [
+            "",
+            "07",
+            "+7",
+            "-7",
+            "7.0",
+            "7e0",
+            "7 ",
+            "\u{661}",
+            "18446744073709551616",
+            "7\n",
+            "00",
+        ] {
+            assert!(Natural::new(text).is_err(), "{text}");
+        }
+        assert_eq!(serde_json::to_string(&Natural::from(7)).unwrap(), r#""7""#);
+    }
 
     /// A path is lower-case words, one space apart.
     ///
