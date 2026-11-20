@@ -383,18 +383,21 @@ def hatchling_build(release: Release, platform: dict, binary: bytes, out: Path) 
     return out / done.stdout.strip().splitlines()[-1]
 
 
-def wheel(release: Release, platform: dict, binary: bytes, out: Path) -> Path:
+def wheel(release: Release, platform: dict, binary: bytes, out: Path, build=None) -> Path:
     """The platform's wheel, written by hatchling: the program, kept byte for
     byte, under `.data/scripts/`, and hatchling's `METADATA`, `WHEEL`, licence
     files and `RECORD`. Refused before the build when a tag is one PyPI
     refuses; built twice, and refused unless both builds are the same bytes
-    and the wheel holds the one list (`wheel_problems`) with this binary."""
+    and the wheel holds the one list (`wheel_problems`) with this binary.
+    `build` is hatchling's build, `hatchling_build`, but in the producer's
+    own cases, which hand it a stand-in."""
+    build = build or hatchling_build
     refused = [tag for tag in platform["wheel"] if not pypi_accepts(tag)]
     if refused:
         sys.exit(f"package.py: PyPI refuses the platform tag `{refused[0]}`, so no wheel is written.")
     with tempfile.TemporaryDirectory() as folder:
-        again = hatchling_build(release, platform, binary, Path(folder))
-        path = hatchling_build(release, platform, binary, out)
+        again = build(release, platform, binary, Path(folder))
+        path = build(release, platform, binary, out)
         if again.read_bytes() != path.read_bytes():
             sys.exit(f"package.py: two builds of `{path.name}` differ, and a wheel is the same bytes from the same binary.")
     problems = wheel_problems(path, release, platform, binary)
@@ -687,6 +690,27 @@ def self_check(release: Release) -> None:
     files.append((f"{info}/RECORD", "".join(f"{record_line(n, d)}\n" for n, d, _ in files).encode() + f"{info}/RECORD,,\n".encode(), 0o644))
     with tempfile.TemporaryDirectory() as folder:
         good = write_zip(Path(folder) / "good" / release.wheel_name(platform), files)
+
+        def stand_in(differ: bool):
+            """A builder that writes the laid-out wheel, its second build one
+            byte off the first when `differ`."""
+            builds = []
+
+            def build(release, platform, binary, out):
+                builds.append(out)
+                changed = [(n, d + b"\n" if differ and len(builds) == 2 and n.endswith("/METADATA") else d, m) for n, d, m in files]
+                return write_zip(out / release.wheel_name(platform), changed)
+
+            return build
+
+        twice = wheel(release, platform, program, Path(folder) / "twice", stand_in(differ=False))
+        results.append(("a wheel whose two builds are the same bytes is written", twice.read_bytes() == good.read_bytes()))
+        try:
+            wheel(release, platform, program, Path(folder) / "apart", stand_in(differ=True))
+            apart = False
+        except SystemExit as stop:
+            apart = "two builds of" in str(stop.code)
+        results.append(("a wheel whose second build differs by one byte is refused", apart))
 
         def planted(name: str, change, words: str, binary: bytes | None = None) -> None:
             with warnings.catch_warnings():
