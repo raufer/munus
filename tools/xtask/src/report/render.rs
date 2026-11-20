@@ -146,6 +146,14 @@ mod tests {
         Finding::new("clippy::x", "a,b.rs", 4, "50% of it", "do `y`")
     }
 
+    /// A finding rendered as text is the one format,
+    /// `[LINT-ID] path:line: what — fix: how`.
+    ///
+    /// Scenario: a finding of `clippy::x` at line 4 of `a,b.rs`, a path with a
+    /// comma, whose message holds a `%` and whose fix is given in lower case.
+    ///
+    /// Expected behavior:
+    /// - it renders as ``[clippy::x] a,b.rs:4: 50% of it. — fix: Do `y`.``.
     #[test]
     fn text_is_the_one_format() {
         assert_eq!(
@@ -154,6 +162,13 @@ mod tests {
         );
     }
 
+    /// A finding rendered as JSON holds the same fields.
+    ///
+    /// Scenario: the same finding of `clippy::x` at line 4 of `a,b.rs`.
+    ///
+    /// Expected behavior:
+    /// - it renders as one JSON object with its fix, line, lint, message and
+    ///   path, in that order, the message and the fix each made a sentence.
     #[test]
     fn json_holds_the_same_fields() {
         assert_eq!(
@@ -162,6 +177,14 @@ mod tests {
         );
     }
 
+    /// A finding rendered for GitHub escapes what GitHub's commands reserve.
+    ///
+    /// Scenario: the same finding of `clippy::x` at line 4 of `a,b.rs`.
+    ///
+    /// Expected behavior:
+    /// - it renders as one `::error` command, with the comma of the path, the
+    ///   colons of the lint and the `%` of the message escaped, and the fix
+    ///   after the message.
     #[test]
     fn github_escapes_what_its_commands_reserve() {
         assert_eq!(

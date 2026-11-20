@@ -315,6 +315,17 @@ mod tests {
         }
     }
 
+    /// A declared dependency is found at its line in its own section, and else
+    /// at line 1.
+    ///
+    /// Scenario: the manifest of `store`, which declares `kernel` among its
+    /// tests' dependencies at line 5 and among its dependencies at line 8, and
+    /// not among its build's.
+    ///
+    /// Expected behavior:
+    /// - `kernel` as a dependency is at line 8;
+    /// - `kernel` as a dependency of the tests is at line 5;
+    /// - `kernel` as a dependency of the build is at line 1.
     #[test]
     fn a_dependency_is_found_in_its_own_section() {
         let manifest = "[package]\nname = \"store\"\n\n[dev-dependencies]\nkernel = { path = \"x\" }\n\n[dependencies]\nkernel.workspace = true\n";
@@ -333,6 +344,14 @@ mod tests {
         );
     }
 
+    /// A renamed dependency is found at the line of its key, not of its
+    /// package.
+    ///
+    /// Scenario: the manifest of `egress`, which declares `wire` at line 5, and
+    /// at line 6 the key `wire-types` for the package `wire`.
+    ///
+    /// Expected behavior:
+    /// - the dependency on `wire` under the key `wire-types` is at line 6.
     #[test]
     fn a_renamed_dependency_is_found_at_its_key_not_its_package() {
         let manifest = "[package]\nname = \"egress\"\n\n[dependencies]\nwire = { path = \"z\" }\nwire-types = { path = \"y\", package = \"wire\" }\n";
@@ -347,6 +366,16 @@ mod tests {
         assert_eq!(declared_at(manifest, &renamed), 6);
     }
 
+    /// A dependency declared as a table of its own, or under a target, is
+    /// found.
+    ///
+    /// Scenario: the manifest of `store`, which declares `kernel` as the table
+    /// `[dependencies.kernel]` at line 4, and `wire` among the tests'
+    /// dependencies of the target `cfg(unix)` at line 8.
+    ///
+    /// Expected behavior:
+    /// - `kernel` is at line 4;
+    /// - `wire`, for the tests under `cfg(unix)`, is at line 8.
     #[test]
     fn a_dependency_declared_as_a_table_or_under_a_target_is_found() {
         let manifest = "[package]\nname = \"store\"\n\n[dependencies.kernel]\npath = \"x\"\n\n[target.'cfg(unix)'.dev-dependencies]\nwire = { path = \"y\" }\n";
@@ -361,6 +390,19 @@ mod tests {
         );
     }
 
+    /// One dependency under two targets is found under each, a target spelt
+    /// with other spaces too.
+    ///
+    /// Scenario: the manifest of `store`, which declares `memchr` under the
+    /// target `cfg(unix)` at line 5, and under a target of `any` at line 8
+    /// written with no space after its comma; and the same dependency asked for
+    /// with no target.
+    ///
+    /// Expected behavior:
+    /// - `memchr` under `cfg(unix)` is at line 5;
+    /// - `memchr` under the target of `any`, asked for with a space after the
+    ///   comma, is at line 8;
+    /// - `memchr` with no target is at line 1.
     #[test]
     fn one_dependency_under_two_targets_is_found_under_each_and_a_respelled_target_too() {
         let manifest = "[package]\nname = \"store\"\n\n[target.'cfg(unix)'.dependencies]\nmemchr = \"2\"\n\n[target.'cfg(any(windows,target_os = \"wasi\"))'.dependencies]\nmemchr = \"2\"\n";
@@ -389,6 +431,13 @@ mod tests {
         );
     }
 
+    /// Each entry of `members` comes with its line.
+    ///
+    /// Scenario: a root manifest whose `members` lists `crates/wire` twice, at
+    /// lines 3 and 4.
+    ///
+    /// Expected behavior:
+    /// - the entries are `crates/wire` at line 3 and `crates/wire` at line 4.
     #[test]
     fn each_entry_of_members_comes_with_its_line() {
         let manifest = "[workspace]\nmembers = [\n  \"crates/wire\",\n  \"crates/wire\",\n]\n";
@@ -402,6 +451,20 @@ mod tests {
         );
     }
 
+    /// `cargo metadata` gives each dependency's section, rename and folder, and
+    /// each example.
+    ///
+    /// Scenario: what `cargo metadata` prints for the crate `egress` at
+    /// `crates/utils/egress`: `wire` as a dependency of its tests, `wire` again
+    /// as a dependency of its build renamed `w2`, both by path, and `memchr`
+    /// from a registry; and its targets, a library and the example `ex`.
+    ///
+    /// Expected behavior:
+    /// - the crate's folder is `crates/utils/egress`;
+    /// - its examples and benches are ``example `ex` `` alone;
+    /// - its dependencies are, in order, `wire` of its tests from
+    ///   `crates/wire`, `w2` of its build from `crates/wire`, and `memchr` with
+    ///   no folder.
     #[test]
     fn the_metadata_gives_each_section_rename_folder_and_example() {
         let text = r#"{"packages":[{"name":"egress","manifest_path":"/r/crates/utils/egress/Cargo.toml",
@@ -429,6 +492,13 @@ mod tests {
         );
     }
 
+    /// `cargo metadata` that gives a crate no `dependencies` is refused.
+    ///
+    /// Scenario: what `cargo metadata` prints for one crate, with no
+    /// `dependencies`.
+    ///
+    /// Expected behavior:
+    /// - it is refused with ``no `dependencies` ``.
     #[test]
     fn metadata_without_dependencies_is_refused() {
         let text = r#"{"packages":[{"name":"a","manifest_path":"/r/a/Cargo.toml","targets":[]}]}"#;

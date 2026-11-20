@@ -305,6 +305,15 @@ mod tests {
 
     use super::{docstring_lines, file_finding, folder_findings};
 
+    /// A file of 500 lines fits, and one of 501 is found at line 501.
+    ///
+    /// Scenario: a crate's root of 500 lines, then the same file of 501 lines,
+    /// none of them a test's docstring.
+    ///
+    /// Expected behavior:
+    /// - the file of 500 lines gives no finding;
+    /// - the file of 501 lines gives the whole finding
+    ///   ``[STRUCT-001] a/src/lib.rs:501: The file holds 501 lines, and a file holds at most 500. — fix: Split the file by concern into modules of at most 500 lines each, and move each module's tests with it.``.
     #[test]
     fn a_file_of_500_lines_fits_and_one_of_501_is_found_at_line_501() {
         assert_eq!(file_finding("a/src/lib.rs", &"x\n".repeat(500)), None);
@@ -352,6 +361,16 @@ mod tests {
             .collect()
     }
 
+    /// A folder of 15 modules fits, and one of 16 is found at its module's
+    /// file.
+    ///
+    /// Scenario: a folder `a/src/stages` with its `mod.rs` and 15 modules, then
+    /// the same folder with 16.
+    ///
+    /// Expected behavior:
+    /// - the folder of 15 modules gives no finding;
+    /// - the folder of 16 gives the whole finding
+    ///   ``[STRUCT-006] a/src/stages/mod.rs:1: The folder `a/src/stages` holds 16 modules, and a folder holds at most 15. — fix: Group related modules into a folder of their own, so that each folder holds at most 15.``.
     #[test]
     fn a_folder_of_15_modules_fits_and_one_of_16_is_found_at_its_module_file() {
         let mut fifteen = paths("a/src/stages", 15);
@@ -373,6 +392,20 @@ mod tests {
         );
     }
 
+    /// A folder that holds Rust is one module with its file, and the crate's
+    /// root files are none.
+    ///
+    /// Scenario: a crate's `src` with 13 modules, the root files `lib.rs` and
+    /// `main.rs`, a module `rules` with its file and its folder, and a folder
+    /// `deep` that holds Rust two levels down; then the same with one module
+    /// more.
+    ///
+    /// Expected behavior:
+    /// - the first gives no finding, its 15 modules counted with `rules` once
+    ///   and `deep` once;
+    /// - with one module more, it gives one finding;
+    /// - that finding is at line 1 of `a/src/lib.rs`, and says the folder holds
+    ///   16 modules.
     #[test]
     fn a_folder_that_holds_rust_is_one_module_with_its_file_and_the_root_files_are_none() {
         let mut files = paths("a/src", 13);

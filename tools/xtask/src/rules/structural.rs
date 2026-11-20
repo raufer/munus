@@ -266,6 +266,18 @@ mod tests {
 {"text":"fn a_test_that_only_runs_the_code() {}","range":{"start":{"line":306,"column":4}},"file":"tools/xtask/src/finding.rs","ruleId":"TEST-017","severity":"error","note":"Assert the value that the code produces.","message":"The test asserts nothing, so it passes whatever the code does."}
 Error: 2 error(s) found in code."#;
 
+    /// Each match of ast-grep is a finding under its rule's id, with its note
+    /// as the fix.
+    ///
+    /// Scenario: two matches that ast-grep printed for a planted copy, one of
+    /// `PORT-001` on line 301 and one of `TEST-017` on line 306, counted from
+    /// 0, each with its message and its note; and the line of errors that
+    /// ast-grep prints after them.
+    ///
+    /// Expected behavior:
+    /// - the findings are, in order, the whole `PORT-001` finding at line 302
+    ///   and the whole `TEST-017` finding at line 307, each with its message as
+    ///   what happened and its note as the fix, and no other.
     #[test]
     fn each_match_is_a_finding_under_its_rule_s_id_with_its_note_as_the_fix() {
         let found: Vec<String> = matches(SCAN, Path::new("/r"))
@@ -290,6 +302,19 @@ Error: 2 error(s) found in code."#;
 {"text":"/// ast-grep-ignore: TEST-017 the reason, which no stage judges\n","range":{"start":{"line":27,"column":4}},"file":"crates/planted/src/suppressed.rs"}
 {"text":"// A comment that names ast-grep-ignore in its prose silences nothing.","range":{"start":{"line":31,"column":4}},"file":"crates/planted/src/suppressed.rs"}"#;
 
+    /// A comment that opens with `ast-grep-ignore` is a `LINTS-002` finding,
+    /// and one whose prose names the word is not.
+    ///
+    /// Scenario: four comments that ast-grep printed of a planted module: a
+    /// line comment that opens with `ast-grep-ignore`, on line 0; a module's
+    /// doc comment; a doc comment that opens with `ast-grep-ignore` and gives a
+    /// reason, on line 27; and a line comment whose prose names that word.
+    ///
+    /// Expected behavior:
+    /// - the findings are two `LINTS-002` findings, at lines 1 and 28, each
+    ///   saying that the comment silences a structural rule whose reason no
+    ///   stage judges, with the fix to remove it and fix or record the finding,
+    ///   and no other.
     #[test]
     fn a_comment_that_opens_with_ast_grep_ignore_is_lints_002_and_prose_is_not() {
         let found: Vec<String> = suppressions(RUN, Path::new("/r"))
@@ -307,6 +332,15 @@ Error: 2 error(s) found in code."#;
         );
     }
 
+    /// What ast-grep says of its own suppression comments is no finding of the
+    /// scan.
+    ///
+    /// Scenario: what ast-grep printed of a doc comment that silences nothing,
+    /// under its rule `unused-suppression`, and of a comment that names no
+    /// rule, under its rule `no-suppress-all`.
+    ///
+    /// Expected behavior:
+    /// - neither is a finding.
     #[test]
     fn what_ast_grep_says_of_its_own_comments_is_no_finding_of_the_scan() {
         // What ast-grep 0.51.3 printed of a doc comment that silences nothing,
@@ -321,6 +355,15 @@ Error: 2 error(s) found in code."#;
     /// What ast-grep 0.51.3 printed for one rule whose cases fail both ways.
     const TEST: &str = "Running 2 tests\n\n----------- Case Details -----------\n[Noisy] Expect PORT-001 to report no issue, but some issues found in:\n\n  static COUNT: AtomicUsize = AtomicUsize::new(0);\n\nFAIL PORT-001  NM\nPASS TEST-017  .........\n";
 
+    /// A structural rule whose cases fail is one finding, at its file of cases.
+    ///
+    /// Scenario: what `ast-grep test` printed for two rules of the folder
+    /// `x/rules`: `PORT-001`, which fails with one case that must pass and is
+    /// matched and one that must fail and is not, and `TEST-017`, which passes.
+    ///
+    /// Expected behavior:
+    /// - the one finding is the whole
+    ///   ``[ast-grep] x/rules/tests/port-001-test.yml:1: The cases of `PORT-001` do not hold: 1 case(s) that must pass are matched, and 1 case(s) that must fail are not. — fix: Run `ast-grep test --config x/rules/sgconfig.yml --skip-snapshot-tests` to read which, and correct the rule or the case.``.
     #[test]
     fn a_rule_whose_cases_fail_is_one_finding_at_its_file_of_cases() {
         let found: Vec<String> = failed_cases(TEST, "x/rules")
@@ -336,6 +379,15 @@ Error: 2 error(s) found in code."#;
         );
     }
 
+    /// A file of cases must hold a case under `invalid:`.
+    ///
+    /// Scenario: four files of cases: one with a case under `valid:` and one
+    /// under `invalid:`; one whose `invalid:` holds nothing; one whose
+    /// `invalid:` is an empty list; and an empty file.
+    ///
+    /// Expected behavior:
+    /// - the first holds a case that must fail;
+    /// - none of the other three does.
     #[test]
     fn a_file_of_cases_must_hold_a_case_under_invalid() {
         assert!(must_fail(

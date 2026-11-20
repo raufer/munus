@@ -142,6 +142,14 @@ mod tests {
         }
     }
 
+    /// A test of four seconds fits its allowance, and one a millisecond longer
+    /// does not.
+    ///
+    /// Scenario: two tests of the tool, one that took 4,000 milliseconds and
+    /// one that took 4,001.
+    ///
+    /// Expected behavior:
+    /// - the one past the allowance is the test of 4,001 milliseconds alone.
     #[test]
     fn four_seconds_fit_and_a_millisecond_more_does_not() {
         let cases = [case("fits", 4000), case("past", 4001)];
@@ -151,6 +159,17 @@ mod tests {
         assert_eq!(names, ["past"]);
     }
 
+    /// A test still past its allowance when timed again alone is found, and one
+    /// that fits alone is not.
+    ///
+    /// Scenario: three tests: `slow`, which took 5 seconds and 5.02 timed again
+    /// alone; `busy`, which took 4.5 seconds and 0.3 timed again alone; and
+    /// `quick`, which took 10 milliseconds; each placed at line 7 of
+    /// `a/src/lib.rs`.
+    ///
+    /// Expected behavior:
+    /// - the one finding is the whole
+    ///   ``[TEST-027] a/src/lib.rs:7: The test `slow` took 5.00 s, and 5.02 s timed again alone, past the 4 s a test may take. — fix: Make the test faster: pass the clock in as a parameter, wait on no real time, and do the work it repeats once.``.
     #[test]
     fn a_test_still_past_its_allowance_alone_is_found_and_one_that_fits_alone_is_not() {
         let cases = [case("slow", 5000), case("busy", 4500), case("quick", 10)];
@@ -172,6 +191,14 @@ mod tests {
         );
     }
 
+    /// A test that cannot be timed again alone keeps its first time.
+    ///
+    /// Scenario: one test that took 4.2 seconds, which cannot be timed again
+    /// alone.
+    ///
+    /// Expected behavior:
+    /// - it gives one finding;
+    /// - the finding gives 4.20 seconds as its time alone.
     #[test]
     fn a_test_that_cannot_be_timed_again_keeps_its_first_time() {
         let found = judge(&[case("slow", 4200)], |_| None, |_| (String::new(), 1));
@@ -180,6 +207,18 @@ mod tests {
         assert!(found[0].message.contains("4.20 s timed again alone"));
     }
 
+    /// A test's module is looked for in its own file, then in the files of the
+    /// modules above.
+    ///
+    /// Scenario: the module `stages::format::tests` of the tool's library, and
+    /// the module `contract` of its test binary `verify`.
+    ///
+    /// Expected behavior:
+    /// - the files for the library's module are, deepest first, the module's
+    ///   own file in either form, the files of `format` and of `stages` in
+    ///   either form, then `lib.rs` and `main.rs`;
+    /// - the files for the binary's module are its own file, then the binary's
+    ///   `verify.rs` and `verify/main.rs`.
     #[test]
     fn a_test_s_module_is_looked_for_in_its_file_then_in_the_files_above() {
         assert_eq!(

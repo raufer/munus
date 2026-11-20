@@ -251,6 +251,13 @@ mod tests {
         )
     }
 
+    /// The tree's map, `crates/map.toml`, reads whole.
+    ///
+    /// Scenario: the map as the tree holds it.
+    ///
+    /// Expected behavior:
+    /// - it reads, with 7 rows, 5 layers, 2 contexts, 4 crates and 2 tools;
+    /// - the row that holds the contexts is `contexts`.
     #[test]
     fn the_tree_s_map_reads_whole() {
         let table = read(MAP).expect("the tree's map reads");
@@ -268,6 +275,14 @@ mod tests {
         );
     }
 
+    /// A map that is not TOML is one fault, at its line.
+    ///
+    /// Scenario: the tree's map, with the header `[row.wire]` left without its
+    /// closing bracket.
+    ///
+    /// Expected behavior:
+    /// - the map gives one finding;
+    /// - it is at line 47, and says that the file is not TOML that can be read.
     #[test]
     fn text_that_is_not_toml_is_one_fault_at_its_line() {
         let found = faults("[row.wire]", "[row.wire");
@@ -279,6 +294,26 @@ mod tests {
         );
     }
 
+    /// Each fault of a map that reads is one finding, at its section.
+    ///
+    /// Scenario: the tree's map with one change. What varies is the change: a
+    /// key `hold` added to the row `wire`; the row's `holds` given a value that
+    /// is not a kind; `hosts` added to what the layer `infrastructure` may
+    /// import; `contexts` added to what `cli` may import, which it never
+    /// imports; a row `extra` that the list of rows does not name; a context
+    /// that may import a layer of its own; and a crate's tests that name a
+    /// context misspelt.
+    ///
+    /// Expected behavior:
+    /// - each change gives one finding, and no other: `wire` has no key `hold`,
+    ///   at line 50; `holds` is not one of `crates`, `itself` and `contexts`,
+    ///   at line 49; `infrastructure` may import `hosts`, which is neither a
+    ///   layer below it nor a row that the contexts may import, at line 78;
+    ///   `cli` may import `contexts`, which it never imports, at line 31;
+    ///   `[row.extra]` is not named in `rows`, at line 60; `search` may import
+    ///   `search.domain`, which is no layer of another context, at line 64; and
+    ///   `tests_of` of `store-embedded` names `serch`, which is no context or
+    ///   layer of one, at line 109.
     #[test]
     fn each_fault_of_a_map_that_reads_is_one_finding_at_its_section() {
         let cases = [
@@ -323,6 +358,12 @@ mod tests {
         }
     }
 
+    /// A missing list is one fault, and stops the checks.
+    ///
+    /// Scenario: the tree's map with its list `contexts` taken out.
+    ///
+    /// Expected behavior:
+    /// - the one finding is ``The map has no list `contexts`.``, at line 1.
     #[test]
     fn a_missing_list_is_one_fault_and_stops_the_checks() {
         assert_eq!(
