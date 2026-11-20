@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: Apache-2.0
+name: release-tool
+description: >-
+  Installs one tool from its release's archive for GitHub's Linux x86-64
+  runner. The archive's SHA-256 is the one committed beside the tool's pin
+  (`[package.metadata.checksums]` of `tools/xtask/Cargo.toml`, read by
+  `cargo xtask ci pins`): an archive that does not download, or does not
+  match, is a failed tool and stops the job. Each program is found in the
+  archive by its name and installed into `~/.local/bin`, which the runner has
+  on PATH; a program that the shell then finds elsewhere is a failed tool
+  too. Nothing is cached.
+
+inputs:
+  name:
+    description: The tool, as its pin names it.
+    required: true
+  url:
+    description: The archive's address, a `.tar.gz`, a `.zip`, or the program itself.
+    required: true
+  sha256:
+    description: The archive's SHA-256, as committed.
+    required: true
+  programs:
+    description: The name of each program to install from the archive, separated by spaces.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Three retries of a download that failed (`--retry 3`), and none of one
+    # that does not match.
+    - name: Download, check and install the tool
+      shell: bash --noprofile --norc -euo pipefail {0}
+      env:
+        NAME: ${{ inputs.name }}
+        URL: ${{ inputs.url }}
+        SHA256: ${{ inputs.sha256 }}
+        PROGRAMS: ${{ inputs.programs }}
+      run: |
+        folder="$RUNNER_TEMP/tools/$NAME"
+        archive="$RUNNER_TEMP/tools/$NAME.download"
+        bin="$HOME/.local/bin"
+        rm -rf "$folder" "$archive"
+        mkdir -p "$folder" "$bin"
+        if ! curl --fail --silent --show-error --location --retry 3 --output "$archive" "$URL"; then
+          echo "::error title=verify::a failed tool: $NAME did not download from $URL"
+          exit 1
+        fi
+        if ! echo "$SHA256  $archive" | sha256sum --check --strict --quiet; then
+          echo "::error title=verify::a failed tool: the archive of $NAME does not match the SHA-256 committed beside its pin"
+          exit 1
+        fi
+        case "$URL" in
+          *.tar.gz) tar -xzf "$archive" -C "$folder" ;;
+          *.zip) unzip -q "$archive" -d "$folder" ;;
+          *) cp "$archive" "$folder/${PROGRAMS%% *}" ;;
+        esac
+        for program in $PROGRAMS; do
+          found=$(find "$folder" -type f -name "$program" | head -n 1)
+          if [ -z "$found" ]; then
+            echo "::error title=verify::a failed tool: the archive of $NAME holds no program $program"
+            exit 1
+          fi
+          install -m 0755 "$found" "$bin/$program"
+          if [ "$(command -v "$program")" != "$bin/$program" ]; then
+            echo "::error title=verify::a failed tool: $program is not found first on PATH from $bin"
+            exit 1
+          fi
+        done

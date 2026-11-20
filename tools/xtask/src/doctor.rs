@@ -66,6 +66,10 @@ pub enum Pinned {
     Node,
     /// The package manager that installs and builds the portal.
     Pnpm,
+    /// The workflows' linter, which the job `verify` of CI runs.
+    Zizmor,
+    /// The secret scanner, which the job `verify` of CI runs.
+    Betterleaks,
     /// The writer of each artefact's bill of materials, which the release
     /// alone runs.
     Cyclonedx,
@@ -111,8 +115,9 @@ impl Pinned {
         Self::PypiAttestations,
     ];
 
-    /// Every tool that `verify` runs, which `doctor` checks.
-    pub const ALL: [Self; 10] = [
+    /// Every tool that `verify` runs, or the job `verify` of CI beside it,
+    /// which `doctor` checks.
+    pub const ALL: [Self; 12] = [
         Self::Rustc,
         Self::Nextest,
         Self::Uv,
@@ -123,6 +128,8 @@ impl Pinned {
         Self::Jscpd,
         Self::Node,
         Self::Pnpm,
+        Self::Zizmor,
+        Self::Betterleaks,
     ];
 
     /// Returns the tool's name, as its pin spells it.
@@ -139,6 +146,8 @@ impl Pinned {
             Self::Jscpd => "jscpd",
             Self::Node => "node",
             Self::Pnpm => "pnpm",
+            Self::Zizmor => "zizmor",
+            Self::Betterleaks => "betterleaks",
             Self::Cyclonedx => "cargo-cyclonedx",
             Self::Twine => "twine",
             Self::CheckWheelContents => "check-wheel-contents",
@@ -163,7 +172,9 @@ impl Pinned {
             | Self::Twine
             | Self::CheckWheelContents
             | Self::Wheel
-            | Self::PypiAttestations => PinFile::Manifest,
+            | Self::PypiAttestations
+            | Self::Zizmor
+            | Self::Betterleaks => PinFile::Manifest,
             Self::Node | Self::Pnpm => PinFile::Site,
         }
     }
@@ -190,7 +201,9 @@ impl Pinned {
             | Self::Twine
             | Self::CheckWheelContents
             | Self::Wheel
-            | Self::PypiAttestations => Ok(found == pin),
+            | Self::PypiAttestations
+            | Self::Zizmor
+            | Self::Betterleaks => Ok(found == pin),
         }
     }
 
@@ -216,6 +229,8 @@ impl Pinned {
             Self::Jscpd => Invocation::new("jscpd", &["--version"], root),
             Self::Node => Invocation::new("node", &["--version"], root),
             Self::Pnpm => Invocation::new("pnpm", &["--version"], root),
+            Self::Zizmor => Invocation::new("zizmor", &["--version"], root),
+            Self::Betterleaks => Invocation::new("betterleaks", &["version"], root),
             Self::Cyclonedx => Invocation::new(&context.cargo, &["cyclonedx", "--version"], root),
             Self::Twine | Self::CheckWheelContents | Self::PypiAttestations => Invocation::new(
                 "uvx",
@@ -250,7 +265,12 @@ impl Pinned {
                 "Run `uvx --from '{}' reuse --version` alone to read why it does not start.",
                 reuse::package(version)
             ),
-            Self::AstGrep | Self::Deny | Self::Shear | Self::Jscpd | Self::Cyclonedx => format!(
+            Self::AstGrep
+            | Self::Deny
+            | Self::Shear
+            | Self::Jscpd
+            | Self::Cyclonedx
+            | Self::Zizmor => format!(
                 "Install it with `cargo install --locked {} --version {version}`.",
                 self.name()
             ),
@@ -264,6 +284,9 @@ impl Pinned {
             ),
             Self::Node => format!("Install a Node that `{version}` admits, and put it on `PATH`."),
             Self::Pnpm => format!("Install pnpm {version}, and put it on `PATH`."),
+            Self::Betterleaks => {
+                format!("Install betterleaks {version} from its release, and put it on `PATH`.")
+            }
         }
     }
 

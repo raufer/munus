@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The decisions of `cargo xtask ci`, with no network: the verdict of `ci-ok`
+//! over a run's list of jobs as GitHub's API gives it, each way a run must
+//! not be green among its cases; the plan of what a run is due; the shape of
+//! the workflows ([`shape`]) and the rules of `main` ([`rules`]). The
+//! verdict runs through `xtask::run`, on a machine that holds two files and
+//! starts no program, as the job `ci-ok` runs it with no toolchain.
+
+mod elsewhere;
+mod rules;
+mod shape;
+
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use xtask::changed::{Change, Changed};
+use xtask::ci::plan;
+use xtask::ci::verdict::{Job, jobs, verdict};
+use xtask::finding::Exit;
+use xtask::system::{Invocation, Output, RunError, System};
+
+/// The workflow as `ci-ok` reads it, for the jobs' lines.
+const WORKFLOW: &str = "name: ci\non:\n  pull_request:\njobs:\n  plan:\n    runs-on: x\n  verify:\n    runs-on: x\n  advisories:\n    runs-on: x\n  ci-ok:\n    runs-on: x\n";
+
+/// A machine that holds files and nothing else.
+struct Files {
+    files: Vec<(PathBuf, String)>,
+    clock: Instant,
+}
+
+impl System for Files {
+    fn run(&self, _invocation: &Invocation) -> Result<Output, RunError> {
+        Err(RunError::NotFound)
+    }
+
+    fn read(&self, path: &Path) -> Result<String, String> {
+        self.files
+            .iter()
+            .find(|(file, _)| file == path)
+            .map(|(_, text)| text.clone())
+            .ok_or_else(|| "No such file or directory".to_owned())
+    }
+
+    fn remove(&self, _path: &Path) -> Result<(), String> {
+        Err("the machine writes nothing".to_owned())
+    }
+
+    fn write(&self, _path: &Path, _text: &str) -> Result<(), String> {
+        Err("the machine writes nothing".to_owned())
+    }
+
+    fn list(&self, _directory: &Path) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn var(&self, _name: &str) -> Option<String> {
+        None
+    }
+
+    fn now(&self) -> Instant {
+        self.clock
+    }
+}
+
+/// The instant at which the machine's clock stands still.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "read once, and the machine's clock never moves from it"
+)]
+fn fixed_instant() -> Instant {
+    Instant::now()
+}
+
+/// The API's answer for a run whose jobs ended as `ended` says, `ci-ok`
+/// still running beside them.
+fn listed(ended: &[(&str, &str)]) -> String {
+    let mut jobs: Vec<String> = ended
+        .iter()
+        .map(|(name, conclusion)| {
+            format!(r#"{{"id":1,"name":"{name}","status":"completed","conclusion":"{conclusion}","steps":[]}}"#)
+        })
+        .collect();
+    jobs.push(r#"{"id":9,"name":"ci-ok","status":"in_progress","conclusion":null}"#.to_owned());
+    format!(
+        r#"{{"total_count":{},"jobs":[{}]}}"#,
+        jobs.len(),
+        jobs.join(",")
+    )
+}
+
+/// Runs `cargo xtask ci verdict` on `due` and the run's list, and returns its
+/// exit and what it printed on standard output.
+fn judged(due: &str, list: &str) -> (Exit, Vec<String>) {
+    let machine = Files {
+        files: vec![
+            (
+                PathBuf::from(".github/workflows/ci.yml"),
+                WORKFLOW.to_owned(),
+            ),
+            (PathBuf::from("jobs.json"), list.to_owned()),
+        ],
+        clock: fixed_instant(),
+    };
+    let args: Vec<String> = ["ci", "verdict", "--due", due, "--jobs", "jobs.json"]
+        .map(str::to_owned)
+        .to_vec();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let exit = xtask::run(&args, &machine, &mut out, &mut err);
+    let printed = String::from_utf8_lossy(&out)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    (exit, printed)
+}
+
+#[test]
+fn every_due_job_that_succeeded_is_green_and_a_job_not_due_may_be_skipped() {
+    let list = listed(&[
+        ("plan", "success"),
+        ("verify", "success"),
+        ("advisories", "skipped"),
+    ]);
+
+    assert_eq!(judged("plan verify", &list), (Exit::Clean, Vec::new()));
+}
+
+#[test]
+fn a_due_job_that_was_skipped_is_not_a_success() {
+    let list = listed(&[("plan", "success"), ("verify", "skipped")]);
+
+    let (exit, printed) = judged("plan verify", &list);
+
+    assert_eq!(exit, Exit::Findings);
+    assert_eq!(
+        printed,
+        [
+            "[ci-ok] .github/workflows/ci.yml:7: The job `verify` was due, and it was skipped: a job that did not run is not a success. — fix: Read the log of `verify` in this run, mend what it reports, and run the workflow again; `ci-ok` is green only when every job the run is due succeeds."
+        ]
+    );
+}
+
+#[test]
+fn a_due_job_missing_from_the_list_never_started_as_when_the_workflow_drops_it() {
+    let list = listed(&[("plan", "success")]);
+
+    let (exit, printed) = judged("plan verify", &list);
+
+    assert_eq!(exit, Exit::Findings);
+    assert_eq!(printed.len(), 1);
+    assert!(printed[0].starts_with("[ci-ok] .github/workflows/ci.yml:7: The job `verify` was due, and it is not in the run's list of jobs: it never started."));
+}
+
+#[test]
+fn a_due_job_that_failed_was_cancelled_or_timed_out_is_red_each() {
+    for (conclusion, said) in [
+        ("failure", "it failed"),
+        ("cancelled", "it was cancelled before it passed"),
+        ("timed_out", "it ended `timed_out`, which is not `success`"),
+    ] {
+        let list = listed(&[("plan", "success"), ("verify", conclusion)]);
+
+        let (exit, printed) = judged("plan verify", &list);
+
+        assert_eq!(exit, Exit::Findings, "{conclusion}");
+        assert!(
+            printed.len() == 1 && printed[0].contains(&format!("was due, and {said}.")),
+            "{conclusion}: {printed:?}"
+        );
+    }
+}
+
+#[test]
+fn a_job_that_ran_and_failed_is_red_though_the_run_was_not_due_it() {
+    let list = listed(&[
+        ("plan", "success"),
+        ("verify", "success"),
+        ("advisories", "failure"),
+    ]);
+
+    let (exit, printed) = judged("plan verify", &list);
+
+    assert_eq!(exit, Exit::Findings);
+    assert!(printed[0].starts_with("[ci-ok] .github/workflows/ci.yml:9: The job `advisories` was not due, and it ran and it failed."));
+}
+
+#[test]
+fn a_job_that_has_not_ended_is_not_a_success() {
+    let found = verdict(
+        &["plan".to_owned()],
+        &[Job {
+            name: "plan".to_owned(),
+            conclusion: None,
+        }],
+        WORKFLOW,
+    );
+
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        found[0].message,
+        "The job `plan` was due, and it has not ended."
+    );
+}
+
+#[test]
+fn a_list_that_cannot_be_read_or_a_run_due_nothing_is_a_failed_tool_never_green() {
+    assert_eq!(judged("plan", "not json").0, Exit::ToolFailed);
+    assert_eq!(judged("plan", r#"{"total_count":0}"#).0, Exit::ToolFailed);
+    assert_eq!(
+        judged("", &listed(&[("plan", "success")])).0,
+        Exit::ToolFailed
+    );
+    assert_eq!(
+        jobs(r#"{"jobs":[{"conclusion":"success"}]}"#),
+        Err("A job has no `name`.".to_owned())
+    );
+}
+
+fn change(paths: &[&str]) -> Change {
+    Change::Known {
+        base: "main".to_owned(),
+        from: "0123456789ab".to_owned(),
+        paths: paths
+            .iter()
+            .map(|path| Changed {
+                path: (*path).to_owned(),
+                deleted: false,
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn the_plan_is_due_verify_on_every_change_and_the_advisories_on_a_dependency_or_the_schedule() {
+    assert_eq!(
+        plan::due("pull_request", None, &change(&["README.md"])),
+        Ok(vec!["plan", "verify"])
+    );
+    assert_eq!(
+        plan::due(
+            "pull_request",
+            None,
+            &change(&["crates/cli/cli/Cargo.toml"])
+        ),
+        Ok(vec!["plan", "verify", "advisories"])
+    );
+    assert_eq!(
+        plan::due("schedule", None, &change(&[])),
+        Ok(vec!["plan", "advisories", "rules"])
+    );
+    assert!(plan::due("workflow_dispatch", Some("refs/heads/topic"), &change(&[])).is_err());
+    assert!(plan::due("workflow_dispatch", Some(plan::MAIN), &change(&[])).is_ok());
+}

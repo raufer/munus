@@ -5,3 +5,6 @@
 # `"<path>" = { size = <n>, reason = "..." }`, any other
 # `"<path>: <the finding's line, trimmed>" = "<reason>"`. The list only
 # shrinks: `tools/AGENTS.md` says how a row is admitted.
+
+[STRUCT-001]
+"tools/xtask/src/doctor.rs" = { size = 513, reason = "zizmor and betterleaks joined the list of pinned tools as two entries; the change that next restructures doctor splits the file, and drops this row" }

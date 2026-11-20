@@ -10,11 +10,10 @@
 
 use std::path::PathBuf;
 
-use crate::changed::Change;
 use crate::context::Context;
 use crate::finding::{Outcome, ToolFailure};
+use crate::r#gen::Generator;
 use crate::r#gen::report::{self, Against};
-use crate::r#gen::{Generator, NO_COMMIT};
 use crate::known::branch;
 use crate::system::System;
 
@@ -23,12 +22,9 @@ use crate::system::System;
 /// unknown, the repository holds no commit, or no such file changed.
 #[must_use]
 pub fn judge(generator: &Generator, context: &Context, system: &dyn System) -> Outcome {
-    let Change::Known { base, from, paths } = &context.change else {
+    let Some((base, from, paths)) = context.judged() else {
         return Outcome::default();
     };
-    if from == NO_COMMIT {
-        return Outcome::default();
-    }
     let held: Vec<&str> = paths
         .iter()
         .map(|changed| changed.path.as_str())

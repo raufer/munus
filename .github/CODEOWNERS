@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# The held paths: a change to any of them waits for its owner's review, which
+# the rule for `main` requires. Everything else merges on `ci-ok`. The last
+# matching line wins.
+
+# The specification, and the models, its oracle.
+/docs/spec/ @raufer
+/models/ @raufer
+
+# The licence.
+/LICENSE @raufer
+/NOTICE @raufer
+/LICENSES/ @raufer
+
+# The workflows, the actions and the release's configuration, and this file.
+/.github/ @raufer
+/.github/CODEOWNERS @raufer
+
+# The policy files: the dependencies, the lints, the licences, the toolchain
+# and the workspace's lint settings.
+/deny.toml @raufer
+/clippy.toml @raufer
+/REUSE.toml @raufer
+/rust-toolchain.toml @raufer
+/Cargo.toml @raufer
+/.cargo/ @raufer
+
+# `verify`'s own code and configuration.
+/tools/xtask/ @raufer
+/crates/map.toml @raufer
+/known.toml @raufer
+
+# What configures the lints, the format and the tests' runs, wherever it sits:
+# a nested file replaces the root's.
+/.config/ @raufer
+**/clippy.toml @raufer
+**/.clippy.toml @raufer
+**/rustfmt.toml @raufer
+**/.rustfmt.toml @raufer
+**/conftest.py @raufer

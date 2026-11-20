@@ -276,6 +276,7 @@ mod tests {
             pins: Vec::new(),
             home: "tools/xtask".to_owned(),
             change: crate::changed::Change::Unknown(String::new()),
+            measured: None,
         }
     }
 
