@@ -219,6 +219,16 @@ fn is_word(word: &str, joiner: char) -> bool {
 mod tests {
     use super::{Name, Path, Section, Text};
 
+    /// A path is lower-case words, one space apart.
+    ///
+    /// Scenario: four paths in the form, among them a word with a hyphen and a digit,
+    /// `kit-2 run`; and nine that are not: the empty text, two spaces apart, a space
+    /// before or after, a capital, a digit first, an underscore, a hyphen first and a
+    /// newline at the end.
+    ///
+    /// Expected behavior:
+    /// - each path in the form is a `Path`;
+    /// - each of the others is refused.
     #[test]
     fn a_path_is_lower_case_words_one_space_apart() {
         for path in ["describe", "task cancel", "kit-2 run", "a1"] {
@@ -239,6 +249,15 @@ mod tests {
         }
     }
 
+    /// A name is lower-case letters, digits and underscores, from a letter.
+    ///
+    /// Scenario: three names in the form, and eight that are not: the empty text,
+    /// capitals, an underscore first, a digit first, a hyphen, a space, a letter
+    /// outside ASCII and a newline at the end.
+    ///
+    /// Expected behavior:
+    /// - each name in the form is a `Name`;
+    /// - each of the others is refused.
     #[test]
     fn a_name_is_lower_case_letters_digits_and_underscores_from_a_letter() {
         for name in ["unknown_name", "a", "a_2"] {
@@ -249,6 +268,18 @@ mod tests {
         }
     }
 
+    /// A section is the sign `§` and its numbers, or `Appendix` and its letter.
+    ///
+    /// Scenario: five sections in the form, from `§3` to `§10.3.2`, `Appendix B` and
+    /// `Appendix Z`; and sixteen that are not: the empty text, the sign alone or
+    /// missing, a number missing after or before a dot, a comma, a letter after the
+    /// sign, an appendix with no letter, with a space and no letter, with a
+    /// lower-case letter, two letters, a letter outside ASCII or two spaces,
+    /// `appendix` in lower case, and a newline at the end of each form.
+    ///
+    /// Expected behavior:
+    /// - each section in the form is a `Section`;
+    /// - each of the others is refused.
     #[test]
     fn a_section_is_the_sign_and_its_numbers_or_an_appendix_and_its_letter() {
         for section in ["§4.6", "§3", "§10.3.2", "Appendix B", "Appendix Z"] {
@@ -276,6 +307,16 @@ mod tests {
         }
     }
 
+    /// A text holds a character, and is read only as its rule says.
+    ///
+    /// Scenario: the empty text, made and read; the text `"Task"`, read as a path;
+    /// and the text `a`, written.
+    ///
+    /// Expected behavior:
+    /// - `Text::new` refuses the empty text;
+    /// - the reader refuses the empty text;
+    /// - the reader refuses `"Task"` as a path, which starts with a capital;
+    /// - `a` is written as `"a"`.
     #[test]
     fn a_text_holds_a_character_and_is_read_as_its_rule_says() {
         assert!(Text::new("").is_err());

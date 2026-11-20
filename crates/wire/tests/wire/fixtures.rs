@@ -170,6 +170,15 @@ fn refused<T: DeserializeOwned>(invalid: &str) -> Result<usize, String> {
     Ok(invalid.len())
 }
 
+/// Every valid output is written back byte for byte, and both kinds of output are
+/// there.
+///
+/// Scenario: the outputs that every language reads as valid, one a line, as a
+/// command prints them.
+///
+/// Expected behavior:
+/// - every line is read, and written back by `Output::line` byte for byte;
+/// - the lines hold at least one refusal and at least one output that is not.
 #[test]
 fn every_valid_output_is_written_back_byte_for_byte_and_both_kinds_are_there() {
     let outputs: Vec<Output> = written_back(OUTPUT_VALID).unwrap();
@@ -180,6 +189,15 @@ fn every_valid_output_is_written_back_byte_for_byte_and_both_kinds_are_there() {
     assert!(refusals > 0 && refusals < outputs.len());
 }
 
+/// Every valid description is written back byte for byte, and each kind of
+/// description is there.
+///
+/// Scenario: the descriptions that every language reads as valid, one a line.
+///
+/// Expected behavior:
+/// - every line is read, and written back by the JSON library byte for byte;
+/// - the lines hold a leaf, a tree, a word, a reason, a code, and a description
+///   of a kind that this version does not know.
 #[test]
 fn every_valid_description_is_written_back_byte_for_byte_and_each_kind_is_there() {
     let descriptions: Vec<Description> = written_back(DESCRIPTION_VALID).unwrap();
@@ -200,26 +218,72 @@ fn every_valid_description_is_written_back_byte_for_byte_and_each_kind_is_there(
     }
 }
 
+/// Every number of a free value is held exactly when it is read and written back.
+///
+/// Scenario: four outputs whose free values hold numbers with a fraction or an
+/// exponent, each with the numbers that a reader must hold at their places.
+///
+/// Expected behavior:
+/// - each of the four lines is read as an output that holds each stated number at
+///   its place, the same to the bit, and still holds it when written back and
+///   read again.
 #[test]
 fn every_number_of_a_free_value_is_held_exactly_when_read_and_written_back() {
     assert_eq!(numbers_held(OUTPUT_NUMBERS), Ok(NUMBERS));
 }
 
+/// Every output that a later version wrote is written back without what it added.
+///
+/// Scenario: five outputs that each carry what a later version added, each with
+/// the line that this version writes back.
+///
+/// Expected behavior:
+/// - each of the five lines differs from its line written back, is read, and is
+///   written back as that line, which is itself written back byte for byte.
 #[test]
 fn every_newer_output_is_written_back_without_what_it_added() {
     assert_eq!(newer_written_back::<Output>(OUTPUT_NEWER), Ok(5));
 }
 
+/// Every description that a later version wrote is written back without what it
+/// added.
+///
+/// Scenario: two descriptions that each carry what a later version added, each
+/// with the line that this version writes back.
+///
+/// Expected behavior:
+/// - each of the two lines differs from its line written back, is read, and is
+///   written back as that line, which is itself written back byte for byte.
 #[test]
 fn every_newer_description_is_written_back_without_what_it_added() {
     assert_eq!(newer_written_back::<Description>(DESCRIPTION_NEWER), Ok(2));
 }
 
+/// Every invalid output is refused, in the words that its example states.
+///
+/// Scenario: 56 outputs that every language must refuse, each with `because`, a
+/// sentence that says why it is invalid, and `rust`, what this crate's reader
+/// says of it.
+///
+/// Expected behavior:
+/// - each of the 56 examples has a `because` that ends with a full stop;
+/// - each is refused, and the reader's words, without the place in the line, are
+///   its `rust`.
 #[test]
 fn every_invalid_output_is_refused_for_its_reason() {
     assert_eq!(refused::<Output>(OUTPUT_INVALID), Ok(56));
 }
 
+/// Every invalid description is refused, in the words that its example states.
+///
+/// Scenario: 45 descriptions that every language must refuse, each with
+/// `because`, a sentence that says why it is invalid, and `rust`, what this
+/// crate's reader says of it.
+///
+/// Expected behavior:
+/// - each of the 45 examples has a `because` that ends with a full stop;
+/// - each is refused, and the reader's words, without the place in the line, are
+///   its `rust`.
 #[test]
 fn every_invalid_description_is_refused_for_its_reason() {
     assert_eq!(refused::<Description>(DESCRIPTION_INVALID), Ok(45));
