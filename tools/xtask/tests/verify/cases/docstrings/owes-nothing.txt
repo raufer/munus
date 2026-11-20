@@ -1,0 +1,116 @@
+=== case owes-nothing: `cargo xtask verify --fast` exited 0
+
+=== verify
+
+=== $ ast-grep scan --rule tools/xtask/src/rules/docstring.yml --json=stream tools/xtask
+exit 0
+
+=== /r/tools/xtask/src/rules/docstring.yml
+# SPDX-License-Identifier: Apache-2.0
+# The rules by which ast-grep reads Rust's tests and their docs for TEST-005,
+# which `docstring.rs` beside this file judges. `docstring-test` matches each
+# test and names it: a function under an attribute whose path ends in `test`,
+# read by the text by which TEST-017 and the facts of `known` read one, which
+# `tests/verify/rules/docstring.rs` holds equal, and never inside a block, a
+# function's body or a `const` one. `docstring-line` matches each `///` line in
+# the run of attributes and comments that holds a test's attribute, before it
+# or after it. A test that a macro makes is no function to ast-grep, and is not
+# seen.
+id: docstring-test
+language: Rust
+rule:
+  kind: function_item
+  has:
+    field: name
+    pattern: $NAME
+  follows:
+    stopBy:
+      not:
+        any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
+    kind: attribute_item
+    regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$
+  not:
+    inside:
+      kind: block
+      stopBy: end
+---
+id: docstring-line
+language: Rust
+rule:
+  kind: line_comment
+  regex: ^///([^/]|$)
+  any:
+    - precedes:
+        stopBy:
+          not:
+            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
+        kind: attribute_item
+        regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$
+    - follows:
+        stopBy:
+          not:
+            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
+        kind: attribute_item
+        regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$
+  not:
+    inside:
+      kind: block
+      stopBy: end
+
+=== /r/tools/xtask/src/rules/planted/owes_nothing.rs
+// SPDX-License-Identifier: Apache-2.0
+//! A planted module, not compiled: what is no test, or no test that the rule
+//! sees, and owes nothing.
+
+/// Returns one.
+///
+/// ```
+/// #[test]
+/// fn a_test_in_a_doc_test() {}
+/// ```
+pub fn one() -> u8 {
+    1
+}
+
+/// A helper beside the tests.
+fn helper() -> u8 {
+    1
+}
+
+/// A test's text in a string.
+const PLANTED: &str = "#[test]\nfn a_test_in_a_string() {}\n";
+
+// #[test]
+// fn a_test_in_a_comment() {}
+
+fn a_function_with_a_test_in_its_body() {
+    #[test]
+    fn a_test_in_a_function_s_body() {
+        assert_eq!(one(), 1);
+    }
+}
+
+const _: () = {
+    #[test]
+    fn a_test_in_a_const_block() {
+        assert_eq!(one(), 1);
+    }
+};
+
+macro_rules! made {
+    () => {
+        #[test]
+        fn a_test_made_by_a_macro() {
+            assert_eq!(one(), 1);
+        }
+    };
+}
+
+proptest! {
+    #[test]
+    fn a_test_in_a_property_block(value in 0..1u8) {
+        assert_eq!(value, 0);
+    }
+}
+
+=== end

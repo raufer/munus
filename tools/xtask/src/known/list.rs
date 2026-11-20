@@ -22,6 +22,7 @@ use toml::de::{DeTable, DeValue};
 use crate::finding::Finding;
 use crate::map::LINTS as MAP_LINTS;
 use crate::map::table::{line_of, quoted as listed};
+use crate::rules::docstring::LINT as DOCSTRING_LINT;
 use crate::rules::size::{FILE_LINT, FOLDER_LINT};
 use crate::system::System;
 
@@ -83,7 +84,7 @@ pub const SIZED: [&str; 2] = [FILE_LINT, FOLDER_LINT];
 
 /// The lints the list may never hold, whatever stage produces them: what
 /// happened, and what to do instead.
-pub const NEVER: [(&str, &str, &str); 6] = [
+pub const NEVER: [(&str, &str, &str); 7] = [
     (
         "GUIDE-002",
         "`GUIDE-002` is a guide past its allowance, and an allowance is never a known finding.",
@@ -108,6 +109,11 @@ pub const NEVER: [(&str, &str, &str); 6] = [
         "TEST-016",
         "`TEST-016` guards the tests, and a commit answers it, never this list.",
         "Remove the table, and answer `TEST-016` with a `Test-Change` trailer that names the test.",
+    ),
+    (
+        DOCSTRING_LINT,
+        "`TEST-005` is a test whose docstring is missing or not in the form, and a test's docstring is never a known finding.",
+        "Remove the table, and write each test's docstring in the form that the finding's fix gives.",
     ),
     (
         LINT,

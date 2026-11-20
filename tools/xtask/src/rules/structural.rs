@@ -3,7 +3,8 @@
 //! module: no inner `allow` (`LINTS-002`), no global slot (`PORT-001`), a
 //! unit test names no input or output (`TEST-002`), every test asserts
 //! something (`TEST-017`), and the kernel reads a position by a `match` that
-//! names every case of its sum (`SUM-001`).
+//! names every case of its sum (`SUM-001`). ast-grep also reads, over the same
+//! crates, each test's docstring, which [`docstring`] judges (`TEST-005`).
 //!
 //! The stage holds four things. Each rule has a file of cases with at least
 //! one that must fail; `ast-grep test` passes every case; `ast-grep scan`
@@ -25,7 +26,7 @@ use serde_json::Value;
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, relative};
-use crate::rules::crate_folders;
+use crate::rules::{crate_folders, docstring};
 use crate::stage::tool::{Tool, at_file, rust_decision};
 use crate::stage::{Decision, Kind, Stage};
 use crate::system::{Invocation, System};
@@ -97,6 +98,13 @@ impl Stage for Structural {
             Ok(output) => tool.judge(&scan, &output, matches(&output.stdout, &context.root)),
             Err(failed) => failed,
         });
+        outcome.absorb(docstring::judged(
+            &tool,
+            system,
+            context,
+            &docstring::RUST,
+            &crates,
+        ));
         let mut args = vec!["run", "--lang", "rust", "--kind", COMMENTS, "--json=stream"];
         args.extend(crates.iter().map(String::as_str));
         let comments = Invocation::new("ast-grep", &args, &context.root);
