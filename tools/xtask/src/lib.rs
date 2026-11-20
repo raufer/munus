@@ -93,7 +93,9 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             }
             finish(&outcome, format, out, err)
         }
-        Command::Doctor { format } => finish(&doctor::check(&context, system), format, out, err),
+        Command::Doctor { format, tools } => {
+            finish(&doctor::check(&context, system, tools), format, out, err)
+        }
     }
 }
 

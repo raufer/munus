@@ -9,6 +9,10 @@
 //! tool that cannot say its version has failed. Each target that `targets` of
 //! `rust-toolchain.toml` names is pinned there too, and one that the compiler
 //! in use has not installed is a finding of `PIN-001` at that line.
+//!
+//! A tool that only the release runs, such as `cargo-cyclonedx`, is pinned in
+//! the same table and checked where the release runs: `doctor --release`
+//! checks those tools alone, and `doctor` all the others.
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
@@ -55,6 +59,18 @@ pub enum Pinned {
     Node,
     /// The package manager that installs and builds the portal.
     Pnpm,
+    /// The writer of each artefact's bill of materials, which the release
+    /// alone runs.
+    Cyclonedx,
+}
+
+/// Names the tools that one run of `doctor` checks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tools {
+    /// Every tool that `verify` runs: `doctor`.
+    Verify,
+    /// Every tool that the release alone runs: `doctor --release`.
+    Release,
 }
 
 /// Names the file that holds a tool's pin.
@@ -69,7 +85,11 @@ pub enum PinFile {
 }
 
 impl Pinned {
-    /// Every tool that `doctor` checks.
+    /// Every tool that the release alone runs, which `doctor --release`
+    /// checks.
+    pub const RELEASE: [Self; 1] = [Self::Cyclonedx];
+
+    /// Every tool that `verify` runs, which `doctor` checks.
     pub const ALL: [Self; 10] = [
         Self::Rustc,
         Self::Nextest,
@@ -97,6 +117,7 @@ impl Pinned {
             Self::Jscpd => "jscpd",
             Self::Node => "node",
             Self::Pnpm => "pnpm",
+            Self::Cyclonedx => "cargo-cyclonedx",
         }
     }
 
@@ -111,7 +132,8 @@ impl Pinned {
             | Self::AstGrep
             | Self::Deny
             | Self::Shear
-            | Self::Jscpd => PinFile::Manifest,
+            | Self::Jscpd
+            | Self::Cyclonedx => PinFile::Manifest,
             Self::Node | Self::Pnpm => PinFile::Site,
         }
     }
@@ -133,7 +155,8 @@ impl Pinned {
             | Self::Deny
             | Self::Shear
             | Self::Jscpd
-            | Self::Pnpm => Ok(found == pin),
+            | Self::Pnpm
+            | Self::Cyclonedx => Ok(found == pin),
         }
     }
 
@@ -159,6 +182,7 @@ impl Pinned {
             Self::Jscpd => Invocation::new("jscpd", &["--version"], root),
             Self::Node => Invocation::new("node", &["--version"], root),
             Self::Pnpm => Invocation::new("pnpm", &["--version"], root),
+            Self::Cyclonedx => Invocation::new(&context.cargo, &["cyclonedx", "--version"], root),
         }
     }
 
@@ -177,7 +201,7 @@ impl Pinned {
                 "Run `uvx --from '{}' reuse --version` alone to read why it does not start.",
                 reuse::package(version)
             ),
-            Self::AstGrep | Self::Deny | Self::Shear | Self::Jscpd => format!(
+            Self::AstGrep | Self::Deny | Self::Shear | Self::Jscpd | Self::Cyclonedx => format!(
                 "Install it with `cargo install --locked {} --version {version}`.",
                 self.name()
             ),
@@ -198,7 +222,8 @@ impl Pinned {
             | Self::AstGrep
             | Self::Deny
             | Self::Shear
-            | Self::Jscpd => {
+            | Self::Jscpd
+            | Self::Cyclonedx => {
                 format!("Or set the pin to {found} in the change that moves the tool to it.")
             }
             Self::Node => format!(
@@ -229,9 +254,9 @@ struct Pins {
     text: String,
 }
 
-/// Checks every pinned tool against the version in use.
+/// Checks each pinned tool of `tools` against the version in use.
 #[must_use]
-pub fn check(context: &Context, system: &dyn System) -> Outcome {
+pub fn check(context: &Context, system: &dyn System, tools: Tools) -> Outcome {
     // A file that cannot be read costs the findings only their line, and each
     // falls on line 1; cargo read the manifest to find the pins, and a
     // toolchain file that cannot be read holds no pin, which is a finding.
@@ -243,7 +268,11 @@ pub fn check(context: &Context, system: &dyn System) -> Outcome {
     let toolchain = read(TOOLCHAIN.to_owned());
     let site = read(pins::MANIFEST.to_owned());
     let mut outcome = Outcome::default();
-    for tool in Pinned::ALL {
+    let checked: &[Pinned] = match tools {
+        Tools::Verify => &Pinned::ALL,
+        Tools::Release => &Pinned::RELEASE,
+    };
+    for &tool in checked {
         let (pins, pin) = match tool.pin_file() {
             PinFile::Manifest => (&manifest, context.pin(tool.name()).map(str::to_owned)),
             PinFile::Toolchain => (&toolchain, channel(&toolchain.text)),
@@ -254,20 +283,20 @@ pub fn check(context: &Context, system: &dyn System) -> Outcome {
             None => outcome.findings.push(unpinned(tool, pins)),
         }
     }
-    outcome.findings.extend(manager(&site));
-    outcome.findings.extend(no_std::unnamed(&toolchain.text));
-    for target in no_std::targets(&toolchain.text) {
-        outcome.absorb(no_std::installed(&target, context, system, &toolchain.text));
+    if tools == Tools::Verify {
+        outcome.findings.extend(manager(&site));
+        outcome.findings.extend(no_std::unnamed(&toolchain.text));
+        for target in no_std::targets(&toolchain.text) {
+            outcome.absorb(no_std::installed(&target, context, system, &toolchain.text));
+        }
     }
+    let every = || Pinned::ALL.iter().chain(Pinned::RELEASE.iter());
     for pin in &context.pins {
         let homed = |tool: &Pinned| tool.name() == pin.tool;
-        if Pinned::ALL
-            .iter()
-            .any(|tool| homed(tool) && tool.pin_file() == PinFile::Manifest)
-        {
+        if every().any(|tool| homed(tool) && tool.pin_file() == PinFile::Manifest) {
             continue;
         }
-        let fix = if Pinned::ALL.iter().any(homed) {
+        let fix = if every().any(homed) {
             format!("Remove the pin: the compiler's pin is `{CHANNEL}` in `{TOOLCHAIN}`.")
         } else {
             "Remove the pin, or add the tool to `Pinned` in `tools/xtask/src/doctor.rs`.".to_owned()

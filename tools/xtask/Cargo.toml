@@ -17,10 +17,12 @@ quick-xml = "0.42.0"
 serde_json = "1.0.154"
 toml = { version = "1.2.1", default-features = false, features = ["std", "parse"] }
 
-# The version of each tool that `verify` runs and that the workspace's own
-# toolchain does not fix. The compiler's pin is `channel` in the root
-# `rust-toolchain.toml`. `cargo xtask doctor` compares each with the version
-# in use; `verify` runs `reuse` at exactly this version.
+# The version of each tool that `verify` or the release runs and that the
+# workspace's own toolchain does not fix. The compiler's pin is `channel` in
+# the root `rust-toolchain.toml`. `cargo xtask doctor` compares each with the
+# version in use, and `cargo xtask doctor --release` those that only the
+# release runs (`cargo-cyclonedx`); `verify` runs `reuse` at exactly this
+# version.
 [package.metadata.pins]
 ast-grep = "0.51.3"
 cargo-deny = "0.21.0"
@@ -29,3 +31,4 @@ jscpd = "5.4.3"
 cargo-nextest = "0.9.152"
 uv = "0.13.6"
 reuse = "6.3.0"
+cargo-cyclonedx = "0.5.10"
