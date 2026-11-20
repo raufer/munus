@@ -15,6 +15,8 @@ a reviewer approved this run for it. A gate that cannot be read is refused.
 - `gate.py --from ENVIRONMENT POLICIES APPROVALS` reads the three answers
   from files instead, as the stage `release` of `cargo xtask verify` does to
   hold it; an empty file is an answer that could not be read.
+- `gate.py check` runs a case for each condition above on recorded answers
+  of GitHub, for the stage `release`.
 
 Otherwise it exits 1 with one line for each refusal. Standard library only.
 """
@@ -67,6 +69,48 @@ def unapproved(approvals: list | None) -> list[str]:
     return [] if approved else [f"no reviewer approved this run for the environment `{ENVIRONMENT}`"]
 
 
+def check() -> None:
+    """A case for each condition, on recorded answers: the gate passes an
+    approved run of an environment that holds every condition, and refuses
+    each answer that breaks one. Prints one line a case; exits 1 when one
+    fails."""
+    reviewer = {"type": "required_reviewers", "reviewers": [{"type": "User", "reviewer": {"login": "owner"}}]}
+    gate = {"protection_rules": [reviewer], "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True}, "can_admins_bypass": False}
+    main_only = {"branch_policies": [{"type": "branch", "name": BRANCH}]}
+    approved = [{"state": "approved", "environments": [{"name": ENVIRONMENT}], "user": {"login": "owner"}, "comment": ""}]
+
+    def verdict(environment=gate, policies=main_only, approvals=approved) -> list[str]:
+        return refusals(environment, policies) + unapproved(approvals)
+
+    def refused(words: str, **answers) -> bool:
+        return any(words in refusal for refusal in verdict(**answers))
+
+    with_state = lambda state: [{**approved[0], "state": state}]  # noqa: E731
+    cases = [
+        ("an approved run of an environment that holds every condition passes", verdict() == []),
+        ("an environment that cannot be read is refused", refused("cannot be read", environment=None)),
+        ("no required-reviewers rule is refused", refused("no required reviewer", environment={**gate, "protection_rules": []})),
+        ("a required-reviewers rule that names no one is refused", refused("no required reviewer", environment={**gate, "protection_rules": [{**reviewer, "reviewers": []}]})),
+        ("deployments from protected branches, not chosen ones, are refused", refused("not limited", environment={**gate, "deployment_branch_policy": {"protected_branches": True, "custom_branch_policies": False}})),
+        ("deployments from every branch are refused", refused("not limited", environment={**gate, "deployment_branch_policy": None})),
+        ("branch policies that cannot be read are refused", refused("cannot be read", policies=None)),
+        ("a branch beside main is refused", refused("alone is allowed", policies={"branch_policies": [*main_only["branch_policies"], {"type": "branch", "name": "other"}]})),
+        ("no branch at all is refused", refused("alone is allowed", policies={"branch_policies": []})),
+        ("a tag named main, not the branch, is refused", refused("alone is allowed", policies={"branch_policies": [{"type": "tag", "name": BRANCH}]})),
+        ("administrators who may bypass it are refused", refused("may bypass", environment={**gate, "can_admins_bypass": True})),
+        ("an answer silent on administrators is refused", refused("may bypass", environment={k: v for k, v in gate.items() if k != "can_admins_bypass"})),
+        ("approvals that cannot be read are refused", refused("cannot be read", approvals=None)),
+        ("no approval is refused", refused("no reviewer approved", approvals=[])),
+        ("a rejection is no approval", refused("no reviewer approved", approvals=with_state("rejected"))),
+        ("a pending review is no approval", refused("no reviewer approved", approvals=with_state("pending"))),
+        ("an approval for another environment is no approval of this one", refused("no reviewer approved", approvals=[{**approved[0], "environments": [{"name": "other"}]}])),
+    ]
+    for what, passed in cases:
+        print(("pass: " if passed else "FAIL: ") + what)
+    if not all(passed for _, passed in cases):
+        sys.exit(1)
+
+
 def ask(path: str) -> dict | list | None:
     answer = subprocess.run(["gh", "api", path], capture_output=True, text=True)
     if answer.returncode != 0:
@@ -83,6 +127,8 @@ def read(path: str) -> dict | list | None:
 def main() -> None:
     args = sys.argv[1:]
     report = args == ["--report"]
+    if args == ["check"]:
+        return check()
     if args[:1] == ["--from"] and len(args) == 4:
         environment, policies, approvals = read(args[1]), read(args[2]), read(args[3])
     elif not args or report:
@@ -92,7 +138,7 @@ def main() -> None:
         policies = ask(f"{base}/deployment-branch-policies") if environment else None
         approvals = None if report else ask(f"repos/{repository}/actions/runs/{os.environ['GITHUB_RUN_ID']}/approvals")
     else:
-        sys.exit("Usage: gate.py [--report | --from ENVIRONMENT POLICIES APPROVALS]")
+        sys.exit("Usage: gate.py [--report | --from ENVIRONMENT POLICIES APPROVALS | check]")
     found = refusals(environment, policies)
     if not report:
         found += unapproved(approvals)

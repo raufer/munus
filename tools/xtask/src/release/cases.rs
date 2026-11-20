@@ -1,26 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cases that the release's own scripts hold of themselves.
+//! The cases that the release's own scripts hold of themselves, each run by
+//! the stage with the count of cases it holds ([`SCRIPTS`]).
 //! `packaging/package.py check` plants each fault in a good wheel and holds
 //! that the one list of what a wheel may hold refuses it, and holds `PyPI`'s
-//! rule for a platform tag, npm's order, the npm packages' lack of install
-//! scripts and the one gzip. `packaging/npm/check.js` runs the package that
-//! chooses with no platform's package, with `MUNUS_BINARY`, and with its
-//! platform's package, and holds that it asks no network. Each prints one
-//! line a case, `pass: …` or `FAIL: …`. A failed case, a script that fails
-//! with none failed, or another count of cases than the stage holds, is a
-//! finding on the script.
+//! rule for a platform tag, the tags against a binary's header, the locks,
+//! the build tools' licences, npm's order, the npm packages' lack of install
+//! scripts and the one gzip. `packaging/review.py check` holds which release
+//! is the last. `packaging/gate.py check` holds each condition of the gate,
+//! and `packaging/published.py cases` each registry's whole path, on recorded
+//! answers of GitHub and of the registries. `packaging/npm/check.js` runs the
+//! package that chooses with no platform's package, with `MUNUS_BINARY`, and
+//! with its platform's package, and holds that it asks no network. Each
+//! prints one line a case, `pass: …` or `FAIL: …`. A failed case, a script
+//! that fails with none failed, or another count of cases than the stage
+//! holds, is a finding on the script.
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome};
-use crate::release::{LINT, PRODUCER, script};
+use crate::release::LINT;
+use crate::release::script;
 use crate::stages::Tool;
 use crate::system::{Invocation, System};
 
 /// The chooser's cases, from the root, which Node runs.
 pub const CHOOSER_CASES: &str = "packaging/npm/check.js";
 
-/// How many cases the producer holds.
-pub const PRODUCER_COUNT: usize = 40;
+/// Each script of `packaging/` that `uv` runs with its own cases: its path,
+/// the argument that runs them, and how many cases it holds.
+pub const SCRIPTS: [(&str, &str, usize); 4] = [
+    ("packaging/package.py", "check", 40),
+    ("packaging/review.py", "check", 6),
+    ("packaging/gate.py", "check", 17),
+    ("packaging/published.py", "cases", 13),
+];
 
 /// How many cases the chooser's script holds.
 pub const CHOOSER_COUNT: usize = 9;
@@ -29,13 +41,17 @@ pub const CHOOSER_COUNT: usize = 9;
 /// passed, and what it printed.
 pub type Answer = (&'static str, usize, bool, String);
 
-/// Runs both scripts' cases; returns each answer.
+/// Runs every script's cases; returns each answer.
 ///
 /// # Errors
 ///
 /// Returns the outcome of `uv` or `node` that cannot start.
-pub fn ask(context: &Context, system: &dyn System) -> Result<[Answer; 2], Outcome> {
-    let (_, producer) = script(context, system, PRODUCER, &["check"])?;
+pub fn ask(context: &Context, system: &dyn System) -> Result<Vec<Answer>, Outcome> {
+    let mut answers = Vec::new();
+    for (path, argument, count) in SCRIPTS {
+        let (_, output) = script(context, system, path, &[argument])?;
+        answers.push((path, count, output.succeeded(), output.stdout));
+    }
     let node = Tool::new(
         "node",
         "Install a Node that `engines.node` of `site/package.json` admits, and put it on `PATH`.",
@@ -44,20 +60,13 @@ pub fn ask(context: &Context, system: &dyn System) -> Result<[Answer; 2], Outcom
         system,
         &Invocation::new("node", &[CHOOSER_CASES], &context.root),
     )?;
-    Ok([
-        (
-            PRODUCER,
-            PRODUCER_COUNT,
-            producer.succeeded(),
-            producer.stdout,
-        ),
-        (
-            CHOOSER_CASES,
-            CHOOSER_COUNT,
-            chooser.succeeded(),
-            chooser.stdout,
-        ),
-    ])
+    answers.push((
+        CHOOSER_CASES,
+        CHOOSER_COUNT,
+        chooser.succeeded(),
+        chooser.stdout,
+    ));
+    Ok(answers)
 }
 
 /// The findings of one script's answer.

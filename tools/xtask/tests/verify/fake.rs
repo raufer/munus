@@ -138,6 +138,11 @@ pub fn release_manifests() -> String {
 pub const PUBLISHED_OUTCOMES: &str =
     "publish\nskip\nstop\npublish\nskip\nstop\npublish\nskip\nstop\npublish\nskip\nstop\n";
 
+/// How many cases the `index`th script of the stage's table holds.
+pub fn release_cases(index: usize) -> usize {
+    xtask::release::cases::SCRIPTS[index].2
+}
+
 /// What a script of the release prints of its own cases when each of
 /// `count` passes.
 pub fn passing(count: usize) -> String {
@@ -221,10 +226,10 @@ impl Fake {
             ),
             ("gate/open.json", exits(1, GATE_REFUSES)),
             ("published.py check", exits(0, PUBLISHED_OUTCOMES)),
-            (
-                "package.py check",
-                exits(0, &passing(xtask::release::cases::PRODUCER_COUNT)),
-            ),
+            ("package.py check", exits(0, &passing(release_cases(0)))),
+            ("review.py check", exits(0, &passing(release_cases(1)))),
+            ("gate.py check", exits(0, &passing(release_cases(2)))),
+            ("published.py cases", exits(0, &passing(release_cases(3)))),
             (
                 "npm/check.js",
                 exits(0, &passing(xtask::release::cases::CHOOSER_COUNT)),

@@ -110,8 +110,14 @@ fn the_release_s_files_as_the_tree_holds_them_are_clean() {
 
     assert_eq!(found(&fake), Vec::<String>::new());
     let ran = fake.lines("uv run");
-    assert_eq!(ran.len(), 6, "{ran:?}");
-    assert_eq!(ran[5], "uv run --no-project packaging/package.py check");
+    let cases = xtask::release::cases::SCRIPTS;
+    assert_eq!(ran.len(), 5 + cases.len(), "{ran:?}");
+    for (index, (path, argument, _)) in cases.iter().enumerate() {
+        assert_eq!(
+            ran[5 + index],
+            format!("uv run --no-project {path} {argument}")
+        );
+    }
     assert!(fake.ran("node packaging/npm/check.js"));
     assert_eq!(ran[0], "uv run --no-project packaging/package.py files");
     assert_eq!(ran[1], "uv run --no-project packaging/package.py manifests");
