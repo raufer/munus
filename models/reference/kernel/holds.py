@@ -7,17 +7,20 @@ its keys, which decides whether a principal or a seat holds it (§3.1).
 """
 import copy
 
-from .world import PLANE, Refused
+from .world import PLANE, Refused, OWNER
 
 DEFAULTS = dict(scope=None, match="exact", places=1, capacity=None, on_full="refuse", eligible="any", lease=None,
                 keepalive=True, by_presence=False, term=None, vacant=None, delay=0, cooloff=0, carries_party=False)
 
 
-def declare(w, name, by, **decl):
+def declare(w, name, by, quiet=False, **decl):
     d = dict(DEFAULTS, declared_by=by)
     d.update(decl)
+    if "eligible" not in decl and d.get("scope") == "key":
+        d["eligible"] = "registrant"                  # §3.2: an agent's default, its declarer and whom it offers
     w.roles[name] = d
-    w.entry(by, ("rule", name))
+    if not quiet:
+        w.entry(by, ("rule", name))
     return w
 
 
@@ -136,14 +139,15 @@ def acts_under(w, b, principal=None):
 def _limit(d):
     """The upper end of `places`; a range is (lower, upper) (§3.1)."""
     p = d["capacity"] if d["capacity"] is not None else d["places"]
-    return p[1] if isinstance(p, tuple) else p
+    p = p[1] if isinstance(p, tuple) else p
+    return None if p == "any" else p                  # §3.1: `any` has no upper end
 
 
 def vacant(w, seat):
     """§3.1: below the lower end of `places` a seat reads as vacant. A number n is the range 1 to n; `any`, 0 upwards."""
     d = w.roles[seat[0]]
     p = d["places"]
-    lower = p[0] if isinstance(p, tuple) else (0 if p is None else 1)
+    lower = p[0] if isinstance(p, tuple) else (0 if p in (None, "any") else 1)   # `any`: never vacant (§3.1)
     units = sum(b["units"] for b in w.bindings.values() if b["live"] and b["role"] == seat[0]
                 and isinstance(b["region"], str) and isinstance(seat[1], str) and covers(d["match"], b["region"], seat[1]))
     return units < lower
@@ -179,21 +183,62 @@ def token(w, b, principal=None):
 
 
 # ---- acts ----
-def apply_due(w):
-    """Record every end that has already passed (specification §8.1, step 4)."""
+def _named_hold(w, b, names):
+    """Is this hold among what an act names: by its id; in the chain of the principal acting (the holds it took, and
+    those that its seats hold); or covering a place that a take would take?"""
+    if b["id"] in names:
+        return True
+    for n in names:
+        if not isinstance(n, tuple):
+            continue
+        if n[0] == "principal":
+            p = n[1]
+            if b["holder"] == p or b.get("principal") == p:
+                return True
+            if not isinstance(b["holder"], str) and any(x["live"] and x["holder"] == p and (x["role"], x["region"]) == b["holder"]
+                                                        for x in w.bindings.values()):
+                return True
+        if n[0] == "place" and b["role"] == n[1] and overlaps(w.roles[n[1]]["match"], b["region"], n[2]):
+            return True
+    return False
+
+
+def apply_due(w, names=None):
+    w.__dict__.pop("after_due", None)
+    for n in names or ():                             # §1.1: a refusal is counted by its author
+        if isinstance(n, tuple) and n[0] == "principal":
+            w._author = n[1]
+    before = len(w.entries)
+    _apply_due(w, names)
+    if names is not None and len(w.entries) > before:
+        w.after_due = w.clone()                       # §1.1: what an act recorded on its way stays, were it refused
+
+
+def _apply_due(w, names=None):
+    """Record what has already fallen due (specification §8.1, step 4). An act passes `names`, and only what it names
+    is brought up to date: its author's chain of holds, the holds covering a place it would take, and the tasks, sets
+    and gated acts it names. The courier passes none, and brings everything up to date (§8.2)."""
     for b in list(w.bindings.values()):
         d = w.roles[b["role"]]
         if not b["live"]:
             continue
+        if names is not None and not _named_hold(w, b, names):
+            continue
         if d["by_presence"]:                          # the silence is broken by the holder's own presence
-            if not attended(w, b["holder"]):
+            if attended(w, b["holder"]):
+                b.pop("absent_since", None)
+            elif d["lease"] is None:
                 end_binding(w, b, "lapsed", PLANE)
-        elif d["lease"] is not None and w.now - b["renewed"] > d["lease"]:
+            else:                                     # §3.2: a silence of the lease's length, then it lapses
+                b.setdefault("absent_since", w.now)
+                if w.now - b["absent_since"] >= d["lease"]:
+                    end_binding(w, b, "lapsed", PLANE, at=b["absent_since"] + d["lease"])
+        elif d["lease"] is not None and w.now - b["renewed"] >= d["lease"]:   # §6.2: at its instant
             end_binding(w, b, "lapsed", PLANE, at=b["renewed"] + d["lease"])
         elif d["term"] is not None and w.now >= b["began"] + d["term"]:
             end_binding(w, b, "expired", PLANE, at=b["began"] + d["term"])
     from .tasks import tasks_due
-    tasks_due(w)
+    tasks_due(w, names)
 
 
 def end_binding(w, b, how, author, at=None):
@@ -211,6 +256,9 @@ def _holder_by_scope(w, name, as_seat):
 
 
 def judge_take(w, principal, name, region, as_seat=None, units=1, offered=False, presenting=None):
+    if name not in w.roles:
+        from .names import nearest
+        w.refuse("undeclared", name=name, candidates=nearest(name, w.roles))   # §6.6, §8.1
     d = w.roles[name]
     holder = as_seat or principal
     current = [b for b in w.bindings.values() if b["live"] and b["holder"] == holder and b["role"] == name and b["region"] == region]
@@ -218,7 +266,10 @@ def judge_take(w, principal, name, region, as_seat=None, units=1, offered=False,
         w.refuse("superseded", by_generation=current[0]["gen"])   # the old runtime is fenced and told
     if as_seat and not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
+    if principal in w.__dict__.get("revoked", set()):
+        w.refuse("revoked")                           # §10: a revoked principal takes nothing in that scope again
     _holder_by_scope(w, name, as_seat)
+    offered = offered or (name, region, principal) in w.__dict__.get("offers", set())
     ok = eligible(w, name, principal, holder, offered)
     if not ok and w.sw["registrant_only"]:
         w.refuse("not_eligible", role=name)
@@ -234,7 +285,13 @@ def judge_take(w, principal, name, region, as_seat=None, units=1, offered=False,
 def commit_take(w, v):
     name, region = v["name"], v["region"]
     seat_gen = 1 + sum(1 for b in w.bindings.values() if (b["role"], b["region"]) == (name, region))
+    was = (w.__dict__.get("_seat"), w.__dict__.get("_capacity"))
+    if isinstance(v["holder"], str):                  # §2: a take in a principal's own name is made as the seat it takes
+        w._seat, w._capacity = (name, region), None
     e = w.entry(v["holder"], ("take", name, region))
+    w._seat, w._capacity = was                        # for this entry alone
+    if v["renew"]:
+        e["effects"].append(dict(kind="hold", id=v["renew"]))   # §1.1: the hold a renewal or a new start changed
     if v["renew"] and v.get("presenting") is not None and v["presenting"] == w.bindings[v["renew"]]["gen"]:
         w.bindings[v["renew"]]["renewed"] = w.now      # the same runtime, a replica among them: the lease, and nothing else
         return v["renew"]
@@ -243,13 +300,14 @@ def commit_take(w, v):
         return v["renew"]
     if v["renew"]:                                    # a principal's take that presents no incarnation: a new start (§3.3)
         b = w.bindings[v["renew"]]
-        b.update(since=e["rev"], G=w.G, gen=b["gen"] + 1, renewed=w.now, principal=v["principal"])
+        b.update(since=e["revision"], G=w.G, gen=b["gen"] + 1, renewed=w.now, principal=v["principal"])
     else:
         bid = "b%d" % (len(w.bindings) + 1)
         b = dict(id=bid, holder=v["holder"], principal=v["principal"], role=name, region=region, units=v["units"],
-                 since=e["rev"], G=w.G, gen=seat_gen, live=True, how=None, ended_at=None, began=w.now,
-                 renewed=w.now, eligible=v["eligible"], limit=v.get("limit"), first=e["rev"])
+                 since=e["revision"], G=w.G, gen=seat_gen, live=True, how=None, ended_at=None, began=w.now,
+                 renewed=w.now, eligible=v["eligible"], limit=v.get("limit"), first=e["revision"])
         w.bindings[bid] = b
+        e["effects"].append(dict(kind="hold", id=bid))  # §1.1: the hold the take made
     if token(w, b)[1] is not None:                    # P10: a take that fixes a token of one place
         w.outside["tokens_issued"].append((token(w, b), True))
     for other in v["crossings"]:                      # an advisory crossing is told to both holders
@@ -258,11 +316,28 @@ def commit_take(w, v):
     return b["id"]
 
 
+def assign(w, by, name, region, principal):
+    """§3.2, §7: the principal that declared a role, or the owner, assigns one of its seats to a principal. That is
+    the offer that `eligible`'s default names; it moves nothing until the principal takes the seat."""
+    w = w.clone()
+    if by not in (w.roles[name]["declared_by"], "owner"):
+        w.refuse("no_power")
+    w.__dict__.setdefault("offers", set()).add((name, region, principal))
+    w.entry(by, ("assign", name, region, principal))
+    return w
+
+
 def take(w, principal, name, region, **kw):
     """One serialisable step: record what is due, judge, commit."""
     w = w.clone()
-    apply_due(w)
-    return w, commit_take(w, judge_take(w, principal, name, region, **kw))
+    first = not w.roles and name not in w.roles and not kw.get("as_seat")
+    if first:                                         # §3.2: the first `register` declares its role, in the same step
+        declare(w, name, principal, quiet=True, scope="key")
+    apply_due(w, {("principal", principal), ("place", name, region)})
+    bid = commit_take(w, judge_take(w, principal, name, region, **kw))
+    if first:
+        w.entries[-1]["declared"].append(["declared", name])
+    return w, bid
 
 
 def judge(w, key, principal, name, region, **kw):
@@ -281,8 +356,8 @@ def amend_role(w, by, name, **changes):
     """A change to a role revokes nobody (§3.3). Where `places` shrinks, takes are refused until the count is
     within it. The model has no notice period: what a change does to takes it does at once."""
     w = w.clone()
-    if by != w.roles[name]["declared_by"]:
-        w.refuse("no_power")
+    if by not in (w.roles[name]["declared_by"], "owner"):
+        w.refuse("no_power")                          # §12: the role's declarer and the scope's owner
     w.roles[name].update(changes)
     w.entry(by, ("rule", name, "amend"))
     return w
@@ -291,7 +366,8 @@ def amend_role(w, by, name, **changes):
 def release(w, principal, bid):
     w = w.clone()
     b = w.bindings[bid]
-    if not b["live"] or b["principal"] != principal:
+    mine = b["principal"] == principal if isinstance(b["holder"], str) else acts_as(w, principal, b["holder"])
+    if not b["live"] or not mine:                     # §3.1: a binding is acted under by whoever attends its seat now
         w.refuse("not_holder")
     end_binding(w, b, "released", b["holder"])
     return w
@@ -300,10 +376,11 @@ def release(w, principal, bid):
 def revoke(w, by, bid, ground):
     w = w.clone()
     b = w.bindings[bid]
-    if by != w.roles[b["role"]]["declared_by"]:       # the model's one power: the declarer may remove
+    if by not in (w.roles[b["role"]]["declared_by"], "owner"):   # §12: the role's declarer, or the scope's owner
         w.refuse("no_power")
-    if b["live"]:
-        end_binding(w, b, "revoked", by)              # effective at its entry
+    if not b["live"]:
+        w.refuse("closed", how=b["how"])              # §8.1: an act that would change nothing is refused
+    end_binding(w, b, "revoked", by)                  # effective at its entry
     return w
 
 
@@ -370,7 +447,7 @@ def effect(w, principal, bid, resource):
     if t[0] > seen["G"]:
         seen.update(G=t[0], top=None)
     if t[1] is None:                                  # §3.3 rule 3: the mark is accepted where a token of one
-        return w, seen["top"] is None or w.counts.get("unordered_mark", "accepted") == "accepted"   # place was seen
+        return w, seen["top"] is None or w.counts.get("unordered_mark", OWNER["unordered_mark"]) == "accepted"   # place was seen
     accepted = seen["top"] is None or t >= seen["top"]
     if accepted:
         seen["top"] = t
@@ -401,7 +478,8 @@ def restore(w):
         w.G = old_G + 1
         w.rev = outside["max_rev"]                    # jump past every revision ever issued
         w.cursors = {}                                # every older cursor is refused; its holder gets a brief
-        for b in w.bindings.values():                 # and every older token: the hold must be taken again
+        w.entry(PLANE, ("restore", w.G))
+        for b in list(w.bindings.values()):           # and every older token: the hold must be taken again
             if b["live"]:
-                b["live"], b["how"], b["ended_at"] = False, "generation", w.now
+                end_binding(w, b, "generation", PLANE)   # §9 clause 4: what was in hand returns to its seat
     return w

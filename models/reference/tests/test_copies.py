@@ -4,17 +4,18 @@ principal at a seat, an answer for each principal, a copy's ending served to the
 its root."""
 import pytest
 
-from kernel import holds as H, tasks as T
+from kernel import holds as H, surface as S, tasks as T
 from kernel.props import check
 from kernel.world import Refused, World
+from seats import attended, seat_of
 
 SEAT, ASKER = ("review", "space"), ("agent", "asker")
 
 
 def team_of_three(n=3, **sw):
     w = World(**sw)
-    H.declare(w, "agent", "owner", scope="key")
-    H.declare(w, "review", "owner", places=n)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=n)
     for i in range(1, n + 1):
         w, _ = H.take(w, "p%d" % i, "agent", "k%d" % i)
         w, _ = H.take(w, "p%d" % i, "review", "space", as_seat=("agent", "k%d" % i))
@@ -24,8 +25,8 @@ def team_of_three(n=3, **sw):
 
 def team(n=5, **sw):
     w = World(**sw)
-    H.declare(w, "agent", "owner", scope="key")
-    H.declare(w, "review", "owner", places=n)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=n)
     for i in range(1, n + 1):
         w, _ = H.take(w, "p%d" % i, "agent", "k%d" % i)
         w, _ = H.take(w, "p%d" % i, "review", "space", as_seat=("agent", "k%d" % i))
@@ -35,8 +36,8 @@ def team(n=5, **sw):
 
 def team_of_four(n=4):
     w = World()
-    H.declare(w, "agent", "owner", scope="key")
-    H.declare(w, "review", "owner", places=n)
+    w = S.rule(w, "owner", "role", "agent", carries=("witness",), scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=n)
     for i in range(1, n + 1):
         w, _ = H.take(w, "p%d" % i, "agent", "k%d" % i)
         w, _ = H.take(w, "p%d" % i, "review", "space", as_seat=("agent", "k%d" % i))
@@ -58,17 +59,42 @@ def first(bad, prefix):
     return [b for b in bad if b.startswith(prefix)]
 
 
+def one_principal_at_two_seats():
+    return _one_principal_at_two_seats()
+
+
+def _one_principal_at_two_seats():
+    """p1 attends the agents' seats k1 and k2, p2 attends k3; each of the three seats holds the review seat."""
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", eligible="any", scope="key")
+    w = S.rule(w, "owner", "role", "review", places=3, eligible="any")
+    for p, k in (("p1", "k1"), ("p1", "k2"), ("p2", "k3"), ("asker", "asker")):
+        w, _ = H.take(w, p, "agent", k)
+    for p, k in (("p1", "k1"), ("p1", "k2"), ("p2", "k3")):
+        w, _ = H.take(w, p, "review", "space", as_seat=("agent", k))
+    return w
+
+
+def a_pool_of_two():
+    """r1 and r2 attend one agent's seat of two places, a pool; the asker attends its own."""
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=2)
+    for p, k in (("asker", "asker"), ("r1", "pool"), ("r2", "pool")):
+        w, _ = H.take(w, p, "agent", k)
+    return w
+
+
 # ---- a line counts distinct principals at one seat, and each address of a selection on its own (§4.7) ----
 @pytest.mark.parametrize("by_seat", [True, False])
 def test_one_engine_at_two_addresses_of_a_selection_under_a_line_of_all(by_seat):
     w = World(line_distinct_at_a_seat=by_seat)
-    H.declare(w, "agent", "owner", scope="key", eligible="any", match="prefix")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", match="prefix")
     w, _ = H.take(w, "asker", "agent", "asker")
     w, _ = H.take(w, "engine", "agent", "job")                      # one engine attends every job's seat
     seats = [("agent", "job/1"), ("agent", "job/2")]
     w, s = T.send_each(w, "asker", ASKER, seats, "close the quarter", line={"n": "all"}, deadline=100)
     for t in w.sets[s]["copies"]:
-        w = T.answer(w, "engine", t)                                  # each part of the round is done
+        w = (lambda _w: S.answer(_w, "engine", t, as_seat=seat_of(_w, "engine", t)))(w)                                  # each part of the round is done
     assert w.sets[s]["ending"] == ("completed" if by_seat else "refused") and check(w) == []
 
 
@@ -86,17 +112,17 @@ def test_a_line_above_the_copies_or_the_selection_or_the_expected_set_is_refused
     w = team_of_three()
     assert code(T.send, w, "asker", ASKER, SEAT, "three of two", copies=2, line={"n": 3}) == "line_past_copies"
     assert code(T.send_each, w, "asker", ASKER, [("agent", "k1"), ("agent", "k2")], "x", line={"n": 3}) == "line_past_copies"
-    assert code(T.ask, w, "asker", ASKER, SEAT, "q", expected=["p1"], line={"n": 2}) == "line_past_copies"
+    assert code(T.ask, w, "asker", ASKER, SEAT, "q", expected=[("agent", "k1")], line={"n": 2}) == "line_past_copies"
     w, s = T.send(w, "asker", ASKER, SEAT, "two of two", copies=2, line={"n": 2})
     assert check(w) == []
 
 
 def test_majority_of_an_ask_of_four_is_three():
     w = team_of_four()
-    w, s = T.ask(w, "asker", ("agent", "asker"), SEAT, "ship?", expected=["p1", "p2", "p3", "p4"], line={"n": "majority"})
-    w = T.answer(T.answer(w, "p1", s, "yes"), "p2", s, "yes")
+    w, s = T.ask(w, "asker", ("agent", "asker"), SEAT, "ship?", expected=[("agent", "k1"), ("agent", "k2"), ("agent", "k3"), ("agent", "k4")], line={"n": "majority"})
+    w = (lambda _w: S.answer(_w, "p2", s, as_seat=("agent", "k2"), kind="yes"))((lambda _w: S.answer(_w, "p1", s, as_seat=("agent", "k1"), kind="yes"))(w))
     assert w.sets[s]["open"]
-    w = T.answer(w, "p3", s, "yes")
+    w = (lambda _w: S.answer(_w, "p3", s, as_seat=("agent", "k3"), kind="yes"))(w)
     assert not w.sets[s]["open"]
 
 
@@ -115,27 +141,27 @@ def test_a_principal_whose_copy_ended_while_it_held_it_takes_no_other_and_one_th
 
 def test_a_principals_later_answer_replaces_its_earlier_one_until_the_close():
     w = team_of_three()
-    w, s = T.ask(w, "asker", ASKER, SEAT, "ship it?", expected=["p1", "p2"], line={"n": 2}, deadline=100)
-    w = T.answer(w, "p1", s, kind="no")
-    w = T.answer(w, "p1", s, kind="yes")
+    w, s = T.ask(w, "asker", ASKER, SEAT, "ship it?", expected=[("agent", "k1"), ("agent", "k2")], line={"n": 2}, deadline=100)
+    w = (lambda _w: S.answer(_w, "p1", s, as_seat=("agent", "k1"), kind="no"))(w)
+    w = (lambda _w: S.answer(_w, "p1", s, as_seat=("agent", "k1"), kind="yes"))(w)
     assert w.sets[s]["answers"] == {"p1": "yes"} and w.sets[s]["open"]
-    w = T.answer(w, "p2", s, kind="yes")
+    w = (lambda _w: S.answer(_w, "p2", s, as_seat=("agent", "k2"), kind="yes"))(w)
     assert not w.sets[s]["open"] and check(w) == []
 
 
 def test_one_principal_at_two_members_of_an_ask_answers_once_and_its_latest_counts():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any", match="prefix")
+    w = S.rule(w, "owner", "role", "agent", carries=("witness",), scope="key", eligible="any", match="prefix")
     w, _ = H.take(w, "asker", "agent", "asker")
     w, _ = H.take(w, "eng", "agent", "team")
     w, _ = H.take(w, "p9", "agent", "p9")
     members = [("agent", "team/a"), ("agent", "team/b"), ("agent", "p9")]
     w, s = T.ask(w, "asker", ("agent", "asker"), ("agent", "team"), "ship?", expected=members, line={"n": 2})
-    w = T.answer(w, "eng", s, "no", as_seat=("agent", "team/a"))
-    w = T.answer(w, "eng", s, "yes", as_seat=("agent", "team/b"))
+    w = (lambda _w: S.answer(_w, "eng", s, as_seat=("agent", "team/a"), kind="no"))(w)
+    w = (lambda _w: S.answer(_w, "eng", s, as_seat=("agent", "team/b"), kind="yes"))(w)
     assert w.sets[s]["answers"] == {"eng": "yes"} and w.sets[s]["open"]
-    assert code(T.answer, w, "p9", s, "yes", as_seat=("agent", "team/a")) == "not_asked"
-    w = T.answer(w, "p9", s, "yes", as_seat=("agent", "p9"))
+    assert code(lambda _w: S.answer(_w, "p9", s, as_seat=("agent", "team/a"), kind="yes"), w) == "not_asked"
+    w = (lambda _w: S.answer(_w, "p9", s, as_seat=("agent", "p9"), kind="yes"))(w)
     assert not w.sets[s]["open"]
 
 
@@ -175,7 +201,7 @@ def test_the_checker_catches_an_ending_served_to_nobody(monkeypatch):
 @pytest.mark.parametrize("default,state", [("proceed", "passed"), ("stop", "ended")])
 def test_an_act_gated_on_an_ask_follows_its_default_when_the_ask_expires(default, state):
     w = team_of_four()
-    w, s = T.ask(w, "asker", ("agent", "asker"), SEAT, "may I?", expected=["p1"], line={"n": 1}, deadline=100,
+    w, s = T.ask(w, "asker", ("agent", "asker"), SEAT, "may I?", expected=[("agent", "k1")], line={"n": 1}, deadline=100,
                  default=default)
     w, g = T.send(w, "asker", ("agent", "asker"), ("agent", "k2"), "if yes", gate=("set", s))
     w = H.courier(H.tick(w, 101))
@@ -184,21 +210,21 @@ def test_an_act_gated_on_an_ask_follows_its_default_when_the_ask_expires(default
 
 def test_an_act_gated_on_an_ask_passes_when_it_completes():
     w = team_of_four()
-    w, s = T.ask(w, "asker", ("agent", "asker"), SEAT, "may I?", expected=["p1"], line={"n": 1}, deadline=100)
+    w, s = T.ask(w, "asker", ("agent", "asker"), SEAT, "may I?", expected=[("agent", "k1")], line={"n": 1}, deadline=100)
     w, g = T.send(w, "asker", ("agent", "asker"), ("agent", "k2"), "if yes", gate=("set", s))
-    w = T.answer(w, "p1", s, "yes")
+    w = (lambda _w: S.answer(_w, "p1", s, as_seat=("agent", "k1"), kind="yes"))(w)
     assert w.gated[g]["state"] == "passed"
 
 
 def test_escalate_puts_the_same_ask_to_the_next_party_with_the_same_length_of_deadline():
     w = team_of_four()
-    w, s = T.ask(w, "asker", ("agent", "asker"), SEAT, "may I?", expected=["p1"], line={"n": 1}, deadline=100,
-                 default="escalate", escalation=["p2", "p3"])
+    w, s = T.ask(w, "asker", ("agent", "asker"), SEAT, "may I?", expected=[("agent", "k1")], line={"n": 1}, deadline=100,
+                 default="escalate", escalation=[("agent", "k2"), ("agent", "k3")])
     w, g = T.send(w, "asker", ("agent", "asker"), ("agent", "k4"), "if yes", gate=("set", s))
     w = H.courier(H.tick(w, 101))
     nxt = w.gated[g]["gate"][1]
-    assert nxt != s and w.sets[nxt]["expected"] == ["p2"] and w.gated[g]["state"] == "waiting"
-    w = T.answer(w, "p2", nxt, "yes")
+    assert nxt != s and w.sets[nxt]["expected"] == [("agent", "k2")] and w.gated[g]["state"] == "waiting"
+    w = (lambda _w: S.answer(_w, "p2", nxt, as_seat=("agent", "k2"), kind="yes"))(w)
     assert w.gated[g]["state"] == "passed"
 
 
@@ -206,3 +232,67 @@ def test_a_copy_under_a_line_cannot_be_canceled_alone():
     w = team_of_four()
     w, s = T.send(w, "asker", ("agent", "asker"), SEAT, "three", copies=3, line={"n": 2})
     assert code(T.cancel, w, "asker", w.sets[s]["copies"][0]) == "cancel_the_root"
+
+
+# ---- one principal, one copy; a line counts principals, and a copy taken back or completed by attention (§4.7) ----
+def test_one_principal_at_two_agents_seats_takes_one_copy_and_a_line_of_all_needs_another_principal():
+    w = one_principal_at_two_seats()
+    w, s = T.send(w, "asker", ASKER, SEAT, "two reviews", copies=2, line={"n": "all"}, deadline=100)
+    a, b = w.sets[s]["copies"]
+    w = T.complete(worked(w, "p1", a), "p1", a)
+    assert code(T.take_task, w, "p1", b, via="agent") == "one_copy_each"
+    w = T.complete(worked(w, "p2", b), "p2", b)
+    assert w.sets[s]["ending"] == "completed" and check(w) == []
+
+
+def test_an_ask_whose_members_have_fewer_principals_than_its_line_needs_is_not_met_and_expires():
+    w = one_principal_at_two_seats()
+    m1, m2, m3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")
+    w, s = T.ask(w, "asker", ASKER, m1, "agree?", expected=[m1, m2, m3], line={"n": "all"}, deadline=100)
+    w = (lambda _w: S.answer(_w, "p1", s, as_seat=m1))(w)
+    w = (lambda _w: S.answer(_w, "p1", s, as_seat=m2))(w)                              # the same principal: it replaces, and counts once
+    w = (lambda _w: S.answer(_w, "p2", s, as_seat=m3))(w)
+    assert len(w.sets[s]["answers"]) == 2 and w.sets[s]["open"]
+    w = H.courier(H.tick(w, 100))
+    assert w.sets[s]["ending"] == "expired" and check(w) == []
+
+
+def test_a_principal_whose_copy_was_taken_back_by_a_lapse_may_take_another():
+    w = one_principal_at_two_seats()
+    w, s = T.send(w, "asker", ASKER, SEAT, "two reviews", copies=2, line={"n": 1}, deadline=100)
+    a, b = w.sets[s]["copies"]
+    w = T.take_task(w, "p2", a, via="agent")
+    bid = T._custodian(w.tasks[a])["binding"]
+    w = H.revoke(w, "owner", bid, "a ground")                         # the binding lapses: the copy returns to its seat
+    w, _ = H.take(w, "p2", "review", "space", as_seat=("agent", "k3"))
+    w = T.take_task(w, "p2", b, via="agent")
+    assert T._custodian(w.tasks[b])["principal"] == "p2" and check(w) == []
+
+
+def test_a_copy_completed_by_attention_counts_towards_the_line():
+    w = a_pool_of_two()
+    w, s = T.send(w, "asker", ASKER, ("agent", "pool"), "look at this", copies=2, line={"n": 1}, deadline=1000)
+    c1, _ = w.sets[s]["copies"]
+    w = attended(T.show(T.take_task(w, "r1", c1, via="door"), "r1", c1), "r1", c1)
+    assert w.tasks[c1]["by"] == "attention" and w.sets[s]["ending"] == "completed" and check(w) == []
+
+
+def test_copies_at_one_seat_count_once_against_the_limit_for_a_pair():
+    w = team_of_three()
+    w = S.rule(w, "owner", "limit", **{'limit for a pair': (1, 86400)})
+    w, _ = T.send(w, "asker", ASKER, SEAT, "three reviews", copies=3)
+    assert code(T.send, w, "asker", ASKER, SEAT, "and one more") == "pair"
+
+
+def test_a_detached_copy_that_completes_after_the_close_is_not_counted_and_the_sets_ending_stands():
+    w = team()
+    w, s = T.send(w, "asker", ASKER, SEAT, "try it", copies=2, line={"n": 1}, rest="detach", deadline=50)
+    t1, t2 = w.sets[s]["copies"]
+    w = T.complete(worked(w, "p1", t1), "p1", t1)                  # the line is met: the set closes, counted [p1]
+    at_close = S.read(w, {"set": s})
+    assert (at_close["ending"], at_close["counted"]) == ("completed", ["p1"])
+    w = T.complete(worked(w, "p2", t2), "p2", t2)                  # the detached copy completes after the close
+    after = S.read(w, {"set": s})
+    assert w.tasks[t2]["ending"] == "completed" and ("ending", t2) in w.heads[("set", s)]   # served to the set
+    assert (after["ending"], after["detail"], after["counted"]) == ("completed", "line met", ["p1"])   # the closed set's word (§4.5)
+    assert [it for it in w.heads[ASKER] if it[0] == "ending"] == [("ending", s)] and check(w) == []

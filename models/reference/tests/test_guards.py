@@ -3,20 +3,20 @@
 that the charter names; a task counts as the act that opened it, and a wake as the send that asked for it."""
 import pytest
 
-from kernel import holds as H, rules as R, tasks as T, wakes as W
+from kernel import holds as H, rules as R, surface as S, tasks as T, wakes as W
 from kernel.props import check
 from kernel.world import Refused, World
 
 
 def fleet_of_runs(count_by=None):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
-    H.declare(w, "workflow", "owner", scope="key", eligible="any", match="prefix")
+    w = S.rule(w, "owner", "role", "agent", carries=("witness",), scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "workflow", scope="key", eligible="any", match="prefix")
     w, _ = H.take(w, "svc", "workflow", "run")
     w, _ = H.take(w, "bo", "agent", "bo")
     w.counts["unattended_cap"], w.counts["share"] = 4, 0.5           # an address's cap, and each principal's half share
     if count_by:
-        T.count_by(w, "owner", count_by)
+        w = S.rule(w, "owner", "count_by", count_by)
     return w
 
 
@@ -26,13 +26,13 @@ def from_run(w, run, i):
 
 def two_services(cap, share):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
-    H.declare(w, "workflow", "owner", scope="key", eligible="any", match="prefix", places=2)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "workflow", scope="key", eligible="any", match="prefix", places=2)
     w, _ = H.take(w, "svc1", "workflow", "run")
     w, _ = H.take(w, "svc2", "workflow", "run")
     w, _ = H.take(w, "bo", "agent", "bo")
     w.counts["unattended_cap"], w.counts["share"] = cap, share
-    T.count_by(w, "owner", "run")
+    w = S.rule(w, "owner", "count_by", "run")
     return w
 
 
@@ -114,7 +114,7 @@ def test_a_task_opened_before_the_attribute_was_named_still_counts_as_its_princi
     w, _ = as_run(w, "svc1", "a", "one")
     w, _ = as_run(w, "svc1", "a", "two")
     assert held_back(as_run(w, "svc1", "a", "three")) == "share"           # counted as svc1 itself
-    T.count_by(w, "owner", "run")
+    w = S.rule(w, "owner", "count_by", "run")
     w, _ = as_run(w, "svc1", "a", "three")                            # counted from here as svc1 with its value
     w, _ = as_run(w, "svc1", "a", "four")
     assert held_back(as_run(w, "svc1", "a", "five")) == "share"
@@ -174,11 +174,11 @@ def test_a_wake_counts_as_the_send_that_asked_for_it_was_counted():
 # ---- the attribute is for the guards alone: `distinct_from` still compares principals (§6.3, §10) ----
 def test_one_principal_with_two_values_asserted_may_not_witness_its_own_work():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
-    H.declare(w, "workflow", "owner", scope="key", eligible="any", match="prefix")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "workflow", carries=("witness",), scope="key", eligible="any", match="prefix")
     w, _ = H.take(w, "svc", "workflow", "run")
     w, _ = H.take(w, "bo", "agent", "bo")
-    T.count_by(w, "owner", "run")
+    w = S.rule(w, "owner", "count_by", "run")
     w, t = T.send(w, "bo", ("agent", "bo"), ("workflow", "run/a"), "for run a")
     w = T.take_task(w, "svc", t, via="agent")
     with pytest.raises(Refused) as r:

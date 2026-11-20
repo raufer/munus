@@ -1,24 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 """Waiting, witnessing, serving and reading (specification §5, §6, §8)."""
 from .holds import apply_due
-from .tasks import _binding, _custodian, _open, _void_records
-from .world import PLANE
+from .tasks import _binding, _custodian, _open, _void_records, read_again
+from .world import PLANE, Refused
 
 
 # ---- a gated act and its pass ----
 def approve(w, principal, gid):
     """An approval lets a gated act pass. At the pass, the capacity it was made in is read again."""
     w = w.clone()
-    apply_due(w)
+    apply_due(w, {("principal", principal), gid})
     g = w.gated[gid]
     if g["state"] != "waiting":
-        return w
+        w.refuse("closed", state=g["state"])          # nothing to let pass: refused, never silent
+    gate = g.get("gate")
+    if principal == g.get("principal"):
+        w.refuse("not_distinct")                      # §5, §6.3: an act's author never witnesses its own act
+    witnesses = gate[1] if isinstance(gate, tuple) and gate[0] == "approval" else {"owner"}   # none named: the owner
+    if g.get("kind") == "plan" or (isinstance(gate, tuple) and gate[0] != "approval") or principal not in witnesses:
+        w.refuse("no_power")                          # §5: a plan passes by its apply, a condition by the acts; a rule's
+                                                      # gate by the witnesses it names, and this is none of them
     w.entry(principal, ("witness", gid, "approved"))
-    cap = g["capacity"]
-    if w.sw["recheck_at_pass"] and cap and not w.bindings[cap]["live"]:
-        g["state"] = "ended"
-        w.entry(PLANE, ("end", gid, "capacity_gone"))
-        w.serve(g["as_seat"], "ending", gid)            # its author is told
+    if not read_again(w, g, gid):                       # §5: its capacity, then repeats, the act itself left out
         return w
     g["state"] = "passed"
     w.entry(PLANE, ("pass", gid))
@@ -34,16 +37,30 @@ def revoke_principal(w, by, principal, since=0):
     if by != "owner":
         w.refuse("no_power")
     w.entry(by, ("revoke", principal, since))
+    w.__dict__.setdefault("revoked", set()).add(principal)
+    j = getattr(w, "judged", None)
+    if j is not None:                                  # its judged records stop counting too, since that entry (§6.4, §10)
+        for key, r in j["records"].items():
+            if r["witness"] == principal and r["rev"] >= since:
+                j["voided"].add(key)
+    for g in getattr(w, "powers", {}).values():       # §10: its grants end, given or held
+        if g["live"] and principal in (g["grantor"], g["grantee"]):
+            g["live"] = False
     for b in list(w.bindings.values()):
         if b["live"] and b["holder"] == principal:
             end_binding(w, b, "revoked", by)
+    from .tasks import _custodian
+    for t in w.tasks.values():                         # every task it held, at a seat that parties hold too (§10):
+        c = _custodian(t)                              # the binding stays with its seat, and the task returns there
+        if t["open"] and c is not None and c["principal"] == principal:
+            c["outcome"] = "returned"
     for gid, g in w.gated.items():
         if g["state"] == "waiting" and g.get("principal") == principal:
             g["state"] = "ended"
             w.entry(PLANE, ("end", gid, "revoked"))
             w.serve(g["as_seat"], "ending", gid)        # §5: every ending that is not a pass tells its author
     for f in w.evidence:
-        if (f["kind"] == "record" and f["witness"] == principal and int(f["id"][1:]) >= since
+        if (f["kind"] == "record" and f["witness"] == principal and f.get("rev", 0) >= since   # since that entry
                 and w.tasks[f["task"]]["open"]):
             f["void"] = True
     return w
@@ -54,31 +71,43 @@ def hand_task(w, principal, tid, to_seat, taker):
     """A custodian hands a task to a successor, which takes it."""
     w = w.clone()
     t = w.tasks[tid]
-    b = _binding(w, taker, to_seat)
     mine = _custodian(t)
-    if not mine or mine["principal"] != principal or b is None:
+    if not mine or mine["principal"] != principal or to_seat != t["to"]:
         w.refuse("cannot_hand")
-    mine["outcome"] = "handed"
-    t["to"] = to_seat
-    w.entry(to_seat, ("take", tid, taker))
-    t["custody"].append(dict(principal=taker, binding=b["id"], shown=True, taken_on=True, outcome=None))
-    _void_records(w, t, taker)
+    w.entry(t["to"], ("transfer", tid, taker))        # §3.3 rule 1: the offer; it moves nothing until it is taken
+    t.setdefault("offers", set()).add(taker)           # and it makes the one it names eligible to take the task
     return w
 
 
 # ---- a witness, and distinct_from ----
-def witness(w, principal, as_seat, tid):
+def _carries(w, as_seat, power, capacity=None):
+    """§2, §12: a power is used only where it is named: the seat acted as, or the hold named as the capacity. The
+    plane never searches for one that fits."""
+    if power in w.roles[as_seat[0]].get("carries", ()):
+        return True
+    b = w.bindings.get(capacity) if capacity else None
+    return bool(b and b["live"] and b["holder"] == as_seat and power in w.roles[b["role"]].get("carries", ()))
+
+
+def witness(w, principal, as_seat, tid, capacity=None):
     w = w.clone()
     t = w.tasks[tid]
-    if w.sw["distinct_by_principal"]:
-        if principal in [c["principal"] for c in t["custody"]]:
+    from .holds import acts_as
+    if not acts_as(w, principal, as_seat):
+        w.refuse("not_holder", seat=as_seat)
+    if not _carries(w, as_seat, "witness", capacity):
+        w.refuse("no_power", power="witness")        # §8.1 step 5: a power must exist for an act that needs one
+    if w.sw["distinct_by_principal"]:                   # §6.3: over the thing and whatever was opened under it
+        from .tasks import under
+        if principal in [c["principal"] for k in under(w, tid) for c in w.tasks[k]["custody"]]:
             w.refuse("not_distinct")
     else:                                               # an earlier design: it compares parties, at the last step
         last = t["custody"][-1] if t["custody"] else None
         if last and as_seat == (w.bindings[last["binding"]]["role"], w.bindings[last["binding"]]["region"]):
             w.refuse("not_distinct")
     w.entry(as_seat, ("witness", tid))
-    w.evidence.append(dict(kind="record", task=tid, witness=principal, id="r%d" % w.rev, audience=set()))
+    from .tasks import _made
+    w.evidence.append(dict(kind="record", task=tid, witness=principal, id=_made(w, "r"), audience=set(), rev=w.rev))
     return w
 
 

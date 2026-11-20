@@ -11,7 +11,7 @@ A member outside the Rust workspace. It imports nothing of the workspace, and no
 
 ## Map
 
-- `reference/`: a reference model of the kernel specification (version 5), by its author. It runs the final forms: joining, copies under a set, and the rule on a seat that parties hold.
+- `reference/`: a reference model of the kernel specification (version 6), by its author. It runs, through one surface, every rule that the text does not mark `[awaits the model]`, and it writes the text's generated tables (`reference/tables/`).
 - `rebuild-1/`: an executable model of the kernel specification (draft 1), built from that text alone.
 - `rebuild-2/`: an executable model of the kernel of `SPEC.md` (version 2): a pure state machine, built from that text alone.
 
@@ -31,10 +31,11 @@ Synonyms to avoid: mutation, teeth and planted mistake, for deliberate mistake (
 ## Commands
 
 ```sh
-(cd reference && uv run pytest -q)          # about 20 seconds
+(cd reference && uv run pytest -q)          # about 30 seconds
 (cd rebuild-1 && uv run pytest -q)
 (cd rebuild-2 && uv run pytest -q)          # about 30 seconds
 (cd rebuild-1 && uv run python report.py)   # every switch on and off, with its trace
+(cd reference && uv run python tables/write.py)   # writes the text's generated tables again
 ```
 
 ## Pointers

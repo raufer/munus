@@ -8,9 +8,11 @@ switched-off form is the deliberate mistake, and the switch tests hold it (`test
 cases here cover what no switch does."""
 import pytest
 
-from kernel import door as D, guards as G, holds as H, meters as M, rules as R, tasks as T, wakes as W
+from kernel import surface as S
+from seats import attended, hold_seat, seat_of
+from kernel import door as D, guards as G, holds as H, meters as M, names as N, props, rules as R, tasks as T, wakes as W
 from kernel.props import check
-from kernel.world import Refused, World
+from kernel.world import OWNER, Refused, World
 
 K1, K2, K3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")
 ANA, RUN, SEAT = ("agent", "ana"), ("agent", "run"), ("review", "space")
@@ -18,7 +20,7 @@ ANA, RUN, SEAT = ("agent", "ana"), ("agent", "run"), ("review", "space")
 
 def fleet(**sw):
     w = World(**sw)
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
         w, _ = H.take(w, p, "agent", k)
     return w
@@ -26,8 +28,8 @@ def fleet(**sw):
 
 def team(n=3):
     w = World()
-    H.declare(w, "agent", "owner", scope="key")
-    H.declare(w, "review", "owner", places=n)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=n)
     for i in range(1, n + 1):
         w, _ = H.take(w, "p%d" % i, "agent", "k%d" % i)
         w, _ = H.take(w, "p%d" % i, "review", "space", as_seat=("agent", "k%d" % i))
@@ -37,7 +39,7 @@ def team(n=3):
 
 def door(push=False, **card):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b = H.take(w, "runtime", "agent", "run")
     w = W.card(w, "runtime", b, **card)
@@ -60,7 +62,7 @@ def refused(fn, *a, **kw):
 def p1_places(mp):
     mp.setattr(H, "depth", lambda w, name, region, units, skip=None: (0, []))
     w = fleet()
-    H.declare(w, "edit", "owner", places=1)
+    w = S.rule(w, "owner", "role", "edit", places=1)
     w, _ = H.take(w, "p1", "edit", "x", as_seat=K1)
     if refused(H.take, w, "p2", "edit", "x", as_seat=K2) == "full":
         return False                                                  # the rule refused the second take: nothing to catch
@@ -83,7 +85,7 @@ def p1_one_copy_at_a_seat(mp):
 def p1_the_cap_of_unattended_tasks(mp):
     mp.setattr(G, "place", lambda w, unit, addresses: ([None] * len(addresses), None))
     w = fleet()
-    w.counts["unattended_cap"] = 1
+    w = S.rule(w, "owner", "limit", **{'unattended': 1})
     w, _ = T.send(w, "p1", K1, K2, "one")
     w, _ = T.send(w, "p3", K3, K2, "two")
     return found(w, "P1 line")
@@ -94,7 +96,7 @@ def p2_an_ending_that_leaves_the_task_open(mp):
     mp.setattr(T, "_end", lambda w, t, *a, **kw: (real(w, t, *a, **kw), t.__setitem__("open", True)))
     w = fleet()
     w, t = T.send(w, "p1", K1, K2, "status?")
-    w = T.answer(T.take_task(w, "p2", t), "p2", t)
+    w = (lambda _w: S.answer(_w, "p2", t, as_seat=seat_of(_w, "p2", t)))(T.take_task(w, "p2", t))
     return found(w, "P2 nothing lost")
 
 
@@ -107,7 +109,7 @@ def p4_an_ending_recorded_twice(mp):
     mp.setattr(T, "_end", twice)
     w = fleet()
     w, t = T.send(w, "p1", K1, K2, "status?")
-    w = T.answer(T.take_task(w, "p2", t), "p2", t)
+    w = (lambda _w: S.answer(_w, "p2", t, as_seat=seat_of(_w, "p2", t)))(T.take_task(w, "p2", t))
     return found(w, "P4 endings")
 
 
@@ -126,7 +128,7 @@ def p7_a_retry_that_opens_a_second_task(mp):
 
     def forget(w, v, *a, **kw):
         out = real(w, v, *a, **kw)
-        w.ids.pop((v["as_seat"], v["id"]), None)
+        w.ids.pop((v["principal"], v["as_seat"], v["id"]), None)
         return out
     mp.setattr(T, "_open", forget)
     w = fleet()
@@ -139,7 +141,7 @@ def p10_a_token_of_one_place_with_no_order(mp):
     real = H.token
     mp.setattr(H, "token", lambda w, b, principal=None: (w.G, 0) if b["role"] == "edit" else real(w, b, principal))
     w = fleet()
-    H.declare(w, "edit", "owner", match="prefix", places=1, lease=5)
+    w = S.rule(w, "owner", "role", "edit", match="prefix", places=1, lease=5)
     w, c1 = H.take(w, "p1", "edit", "/a", as_seat=K1)
     w = H.tick(w, 10)
     w, c2 = H.take(w, "p2", "edit", "/a", as_seat=K2)
@@ -151,11 +153,11 @@ def p10_a_token_of_one_place_with_no_order(mp):
 def p19_an_overrun_never_recorded(mp):
     mp.setattr(M, "settle", lambda w: None)
     w = fleet()
-    w = M.name_recorders(w, "owner", "tokens", {"p2"})
+    w = S.rule(w, "owner", "recorders", "tokens", recorders={"p2"})
     w, parent = M.send_under(w, "p1", K1, K2, "a task", budget={"tokens": 10})
     w = D.pull(T.take_task(w, "p2", parent), "p2", K2, "work", fetch=[parent])   # §10: the parent is its turn's task
     w, _ = M.send_under(w, "p2", K2, K3, "a part", budget={"tokens": 6}, parent=parent, turn="work")
-    w = M.record_cost(w, "p2", parent, "tokens", 5)
+    w = S.witness(w, "p2", seat_of(w, "p2", parent), parent, meter="tokens", amount=5)
     return any(b.startswith("P19") for b in M.check(w))
 
 
@@ -180,14 +182,18 @@ def p5_a_gated_act_that_passes_twice(mp):
     mp.setattr(R, "approve", again)
     w = fleet()
     w, g = T.send(w, "p1", K1, K2, "needs approval", gate="approval")
-    w = R.approve(R.approve(w, "p3", g), "p3", g)
+    w = S.witness(w, "owner", None, g)
+    first = [t for t in w.tasks][-1]
+    w = T.take_on(T.take_task(w, "p2", first, via="agent"), "p2", first)   # attended: the repeats guard lets a second pass by
+    if w.gated[g]["state"] == "waiting":                       # only the deliberate mistake leaves it waiting again
+        w = S.witness(w, "owner", None, g)
     return found(w, "P5 waiting")
 
 
 def a_chain_of_many_places_that_shows_a_token(mp):
     mp.setattr(H, "_of_one_place", lambda w, b: True)
     w = fleet()
-    H.declare(w, "edit", "owner", match="prefix", places=2)
+    w = S.rule(w, "owner", "role", "edit", match="prefix", places=2)
     w, c1 = H.take(w, "p1", "edit", "/a", as_seat=K1)
     w, c2 = H.take(w, "p2", "edit", "/a", as_seat=K2)
     w, _ = H.effect(w, "p2", c2, "repo")
@@ -212,7 +218,7 @@ def a_cost_counted_only_against_its_own_task(mp):
     w, t = M.send_under(w, "p1", K1, K2, "a task with 10", {"money": 10})
     w = D.pull(T.take_task(w, "p2", t, via="agent"), "p2", K2, "work", fetch=[t])
     w, c = T.send(w, "p2", K2, K3, "a part, with no budget", turn="work")
-    w = M.record_cost(T.take_task(w, "p3", c, via="agent"), "p3", c, "money", 1000)
+    w = (lambda _w: S.witness(_w, "p3", seat_of(_w, "p3", c), c, meter="money", amount=1000))(T.take_task(w, "p3", c, via="agent"))
     return M.left(w, t, "money") == 10                                # the cost never reached the budget above
 
 
@@ -234,14 +240,14 @@ def a_task_ended_when_no_door_remains(mp):
         return w
     mp.setattr(D, "react", end_it)
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any", places=3)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=3)
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b1 = H.take(w, "r1", "agent", "run")
     w, b2 = H.take(w, "r2", "agent", "run")
     w = D.open_door(D.open_door(w, "r1", b1), "r2", b2)
     w, t = T.send(w, "ana", ANA, RUN, "x", deadline=10 ** 6)
     w = D.reply(D.react(w), b1, t, "refused")
-    w = D.react(H.tick(H.release(H.release(w, "r1", b1), "r2", b2), 1))
+    w = D.react(H.tick((lambda _w: S.release(_w, "r2", b2, as_seat=hold_seat(_w, b2)))((lambda _w: S.release(_w, "r1", b1, as_seat=hold_seat(_w, b1)))(w)), 1))
     return not w.tasks[t]["open"]
 
 
@@ -258,7 +264,7 @@ def a_gated_sends_budget_lost_at_the_pass(mp):
     w, t = M.send_under(w, "p1", K1, K2, "a task with 10", {"money": 10})
     w = D.pull(T.take_task(w, "p2", t, via="agent"), "p2", K2, "work", fetch=[t])
     w, g = M.send_under(w, "p2", K2, K3, "gated", {"money": 4}, turn="work", gate="approval")
-    w = R.approve(w, "p1", g)
+    w = S.witness(w, "owner", None, g)
     c = max(w.tasks, key=lambda x: int(x[1:]))
     return c not in M._m(w)["budgets"]
 
@@ -269,7 +275,7 @@ def a_gated_send_forgotten_under_its_id(mp):
     def forget(w, v):
         ref = real(w, v)
         if v.get("gate"):
-            w.ids.pop((v["as_seat"], v["id"]), None)
+            w.ids.pop((v["principal"], v["as_seat"], v["id"]), None)
         return ref
     mp.setattr(T, "commit_send", forget)
     w = fleet()
@@ -291,7 +297,7 @@ def a_budget_drawn_once_for_many_copies(mp):
     real = M.left
     mp.setattr(M, "left", lambda w, key, meter: real(w, key, meter) + (10 ** 6 if key in w.tasks and w.tasks[key]["to"] == K2 else 0))
     w = fleet()
-    H.declare(w, "review", "owner", eligible="any", places=3)
+    w = S.rule(w, "owner", "role", "review", eligible="any", places=3)
     w, t = M.send_under(w, "p1", K1, K2, "a task with 10", {"money": 10})
     w = D.pull(T.take_task(w, "p2", t, via="agent"), "p2", K2, "work", fetch=[t])
     return refused(M.send_under, w, "p2", K2, ("review", "space"), "three of 4", {"money": 4},
@@ -310,7 +316,209 @@ def a_selection_drawn_for_one_address(mp):
 def an_ask_that_carries_a_budget(mp):
     mp.setattr(T, "_carries_no_budget", lambda w, budget: None)
     w = fleet()
-    return refused(T.ask, w, "p1", K1, K2, "may I?", expected=["p2"], line={"n": 1}, budget={"money": 3}) is None
+    return refused(T.ask, w, "p1", K1, K2, "may I?", expected=[("agent", "k2")], line={"n": 1}, budget={"money": 3}) is None
+
+
+def _budget_chain():
+    w = fleet()
+    w, r = M.send_under(w, "p1", K1, K2, "R", {"money": 5})
+    w = D.pull(T.take_task(w, "p2", r, via="agent"), "p2", K2, "u1", fetch=[r])
+    w, c = M.send_under(w, "p2", K2, K3, "C", {"money": 5}, turn="u1")
+    w = T.complete(T.take_on(T.take_task(w, "p3", c, via="agent"), "p3", c), "p3", c)
+    w, _ = M.send_under(w, "p2", K2, K1, "D", {"money": 5}, turn="u1")
+    return w, r, c
+
+
+def an_overrun_recorded_only_where_the_cost_counts(mp):
+    def only_there(w):
+        m = M._m(w)
+        for tid, b in m["budgets"].items():
+            for meter, amount in b["amounts"].items():
+                direct = any(c[3] == tid and c[1] == meter for c in m["costs"])
+                if direct and M.used(w, tid, meter) + M.allotted(w, tid, meter) > amount:
+                    m["overruns"].add((tid, meter))
+    mp.setattr(M, "settle", only_there)
+    w, r, c = _budget_chain()
+    w = S.witness(w, "p3", seat_of(w, "p3", c), c, meter="money", amount=3)                 # late, on an ended child: it reaches R
+    return M.check(w) != []
+
+
+def a_pass_that_reads_the_overrun(mp):
+    real = T.apply_plan
+
+    def reading(w, principal, as_seat, digest):
+        p = w.plans[(as_seat, digest)]
+        held = M._m(w)["budgets"].get(p["gid"], {})
+        if any((held.get("parent"), k) in M._m(w)["overruns"] for k in held.get("amounts", {})):
+            w.refuse("overrun")
+        return real(w, principal, as_seat, digest)
+    mp.setattr(T, "apply_plan", reading)
+    w = fleet()
+    w, r = M.send_under(w, "p1", K1, K2, "R", {"money": 10})
+    w = D.pull(T.take_task(w, "p2", r, via="agent"), "p2", K2, "u1", fetch=[r])
+    w, plan = T.plan_send(w, "p2", K2, [K3], "planned", turn="u1", budget={"money": 6})
+    w = S.witness(w, "p2", seat_of(w, "p2", r), r, meter="money", amount=5)
+    return refused(T.apply_plan, w, "p2", K2, plan["plan"]) is not None
+
+
+def a_second_copy_for_a_principal_at_another_agents_seat(mp):
+    mp.setattr(T, "_one_copy_each", lambda w, t, principal: None)
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", eligible="any", scope="key")
+    w = S.rule(w, "owner", "role", "review", places=3, eligible="any")
+    for k in ("k1", "k2"):
+        w, _ = H.take(w, "p1", "agent", k)
+        w, _ = H.take(w, "p1", "review", "space", as_seat=("agent", k))
+    w, _ = H.take(w, "asker", "agent", "asker")
+    w, s = T.send(w, "asker", ("agent", "asker"), SEAT, "two reviews", copies=2, line={"n": "all"}, deadline=100)
+    a, b = w.sets[s]["copies"]
+    w = T.take_task(w, "p1", a, via="agent")
+    return refused(T.take_task, w, "p1", b, via="agent") is None
+
+
+def a_revoke_that_keeps_custody_at_a_seat_that_parties_hold(mp):
+    real = R.revoke_principal
+
+    def keeping(w, by, principal, since=0):
+        w = real(w, by, principal, since)
+        for t in w.tasks.values():
+            for c in t["custody"]:
+                if c["principal"] == principal and c["outcome"] == "returned" and t["to"] == SEAT:
+                    c["outcome"] = None
+        return w
+    mp.setattr(R, "revoke_principal", keeping)
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", eligible="any", scope="key")
+    w = S.rule(w, "owner", "role", "review", places=2, eligible="any")
+    w, _ = H.take(w, "p1", "agent", "k1")
+    w, _ = H.take(w, "p1", "review", "space", as_seat=K1)
+    w, _ = H.take(w, "asker", "agent", "asker")
+    w, t = T.send(w, "asker", ("agent", "asker"), SEAT, "a review")
+    w = R.revoke_principal(T.take_task(w, "p1", t, via="agent"), "owner", "p1")
+    return T._custodian(w.tasks[t]) is not None
+
+
+def a_miss_with_no_canonical_form(mp):
+    mp.setattr(N, "canonical", lambda name: str(name))
+    w = N.declare_kind(fleet(), "owner", "quote-request", {"line"})
+    return _candidates(N.send_kind, w, "p1", K1, K2, "QUOTE_REQUESTS", {"line": "GL"}, "terms") != ["quote-request"]
+
+
+def _candidates(fn, *a, **kw):
+    try:
+        fn(*a, **kw)
+    except Refused as r:
+        return r.details.get("candidates")
+    return None
+
+
+def an_agent_open_to_any_principal_by_default(mp):
+    real = H.declare
+
+    def open_to_any(w, name, by, **decl):
+        decl.setdefault("eligible", "any")
+        return real(w, name, by, **decl)
+    mp.setattr(H, "declare", open_to_any)
+    w = World()
+    H.declare(w, "agent", "alice", scope="key")
+    w, _ = H.take(w, "alice", "agent", "alice")
+    return refused(H.take, w, "bob", "agent", "bob") is None
+
+
+def a_budget_checked_before_the_caps(mp):
+    real = M.send_under
+
+    def budget_first(w, principal, as_seat, to, content, budget, parent=None, **kw):
+        from kernel.tasks import _parent
+        cause = _parent(w, principal, as_seat, parent, kw.get("turn"), budget=True)
+        for meter, a in budget.items():
+            src = M.source(w, cause, meter)
+            if src is not None and a > M.left(w, src, meter):
+                w.refuse("over_budget")
+        return real(w, principal, as_seat, to, content, budget, parent=parent, **kw)
+    mp.setattr(M, "send_under", budget_first)
+    w = fleet()
+    w, t = M.send_under(w, "p1", K1, K2, "work", {"money": 5})
+    w = D.pull(T.take_task(w, "p2", t, via="agent"), "p2", K2, "u", fetch=[t])
+    w = S.rule(w, "owner", "limit", **{'unattended': 0, 'gated': 0})
+    return refused(M.send_under, w, "p2", K2, K3, "too much", {"money": 9}, turn="u") != "cap"
+
+
+def a_pass_that_keeps_the_held_draw(mp):
+    real = T.apply_plan
+
+    def keeping(w, principal, as_seat, digest):
+        gid = w.plans[(as_seat, digest)]["gid"]
+        held = dict(M._m(w)["budgets"][gid])
+        w, out = real(w, principal, as_seat, digest)
+        M._m(w)["budgets"][gid] = held                  # the held draw stays beside the tasks that carry it
+        return w, out
+    mp.setattr(T, "apply_plan", keeping)
+    w = fleet()
+    w, r = M.send_under(w, "p1", K1, K2, "R", {"money": 10})
+    w = D.pull(T.take_task(w, "p2", r, via="agent"), "p2", K2, "u", fetch=[r])
+    w, plan = T.plan_send(w, "p2", K2, [K3], "planned", turn="u", budget={"money": 3})
+    w, _ = T.apply_plan(w, "p2", K2, plan["plan"])
+    return check(w) != []
+
+
+def a_copy_completed_by_attention_left_uncounted(mp):
+    real = T._results
+
+    def answers_only(w, s):
+        out = real(w, s)
+        if s["expected"] is None:
+            done = {k for k, v in out.items() if v == "attention"}
+            out = {k: v for k, v in out.items() if k not in done}
+        return out
+    mp.setattr(T, "_results", answers_only)
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=2)
+    for p, k in (("asker", "asker"), ("r1", "pool"), ("r2", "pool")):
+        w, _ = H.take(w, p, "agent", k)
+    w, s = T.send(w, "asker", ("agent", "asker"), ("agent", "pool"), "x", copies=2, line={"n": 1}, deadline=100)
+    c = w.sets[s]["copies"][0]
+    w = attended(T.show(T.take_task(w, "r1", c, via="door"), "r1", c), "r1", c)
+    return w.sets[s]["open"]
+
+
+def a_budgeted_selection_under_a_parent_no_longer_held(mp):
+    real = T._parent
+    mp.setattr(T, "_parent", lambda w, principal, as_seat, parent, turn, budget=False: real(w, principal, as_seat, parent, turn))
+    w = fleet()
+    w, r = M.send_under(w, "p1", K1, K2, "R", {"money": 10})
+    w = D.pull(T.take_task(w, "p2", r, via="agent"), "p2", K2, "u", fetch=[r])
+    w = T.release_task(w, "p2", r)
+    return refused(T.send_each, w, "p2", K2, [K1, K3], "x", turn="u", budget={"money": 1}) is None
+
+
+def a_plan_whose_failed_pass_leaves_it_waiting(mp):
+    def refusing(w, principal, as_seat, digest):              # the apply raises what the pass met, and nothing ends
+        p = w.plans[(as_seat, digest)]
+        return T.send_each(w, principal, as_seat, p["seats"], p["content"], counted=True, fixed=(p["cause"], p["turn"]),
+                           deadline=p["task_deadline"])
+    mp.setattr(T, "apply_plan", refusing)
+    w = fleet()
+    w, plan = T.plan_send(w, "p1", K1, [K2, K3], "the notice")
+    gid = w.plans[(K1, plan["plan"])]["gid"]
+    w = S.rule(w, "owner", "limit", **{'selections': 1})                               # tightened after the plan: its pass fails
+    try:
+        w, _ = T.apply_plan(w, "p1", K1, plan["plan"])
+    except Refused:
+        pass
+    return w.gated[gid]["state"] == "waiting"
+
+
+def an_ended_tasks_open_child_released_above(mp):
+    mp.setattr(M, "OWNER", dict(OWNER, ended_child_budgets="released"))
+    w = fleet()
+    w, r = M.send_under(w, "p1", K1, K2, "R", {"money": 10})
+    w = D.pull(T.take_task(w, "p2", r, via="agent"), "p2", K2, "u", fetch=[r])
+    w, c = M.send_under(w, "p2", K2, K3, "C", {"money": 6}, turn="u")
+    w = D.pull(T.take_on(T.take_task(w, "p3", c, via="agent"), "p3", c), "p3", K3, "v", fetch=[c])
+    w, _ = M.send_under(w, "p3", K3, K1, "G", {"money": 4}, turn="v")
+    w = T.complete(w, "p3", c)
+    return M.left(w, r, "money") != 6
 
 
 def a_renewal_that_moves_the_generation(mp):
@@ -322,7 +530,7 @@ def a_renewal_that_moves_the_generation(mp):
         return real(w, v)
     mp.setattr(H, "commit_take", renew_anew)
     w = fleet()
-    H.declare(w, "edit", "owner", places=1)
+    w = S.rule(w, "owner", "role", "edit", places=1)
     w, c = H.take(w, "p1", "edit", "x", as_seat=K1)
     gen = w.bindings[c]["gen"]
     w, _ = H.take(w, "p1", "edit", "x", as_seat=K1)
@@ -332,7 +540,7 @@ def a_renewal_that_moves_the_generation(mp):
 def a_revoked_place_free_at_once(mp):
     mp.setattr(H, "LAPSES", ("lapsed",))
     w = fleet()
-    H.declare(w, "edit", "owner", places=1, delay=100)
+    w = S.rule(w, "owner", "role", "edit", places=1, delay=100)
     w, c = H.take(w, "p1", "edit", "x", as_seat=K1)
     w = H.revoke(w, "owner", c, "removed")
     return refused(H.take, w, "p2", "edit", "x", as_seat=K2) != "full"
@@ -341,7 +549,7 @@ def a_revoked_place_free_at_once(mp):
 def no_burst(mp):
     mp.setattr(G, "message", lambda w, unit, principal, as_seat, tos, **kw: dict(time=w.now, unit=unit, pairs=[]))
     w = fleet()
-    w.counts["burst"] = (1, 60)
+    w = S.rule(w, "owner", "limit", **{'burst': (1, 60)})
     w, _ = T.send(w, "p1", K1, K2, "one")
     return refused(T.send, w, "p1", K1, K3, "two") != "burst"
 
@@ -362,7 +570,7 @@ def a_cap_that_refuses_instead_of_gating(mp):
         return (None, "cap") if out and any(out) else (out, why)
     mp.setattr(G, "place", refusing)
     w = fleet()
-    w.counts["unattended_cap"] = 1
+    w = S.rule(w, "owner", "limit", **{'unattended': 1})
     w, _ = T.send(w, "p1", K1, K2, "one")
     return refused(T.send, w, "p3", K3, K2, "two") is not None
 
@@ -370,7 +578,7 @@ def a_cap_that_refuses_instead_of_gating(mp):
 def a_share_that_holds_back_another_principal(mp):
     mp.setattr(G, "start_gated", lambda w: None)
     w = fleet()
-    w.counts.update(unattended_cap=1)
+    w = S.rule(w, "owner", "limit", **{'unattended': 1})
     w, t1 = T.send(w, "p1", K1, K2, "one")
     w, t2 = T.send(w, "p3", K3, K2, "two")
     w = T.cancel(w, "p1", t1)
@@ -382,10 +590,10 @@ def a_pass_that_reads_no_cap(mp):
     real = R._open                                                     # what the pass calls
     mp.setattr(R, "_open", lambda w, v, *a, **kw: real(w, dict(v, id_=None, positions=[None] * v["copies"]), *a, **kw))
     w = fleet()
-    w.counts.update(unattended_cap=1)
+    w = S.rule(w, "owner", "limit", **{'unattended': 1})
     w, g = T.send(w, "p1", K1, K2, "needs approval", gate="approval")
     w, _ = T.send(w, "p3", K3, K2, "fills the cap")
-    w = R.approve(w, "p3", g)
+    w = S.witness(w, "owner", None, g)
     return found(w, "P1 line")
 
 
@@ -405,7 +613,7 @@ def a_line_above_the_copies(mp):
 def hops_never_counted(mp):
     mp.setattr(T, "_depth", lambda w, tid: 0)
     w = fleet()
-    w.counts["hops"] = 1
+    w = S.rule(w, "owner", "limit", **{'hops': 1})
     w, t1 = T.send(w, "p1", K1, K2, "start")
     w = T.take_task(w, "p2", t1, via="agent")
     w = D.pull(w, "p2", K2, "work", fetch=[t1])
@@ -416,7 +624,7 @@ def a_pool_that_ends_on_the_first_no(mp):
     real = D.doors_at
     mp.setattr(D, "doors_at", lambda w, seat: real(w, seat)[:1])     # the mistake: one door counted as all
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any", places=2)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=2)
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b1 = H.take(w, "r1", "agent", "run")
     w, b2 = H.take(w, "r2", "agent", "run")
@@ -487,12 +695,12 @@ def a_binding_acted_under_by_its_taker(mp):
         return None
     mp.setattr(T, "_binding", by_taker)
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
-    H.declare(w, "review", "owner", places=2)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=2)
     w, _ = H.take(w, "ana", "agent", "ana")
     w, reg = H.take(w, "p1", "agent", "k1")
     w, _ = H.take(w, "p1", "review", "space", as_seat=K1)
-    w = H.release(w, "p1", reg)
+    w = (lambda _w: S.release(_w, "p1", reg, as_seat=hold_seat(_w, reg)))(w)
     w, _ = H.take(w, "p9", "agent", "k1")
     w, t = T.send(w, "ana", ANA, SEAT, "review this")
     return refused(T.take_task, w, "p9", t, via="agent") is not None
@@ -503,7 +711,7 @@ def a_principal_holding_a_role_that_is_not_an_agents(mp):
     real = H._holder_by_scope
     mp.setattr(H, "_holder_by_scope", lambda w, name, as_seat: real(w, name, as_seat) if as_seat else None)
     w = fleet()
-    H.declare(w, "edit", "owner", places=1)
+    w = S.rule(w, "owner", "role", "edit", places=1)
     return refused(H.take, w, "p1", "edit", "x") != "not_eligible"
 
 
@@ -514,7 +722,7 @@ def a_seat_holding_an_agents_seat(mp):
     return refused(H.take, w, "p1", "agent", "k9", as_seat=K1) != "not_eligible"
 
 
-CASES = [an_ask_that_carries_a_budget, a_selection_drawn_for_one_address, a_budget_drawn_once_for_many_copies, a_gated_message_no_repeat, a_gated_send_forgotten_under_its_id, a_gated_sends_budget_lost_at_the_pass, a_task_ended_when_no_door_remains, a_cost_counted_only_against_its_own_task, a_budget_drawn_from_outside_the_task_chain,
+CASES = [a_copy_completed_by_attention_left_uncounted, a_budgeted_selection_under_a_parent_no_longer_held, a_plan_whose_failed_pass_leaves_it_waiting, an_ended_tasks_open_child_released_above, an_agent_open_to_any_principal_by_default, a_budget_checked_before_the_caps, a_pass_that_keeps_the_held_draw, an_overrun_recorded_only_where_the_cost_counts, a_pass_that_reads_the_overrun, a_second_copy_for_a_principal_at_another_agents_seat, a_revoke_that_keeps_custody_at_a_seat_that_parties_hold, a_miss_with_no_canonical_form, an_ask_that_carries_a_budget, a_selection_drawn_for_one_address, a_budget_drawn_once_for_many_copies, a_gated_message_no_repeat, a_gated_send_forgotten_under_its_id, a_gated_sends_budget_lost_at_the_pass, a_task_ended_when_no_door_remains, a_cost_counted_only_against_its_own_task, a_budget_drawn_from_outside_the_task_chain,
          p5_a_gated_act_that_passes_twice, a_chain_of_many_places_that_shows_a_token, an_open_turn_counted_as_unfinished,
          p1_places, p1_one_copy_at_a_seat, p1_the_cap_of_unattended_tasks, p2_an_ending_that_leaves_the_task_open,
          p4_an_ending_recorded_twice, p6_a_set_closed_twice, p7_a_retry_that_opens_a_second_task,

@@ -4,9 +4,10 @@
 as vacant (§3.1)."""
 import pytest
 
-from kernel import holds as H
+from kernel import holds as H, surface as S
 from kernel.props import check
 from kernel.world import Refused, World
+from seats import hold_seat, set_lines
 
 K1, K2, K3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")
 ANA, BO = ("agent", "ana"), ("agent", "bo")
@@ -14,7 +15,7 @@ ANA, BO = ("agent", "ana"), ("agent", "bo")
 
 def fleet(**sw):
     w = World(**sw)
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
         w, _ = H.take(w, p, "agent", k)
     return w
@@ -32,7 +33,7 @@ def first(bad, prefix):
 
 def co_holders():
     w = fleet()
-    H.declare(w, "edit", "owner", scope="path", match="prefix", places=2)
+    w = S.rule(w, "owner", "role", "edit", scope="path", match="prefix", places=2)
     w, c1 = H.take(w, "p1", "edit", "/a", as_seat=K1)
     w, c2 = H.take(w, "p2", "edit", "/a", as_seat=K2)
     return w, c1, c2
@@ -40,11 +41,19 @@ def co_holders():
 
 def space_of_four(**lines):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", carries=("witness",), scope="key", eligible="any")
     for p in ("ana", "bo", "cy", "dee"):
         w, _ = H.take(w, p, "agent", p)
-    w.counts.update(lines)
+    w = set_lines(w, lines)
     return w
+
+
+def with_a_claim(lease):
+    """p1 attends k1, and k1 holds a claim whose lease is broken by work."""
+    w = fleet()
+    w = S.rule(w, "owner", "role", "edit", eligible="any", lease=lease, keepalive=False)
+    w, bid = H.take(w, "p1", "edit", "/a", as_seat=K1)
+    return w, bid
 
 
 # ---- the holders of a role with more than one place hold together, and their tokens carry no order (§3.3, rule 3) ----
@@ -60,8 +69,8 @@ def test_co_holders_of_a_role_with_two_places_show_the_generation_marked_as_orde
 def test_a_mark_that_orders_nothing_where_a_token_of_one_place_of_its_generation_was_seen(mark, accepted):
     w = fleet()
     w.counts["unordered_mark"] = mark                  # §3.3 rule 3: accepted is the text's; refused is not
-    H.declare(w, "lock", "owner", match="prefix", places=1)
-    H.declare(w, "edit", "owner", match="prefix", places=2)
+    w = S.rule(w, "owner", "role", "lock", match="prefix", places=1)
+    w = S.rule(w, "owner", "role", "edit", match="prefix", places=2)
     w, c1 = H.take(w, "p1", "lock", "/a", as_seat=K1)
     w, ok = H.effect(w, "p1", c1, "repo")
     w, c2 = H.take(w, "p2", "edit", "/a", as_seat=K2)
@@ -71,8 +80,8 @@ def test_a_mark_that_orders_nothing_where_a_token_of_one_place_of_its_generation
 
 def test_the_mark_is_accepted_by_default_and_a_resource_never_refuses_a_live_holder_for_good():
     w = fleet()
-    H.declare(w, "lock", "owner", match="prefix", places=1)
-    H.declare(w, "edit", "owner", match="prefix", places=2)
+    w = S.rule(w, "owner", "role", "lock", match="prefix", places=1)
+    w = S.rule(w, "owner", "role", "edit", match="prefix", places=2)
     w, c1 = H.take(w, "p1", "lock", "/a", as_seat=K1)
     w, _ = H.effect(w, "p1", c1, "repo")
     w, c2 = H.take(w, "p2", "edit", "/a", as_seat=K2)
@@ -82,7 +91,7 @@ def test_the_mark_is_accepted_by_default_and_a_resource_never_refuses_a_live_hol
 
 def test_a_resource_refuses_a_mark_of_a_generation_older_than_one_it_has_seen():
     w = fleet()
-    H.declare(w, "edit", "owner", match="prefix", places=2)
+    w = S.rule(w, "owner", "role", "edit", match="prefix", places=2)
     w, c1 = H.take(w, "p1", "edit", "/a", as_seat=K1)
     w = H.backup(w)
     w = H.restore(w)                                     # generation 2; the hold of generation 1 has ended
@@ -96,13 +105,13 @@ def test_a_resource_refuses_a_mark_of_a_generation_older_than_one_it_has_seen():
 
 def test_a_pool_whose_seat_holds_a_claim_of_one_place_shows_one_token_and_a_restart_moves_none():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
-    H.declare(w, "pool", "owner", scope="key", eligible="any", places=2)
-    H.declare(w, "lock", "owner", eligible="any", places=1)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "pool", scope="key", eligible="any", places=2)
+    w = S.rule(w, "owner", "role", "lock", eligible="any", places=1)
     w, ra = H.take(w, "pa", "agent", "a")
     w, c1 = H.take(w, "pa", "lock", "repo/x", as_seat=("agent", "a"))
     w, ok = H.effect(w, "pa", c1, "repo/x")
-    w = H.release(w, "pa", c1)
+    w = (lambda _w: S.release(_w, "pa", c1, as_seat=hold_seat(_w, c1)))(w)
     w, _ = H.take(w, "r1", "pool", "x")
     w, _ = H.take(w, "r2", "pool", "x")
     w, c2 = H.take(w, "r1", "lock", "repo/x", as_seat=("pool", "x"))
@@ -117,8 +126,8 @@ def test_a_pool_whose_seat_holds_a_claim_of_one_place_shows_one_token_and_a_rest
 
 def test_a_change_to_the_seats_role_moves_no_token_of_a_live_holder():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
-    H.declare(w, "lock", "owner", eligible="any", places=1)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "lock", eligible="any", places=1)
     w, ra = H.take(w, "pa", "agent", "a")
     w, c1 = H.take(w, "pa", "lock", "repo/x", as_seat=("agent", "a"))
     w, ra = H.take(w, "pa", "agent", "a")                        # a new start: the latest take of the chain
@@ -131,7 +140,7 @@ def test_a_change_to_the_seats_role_moves_no_token_of_a_live_holder():
 
 def test_a_token_of_a_role_with_one_place_is_still_larger_than_every_one_before_it():
     w = fleet()
-    H.declare(w, "edit", "owner", scope="path", match="prefix", places=1, lease=5)
+    w = S.rule(w, "owner", "role", "edit", scope="path", match="prefix", places=1, lease=5)
     w, c1 = H.take(w, "p1", "edit", "/a", as_seat=K1)
     w = H.tick(w, 10)
     w, c2 = H.take(w, "p2", "edit", "/a", as_seat=K2)
@@ -145,7 +154,7 @@ def test_the_checker_catches_a_token_of_one_place_that_carries_no_order(monkeypa
     real = H.token
     monkeypatch.setattr(H, "token", lambda w, b, principal=None: (w.G, 0) if b["role"] == "edit" else real(w, b, principal))
     w = fleet()
-    H.declare(w, "edit", "owner", scope="path", match="prefix", places=1, lease=5)
+    w = S.rule(w, "owner", "role", "edit", scope="path", match="prefix", places=1, lease=5)
     w, c1 = H.take(w, "p1", "edit", "/a", as_seat=K1)
     w = H.tick(w, 10)
     w, c2 = H.take(w, "p2", "edit", "/a", as_seat=K2)
@@ -157,7 +166,7 @@ def test_the_checker_catches_a_token_of_one_place_that_carries_no_order(monkeypa
 # ---- a take of a hold its seat already has renews it, and moves no generation and no token (§3.3, rules 1 and 3) ----
 def test_a_seats_take_of_a_hold_it_already_has_renews_its_lease_and_moves_no_generation_and_no_token():
     w = fleet()
-    H.declare(w, "edit", "owner", scope="path", match="prefix", places=1, lease=50)
+    w = S.rule(w, "owner", "role", "edit", scope="path", match="prefix", places=1, lease=50)
     w, c = H.take(w, "p1", "edit", "/a", as_seat=K1)
     before = (w.bindings[c]["gen"], H.token(w, w.bindings[c], "p1"))
     w = H.tick(w, 40)
@@ -178,23 +187,23 @@ def test_a_principals_take_of_its_seat_with_no_incarnation_is_still_a_new_start(
 # ---- a change to a role revokes nobody; where `places` shrinks, takes are refused until the count is within it (§3.3) ----
 def test_a_role_whose_places_shrink_keeps_its_holders_and_refuses_takes_until_the_count_is_within_it():
     w = fleet()
-    H.declare(w, "edit", "owner", scope="path", match="prefix", places=2)
+    w = S.rule(w, "owner", "role", "edit", scope="path", match="prefix", places=2)
     w, c1 = H.take(w, "p1", "edit", "/a", as_seat=K1)
     w, c2 = H.take(w, "p2", "edit", "/a", as_seat=K2)
     w = H.amend_role(w, "owner", "edit", places=1)
     assert w.bindings[c1]["live"] and w.bindings[c2]["live"] and check(w) == []   # it revokes nobody
     assert code(H.take, w, "p3", "edit", "/a", as_seat=K3) == "full"
     w, c1 = H.take(w, "p1", "edit", "/a", as_seat=K1)                             # a renewal adds no unit
-    w = H.release(w, "p1", c1)
+    w = (lambda _w: S.release(_w, "p1", c1, as_seat=hold_seat(_w, c1)))(w)
     assert code(H.take, w, "p3", "edit", "/a", as_seat=K3) == "full"            # one held, one place: still full
-    w = H.release(w, "p2", c2)
+    w = (lambda _w: S.release(_w, "p2", c2, as_seat=hold_seat(_w, c2)))(w)
     w, c3 = H.take(w, "p3", "edit", "/a", as_seat=K3)
     assert check(w) == []
 
 
 def test_the_checker_catches_a_take_past_the_places_in_force(monkeypatch):
     w = fleet()
-    H.declare(w, "edit", "owner", scope="path", match="prefix", places=2)
+    w = S.rule(w, "owner", "role", "edit", scope="path", match="prefix", places=2)
     w, _ = H.take(w, "p1", "edit", "/a", as_seat=K1)
     w = H.amend_role(w, "owner", "edit", places=1)
     monkeypatch.setattr(H, "depth", lambda w, name, region, units, skip=None: (0, []))   # the mistake: no count
@@ -206,7 +215,7 @@ def test_the_checker_catches_a_take_past_the_places_in_force(monkeypatch):
 @pytest.mark.parametrize("how", ["revoke", "term"])
 def test_a_place_that_lapsed_by_a_revoke_or_its_term_keeps_its_delay(how):
     w = fleet()
-    H.declare(w, "edit", "owner", scope="path", match="prefix", places=1, delay=100, term=(10 if how == "term" else None))
+    w = S.rule(w, "owner", "role", "edit", scope="path", match="prefix", places=1, delay=100, term=10 if how == "term" else None)
     w, c = H.take(w, "p1", "edit", "/a", as_seat=K1)
     w = H.revoke(w, "owner", c, "removed") if how == "revoke" else H.courier(H.tick(w, 10))
     assert not w.bindings[c]["live"]
@@ -218,15 +227,15 @@ def test_a_place_that_lapsed_by_a_revoke_or_its_term_keeps_its_delay(how):
 
 def test_a_place_that_was_released_is_free_at_once():
     w = fleet()
-    H.declare(w, "edit", "owner", scope="path", match="prefix", places=1, delay=100)
+    w = S.rule(w, "owner", "role", "edit", scope="path", match="prefix", places=1, delay=100)
     w, c = H.take(w, "p1", "edit", "/a", as_seat=K1)
-    w = H.release(w, "p1", c)
+    w = (lambda _w: S.release(_w, "p1", c, as_seat=hold_seat(_w, c)))(w)
     w, _ = H.take(w, "p2", "edit", "/a", as_seat=K2)
 
 
 def test_a_place_that_a_restore_ended_keeps_its_delay():
     w = space_of_four()
-    H.declare(w, "edit", "owner", places=1, delay=100)
+    w = S.rule(w, "owner", "role", "edit", places=1, delay=100)
     w, c = H.take(w, "ana", "edit", "x", as_seat=ANA)
     w = H.backup(w)
     w = H.restore(w)
@@ -240,9 +249,9 @@ def test_a_place_that_a_restore_ended_keeps_its_delay():
 # ---- below the lower end of `places` a seat reads as vacant (§3.1) ----
 def test_a_seat_below_the_lower_end_of_its_places_reads_as_vacant():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
-    H.declare(w, "crew", "owner", eligible="any", places=(2, 3))
-    H.declare(w, "lock", "owner", eligible="any", places=None)
+    w = S.rule(w, "owner", "role", "agent", carries=("witness",), scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "crew", eligible="any", places=(2, 3))
+    w = S.rule(w, "owner", "role", "lock", eligible="any", places=None)
     for p in ("a", "b"):
         w, _ = H.take(w, p, "agent", p)
     assert H.vacant(w, ("agent", "zed")) and not H.vacant(w, ("lock", "any"))
@@ -250,3 +259,12 @@ def test_a_seat_below_the_lower_end_of_its_places_reads_as_vacant():
     assert H.vacant(w, ("crew", "night"))
     w, _ = H.take(w, "b", "crew", "night", as_seat=("agent", "b"))
     assert not H.vacant(w, ("crew", "night")) and check(w) == []
+
+
+# ---- a lease lapses when its silence reaches its length (§3.3) ----
+def test_a_lease_lapses_when_its_silence_reaches_its_length_and_not_before():
+    w, bid = with_a_claim(lease=5)
+    w = H.courier(H.tick(w, 4))
+    assert w.bindings[bid]["live"]
+    w = H.courier(H.tick(w, 1))
+    assert not w.bindings[bid]["live"] and w.bindings[bid]["ended_at"] == 5 and check(w) == []

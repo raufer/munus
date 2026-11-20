@@ -2,19 +2,21 @@
 """Acts that wait (§5): a plan and its `apply`, and a gated act's expiry."""
 import pytest
 
-from kernel import holds as H, tasks as T
+from kernel import holds as H, rules as R, surface as S, tasks as T
+from kernel.entry import brief
 from kernel.props import check
 from kernel.world import Refused, World
+from seats import hold_seat, set_lines
 
-ASKER = ("agent", "assistant")
+ASKER = ("agent", "eli")
 K1, K2 = ("agent", "k1"), ("agent", "k2")
 ANA, BO = ("agent", "ana"), ("agent", "bo")
 
 
 def fleet(n=5, **sw):
     w = World(**sw)
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
-    w, _ = H.take(w, "assistant", "agent", "assistant")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w, _ = H.take(w, "eli", "agent", "eli")
     for i in range(1, n + 1):
         w, _ = H.take(w, "p%d" % i, "agent", "k%d" % i)
     return w
@@ -22,8 +24,8 @@ def fleet(n=5, **sw):
 
 def fleet_and_the_askers_hold(n=4):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
-    w, cb = H.take(w, "assistant", "agent", "assistant")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w, cb = H.take(w, "eli", "agent", "eli")
     for i in range(1, n + 1):
         w, _ = H.take(w, "p%d" % i, "agent", "k%d" % i)
     return w, cb
@@ -31,8 +33,8 @@ def fleet_and_the_askers_hold(n=4):
 
 def fleet_of_three(n=3):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
-    w, _ = H.take(w, "assistant", "agent", "assistant")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w, _ = H.take(w, "eli", "agent", "eli")
     for i in range(1, n + 1):
         w, _ = H.take(w, "p%d" % i, "agent", "k%d" % i)
     return w
@@ -46,7 +48,7 @@ def refused(fn, *a, **kw):
 
 def fleet_at_k1_to_k3(**sw):
     w = World(**sw)
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
         w, _ = H.take(w, p, "agent", k)
     return w
@@ -60,10 +62,10 @@ def code(fn, *a, **kw):
 
 def space_of_four(**lines):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", carries=("witness",), scope="key", eligible="any")
     for p in ("ana", "bo", "cy", "dee"):
         w, _ = H.take(w, p, "agent", p)
-    w.counts.update(lines)
+    w = set_lines(w, lines)
     return w
 
 
@@ -71,38 +73,39 @@ def space_of_four(**lines):
 def test_a_plan_changes_nothing_and_its_answer_holds_the_digest_the_count_and_the_epoch():
     w = fleet()
     seats = [("agent", "k%d" % i) for i in range(1, 5)]
-    w, answer = T.plan_send(w, "assistant", ASKER, seats, "the notice")
+    w, answer = T.plan_send(w, "eli", ASKER, seats, "the notice")
     assert set(answer) == {"plan", "count", "epoch", "selection"} and answer["count"] == 4 and answer["epoch"] == 1
     assert not w.tasks                                                # recorded, and not in effect
-    assert refused(T.apply_plan, w, "assistant", ASKER, "sha:other").code == "plan_digest"
+    assert refused(T.apply_plan, w, "eli", ASKER, "sha:other").code == "plan_digest"
     assert refused(T.apply_plan, w, "p1", ("agent", "k1"), answer["plan"]).code == "plan_digest"   # its author's own
-    w, tids = T.apply_plan(w, "assistant", ASKER, answer["plan"])
+    w, tids = T.apply_plan(w, "eli", ASKER, answer["plan"])
     assert len(tids) == 4 and check(w) == []
 
 
 def test_a_line_tightened_after_the_plan_is_applied_when_the_plan_passes():
     w, _ = fleet_and_the_askers_hold()
     seats = [("agent", "k%d" % i) for i in range(1, 5)]
-    w, answer = T.plan_send(w, "assistant", ASKER, seats, "the notice")
-    w.counts["selection_cap"] = 3                                    # the owner tightens the line after the plan
-    with pytest.raises(Refused) as r:
-        T.apply_plan(w, "assistant", ASKER, answer["plan"])
-    assert r.value.code == "selection_cap"
+    w, answer = T.plan_send(w, "eli", ASKER, seats, "the notice")
+    w = S.rule(w, "owner", "limit", **{'selections': 3})                                    # the owner tightens the line after the plan
+    gid = w.plans[(ASKER, answer["plan"])]["gid"]
+    w, opened = T.apply_plan(w, "eli", ASKER, answer["plan"])   # §5: the check fails at the pass, and the act ends
+    assert opened is None and w.gated[gid]["state"] == "ended" and not w.tasks
+    assert any(brief(e) == ("end", gid, "selection_cap") for e in w.entries)
 
 
 def test_an_author_that_lost_its_seat_after_the_plan_cannot_apply_it():
     w, cb = fleet_and_the_askers_hold()
     seats = [("agent", "k1"), ("agent", "k2")]
-    w, answer = T.plan_send(w, "assistant", ASKER, seats, "the notice")
-    w = H.release(w, "assistant", cb)
+    w, answer = T.plan_send(w, "eli", ASKER, seats, "the notice")
+    w = (lambda _w: S.release(_w, "eli", cb, as_seat=hold_seat(_w, cb)))(w)
     with pytest.raises(Refused):
-        T.apply_plan(w, "assistant", ASKER, answer["plan"])
+        T.apply_plan(w, "eli", ASKER, answer["plan"])
 
 
 # ---- a gated act with no stated time and no deadline expires after 24 hours (§5) ----
 def test_a_gated_act_with_no_stated_time_and_no_deadline_expires_after_24_hours():
     w = fleet_of_three()
-    w, gid = T.send(w, "assistant", ASKER, ("agent", "k1"), "nobody approves", gate="approval")
+    w, gid = T.send(w, "eli", ASKER, ("agent", "k1"), "nobody approves", gate="approval")
     w = H.courier(H.tick(w, 86400))
     T.tasks_due(w)
     assert w.gated[gid]["state"] == "expired"
@@ -123,7 +126,7 @@ def test_a_retry_of_a_gated_send_under_its_id_is_the_same_gated_act():
     w, again = T.send(w, "p1", K1, K2, "needs approval", gate="approval", id="i1")
     assert again == g and len(w.gated) == 1 and check(w) == []
     assert code(T.send, w, "p1", K1, K2, "other words", gate="approval", id="i1") == "id_conflict"
-    w = R.approve(w, "p3", g)
+    w = S.witness(w, "owner", None, g)
     w, after = T.send(w, "p1", K1, K2, "needs approval", gate="approval", id="i1")
     assert after in w.tasks and len(w.gated) == 1                     # what has become of it since: it passed
 
@@ -132,7 +135,7 @@ def test_a_revoke_that_ends_a_gated_act_tells_its_author():
     from kernel import rules as R
     w = fleet_at_k1_to_k3()
     w, g = T.send(w, "p1", K1, K2, "waits", gate="approval")
-    w = R.revoke_principal(w, "owner", "p1")
+    w = S.revoke(w, "owner", "p1")
     assert w.gated[g]["state"] == "ended" and ("ending", g) in w.heads[K1]
 
 
@@ -141,7 +144,7 @@ def test_a_task_that_opens_at_a_pass_has_the_deadline_its_sends_admission_gave_i
     from kernel import rules as R
     w = fleet_at_k1_to_k3()
     w, g = T.send(w, "p1", K1, K2, "no deadline stated", gate="approval")
-    w = R.approve(H.tick(w, 3600), "p3", g)
+    w = R.approve(H.tick(w, 3600), "owner", g)
     t = max(w.tasks, key=lambda x: int(x[1:]))
     assert w.tasks[t]["deadline"] == 14 * 86400                        # from admission at 0, not from the pass at 3600
 

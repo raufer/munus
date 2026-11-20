@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus describe"]
+text = "`munus describe` describes the words of version 6's table of words: `hand` and `taken` are words now, and `bookmark`, `brief`, `grade`, `rollout state`, `sealed`, `stakeholders`, `tally` and `wake` are not."

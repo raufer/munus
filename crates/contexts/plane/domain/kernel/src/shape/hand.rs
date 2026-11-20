@@ -4,7 +4,8 @@
 use crate::shape::ledger::{Id, Time};
 use crate::shape::seats::Door;
 
-/// A hand at a door, in its position: outstanding from its call until it ends (§8.4, rule 4).
+/// **hand**: the plane's call at a door that offers a task, in its position: outstanding from
+/// its call until it ends (§8.4, rule 4).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Hand {
     /// Recorded, then called, and not yet ended.

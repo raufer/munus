@@ -125,7 +125,7 @@ pub struct Clause {
     pub rollout: RolloutState,
 }
 
-/// **rollout state**: whether a clause is off, or in `log`, `warn`, `freeze` or `enforce`,
+/// A clause's rollout state: whether it is off, or in `log`, `warn`, `freeze` or `enforce`,
 /// for each scope (§6.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum RolloutState {
