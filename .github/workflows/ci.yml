@@ -162,6 +162,13 @@ jobs:
         id: pins
         run: cargo xtask ci pins | tee -a "$GITHUB_OUTPUT"
 
+      # The stages that read the dependencies run offline, so every crate the
+      # lockfile names is fetched first; cargo retries a download three times
+      # (`net.retry`, its default).
+      - name: Fetch the dependencies under the lockfile
+        id: fetch
+        run: cargo fetch --locked
+
       # Each tool from its release's archive, checked against the SHA-256
       # committed beside its pin: none is built here, and none comes from a
       # registry without a lock.
@@ -334,8 +341,8 @@ jobs:
         if: ${{ always() }}
         env:
           INSTALLS: >-
-            ${{ steps.toolchain.outcome }} ${{ steps.pins.outcome }} ${{ steps.nextest.outcome }} ${{ steps.deny.outcome }}
-            ${{ steps.shear.outcome }} ${{ steps.ast-grep.outcome }} ${{ steps.zizmor-tool.outcome }} ${{ steps.jscpd.outcome }}
+            ${{ steps.toolchain.outcome }} ${{ steps.pins.outcome }} ${{ steps.fetch.outcome }} ${{ steps.nextest.outcome }}
+            ${{ steps.deny.outcome }} ${{ steps.shear.outcome }} ${{ steps.ast-grep.outcome }} ${{ steps.zizmor-tool.outcome }} ${{ steps.jscpd.outcome }}
             ${{ steps.pnpm.outcome }} ${{ steps.uv.outcome }} ${{ steps.betterleaks.outcome }} ${{ steps.node.outcome }}
           DOCTOR: ${{ steps.doctor.outcome }}
           SHAPE: ${{ steps.shape.outcome }}
@@ -346,7 +353,7 @@ jobs:
           {
             echo "## verify"
             if [[ " $INSTALLS " == *" failure "* ]]; then
-              echo "A failed tool: a tool did not install at its pin. Its step's log and annotation name it; it is no finding of the change, and nothing after it ran."
+              echo "A failed tool: a tool did not install at its pin, or the dependencies did not download. Its step's log and annotation name it; it is no finding of the change, and nothing after it ran."
             elif [ "$DOCTOR" = failure ]; then
               echo "\`cargo xtask doctor\` found a tool that is not at its pin: its findings are in the step's log."
             elif [ "$SHAPE" = failure ]; then
