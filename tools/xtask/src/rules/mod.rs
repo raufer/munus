@@ -2,14 +2,16 @@
 //! The stages that hold, in `verify` itself, what of the ten rules neither
 //! the compiler nor Clippy can hold: every crate inherits the
 //! workspace's lints ([`inherit`]), the sizes of files and folders
-//! ([`size`]), the structural rules that ast-grep runs ([`structural`]), and
-//! each test's time allowance ([`time`]).
+//! ([`size`]), the structural rules that ast-grep runs ([`structural`]), each
+//! test's docstring, which the structural stage reads ([`docstring`]), and each
+//! test's time allowance ([`time`]).
 //!
 //! The compiler, Clippy and rustdoc hold the rest of what this repository
 //! holds today, from `[workspace.lints]` of the root `Cargo.toml` and the
 //! thresholds and lists of `clippy.toml`. Each stage here, as each lint
 //! there, ships with cases that must fail.
 
+pub mod docstring;
 pub mod inherit;
 pub mod size;
 pub mod structural;
