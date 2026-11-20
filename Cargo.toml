@@ -15,8 +15,11 @@ members = [
     "tools/xtask",
 ]
 
-# Every crate inherits these. `version` is the one version of the workspace:
-# every crate is released at it, together.
+# Every crate inherits these. `version` is the program's version: the program
+# and each crate that promises a stable interface inherit it, and the tools
+# too. An internal crate (`packaging/release.toml` lists which) states its own
+# `0.0.N` instead, one N for all, raised by one at every release: Cargo reads
+# each `0.0.N` as incompatible with the last, so nobody floats onto a break.
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
@@ -27,12 +30,13 @@ repository = "https://github.com/reveal-hub/munus"
 # The workspace's own crates, as a crate that depends on one declares it:
 # `<word>.workspace = true`. A crate of the product is published as
 # `munus-<word>`, the program as `munus`; the key renames it back to its word,
-# so that the code says `wire::` and `cli::`. The requirement is the version
-# above, which publishing needs of a dependency by path; Cargo refuses the
-# workspace when the two differ. A crate that a crate depends on is one line
-# here.
+# so that the code says `wire::` and `cli::`. The requirement is the crate's
+# own version, which publishing needs of a dependency by path: the program's
+# for a stable crate, `0.0.N` for an internal one, which admits that version
+# alone; Cargo refuses the workspace when the two differ. A crate that a crate
+# depends on is one line here.
 [workspace.dependencies]
-cli = { package = "munus-cli", path = "crates/cli/cli", version = "0.1.0" }
+cli = { package = "munus-cli", path = "crates/cli/cli", version = "0.0.1" }
 wire = { package = "munus-wire", path = "crates/wire", version = "0.1.0" }
 
 # The workspace's lints, set once. A crate inherits them with

@@ -16,7 +16,7 @@ The repository holds:
 
 - the kernel specification, version 5, under revision, in [`docs/spec/kernel.md`](docs/spec/kernel.md), and what is known to be wrong in it in [`docs/spec/index.md`](docs/spec/index.md);
 - three executable models of the kernel, in Python: [`models/reference`](models/reference), and two rebuilt from the text alone, [`models/rebuild-1`](models/rebuild-1) and [`models/rebuild-2`](models/rebuild-2);
-- a Rust workspace, [`Cargo.toml`](Cargo.toml), whose crates are [`crates/wire`](crates/wire), the shapes that the command line speaks, published as `munus-wire`, [`crates/cli/cli`](crates/cli/cli), the command tree, published as `munus-cli`, [`crates/hosts/munus`](crates/hosts/munus), the program, published as `munus`, [`crates/contexts/plane/domain/kernel`](crates/contexts/plane/domain/kernel), the kernel's nouns and how it is asked, published as `munus-kernel`, and the repository's own tools, [`tools/xtask`](tools/xtask) and [`tools/replay`](tools/replay), which are never published, and [`crates/map.toml`](crates/map.toml), which says what each row and layer may import. Every crate is at one version, `version` of the root `Cargo.toml`.
+- a Rust workspace, [`Cargo.toml`](Cargo.toml), whose crates are [`crates/wire`](crates/wire), the shapes that the command line speaks, published as `munus-wire`, [`crates/cli/cli`](crates/cli/cli), the command tree, published as `munus-cli`, [`crates/hosts/munus`](crates/hosts/munus), the program, published as `munus`, [`crates/contexts/plane/domain/kernel`](crates/contexts/plane/domain/kernel), the kernel's nouns and how it is asked, published as `munus-kernel`, and the repository's own tools, [`tools/xtask`](tools/xtask) and [`tools/replay`](tools/replay), which are never published, and [`crates/map.toml`](crates/map.toml), which says what each row and layer may import. The program and `munus-wire` carry the program's version, `version` of the root `Cargo.toml`; the internal crates, `munus-cli` and `munus-kernel`, carry one `0.0.N` of their own (`packaging/release.toml` lists which is which).
 
 ## Build
 
@@ -39,6 +39,19 @@ Each model also runs its own tests with uv:
 (cd models/rebuild-2 && uv run pytest -q)
 ```
 
+## Releases
+
+A release puts the program on crates.io, PyPI and npm, and makes a release on GitHub that holds its archives and proofs; [`docs/release.md`](docs/release.md) says each step. Each artefact can be checked:
+
+```sh
+gh release verify v<version> --repo reveal-hub/munus
+gh attestation verify <file> --repo reveal-hub/munus --signer-workflow reveal-hub/munus/.github/workflows/release.yml --source-ref refs/heads/main
+uvx pypi-attestations verify pypi --repository https://github.com/reveal-hub/munus pypi:<wheel's file name>
+npm audit signatures   # in a project that installed @munus/munus
+```
+
 ## Licence
 
 Apache License 2.0: [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE), which each published crate's package carries. Each file states its licence in an SPDX line, or in [`REUSE.toml`](REUSE.toml).
+
+What the project depends on is under a licence of `allow` in [`deny.toml`](deny.toml). The project makes one exception: MPL-2.0 for pathspec, which hatchling needs to write the release's wheels, since it runs only at build time and none of its code is in anything the project ships; [`packaging/release.toml`](packaging/release.toml) names it, and no other package is admitted so.

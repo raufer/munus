@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Reads the command line: `verify [--fast | --tests] [--all] [--base REF] [--format F]`,
-//! `gen [--check] [--format F]` and `doctor [--format F]`, where `F` is
+//! `gen [--check] [--format F]` and `doctor [--release] [--format F]`, where `F` is
 //! `text`, `json` or `github`; and `ci …`, which [`crate::ci::parse`] reads.
 
 use crate::changed::Base;
 use crate::ci;
+use crate::doctor::Tools;
 use crate::finding::ToolFailure;
 use crate::r#gen::command::Mode;
 use crate::render::Format;
@@ -32,17 +33,20 @@ pub enum Command {
         /// How to render the findings.
         format: Format,
     },
-    /// Check the pinned tools.
+    /// Check the pinned tools: those that `verify` runs, or, with
+    /// `--release`, those that the release alone runs.
     Doctor {
         /// How to render the findings.
         format: Format,
+        /// Which tools to check.
+        tools: Tools,
     },
     /// Answer what the workflow asks.
     Ci(ci::Ask),
 }
 
 /// The instruction that every refused command line gets.
-const USAGE: &str = "Run `cargo xtask verify [--fast | --tests] [--all] [--base REF] [--format text|json|github]`, `cargo xtask gen [--check] [--format text|json|github]`, `cargo xtask doctor [--format text|json|github]` or `cargo xtask ci pins|plan|verdict …`.";
+const USAGE: &str = "Run `cargo xtask verify [--fast | --tests] [--all] [--base REF] [--format text|json|github]`, `cargo xtask gen [--check] [--format text|json|github]`, `cargo xtask doctor [--release] [--format text|json|github]` or `cargo xtask ci pins|plan|verdict …`.";
 
 /// Reads the arguments that follow `cargo xtask`.
 ///
@@ -60,6 +64,7 @@ pub fn parse(args: &[String]) -> Result<Command, ToolFailure> {
     let mut format = Format::Text;
     let mut base = Base::Default;
     let mut mode = Mode::Write;
+    let mut tools = Tools::Verify;
     let mut all = false;
     let mut words = rest.iter();
     while let Some(word) = words.next() {
@@ -76,6 +81,7 @@ pub fn parse(args: &[String]) -> Result<Command, ToolFailure> {
                 scope = Some(asked);
             }
             "--check" if command == "gen" => mode = Mode::Check,
+            "--release" if command == "doctor" => tools = Tools::Release,
             "--all" if command == "verify" => all = true,
             "--base" if command == "verify" => {
                 base = match words.next() {
@@ -111,7 +117,7 @@ pub fn parse(args: &[String]) -> Result<Command, ToolFailure> {
             all,
         }),
         "gen" => Ok(Command::Gen { mode, format }),
-        "doctor" => Ok(Command::Doctor { format }),
+        "doctor" => Ok(Command::Doctor { format, tools }),
         other => Err(refused(&format!(
             "`{other}` names no command of `cargo xtask`."
         ))),
@@ -126,6 +132,7 @@ fn refused(message: &str) -> ToolFailure {
 mod tests {
     use super::{Command, parse};
     use crate::changed::Base;
+    use crate::doctor::Tools;
     use crate::r#gen::command::Mode;
     use crate::render::Format;
     use crate::stage::Scope;
@@ -170,7 +177,15 @@ mod tests {
         assert_eq!(
             parse(&words("doctor")),
             Ok(Command::Doctor {
-                format: Format::Text
+                format: Format::Text,
+                tools: Tools::Verify,
+            })
+        );
+        assert_eq!(
+            parse(&words("doctor --release --format json")),
+            Ok(Command::Doctor {
+                format: Format::Json,
+                tools: Tools::Release,
             })
         );
     }
@@ -221,6 +236,8 @@ mod tests {
         assert!(parse(&words("doctor --check")).is_err());
         assert!(parse(&words("verify --check")).is_err());
         assert!(parse(&words("gen --fast")).is_err());
+        assert!(parse(&words("verify --release")).is_err());
+        assert!(parse(&words("gen --release")).is_err());
         assert!(parse(&words("gen --base main")).is_err());
         assert!(parse(&words("verify --format")).is_err());
         assert!(parse(&words("verify --base")).is_err());

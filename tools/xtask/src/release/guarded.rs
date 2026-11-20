@@ -1,0 +1,446 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The steps that guard each upload, held to one exact form. In each
+//! publishing job the signed approval's step runs `approval.py gate` over the
+//! run's downloaded digests and the files that job uploads, with no `if:`,
+//! nothing that lets its failure through, and no other line but
+//! `shopt -s nullglob`; between it and the upload stand only the image's
+//! check, in its own exact form, and crates.io's credential, which is
+//! therefore minted after the approval. The job `approval` checks a run that
+//! publishes without `--report`. Nothing uploads outside the publishing
+//! jobs. `digests` writes `SHA256SUMS` from the artefacts the run made.
+//! `boms` builds its bills twice and compares them, then holds the
+//! notices to them; `chooser` makes its bill steady; `publish-npm` checks
+//! that its npm can stage before it stages.
+
+use serde_json::Value;
+
+use crate::finding::Finding;
+use crate::release::publishing::CHAIN;
+use crate::release::{LINT, WORKFLOW, parsed};
+
+/// The signed approval's check over the run's downloaded digests, as its line
+/// opens.
+const APPROVAL: &str = "python3 -I packaging/approval.py gate --sums sums/SHA256SUMS";
+
+/// The image's check, as its one line is.
+const IMAGE: &str = "python3 -I packaging/package.py image-digest";
+
+/// The line that may stand beside the approval's: an upload's glob that
+/// matches nothing names nothing.
+const NULLGLOB: &str = "shopt -s nullglob";
+
+/// The action that mints crates.io's credential.
+const CREDENTIAL: &str = "rust-lang/crates-io-auth-action@";
+
+/// `PyPI`'s publishing action.
+const PYPI_ACTION: &str = "pypa/gh-action-pypi-publish@";
+
+/// The commit's time, from which the bills are dated.
+const EPOCH: &str = "export SOURCE_DATE_EPOCH=\"$(git log -1 --format=%ct)\"";
+
+/// Each publishing job, how its upload is known (an executed line that holds
+/// the text, or the action it uses), and the files it uploads, as the
+/// approval's `--upload` names them.
+const UPLOADS: [(&str, &str, &str); 4] = [
+    ("publish-npm", "npm stage publish", "artefacts/*.tgz"),
+    ("publish-crates", "cargo publish", "attested/*.crate"),
+    ("publish-pypi", PYPI_ACTION, "wheels/*.whl"),
+    (
+        "publish-github",
+        "gh release create",
+        "artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json",
+    ),
+];
+
+/// What uploads to a registry or a release, wherever it runs.
+const UPLOADING: [&str; 9] = [
+    "cargo publish",
+    "npm publish",
+    "npm stage publish",
+    "uv publish",
+    "twine upload",
+    "gh release create",
+    "gh release upload",
+    "gh release edit",
+    PYPI_ACTION,
+];
+
+/// Whether a step is the upload that `marker` names.
+fn uploads(step: &Value, marker: &str) -> bool {
+    parsed::executed(step)
+        .iter()
+        .any(|line| line.contains(marker) && !line.contains("--dry-run"))
+        || uses(step, marker)
+}
+
+/// Whether a step uses the action that `prefix` names.
+fn uses(step: &Value, prefix: &str) -> bool {
+    step.get("uses")
+        .and_then(Value::as_str)
+        .is_some_and(|uses| uses.starts_with(prefix))
+}
+
+/// Whether a step runs `command` in its exact form: no `if:`, no
+/// `continue-on-error`, the command's line once, and no other line but
+/// `shopt -s nullglob`.
+fn exactly(step: &Value, command: &str) -> bool {
+    let lines = parsed::executed(step);
+    step.get("if").is_none()
+        && step.get("continue-on-error").is_none()
+        && lines.iter().filter(|line| **line == command).count() == 1
+        && lines
+            .iter()
+            .all(|line| *line == command || *line == NULLGLOB)
+}
+
+/// Whether a step downloads the run's digests to `sums`.
+fn downloads_digests(step: &Value) -> bool {
+    uses(step, "actions/download-artifact@")
+        && step.pointer("/with/name").and_then(Value::as_str) == Some("digests")
+        && step.pointer("/with/path").and_then(Value::as_str) == Some("sums")
+}
+
+/// Whether the job runs each of `texts` in executed lines, in that order.
+fn ordered(job: Option<&Value>, texts: &[&str]) -> bool {
+    job.is_some_and(|job| {
+        let places: Vec<Option<(usize, usize)>> = texts
+            .iter()
+            .map(|text| parsed::position(job, text))
+            .collect();
+        places.iter().all(Option::is_some)
+            && places
+                .windows(2)
+                .all(|pair| matches!(pair, [Some(first), Some(then)] if first < then))
+    })
+}
+
+/// The steps each job must run, in order, with what is wrong without them
+/// and how to mend it.
+const REQUIRED: [(&str, &[&str], &str, &str); 4] = [
+    (
+        "digests",
+        &["(cd artefacts && sha256sum -- *) > SHA256SUMS"],
+        "does not write `SHA256SUMS` from the artefacts this run made",
+        "Write it with `(cd artefacts && sha256sum -- *) > SHA256SUMS`, over the artefacts the run downloaded.",
+    ),
+    (
+        "boms",
+        &[
+            EPOCH,
+            "package.py boms --out out",
+            "package.py boms --out again",
+            "diff -r out again",
+            "package.py notices-cover",
+        ],
+        "does not build the bills twice from the commit's time and compare them, then hold the notices to them",
+        "Set `SOURCE_DATE_EPOCH` from `git log -1 --format=%ct`, run `package.py boms --out out` and `--out again`, `diff -r out again`, then `package.py notices-cover`.",
+    ),
+    (
+        "chooser",
+        &[EPOCH, "package.py steady-bom", "cmp "],
+        "does not make its bill of materials the same bytes on every run of the commit, and compare a second",
+        "Set `SOURCE_DATE_EPOCH` from the commit, run `package.py steady-bom` over two bills that `npm sbom` wrote, then `cmp` them.",
+    ),
+    (
+        "publish-npm",
+        &["package.py npm-can-stage", "npm stage publish"],
+        "does not check that its npm can stage before it stages",
+        "Run `python3 -I packaging/package.py npm-can-stage \"$(npm --version)\"` before staging.",
+    ),
+];
+
+/// Whether a job's `steps` download the run's digests and run `command`, the
+/// approval's check, in its exact form, with only the image's check or
+/// crates.io's credential between it and the upload that `marker` names;
+/// and whether a credential is minted before that check.
+fn approved(steps: &[Value], marker: &str, command: &str) -> (bool, bool) {
+    let upload = steps.iter().position(|step| uploads(step, marker));
+    let approval = steps.iter().position(|step| exactly(step, command));
+    let between = match (approval, upload) {
+        (Some(approval), Some(upload)) if approval < upload => steps.get(approval + 1..upload),
+        _ => None,
+    };
+    let admitted = between.is_some_and(|between| {
+        between
+            .iter()
+            .all(|step| exactly(step, IMAGE) || uses(step, CREDENTIAL))
+    }) && steps.iter().any(downloads_digests);
+    let early = steps
+        .iter()
+        .position(|step| uses(step, CREDENTIAL))
+        .is_some_and(|credential| approval.is_none_or(|approval| credential < approval));
+    (admitted, early)
+}
+
+/// The finding of each rule of the guarded steps that the workflow's `text`
+/// breaks. A text with no jobs holds no rule here.
+#[must_use]
+pub fn guarded(text: &str) -> Vec<Finding> {
+    let Ok(document) = parsed::document(text) else {
+        return Vec::new();
+    };
+    let jobs = parsed::jobs(&document);
+    if jobs.is_empty() {
+        return Vec::new();
+    }
+    let job = |name: &str| jobs.iter().find(|(id, _)| *id == name).map(|(_, job)| *job);
+    let mut found = Vec::new();
+    let mut finding = |name: &str, what: &str, fix: &str| {
+        found.push(Finding::new(
+            LINT,
+            WORKFLOW,
+            parsed::line_of_job(text, name),
+            &format!("The job `{name}` {what}"),
+            fix,
+        ));
+    };
+    for (name, marker, files) in UPLOADS {
+        let command = format!("{APPROVAL} --upload {files}");
+        let (admitted, early) =
+            approved(job(name).map_or(&[][..], parsed::steps), marker, &command);
+        if !admitted {
+            finding(
+                name,
+                "does not check the signed approval, over the run's downloaded digests and the files it uploads, with no `if:` and nothing that lets its failure through, before its upload",
+                &format!(
+                    "Download the artefact `digests` to `sums`, and run `{command}` in a step of its own, with no other line but `{NULLGLOB}`; between it and the upload, only the image's check or crates.io's credential."
+                ),
+            );
+        }
+        if early {
+            finding(
+                name,
+                "mints its credential before the signed approval is checked",
+                "Mint the credential in a step after the approval's check.",
+            );
+        }
+    }
+    let approving = job("approval").map_or(&[][..], parsed::steps);
+    let checks = approving.iter().any(|step| {
+        step.get("if").is_none()
+            && step.get("continue-on-error").is_none()
+            && parsed::executed(step).contains(&APPROVAL)
+    });
+    if !checks || !approving.iter().any(downloads_digests) {
+        finding(
+            "approval",
+            "does not check, in a run that publishes, the signed approval over the run's downloaded digests",
+            &format!(
+                "Download `digests` to `sums`, and run `{APPROVAL}` alone on its line when `publish` is ticked; `--report` only when it is not."
+            ),
+        );
+    }
+    for (name, job) in &jobs {
+        let uploading = parsed::steps(job)
+            .iter()
+            .any(|step| UPLOADING.iter().any(|marker| uploads(step, marker)));
+        if uploading && !CHAIN.contains(name) {
+            finding(
+                name,
+                "uploads to a registry or a release, and only the publishing jobs upload",
+                &format!(
+                    "Upload from one of {}, which the signed approval guards.",
+                    CHAIN.join(", ")
+                ),
+            );
+        }
+    }
+    for (name, texts, what, fix) in REQUIRED {
+        if !ordered(job(name), texts) {
+            finding(name, what, fix);
+        }
+    }
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::guarded;
+
+    const APPROVE: &str = "      - run: |\n          shopt -s nullglob\n          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload FILES\n";
+    const DIGESTS: &str = "      - uses: actions/download-artifact@abc\n        with:\n          name: digests\n          path: sums\n";
+    const LINE: &str =
+        "python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload attested/*.crate";
+
+    fn approve(files: &str) -> String {
+        format!("{DIGESTS}{}", APPROVE.replace("FILES", files))
+    }
+
+    fn jobs() -> String {
+        let epoch = "          export SOURCE_DATE_EPOCH=\"$(git log -1 --format=%ct)\"\n";
+        format!(
+            "jobs:\n  approval:\n    steps:\n{DIGESTS}      - run: |\n          if [ \"$PUBLISH\" = true ]; then\n            python3 -I packaging/approval.py gate --sums sums/SHA256SUMS\n          else\n            python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --report\n          fi\n  boms:\n    steps:\n      - run: |\n{epoch}          python3 -I packaging/package.py boms --out out\n          python3 -I packaging/package.py boms --out again\n          diff -r out again\n          python3 -I packaging/package.py notices-cover --notices n --boms out --tree t\n  chooser:\n    steps:\n      - run: |\n{epoch}          python3 -I packaging/package.py steady-bom a b\n          cmp a b\n  digests:\n    steps:\n      - run: (cd artefacts && sha256sum -- *) > SHA256SUMS\n  attest:\n    steps:\n      - run: sign\n  publish-crates:\n    steps:\n{}      - uses: rust-lang/crates-io-auth-action@abc\n      - run: cargo publish --locked --no-verify\n  publish-pypi:\n    steps:\n{}      - run: python3 -I packaging/package.py image-digest\n      - uses: pypa/gh-action-pypi-publish@abc\n  publish-npm:\n    steps:\n{}      - run: |\n          python3 -I packaging/package.py npm-can-stage \"$(npm --version)\"\n          npm stage publish --provenance x.tgz\n  publish-github:\n    steps:\n{}      - run: gh release create v1 --draft\n",
+            approve("attested/*.crate"),
+            approve("wheels/*.whl"),
+            approve("artefacts/*.tgz"),
+            approve("artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json"),
+        )
+    }
+
+    fn refused(text: &str, words: &str) -> bool {
+        guarded(text)
+            .iter()
+            .any(|finding| finding.message.contains(words))
+    }
+
+    const CRATES: &str = "The job `publish-crates` does not check the signed approval";
+
+    #[test]
+    fn the_guarded_steps_in_their_one_form_pass() {
+        assert_eq!(
+            guarded(&jobs())
+                .into_iter()
+                .map(|finding| finding.message)
+                .collect::<Vec<_>>(),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn an_approval_guarded_or_swallowed_in_each_form_is_found() {
+        for form in [
+            format!("{LINE} || true"),
+            format!("{LINE} || :"),
+            format!("{LINE} || exit 0"),
+            format!("{LINE} || echo approval skipped"),
+            format!("{LINE}; true"),
+            format!("set +e\n          {LINE}"),
+            format!("if false; then {LINE}; fi"),
+            format!("{LINE} | tee out"),
+            format!("{LINE} &"),
+        ] {
+            assert!(refused(&jobs().replacen(LINE, &form, 1), CRATES), "{form}");
+        }
+        let skipped = jobs().replacen(
+            "      - run: |\n          shopt -s nullglob\n",
+            "      - if: ${{ false }}\n        run: |\n          shopt -s nullglob\n",
+            2,
+        );
+        assert!(refused(&skipped, CRATES));
+        let let_through = jobs().replacen(
+            "      - run: |\n          shopt -s nullglob\n",
+            "      - continue-on-error: true\n        run: |\n          shopt -s nullglob\n",
+            2,
+        );
+        assert!(refused(&let_through, CRATES));
+    }
+
+    #[test]
+    fn an_approval_over_other_sums_or_other_files_is_found() {
+        let committed = jobs().replacen(
+            LINE,
+            &LINE.replace("sums/SHA256SUMS", "packaging/sums.txt"),
+            1,
+        );
+        assert!(refused(&committed, CRATES));
+        let nothing = jobs().replacen(LINE, &LINE.replace(" --upload attested/*.crate", ""), 1);
+        assert!(refused(&nothing, CRATES));
+        let elsewhere = jobs().replacen(LINE, &LINE.replace("attested/", "other/"), 1);
+        assert!(refused(&elsewhere, CRATES));
+        let undownloaded = jobs().replacen(DIGESTS, "", 2);
+        assert!(refused(&undownloaded, CRATES));
+        for (from, to) in [
+            ("name: digests", "name: crates"),
+            ("path: sums", "path: other"),
+        ] {
+            let crates = format!("{DIGESTS}{}", APPROVE.replace("FILES", "attested/*.crate"));
+            let planted = jobs().replacen(&crates, &crates.replacen(from, to, 1), 1);
+            assert!(refused(&planted, CRATES), "{to}");
+        }
+    }
+
+    #[test]
+    fn the_image_check_guarded_or_swallowed_is_found() {
+        let image = "      - run: python3 -I packaging/package.py image-digest\n";
+        for form in [
+            "python3 -I packaging/package.py image-digest || echo stale image",
+            "python3 -I packaging/package.py image-digest; true",
+        ] {
+            let planted = jobs().replace(image, &format!("      - run: {form}\n"));
+            assert!(
+                refused(
+                    &planted,
+                    "The job `publish-pypi` does not check the signed approval"
+                ),
+                "{form}"
+            );
+        }
+        let skipped = jobs().replace(
+            image,
+            "      - if: ${{ false }}\n        run: python3 -I packaging/package.py image-digest\n",
+        );
+        assert!(refused(
+            &skipped,
+            "The job `publish-pypi` does not check the signed approval"
+        ));
+    }
+
+    #[test]
+    fn crates_io_s_credential_before_the_approval_is_found() {
+        let credential = "      - uses: rust-lang/crates-io-auth-action@abc\n";
+        let approval = APPROVE.replace("FILES", "attested/*.crate");
+        let early = jobs().replacen(
+            &format!("{approval}{credential}"),
+            &format!("{credential}{approval}"),
+            1,
+        );
+        assert!(refused(
+            &early,
+            "The job `publish-crates` mints its credential before"
+        ));
+    }
+
+    #[test]
+    fn an_approval_job_that_only_reports_is_found() {
+        let report_only = jobs().replace(
+            "gate --sums sums/SHA256SUMS\n          else\n",
+            "gate --sums sums/SHA256SUMS --report\n          else\n",
+        );
+        assert!(refused(&report_only, "The job `approval` does not check"));
+    }
+
+    #[test]
+    fn an_upload_outside_the_publishing_jobs_is_found() {
+        let attest = jobs().replace(
+            "      - run: sign\n",
+            "      - run: sign\n      - uses: pypa/gh-action-pypi-publish@abc\n",
+        );
+        assert!(refused(&attest, "The job `attest` uploads"));
+        let fifth = format!(
+            "{}  publish-extra:\n    steps:\n      - run: uv publish --trusted-publishing always x/*.whl\n",
+            jobs()
+        );
+        assert!(refused(&fifth, "The job `publish-extra` uploads"));
+    }
+
+    #[test]
+    fn the_bills_twice_the_notices_and_npm_s_version_are_held() {
+        for (gone, words) in [
+            (
+                "          diff -r out again\n",
+                "The job `boms` does not build",
+            ),
+            (
+                "          python3 -I packaging/package.py notices-cover --notices n --boms out --tree t\n",
+                "The job `boms` does not build",
+            ),
+            ("          cmp a b\n", "The job `chooser` does not make"),
+            (
+                "      - run: (cd artefacts && sha256sum -- *) > SHA256SUMS\n",
+                "The job `digests` does not write",
+            ),
+            (
+                "          python3 -I packaging/package.py npm-can-stage \"$(npm --version)\"\n",
+                "The job `publish-npm` does not check that its npm can stage",
+            ),
+        ] {
+            assert!(refused(&jobs().replace(gone, ""), words), "{gone}");
+        }
+        let undated = jobs().replacen(
+            "          export SOURCE_DATE_EPOCH=\"$(git log -1 --format=%ct)\"\n",
+            "",
+            1,
+        );
+        assert!(refused(&undated, "The job `boms` does not build"));
+    }
+}

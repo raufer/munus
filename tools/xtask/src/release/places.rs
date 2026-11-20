@@ -1,0 +1,424 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The release's two numbers, and every place a bump writes them.
+//!
+//! The program's version is `version` of `[workspace.package]` in the root
+//! `Cargo.toml`, in a form all three registries read alike (`X.Y.Z`, or
+//! `X.Y.Z-alpha.N`, `-beta.N`, `-rc.N`, never `+build`); the program and each
+//! stable crate inherit it. Each internal crate states its own `0.0.N`, one N
+//! for all, raised by one at every release. `packaging/release.toml` lists
+//! every published crate as stable or as internal, and no crate outside
+//! `crates/`. The places: each internal crate's manifest; the `version` of
+//! each entry of `[workspace.dependencies]` that names a `path`; each
+//! published crate's entry in `Cargo.lock`. A place that disagrees is a
+//! finding at its line, and so is a change that moves one number and not the
+//! other against the base; every fix names all the places.
+
+use toml::de::{DeTable, DeValue};
+
+use crate::changed::Change;
+use crate::context::Context;
+use crate::finding::Finding;
+use crate::known::branch;
+use crate::map::table::line_of;
+use crate::release::stated::Stated;
+use crate::release::{HOME, LINT};
+use crate::system::System;
+
+/// What a bump changes, in one change; every finding's fix.
+pub const BUMP: &str = "A release's bump moves both numbers in one change: the program's version, `version` of `[workspace.package]` in the root `Cargo.toml`, which the program and each stable crate inherit; and the internal crates' `0.0.N`, by one, in each internal crate's manifest. With them move the `version` of each entry of `[workspace.dependencies]` that names a `path` (the program's for a stable crate, `0.0.N` for an internal one) and the published crates' entries in `Cargo.lock`, which `cargo update --workspace` rewrites. `packaging/release.toml` lists which crates are stable and which internal.";
+
+/// Whether `part` is a number with no leading zero.
+fn number(part: &str) -> bool {
+    !part.is_empty()
+        && part.bytes().all(|byte| byte.is_ascii_digit())
+        && (part == "0" || !part.starts_with('0'))
+}
+
+/// The version as `PyPI` spells it, when it takes one of the release's forms:
+/// `1.2.3` stays, and `1.2.3-alpha.1`, `1.2.3-beta.1`, `1.2.3-rc.1` are
+/// `1.2.3a1`, `1.2.3b1`, `1.2.3rc1`; `None` for any other form. The producer
+/// spells it the same way.
+#[must_use]
+pub fn python_spelling(version: &str) -> Option<String> {
+    let (release, pre) = match version.split_once('-') {
+        Some((release, pre)) => (release, Some(pre)),
+        None => (version, None),
+    };
+    let parts: Vec<&str> = release.split('.').collect();
+    if parts.len() != 3 || !parts.iter().all(|part| number(part)) {
+        return None;
+    }
+    let Some(pre) = pre else {
+        return Some(release.to_owned());
+    };
+    let (kind, count) = pre.split_once('.')?;
+    let short = match kind {
+        "alpha" => "a",
+        "beta" => "b",
+        "rc" => "rc",
+        _ => return None,
+    };
+    number(count).then(|| format!("{release}{short}{count}"))
+}
+
+/// N of an internal crate's version `0.0.N`, N at least 1; `None` for any
+/// other form.
+#[must_use]
+pub fn internal_number(version: &str) -> Option<u64> {
+    let rest = version.strip_prefix("0.0.")?;
+    if !number(rest) {
+        return None;
+    }
+    rest.parse().ok().filter(|n| *n >= 1)
+}
+
+/// What the places hold: the findings, and the internal crates' version
+/// when one place states it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Held {
+    /// Each place that disagrees.
+    pub findings: Vec<Finding>,
+    /// The internal crates' `0.0.N`, as their first place states it.
+    pub internal: Option<String>,
+}
+
+/// One place of a version: its file, its line, the crate, what it states.
+struct Place {
+    file: String,
+    line: u32,
+    crate_name: String,
+    version: String,
+}
+
+/// Holds both numbers in every place.
+#[must_use]
+pub fn held(context: &Context, system: &dyn System, stated: &Stated) -> Held {
+    let mut findings = membership(context, stated);
+    let root = system
+        .read(&context.root.join("Cargo.toml"))
+        .unwrap_or_default();
+    if python_spelling(&stated.version).is_none() {
+        findings.push(finding(
+            "Cargo.toml",
+            version_line(&root),
+            &format!("The program's version `{}` is not `X.Y.Z` or `X.Y.Z-alpha.N`, `-beta.N`, `-rc.N`, the forms that crates.io, PyPI and npm read and order alike", stated.version),
+        ));
+    }
+    let mut places = manifests(context, system, stated, &mut findings);
+    places.extend(dependencies(&root));
+    places.extend(locked(context, system));
+    let internal = places
+        .iter()
+        .find(|place| stated.internal.contains(&place.crate_name))
+        .map(|place| place.version.clone());
+    if let Some(n) = internal.as_deref().filter(|n| internal_number(n).is_none()) {
+        findings.push(finding(
+            "Cargo.toml",
+            1,
+            &format!("The internal crates are at `{n}`, and an internal crate's version is `0.0.N`, N at least 1"),
+        ));
+    }
+    for place in &places {
+        let is_internal = stated.internal.contains(&place.crate_name);
+        let (wanted, kind) = if is_internal {
+            (
+                internal.as_deref().unwrap_or_default(),
+                "the internal crates are at",
+            )
+        } else {
+            (stated.version.as_str(), "the program is at")
+        };
+        if place.version != wanted {
+            findings.push(finding(
+                &place.file,
+                place.line,
+                &format!(
+                    "`{}` states `{}` at `{}`, and {kind} `{wanted}`",
+                    place.file, place.crate_name, place.version
+                ),
+            ));
+        }
+    }
+    findings.extend(moved(context, system, stated, &root, internal.as_deref()));
+    Held { findings, internal }
+}
+
+fn finding(path: &str, line: u32, message: &str) -> Finding {
+    Finding::new(LINT, path, line, message, BUMP)
+}
+
+/// The line of `version` in `[workspace.package]` of the root manifest.
+fn version_line(root: &str) -> u32 {
+    crate::doctor::line_of(root, "[workspace.package]", Some("version"))
+}
+
+/// The finding of each published crate in neither list, or in both, and of
+/// each crate outside `crates/` in either.
+fn membership(context: &Context, stated: &Stated) -> Vec<Finding> {
+    let mut found = Vec::new();
+    for member in &context.packages {
+        let stable = stated.stable.contains(&member.name);
+        let internal = stated.internal.contains(&member.name);
+        if (stable || internal) && !member.manifest.starts_with("crates/") {
+            found.push(Finding::new(
+                LINT,
+                HOME,
+                1,
+                &format!("`{HOME}` lists `{}`, a member outside `crates/`, which is never published", member.name),
+                "Take the crate out of `stable-crates` and `internal-crates`; only a crate under `crates/` is published.",
+            ));
+        } else if member.published.is_some()
+            && member.manifest.starts_with("crates/")
+            && stable == internal
+        {
+            let said = if stable {
+                "in both `stable-crates` and `internal-crates`"
+            } else {
+                "in neither `stable-crates` nor `internal-crates`"
+            };
+            found.push(Finding::new(
+                LINT,
+                &member.manifest,
+                1,
+                &format!("The published crate `{}` is {said} of `{HOME}`, so its version is not known", member.name),
+                &format!("Name `{}` in one of the two lists of `{HOME}`: `stable-crates` when it promises a stable interface, else `internal-crates`.", member.name),
+            ));
+        }
+    }
+    found
+}
+
+/// Each published crate's own version: a finding where a stable crate states
+/// one of its own or an internal crate inherits the program's; the place of
+/// each internal crate's own.
+fn manifests(
+    context: &Context,
+    system: &dyn System,
+    stated: &Stated,
+    findings: &mut Vec<Finding>,
+) -> Vec<Place> {
+    let mut places = Vec::new();
+    for member in context
+        .packages
+        .iter()
+        .filter(|member| member.published.is_some())
+    {
+        let Ok(text) = system.read(&context.root.join(&member.manifest)) else {
+            continue;
+        };
+        let Ok(document) = DeTable::parse(&text) else {
+            continue;
+        };
+        let Some(package) = document
+            .get_ref()
+            .get("package")
+            .and_then(|value| value.get_ref().as_table())
+        else {
+            continue;
+        };
+        let Some((key, value)) = package.get_key_value("version") else {
+            continue;
+        };
+        let line = line_of(&text, key.span().start);
+        let inherits = value
+            .get_ref()
+            .as_table()
+            .and_then(|table| table.get("workspace"))
+            .is_some_and(|workspace| matches!(workspace.get_ref(), DeValue::Boolean(true)));
+        let internal = stated.internal.contains(&member.name);
+        match (internal, value.get_ref().as_str()) {
+            (true, Some(version)) => places.push(Place {
+                file: member.manifest.clone(),
+                line,
+                crate_name: member.name.clone(),
+                version: version.to_owned(),
+            }),
+            (true, None) => findings.push(finding(
+                &member.manifest,
+                line,
+                &format!("The internal crate `{}` inherits the program's version, and an internal crate states its own `0.0.N`", member.name),
+            )),
+            (false, _) if !inherits => findings.push(finding(
+                &member.manifest,
+                line,
+                &format!("The published crate `{}` states a version of its own, and the program and a stable crate inherit the program's", member.name),
+            )),
+            (false, _) => {}
+        }
+    }
+    places
+}
+
+/// The `version` of each entry of `[workspace.dependencies]` that names a
+/// `path`, by the crate it names.
+fn dependencies(root: &str) -> Vec<Place> {
+    let Ok(document) = DeTable::parse(root) else {
+        return Vec::new();
+    };
+    let entries = document
+        .get_ref()
+        .get("workspace")
+        .and_then(|value| value.get_ref().as_table())
+        .and_then(|table| table.get("dependencies"))
+        .and_then(|value| value.get_ref().as_table());
+    entries
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, entry)| {
+            let entry = entry.get_ref().as_table()?;
+            entry.get("path")?;
+            let crate_name = entry
+                .get("package")
+                .and_then(|value| value.get_ref().as_str())
+                .map_or_else(|| name.get_ref().to_string(), str::to_owned);
+            let required = entry.get_key_value("version");
+            let line = required.map_or_else(
+                || line_of(root, name.span().start),
+                |(key, _)| line_of(root, key.span().start),
+            );
+            let version = required
+                .and_then(|(_, value)| value.get_ref().as_str())
+                .unwrap_or_default()
+                .to_owned();
+            Some(Place {
+                file: "Cargo.toml".to_owned(),
+                line,
+                crate_name,
+                version,
+            })
+        })
+        .collect()
+}
+
+/// Each published crate's entry in `Cargo.lock`.
+fn locked(context: &Context, system: &dyn System) -> Vec<Place> {
+    let Ok(text) = system.read(&context.root.join("Cargo.lock")) else {
+        return Vec::new();
+    };
+    let Ok(document) = DeTable::parse(&text) else {
+        return Vec::new();
+    };
+    let published: Vec<&str> = context
+        .packages
+        .iter()
+        .filter(|member| member.published.is_some())
+        .map(|member| member.name.as_str())
+        .collect();
+    let Some(DeValue::Array(packages)) = document
+        .get_ref()
+        .get("package")
+        .map(toml::Spanned::get_ref)
+    else {
+        return Vec::new();
+    };
+    packages
+        .iter()
+        .filter_map(|package| package.get_ref().as_table())
+        .filter(|package| package.get("source").is_none())
+        .filter_map(|package| {
+            let name = package.get("name")?.get_ref().as_str()?;
+            let (key, version) = package.get_key_value("version")?;
+            published.contains(&name).then(|| Place {
+                file: "Cargo.lock".to_owned(),
+                line: line_of(&text, key.span().start),
+                crate_name: name.to_owned(),
+                version: version.get_ref().as_str().unwrap_or_default().to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// The finding of a change that moves one number and not the other against
+/// the base, or moves N by other than one. Nothing when the base cannot be
+/// read, or did not yet number its internal crates `0.0.N`.
+fn moved(
+    context: &Context,
+    system: &dyn System,
+    stated: &Stated,
+    root: &str,
+    internal: Option<&str>,
+) -> Option<Finding> {
+    let Change::Known { from, .. } = &context.change else {
+        return None;
+    };
+    let texts = branch::at_base(system, &context.root, from, &["Cargo.toml"]).ok()?;
+    let (_, base) = texts.first()?;
+    let document = DeTable::parse(base).ok()?;
+    let program = document
+        .get_ref()
+        .get("workspace")?
+        .get_ref()
+        .as_table()?
+        .get("package")?
+        .get_ref()
+        .as_table()?
+        .get("version")?
+        .get_ref()
+        .as_str()?
+        .to_owned();
+    let before = dependencies(base)
+        .into_iter()
+        .find(|place| stated.internal.contains(&place.crate_name))
+        .map(|place| place.version)?;
+    let (was, now) = (internal_number(&before)?, internal_number(internal?)?);
+    let program_moved = program != stated.version;
+    let message = if program_moved != (was != now) {
+        format!(
+            "The change moves the program's version from `{program}` to `{}` and the internal crates' from `0.0.{was}` to `0.0.{now}`: a release moves both, the internal crates' by one",
+            stated.version
+        )
+    } else if program_moved && now != was + 1 {
+        format!(
+            "The change moves the internal crates from `0.0.{was}` to `0.0.{now}`, and a release moves them by one, to `0.0.{}`",
+            was + 1
+        )
+    } else {
+        return None;
+    };
+    Some(finding("Cargo.toml", version_line(root), &message))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{internal_number, python_spelling};
+
+    #[test]
+    fn a_version_takes_the_release_s_forms_and_pypi_spells_a_pre_release_its_way() {
+        for (version, spelt) in [
+            ("0.1.0", "0.1.0"),
+            ("10.20.30", "10.20.30"),
+            ("1.2.3-alpha.1", "1.2.3a1"),
+            ("1.2.3-beta.0", "1.2.3b0"),
+            ("1.2.3-rc.10", "1.2.3rc10"),
+        ] {
+            assert_eq!(
+                python_spelling(version).as_deref(),
+                Some(spelt),
+                "{version}"
+            );
+        }
+        for bad in [
+            "1.0",
+            "1.0.0.0",
+            "01.0.0",
+            "1.0.0+build",
+            "1.0.0-alpha",
+            "1.0.0-alpha.01",
+            "1.0.0-pre.1",
+            "1.0.0-rc.1+build",
+            "v1.0.0",
+            "",
+        ] {
+            assert_eq!(python_spelling(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_internal_crate_is_numbered_zero_zero_n_from_one() {
+        assert_eq!(internal_number("0.0.1"), Some(1));
+        assert_eq!(internal_number("0.0.12"), Some(12));
+        for bad in ["0.0.0", "0.1.0", "0.0.01", "0.0.1-rc.1", "1.0.0", ""] {
+            assert_eq!(internal_number(bad), None, "{bad}");
+        }
+    }
+}

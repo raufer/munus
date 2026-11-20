@@ -6,9 +6,6 @@
 # `"<path>: <the finding's line, trimmed>" = "<reason>"`. The list only
 # shrinks: `tools/AGENTS.md` says how a row is admitted.
 
-[STRUCT-001]
-"tools/xtask/src/doctor.rs" = { size = 513, reason = "zizmor and betterleaks joined the list of pinned tools as two entries; the change that next restructures doctor splits the file, and drops this row" }
-
 [MAP-011]
 "crates/cli/cli/src/command.rs: use crate::{Error, describe};" = "`command` and `describe` of `cli` use each other; the change that next restructures the command tree's modules breaks the circle, and drops this row"
 "crates/wire/src/leaf.rs: use crate::{Code, Open, Path, Reason, Text};" = "`leaf` and `open` of `wire` use each other; the change that next restructures the wire's modules breaks the circle, and drops this row"
