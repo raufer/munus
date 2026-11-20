@@ -6,6 +6,7 @@
 //! verdict runs through `xtask::run`, on a machine that holds two files and
 //! starts no program, as the job `ci-ok` runs it with no toolchain.
 
+mod elsewhere;
 mod rules;
 mod shape;
 

@@ -42,6 +42,10 @@ pub const REQUIRED: &str = "ci-ok";
 /// against its SHA-256: the one path from which a job runs it.
 pub const JUDGE: &str = "$RUNNER_TEMP/judge";
 
+/// The name of the artefact that `plan` uploads the tool as, the judge that
+/// `ci-ok` and `rules` fetch.
+pub const ARTEFACT: &str = "xtask";
+
 /// The table of the tool's manifest that holds the archives' checksums.
 const CHECKSUMS: &str = "[package.metadata.checksums]";
 

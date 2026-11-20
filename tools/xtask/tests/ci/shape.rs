@@ -7,14 +7,14 @@
 use xtask::ci::shape::{across, findings};
 
 /// The repository's workflow and action, as committed.
-const CI: &str = include_str!("../../../../.github/workflows/ci.yml");
+pub(super) const CI: &str = include_str!("../../../../.github/workflows/ci.yml");
 const RELEASE_TOOL: &str = include_str!("../../../../.github/actions/release-tool/action.yml");
 
-const PATH: &str = ".github/workflows/ci.yml";
+pub(super) const PATH: &str = ".github/workflows/ci.yml";
 
 /// The messages of the findings of the workflow with `old` replaced by
 /// `new`, once.
-fn planted(old: &str, new: &str) -> Vec<String> {
+pub(super) fn planted(old: &str, new: &str) -> Vec<String> {
     assert_eq!(CI.matches(old).count(), 1, "{old}");
     findings(PATH, &CI.replacen(old, new, 1))
         .into_iter()
@@ -23,7 +23,7 @@ fn planted(old: &str, new: &str) -> Vec<String> {
 }
 
 /// Whether one of `found` holds `words`.
-fn holds(found: &[String], words: &str) -> bool {
+pub(super) fn holds(found: &[String], words: &str) -> bool {
     found.iter().any(|message| message.contains(words))
 }
 
