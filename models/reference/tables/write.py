@@ -7,8 +7,9 @@ are replaced. Tables that share a header are written in the order the generator 
 A table whose header is not in the text, as many times as the generator gives it, is not written, and the script
 says so and exits 1: place it by hand once, and it is found from then on.
 
-Run from `models/reference`: `uv run python tables/write.py`, or `uv run python tables/write.py --check`, which
-writes nothing and exits 1 when a table in the text is not what its generator writes now.
+Run from `models/reference`: `uv run python tables/write.py`; `uv run python tables/write.py --check`, which
+writes nothing and exits 1 when a table in the text is not what its generator writes now; or
+`uv run python tables/write.py cases`, which runs the writer's own cases.
 """
 import pathlib
 import runpy
@@ -62,7 +63,37 @@ def write(text, generated):
     return "\n".join(lines), missing
 
 
+CASES = [
+    # (what holds, the text, the generated tables as (generator, name, table), the text written, what is not placed)
+    ("a table is written in place of the one under its header, and the prose around it stays",
+     "a\n\n| H | I |\n|---|---|\n| old | 1 |\n\nb", [("g", "t", "| H | I |\n|---|---|\n| new | 2 |\n| more | 3 |")],
+     "a\n\n| H | I |\n|---|---|\n| new | 2 |\n| more | 3 |\n\nb", []),
+    ("tables that share a header are written in the generator's order, which is the text's",
+     "| H |\n|---|\n| 1 |\n\nx\n\n| H |\n|---|\n| 2 |", [("g", "a", "| H |\n|---|\n| one |"), ("g", "b", "| H |\n|---|\n| two |")],
+     "| H |\n|---|\n| one |\n\nx\n\n| H |\n|---|\n| two |", []),
+    ("prose on the last row's line, after its last `|`, stays on that line",
+     "| H |\n|---|\n| 1 | A sentence.\nc", [("g", "t", "| H |\n|---|\n| 2 |")],
+     "| H |\n|---|\n| 2 | A sentence.\nc", []),
+    ("a table whose header is not in the text is not written, and is named",
+     "| H |\n|---|\n| 1 |", [("g", "t", "| K |\n|---|\n| 2 |")],
+     "| H |\n|---|\n| 1 |", ["g: t (its header is in the text 0 times, for 1 tables)"]),
+]
+
+
+def cases():
+    """Runs the writer's own cases, and prints each that fails."""
+    failed = 0
+    for what, text, generated, expected, missing in CASES:
+        if write(text, generated) != (expected, missing):
+            print("fails: " + what)
+            failed += 1
+    print("%d cases, %d failed" % (len(CASES), failed))
+    return 1 if failed else 0
+
+
 def main(argv):
+    if "cases" in argv:
+        return cases()
     text = TEXT.read_text()
     written, missing = write(text, tables())
     for m in missing:

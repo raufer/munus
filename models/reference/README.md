@@ -209,6 +209,7 @@ A table that the text marks as generated is written by its generator in `tables/
 uv run python tables/write.py           # puts every generated table into ../../docs/spec/kernel.md
 uv run python tables/write.py --check   # writes nothing; exits 1 when a table differs from its generator's
 uv run python tables/heads.py           # prints one generator's table
+uv run python tables/write.py cases     # the writer's own cases
 ```
 
 `write.py` finds each table in the text by its header row. A table whose header changed is not written, and the script names it: put it in place by hand once.
