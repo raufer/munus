@@ -187,7 +187,7 @@ The publishing jobs stop when a registry holds this release's version with bytes
 
 ## Reading a dry run
 
-- **approval** prints its verdict on the run's signed approval: a dry run with none refuses so, as `approval.py: refused: the run carries no approval`; a dry run given the signature over its own checksums says `approval.py: this run would publish: it is approved by <login>`.
+- **approval** prints its verdict on the run's signed approval: a dry run with none refuses, naming the first input it lacks: with neither, its empty expiry (`approval.py: refused: the expiry … is not UTC to the second`); with an expiry alone, `the run carries no approval`; a dry run given the signature over its own checksums says `approval.py: this run would publish: it is approved by <login>`.
 - **plan** lists every file of the release; **digests** checks the run made exactly those, and its summary is the table of each file, its size and its SHA-256.
 - **crates** prints `Packaging munus-wire`, `munus-cli`, `munus`, `munus-kernel` and a `Verifying` line for each: a crate that does not build from its package fails here.
 - **build** prints each artefact's SHA-256 beside the binary's. The binary in the archive, the wheel and the npm package of a platform is the same file.
