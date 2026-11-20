@@ -48,6 +48,7 @@ const DEPTH: usize = 32;
 /// `fn`, with other comments among them. A function inside a block, a
 /// function's body or a `const` one, is no test, since the harness does not
 /// collect it, so its doc counts.
+// jscpd:ignore-start: a test is read by one text here and in the facts of `known`, which `rules.rs` of the tests holds equal
 pub const DOCSTRINGS: &str = r"id: test-docstring
 language: Rust
 rule:
@@ -69,6 +70,7 @@ rule:
       kind: block
       stopBy: end
 ";
+// jscpd:ignore-end
 
 /// The sizes of files and folders.
 #[derive(Clone, Copy, Debug)]
@@ -95,7 +97,9 @@ impl Stage for Sizes {
             for file in sources(system, &context.root.join(&folder)) {
                 let path = relative(&file.to_string_lossy(), &context.root);
                 match system.read(&file) {
-                    Ok(text) if text.lines().count() > FILE_LINES => long.push((path.clone(), text)),
+                    Ok(text) if text.lines().count() > FILE_LINES => {
+                        long.push((path.clone(), text))
+                    }
                     Ok(_) => {}
                     Err(why) => outcome.failures.push(ToolFailure::new(
                         "xtask",
@@ -108,9 +112,17 @@ impl Stage for Sizes {
             if !long.is_empty() {
                 let paths: Vec<&str> = long.iter().map(|(path, _)| path.as_str()).collect();
                 match docstrings(context, system, &paths) {
-                    Ok(left_out) => outcome.findings.extend(long.iter().filter_map(|(path, text)| {
-                        counted_finding(path, text, left_out.get(path).unwrap_or(&BTreeSet::new()))
-                    })),
+                    Ok(left_out) => {
+                        outcome
+                            .findings
+                            .extend(long.iter().filter_map(|(path, text)| {
+                                counted_finding(
+                                    path,
+                                    text,
+                                    left_out.get(path).unwrap_or(&BTreeSet::new()),
+                                )
+                            }))
+                    }
                     Err(failed) => outcome.absorb(failed),
                 }
             }

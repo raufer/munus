@@ -53,6 +53,45 @@ fn test_017_and_the_facts_of_known_read_should_panic_by_one_text() {
     ));
 }
 
+/// How the facts of `known` find a test's attribute, each line trimmed: the
+/// size rule's docstrings stand above the same tests.
+const TEST_ATTRIBUTE: [&str; 6] = [
+    "follows:",
+    "stopBy:",
+    "not:",
+    "any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]",
+    "kind: attribute_item",
+    r"regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$",
+];
+
+/// Whether `text` holds the lines of `TEST_ATTRIBUTE` in a row, each trimmed.
+fn reads_a_test(text: &str) -> bool {
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    lines
+        .windows(TEST_ATTRIBUTE.len())
+        .any(|run| run == TEST_ATTRIBUTE)
+}
+
+/// The size rule reads a test by the text by which the facts of `known` read
+/// one.
+///
+/// Scenario: the rule by which the size rule finds a test's docstring, the
+/// rules by which `TEST-016` reads the facts of tests, and the size rule's
+/// with a test's attribute read otherwise.
+///
+/// Expected behavior:
+/// - the size rule holds the lines that find a test's attribute;
+/// - the facts' rules hold the same lines;
+/// - the size rule with another attribute does not.
+#[test]
+fn the_size_rule_and_the_facts_of_known_read_a_test_by_one_text() {
+    let docstrings = xtask::rules::size::DOCSTRINGS;
+
+    assert!(reads_a_test(docstrings), "sizes");
+    assert!(reads_a_test(xtask::known::facts::RULES), "rust-test");
+    assert!(!reads_a_test(&docstrings.replace(")*test(", ")*tests(")));
+}
+
 #[test]
 fn a_crate_with_no_lints_is_refused_by_cargo_s_own_lint() {
     let fake = Fake::clean().answering(
@@ -144,7 +183,10 @@ fn a_file_of_500_lines_besides_its_tests_docstrings_fits() {
     assert_eq!(run.out, Vec::<String>::new());
     let asked = fake.lines("id: test-docstring");
     assert_eq!(asked.len(), 1);
-    assert!(asked[0].ends_with("--json=stream tools/xtask/src/tested.rs"), "{asked:?}");
+    assert!(
+        asked[0].ends_with("--json=stream tools/xtask/src/tested.rs"),
+        "{asked:?}"
+    );
 }
 
 /// One line more than 500, besides its tests' docstrings, is the finding.
@@ -215,7 +257,7 @@ fn a_file_of_tests_with_no_docstring_counts_every_line_as_it_did() {
     let bare: String = TESTED
         .lines()
         .filter(|line| !line.trim_start().starts_with("///"))
-        .map(|line| format!("{line}\n"))
+        .flat_map(|line| [line, "\n"])
         .collect();
     let added = "// x\n".repeat(501 - bare.lines().count());
     let fake = Fake::clean().with_file(&format!("{SRC}/tested.rs"), &format!("{bare}{added}"));
