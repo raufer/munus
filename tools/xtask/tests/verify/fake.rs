@@ -94,7 +94,7 @@ pub const RELEASE_HOME: (&str, &str) = (
 pub const RELEASE_LISTING: &str = "munus-0.1.0-aarch64-apple-darwin.tar.gz\nmunus-0.1.0-py3-none-macosx_11_0_arm64.whl\nmunus-darwin-arm64-0.1.0.tgz\nmunus-wire-0.1.0.crate\nmunus-munus-0.1.0.tgz\n";
 pub const RELEASE_CHOOSER: (&str, &str) = (
     "/r/target/xtask/release/npm/munus/package.json",
-    r#"{"name":"@munus/munus","version":"0.1.0","optionalDependencies":{"@munus/darwin-arm64":"0.1.0"}}"#,
+    r#"{"name":"@munus/munus","version":"0.1.0","files":["bin/munus.js","NOTICE"],"optionalDependencies":{"@munus/darwin-arm64":"0.1.0"}}"#,
 );
 
 /// The report that jscpd writes when it finds no clone, where the stage

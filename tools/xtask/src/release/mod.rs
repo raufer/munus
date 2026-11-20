@@ -11,7 +11,7 @@
 //! the npm package that chooses a platform's package, which needs no binary,
 //! under `<target>/xtask/release/`; each name must carry the version, and the
 //! package's name, version and dependencies must be the scope's and the
-//! version. Nothing else under `packaging/`, nor the workflow
+//! version, and its `files` must name `NOTICE`. Nothing else under `packaging/`, nor the workflow
 //! `.github/workflows/release.yml`, may spell the scope or the version, so
 //! that a change to either is one line. [`stated`] reads the two homes, and
 //! [`checks`] judges what the producer wrote.

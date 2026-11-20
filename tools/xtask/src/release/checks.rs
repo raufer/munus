@@ -97,6 +97,13 @@ pub fn chooser(text: &str, stated: &Stated) -> Vec<Finding> {
     if version != stated.version {
         faults.push(format!("is at `{version}`"));
     }
+    let files = manifest.get("files").and_then(Value::as_array);
+    if !files.is_some_and(|files| files.iter().any(|file| file.as_str() == Some("NOTICE"))) {
+        faults.push(
+            "names no `NOTICE` in `files`, so the licence's notice does not travel with it"
+                .to_owned(),
+        );
+    }
     let optional = manifest
         .get("optionalDependencies")
         .and_then(Value::as_object);
@@ -114,7 +121,7 @@ pub fn chooser(text: &str, stated: &Stated) -> Vec<Finding> {
         .map(|fault| {
             at_producer(
                 &format!("The npm package that chooses {fault}, and the release is at `{}` in the scope `{}`", stated.version, stated.scope),
-                "Write its name, its version and each optional dependency from `packaging/release.toml` and the workspace's version, as the producer's command `chooser` does.",
+                "Write its name, its version and each optional dependency from `packaging/release.toml` and the workspace's version, and `NOTICE` in its `files`, as the producer's command `chooser` does.",
             )
         })
         .collect()
@@ -157,8 +164,8 @@ mod tests {
 
     #[test]
     fn the_package_that_chooses_is_in_the_scope_at_the_version() {
-        let good = r#"{"name":"@munus/munus","version":"0.1.0","optionalDependencies":{"@munus/linux-x64":"0.1.0"}}"#;
-        let bad = r#"{"name":"@other/munus","version":"0.1.0","optionalDependencies":{"@munus/linux-x64":"0.0.9"}}"#;
+        let good = r#"{"name":"@munus/munus","version":"0.1.0","files":["NOTICE"],"optionalDependencies":{"@munus/linux-x64":"0.1.0"}}"#;
+        let bad = r#"{"name":"@other/munus","version":"0.1.0","files":["NOTICE"],"optionalDependencies":{"@munus/linux-x64":"0.0.9"}}"#;
 
         assert_eq!(chooser(good, &stated()), Vec::new());
         let found: Vec<String> = chooser(bad, &stated())
@@ -172,9 +179,12 @@ mod tests {
                 "The npm package that chooses depends on `@munus/linux-x64` at `0.0.9`"
             )
         );
-        assert_eq!(
-            chooser(r#"{"name":"@munus/munus","version":"0.1.0"}"#, &stated()).len(),
-            1
-        );
+        let bare: Vec<String> = chooser(r#"{"name":"@munus/munus","version":"0.1.0"}"#, &stated())
+            .iter()
+            .map(|f| f.message.clone())
+            .collect();
+        assert_eq!(bare.len(), 2, "{bare:?}");
+        assert!(bare[0].contains("names no `NOTICE` in `files`"));
+        assert!(bare[1].contains("depends on no platform's package"));
     }
 }

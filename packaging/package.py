@@ -265,7 +265,7 @@ def npm_platform(release: Release, platform: dict, binary: bytes, out: Path) -> 
     folder = out / "npm" / platform["npm"]
     manifest = release.npm_manifest(
         platform["npm"],
-        {"os": [system], "cpu": [cpu], "files": [f"bin/{PROGRAM}"], "preferUnplugged": True},
+        {"os": [system], "cpu": [cpu], "files": [f"bin/{PROGRAM}", "NOTICE"], "preferUnplugged": True},
     )
     write_package(folder, manifest, release)
     write_bytes(folder / "bin" / PROGRAM, binary, 0o755)
@@ -281,7 +281,7 @@ def npm_chooser(release: Release, out: Path) -> Path:
         PROGRAM,
         {
             "bin": {PROGRAM: f"bin/{PROGRAM}.js"},
-            "files": [f"bin/{PROGRAM}.js"],
+            "files": [f"bin/{PROGRAM}.js", "NOTICE"],
             "optionalDependencies": optional,
         },
     )
