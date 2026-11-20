@@ -11,11 +11,27 @@
 use crate::fake::{Fake, exits, run};
 use crate::known::{NONE, replayed};
 
+/// A hand edit within the allowance passes.
+///
+/// Scenario: a recorded change edits the hub of `munus` by hand, and the hub
+/// stays within its allowance.
+///
+/// Expected behavior:
+/// - the replay prints nothing, as the real run did, and exits 0.
 #[test]
 fn a_hand_edit_within_the_allowance_passes() {
     assert_eq!(replayed(include_str!("cases/guides/control.txt")), NONE);
 }
 
+/// `GUIDE-002`: a hub past its lines and its tokens fails.
+///
+/// Scenario: a recorded change grows the hub of `munus`, of the plain class, to
+/// 71 lines and 2,215 tokens, past its allowance of 60 lines and 600 tokens.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives two `GUIDE-002` findings in `crates/hosts/munus/AGENTS.md`: at
+///   line 1, for its tokens, and at line 61, the first past its lines.
 #[test]
 fn guide_002_a_hub_past_its_lines_and_its_tokens_fails() {
     assert_eq!(
@@ -27,6 +43,14 @@ fn guide_002_a_hub_past_its_lines_and_its_tokens_fails() {
     );
 }
 
+/// `GUIDE-002`: a hub that the change grew ends 2% under its allowance.
+///
+/// Scenario: a recorded change grows the hub of `munus` to 597 tokens, under
+/// its allowance of 600 and past the 2% that a grown hub keeps free.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with one
+///   `GUIDE-002` finding at `crates/hosts/munus/AGENTS.md:1`.
 #[test]
 fn guide_002_a_hub_that_the_change_grew_ends_two_percent_under_its_allowance() {
     assert_eq!(
@@ -35,6 +59,16 @@ fn guide_002_a_hub_that_the_change_grew_ends_two_percent_under_its_allowance() {
     );
 }
 
+/// `GUIDE-002`: a chain whose allowances pass 7,800 tokens fails.
+///
+/// Scenario: a recorded change adds hubs in the kernel's section folder `s1`
+/// and in two folders below it, so that the allowances of the hubs read on
+/// the way to the deepest add up to 8,050 tokens.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with one
+///   `GUIDE-002` finding at
+///   `crates/contexts/plane/domain/kernel/src/s1/a/b/AGENTS.md:1`.
 #[test]
 fn guide_002_a_chain_whose_allowances_pass_7_800_tokens_fails() {
     assert_eq!(
@@ -43,6 +77,16 @@ fn guide_002_a_chain_whose_allowances_pass_7_800_tokens_fails() {
     );
 }
 
+/// `GUIDE-003`: a crate with no hub and a row with none fail, and the map above is stale.
+///
+/// Scenario: a recorded change adds the crate `egress` under the row `utils`,
+/// with no hub for either.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives three findings, in order: `[gen]` at `crates/AGENTS.md:1`, the
+///   map above, and `GUIDE-003` at `crates/utils/AGENTS.md:1` and at
+///   `crates/utils/egress/AGENTS.md:1`.
 #[test]
 fn guide_003_a_crate_with_no_hub_and_a_row_with_none_fail_and_the_map_above_is_stale() {
     assert_eq!(
@@ -55,6 +99,15 @@ fn guide_003_a_crate_with_no_hub_and_a_row_with_none_fail_and_the_map_above_is_s
     );
 }
 
+/// `GUIDE-003`: a heading in the header, a section out of order and one beyond the list fail.
+///
+/// Scenario: a recorded change to the hub of `hosts` puts a heading in its
+/// header, `## Map` out of order, and a section `## Notes` that no hub holds.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives three `GUIDE-003` findings in `crates/hosts/AGENTS.md`, one for
+///   each fault, at lines 4, 19 and 29.
 #[test]
 fn guide_003_a_heading_in_the_header_a_section_out_of_order_and_one_beyond_fail() {
     assert_eq!(
@@ -67,6 +120,15 @@ fn guide_003_a_heading_in_the_header_a_section_out_of_order_and_one_beyond_fail(
     );
 }
 
+/// `GUIDE-003`: a language hub without its words, and a hub with words, fail.
+///
+/// Scenario: a recorded change takes `## Language` out of the hub of `cli`, a
+/// language hub, and adds one to the hub of `munus`, of the plain class.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives two `GUIDE-003` findings, in order: at `crates/cli/AGENTS.md:1`
+///   and at `crates/hosts/munus/AGENTS.md:12`.
 #[test]
 fn guide_003_a_language_hub_without_its_words_and_a_hub_with_words_fail() {
     assert_eq!(
@@ -78,6 +140,15 @@ fn guide_003_a_language_hub_without_its_words_and_a_hub_with_words_fail() {
     );
 }
 
+/// `GUIDE-001`: a link, a path, a code name and a lint id that name nothing fail.
+///
+/// Scenario: a recorded change adds a line to the hub of `munus` that holds a
+/// code name, a link, a path and a lint id, each naming nothing.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives four `GUIDE-001` findings at `crates/hosts/munus/AGENTS.md:12`,
+///   one for each.
 #[test]
 fn guide_001_a_link_a_path_a_code_name_and_a_lint_id_that_name_nothing_fail() {
     assert_eq!(
@@ -91,6 +162,16 @@ fn guide_001_a_link_a_path_a_code_name_and_a_lint_id_that_name_nothing_fail() {
     );
 }
 
+/// `GUIDE-001` and `GUIDE-003`: a hub where none belongs, and that no link reaches, fails.
+///
+/// Scenario: a recorded change adds a hub in `tools/xtask`, a folder where no
+/// hub belongs, and no link reaches it.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives three findings, in order: `[gen]` at `tools/AGENTS.md:1`, whose
+///   map would link the hub on disk, and `GUIDE-001` and `GUIDE-003` at
+///   `tools/xtask/AGENTS.md:1`.
 #[test]
 fn guide_001_and_003_a_hub_where_none_belongs_and_that_no_link_reaches_fails() {
     // The tools' map would link the hub on disk, so it is stale too.
@@ -104,6 +185,16 @@ fn guide_001_and_003_a_hub_where_none_belongs_and_that_no_link_reaches_fails() {
     );
 }
 
+/// `GUIDE-003`: a first line without its markers, and a map that never closes, fail.
+///
+/// Scenario: a recorded change leaves the generated map of the hub of `cli`
+/// without its closing marker, and takes the markers of the generated first
+/// line out of the hub of `wire`.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives two `GUIDE-003` findings, in order: at `crates/cli/AGENTS.md:23`
+///   and at `crates/wire/AGENTS.md:1`.
 #[test]
 fn guide_003_a_first_line_without_its_markers_and_a_map_that_never_closes_fail() {
     assert_eq!(
@@ -115,6 +206,19 @@ fn guide_003_a_first_line_without_its_markers_and_a_map_that_never_closes_fail()
     );
 }
 
+/// A map edited by hand is stale for `gen`, and `gen` rewrites it.
+///
+/// Scenario: three recorded runs on a tree whose workspace hub has its
+/// generated map edited by hand: `verify --fast`, `cargo xtask gen --check`,
+/// and `cargo xtask gen`.
+///
+/// Expected behavior:
+/// - the replay of `verify --fast` prints what the real run printed, and exits
+///   1, with one `[gen]` finding at `crates/AGENTS.md:1`;
+/// - the replay of `gen --check` prints what the real run printed, and exits
+///   1, with the same one finding;
+/// - in the run of `gen`, the note of `xtask hubs` says that it wrote
+///   `crates/AGENTS.md`.
 #[test]
 fn a_map_edited_by_hand_is_stale_for_gen_and_gen_rewrites_it() {
     assert_eq!(
@@ -137,6 +241,15 @@ fn a_map_edited_by_hand_is_stale_for_gen_and_gen_rewrites_it() {
     );
 }
 
+/// A crate's first doc line reworded leaves its hub, and the map above, stale.
+///
+/// Scenario: a recorded change rewords the first doc line of the program
+/// `munus`.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives two `[gen]` findings, in order: at `crates/hosts/AGENTS.md:1`
+///   and at `crates/hosts/munus/AGENTS.md:1`.
 #[test]
 fn a_crate_s_first_doc_line_reworded_leaves_its_hub_and_the_map_above_stale() {
     assert_eq!(
@@ -148,6 +261,13 @@ fn a_crate_s_first_doc_line_reworded_leaves_its_hub_and_the_map_above_stale() {
     );
 }
 
+/// `GUIDE-003`: a crate with no hub that the base holds is not reported for a change elsewhere.
+///
+/// Scenario: a recorded change on a base that holds the crate `egress` with
+/// no hub; the change edits the hub of `munus` alone.
+///
+/// Expected behavior:
+/// - the replay prints nothing, as the real run did, and exits 0.
 #[test]
 fn guide_003_a_crate_with_no_hub_that_the_base_holds_is_not_reported_for_a_change_elsewhere() {
     // The base holds `crates/utils/egress` with no hub; the change edits the
@@ -164,6 +284,16 @@ fn note(err: &[String]) -> Option<&str> {
         .find(|line| line.starts_with("note: `guides` "))
 }
 
+/// Outside git, and with no commit, every hub is judged, and the note says so.
+///
+/// Scenario: two runs of `verify --fast`: one outside a git repository, and one
+/// in a repository that holds no commit, whose one file is the root hub.
+///
+/// Expected behavior:
+/// - outside git, the note of `guides` ends by saying that the changed set is
+///   unknown, so it judged every hub;
+/// - with no commit, the note of `guides` ends by saying that the repository
+///   holds no commit, so it judged every hub.
 #[test]
 fn outside_git_and_with_no_commit_every_hub_is_judged_and_the_note_says_so() {
     let outside = run("verify --fast", &Fake::clean());
@@ -190,6 +320,14 @@ fn outside_git_and_with_no_commit_every_hub_is_judged_and_the_note_says_so() {
     );
 }
 
+/// A deleted file wakes the stage for the hubs above it.
+///
+/// Scenario: in git, the change against `main` deletes a file of `tools/xtask`,
+/// and nothing else.
+///
+/// Expected behavior:
+/// - the note of `guides` ends by saying that it judged the hubs above each
+///   changed path, and the hubs required there.
 #[test]
 fn a_deleted_file_wakes_the_stage_for_the_hubs_above_it() {
     let fake = Fake::clean().in_git("D\0tools/xtask/old.md\0", "");
