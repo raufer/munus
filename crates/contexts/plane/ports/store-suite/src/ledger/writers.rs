@@ -10,13 +10,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use kernel::shape::ledger::{Bookmark, Space};
-use kernel::shape::parties::Party;
-use store::{By, Capability, Commit, Era, Keys, Ledger, Moved, Step, Store};
+use store::{By, Capability, Commit, Era, Ledger, Moved, Step, Store};
 
 use super::Clause;
-use crate::calls::{head, opened, read, steps};
+use crate::calls::{Clock, commit, found, head, head_is, opened, read, steps};
 use crate::factory::{again, answered, fresh, give_way};
-use crate::fixture::{EMPTY, at, author, entry, fact, id, next, party, seat, space, step};
+use crate::fixture::{
+    EMPTY, WIDE, at, author, entry, id, ids, next, party, space, step, wide, wide_party,
+};
 use crate::{Broken, Factory, Ran, judge};
 
 /// How many readers run beside a writer.
@@ -24,9 +25,6 @@ const READERS: usize = 2;
 
 /// How many steps each writer that retries commits.
 const EACH: u64 = 40;
-
-/// How many facts each step of the wide workload moves.
-const WIDE: usize = 50;
 
 /// Returns `count` handles on one new place, with the space `a` and the store's era; or none,
 /// where the store lacks several writers at once.
@@ -102,12 +100,15 @@ async fn reads<L: Ledger>(
     stopped: Arc<AtomicBool>,
     watch: Watch,
 ) -> Result<u64, String> {
+    let mut clock = Clock::default();
     loop {
         let last = stopped.load(Ordering::SeqCst);
+        clock.read(&reader, "on a reader beside a writer").await?;
         let k = match watch {
             Watch::Steps => {
                 let k = judge::step_whole(&read(&reader, &s, By::Party(party())).await?)?;
-                let first = read(&reader, &s, By::Entry(id(&format!("s{}e0", k + 1)))).await?;
+                let first = ids(k + 1).into_iter().next().unwrap_or_default();
+                let first = read(&reader, &s, By::Entry(id(&first))).await?;
                 judge::entry_seen_whole(&first, k + 1)?;
                 k
             }
@@ -125,9 +126,10 @@ async fn reads<L: Ledger>(
 /// Holds that of writers that race on one head exactly one lands, and each other is told where
 /// the head moved (§9, clause 2).
 ///
-/// Four handles on one store each read the head, then each commits a step on it, all at once;
-/// in each of thirty rounds one lands at the next revision and three are told the head moved
-/// there. It is not run on a store that lacks several writers at once.
+/// Four handles on one store each read the head and the store's time, then each commits a step
+/// on it, all at once; in each of a hundred rounds one lands at the next revision and three are
+/// told the head moved there, and the time read on the four in turn never runs back. It is not
+/// run on a store that lacks several writers at once.
 ///
 /// # Errors
 ///
@@ -136,7 +138,7 @@ pub async fn racing_connections_one_lands<F: Factory>(factory: &F) -> Result<Ran
 where
     F::Opened: Ledger,
 {
-    const ROUNDS: u64 = 30;
+    const ROUNDS: u64 = 100;
     let clause = Clause::RacingConnectionsOneLands;
     clause.judged(
         async {
@@ -144,10 +146,13 @@ where
                 return Ok(Ran::Lacked(Capability::SeveralWriters));
             };
             let racers: Vec<_> = handles.into_iter().map(Arc::new).collect();
-            let mut now = EMPTY;
+            let (mut now, mut clock) = (EMPTY, Clock::default());
             for round in 1..=ROUNDS {
-                for racer in &racers {
-                    judge::head(&head(racer.as_ref(), &s).await?, now)?;
+                for (n, racer) in racers.iter().enumerate() {
+                    head_is(racer.as_ref(), &s, now).await?;
+                    clock
+                        .read(racer.as_ref(), &format!("on racer {n} in round {round}"))
+                        .await?;
                 }
                 let started: Vec<_> = racers
                     .iter()
@@ -165,7 +170,7 @@ where
                 now = judge::one_landed(&answers, now)?;
             }
             for racer in &racers {
-                judge::head(&head(racer.as_ref(), &s).await?, at(1, ROUNDS))?;
+                head_is(racer.as_ref(), &s, at(1, ROUNDS)).await?;
             }
             Ok(Ran::Held)
         }
@@ -205,12 +210,17 @@ where
             }
             let reader = again(factory, &place).await?;
             let all = (0..WRITERS).map(|_| EACH).sum();
-            judge::head(&head(&reader, &s).await?, at(1, all))?;
+            head_is(&reader, &s, at(1, all)).await?;
             for w in 0..WRITERS {
                 for n in 0..EACH {
                     let name = format!("w{w}-{n}");
-                    let found = read(&reader, &s, By::Entry(id(&name))).await?;
-                    judge::rows(&found, &[(&name, name.as_bytes())])?;
+                    found(
+                        &reader,
+                        &s,
+                        By::Entry(id(&name)),
+                        &[(&name, name.as_bytes())],
+                    )
+                    .await?;
                 }
             }
             Ok(Ran::Held)
@@ -281,29 +291,6 @@ where
     )
 }
 
-/// Returns the party the wide workload's facts name.
-fn wide_party() -> Party {
-    Party::Seat(seat("wide"))
-}
-
-/// Returns step `k` of the wide workload: one entry, and every one of its facts moved to `k`.
-fn wide(s: &Space, era: Era, k: u64) -> Step {
-    let before = if k == 1 { EMPTY } else { at(1, k - 1) };
-    let written = k.to_string();
-    let facts = (0..WIDE)
-        .map(|f| {
-            let keys = Keys {
-                parties: vec![wide_party()],
-                ..Keys::default()
-            };
-            fact(&format!("f{f}"), written.as_bytes(), keys)
-        })
-        .collect();
-    let name = format!("wide{k}");
-    let written = entry(next(before), k, &author("p"), &name, name.as_bytes());
-    step(s, era, before, vec![written], facts)
-}
-
 /// Holds that every read is at one revision: all it finds is of the head it gives.
 ///
 /// One writer commits a hundred steps, each moving fifty facts of one party to its number,
@@ -326,7 +313,7 @@ where
             let written = s.clone();
             let writing = async move {
                 for k in 1..=STEPS {
-                    judge::landed(&writer.commit(wide(&written, era, k)).await, at(1, k))?;
+                    judge::landed(&commit(&writer, wide(&written, era, k)).await, at(1, k))?;
                 }
                 Ok(())
             };

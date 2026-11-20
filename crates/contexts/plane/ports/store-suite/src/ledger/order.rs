@@ -6,7 +6,7 @@
 use store::{By, Era, Error, Ledger};
 
 use super::Clause;
-use crate::calls::{entries_read_back, head, opened, read, steps, unwritten};
+use crate::calls::{commit, entries_read_back, found, found_at, head_is, opened, steps, unwritten};
 use crate::fixture::{
     EMPTY, at, author, entry, head_after, id, ids, next, party, space, step, workload,
 };
@@ -32,14 +32,25 @@ where
             let (_place, store, a, era) = opened(factory).await?;
             let b = space("b");
             steps(&store, &a, era, 1, 1).await?;
-            judge::head(&head(&store, &b).await?, EMPTY)?;
+            head_is(&store, &b, EMPTY).await?;
             steps(&store, &a, era, 2, 2).await?;
-            judge::landed(&store.commit(workload(&b, era, 1)).await, head_after(1))?;
-            judge::head(&head(&store, &a).await?, head_after(2))?;
-            judge::head(&head(&store, &b).await?, head_after(1))?;
-            let steps_of = |of| read(&store, of, By::Party(party()));
-            judge::rows(&steps_of(&a).await?, &[("steps", b"2"), ("size", b"3")])?;
-            judge::rows(&steps_of(&b).await?, &[("steps", b"1"), ("size", b"2")])?;
+            judge::landed(&commit(&store, workload(&b, era, 1)).await, head_after(1))?;
+            head_is(&store, &a, head_after(2)).await?;
+            head_is(&store, &b, head_after(1)).await?;
+            found(
+                &store,
+                &a,
+                By::Party(party()),
+                &[("steps", b"2"), ("size", b"3")],
+            )
+            .await?;
+            found(
+                &store,
+                &b,
+                By::Party(party()),
+                &[("steps", b"1"), ("size", b"2")],
+            )
+            .await?;
             Ok(Ran::Held)
         }
         .await,
@@ -66,7 +77,7 @@ where
         async {
             let (_place, store, s, era) = opened(factory).await?;
             let last = steps(&store, &s, era, 1, STEPS).await?;
-            judge::head(&head(&store, &s).await?, last)?;
+            head_is(&store, &s, last).await?;
             let p = author("p");
             let refused = [
                 vec![entry(at(1, last.revision.0 + 2), STEPS, &p, "gap", b"gap")],
@@ -77,10 +88,10 @@ where
                 ],
             ];
             for entries in refused {
-                let answer = store.commit(step(&s, era, last, entries, Vec::new())).await;
+                let answer = commit(&store, step(&s, era, last, entries, Vec::new())).await;
                 judge::refused(&answer, Error::NotNext)?;
             }
-            judge::head(&head(&store, &s).await?, last)?;
+            head_is(&store, &s, last).await?;
             unwritten(&store, &s, &["gap", "repeat", "one", "two"]).await?;
             entries_read_back(&store, &s, era, 1, STEPS).await?;
             Ok(Ran::Held)
@@ -114,10 +125,9 @@ where
                 last.id = id("s1e0");
                 last.author = author("a1");
             }
-            judge::refused(&store.commit(failing).await, Error::IdRecorded)?;
-            let facts = read(&store, &s, By::Party(party())).await?;
-            judge::rows(&facts, &[("steps", b"1"), ("size", b"2")])?;
-            judge::head(&facts, head_after(1))?;
+            judge::refused(&commit(&store, failing).await, Error::IdRecorded)?;
+            let first = [("steps", b"1".as_slice()), ("size", b"2")];
+            found_at(&store, &s, By::Party(party()), &first, head_after(1)).await?;
             unwritten(&store, &s, &ids(2)).await?;
             steps(&store, &s, era, 2, 2).await?;
             let empty = step(
@@ -127,10 +137,9 @@ where
                 Vec::new(),
                 workload(&s, era, 3).facts,
             );
-            judge::refused(&store.commit(empty).await, Error::EmptyStep)?;
-            let facts = read(&store, &s, By::Party(party())).await?;
-            judge::rows(&facts, &[("steps", b"2"), ("size", b"3")])?;
-            judge::head(&facts, head_after(2))?;
+            judge::refused(&commit(&store, empty).await, Error::EmptyStep)?;
+            let second = [("steps", b"2".as_slice()), ("size", b"3")];
+            found_at(&store, &s, By::Party(party()), &second, head_after(2)).await?;
             Ok(Ran::Held)
         }
         .await,
@@ -141,8 +150,8 @@ where
 /// it moved.
 ///
 /// After one step, a step on the empty head, one on the head of another generation and one on a
-/// revision behind are each told the head moved, with the head as it is, and write nothing; the
-/// step on the head as it is then lands.
+/// revision behind are each told the head moved, with the head as it is, and write nothing: not
+/// their entries, not their facts. The step on the head as it is then lands.
 ///
 /// # Errors
 ///
@@ -157,13 +166,14 @@ where
             let (_place, store, s, era) = opened(factory).await?;
             let now = steps(&store, &s, era, 1, 1).await?;
             let behind = at(1, now.revision.0 - 1);
+            let first = [("steps", b"1".as_slice()), ("size", b"2")];
             for expected in [EMPTY, at(2, now.revision.0), behind] {
                 let mut stale = workload(&s, era, 2);
                 stale.expected = expected;
-                judge::moved_head(&store.commit(stale).await, now)?;
+                judge::moved_head(&commit(&store, stale).await, now)?;
+                found_at(&store, &s, By::Party(party()), &first, now).await?;
             }
             unwritten(&store, &s, &ids(2)).await?;
-            judge::head(&head(&store, &s).await?, now)?;
             steps(&store, &s, era, 2, 2).await?;
             Ok(Ran::Held)
         }
@@ -171,10 +181,12 @@ where
     )
 }
 
-/// Holds that a step of an era that is not the store's is refused, and writes nothing.
+/// Holds that a step of the era after the store's is refused, and writes nothing.
 ///
-/// The era is the one a read gives; a step of the era after it, and of the one before where
-/// there is one, is refused as of a stale era; the same step of the store's era lands.
+/// The era is the one a read gives; a step of the era after it is refused as of a stale era,
+/// writing neither its entries nor its facts, and the same step of the store's era lands. A
+/// step of an earlier era needs a store whose era has moved, which only a restore does: that is
+/// the operator's group, and this clause does not hold it.
 ///
 /// # Errors
 ///
@@ -187,13 +199,11 @@ where
     clause.judged(
         async {
             let (_place, store, s, era) = opened(factory).await?;
-            let others = [era.0.checked_add(1), era.0.checked_sub(1)];
-            for other in others.into_iter().flatten() {
-                let answer = store.commit(workload(&s, Era(other), 1)).await;
-                judge::refused(&answer, Error::StaleEra)?;
-            }
+            let later = Era(era.0.wrapping_add(1));
+            let answer = commit(&store, workload(&s, later, 1)).await;
+            judge::refused(&answer, Error::StaleEra)?;
             unwritten(&store, &s, &ids(1)).await?;
-            judge::head(&head(&store, &s).await?, EMPTY)?;
+            found_at(&store, &s, By::Party(party()), &[], EMPTY).await?;
             steps(&store, &s, era, 1, 1).await?;
             Ok(Ran::Held)
         }
@@ -202,12 +212,13 @@ where
 }
 
 /// Holds that a commit checks the era, then the head, then the step: no entry, an entry out of
-/// order, a time behind, an id recorded.
+/// order, a time behind, an id recorded, each over the whole step.
 ///
 /// Each step breaks two of these at once, and the answer is the one checked first: a stale era
 /// on a moved head; a moved head with no entry; a gap with a time behind; a time behind with an
-/// id recorded; and last an id recorded alone, after a step with no entry alone. Nothing is
-/// written by any.
+/// id recorded; an id recorded in a step's first entry with its second out of order, which is
+/// out of order, since each check runs over the whole step before the next; and last an id
+/// recorded alone, after a step with no entry alone. Nothing is written by any.
 ///
 /// # Errors
 ///
@@ -229,28 +240,33 @@ where
                 Vec::new(),
             );
             let now = at(1, 1);
-            judge::landed(&store.commit(first).await, now)?;
+            judge::landed(&commit(&store, first).await, now)?;
             let stale = Era(era.0.wrapping_add(1));
             let y = entry(at(1, 2), 5, &p, "y", b"y");
             let stale_and_moved = step(&s, stale, EMPTY, vec![y], Vec::new());
-            judge::refused(&store.commit(stale_and_moved).await, Error::StaleEra)?;
+            judge::refused(&commit(&store, stale_and_moved).await, Error::StaleEra)?;
             let moved_and_empty = step(&s, era, EMPTY, Vec::new(), Vec::new());
-            judge::moved_head(&store.commit(moved_and_empty).await, now)?;
+            judge::moved_head(&commit(&store, moved_and_empty).await, now)?;
             let empty = step(&s, era, now, Vec::new(), Vec::new());
-            judge::refused(&store.commit(empty).await, Error::EmptyStep)?;
+            judge::refused(&commit(&store, empty).await, Error::EmptyStep)?;
             let ordered = [
-                (entry(at(1, 3), 1, &p, "y", b"y"), Error::NotNext),
-                (entry(at(1, 2), 1, &p, "x", b"x"), Error::TimeBehind),
-                (entry(at(1, 2), 5, &p, "x", b"x"), Error::IdRecorded),
+                (vec![entry(at(1, 3), 1, &p, "y", b"y")], Error::NotNext),
+                (vec![entry(at(1, 2), 1, &p, "x", b"x")], Error::TimeBehind),
+                (
+                    vec![
+                        entry(at(1, 2), 5, &p, "x", b"x"),
+                        entry(at(1, 4), 5, &p, "y", b"y"),
+                    ],
+                    Error::NotNext,
+                ),
+                (vec![entry(at(1, 2), 5, &p, "x", b"x")], Error::IdRecorded),
             ];
             for (breaking, error) in ordered {
-                let answer = store
-                    .commit(step(&s, era, now, vec![breaking], Vec::new()))
-                    .await;
+                let answer = commit(&store, step(&s, era, now, breaking, Vec::new())).await;
                 judge::refused(&answer, error)?;
             }
             unwritten(&store, &s, &["y"]).await?;
-            judge::head(&head(&store, &s).await?, now)?;
+            head_is(&store, &s, now).await?;
             Ok(Ran::Held)
         }
         .await,

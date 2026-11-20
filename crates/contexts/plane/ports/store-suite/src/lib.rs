@@ -26,7 +26,9 @@
 //! What the suite does not hold yet: what a step adds to a measure and the seats whose head it
 //! advances, which a step writes and no call of the port reads back; content read back byte
 //! for byte, and the order of a whole ledger, which only the feed reads; overlap of a prefix or
-//! an interval of seats; that an entry's time is not after the store's own.
+//! an interval of seats; that an entry's time is not after the store's own; a step of an era
+//! before the store's, which needs a restore; and durability, an acknowledged step surviving
+//! the end of its process, which the harness that ends a process holds.
 
 pub mod beside;
 mod calls;

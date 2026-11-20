@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The judgments, over answers built by hand: each holds what a right store answers, and finds
-//! each answer a wrong store could give.
+//! The judgments, over answers built by hand: each holds what a right store answers, finds
+//! each answer a wrong store could give, and says what it found in words a person can act on.
 
 use kernel::shape::ledger::{Bookmark, Id, Signal, Time};
 use store::{Commit, Era, Error, Moved, Read, Recorded, Row};
 
 use super::{
-    chained, entry_seen_whole, equal, head, landed, moved_head, moved_signals, never_back,
-    one_landed, one_revision, refused, rows, step_whole,
+    Answered, chained, entry_seen_whole, equal, head, landed, moved_head, moved_signals,
+    never_back, one_landed, one_revision, refused, rows, step_whole,
 };
 use crate::fixture::{EMPTY, at, author, entry, head_after, linked};
 
@@ -26,53 +26,66 @@ fn read_of(at: Bookmark, found: &[(&str, &[u8])]) -> Read {
     }
 }
 
-/// A commit is judged by its whole answer.
+/// Returns what a commit answered to the step `the step`.
+fn answering(answer: Result<Commit, Error>) -> Answered {
+    Answered {
+        answer,
+        step: "the step".to_owned(),
+    }
+}
+
+/// A commit is judged by its whole answer, and what is found names the step.
 ///
 /// Scenario: what a store answers to a commit, a landing at a head, the head moved, signals
-/// changed or a refusal, each held against what was due, and against an answer of another kind
-/// or at another head.
+/// changed or a refusal, each held against what was due, and against an answer of another kind,
+/// at another head, or with signals in another order.
 ///
 /// Expected behavior:
 /// - each answer due is held;
-/// - a landing at another head, the head moved where a landing was due, other signals and
-///   another refusal are each found;
-/// - what is found says what the commit answered and what was due.
+/// - a landing at another head, the head moved where a landing was due, other signals, the same
+///   signals in another order, and another refusal are each found;
+/// - what is found names the step, what the commit answered and what was due.
 #[test]
 fn a_commit_is_judged_by_its_whole_answer() {
-    let heartbeat = vec![(Signal::Heartbeat, Id("t1".to_owned()))];
+    let (t1, t2) = (Id("t1".to_owned()), Id("t2".to_owned()));
+    let two = vec![
+        (Signal::Heartbeat, t1.clone()),
+        (Signal::Progress, t2.clone()),
+    ];
+    let swapped = vec![(Signal::Progress, t2), (Signal::Heartbeat, t1)];
+    let signals = |changed| answering(Ok(Commit::Moved(Moved::Signal { changed })));
 
     let held = [
-        landed(&Ok(Commit::Landed(at(1, 2))), at(1, 2)),
-        moved_head(&Ok(Commit::Moved(Moved::Head { now: at(1, 3) })), at(1, 3)),
-        moved_signals(
-            &Ok(Commit::Moved(Moved::Signal {
-                changed: heartbeat.clone(),
-            })),
-            heartbeat.clone(),
+        landed(&answering(Ok(Commit::Landed(at(1, 2)))), at(1, 2)),
+        moved_head(
+            &answering(Ok(Commit::Moved(Moved::Head { now: at(1, 3) }))),
+            at(1, 3),
         ),
-        refused(&Err(Error::NotNext), Error::NotNext),
+        moved_signals(&signals(two.clone()), two.clone()),
+        refused(&answering(Err(Error::NotNext)), Error::NotNext),
     ];
     let found = [
-        landed(&Ok(Commit::Landed(at(1, 3))), at(1, 2)),
-        landed(&Ok(Commit::Moved(Moved::Head { now: at(1, 2) })), at(1, 2)),
-        moved_signals(
-            &Ok(Commit::Moved(Moved::Signal {
-                changed: Vec::new(),
-            })),
-            heartbeat,
+        landed(&answering(Ok(Commit::Landed(at(1, 3)))), at(1, 2)),
+        landed(
+            &answering(Ok(Commit::Moved(Moved::Head { now: at(1, 2) }))),
+            at(1, 2),
         ),
-        refused(&Err(Error::TimeBehind), Error::NotNext),
+        moved_signals(&signals(Vec::new()), two.clone()),
+        moved_signals(&signals(swapped), two),
+        refused(&answering(Err(Error::TimeBehind)), Error::NotNext),
     ];
 
     assert_eq!(held, [Ok(()), Ok(()), Ok(()), Ok(())]);
     assert!(found.iter().all(Result::is_err), "{found:?}");
     assert_eq!(
         found[0],
-        Err("the commit answered `Landed` at (1, 3), where `Landed` at (1, 2) was due".to_owned())
+        Err(
+            "the step was answered `Landed` at (1, 3), where `Landed` at (1, 2) was due".to_owned()
+        )
     );
     assert_eq!(
-        found[3],
-        Err("the commit answered `time_behind`, where `not_next` was due".to_owned())
+        found[4],
+        Err("the step was answered `time_behind`, where `not_next` was due".to_owned())
     );
 }
 
@@ -89,41 +102,78 @@ fn a_commit_is_judged_by_its_whole_answer() {
 fn rows_are_judged_whole_each_once_in_any_order() {
     let found = read_of(at(1, 1), &[("a", b"1"), ("b", b"2")]);
 
-    let other_order = rows(&found, &[("b", b"2"), ("a", b"1")]);
+    let other_order = rows("the read", &found, &[("b", b"2"), ("a", b"1")]);
     let wrong = [
-        rows(&found, &[("a", b"1")]),
-        rows(&found, &[("a", b"1"), ("b", b"2"), ("a", b"1")]),
-        rows(&found, &[("a", b"1"), ("b", b"3")]),
+        rows("the read", &found, &[("a", b"1")]),
+        rows("the read", &found, &[("a", b"1"), ("b", b"2"), ("a", b"1")]),
+        rows("the read", &found, &[("a", b"1"), ("b", b"3")]),
     ];
 
     assert_eq!(other_order, Ok(()));
     assert!(wrong.iter().all(Result::is_err), "{wrong:?}");
 }
 
-/// A read is judged at the head it gives.
+/// What is found of rows names the read, their lengths and the first difference, and is short.
+///
+/// Scenario: a read in `a` by the entries under `large` that found a mebibyte of one byte
+/// value, where the same mebibyte with its last byte changed was due.
+///
+/// Expected behavior:
+/// - what is found names the read, says each row's length and the start of its bytes, and the
+///   row and byte at which they first differ;
+/// - it holds fewer than four hundred characters.
+#[test]
+fn what_is_found_of_rows_names_the_read_and_the_first_difference_and_is_short() {
+    let large = vec![0xA5_u8; 1 << 20];
+    let mut other = large.clone();
+    if let Some(last) = other.last_mut() {
+        *last = 0;
+    }
+    let found = read_of(at(1, 3), &[("large", &large)]);
+
+    let said = rows(
+        "the read in `a` by the entries under the id `large`",
+        &found,
+        &[("large", &other)],
+    );
+
+    let said = said.unwrap_err();
+    let start = "\\xa5".repeat(24);
+    assert_eq!(
+        said,
+        format!(
+            "the read in `a` by the entries under the id `large` found 1 rows [`large` (1048576 \
+             bytes `{start}…`)], where 1 rows [`large` (1048576 bytes `{start}…`)] were due; they \
+             first differ at row 0, at byte 1048575 of `large`"
+        )
+    );
+    assert!(said.len() < 400, "{}", said.len());
+}
+
+/// A read is judged at the head it gives, and what is found names the read.
 ///
 /// Scenario: a read at the head of revision 2, held against that head, and against the head of
 /// revision 3 and of another generation.
 ///
 /// Expected behavior:
 /// - its own head is held;
-/// - the other two are each found, and what is found names both heads.
+/// - the other two are each found, and what is found names the read and both heads.
 #[test]
 fn a_read_is_judged_at_the_head_it_gives() {
     let found = read_of(at(1, 2), &[]);
 
-    let own = head(&found, at(1, 2));
-    let later = head(&found, at(1, 3));
-    let other = head(&found, at(2, 2));
+    let own = head("the read", &found, at(1, 2));
+    let later = head("the read", &found, at(1, 3));
+    let other = head("the read", &found, at(2, 2));
 
     assert_eq!(own, Ok(()));
     assert_eq!(
         later,
-        Err("a read gave the head at (1, 2), where (1, 3) was due".to_owned())
+        Err("the read gave the head at (1, 2), where (1, 3) was due".to_owned())
     );
     assert_eq!(
         other,
-        Err("a read gave the head at (1, 2), where (2, 2) was due".to_owned())
+        Err("the read gave the head at (1, 2), where (2, 2) was due".to_owned())
     );
 }
 
@@ -253,6 +303,19 @@ fn one_read_is_judged_at_one_revision() {
     assert!(wrong.iter().all(Result::is_err), "{wrong:?}");
 }
 
+/// Returns a chain of four entries, each naming the one before it, as committed.
+fn chain() -> Vec<Recorded> {
+    let names = ["e0", "e1", "e2", "e3"];
+    names
+        .iter()
+        .enumerate()
+        .map(|(place, name)| {
+            let previous = place.checked_sub(1).map_or("none", |before| names[before]);
+            entry(at(1, 1), 1, &author("p"), name, &linked(name, previous))
+        })
+        .collect()
+}
+
 /// A chain is whole only as it was committed, in its order.
 ///
 /// Scenario: a chain of four entries, each naming the one before it, read back as committed;
@@ -266,15 +329,7 @@ fn one_read_is_judged_at_one_revision() {
 /// - the chain committed with a wrong link is found.
 #[test]
 fn a_chain_is_whole_only_as_it_was_committed_in_its_order() {
-    let names = ["e0", "e1", "e2", "e3"];
-    let committed: Vec<Recorded> = names
-        .iter()
-        .enumerate()
-        .map(|(place, name)| {
-            let previous = place.checked_sub(1).map_or("none", |before| names[before]);
-            entry(at(1, 1), 1, &author("p"), name, &linked(name, previous))
-        })
-        .collect();
+    let committed = chain();
     let read: Vec<Vec<u8>> = committed
         .iter()
         .map(|entry| entry.written.clone())
@@ -305,23 +360,64 @@ fn a_chain_is_whole_only_as_it_was_committed_in_its_order() {
     assert!(unlinked.is_err(), "{unlinked:?}");
 }
 
+/// What is found of a chain names the entry, and the link or the byte that is wrong.
+///
+/// Scenario: the chain of four entries committed with its third naming the first as the one
+/// before it, read back as committed; and the chain read back with the third's bytes changed.
+///
+/// Expected behavior:
+/// - the wrong link is said as what the entry names before it and what was due;
+/// - the changed bytes are said as each side's length and start, and the first byte that
+///   differs.
+#[test]
+fn what_is_found_of_a_chain_names_the_wrong_link_or_byte() {
+    let mut misnamed = chain();
+    misnamed[2].written = linked("e2", "e0");
+    let misnamed_read: Vec<Vec<u8>> = misnamed.iter().map(|entry| entry.written.clone()).collect();
+    let committed = chain();
+    let mut changed: Vec<Vec<u8>> = committed
+        .iter()
+        .map(|entry| entry.written.clone())
+        .collect();
+    changed[2] = linked("e2", "e7");
+
+    let link = chained(&misnamed, &misnamed_read);
+    let bytes = chained(&committed, &changed);
+
+    assert_eq!(
+        link,
+        Err(
+            "entry 2 of the chain, `e2`, names `e0` as the entry before it, where `e1` was due"
+                .to_owned()
+        )
+    );
+    assert_eq!(
+        bytes,
+        Err(
+            "entry 2 of the chain, `e2`, reads back as 17 bytes `entry e2 after e7`, where 17 \
+             bytes `entry e2 after e1` was committed; they first differ at byte 16"
+                .to_owned()
+        )
+    );
+}
+
 /// A time that runs back is found, and one that stays or moves on is held.
 ///
 /// Scenario: the store's time read at 10 and then at 10, at 11, and at 9.
 ///
 /// Expected behavior:
 /// - 10 then 10 and 10 then 11 are held;
-/// - 10 then 9 is found, and what is found names both.
+/// - 10 then 9 is found, and what is found names both and where the later was read.
 #[test]
 fn a_time_that_runs_back_is_found() {
-    let stays = never_back(Time(10), Time(10));
-    let moves = never_back(Time(10), Time(11));
-    let back = never_back(Time(10), Time(9));
+    let stays = never_back("on the handle", Time(10), Time(10));
+    let moves = never_back("on the handle", Time(10), Time(11));
+    let back = never_back("on the handle", Time(10), Time(9));
 
     assert_eq!((stays, moves), (Ok(()), Ok(())));
     assert_eq!(
         back,
-        Err("the store's time ran back from 10 to 9".to_owned())
+        Err("the store's time ran back from 10 to 9 on the handle".to_owned())
     );
 }
 

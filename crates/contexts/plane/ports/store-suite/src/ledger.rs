@@ -2,8 +2,9 @@
 //! The clauses of a step: the reads by id, by party and by overlap of regions, the store's time
 //! and the one conditional commit (§1.1; §9, clauses 1, 2, 3 and 10).
 //!
-//! Each clause opens a place of its own. Those that need several writers at once, or
-//! durability, are not run on a store that lacks it. A step of the workload carries what it
+//! Each clause opens a place of its own. Those that need several writers at once are not run
+//! on a store that lacks them; durability, an acknowledged step surviving the end of its
+//! process, is held by the harness that ends the process, and no clause here needs it. A step of the workload carries what it
 //! adds to a measure and the seat whose head it advances, and the clauses hold those by what can
 //! be read: such a step lands or is refused whole, by its entries, its facts and the head. No
 //! call of the port reads back a measure or a seat's head, so no clause holds them yet.
@@ -13,7 +14,7 @@
 //! | `order` | the unit, the revisions, the whole step, the moved head, the era, the order of the checks |
 //! | `writers` | writers that race and retry, and readers beside a writer |
 //! | `ids` | time and the pair, the id, the entry that never changes |
-//! | `kept` | bytes, content apart, the chain, durability, no end by itself |
+//! | `kept` | bytes, content apart, the chain, a commit past its handle, no end by itself |
 //! | `reads` | the reads by id, by party and by overlap of regions |
 
 mod ids;
@@ -186,11 +187,11 @@ impl Clause {
                  it moved"
             }
             Self::AStepOfAnotherEraIsRefused => {
-                "a step of an era that is not the store's is refused, and writes nothing"
+                "a step of the era after the store's, the one era this group can name, is refused"
             }
             Self::TheCommitChecksInThePortSOrder => {
                 "a commit checks the era, then the head, then the step: no entry, an entry out of \
-                 order, a time behind, an id recorded"
+                 order, a time behind, an id recorded, each check over the whole step"
             }
             Self::RacingConnectionsOneLands => {
                 "of writers that race on one head exactly one lands, and each other is told where \
@@ -230,7 +231,8 @@ impl Clause {
                  chain written whole reads back whole"
             }
             Self::AcknowledgedCommitsOutliveTheirConnection => {
-                "a commit acknowledged outlives the handle that made it (§9, clause 2)"
+                "a commit acknowledged outlives the handle that made it, while its place stands \
+                 (§9, clause 2)"
             }
             Self::TheStoreEndsNoFactByItself => {
                 "the store ends no fact by itself, one whose due time has passed included (§9, \

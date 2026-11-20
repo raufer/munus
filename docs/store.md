@@ -31,7 +31,9 @@ Each group is a trait of its own, so a part of the plane is given one group and 
 | followers | `Followers` | `feed`, a space's entries after a cursor; `save` and `cursor`, a follower's cursor saved and read |
 | the operator | `Operator` | `backup`, `restore`, `export`, `import` |
 
-No call holds a transaction open after it returns. A store also says, through `Store`, which of these it lacks: durability, failover, a backup, several writers at once.
+No call holds a transaction open after it returns. A store also says, through `Store`, which of these it lacks: durability, failover, a backup, several writers at once. That is each store's own word: a store that keeps nothing past its process lacks durability, failover and a backup, and whether it serves several writers at once is for each store to say.
+
+A signal's last value, and the last time the plane could admit anything, are each kept in place of the one before, whatever its time: a store keeps what it is given. A refusal is counted by its code, its rule and its author, and not by its nearest names.
 
 ## The one commit
 
@@ -49,16 +51,18 @@ The commit lands the step only when all three of these hold:
 
 1. the step's era is the store's;
 2. the space's head is the one the step expects;
-3. each signal it rests on has not changed.
+3. each signal it rests on still has, as its last value, the one that was read.
 
-When the era differs, the commit is refused. When the head moved, the commit says so and gives the head as it is now. When the head is in place and a signal changed, it names each signal that changed. In each case nothing is written.
+When the era differs, the commit is refused. When the head moved, the commit says so and gives the head as it is now. When the head is in place and a signal changed, it names each signal that changed, in the order the step names them; a signal of which no value was ever kept has changed. In each case nothing is written.
 
 A step is also refused when:
 
 - it holds no entry;
-- an entry does not follow the one before it;
+- an entry does not follow the one before it: in the same generation at the next revision, or at a later generation and any later revision;
 - an entry takes a time before that of the entry it follows;
 - an entry's author already has an entry under its id.
+
+These are checked in that order, each over the whole step before the next. An entry's author, for an id and for a count, is the principal and the seat it named, or the plane, and never the capacity or the chain of holds it named.
 
 ## The anchor
 

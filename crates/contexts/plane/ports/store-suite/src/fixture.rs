@@ -9,7 +9,7 @@
 //! a chain written whole can be walked when it is read back.
 
 use kernel::shape::ledger::{Bookmark, Generation, Id, Measure, Name, Revision, Space, Time};
-use kernel::shape::parties::{Author, Party, Principal};
+use kernel::shape::parties::{Author, Capacity, Party, Principal};
 use kernel::shape::seats::Seat;
 use store::{Appended, Era, Fact, Keys, Recorded, Step};
 
@@ -56,11 +56,28 @@ pub(crate) fn seat(point: &str) -> Seat {
 
 /// Returns the author that is a principal of the given name, acting as its own agent's seat.
 pub(crate) fn author(name: &str) -> Author {
+    at_seat(name, name)
+}
+
+/// Returns the author that is a principal of the given name, acting as the agent's seat at the
+/// point given.
+pub(crate) fn at_seat(name: &str, point: &str) -> Author {
+    Author::Principal {
+        principal: Principal(Name(name.to_owned())),
+        seat: seat(point),
+        capacity: None,
+        chain: Vec::new(),
+    }
+}
+
+/// Returns the author of the given name at its own agent's seat, as [`author`] does, but in the
+/// capacity of another seat and under a chain of holds: the same author of an id and of a count.
+pub(crate) fn in_capacity(name: &str) -> Author {
     Author::Principal {
         principal: Principal(Name(name.to_owned())),
         seat: seat(name),
-        capacity: None,
-        chain: Vec::new(),
+        capacity: Some(Capacity::Seat(seat("held"))),
+        chain: vec![Generation(3)],
     }
 }
 
@@ -147,10 +164,15 @@ pub(crate) fn ids(k: u64) -> Vec<String> {
 /// workload's party; one to the measure `steps`, for that party; and the workload seat's head.
 pub(crate) fn workload(space: &Space, era: Era, k: u64) -> Step {
     let before = head_after(k.saturating_sub(1));
-    let mut previous = ids(k.saturating_sub(1))
-        .last()
-        .cloned()
-        .unwrap_or_else(|| "none".to_owned());
+    // The first step's first entry follows no entry: step 0 is no step, and has no ids.
+    let mut previous = if k <= 1 {
+        "none".to_owned()
+    } else {
+        ids(k - 1)
+            .last()
+            .cloned()
+            .unwrap_or_else(|| "none".to_owned())
+    };
     let mut entries = Vec::new();
     let mut place = before;
     for id in ids(k) {
@@ -188,3 +210,33 @@ pub(crate) fn workload(space: &Space, era: Era, k: u64) -> Step {
     step.heads = vec![seat("workload")];
     step
 }
+
+/// How many facts each step of the wide workload moves.
+pub(crate) const WIDE: usize = 50;
+
+/// Returns the party the wide workload's facts name.
+pub(crate) fn wide_party() -> Party {
+    Party::Seat(seat("wide"))
+}
+
+/// Returns step `k`, from 1, of the wide workload: one entry, and every one of its facts moved
+/// to `k`.
+pub(crate) fn wide(space: &Space, era: Era, k: u64) -> Step {
+    let before = if k <= 1 { EMPTY } else { at(1, k - 1) };
+    let written = k.to_string();
+    let facts = (0..WIDE)
+        .map(|f| {
+            let keys = Keys {
+                parties: vec![wide_party()],
+                ..Keys::default()
+            };
+            fact(&format!("f{f}"), written.as_bytes(), keys)
+        })
+        .collect();
+    let name = format!("wide{k}");
+    let made = entry(next(before), k, &author("p"), &name, name.as_bytes());
+    step(space, era, before, vec![made], facts)
+}
+
+#[cfg(test)]
+mod tests;

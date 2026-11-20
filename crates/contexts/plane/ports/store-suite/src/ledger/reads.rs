@@ -8,7 +8,7 @@ use kernel::shape::seats::{Region, Seat};
 use store::{By, Fact, Keys, Ledger};
 
 use super::Clause;
-use crate::calls::{opened, read};
+use crate::calls::{commit, found, found_at, opened};
 use crate::fixture::{EMPTY, at, author, entry, fact, id, seat, space, step};
 use crate::{Broken, Factory, Ran, judge};
 
@@ -54,7 +54,7 @@ where
                 both,
                 vec![fact("f", b"one", Keys::default())],
             );
-            judge::landed(&store.commit(first).await, at(1, 2))?;
+            judge::landed(&commit(&store, first).await, at(1, 2))?;
             let moved = vec![entry(at(1, 3), 1, &p, "m", b"m")];
             let second = step(
                 &s,
@@ -63,19 +63,13 @@ where
                 moved,
                 vec![fact("f", b"two", Keys::default())],
             );
-            judge::landed(&store.commit(second).await, at(1, 3))?;
-            let f = read(&store, &s, By::Fact(id("f"))).await?;
-            judge::rows(&f, &[("f", b"two")])?;
-            judge::head(&f, at(1, 3))?;
-            judge::rows(
-                &read(&store, &s, By::Entry(id("x"))).await?,
-                &[("x", b"p's x"), ("x", b"q's x")],
-            )?;
-            judge::rows(&read(&store, &s, By::Fact(id("x"))).await?, &[])?;
-            judge::rows(&read(&store, &s, By::Entry(id("f"))).await?, &[])?;
-            let nothing = read(&store, &s, By::Fact(id("nothing"))).await?;
-            judge::rows(&nothing, &[])?;
-            judge::head(&nothing, at(1, 3))?;
+            judge::landed(&commit(&store, second).await, at(1, 3))?;
+            found_at(&store, &s, By::Fact(id("f")), &[("f", b"two")], at(1, 3)).await?;
+            let x = [("x", b"p's x".as_slice()), ("x", b"q's x")];
+            found(&store, &s, By::Entry(id("x")), &x).await?;
+            found(&store, &s, By::Fact(id("x")), &[]).await?;
+            found(&store, &s, By::Entry(id("f")), &[]).await?;
+            found_at(&store, &s, By::Fact(id("nothing")), &[], at(1, 3)).await?;
             Ok(Ran::Held)
         }
         .await,
@@ -85,8 +79,9 @@ where
 /// Holds that a read by party answers each fact whose envelope names the party, once.
 ///
 /// Three facts name two parties, one of them both; a read by each party finds its facts once,
-/// and a third party finds none. A second step moves the fact that named both to name one: the
-/// other no longer finds it.
+/// and a third party finds none. A second step moves the fact that named both to name one, and
+/// moves a fact onto a party it did not name: the first no longer finds what left it, and finds
+/// what came to it.
 ///
 /// # Errors
 ///
@@ -115,22 +110,29 @@ where
                 vec![entry(at(1, 1), 1, &p, "a", b"a")],
                 facts,
             );
-            judge::landed(&store.commit(first).await, at(1, 1))?;
-            let by = |party: &Party| read(&store, &s, By::Party(party.clone()));
-            judge::rows(&by(&one).await?, &[("f1", b"f1"), ("f2", b"f2")])?;
-            judge::rows(&by(&two).await?, &[("f2", b"f2"), ("f3", b"f3")])?;
-            judge::rows(&by(&three).await?, &[])?;
-            let moved = vec![naming("f2", b"f2 moved", vec![two.clone()])];
-            let second = step(
+            judge::landed(&commit(&store, first).await, at(1, 1))?;
+            let by = |party: &Party| By::Party(party.clone());
+            found(&store, &s, by(&one), &[("f1", b"f1"), ("f2", b"f2")]).await?;
+            found(&store, &s, by(&two), &[("f2", b"f2"), ("f3", b"f3")]).await?;
+            found(&store, &s, by(&three), &[]).await?;
+            let moved = vec![
+                naming("f2", b"f2 moved", vec![two.clone()]),
+                naming("f3", b"f3 moved", vec![two.clone(), one.clone()]),
+            ];
+            let made = vec![entry(at(1, 2), 1, &p, "b", b"b")];
+            judge::landed(
+                &commit(&store, step(&s, era, at(1, 1), made, moved)).await,
+                at(1, 2),
+            )?;
+            found(&store, &s, by(&one), &[("f1", b"f1"), ("f3", b"f3 moved")]).await?;
+            found(
+                &store,
                 &s,
-                era,
-                at(1, 1),
-                vec![entry(at(1, 2), 1, &p, "b", b"b")],
-                moved,
-            );
-            judge::landed(&store.commit(second).await, at(1, 2))?;
-            judge::rows(&by(&one).await?, &[("f1", b"f1")])?;
-            judge::rows(&by(&two).await?, &[("f2", b"f2 moved"), ("f3", b"f3")])?;
+                by(&two),
+                &[("f2", b"f2 moved"), ("f3", b"f3 moved")],
+            )
+            .await?;
+            found(&store, &s, by(&three), &[]).await?;
             Ok(Ran::Held)
         }
         .await,
@@ -185,18 +187,28 @@ where
             ];
             let made = vec![entry(at(1, 1), 1, &author("p"), "a", b"a")];
             judge::landed(
-                &store.commit(step(&s, era, EMPTY, made, holds)).await,
+                &commit(&store, step(&s, era, EMPTY, made, holds)).await,
                 at(1, 1),
             )?;
-            let by = |region: Region| read(&store, &s, By::Region(region));
-            judge::rows(
-                &by(Region::Seat(lock("a", "x"))).await?,
-                &[("h1", b"h1"), ("h2", b"h2")],
-            )?;
-            judge::rows(&by(every("lock")).await?, &[("h1", b"h1"), ("h2", b"h2")])?;
-            judge::rows(&by(every("other")).await?, &[("h3", b"h3")])?;
-            judge::rows(&by(Region::Seat(lock("b", "x"))).await?, &[("h4", b"h4")])?;
-            judge::rows(&by(Region::Seat(lock("a", "y"))).await?, &[("h2", b"h2")])?;
+            let by = |region: Region| By::Region(region);
+            let first_two = [("h1", b"h1".as_slice()), ("h2", b"h2")];
+            found(&store, &s, by(Region::Seat(lock("a", "x"))), &first_two).await?;
+            found(&store, &s, by(every("lock")), &first_two).await?;
+            found(&store, &s, by(every("other")), &[("h3", b"h3")]).await?;
+            found(
+                &store,
+                &s,
+                by(Region::Seat(lock("b", "x"))),
+                &[("h4", b"h4")],
+            )
+            .await?;
+            found(
+                &store,
+                &s,
+                by(Region::Seat(lock("a", "y"))),
+                &[("h2", b"h2")],
+            )
+            .await?;
             Ok(Ran::Held)
         }
         .await,

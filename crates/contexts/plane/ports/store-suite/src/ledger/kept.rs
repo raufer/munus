@@ -3,13 +3,13 @@
 //! apart, a chain whole, an acknowledged commit past its handle, and every fact until an entry
 //! ends it.
 
-use store::{By, Capability, Keys, Ledger};
+use store::{By, Keys, Ledger};
 
 use super::Clause;
-use crate::calls::{entries_read_back, head, opened, read, steps};
-use crate::factory::{again, answered, fresh, lacked};
+use crate::calls::{Clock, commit, entries_read_back, found, found_at, opened, read, steps};
+use crate::factory::again;
 use crate::fixture::{
-    EMPTY, at, author, entry, fact, head_after, id, next, party, size, space, step, workload,
+    EMPTY, at, author, entry, fact, head_after, id, next, party, size, step, workload,
 };
 use crate::{Broken, Factory, Ran, judge};
 
@@ -45,26 +45,15 @@ where
                 fact("every", &every, Keys::default()),
                 fact("none", &[], Keys::default()),
             ];
-            judge::landed(
-                &store.commit(step(&s, era, EMPTY, entries, facts)).await,
-                at(1, 3),
-            )?;
+            let both = step(&s, era, EMPTY, entries, facts);
+            judge::landed(&commit(&store, both).await, at(1, 3))?;
             let other = again(factory, &place).await?;
             for handle in [&store, &other] {
                 for (name, bytes) in written {
-                    judge::rows(
-                        &read(handle, &s, By::Entry(id(name))).await?,
-                        &[(name, bytes)],
-                    )?;
+                    found(handle, &s, By::Entry(id(name)), &[(name, bytes)]).await?;
                 }
-                judge::rows(
-                    &read(handle, &s, By::Fact(id("every"))).await?,
-                    &[("every", &every)],
-                )?;
-                judge::rows(
-                    &read(handle, &s, By::Fact(id("none"))).await?,
-                    &[("none", &[])],
-                )?;
+                found(handle, &s, By::Fact(id("every")), &[("every", &every)]).await?;
+                found(handle, &s, By::Fact(id("none")), &[("none", &[])]).await?;
             }
             Ok(Ran::Held)
         }
@@ -96,13 +85,10 @@ where
             let mut bare = entry(at(1, 2), 1, &p, "bare", b"");
             bare.content = b"all of it is content".to_vec();
             let both = step(&s, era, EMPTY, vec![kept, bare], Vec::new());
-            judge::landed(&store.commit(both).await, at(1, 2))?;
-            let found = read(&store, &s, By::Entry(id("kept"))).await?;
-            judge::rows(&found, &[("kept", b"what the plane wrote")])?;
-            judge::rows(
-                &read(&store, &s, By::Entry(id("bare"))).await?,
-                &[("bare", b"")],
-            )?;
+            judge::landed(&commit(&store, both).await, at(1, 2))?;
+            let kept: [(&str, &[u8]); 1] = [("kept", b"what the plane wrote")];
+            found(&store, &s, By::Entry(id("kept")), &kept).await?;
+            found(&store, &s, By::Entry(id("bare")), &[("bare", b"")]).await?;
             Ok(Ran::Held)
         }
         .await,
@@ -113,9 +99,9 @@ where
 /// chain written whole reads back whole.
 ///
 /// Twenty workload steps write a chain of entries, each naming the one before it in what the
-/// plane wrote of it; each is read back by its id, in the order committed, and the chain walks
-/// whole. The order of the whole ledger is read by the feed alone, which this group does not
-/// hold; recomputing the hash of each link is a follower's.
+/// plane wrote of it, the first naming none; each is read back by its id, in the order
+/// committed, and the chain walks whole. The order of the whole ledger is read by the feed
+/// alone, which this group does not hold; recomputing the hash of each link is a follower's.
 ///
 /// # Errors
 ///
@@ -140,7 +126,8 @@ where
                     [row] => chain.push(row.written.clone()),
                     rows => {
                         return Err(format!(
-                            "a read by the id `{}` found {} rows, where one was due",
+                            "the read in `a` by the entries under the id `{}` found {} rows, \
+                             where one was due",
                             written.id.0,
                             rows.len()
                         ));
@@ -157,8 +144,10 @@ where
 /// Holds that a commit acknowledged outlives the handle that made it (§9, clause 2).
 ///
 /// A handle commits twenty-five workload steps and is dropped; a handle opened on the same place
-/// after it finds the head, the facts and every entry as acknowledged. It is not run on a store
-/// that lacks durability.
+/// after it, while the place stands, finds the head, the facts and every entry as acknowledged.
+/// Every store keeps this, so the clause needs no capability. Durability itself, an
+/// acknowledged step surviving the end of the process that wrote it, is held by the harness that
+/// ends the process, which is where a store's lack of durability is read.
 ///
 /// # Errors
 ///
@@ -173,25 +162,16 @@ where
     let clause = Clause::AcknowledgedCommitsOutliveTheirConnection;
     clause.judged(
         async {
-            let (place, writer) = fresh(factory).await?;
-            if let Some(lacked) = lacked(&writer, Capability::Durability) {
-                return Ok(lacked);
-            }
-            let s = space("a");
-            let era = head(&writer, &s).await?.era;
+            let (place, writer, s, era) = opened(factory).await?;
             steps(&writer, &s, era, 1, STEPS).await?;
             drop(writer);
             let reader = again(factory, &place).await?;
-            let facts = read(&reader, &s, By::Party(party())).await?;
             let (steps_now, size_now) = (STEPS.to_string(), size(STEPS).to_string());
-            judge::rows(
-                &facts,
-                &[
-                    ("steps", steps_now.as_bytes()),
-                    ("size", size_now.as_bytes()),
-                ],
-            )?;
-            judge::head(&facts, head_after(STEPS))?;
+            let facts = [
+                ("steps", steps_now.as_bytes()),
+                ("size", size_now.as_bytes()),
+            ];
+            found_at(&reader, &s, By::Party(party()), &facts, head_after(STEPS)).await?;
             entries_read_back(&reader, &s, era, 1, STEPS).await?;
             Ok(Ran::Held)
         }
@@ -216,7 +196,8 @@ where
     clause.judged(
         async {
             let (_place, store, s, era) = opened(factory).await?;
-            let now = answered("time", store.time().await)?;
+            let mut clock = Clock::default();
+            let now = clock.read(&store, "before the facts were written").await?;
             let keys = |due| Keys {
                 parties: vec![party()],
                 due,
@@ -227,36 +208,22 @@ where
                 fact("due", b"due", keys(Some(now))),
                 fact("never", b"never", keys(None)),
             ];
-            let first = step(
-                &s,
-                era,
-                EMPTY,
-                vec![entry(at(1, 1), now.0, &p, "made", b"made")],
-                facts,
-            );
-            judge::landed(&store.commit(first).await, at(1, 1))?;
+            let made = vec![entry(at(1, 1), now.0, &p, "made", b"made")];
+            judge::landed(
+                &commit(&store, step(&s, era, EMPTY, made, facts)).await,
+                at(1, 1),
+            )?;
             for k in 2..=6 {
                 let name = format!("later{k}");
-                let later = step(
-                    &s,
-                    era,
-                    at(1, k - 1),
-                    vec![entry(at(1, k), now.0, &p, &name, b"later")],
-                    Vec::new(),
-                );
-                judge::landed(&store.commit(later).await, at(1, k))?;
+                let later = vec![entry(at(1, k), now.0, &p, &name, b"later")];
+                let answer = commit(&store, step(&s, era, at(1, k - 1), later, Vec::new())).await;
+                judge::landed(&answer, at(1, k))?;
             }
-            judge::never_back(now, answered("time", store.time().await)?)?;
-            judge::rows(
-                &read(&store, &s, By::Fact(id("due"))).await?,
-                &[("due", b"due")],
-            )?;
-            judge::rows(
-                &read(&store, &s, By::Fact(id("never"))).await?,
-                &[("never", b"never")],
-            )?;
-            let both = read(&store, &s, By::Party(party())).await?;
-            judge::rows(&both, &[("due", b"due"), ("never", b"never")])?;
+            clock.read(&store, "after five more steps").await?;
+            found(&store, &s, By::Fact(id("due")), &[("due", b"due")]).await?;
+            found(&store, &s, By::Fact(id("never")), &[("never", b"never")]).await?;
+            let both = [("due", b"due".as_slice()), ("never", b"never")];
+            found(&store, &s, By::Party(party()), &both).await?;
             Ok(Ran::Held)
         }
         .await,

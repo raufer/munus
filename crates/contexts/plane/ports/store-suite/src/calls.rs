@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The calls the clauses make again and again: a store opened on a new place with its era, a
-//! read, the workload's steps committed, and entries read back or found missing by their ids.
+//! read judged by the rows and the head it is due, a commit with the step it answered, the
+//! workload's steps committed, entries read back or found missing by their ids, and the store's
+//! time read again and again.
 
-use kernel::shape::ledger::{Bookmark, Space};
-use store::{By, Era, Ledger, Read};
+use kernel::shape::ledger::{Bookmark, Space, Time};
+use store::{By, Era, Ledger, Read, Step};
 
 use crate::Factory;
 use crate::factory::{answered, fresh};
 use crate::fixture::{head_after, id, space, workload};
-use crate::judge;
+use crate::judge::{self, Answered};
 
 /// The id under which nothing is written: a read by it says the era and the head alone.
 const NOTHING: &str = "nothing is written under this id";
@@ -27,6 +29,18 @@ where
     Ok((place, store, home, era))
 }
 
+/// Returns a read in words: its space and its index with the key.
+pub(crate) fn which(space: &Space, by: &By) -> String {
+    let key = match by {
+        By::Fact(id) => format!("the fact `{}`", id.0),
+        By::Entry(id) => format!("the entries under the id `{}`", id.0),
+        By::Party(party) => format!("party, of {party:?}"),
+        By::Region(region) => format!("region, of {region:?}"),
+        By::Due(time) => format!("due time, by {}", time.0),
+    };
+    format!("the read in `{}` by {key}", space.0.0)
+}
+
 /// Returns what a read found, or what the store answered in place of it.
 pub(crate) async fn read<L: Ledger>(store: &L, space: &Space, by: By) -> Result<Read, String> {
     answered("read", store.read(space, by).await)
@@ -35,6 +49,51 @@ pub(crate) async fn read<L: Ledger>(store: &L, space: &Space, by: By) -> Result<
 /// Returns a read that finds nothing, for the era and the head it was read at.
 pub(crate) async fn head<L: Ledger>(store: &L, space: &Space) -> Result<Read, String> {
     read(store, space, By::Fact(id(NOTHING))).await
+}
+
+/// Holds that a space's head is the one given.
+pub(crate) async fn head_is<L: Ledger>(
+    store: &L,
+    space: &Space,
+    due: Bookmark,
+) -> Result<(), String> {
+    let what = format!("a read of the head of `{}`", space.0.0);
+    judge::head(&what, &head(store, space).await?, due)
+}
+
+/// Holds that a read finds exactly these rows, and returns it.
+pub(crate) async fn found<L: Ledger>(
+    store: &L,
+    space: &Space,
+    by: By,
+    due: &[(&str, &[u8])],
+) -> Result<Read, String> {
+    let what = which(space, &by);
+    let read = read(store, space, by).await?;
+    judge::rows(&what, &read, due)?;
+    Ok(read)
+}
+
+/// Holds that a read finds exactly these rows, at the head given.
+pub(crate) async fn found_at<L: Ledger>(
+    store: &L,
+    space: &Space,
+    by: By,
+    due: &[(&str, &[u8])],
+    at: Bookmark,
+) -> Result<(), String> {
+    let what = which(space, &by);
+    let read = found(store, space, by, due).await?;
+    judge::head(&what, &read, at)
+}
+
+/// Returns what a commit answered, with the step it answered.
+pub(crate) async fn commit<L: Ledger>(store: &L, step: Step) -> Answered {
+    let about = judge::about(&step);
+    Answered {
+        answer: store.commit(step).await,
+        step: about,
+    }
 }
 
 /// Commits workload steps `from` to `to`, each on the head of the one before, and returns the
@@ -47,8 +106,7 @@ pub(crate) async fn steps<L: Ledger>(
     to: u64,
 ) -> Result<Bookmark, String> {
     for k in from..=to {
-        let answer = store.commit(workload(space, era, k)).await;
-        judge::landed(&answer, head_after(k))?;
+        judge::landed(&commit(store, workload(space, era, k)).await, head_after(k))?;
     }
     Ok(head_after(to))
 }
@@ -63,8 +121,8 @@ pub(crate) async fn entries_read_back<L: Ledger>(
 ) -> Result<(), String> {
     for k in from..=to {
         for written in workload(space, era, k).entries {
-            let found = read(store, space, By::Entry(written.id.clone())).await?;
-            judge::rows(&found, &[(&written.id.0, &written.written)])?;
+            let due: [(&str, &[u8]); 1] = [(&written.id.0, &written.written)];
+            found(store, space, By::Entry(written.id.clone()), &due).await?;
         }
     }
     Ok(())
@@ -77,10 +135,27 @@ pub(crate) async fn unwritten<L: Ledger, S: AsRef<str>>(
     ids: &[S],
 ) -> Result<(), String> {
     for unwritten in ids {
-        judge::rows(
-            &read(store, space, By::Entry(id(unwritten.as_ref()))).await?,
-            &[],
-        )?;
+        found(store, space, By::Entry(id(unwritten.as_ref())), &[]).await?;
     }
     Ok(())
+}
+
+/// Holds the store's time, read again and again, to the rule that it never runs back.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Clock {
+    /// The latest time read, or none before the first.
+    last: Option<Time>,
+}
+
+impl Clock {
+    /// Reads the store's time on `store`, holds that it is not before the one read before, and
+    /// returns it; `what` says where it was read.
+    pub(crate) async fn read<L: Ledger>(&mut self, store: &L, what: &str) -> Result<Time, String> {
+        let now = answered("time", store.time().await)?;
+        if let Some(last) = self.last {
+            judge::never_back(what, last, now)?;
+        }
+        self.last = Some(now);
+        Ok(now)
+    }
 }

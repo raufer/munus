@@ -12,9 +12,7 @@
 use std::future::poll_fn;
 use std::task::Poll;
 
-use store::{Capability, Error, Store};
-
-use crate::Ran;
+use store::{Error, Store};
 
 /// Names how a store's tests hand the suite a store: a new place, handles on it, and a way to
 /// run work at once.
@@ -66,14 +64,6 @@ pub(crate) async fn fresh<F: Factory>(factory: &F) -> Result<(F::Place, F::Opene
 /// Returns another handle on the store kept at `place`.
 pub(crate) async fn again<F: Factory>(factory: &F, place: &F::Place) -> Result<F::Opened, String> {
     answered("open", factory.open(place).await)
-}
-
-/// Returns that the clause was not run, where the store lacks the capability it needs.
-pub(crate) fn lacked<S: Store>(store: &S, capability: Capability) -> Option<Ran> {
-    store
-        .lacks()
-        .contains(&capability)
-        .then_some(Ran::Lacked(capability))
 }
 
 /// Gives way once to whatever else the caller's runtime has to run, so that a loop of calls

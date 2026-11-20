@@ -16,8 +16,8 @@ const NEEDING: [(&str, Capability); 3] = [
         Capability::SeveralWriters,
     ),
     (
-        "acknowledged_commits_outlive_their_connection",
-        Capability::Durability,
+        "refusals_and_signals_from_writers_at_once_are_each_kept",
+        Capability::SeveralWriters,
     ),
 ];
 
@@ -68,7 +68,7 @@ fn every_clause_fails_against_a_store_that_has_built_nothing() {
 ///
 /// Expected behavior:
 /// - each breaks under the member's name and the sentence it holds;
-/// - the twenty-six names are each distinct.
+/// - the twenty-seven names are each distinct.
 #[test]
 fn each_clause_run_alone_fails_under_its_own_name_and_sentence() {
     let factory = Unbuilt::lacking(&[]);
@@ -93,7 +93,7 @@ fn each_clause_run_alone_fails_under_its_own_name_and_sentence() {
     let mut names = every_name();
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), 26);
+    assert_eq!(names.len(), 27);
 }
 
 /// A store that lacks every capability is not run on the clauses that need one, and fails every
@@ -103,8 +103,8 @@ fn each_clause_run_alone_fails_under_its_own_name_and_sentence() {
 /// failover, a backup and several writers at once, run through every clause of the two groups.
 ///
 /// Expected behavior:
-/// - the two clauses of several writers and the one of durability are not run, each with the
-///   capability it needs;
+/// - the three clauses of several writers at once, two of a step and one of what takes no
+///   revision, are not run, each with the capability it needs;
 /// - no clause holds;
 /// - every other clause breaks, in the order of the two groups.
 #[test]
@@ -134,8 +134,8 @@ fn a_store_that_lacks_every_capability_is_not_run_on_the_clauses_that_need_one()
 /// durability, failover, a backup, or several writers at once. What varies is the capability.
 ///
 /// Expected behavior:
-/// - lacking durability, only the clause of durability is not run; lacking several writers at
-///   once, only the two clauses of several writers; lacking failover or a backup, none;
+/// - lacking several writers at once, only its three clauses are not run; lacking durability,
+///   failover or a backup, none is, since no clause of these two groups needs one;
 /// - no clause holds;
 /// - every clause that is run breaks.
 #[test]
@@ -152,6 +152,6 @@ fn each_capability_lacked_alone_keeps_from_running_only_the_clauses_that_need_it
             .collect();
         assert_eq!(run.lacked(), due, "{capability:?}");
         assert_eq!(run.held(), Vec::<&str>::new(), "{capability:?}");
-        assert_eq!(run.broken().len() + due.len(), 26, "{capability:?}");
+        assert_eq!(run.broken().len() + due.len(), 27, "{capability:?}");
     }
 }
