@@ -40,6 +40,8 @@ def crates_index(name: str) -> str:
 
 def crates(folder: Path) -> None:
     for crate in sorted(folder.glob("*.crate")):
+        # The version is three plain numbers (package.py refuses any other),
+        # so the name is all before the last `-`.
         name, _, version = crate.stem.rpartition("-")
         digest = hashlib.sha256(crate.read_bytes()).hexdigest()
         try:
@@ -65,6 +67,13 @@ def npm(packages: list[Path]) -> None:
             if member is None:
                 sys.exit(f"published.py: `{package}` holds no `package/package.json`.")
             manifest = json.load(member)
+        # A package npm does not hold at all is created only by a person's
+        # sign-in (docs/release.md, "The first release"), never by this job.
+        exists = subprocess.run(["npm", "view", manifest["name"], "name"], capture_output=True, text=True)
+        if exists.returncode != 0:
+            if "E404" in exists.stderr:
+                sys.exit(f"published.py: npm holds no package `{manifest['name']}`: its first version is staged by hand from this run's `{package.name}`, as docs/release.md says.")
+            sys.exit(f"published.py: `npm view {manifest['name']}` failed: {exists.stderr.strip()}")
         spec = f"{manifest['name']}@{manifest['version']}"
         integrity = "sha512-" + base64.b64encode(hashlib.sha512(package.read_bytes()).digest()).decode()
         asked = subprocess.run(["npm", "view", spec, "dist.integrity"], capture_output=True, text=True)

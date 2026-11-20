@@ -3,10 +3,10 @@
 //! it again. The version is `version` of `[workspace.package]` in the root
 //! `Cargo.toml`, which every published crate inherits; the scope on npm and
 //! the project on `PyPI` are `npm-scope` and `pypi-project` of
-//! `packaging/release.toml`. A published crate that states a version of its
-//! own is a finding at that line, and so is a line of the workflow, or of a
-//! file under `packaging/` other than the home, that spells the scope or the
-//! version: that file is to read it from its home.
+//! `packaging/release.toml`. A line of the workflow, or of a file under
+//! `packaging/` other than the home, that spells the scope or the version is a
+//! finding at that line: that file is to read it from its home. Where else the
+//! version must be is `places`.
 
 use std::path::{Path, PathBuf};
 
@@ -14,7 +14,6 @@ use toml::de::{DeTable, DeValue};
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
-use crate::map::table::line_of;
 use crate::release::{HOME, LINT, WORKFLOW};
 use crate::system::System;
 
@@ -87,37 +86,6 @@ fn key(text: &str, file: &str, path: &[&str]) -> Result<String, Box<Finding>> {
         Some(DeValue::String(value)) if !value.is_empty() => Ok(value.to_string()),
         Some(_) | None => Err(missing()),
     }
-}
-
-/// The finding of each published crate whose manifest states a version of
-/// its own, at that line, instead of `version.workspace = true`.
-#[must_use]
-pub fn inherited(context: &Context, system: &dyn System) -> Vec<Finding> {
-    context
-        .packages
-        .iter()
-        .filter(|member| member.published.is_some())
-        .filter_map(|member| {
-            let text = system.read(&context.root.join(&member.manifest)).ok()?;
-            let document = DeTable::parse(&text).ok()?;
-            let package = document.get_ref().get("package")?.get_ref().as_table()?;
-            let (key, value) = package.get_key_value("version")?;
-            let inherits = value
-                .get_ref()
-                .as_table()
-                .and_then(|table| table.get("workspace"))
-                .is_some_and(|workspace| matches!(workspace.get_ref(), DeValue::Boolean(true)));
-            (!inherits).then(|| {
-                Finding::new(
-                    LINT,
-                    &member.manifest,
-                    line_of(&text, key.span().start),
-                    &format!("The published crate `{}` states a version of its own, and every artefact of a release takes the workspace's one version", member.name),
-                    "Write `version.workspace = true`, so that the crate takes `version` of `[workspace.package]` in the root `Cargo.toml`.",
-                )
-            })
-        })
-        .collect()
 }
 
 /// The finding of each line of the workflow, or of a file under `packaging/`
@@ -199,25 +167,40 @@ fn under(system: &dyn System, folder: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Each line of `text` that spells the scope, or the version as a value of
-/// its own: after a quote, `@`, `-`, `=` or a space, and before no digit and
-/// no dot with a digit after it, so that `0.1.0` is not found in `10.1.0` or
-/// `0.1.0.1`, and is found in `-0.1.0.tgz`.
+/// Each line of `text` that spells the scope, as a name of its own: before
+/// no letter, digit, `-` or `_`, so that `@munus` is found in `@munus/x`,
+/// `"@munus"` and `'@munus'` and not in `@munusx`; or the version, as a value
+/// of its own: after no digit or dot, and before no digit and no dot with a
+/// digit after it, so that `0.1.0` is found in `-0.1.0.tgz`, `/0.1.0/` and
+/// `v0.1.0`, and not in `10.1.0` or `0.1.0.1`, nor on the line of an
+/// action's reference, `uses:`, whose comment is the action's version.
 #[must_use]
 pub fn spelled(text: &str, stated: &Stated) -> Vec<(u32, Spelled)> {
     let mut found = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let number = u32::try_from(index + 1).unwrap_or(u32::MAX);
-        if line.contains(&format!("{}/", stated.scope))
-            || line.contains(&format!("\"{}\"", stated.scope))
-        {
+        if has_scope(line, &stated.scope) {
             found.push((number, Spelled::Scope));
         }
-        if has_version(line, &stated.version) {
+        // An action's reference names the action's own version.
+        if !line.trim_start().starts_with("uses:")
+            && !line.trim_start().starts_with("- uses:")
+            && has_version(line, &stated.version)
+        {
             found.push((number, Spelled::Version));
         }
     }
     found
+}
+
+/// Whether `line` holds `scope` as a name of its own.
+fn has_scope(line: &str, scope: &str) -> bool {
+    line.match_indices(scope).any(|(at, _)| {
+        let after = line
+            .get(at + scope.len()..)
+            .and_then(|tail| tail.chars().next());
+        !after.is_some_and(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    })
 }
 
 /// Whether `line` holds `version` as a value of its own.
@@ -230,7 +213,7 @@ fn has_version(line: &str, version: &str) -> bool {
             Some(c) => c.is_ascii_digit(),
             None => false,
         };
-        before.is_some_and(|c| matches!(c, '"' | '\'' | '@' | '-' | '=' | ' ')) && !longer
+        !before.is_some_and(|c| c.is_ascii_digit() || c == '.') && !longer
     })
 }
 
@@ -253,17 +236,26 @@ mod tests {
         assert!(has_version("uv==0.1.0", "0.1.0"));
         assert!(!has_version("uses: x@abc # v10.1.0", "0.1.0"));
         assert!(!has_version("cargo-cyclonedx 0.1.0.1", "0.1.0"));
-        assert!(!has_version("v0.1.0", "0.1.0"));
+        assert!(has_version("v0.1.0", "0.1.0"));
+        assert!(has_version("# see artefacts/0.1.0/", "0.1.0"));
+        assert!(!has_version("1.0.1.0", "0.1.0"));
     }
 
     #[test]
     fn the_scope_is_found_as_a_name_s_scope_or_a_value() {
         let found = spelled(
-            "a\nname: \"@munus/munus\"\nscope=\"@munus\"\n@munusx\n",
+            "a\nname: \"@munus/munus\"\nscope=\"@munus\"\n@munusx\nSCOPE = '@munus'\n@munus-x\n",
             &stated(),
         );
 
-        assert_eq!(found, [(2, Spelled::Scope), (3, Spelled::Scope)]);
+        assert_eq!(
+            found,
+            [
+                (2, Spelled::Scope),
+                (3, Spelled::Scope),
+                (5, Spelled::Scope)
+            ]
+        );
     }
 
     #[test]

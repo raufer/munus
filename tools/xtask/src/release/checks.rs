@@ -2,9 +2,11 @@
 //! What the producer, `packaging/package.py`, writes, judged against what
 //! the homes state: the name of every file a release holds carries the
 //! workspace's version, a wheel's name the project, an npm package's the
-//! scope; and the npm package that chooses a platform's package is in the
-//! scope, at the version, and depends on each platform's package at the
-//! version, in the scope. Each finding falls on the producer.
+//! scope; every npm package is in the scope, at the version, and carries
+//! `NOTICE`; a platform's package is named by Node's words for its `os` and
+//! `cpu`; the package that chooses depends on each platform's package at the
+//! version; and the wheels' `METADATA` names the project at the version. Each
+//! finding falls on the producer.
 
 use std::ffi::OsStr;
 use std::path::Path;
@@ -68,68 +70,161 @@ pub fn names(listing: &str, stated: &Stated) -> Vec<Finding> {
     findings
 }
 
-/// The finding of each way the manifest of the package that chooses, its
-/// `package.json` as `text`, departs from the scope and the version.
+/// Node's words for a system and a processor, as `process.platform` and
+/// `process.arch` give them, which the launcher joins to find a platform's
+/// package.
+const NODE_SYSTEMS: [&str; 7] = [
+    "aix", "darwin", "freebsd", "linux", "openbsd", "sunos", "win32",
+];
+const NODE_CPUS: [&str; 10] = [
+    "arm", "arm64", "ia32", "loong64", "mips", "mipsel", "ppc64", "riscv64", "s390x", "x64",
+];
+
+/// The finding of each way the producer's `manifests`, as `text`, depart
+/// from the scope, the project and the version: each npm package's name,
+/// version and `files`; a platform's `os` and `cpu`, which name its package;
+/// the optional dependencies of the package that chooses; the wheels'
+/// `METADATA`.
 #[must_use]
-pub fn chooser(text: &str, stated: &Stated) -> Vec<Finding> {
-    let Ok(manifest) = serde_json::from_str::<Value>(text) else {
-        return vec![at_producer(
-            "The `package.json` of the npm package that chooses is not JSON",
-            "Write it with `json.dumps`, as the producer does.",
-        )];
+pub fn manifests(text: &str, stated: &Stated) -> Vec<Finding> {
+    let Ok(manifests) = serde_json::from_str::<Value>(text) else {
+        return vec![fault("The producer's `manifests` are not JSON")];
     };
-    let in_scope = |name: &str| name.starts_with(&format!("{}/", stated.scope));
-    let name = manifest
-        .get("name")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
+    let packages: Vec<&Value> = manifests
+        .get("packages")
+        .and_then(Value::as_array)
+        .map_or_else(Vec::new, |packages| packages.iter().collect());
+    let (choosers, platforms): (Vec<&Value>, Vec<&Value>) = packages
+        .into_iter()
+        .partition(|package| package.get("optionalDependencies").is_some());
     let mut faults = Vec::new();
-    if !in_scope(name) {
+    if choosers.len() != 1 {
         faults.push(format!(
-            "is named `{name}`, outside the scope `{}`",
+            "The producer writes {} npm packages that choose, and a release has one",
+            choosers.len()
+        ));
+    }
+    for package in platforms.iter().chain(&choosers) {
+        faults.extend(package_faults(package, stated));
+    }
+    for platform in &platforms {
+        faults.extend(platform_fault(platform, stated));
+    }
+    for chooser in &choosers {
+        faults.extend(chooser_faults(chooser, &platforms, stated));
+    }
+    let metadata = text_of(&manifests, "metadata");
+    let field = |key: &str| {
+        metadata
+            .lines()
+            .take_while(|line| !line.is_empty())
+            .find_map(|line| line.strip_prefix(key))
+            .unwrap_or_default()
+    };
+    if field("Name: ") != stated.project || field("Version: ") != stated.version {
+        faults.push(format!(
+            "The wheels' `METADATA` names `{}` at `{}`, and the release is the project `{}` at `{}`",
+            field("Name: "),
+            field("Version: "),
+            stated.project,
+            stated.version
+        ));
+    }
+    faults.iter().map(|message| fault(message)).collect()
+}
+
+/// The faults of one npm package's name, version and `files`.
+fn package_faults(package: &Value, stated: &Stated) -> Vec<String> {
+    let name = text_of(package, "name");
+    let mut faults = Vec::new();
+    if !name.starts_with(&format!("{}/", stated.scope)) {
+        faults.push(format!(
+            "The npm package `{name}` is outside the scope `{}`",
             stated.scope
         ));
     }
-    let version = manifest
-        .get("version")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
+    let version = text_of(package, "version");
     if version != stated.version {
-        faults.push(format!("is at `{version}`"));
+        faults.push(format!(
+            "The npm package `{name}` is at `{version}`, and the release is at `{}`",
+            stated.version
+        ));
     }
-    let files = manifest.get("files").and_then(Value::as_array);
+    let files = package.get("files").and_then(Value::as_array);
     if !files.is_some_and(|files| files.iter().any(|file| file.as_str() == Some("NOTICE"))) {
-        faults.push(
-            "names no `NOTICE` in `files`, so the licence's notice does not travel with it"
-                .to_owned(),
-        );
+        faults.push(format!("The npm package `{name}` names no `NOTICE` in `files`, so the licence's notice does not travel with it"));
     }
-    let optional = manifest
+    faults
+}
+
+/// The fault of a platform's package whose `os` and `cpu` are not one word
+/// each of Node's, or whose name is not `<scope>/<os>-<cpu>`.
+fn platform_fault(platform: &Value, stated: &Stated) -> Option<String> {
+    let name = text_of(platform, "name");
+    let one = |key: &str| match platform
+        .get(key)
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+    {
+        Some([word]) => word.as_str().unwrap_or_default(),
+        Some(_) | None => "",
+    };
+    let (system, cpu) = (one("os"), one("cpu"));
+    let known = NODE_SYSTEMS.contains(&system) && NODE_CPUS.contains(&cpu);
+    (!known || name != format!("{}/{system}-{cpu}", stated.scope)).then(|| {
+        format!("The npm package `{name}` is for `os` `{system}` and `cpu` `{cpu}`, and a platform's package is `<scope>/<os>-<cpu>` in Node's words, one each, which the launcher looks up")
+    })
+}
+
+/// The faults of the package that chooses: it depends on each platform's
+/// package, and on no other, at the version.
+fn chooser_faults(chooser: &Value, platforms: &[&Value], stated: &Stated) -> Vec<String> {
+    let optional = chooser
         .get("optionalDependencies")
         .and_then(Value::as_object);
-    if optional.is_none_or(serde_json::Map::is_empty) {
-        faults.push("depends on no platform's package".to_owned());
+    let mut wanted: Vec<&str> = optional
+        .into_iter()
+        .flatten()
+        .map(|(name, _)| name.as_str())
+        .collect();
+    let mut have: Vec<&str> = platforms
+        .iter()
+        .map(|platform| text_of(platform, "name"))
+        .collect();
+    wanted.sort_unstable();
+    have.sort_unstable();
+    let mut faults = Vec::new();
+    if wanted.is_empty() || wanted != have {
+        faults.push(format!("The npm package that chooses depends on {wanted:?}, and the platforms' packages are {have:?}"));
     }
-    for (dependency, wanted) in optional.into_iter().flatten() {
-        let wanted = wanted.as_str().unwrap_or_default();
-        if !in_scope(dependency) || wanted != stated.version {
-            faults.push(format!("depends on `{dependency}` at `{wanted}`"));
+    for (dependency, version) in optional.into_iter().flatten() {
+        let version = version.as_str().unwrap_or_default();
+        if version != stated.version {
+            faults.push(format!(
+                "The npm package that chooses depends on `{dependency}` at `{version}`, and the release is at `{}`",
+                stated.version
+            ));
         }
     }
     faults
-        .into_iter()
-        .map(|fault| {
-            at_producer(
-                &format!("The npm package that chooses {fault}, and the release is at `{}` in the scope `{}`", stated.version, stated.scope),
-                "Write its name, its version and each optional dependency from `packaging/release.toml` and the workspace's version, and `NOTICE` in its `files`, as the producer's command `chooser` does.",
-            )
-        })
-        .collect()
+}
+
+/// The string at `key` of a JSON object, or nothing.
+fn text_of<'a>(value: &'a Value, key: &str) -> &'a str {
+    value.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+/// The finding of one fault of what the producer writes.
+fn fault(message: &str) -> Finding {
+    at_producer(
+        message,
+        "Write each npm package and the wheels' `METADATA` from `packaging/release.toml` and the workspace's version, as the producer's `Release` does, and run its command `manifests` to read them.",
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{chooser, names};
+    use super::{manifests, names};
     use crate::release::stated::Stated;
 
     fn stated() -> Stated {
@@ -162,29 +257,53 @@ mod tests {
         assert_eq!(names("", &stated()).len(), 1);
     }
 
-    #[test]
-    fn the_package_that_chooses_is_in_the_scope_at_the_version() {
-        let good = r#"{"name":"@munus/munus","version":"0.1.0","files":["NOTICE"],"optionalDependencies":{"@munus/linux-x64":"0.1.0"}}"#;
-        let bad = r#"{"name":"@other/munus","version":"0.1.0","files":["NOTICE"],"optionalDependencies":{"@munus/linux-x64":"0.0.9"}}"#;
+    /// What the producer's `manifests` print, with one platform.
+    fn printed(chooser_version: &str, os: &str, metadata_version: &str) -> String {
+        format!(
+            r#"{{"packages":[{{"name":"@munus/darwin-arm64","version":"0.1.0","os":["{os}"],"cpu":["arm64"],"files":["bin/munus","NOTICE"]}},{{"name":"@munus/munus","version":"0.1.0","files":["NOTICE"],"optionalDependencies":{{"@munus/darwin-arm64":"{chooser_version}"}}}}],"metadata":"Metadata-Version: 2.4\nName: munus\nVersion: {metadata_version}\n\nVersion: 9.9.9\n"}}"#
+        )
+    }
 
-        assert_eq!(chooser(good, &stated()), Vec::new());
-        let found: Vec<String> = chooser(bad, &stated())
-            .iter()
-            .map(|f| f.message.clone())
-            .collect();
-        assert_eq!(found.len(), 2, "{found:?}");
-        assert!(found[0].starts_with("The npm package that chooses is named `@other/munus`"));
-        assert!(
-            found[1].starts_with(
-                "The npm package that chooses depends on `@munus/linux-x64` at `0.0.9`"
-            )
+    #[test]
+    fn every_manifest_and_the_metadata_carry_the_scope_the_project_and_the_version() {
+        assert_eq!(
+            manifests(&printed("0.1.0", "darwin", "0.1.0"), &stated()),
+            Vec::new()
         );
-        let bare: Vec<String> = chooser(r#"{"name":"@munus/munus","version":"0.1.0"}"#, &stated())
-            .iter()
-            .map(|f| f.message.clone())
-            .collect();
-        assert_eq!(bare.len(), 2, "{bare:?}");
-        assert!(bare[0].contains("names no `NOTICE` in `files`"));
-        assert!(bare[1].contains("depends on no platform's package"));
+        let found = |text: &str| -> Vec<String> {
+            manifests(text, &stated())
+                .iter()
+                .map(|f| f.message.clone())
+                .collect()
+        };
+
+        let caret = found(&printed("^0.1.0", "darwin", "0.1.0"));
+        assert_eq!(caret.len(), 1, "{caret:?}");
+        assert!(caret[0].contains("depends on `@munus/darwin-arm64` at `^0.1.0`"));
+        let word = found(&printed("0.1.0", "macos", "0.1.0"));
+        assert!(
+            word[0].contains("is for `os` `macos` and `cpu` `arm64`"),
+            "{word:?}"
+        );
+        let metadata = found(&printed("0.1.0", "darwin", "0.0.9"));
+        assert!(
+            metadata[0].contains("`METADATA` names `munus` at `0.0.9`"),
+            "{metadata:?}"
+        );
+        let bare = found(
+            r#"{"packages":[{"name":"@other/x","version":"0.2.0","optionalDependencies":{}}],"metadata":""}"#,
+        );
+        assert!(
+            bare.iter()
+                .any(|f| f.contains("is outside the scope `@munus`")),
+            "{bare:?}"
+        );
+        assert!(bare.iter().any(|f| f.contains("is at `0.2.0`")), "{bare:?}");
+        assert!(
+            bare.iter().any(|f| f.contains("names no `NOTICE`")),
+            "{bare:?}"
+        );
+        assert!(bare.iter().any(|f| f.contains("depends on []")), "{bare:?}");
+        assert_eq!(found("not json").len(), 1);
     }
 }

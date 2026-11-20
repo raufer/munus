@@ -84,18 +84,45 @@ pub const HUBS: [(&str, &str); 5] = [
     ("/r/tools/xtask/src/lib.rs", "//! The tool.\n"),
 ];
 
-/// The home of the release's names, as the tree holds it, and what the
-/// producer prints and writes for the stage `release`: every file a release
-/// holds, and the npm package that chooses.
+/// The home of the release's names, as the tree holds it.
 pub const RELEASE_HOME: (&str, &str) = (
     "/r/packaging/release.toml",
     include_str!("../../../../packaging/release.toml"),
 );
-pub const RELEASE_LISTING: &str = "munus-0.1.0-aarch64-apple-darwin.tar.gz\nmunus-0.1.0-py3-none-macosx_11_0_arm64.whl\nmunus-darwin-arm64-0.1.0.tgz\nmunus-wire-0.1.0.crate\nmunus-munus-0.1.0.tgz\n";
-pub const RELEASE_CHOOSER: (&str, &str) = (
-    "/r/target/xtask/release/npm/munus/package.json",
-    r#"{"name":"@munus/munus","version":"0.1.0","files":["bin/munus.js","NOTICE"],"optionalDependencies":{"@munus/darwin-arm64":"0.1.0"}}"#,
-);
+
+/// The workspace's version, as the root manifest the fake reads states it,
+/// so that a version bump moves the fake's release with it.
+pub fn release_version() -> String {
+    ROOT_MANIFEST
+        .1
+        .lines()
+        .skip_while(|line| line.trim() != "[workspace.package]")
+        .find_map(|line| line.strip_prefix("version = \""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// What the producer prints for the stage `release`: a part of the files a
+/// release holds, at the version.
+pub fn release_listing() -> String {
+    let v = release_version();
+    format!(
+        "munus-{v}-aarch64-apple-darwin.tar.gz\nmunus-{v}-py3-none-macosx_11_0_arm64.whl\nmunus-darwin-arm64-{v}.tgz\nmunus-wire-{v}.crate\nmunus-munus-{v}.tgz\n"
+    )
+}
+
+/// What the producer's `manifests` print, with one platform, at the version.
+pub fn release_manifests() -> String {
+    let v = release_version();
+    format!(
+        r#"{{"packages":[{{"name":"@munus/darwin-arm64","version":"{v}","os":["darwin"],"cpu":["arm64"],"files":["bin/munus","NOTICE"]}},{{"name":"@munus/munus","version":"{v}","files":["bin/munus.js","NOTICE"],"optionalDependencies":{{"@munus/darwin-arm64":"{v}"}}}}],"metadata":"Metadata-Version: 2.4\nName: munus\nVersion: {v}\n"}}"#
+    )
+}
+
+/// What the gate prints of an environment that is no gate, for its three
+/// reasons.
+pub const GATE_REFUSES: &str = "gate.py: the environment `release` is no gate: it names no required reviewer.\ngate.py: the environment `release` is no gate: its deployments are not limited to chosen branches.\ngate.py: the environment `release` is no gate: administrators may bypass it.\n";
 
 /// The report that jscpd writes when it finds no clone, where the stage
 /// `jscpd` reads it.
@@ -160,11 +187,13 @@ impl Fake {
                 "--print target-libdir",
                 exits(0, &format!("{TARGET_LIBDIR}\n")),
             ),
-            ("package.py files", exits(0, RELEASE_LISTING)),
+            ("package.py files", exits(0, &release_listing())),
+            ("package.py manifests", exits(0, &release_manifests())),
             (
-                "package.py chooser",
-                exits(0, "/r/target/xtask/release/npm/munus\n"),
+                "gate/closed.json",
+                exits(0, "gate.py: the environment `release` is a gate.\n"),
             ),
+            ("gate/open.json", exits(1, GATE_REFUSES)),
             ("", exits(0, "")),
         ];
         Self {
@@ -180,10 +209,6 @@ impl Fake {
                 (PathBuf::from(SITE_MANIFEST.0), SITE_MANIFEST.1.to_owned()),
                 (PathBuf::from(JSCPD_REPORT.0), JSCPD_REPORT.1.to_owned()),
                 (PathBuf::from(RELEASE_HOME.0), RELEASE_HOME.1.to_owned()),
-                (
-                    PathBuf::from(RELEASE_CHOOSER.0),
-                    RELEASE_CHOOSER.1.to_owned(),
-                ),
                 (
                     PathBuf::from(format!("{TARGET_LIBDIR}/libcore.rlib")),
                     String::new(),

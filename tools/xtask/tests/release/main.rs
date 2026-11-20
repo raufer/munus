@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The release's part of the tool, over the fake machine of `verify`'s tests:
 //! the stage `release`, on the release's own files as the tree holds them,
-//! with one fault planted in each case beside the tree's clean run; and
-//! `doctor --release`, which checks the tools that only the release runs.
+//! with one fault planted in each case beside the tree's clean run, and a
+//! version bump that must pass; and, in `doctor.rs`, `doctor --release`,
+//! which checks the tools that only the release runs.
 
 #[expect(
     dead_code,
@@ -11,12 +12,15 @@
 #[path = "../verify/fake.rs"]
 mod fake;
 
+mod doctor;
+
 use xtask::context::Context;
-use xtask::finding::Exit;
 use xtask::release::Release;
 use xtask::stage::{Decision, Stage};
 
-use fake::{Fake, MANIFEST, exits, manifest, metadata, run};
+use fake::{
+    Fake, ROOT_MANIFEST, exits, metadata, release_listing, release_manifests, release_version,
+};
 
 const WORKFLOW: (&str, &str) = (
     "/r/.github/workflows/release.yml",
@@ -25,6 +29,10 @@ const WORKFLOW: (&str, &str) = (
 const PRODUCER: (&str, &str) = (
     "/r/packaging/package.py",
     include_str!("../../../../packaging/package.py"),
+);
+const PUBLISHED: (&str, &str) = (
+    "/r/packaging/published.py",
+    include_str!("../../../../packaging/published.py"),
 );
 const LAUNCHER: (&str, &str) = (
     "/r/packaging/npm/munus.js",
@@ -36,6 +44,7 @@ fn tree() -> Fake {
     Fake::clean()
         .with_file(WORKFLOW.0, WORKFLOW.1)
         .with_file(PRODUCER.0, PRODUCER.1)
+        .with_file(PUBLISHED.0, PUBLISHED.1)
         .with_file(LAUNCHER.0, LAUNCHER.1)
 }
 
@@ -60,57 +69,143 @@ fn heads(lines: &[String]) -> Vec<&str> {
         .collect()
 }
 
+/// The line of `text` that starts with `start`, counted from 1.
+fn line_of(text: &str, start: &str) -> usize {
+    text.lines()
+        .position(|line| line.starts_with(start))
+        .map_or(0, |index| index + 1)
+}
+
 #[test]
 fn the_release_s_files_as_the_tree_holds_them_are_clean() {
     let fake = tree();
 
     assert_eq!(found(&fake), Vec::<String>::new());
+    let ran = fake.lines("uv run");
+    assert_eq!(ran.len(), 4, "{ran:?}");
+    assert_eq!(ran[0], "uv run --no-project packaging/package.py files");
+    assert_eq!(ran[1], "uv run --no-project packaging/package.py manifests");
+    assert!(ran[2].ends_with("gate/closed.json /r/target/xtask/release/gate/policies.json"));
+    assert!(ran[3].ends_with("gate/open.json /r/target/xtask/release/gate/policies.json"));
+}
+
+#[test]
+fn a_plain_version_bump_moves_every_place_and_passes() {
+    let now = release_version();
+    let next = "0.99.0";
+    let fake = tree()
+        .with_file(
+            ROOT_MANIFEST.0,
+            &ROOT_MANIFEST
+                .1
+                .replace(&format!("\"{now}\""), &format!("\"{next}\"")),
+        )
+        .answering(
+            "package.py files",
+            exits(0, &release_listing().replace(&now, next)),
+        )
+        .answering(
+            "package.py manifests",
+            exits(0, &release_manifests().replace(&now, next)),
+        );
+
+    assert_eq!(found(&fake), Vec::<String>::new());
+}
+
+#[test]
+fn a_version_that_is_not_three_plain_numbers_is_a_finding_and_the_producer_is_not_asked() {
+    let now = release_version();
+    let fake = tree().with_file(
+        ROOT_MANIFEST.0,
+        &ROOT_MANIFEST
+            .1
+            .replace(&format!("\"{now}\""), "\"0.2.0-alpha.1\""),
+    );
+
+    let found = found(&fake);
+
     assert_eq!(
-        fake.lines("package.py"),
+        heads(&found),
+        [format!(
+            "[release] Cargo.toml:{}",
+            line_of(ROOT_MANIFEST.1, "version = ")
+        )]
+    );
+    assert!(found[0].contains("`0.2.0-alpha.1` is not three plain numbers"));
+    assert!(!fake.ran("package.py"));
+}
+
+#[test]
+fn a_workspace_dependency_and_the_lockfile_at_another_version_are_findings_that_name_every_place() {
+    let now = release_version();
+    let manifest = ROOT_MANIFEST.1.replacen(
+        &format!("version = \"{now}\" }}"),
+        "version = \"0.0.9\" }",
+        1,
+    );
+    let lock = "version = 4\n\n[[package]]\nname = \"munus-wire\"\nversion = \"0.0.9\"\n";
+    let fake = tree()
+        .answering("cargo metadata", exits(0, &with_a_published_crate()))
+        .with_file(
+            "/r/crates/wire/Cargo.toml",
+            "[package]\nname = \"munus-wire\"\nversion.workspace = true\n",
+        )
+        .with_file(ROOT_MANIFEST.0, &manifest)
+        .with_file("/r/Cargo.lock", lock);
+
+    let found = found(&fake);
+
+    assert_eq!(
+        heads(&found),
         [
-            "uv run --no-project packaging/package.py files",
-            "uv run --no-project packaging/package.py chooser --out /r/target/xtask/release"
+            "[release] Cargo.lock:5".to_owned(),
+            format!("[release] Cargo.toml:{}", line_of(&manifest, "cli = ")),
         ]
     );
-}
-
-#[test]
-fn a_line_of_the_workflow_that_spells_the_version_is_a_finding_at_that_line() {
-    let workflow = format!(
-        "{}      - run: ls out/munus-linux-x64-0.1.0.tgz\n",
-        WORKFLOW.1
-    );
-    let line = workflow.lines().count();
-    let fake = tree().with_file(WORKFLOW.0, &workflow);
-
-    let found = found(&fake);
-
-    assert_eq!(
-        heads(&found),
-        [format!("[release] .github/workflows/release.yml:{line}")]
-    );
-    assert!(found[0].contains("spells the version `0.1.0`, which `Cargo.toml` states once"));
-}
-
-#[test]
-fn a_file_of_packaging_that_spells_the_scope_is_a_finding_at_that_line() {
-    let producer = PRODUCER
-        .1
-        .replacen("ROOT = ", "SCOPE = \"@munus\"\nROOT = ", 1);
-    let line = producer
-        .lines()
-        .position(|text| text.starts_with("SCOPE = "))
-        .map_or(0, |index| index + 1);
-    let fake = tree().with_file(PRODUCER.0, &producer);
-
-    let found = found(&fake);
-
-    assert_eq!(
-        heads(&found),
-        [format!("[release] packaging/package.py:{line}")]
-    );
+    assert!(found[0].contains("holds the published crate `munus-wire` at `0.0.9`"));
+    assert!(found[1].contains("The workspace's dependency `cli` requires `0.0.9`"));
     assert!(
-        found[0].contains("spells the scope `@munus`, which `packaging/release.toml` states once")
+        found.iter().all(
+            |line| line.contains("`[workspace.dependencies]`") && line.contains("`Cargo.lock`")
+        )
+    );
+}
+
+#[test]
+fn a_line_that_spells_the_version_or_the_scope_is_a_finding_at_that_line() {
+    let workflow = format!(
+        "{}      # see artefacts/{}/\n",
+        WORKFLOW.1,
+        release_version()
+    );
+    let published = PUBLISHED
+        .1
+        .replacen("import base64", "SCOPE = '@munus'\nimport base64", 1);
+    let fake = tree()
+        .with_file(WORKFLOW.0, &workflow)
+        .with_file(PUBLISHED.0, &published);
+
+    let found = found(&fake);
+
+    assert_eq!(
+        heads(&found),
+        [
+            format!(
+                "[release] .github/workflows/release.yml:{}",
+                workflow.lines().count()
+            ),
+            format!(
+                "[release] packaging/published.py:{}",
+                line_of(&published, "SCOPE = ")
+            ),
+        ]
+    );
+    assert!(found[0].contains(&format!(
+        "spells the version `{}`, which `Cargo.toml` states once",
+        release_version()
+    )));
+    assert!(
+        found[1].contains("spells the scope `@munus`, which `packaging/release.toml` states once")
     );
 }
 
@@ -128,8 +223,8 @@ fn a_home_that_states_no_scope_is_a_finding_at_the_home_and_nothing_else_is_judg
 
 #[test]
 fn an_artefact_the_producer_names_at_another_version_is_a_finding() {
-    let listing = fake::RELEASE_LISTING.replace(
-        "munus-darwin-arm64-0.1.0.tgz",
+    let listing = release_listing().replace(
+        &format!("munus-darwin-arm64-{}.tgz", release_version()),
         "munus-darwin-arm64-0.0.9.tgz",
     );
     let fake = tree().answering("package.py files", exits(0, &listing));
@@ -138,23 +233,65 @@ fn an_artefact_the_producer_names_at_another_version_is_a_finding() {
 
     assert_eq!(heads(&found), ["[release] packaging/package.py:1"]);
     assert!(
-        found[0].contains(
-            "`munus-darwin-arm64-0.0.9.tgz` does not carry the workspace's version `0.1.0`"
-        )
+        found[0].contains("`munus-darwin-arm64-0.0.9.tgz` does not carry the workspace's version")
     );
 }
 
 #[test]
-fn a_package_that_chooses_at_another_version_is_a_finding() {
-    let chooser = fake::RELEASE_CHOOSER
-        .1
-        .replace(r#""version":"0.1.0""#, r#""version":"0.2.0""#);
-    let fake = tree().with_file(fake::RELEASE_CHOOSER.0, &chooser);
+fn a_platform_s_package_or_the_metadata_at_another_version_is_a_finding() {
+    let now = release_version();
+    let platform = release_manifests().replacen(
+        &format!("\"version\":\"{now}\""),
+        "\"version\":\"0.0.9\"",
+        1,
+    );
+    let metadata = release_manifests().replace(&format!("Version: {now}"), "Version: 0.0.9");
+
+    let first = found(&tree().answering("package.py manifests", exits(0, &platform)));
+    let second = found(&tree().answering("package.py manifests", exits(0, &metadata)));
+
+    assert_eq!(heads(&first), ["[release] packaging/package.py:1"]);
+    assert!(first[0].contains("The npm package `@munus/darwin-arm64` is at `0.0.9`"));
+    assert_eq!(heads(&second), ["[release] packaging/package.py:1"]);
+    assert!(second[0].contains("`METADATA` names `munus` at `0.0.9`"));
+}
+
+#[test]
+fn a_publishing_job_outside_the_gate_is_a_finding_at_the_job() {
+    let workflow = WORKFLOW.1.replace(
+        "        run: python3 -I packaging/gate.py\n",
+        "        run: python3 -I packaging/gate.py --report\n",
+    );
+    let fake = tree().with_file(WORKFLOW.0, &workflow);
 
     let found = found(&fake);
 
-    assert_eq!(heads(&found), ["[release] packaging/package.py:1"]);
-    assert!(found[0].contains("The npm package that chooses is at `0.2.0`"));
+    assert_eq!(found.len(), 3, "{found:?}");
+    for (line, job) in found
+        .iter()
+        .zip(["publish-crates", "publish-pypi", "publish-npm"])
+    {
+        assert!(
+            line.starts_with(&format!(
+                "[release] .github/workflows/release.yml:{}",
+                line_of(&workflow, &format!("  {job}:"))
+            )),
+            "{line}"
+        );
+        assert!(
+            line.contains("does not run `packaging/gate.py` as its first step after the checkout")
+        );
+    }
+}
+
+#[test]
+fn a_gate_that_lets_an_open_environment_through_is_a_finding() {
+    let fake = tree().answering("gate/open.json", exits(0, "gate.py: passes\n"));
+
+    let found = found(&fake);
+
+    assert_eq!(heads(&found), ["[release] packaging/gate.py:1"]);
+    assert!(found[0].contains("The gate gives 0 refusals of three, and passes: true"));
 }
 
 /// The fake's workspace with a published crate, `munus-wire`, beside `xtask`.
@@ -171,7 +308,10 @@ fn a_published_crate_that_states_its_own_version_is_a_finding_at_that_line() {
         .answering("cargo metadata", exits(0, &with_a_published_crate()))
         .with_file(
             "/r/crates/wire/Cargo.toml",
-            "[package]\nname = \"munus-wire\"\nversion = \"0.1.0\"\n",
+            &format!(
+                "[package]\nname = \"munus-wire\"\nversion = \"{}\"\n",
+                release_version()
+            ),
         );
 
     let found = found(&fake);
@@ -207,80 +347,9 @@ fn the_stage_runs_for_a_file_of_the_release_or_the_root_manifest_and_for_nothing
     ] {
         assert_eq!(decide(path), Decision::Run, "{path}");
     }
-    assert!(matches!(
-        decide("M\0crates/wire/src/lib.rs\0"),
-        Decision::Skip(_)
-    ));
-}
-
-/// The fake machine with `cargo-cyclonedx` pinned at `pin`, as the release's
-/// tools are, and reporting `found`.
-fn with_cyclonedx(pin: &str, found: &str) -> Fake {
-    Fake::clean()
-        .answering(
-            "cargo metadata",
-            exits(
-                0,
-                &metadata("0.13.6").replace(
-                    r#""jscpd":"5.4.3""#,
-                    &format!(r#""jscpd":"5.4.3","cargo-cyclonedx":"{pin}""#),
-                ),
-            ),
-        )
-        .with_file(
-            MANIFEST,
-            &format!("{}cargo-cyclonedx = \"{pin}\"\n", manifest("0.13.6")),
-        )
-        .answering(
-            "cyclonedx --version",
-            exits(0, &format!("cargo-cyclonedx {found}\n")),
-        )
-}
-
-#[test]
-fn doctor_release_checks_the_release_s_tools_alone() {
-    let fake = with_cyclonedx("0.5.10", "0.5.10");
-
-    let checked = run("doctor --release", &fake);
-
-    assert_eq!(checked.exit, Exit::Clean);
-    assert!(fake.ran("cargo cyclonedx --version"));
-    assert!(!fake.ran("nextest --version") && !fake.ran("rustc --version"));
-    let fake = with_cyclonedx("0.5.10", "0.5.10");
-    assert_eq!(run("doctor", &fake).exit, Exit::Clean);
-    assert!(!fake.ran("cyclonedx --version"));
-}
-
-#[test]
-fn doctor_release_finds_the_release_s_tool_at_another_version_at_its_pin() {
-    let checked = run("doctor --release", &with_cyclonedx("0.5.10", "0.5.9"));
-
-    assert_eq!(checked.exit, Exit::Findings);
-    assert_eq!(
-        checked.out,
-        [
-            "[PIN-001] tools/xtask/Cargo.toml:12: `cargo cyclonedx --version` reports 0.5.9, and the pin is 0.5.10. — fix: Install it with `cargo install --locked cargo-cyclonedx --version 0.5.10`. Or set the pin to 0.5.9 in the change that moves the tool to it."
-        ]
-    );
-}
-
-#[test]
-fn doctor_release_finds_the_release_s_tool_unpinned_and_fails_when_it_is_missing() {
-    let unpinned = run("doctor --release", &Fake::clean());
-
-    assert_eq!(unpinned.exit, Exit::Findings);
-    assert_eq!(unpinned.out.len(), 1);
-    assert!(unpinned.out[0].contains("The tool `cargo-cyclonedx` has no pin."));
-    let missing = run(
-        "doctor --release",
-        &with_cyclonedx("0.5.10", "0.5.10").answering(
-            "cyclonedx --version",
-            fake::Answer::Exits(
-                101,
-                String::new(),
-                "error: no such command: `cyclonedx`\n".to_owned(),
-            ),
-        ),
-    );
-    assert_eq!(missing.exit, Exit::ToolFailed);
+    // A version bump changes the root manifest beside the lockfile, and a
+    // change to the lockfile alone runs no script (`changes.rs`).
+    for path in ["M\0crates/wire/src/lib.rs\0", "M\0Cargo.lock\0"] {
+        assert!(matches!(decide(path), Decision::Skip(_)), "{path}");
+    }
 }

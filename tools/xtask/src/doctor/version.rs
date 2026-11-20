@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What `doctor` reads from text: the version that a tool's version command
-//! prints, and a pin from a file of pins, with its line.
+//! prints, a pin from a file of pins, with its line, and the portal's
+//! `packageManager` against its pin of pnpm.
 
-use super::{CHANNEL, TOOLCHAIN_TABLE};
+use super::{CHANNEL, LINT, Pinned, Pins, TOOLCHAIN_TABLE};
+use crate::finding::Finding;
+use crate::stages::site::pins::{self, ENGINES, PACKAGE_MANAGER};
 
 /// Returns the first word of a version command's first line that reads as a
 /// version, such as `1.100.0` in `rustc 1.100.0 (0ef1bc386 2026-11-09)`, and
@@ -56,4 +59,25 @@ pub(crate) fn line_of(text: &str, table: &str, key: Option<&str>) -> u32 {
         .and_then(|key| entry(text, table, key))
         .map_or(start, |(index, _)| index);
     u32::try_from(index + 1).unwrap_or(u32::MAX)
+}
+
+/// The finding for a `packageManager` of `site/package.json` that is not
+/// `pnpm@` and the version that `engines.pnpm` pins, so that the two never
+/// name two versions.
+pub(super) fn manager(site: &Pins) -> Option<Finding> {
+    let pin = pins::engine(&site.text, Pinned::Pnpm.name())?;
+    let wanted = format!("pnpm@{pin}");
+    let named = pins::package_manager(&site.text);
+    (named.as_deref() != Some(wanted.as_str())).then(|| {
+        Finding::new(
+            LINT,
+            &site.path,
+            pins::line(&site.text, PACKAGE_MANAGER, None),
+            &format!(
+                "`{PACKAGE_MANAGER}` is `{}`, and `{ENGINES}.pnpm` pins {pin}.",
+                named.as_deref().unwrap_or("missing")
+            ),
+            &format!("Set `{PACKAGE_MANAGER}` to `{wanted}`, so that both name one version."),
+        )
+    })
 }

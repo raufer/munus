@@ -11,6 +11,8 @@ Run with `uv run --no-project packaging/package.py <command>`:
 - `bundles --within D` prints each bill of materials with the artefacts it
   describes, all in D, as the workflow's matrix.
 - `files` prints every file a release holds, one a line, sorted.
+- `manifests` prints, as JSON, the `package.json` of each npm package and the
+  wheels' `METADATA`, which need no binary, for the stage `release` to judge.
 - `crates` prints the crates that are published, one a line, in the order of
   `members` of the root `Cargo.toml`.
 - `boms --out D` writes into D, with `cargo cyclonedx`, the bill of
@@ -21,14 +23,16 @@ Run with `uv run --no-project packaging/package.py <command>`:
   `tools/xtask/Cargo.toml` pins for TOOL, so that the workflow installs it
   at its one pin.
 - `platform --target T --binary B --out D` writes, from the binary B built
-  for T, the archive, the wheel and the folder of T's npm package into D.
-- `chooser --out D` writes the folder of the npm package that chooses a
-  platform's package into D.
+  for T, the archive, the wheel and T's npm package into D.
+- `chooser --out D` writes the npm package that chooses a platform's
+  package into D, and its folder unpacked.
 
 Every artefact takes the version of the workspace, `version` of
-`[workspace.package]` in the root `Cargo.toml`, and its names from
-`release.toml`; nothing here states either. Standard library only, and every
-file it writes is the same for the same input, byte for byte.
+`[workspace.package]` in the root `Cargo.toml`, which must be three numbers,
+and its names from `release.toml`; nothing here states either. Standard
+library only, and every file it writes is the same for the same input, byte
+for byte, whatever machine or Node writes it: the npm packages are packed
+here, not by `npm pack`.
 """
 
 import sys
@@ -42,6 +46,7 @@ import gzip
 import hashlib
 import io
 import json
+import re
 import shutil
 import struct
 import subprocess
@@ -60,6 +65,10 @@ LICENCE_FILES = ("LICENSE", "NOTICE")
 # same file: the earliest a zip can hold.
 EPOCH = (1980, 1, 1, 0, 0, 0)
 EPOCH_SECONDS = 315532800
+# The processor each Rust target names first, as a Mach-O's `cputype` and an
+# ELF's `e_machine` give it.
+MACH_O_CPUS = {0x01000007: "x86_64", 0x0100000C: "aarch64"}
+ELF_MACHINES = {0x3E: "x86_64", 0xB7: "aarch64"}
 
 
 def read_toml(path: Path) -> dict:
@@ -78,6 +87,8 @@ class Release:
         self.scope: str = release["npm-scope"]
         self.platforms: list[dict] = release["platform"]
         self.version: str = workspace["workspace"]["package"]["version"]
+        if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", self.version):
+            sys.exit(f"package.py: the workspace's version `{self.version}` is not three plain numbers, the only form a release takes.")
         self.licence: str = workspace["workspace"]["package"]["license"]
         self.repository: str = workspace["workspace"]["package"]["repository"]
         self.description: str = crate["package"]["description"]
@@ -98,7 +109,7 @@ class Release:
         return f"{name}-{self.version}-py3-none-{'.'.join(platform['wheel'])}.whl"
 
     def npm_file(self, word: str) -> str:
-        """The file that `npm pack` writes for `<scope>/<word>`."""
+        """The file of `<scope>/<word>`, named as `npm pack` names it."""
         return f"{self.scope.removeprefix('@')}-{word}-{self.version}.tgz"
 
     def bundles(self) -> list[dict]:
@@ -141,12 +152,42 @@ class Release:
         manifest.update(extra)
         return manifest
 
+    def platform_manifest(self, platform: dict) -> dict:
+        """A platform's npm package: the program, chosen by `os` and `cpu`."""
+        system, cpu = platform["npm"].split("-")
+        extra = {"os": [system], "cpu": [cpu], "files": [f"bin/{PROGRAM}", "NOTICE"], "preferUnplugged": True}
+        return self.npm_manifest(platform["npm"], extra)
 
-def macos_minimum(binary: bytes) -> tuple[int, int]:
-    """The oldest macOS a 64-bit Mach-O binary runs on, as major and minor:
-    `minos` of its `LC_BUILD_VERSION`, or `version` of the older
-    `LC_VERSION_MIN_MACOSX`, which the linker writes for a target below 10.14."""
-    magic, _, _, _, commands = struct.unpack_from("<IiiII", binary)
+    def chooser_manifest(self) -> dict:
+        """The package that depends on each platform's package, optionally,
+        and runs the one that npm installed, as esbuild ships."""
+        optional = {self.npm_name(platform["npm"]): self.version for platform in self.platforms}
+        extra = {"bin": {PROGRAM: f"bin/{PROGRAM}.js"}, "files": [f"bin/{PROGRAM}.js", "NOTICE"], "optionalDependencies": optional}
+        return self.npm_manifest(PROGRAM, extra)
+
+    def metadata(self) -> str:
+        """Every wheel's `METADATA`, in the core metadata's version 2.4."""
+        return "\n".join(
+            [
+                "Metadata-Version: 2.4",
+                f"Name: {self.project}",
+                f"Version: {self.version}",
+                f"Summary: {self.description}",
+                f"License-Expression: {self.licence}",
+                *[f"License-File: {licence}" for licence in LICENCE_FILES],
+                f"Project-URL: Repository, {self.repository}",
+                "Description-Content-Type: text/markdown",
+                "",
+                self.readme,
+            ]
+        )
+
+
+def macos_binary(binary: bytes) -> tuple[str, tuple[int, int]]:
+    """A 64-bit Mach-O binary's processor, and the oldest macOS it runs on, as
+    major and minor: `minos` of its `LC_BUILD_VERSION`, or `version` of the
+    older `LC_VERSION_MIN_MACOSX`, which the linker writes below 10.14."""
+    magic, cputype, _, _, commands = struct.unpack_from("<IIiII", binary)
     if magic != 0xFEEDFACF:
         sys.exit("package.py: the binary is not a 64-bit Mach-O file.")
     offset = 32
@@ -156,33 +197,40 @@ def macos_minimum(binary: bytes) -> tuple[int, int]:
         at = {0x32: 12, 0x24: 8}.get(command)
         if at is not None:
             version = struct.unpack_from("<I", binary, offset + at)[0]
-            return version >> 16, (version >> 8) & 0xFF
+            return MACH_O_CPUS.get(cputype, hex(cputype)), (version >> 16, (version >> 8) & 0xFF)
         offset += size
     sys.exit("package.py: the binary states the oldest macOS it runs on in no load command read here.")
 
 
-def linked_statically(binary: bytes) -> bool:
-    """Whether a 64-bit little-endian ELF binary asks for no program
-    interpreter, so that it loads no C library of the machine."""
+def linux_binary(binary: bytes) -> tuple[str, bool]:
+    """A 64-bit little-endian ELF binary's processor, and whether it asks for
+    no program interpreter, so that it loads no C library of the machine."""
     if binary[:6] != b"\x7fELF\x02\x01":
         sys.exit("package.py: the binary is not a 64-bit little-endian ELF file.")
-    table, = struct.unpack_from("<Q", binary, 0x20)
+    machine = struct.unpack_from("<H", binary, 0x12)[0]
+    table = struct.unpack_from("<Q", binary, 0x20)[0]
     size, count = struct.unpack_from("<HH", binary, 0x36)
     kinds = [struct.unpack_from("<I", binary, table + index * size)[0] for index in range(count)]
-    return 3 not in kinds  # PT_INTERP
+    return ELF_MACHINES.get(machine, hex(machine)), 3 not in kinds  # 3 is PT_INTERP
 
 
 def meets_tags(platform: dict, binary: bytes) -> None:
-    """Refuses a binary that its wheel's tags would promise to a machine it
-    does not run on."""
-    for tag in platform["wheel"]:
-        if tag.startswith("macosx_"):
+    """Refuses a binary that its target and its wheel's tags would promise to
+    a machine it does not run on: another processor, a newer macOS, a C
+    library."""
+    wanted = platform["target"].split("-")[0]
+    if platform["target"].endswith("-apple-darwin"):
+        cpu, oldest = macos_binary(binary)
+        for tag in platform["wheel"]:
             major, minor = (int(part) for part in tag.split("_")[1:3])
-            found = macos_minimum(binary)
-            if found > (major, minor):
-                sys.exit(f"package.py: the binary needs macOS {found[0]}.{found[1]}, and the tag `{tag}` promises {major}.{minor}.")
-        elif tag.startswith(("manylinux", "musllinux")) and not linked_statically(binary):
-            sys.exit(f"package.py: the binary loads a C library, and the tag `{tag}` promises it runs with any.")
+            if oldest > (major, minor):
+                sys.exit(f"package.py: the binary needs macOS {oldest[0]}.{oldest[1]}, and the tag `{tag}` promises {major}.{minor}.")
+    else:
+        cpu, static = linux_binary(binary)
+        if not static:
+            sys.exit("package.py: the binary loads a C library, and its tags promise it runs with any.")
+    if cpu != wanted:
+        sys.exit(f"package.py: the binary is for `{cpu}`, and `{platform['target']}` is for `{wanted}`.")
 
 
 def write_bytes(path: Path, data: bytes, mode: int = 0o644) -> None:
@@ -195,12 +243,8 @@ def licence_files() -> list[tuple[str, bytes]]:
     return [(name, (ROOT / name).read_bytes()) for name in LICENCE_FILES]
 
 
-def archive(release: Release, target: str, binary: bytes, out: Path) -> Path:
-    """`munus-<version>-<target>.tar.gz`: the program, its readme and licence."""
-    path = out / release.archive_name(target)
-    folder = path.name.removesuffix(".tar.gz")
-    files = [(PROGRAM, binary, 0o755), ("README.md", release.readme.encode(), 0o644)]
-    files += [(name, data, 0o644) for name, data in licence_files()]
+def tar_gz(path: Path, folder: str, files: list[tuple[str, bytes, int]]) -> Path:
+    """A gzipped tar of `files` under `folder/`, with fixed times and owners."""
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT) as tar:
         for name, data, mode in files:
@@ -212,40 +256,32 @@ def archive(release: Release, target: str, binary: bytes, out: Path) -> Path:
     return path
 
 
+def archive(release: Release, target: str, binary: bytes, out: Path) -> Path:
+    """`munus-<version>-<target>.tar.gz`: the program, its readme and licence."""
+    path = out / release.archive_name(target)
+    files = [(PROGRAM, binary, 0o755), ("README.md", release.readme.encode(), 0o644)]
+    files += [(name, data, 0o644) for name, data in licence_files()]
+    return tar_gz(path, path.name.removesuffix(".tar.gz"), files)
+
+
 def record_line(name: str, data: bytes) -> str:
     digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
     return f"{name},sha256={digest},{len(data)}"
 
 
 def wheel(release: Release, platform: dict, binary: bytes, out: Path) -> Path:
-    """A wheel whose only content is the program, as the binary distribution
-    format and the core metadata specify:
-    https://packaging.python.org/en/latest/specifications/binary-distribution-format/
-    """
+    """A wheel whose only content is the program, in the binary distribution
+    format of Python's packaging specifications: the program under `.data/scripts/`,
+    `METADATA`, `WHEEL`, the licence files and `RECORD`."""
     name = release.project.replace("-", "_")
     stem = f"{name}-{release.version}"
     info = f"{stem}.dist-info"
-    tags = platform["wheel"]
-    metadata = "\n".join(
-        [
-            "Metadata-Version: 2.4",
-            f"Name: {release.project}",
-            f"Version: {release.version}",
-            f"Summary: {release.description}",
-            f"License-Expression: {release.licence}",
-            *[f"License-File: {licence}" for licence in LICENCE_FILES],
-            f"Project-URL: Repository, {release.repository}",
-            "Description-Content-Type: text/markdown",
-            "",
-            release.readme,
-        ]
-    )
     wheel_file = "\n".join(
-        ["Wheel-Version: 1.0", "Root-Is-Purelib: false", *[f"Tag: py3-none-{tag}" for tag in tags], ""]
+        ["Wheel-Version: 1.0", "Root-Is-Purelib: false", *[f"Tag: py3-none-{tag}" for tag in platform["wheel"]], ""]
     )
     files = [(f"{stem}.data/scripts/{PROGRAM}", binary, 0o755)]
     files += [(f"{info}/licenses/{licence}", data, 0o644) for licence, data in licence_files()]
-    files += [(f"{info}/METADATA", metadata.encode(), 0o644), (f"{info}/WHEEL", wheel_file.encode(), 0o644)]
+    files += [(f"{info}/METADATA", release.metadata().encode(), 0o644), (f"{info}/WHEEL", wheel_file.encode(), 0o644)]
     record = [record_line(path, data) for path, data, _ in files] + [f"{info}/RECORD,,", ""]
     files.append((f"{info}/RECORD", "\n".join(record).encode(), 0o644))
     path = out / release.wheel_name(platform)
@@ -259,35 +295,20 @@ def wheel(release: Release, platform: dict, binary: bytes, out: Path) -> Path:
     return path
 
 
-def npm_platform(release: Release, platform: dict, binary: bytes, out: Path) -> Path:
-    """The folder of a platform's npm package: the program, chosen by `os` and `cpu`."""
-    system, cpu = platform["npm"].split("-")
-    folder = out / "npm" / platform["npm"]
-    manifest = release.npm_manifest(
-        platform["npm"],
-        {"os": [system], "cpu": [cpu], "files": [f"bin/{PROGRAM}", "NOTICE"], "preferUnplugged": True},
-    )
-    write_package(folder, manifest, release)
-    write_bytes(folder / "bin" / PROGRAM, binary, 0o755)
-    return folder
-
-
-def npm_chooser(release: Release, out: Path) -> Path:
-    """The folder of the package that depends on each platform's package,
-    optionally, and runs the one that npm installed, as esbuild ships."""
-    folder = out / "npm" / PROGRAM
-    optional = {release.npm_name(platform["npm"]): release.version for platform in release.platforms}
-    manifest = release.npm_manifest(
-        PROGRAM,
-        {
-            "bin": {PROGRAM: f"bin/{PROGRAM}.js"},
-            "files": [f"bin/{PROGRAM}.js", "NOTICE"],
-            "optionalDependencies": optional,
-        },
-    )
-    write_package(folder, manifest, release)
-    write_bytes(folder / "bin" / f"{PROGRAM}.js", LAUNCHER.read_bytes(), 0o755)
-    return folder
+def npm_package(release: Release, word: str, manifest: dict, program: tuple[str, bytes], out: Path) -> Path:
+    """An npm package as npm reads one: a gzipped tar of `package/`, holding
+    the manifest, the readme, the licence files and the one program; and its
+    folder unpacked beside it, under `npm/<word>`."""
+    files = [("package.json", (json.dumps(manifest, indent=2) + "\n").encode(), 0o644)]
+    files += [("README.md", release.readme.encode(), 0o644)]
+    files += [(name, data, 0o644) for name, data in licence_files()]
+    files += [(program[0], program[1], 0o755)]
+    folder = out / "npm" / word
+    if folder.exists():
+        shutil.rmtree(folder)
+    for name, data, mode in files:
+        write_bytes(folder / name, data, mode)
+    return tar_gz(out / release.npm_file(word), "package", files)
 
 
 def boms(release: Release, out: Path) -> list[Path]:
@@ -312,13 +333,19 @@ def boms(release: Release, out: Path) -> list[Path]:
     return written
 
 
-def write_package(folder: Path, manifest: dict, release: Release) -> None:
-    if folder.exists():
-        shutil.rmtree(folder)
-    write_bytes(folder / "package.json", (json.dumps(manifest, indent=2) + "\n").encode())
-    write_bytes(folder / "README.md", release.readme.encode())
-    for name, data in licence_files():
-        write_bytes(folder / name, data)
+def answer(file: Path) -> None:
+    lines = file.read_text(encoding="utf-8").splitlines()
+    said = json.loads(lines[0]) if len(lines) == 1 else None
+    if not isinstance(said, dict) or said.get("ok") is not True or said.get("command") != "describe":
+        sys.exit(f"package.py: `{file}` is not the one JSON line of `munus describe`: {lines!r}")
+    print(f"{file}: one line, `ok` true, `command` `describe`")
+
+
+def pin(tool: str) -> None:
+    pins = read_toml(ROOT / "tools" / "xtask" / "Cargo.toml")["package"]["metadata"]["pins"]
+    if tool not in pins:
+        sys.exit(f"package.py: `tools/xtask/Cargo.toml` pins no `{tool}`.")
+    print(pins[tool])
 
 
 def main() -> None:
@@ -328,35 +355,22 @@ def main() -> None:
     matrix.add_argument("--musl", action="store_true", help="only the platforms whose wheel installs with musl")
     bundles = commands.add_parser("bundles")
     bundles.add_argument("--within", required=True, help="the folder that holds every artefact")
-    commands.add_parser("files")
-    commands.add_parser("crates")
-    answer = commands.add_parser("answer")
-    answer.add_argument("file", type=Path)
-    bom = commands.add_parser("boms")
-    bom.add_argument("--out", required=True, type=Path)
-    pin = commands.add_parser("pin")
-    pin.add_argument("tool")
+    for name in ("files", "manifests", "crates"):
+        commands.add_parser(name)
+    commands.add_parser("answer").add_argument("file", type=Path)
+    commands.add_parser("boms").add_argument("--out", required=True, type=Path)
+    commands.add_parser("pin").add_argument("tool")
     platform = commands.add_parser("platform")
     platform.add_argument("--target", required=True)
     platform.add_argument("--binary", required=True, type=Path)
     platform.add_argument("--out", required=True, type=Path)
-    chooser = commands.add_parser("chooser")
-    chooser.add_argument("--out", required=True, type=Path)
+    commands.add_parser("chooser").add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
 
     if args.command == "answer":
-        lines = args.file.read_text(encoding="utf-8").splitlines()
-        answer = json.loads(lines[0]) if len(lines) == 1 else None
-        if not isinstance(answer, dict) or answer.get("ok") is not True or answer.get("command") != "describe":
-            sys.exit(f"package.py: `{args.file}` is not the one JSON line of `munus describe`: {lines!r}")
-        print(f"{args.file}: one line, `ok` true, `command` `describe`")
-        return
+        return answer(args.file)
     if args.command == "pin":
-        pins = read_toml(ROOT / "tools" / "xtask" / "Cargo.toml")["package"]["metadata"]["pins"]
-        if args.tool not in pins:
-            sys.exit(f"package.py: `tools/xtask/Cargo.toml` pins no `{args.tool}`.")
-        print(pins[args.tool])
-        return
+        return pin(args.tool)
     release = Release()
     if args.command == "matrix":
         include = [
@@ -379,30 +393,32 @@ def main() -> None:
     elif args.command == "files":
         files = [name for bundle in release.bundles() for name in [*bundle["subjects"], bundle["bom"]]]
         print("\n".join(sorted(files)))
+    elif args.command == "manifests":
+        packages = [release.platform_manifest(platform) for platform in release.platforms]
+        packages.append(release.chooser_manifest())
+        print(json.dumps({"packages": packages, "metadata": release.metadata()}))
     elif args.command == "bundles":
         within = args.within.rstrip("/")
-        found = release.bundles()
         include = [
             {
                 "name": bundle["name"],
                 "subjects": "\n".join(f"{within}/{subject}" for subject in bundle["subjects"]),
                 "bom": f"{within}/{bundle['bom']}",
             }
-            for bundle in found
+            for bundle in release.bundles()
         ]
         print(json.dumps({"include": include}))
     elif args.command == "platform":
         found = release.platform(args.target)
         binary = args.binary.read_bytes()
         meets_tags(found, binary)
-        for written in (
-            archive(release, args.target, binary, args.out),
-            wheel(release, found, binary, args.out),
-            npm_platform(release, found, binary, args.out),
-        ):
-            print(written)
+        print(archive(release, args.target, binary, args.out))
+        print(wheel(release, found, binary, args.out))
+        manifest = release.platform_manifest(found)
+        print(npm_package(release, found["npm"], manifest, (f"bin/{PROGRAM}", binary), args.out))
     else:
-        print(npm_chooser(release, args.out))
+        launcher = (f"bin/{PROGRAM}.js", LAUNCHER.read_bytes())
+        print(npm_package(release, PROGRAM, release.chooser_manifest(), launcher, args.out))
 
 
 if __name__ == "__main__":

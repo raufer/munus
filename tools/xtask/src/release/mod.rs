@@ -1,31 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The stage `release`: every artefact of a release takes the workspace's one
-//! version, and the scope on npm and the project on `PyPI` are stated once, in
-//! `packaging/release.toml`.
+//! version, the scope on npm and the project on `PyPI` are stated once, in
+//! `packaging/release.toml`, and nothing publishes but behind the gate.
 //!
-//! The version is `version` of `[workspace.package]` in the root `Cargo.toml`.
-//! A published crate inherits it (`version.workspace = true`), so each crate's
-//! package carries it. The other artefacts are written by the one producer,
-//! `packaging/package.py`, from the binary that the workflow builds: the stage
-//! asks the producer for the name of every file a release holds, and writes
-//! the npm package that chooses a platform's package, which needs no binary,
-//! under `<target>/xtask/release/`; each name must carry the version, and the
-//! package's name, version and dependencies must be the scope's and the
-//! version, and its `files` must name `NOTICE`. Nothing else under `packaging/`, nor the workflow
-//! `.github/workflows/release.yml`, may spell the scope or the version, so
-//! that a change to either is one line. [`stated`] reads the two homes, and
-//! [`checks`] judges what the producer wrote.
+//! [`stated`] reads the two homes, and finds a line of the workflow or of
+//! `packaging/` that spells the scope or the version. [`places`] holds every
+//! place a version bump writes. [`checks`] judges what the producer,
+//! `packaging/package.py`, names and writes, which needs no binary: the name
+//! of every file a release holds, every npm package's manifest and the
+//! wheels' `METADATA`. [`shape`] holds the publishing jobs' shape in the
+//! workflow and asks the gate, `packaging/gate.py`, about an environment that
+//! is a gate and one that is not. The scripts run through `uv`, so the stage
+//! is of the tests' kind.
 
 pub mod checks;
+pub mod places;
+pub mod shape;
 pub mod stated;
 
-use std::path::Path;
-
 use crate::context::Context;
-use crate::finding::{Finding, Outcome};
+use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::stage::{Decision, Kind, Stage};
 use crate::stages::Tool;
-use crate::system::{Invocation, System};
+use crate::system::{Invocation, Output, System};
 
 /// The id of every finding of the stage.
 pub const LINT: &str = "release";
@@ -42,8 +39,9 @@ pub const WORKFLOW: &str = ".github/workflows/release.yml";
 /// The folder of the release's own files, from the root.
 const PACKAGING: &str = "packaging/";
 
-/// Every artefact of a release takes the workspace's one version, and the
-/// scope and the project are stated once.
+/// Every artefact of a release takes the workspace's one version, the scope
+/// and the project are stated once, and nothing publishes but behind the
+/// gate.
 #[derive(Clone, Copy, Debug)]
 pub struct Release;
 
@@ -80,48 +78,78 @@ impl Stage for Release {
             Ok(stated) => stated,
             Err(outcome) => return outcome,
         };
-        let mut findings = stated::inherited(context, system);
+        let mut findings = places::held(context, system, &stated);
         findings.extend(stated::elsewhere(context, system, &stated));
-        let out = context.scratch(LINT);
+        let workflow = system
+            .read(&context.root.join(WORKFLOW))
+            .unwrap_or_default();
+        findings.extend(shape::shape(&workflow));
+        if !places::plain(&stated.version) {
+            // The producer refuses such a version, and its finding is above.
+            return Outcome::found(findings);
+        }
         let listing = match produce(context, system, &["files"]) {
             Ok(stdout) => stdout,
             Err(failed) => return with(failed, findings),
         };
         findings.extend(checks::names(&listing, &stated));
-        let out_text = out.display().to_string();
-        let folder = match produce(context, system, &["chooser", "--out", &out_text]) {
-            Ok(stdout) => stdout.trim().to_owned(),
+        match produce(context, system, &["manifests"]) {
+            Ok(stdout) => findings.extend(checks::manifests(&stdout, &stated)),
             Err(failed) => return with(failed, findings),
-        };
-        let manifest = Path::new(&folder).join("package.json");
-        match system.read(&manifest) {
-            Ok(text) => findings.extend(checks::chooser(&text, &stated)),
-            Err(why) => findings.push(checks::at_producer(
-                &format!("The producer wrote no `{}`: {why}", manifest.display()),
-                "Run the producer's command `chooser` alone, and correct what stops it.",
+        }
+        match shape::ask_gate(context, system) {
+            Ok((closed, open)) => findings.extend(shape::gate_answers(
+                (closed.0, &closed.1),
+                (open.0, &open.1),
             )),
+            Err(failed) => return with(failed, findings),
         }
         Outcome::found(findings)
     }
 }
 
-/// Runs the producer with `args`, through `uv`, at the root; returns what it
-/// printed, or the outcome of its failure.
-fn produce(context: &Context, system: &dyn System, args: &[&str]) -> Result<String, Outcome> {
+/// Runs a script of `packaging/` with `args`, through `uv`, at the root.
+///
+/// # Errors
+///
+/// Returns the outcome of `uv`'s failure when it cannot start.
+pub fn script(
+    context: &Context,
+    system: &dyn System,
+    path: &str,
+    args: &[&str],
+) -> Result<(Invocation, Output), Outcome> {
     let uv = context.pin("uv").unwrap_or("its pinned version");
     let tool = Tool::new("uv", &format!("Install `uv` {uv}, and put it on `PATH`."));
-    let mut line = vec!["run", "--no-project", PRODUCER];
+    let mut line = vec!["run", "--no-project", path];
     line.extend_from_slice(args);
     let invocation = Invocation::new("uv", &line, &context.root);
     let output = tool.launch(system, &invocation)?;
+    Ok((invocation, output))
+}
+
+/// Runs the producer with `args`; returns what it printed, or the outcome of
+/// its failure.
+fn produce(context: &Context, system: &dyn System, args: &[&str]) -> Result<String, Outcome> {
+    let (invocation, output) = script(context, system, PRODUCER, args)?;
     if output.succeeded() {
         Ok(output.stdout)
     } else {
-        Err(tool.judge(&invocation, &output, Vec::new()))
+        Err(Tool::new("uv", "").judge(&invocation, &output, Vec::new()))
     }
 }
 
-/// The outcome of a failed producer, with the findings made before it.
+/// The failure of a file the stage cannot write under the target directory.
+#[must_use]
+pub fn unwritten(why: &str) -> Outcome {
+    Outcome::failed(ToolFailure::new(
+        "xtask",
+        &format!("The stage `release` cannot write under the target directory: {why}"),
+        "Make the target directory writable, and run `cargo xtask verify` again.",
+    ))
+}
+
+/// The outcome of a failed script, with the findings made before it.
 fn with(mut failed: Outcome, findings: Vec<Finding>) -> Outcome {
     failed.findings.extend(findings);
     failed

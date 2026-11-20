@@ -23,6 +23,8 @@ use crate::system::{Invocation, RunError, System};
 
 mod version;
 
+use version::manager;
+
 pub use version::{channel, version};
 pub(crate) use version::{entry, line_of};
 
@@ -67,6 +69,13 @@ pub enum Pinned {
     /// The writer of each artefact's bill of materials, which the release
     /// alone runs.
     Cyclonedx,
+    /// The checker of a wheel's metadata, run through `uvx` by the release.
+    Twine,
+    /// The checker of a wheel's contents, run through `uvx` by the release.
+    CheckWheelContents,
+    /// The unpacker that checks each file of a wheel against its `RECORD`,
+    /// run through `uvx` by the release.
+    Wheel,
 }
 
 /// Names the tools that one run of `doctor` checks.
@@ -92,7 +101,12 @@ pub enum PinFile {
 impl Pinned {
     /// Every tool that the release alone runs, which `doctor --release`
     /// checks.
-    pub const RELEASE: [Self; 1] = [Self::Cyclonedx];
+    pub const RELEASE: [Self; 4] = [
+        Self::Cyclonedx,
+        Self::Twine,
+        Self::CheckWheelContents,
+        Self::Wheel,
+    ];
 
     /// Every tool that `verify` runs, which `doctor` checks.
     pub const ALL: [Self; 10] = [
@@ -123,6 +137,9 @@ impl Pinned {
             Self::Node => "node",
             Self::Pnpm => "pnpm",
             Self::Cyclonedx => "cargo-cyclonedx",
+            Self::Twine => "twine",
+            Self::CheckWheelContents => "check-wheel-contents",
+            Self::Wheel => "wheel",
         }
     }
 
@@ -138,7 +155,10 @@ impl Pinned {
             | Self::Deny
             | Self::Shear
             | Self::Jscpd
-            | Self::Cyclonedx => PinFile::Manifest,
+            | Self::Cyclonedx
+            | Self::Twine
+            | Self::CheckWheelContents
+            | Self::Wheel => PinFile::Manifest,
             Self::Node | Self::Pnpm => PinFile::Site,
         }
     }
@@ -161,7 +181,10 @@ impl Pinned {
             | Self::Shear
             | Self::Jscpd
             | Self::Pnpm
-            | Self::Cyclonedx => Ok(found == pin),
+            | Self::Cyclonedx
+            | Self::Twine
+            | Self::CheckWheelContents
+            | Self::Wheel => Ok(found == pin),
         }
     }
 
@@ -188,6 +211,21 @@ impl Pinned {
             Self::Node => Invocation::new("node", &["--version"], root),
             Self::Pnpm => Invocation::new("pnpm", &["--version"], root),
             Self::Cyclonedx => Invocation::new(&context.cargo, &["cyclonedx", "--version"], root),
+            Self::Twine | Self::CheckWheelContents => Invocation::new(
+                "uvx",
+                &[
+                    "--from",
+                    &format!("{}=={pin}", self.name()),
+                    self.name(),
+                    "--version",
+                ],
+                root,
+            ),
+            Self::Wheel => Invocation::new(
+                "uvx",
+                &["--from", &format!("wheel=={pin}"), "wheel", "version"],
+                root,
+            ),
         }
     }
 
@@ -210,32 +248,31 @@ impl Pinned {
                 "Install it with `cargo install --locked {} --version {version}`.",
                 self.name()
             ),
+            Self::Twine | Self::CheckWheelContents | Self::Wheel => format!(
+                "Run `uvx --from '{}=={version}' {} --version` alone to read why it does not start.",
+                self.name(),
+                self.name()
+            ),
             Self::Node => format!("Install a Node that `{version}` admits, and put it on `PATH`."),
             Self::Pnpm => format!("Install pnpm {version}, and put it on `PATH`."),
         }
     }
 
-    /// Returns how to move the pin instead, as an instruction.
+    /// Returns how to move the pin instead, as an instruction, by the file
+    /// that holds it.
     fn moved(self, found: &str) -> String {
-        match self {
-            Self::Rustc => format!(
+        match self.pin_file() {
+            PinFile::Toolchain => format!(
                 "Or set `{CHANNEL}` in `{TOOLCHAIN}` to {found} in the change that moves the toolchain to it."
             ),
-            Self::Nextest
-            | Self::Uv
-            | Self::Reuse
-            | Self::AstGrep
-            | Self::Deny
-            | Self::Shear
-            | Self::Jscpd
-            | Self::Cyclonedx => {
+            PinFile::Manifest => {
                 format!("Or set the pin to {found} in the change that moves the tool to it.")
             }
-            Self::Node => format!(
+            PinFile::Site if self == Self::Node => format!(
                 "Or set `{ENGINES}.node` in `{}` to a range that admits {found} in the change that moves the tool to it.",
                 pins::MANIFEST
             ),
-            Self::Pnpm => format!(
+            PinFile::Site => format!(
                 "Or set `{ENGINES}.pnpm` and `{PACKAGE_MANAGER}` to {found} in the change that moves the tool to it."
             ),
         }
@@ -339,27 +376,6 @@ fn unpinned(tool: Pinned, pins: &Pins) -> Finding {
             pins.path
         ),
     )
-}
-
-/// The finding for a `packageManager` of `site/package.json` that is not
-/// `pnpm@` and the version that `engines.pnpm` pins, so that the two never
-/// name two versions.
-fn manager(site: &Pins) -> Option<Finding> {
-    let pin = pins::engine(&site.text, Pinned::Pnpm.name())?;
-    let wanted = format!("pnpm@{pin}");
-    let named = pins::package_manager(&site.text);
-    (named.as_deref() != Some(wanted.as_str())).then(|| {
-        Finding::new(
-            LINT,
-            &site.path,
-            pins::line(&site.text, PACKAGE_MANAGER, None),
-            &format!(
-                "`{PACKAGE_MANAGER}` is `{}`, and `{ENGINES}.pnpm` pins {pin}.",
-                named.as_deref().unwrap_or("missing")
-            ),
-            &format!("Set `{PACKAGE_MANAGER}` to `{wanted}`, so that both name one version."),
-        )
-    })
 }
 
 fn compare(
