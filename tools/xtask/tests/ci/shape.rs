@@ -128,8 +128,8 @@ fn a_stranger_s_trigger_a_path_filter_and_a_failure_let_through_are_found() {
 #[test]
 fn an_expression_in_a_script_no_top_permissions_and_no_strict_shell_are_found() {
     let injected = planted(
-        "        run: cargo xtask verify --base \"$BASE\" | tee \"$RUNNER_TEMP/findings\"",
-        "        run: cargo xtask verify --base \"${{ github.event.pull_request.base.sha }}\"",
+        "          cargo xtask verify \"${args[@]}\" | tee \"$RUNNER_TEMP/findings\"",
+        "          cargo xtask verify --base \"${{ github.event.pull_request.base.sha }}\"",
     );
     let open = planted("permissions: {}\n", "permissions: read-all\n");
     let lax = planted(

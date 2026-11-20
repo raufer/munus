@@ -83,11 +83,15 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             scope,
             format,
             base,
+            all,
         } => {
             context.change = match changed::read(system, &context.root, &base) {
                 Ok(change) => change,
                 Err(refused) => return finish(&Outcome::failed(refused), Format::Text, out, err),
             };
+            if all {
+                whole(&mut context);
+            }
             let graph = stages::graph::Graph::read(&context, system);
             let stages = stages::standard(&context, &graph);
             verify(&stages, scope, format, &context, system, out, err)
@@ -115,6 +119,21 @@ fn print(lines: &[String], out: &mut dyn Write) -> Exit {
         Ok(()) => Exit::Clean,
         Err(_) => Exit::ToolFailed,
     }
+}
+
+/// Makes every stage run over the whole workspace, as `--all` asks: the
+/// change read against the base is kept for the stages that judge it so, and
+/// the changed set is unknown to the rest.
+fn whole(context: &mut Context) {
+    let why = match &context.change {
+        changed::Change::Unknown(why) => why.clone(),
+        changed::Change::Known { base, from, paths } => format!(
+            "`--all` asks for every stage over the whole workspace; the change against `{base}`, from `{from}`, holds {} path(s), which the stages that judge a change against its base read.",
+            paths.len()
+        ),
+    };
+    let measured = std::mem::replace(&mut context.change, changed::Change::Unknown(why));
+    context.measured = Some(measured);
 }
 
 /// Runs `stages` as `verify` does, prints what they found and a note for each,

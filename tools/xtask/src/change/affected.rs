@@ -244,6 +244,7 @@ mod tests {
             pins: Vec::new(),
             home: "tools/xtask".to_owned(),
             change: Change::Unknown(String::new()),
+            measured: None,
         };
         context.change = Change::Known {
             base: "main".to_owned(),

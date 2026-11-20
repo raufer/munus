@@ -10,6 +10,8 @@
 #
 #   lint     a call of `unwrap`, which Clippy denies: a finding of `verify`
 #   test     a test that fails
+#   itest    a fault in `replay`'s source that only its integration tests
+#            catch, which a run selected by the change would miss
 #   tool     a tool's committed checksum altered: a tool that fails to install
 #   skipped  the job `verify` turned off in the workflow: a due job skipped
 #   green    a line of a comment in the readme: nothing breaks
@@ -26,8 +28,8 @@ set -euo pipefail
 base=${1:-$(git rev-parse --abbrev-ref HEAD)}
 stamp=$(date -u +%Y%m%d%H%M%S)
 scratch=$(mktemp -d)
-cases=(lint test tool skipped green)
-expected=(fail fail fail fail pass)
+cases=(lint test itest tool skipped green)
+expected=(fail fail fail fail fail pass)
 pulls=()
 results=()
 
@@ -62,6 +64,9 @@ plant() {
       ;;
     test)
       printf '\n#[cfg(test)]\nmod planted {\n    #[test]\n    fn the_smoke_test_of_the_gate_plants_a_test_that_fails() {\n        assert_eq!(env!("CARGO_PKG_NAME"), "planted");\n    }\n}\n' >> "$tree/crates/wire/src/lib.rs"
+      ;;
+    itest)
+      swap "$tree/tools/replay/src/replay.rs" '    order.extend(others);' '    drop(others);'
       ;;
     tool)
       swap "$tree/tools/xtask/Cargo.toml" 'jscpd = "sha256:' 'jscpd = "sha256:0'

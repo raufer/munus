@@ -111,8 +111,8 @@ jobs:
           key: plan-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
 
   # Every tool at its pin, `doctor`, the workflows' shape and lint, the secret
-  # scan of the change's commits and messages, then `verify`: against the
-  # pull request's base, and every stage on `main`.
+  # scan of the change's commits and messages, then every stage of `verify`
+  # over the whole workspace.
   verify:
     needs: plan
     if: ${{ contains(needs.plan.outputs.due, 'verify') }}
@@ -312,21 +312,21 @@ jobs:
             exit 1
           fi
 
-      - name: Verify the change against its base
-        id: verify-change
-        if: ${{ github.event_name == 'pull_request' }}
+      # Every stage over the whole workspace, on a pull request and on
+      # `main` alike: the local loop selects by the change, CI never does. The
+      # stages that judge a change against its base (the known findings and
+      # TEST-016, jscpd's new copies, OUT-003, the hubs a change grew) read it
+      # against the pull request's base, or the push's `before`.
+      - name: Verify every stage, the change against its base
+        id: verify
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: cargo xtask verify --base "$BASE" | tee "$RUNNER_TEMP/findings"
-
-      # Outside a git repository the changed set is unknown and every stage
-      # runs, which is `main`'s due.
-      - name: Verify every stage
-        id: verify-all
-        if: ${{ github.event_name == 'push' }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          mv .git "$RUNNER_TEMP/git"
-          cargo xtask verify | tee "$RUNNER_TEMP/findings"
+          args=(--all)
+          if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ]; then
+            args+=(--base "$BASE")
+          fi
+          cargo xtask verify "${args[@]}" | tee "$RUNNER_TEMP/findings"
 
       - name: Keep the tests' reports
         if: ${{ always() }}
@@ -348,7 +348,7 @@ jobs:
           SHAPE: ${{ steps.shape.outcome }}
           ZIZMOR: ${{ steps.zizmor.outcome }}
           SECRETS: ${{ steps.secrets.outcome }}
-          VERIFY: ${{ steps.verify-change.outcome }}${{ steps.verify-all.outcome }}
+          VERIFY: ${{ steps.verify.outcome }}
         run: |
           {
             echo "## verify"

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Reads the command line: `verify [--fast | --tests] [--base REF] [--format F]`,
+//! Reads the command line: `verify [--fast | --tests] [--all] [--base REF] [--format F]`,
 //! `gen [--check] [--format F]` and `doctor [--format F]`, where `F` is
 //! `text`, `json` or `github`; and `ci …`, which [`crate::ci::parse`] reads.
 
@@ -21,6 +21,9 @@ pub enum Command {
         format: Format,
         /// What the change is measured against.
         base: Base,
+        /// Whether every stage runs over the whole workspace, the change
+        /// still measured against `base` for the stages that judge it so.
+        all: bool,
     },
     /// Write every generated file, or, with `--check`, find each stale one.
     Gen {
@@ -39,7 +42,7 @@ pub enum Command {
 }
 
 /// The instruction that every refused command line gets.
-const USAGE: &str = "Run `cargo xtask verify [--fast | --tests] [--base REF] [--format text|json|github]`, `cargo xtask gen [--check] [--format text|json|github]`, `cargo xtask doctor [--format text|json|github]` or `cargo xtask ci pins|plan|verdict …`.";
+const USAGE: &str = "Run `cargo xtask verify [--fast | --tests] [--all] [--base REF] [--format text|json|github]`, `cargo xtask gen [--check] [--format text|json|github]`, `cargo xtask doctor [--format text|json|github]` or `cargo xtask ci pins|plan|verdict …`.";
 
 /// Reads the arguments that follow `cargo xtask`.
 ///
@@ -57,6 +60,7 @@ pub fn parse(args: &[String]) -> Result<Command, ToolFailure> {
     let mut format = Format::Text;
     let mut base = Base::Default;
     let mut mode = Mode::Write;
+    let mut all = false;
     let mut words = rest.iter();
     while let Some(word) = words.next() {
         match word.as_str() {
@@ -72,6 +76,7 @@ pub fn parse(args: &[String]) -> Result<Command, ToolFailure> {
                 scope = Some(asked);
             }
             "--check" if command == "gen" => mode = Mode::Check,
+            "--all" if command == "verify" => all = true,
             "--base" if command == "verify" => {
                 base = match words.next() {
                     Some(name) if !name.starts_with('-') => Base::Given(name.clone()),
@@ -101,6 +106,7 @@ pub fn parse(args: &[String]) -> Result<Command, ToolFailure> {
             scope: scope.unwrap_or(Scope::All),
             format,
             base,
+            all,
         }),
         "gen" => Ok(Command::Gen { mode, format }),
         "doctor" => Ok(Command::Doctor { format }),
@@ -134,6 +140,7 @@ mod tests {
                 scope: Scope::All,
                 format: Format::Text,
                 base: Base::Default,
+                all: false,
             })
         );
     }
@@ -146,6 +153,7 @@ mod tests {
                 scope: Scope::Lints,
                 format: Format::Json,
                 base: Base::Default,
+                all: false,
             })
         );
         assert_eq!(
@@ -154,6 +162,7 @@ mod tests {
                 scope: Scope::Tests,
                 format: Format::Github,
                 base: Base::Given("origin/main".to_owned()),
+                all: false,
             })
         );
         assert_eq!(
@@ -180,6 +189,21 @@ mod tests {
                 format: Format::Json
             })
         );
+    }
+
+    #[test]
+    fn all_runs_every_stage_and_keeps_the_base() {
+        assert_eq!(
+            parse(&words("verify --all --base main")),
+            Ok(Command::Verify {
+                scope: Scope::All,
+                format: Format::Text,
+                base: Base::Given("main".to_owned()),
+                all: true,
+            })
+        );
+        assert!(parse(&words("gen --all")).is_err());
+        assert!(parse(&words("doctor --all")).is_err());
     }
 
     #[test]

@@ -8,7 +8,7 @@ Members outside the rows: `xtask` imports nothing of the workspace, `replay` onl
 - **A finding is one line, `[LINT-ID] path:line: what — fix: how`,** so that people, agents and tools read one shape. A tool's own code is its id (`E0425`, cargo's lint as its note names it); `--format json` and `--format github` render the same fields. Held by the tests of `xtask/src/finding.rs` and `xtask/src/report/render.rs`.
 - **`verify` runs what the change affects and no more, and a laptop never runs a whole tier,** so that a change is judged in seconds; CI runs the rest, a changed crate's dependents among them (`xtask/src/stages/mod.rs`). `xtask/src/change/affected.rs` states what a changed file affects of the crates, and each stage's module when it runs. Held by `changes.rs` and `selection.rs` of `xtask/tests/verify/`.
 - **A stage that did not run says so, with why, in its note,** so that a skipped stage is never taken for a passed one; a stage that ran adds what it chose and why, where it chose. `xtask/src/change/changed.rs` says the base, and what runs outside git.
-- **A stage only decides, and `verify` alone prints and exits,** so that every stage is tested on a fake machine.
+- **A stage only decides, and `verify` alone prints and exits.**
 - **Every stage is reached from `stages::standard`, and from nowhere else,** so that one list is what `verify` runs.
 - **A stage reaches programs, files and the clock only through the one `System` value,** so that no test of the crate starts a program, touches a file or reads the time. Held by the fake of `xtask/tests/verify/` and `clippy::disallowed_methods`.
 - **The workspace's lints are set once, in `[workspace.lints]` of the root `Cargo.toml`, and each is denied,** so that `cargo clippy` alone gives `verify`'s verdict. Every crate inherits them: `cargo::missing_lints_inheritance` refuses a manifest with no `[lints]`, and `LINTS-001` one whose `[lints]` lack `workspace = true`.
@@ -61,13 +61,13 @@ Synonyms to avoid: check, for stage; problem and violation, for finding.
 ## Commands
 
 ```sh
-cargo xtask verify  # what the change affects
+cargo xtask verify [--all]  # what the change affects; `--all`, every stage, as in CI
 cargo xtask verify --base REF  # the change measured against REF
 cargo xtask verify --fast  # the lints alone
 cargo xtask verify --tests  # the tests alone
 cargo xtask verify --format json  # the same findings as JSON, one a line; or `github`
 cargo xtask gen  # every generated file; `--check` writes none
-cargo nextest run -p xtask  # this crate's tests alone
+cargo nextest run -p xtask  # this crate's tests
 .github/ci-smoke.sh  # after a change to CI, proves `ci-ok` bites and can pass
 cargo run -q -p replay -- PATH...  # against the kernel's driver
 cargo nextest run -p xtask -E 'test(/^(lints|map|site|guides|dependencies|jscpd|kernel)::/)'  # the cases of the planted faults

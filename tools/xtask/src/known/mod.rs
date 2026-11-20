@@ -70,7 +70,7 @@ impl Stage for Known {
     fn run(&self, context: &Context, system: &dyn System) -> Outcome {
         let head = list::load(system, &context.root);
         let mut outcome = Outcome::found(head.faults.clone());
-        let Change::Known { from, paths, .. } = &context.change else {
+        let Change::Known { from, paths, .. } = context.against() else {
             return outcome;
         };
         let from = (from != NO_COMMIT).then_some(from.as_str());
@@ -103,7 +103,7 @@ impl Stage for Known {
     }
 
     fn detail(&self, context: &Context) -> Option<String> {
-        match &context.change {
+        match context.against() {
             Change::Unknown(_) => Some(
                 "The changed set is unknown, so it judged the form of `known.toml` alone: no entry was compared with a base, and no test."
                     .to_owned(),

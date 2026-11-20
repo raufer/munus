@@ -179,7 +179,7 @@ fn grown(
     context: &Context,
     system: &dyn System,
 ) -> Result<BTreeSet<String>, ToolFailure> {
-    let Change::Known { from, paths, .. } = &context.change else {
+    let Change::Known { from, paths, .. } = context.against() else {
         return Ok(BTreeSet::new());
     };
     let changed: Vec<(&str, &str)> = tree
