@@ -208,11 +208,25 @@ fn a_failure_let_through_is_found_quoted_or_not() {
     );
 }
 
+/// An expression in a script, no top permissions, and any other shell are
+/// each found.
+///
+/// Scenario: a copy of the workflow with an expression written into a
+/// script of a step that no rule holds whole, with its top `permissions`
+/// opened, with its default shell loosened, and with a step given a shell
+/// of its own.
+///
+/// Expected behavior:
+/// - the expression is one finding;
+/// - the opened permissions are one finding;
+/// - the loosened default shell is two findings, for the step and for the
+///   default;
+/// - the step's own shell is one finding.
 #[test]
 fn an_expression_in_a_script_no_top_permissions_and_any_other_shell_are_found() {
     let injected = planted(
-        "          cargo xtask verify \"${args[@]}\" | tee \"$RUNNER_TEMP/findings\"",
-        "          cargo xtask verify --base \"${{ github.event.pull_request.base.sha }}\"",
+        "          rm -rf target/xtask target/nextest target/package target/doc",
+        "          rm -rf \"${{ github.workspace }}/target/xtask\"",
     );
     let open = planted("permissions: {}\n", "permissions: read-all\n");
     let lax = planted(
@@ -328,6 +342,18 @@ fn a_pull_request_that_does_not_run_on_each_kind_of_activity_is_found() {
 /// which the job `ci-ok` writes after a checkout.
 const RULES_FETCH: &str = "    steps:\n      - name: Fetch the tool that plan built, by its id\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2\n        with:\n          artifact-ids: ${{ needs.plan.outputs.artifact }}\n";
 
+/// A tool fetched by name, run unchecked or run with a token is found.
+///
+/// Scenario: in the job `rules`, the fetch of the tool is planted by name;
+/// in another copy, the step that checks the tool's hash is cut out; in a
+/// third, a token is planted in the step that runs the rules.
+///
+/// Expected behavior:
+/// - the fetch by name is one finding;
+/// - the cut check is two findings: the tool run before a check, and the
+///   held step that checks it gone;
+/// - the token is two findings: the held step's `env:` changed, and the
+///   tool run with a token.
 #[test]
 fn a_tool_fetched_by_name_run_unchecked_or_run_with_a_token_is_found() {
     let by_name = planted(
@@ -361,18 +387,26 @@ fn a_tool_fetched_by_name_run_unchecked_or_run_with_a_token_is_found() {
         "{by_name:?}"
     );
     assert!(
-        unchecked.len() == 1
+        unchecked.len() == 2
             && holds(
                 &unchecked,
                 "The job `rules` runs what it fetched before a step checks it"
+            )
+            && holds(
+                &unchecked,
+                "The job `rules` does not run the step `Check the tool against the hash that plan took` as `REQUIRED` states it"
             ),
         "{unchecked:?}"
     );
     assert!(
-        tokened.len() == 1
+        tokened.len() == 2
             && holds(
                 &tokened,
                 "A step of `rules` runs what it fetched with a token"
+            )
+            && holds(
+                &tokened,
+                "The step `Hold the rules of main to what the repository expects` of the job `rules` gives its script another `env:`"
             ),
         "{tokened:?}"
     );
@@ -402,6 +436,16 @@ fn last_line_of(line: &str) -> u32 {
 /// before it that only `ci-ok` holds.
 const CI_OK_FETCH: &str = "          sparse-checkout: .github/workflows\n          persist-credentials: false\n\n      - name: Fetch the tool that plan built, by its id\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2\n        with:\n          artifact-ids: ${{ needs.plan.outputs.artifact }}\n";
 
+/// A finding about a step that fetches the tool is at that step's line.
+///
+/// Scenario: in the job `ci-ok`, the second job that fetches the tool `plan`
+/// built, the fetch is planted by name, and a token is planted in the
+/// `env:` of the step that runs the verdict.
+///
+/// Expected behavior:
+/// - the fetch by name is one finding, at the fetch's own step;
+/// - the token is two findings at the verdict's step: the held step's
+///   `env:` changed, and the tool run with a token.
 #[test]
 fn a_finding_about_a_step_that_fetches_the_tool_is_at_that_step_s_line() {
     let by_name = planted_at(
@@ -425,9 +469,15 @@ fn a_finding_about_a_step_that_fetches_the_tool_is_at_that_step_s_line() {
     );
     assert_eq!(
         tokened,
-        [(
-            last_line_of("      - name: Judge the run"),
-            "A step of `ci-ok` runs what it fetched with a token in its environment.".to_owned()
-        )]
+        [
+            (
+                last_line_of("      - name: Judge the run"),
+                "The step `Judge the run` of the job `ci-ok` gives its script another `env:` than the one `REQUIRED` states, so its commands read other values.".to_owned()
+            ),
+            (
+                last_line_of("      - name: Judge the run"),
+                "A step of `ci-ok` runs what it fetched with a token in its environment.".to_owned()
+            ),
+        ]
     );
 }
