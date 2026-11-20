@@ -69,7 +69,6 @@ pub fn standard(context: &Context, graph: &Graph) -> Vec<Box<dyn Stage>> {
         Box::new(dependencies::deny::Deny),
         Box::new(dependencies::shear::Shear),
         Box::new(dependencies::package::Package),
-        Box::new(crate::release::Release),
         Box::new(site::Site),
     ];
     stages.extend(crate::rules::standard().into_iter().map(listed));
@@ -81,6 +80,7 @@ pub fn standard(context: &Context, graph: &Graph) -> Vec<Box<dyn Stage>> {
     stages.extend([
         Box::new(nextest::Nextest) as Box<dyn Stage>,
         Box::new(doctest::Doctest::new(graph)),
+        Box::new(crate::release::Release),
     ]);
     for model in &context.models {
         stages.push(Box::new(pytest::Pytest::new(model)));

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use toml::de::{DeTable, DeValue};
 
 use crate::context::Context;
-use crate::finding::Finding;
+use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::map::table::line_of;
 use crate::release::{HOME, LINT, WORKFLOW};
 use crate::system::System;
@@ -35,16 +35,27 @@ impl Stated {
     ///
     /// # Errors
     ///
-    /// Returns the finding at the home that cannot be read or lacks its key.
-    pub fn read(context: &Context, system: &dyn System) -> Result<Self, Box<Finding>> {
+    /// Returns the outcome of a root `Cargo.toml` that cannot be read, which
+    /// is this tool's failure, as the map lint's; or the finding at a home
+    /// that lacks its key, or at `packaging/release.toml` when it cannot be
+    /// read.
+    pub fn read(context: &Context, system: &dyn System) -> Result<Self, Outcome> {
         let root = system
             .read(&context.root.join("Cargo.toml"))
-            .unwrap_or_default();
+            .map_err(|why| {
+                Outcome::failed(ToolFailure::new(
+                    "xtask",
+                    &format!("The root `Cargo.toml` cannot be read: {why}"),
+                    "Make the root `Cargo.toml` readable TOML, and run `cargo xtask verify` again.",
+                ))
+            })?;
         let home = system.read(&context.root.join(HOME)).unwrap_or_default();
+        let found = |finding: Box<Finding>| Outcome::found(vec![*finding]);
         Ok(Self {
-            version: key(&root, "Cargo.toml", &["workspace", "package", "version"])?,
-            scope: key(&home, HOME, &["npm-scope"])?,
-            project: key(&home, HOME, &["pypi-project"])?,
+            version: key(&root, "Cargo.toml", &["workspace", "package", "version"])
+                .map_err(found)?,
+            scope: key(&home, HOME, &["npm-scope"]).map_err(found)?,
+            project: key(&home, HOME, &["pypi-project"]).map_err(found)?,
         })
     }
 }
@@ -189,8 +200,9 @@ fn under(system: &dyn System, folder: &Path) -> Vec<PathBuf> {
 }
 
 /// Each line of `text` that spells the scope, or the version as a value of
-/// its own: after a quote, `@`, `-`, `=` or a space, and before no digit or
-/// dot, so that `0.1.0` is not found in `10.1.0` or `0.1.0.1`.
+/// its own: after a quote, `@`, `-`, `=` or a space, and before no digit and
+/// no dot with a digit after it, so that `0.1.0` is not found in `10.1.0` or
+/// `0.1.0.1`, and is found in `-0.1.0.tgz`.
 #[must_use]
 pub fn spelled(text: &str, stated: &Stated) -> Vec<(u32, Spelled)> {
     let mut found = Vec::new();
@@ -212,11 +224,13 @@ pub fn spelled(text: &str, stated: &Stated) -> Vec<(u32, Spelled)> {
 fn has_version(line: &str, version: &str) -> bool {
     line.match_indices(version).any(|(at, _)| {
         let before = line.get(..at).and_then(|head| head.chars().next_back());
-        let after = line
-            .get(at + version.len()..)
-            .and_then(|tail| tail.chars().next());
-        before.is_some_and(|c| matches!(c, '"' | '\'' | '@' | '-' | '=' | ' '))
-            && !after.is_some_and(|c| c.is_ascii_digit() || c == '.')
+        let mut after = line.get(at + version.len()..).unwrap_or_default().chars();
+        let longer = match after.next() {
+            Some('.') => after.next().is_some_and(|c| c.is_ascii_digit()),
+            Some(c) => c.is_ascii_digit(),
+            None => false,
+        };
+        before.is_some_and(|c| matches!(c, '"' | '\'' | '@' | '-' | '=' | ' ')) && !longer
     })
 }
 

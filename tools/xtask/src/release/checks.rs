@@ -42,7 +42,7 @@ pub fn names(listing: &str, stated: &Stated) -> Vec<Finding> {
     if names.is_empty() {
         findings.push(at_producer(
             "The producer names no artefact of a release",
-            "Run the producer's command `bundles --within artefacts --list`, and correct what it prints.",
+            "Run the producer's command `files`, and correct what it prints.",
         ));
     }
     for name in names {

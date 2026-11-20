@@ -8,9 +8,9 @@ Run with `uv run --no-project packaging/package.py <command>`:
 
 - `matrix [--musl]` prints the platforms of `release.toml`, with their
   artefacts' names, as the workflow's matrix.
-- `bundles --within D [--list]` prints each bill of materials with the
-  artefacts it describes, all in D, as the workflow's matrix; with `--list`,
-  every file a release holds, one a line.
+- `bundles --within D` prints each bill of materials with the artefacts it
+  describes, all in D, as the workflow's matrix.
+- `files` prints every file a release holds, one a line, sorted.
 - `crates` prints the crates that are published, one a line, in the order of
   `members` of the root `Cargo.toml`.
 - `boms --out D` writes into D, with `cargo cyclonedx`, the bill of
@@ -328,7 +328,7 @@ def main() -> None:
     matrix.add_argument("--musl", action="store_true", help="only the platforms whose wheel installs with musl")
     bundles = commands.add_parser("bundles")
     bundles.add_argument("--within", required=True, help="the folder that holds every artefact")
-    bundles.add_argument("--list", action="store_true", help="every file, one a line, sorted")
+    commands.add_parser("files")
     commands.add_parser("crates")
     answer = commands.add_parser("answer")
     answer.add_argument("file", type=Path)
@@ -376,13 +376,12 @@ def main() -> None:
     elif args.command == "boms":
         for written in boms(release, args.out):
             print(written)
+    elif args.command == "files":
+        files = [name for bundle in release.bundles() for name in [*bundle["subjects"], bundle["bom"]]]
+        print("\n".join(sorted(files)))
     elif args.command == "bundles":
         within = args.within.rstrip("/")
         found = release.bundles()
-        if args.list:
-            files = [name for bundle in found for name in [*bundle["subjects"], bundle["bom"]]]
-            print("\n".join(sorted(files)))
-            return
         include = [
             {
                 "name": bundle["name"],

@@ -84,6 +84,19 @@ pub const HUBS: [(&str, &str); 5] = [
     ("/r/tools/xtask/src/lib.rs", "//! The tool.\n"),
 ];
 
+/// The home of the release's names, as the tree holds it, and what the
+/// producer prints and writes for the stage `release`: every file a release
+/// holds, and the npm package that chooses.
+pub const RELEASE_HOME: (&str, &str) = (
+    "/r/packaging/release.toml",
+    include_str!("../../../../packaging/release.toml"),
+);
+pub const RELEASE_LISTING: &str = "munus-0.1.0-aarch64-apple-darwin.tar.gz\nmunus-0.1.0-py3-none-macosx_11_0_arm64.whl\nmunus-darwin-arm64-0.1.0.tgz\nmunus-wire-0.1.0.crate\nmunus-munus-0.1.0.tgz\n";
+pub const RELEASE_CHOOSER: (&str, &str) = (
+    "/r/target/xtask/release/npm/munus/package.json",
+    r#"{"name":"@munus/munus","version":"0.1.0","optionalDependencies":{"@munus/darwin-arm64":"0.1.0"}}"#,
+);
+
 /// The report that jscpd writes when it finds no clone, where the stage
 /// `jscpd` reads it.
 pub const JSCPD_REPORT: (&str, &str) = (
@@ -147,6 +160,11 @@ impl Fake {
                 "--print target-libdir",
                 exits(0, &format!("{TARGET_LIBDIR}\n")),
             ),
+            ("package.py files", exits(0, RELEASE_LISTING)),
+            (
+                "package.py chooser",
+                exits(0, "/r/target/xtask/release/npm/munus\n"),
+            ),
             ("", exits(0, "")),
         ];
         Self {
@@ -161,6 +179,11 @@ impl Fake {
                 (PathBuf::from(MAP.0), MAP.1.to_owned()),
                 (PathBuf::from(SITE_MANIFEST.0), SITE_MANIFEST.1.to_owned()),
                 (PathBuf::from(JSCPD_REPORT.0), JSCPD_REPORT.1.to_owned()),
+                (PathBuf::from(RELEASE_HOME.0), RELEASE_HOME.1.to_owned()),
+                (
+                    PathBuf::from(RELEASE_CHOOSER.0),
+                    RELEASE_CHOOSER.1.to_owned(),
+                ),
                 (
                     PathBuf::from(format!("{TARGET_LIBDIR}/libcore.rlib")),
                     String::new(),

@@ -53,7 +53,7 @@ impl Stage for Release {
     }
 
     fn kind(&self) -> Kind {
-        Kind::Lint
+        Kind::Test
     }
 
     fn decide(&self, context: &Context) -> Decision {
@@ -78,16 +78,12 @@ impl Stage for Release {
     fn run(&self, context: &Context, system: &dyn System) -> Outcome {
         let stated = match stated::Stated::read(context, system) {
             Ok(stated) => stated,
-            Err(finding) => return Outcome::found(vec![*finding]),
+            Err(outcome) => return outcome,
         };
         let mut findings = stated::inherited(context, system);
         findings.extend(stated::elsewhere(context, system, &stated));
         let out = context.scratch(LINT);
-        let listing = match produce(
-            context,
-            system,
-            &["bundles", "--within", "artefacts", "--list"],
-        ) {
+        let listing = match produce(context, system, &["files"]) {
             Ok(stdout) => stdout,
             Err(failed) => return with(failed, findings),
         };
@@ -113,10 +109,7 @@ impl Stage for Release {
 /// printed, or the outcome of its failure.
 fn produce(context: &Context, system: &dyn System, args: &[&str]) -> Result<String, Outcome> {
     let uv = context.pin("uv").unwrap_or("its pinned version");
-    let tool = Tool::new(
-        "uv",
-        &format!("Install `uv` {uv}, which runs the producer, and put it on `PATH`."),
-    );
+    let tool = Tool::new("uv", &format!("Install `uv` {uv}, and put it on `PATH`."));
     let mut line = vec!["run", "--no-project", PRODUCER];
     line.extend_from_slice(args);
     let invocation = Invocation::new("uv", &line, &context.root);
