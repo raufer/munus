@@ -210,6 +210,16 @@ mod tests {
         serde_json::from_value(args).unwrap()
     }
 
+    /// A leaf's template declares each option, and whether it takes a value.
+    ///
+    /// Scenario: a leaf whose template is `munus copy <what> --copies <copies> [--dry-run]`:
+    /// a positional argument, an option followed by its value in the same group, and an
+    /// option alone in its brackets.
+    ///
+    /// Expected behavior:
+    /// - the options declared are asserted whole, in the template's order: `--copies`, whose
+    ///   property is `copies` and which takes a value, and `--dry-run`, whose property is
+    ///   `dry_run` and which is a flag.
     #[test]
     fn the_template_declares_each_option_and_whether_it_takes_a_value() {
         let declared = declared(&leaf(
@@ -233,6 +243,22 @@ mod tests {
         );
     }
 
+    /// An argument is typed and checked against what its property declares.
+    ///
+    /// Scenario: a leaf of the template `munus copy <what> --copies <copies>`, whose
+    /// `parameters` declare `what` a text of at most 3 characters and `copies` a required
+    /// whole number from 1 to 10; values given for `copies` as the line writes them, and
+    /// sets of arguments that keep, pass or leave out what is declared.
+    ///
+    /// Expected behavior:
+    /// - `3` for `copies` is read as the number 3;
+    /// - `three` for `copies` is not, and the sentence of what it takes is
+    ///   `a whole number from 1 to 10`;
+    /// - `copies` 3 and `what` `abc` break nothing;
+    /// - `copies` 11 breaks `copies`, which takes `a whole number from 1 to 10`;
+    /// - `what` `abcd` breaks `what`, which takes `a text of at most 3 characters`;
+    /// - `what` alone leaves the required `copies` missing;
+    /// - in a refusal `copies` is written as its option `--copies`, and `what` as `<what>`.
     #[test]
     fn an_argument_is_typed_and_checked_against_its_property() {
         let copy = leaf(
@@ -271,6 +297,15 @@ mod tests {
         );
     }
 
+    /// A value is checked against the members of its property's `enum`, and those members
+    /// are named in what it takes.
+    ///
+    /// Scenario: a leaf of the template `munus copy <key>`, whose `parameters` declare `key`
+    /// as one of `leaf` and `word`; the arguments `key` `word`, and `key` `code`.
+    ///
+    /// Expected behavior:
+    /// - `word` breaks nothing;
+    /// - `code` breaks `key`, which takes `` one of `leaf`, `word` ``.
     #[test]
     fn a_member_of_an_enum_is_checked_and_named_in_what_it_takes() {
         let pick = leaf(

@@ -45,6 +45,15 @@ pub(crate) fn too_long(word: &str) -> bool {
 mod tests {
     use super::{ARGUMENT, ECHO, WORDS, cut, past, too_long};
 
+    /// A text past `ECHO` is cut and marked, and a text no longer is kept whole.
+    ///
+    /// Scenario: two texts of the two-byte character `é`, one of `ECHO` characters and one
+    /// of five more.
+    ///
+    /// Expected behavior:
+    /// - the longer text is cut to `ECHO` characters and one more;
+    /// - it ends with `…`;
+    /// - the text of `ECHO` characters is kept as it is.
     #[test]
     fn a_text_past_the_echo_is_cut_and_marked_and_a_shorter_one_is_kept() {
         let long = "é".repeat(ECHO + 5);
@@ -54,12 +63,29 @@ mod tests {
         assert_eq!(cut(&"é".repeat(ECHO)), "é".repeat(ECHO));
     }
 
+    /// A word past `ARGUMENT` characters is too long, and a word of exactly `ARGUMENT` is not.
+    ///
+    /// Scenario: a word of `ARGUMENT` characters and a word of one more.
+    ///
+    /// Expected behavior:
+    /// - the word of `ARGUMENT` characters is not too long;
+    /// - the word of one more is too long.
     #[test]
     fn a_word_past_the_argument_s_bound_is_too_long() {
         assert!(!too_long(&"a".repeat(ARGUMENT)));
         assert!(too_long(&"a".repeat(ARGUMENT + 1)));
     }
 
+    /// A line past the bound on its words, or on one word, is past the bounds.
+    ///
+    /// Scenario: three lines: `WORDS` words of `ARGUMENT` characters each; `WORDS` and one
+    /// more words of one character; and two words, the second of `ARGUMENT` and one more
+    /// characters.
+    ///
+    /// Expected behavior:
+    /// - the line of `WORDS` words at the bound is not past;
+    /// - the line of one word more is past;
+    /// - the line with one word too long is past.
     #[test]
     fn a_line_past_the_bound_on_words_or_on_a_word_is_past() {
         let word = "a".repeat(ARGUMENT);

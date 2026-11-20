@@ -40,6 +40,17 @@ pub(crate) fn line<'w>(words: impl IntoIterator<Item = &'w str>) -> String {
 mod tests {
     use super::{line, quoted};
 
+    /// A word of plain characters stays bare, and any other word is put in single quotes.
+    ///
+    /// Scenario: six words: `unknown_name` and `--human`, of plain characters alone; and
+    /// `legal hold` with a space, `it's` with a quote, the empty word, and `§12`.
+    ///
+    /// Expected behavior:
+    /// - `unknown_name` and `--human` are written as they are;
+    /// - `legal hold` is written `'legal hold'`;
+    /// - `it's` is written `'it'\''s'`, its quote closed, escaped and opened again;
+    /// - the empty word is written `''`;
+    /// - `§12` is written `'§12'`.
     #[test]
     fn a_plain_word_stays_bare_and_any_other_is_quoted() {
         assert_eq!(quoted("unknown_name"), "unknown_name");
@@ -50,6 +61,13 @@ mod tests {
         assert_eq!(quoted("§12"), "'§12'");
     }
 
+    /// A word that `zsh` would expand is quoted.
+    ///
+    /// Scenario: a table of words that `zsh` reads otherwise than as they stand: `=grant`,
+    /// `a=b`, `^x`, `~`, `#x`, `x*`, `!x`, `$x` and `a;b`. What varies is the word.
+    ///
+    /// Expected behavior:
+    /// - each is written beginning with a single quote.
     #[test]
     fn a_word_that_zsh_would_expand_is_quoted() {
         for word in ["=grant", "a=b", "^x", "~", "#x", "x*", "!x", "$x", "a;b"] {
@@ -57,6 +75,13 @@ mod tests {
         }
     }
 
+    /// A literal command is the program's name and its words.
+    ///
+    /// Scenario: the words `describe` and `legal hold`, and no words at all.
+    ///
+    /// Expected behavior:
+    /// - the two words give `munus describe 'legal hold'`;
+    /// - no words give `munus`.
     #[test]
     fn a_line_is_the_program_and_its_words() {
         assert_eq!(
