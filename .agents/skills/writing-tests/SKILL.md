@@ -1,7 +1,8 @@
 ---
 name: writing-tests
 description: >-
-  How tests are written here: where each kind lives, how it is named, what
+  How tests are written here: the docstring that says each test's scenario
+  and its expected behavior, where each kind lives, how it is named, what
   it may touch, the fake machine of xtask, the case that must fail for each
   lint, snapshots, and what changing a test costs. Use when planning or
   writing a test, adding a lint, changing or removing a test, or when verify
@@ -14,8 +15,9 @@ metadata:
 # Writing tests
 
 How tests are written in this repository. The rules are the root hub's and
-`tools/AGENTS.md`'s, each held by a lint; this skill says how to meet them,
-with a test on `main` for each pattern. Load
+`tools/AGENTS.md`'s, and one more: every test says its scenario, in the
+form that `docstrings.md` states. This skill says how to meet them, with a
+test on `main` for each pattern. Load
 [`coding-style`](../coding-style/SKILL.md) too: a test is code.
 
 ## Before writing a test
@@ -23,17 +25,21 @@ with a test on `main` for each pattern. Load
 1. Read the hubs on the way down to the code under test. A crate's hub names
    its tests and the command that runs them.
 2. Decide what the test holds, as one sentence. That sentence is its name.
-3. Write the test before the fix, run it, and see it fail for the reason you
+3. Write its docstring before its body: that sentence, then `Scenario:`, the
+   situation it sets up, then `Expected behavior:`, one item for each
+   outcome it will assert ([`docstrings.md`](references/docstrings.md)).
+4. Write the test before the fix, run it, and see it fail for the reason you
    expect. A test never seen to fail proves nothing.
-4. Put it where its kind goes, and let it touch only what its kind may
+5. Put it where its kind goes, and let it touch only what its kind may
    ([`layout.md`](references/layout.md)).
-5. Assert the whole value: the whole finding, the whole command line, the
+6. Assert the whole value: the whole finding, the whole command line, the
    whole output. A part lets the rest change in silence.
 
 ## Which reference
 
 | You are | Load |
 |---|---|
+| writing any test: first its docstring | [`docstrings.md`](references/docstrings.md) |
 | writing any test: where it goes, its name, what it may touch, its time | [`layout.md`](references/layout.md) |
 | adding a lint, a rule of the map or a check of the census | [`cases-that-must-fail.md`](references/cases-that-must-fail.md) |
 | changing, renaming, moving or removing a test; a snapshot; a model's test | [`changing-tests.md`](references/changing-tests.md) |
