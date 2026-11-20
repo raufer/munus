@@ -130,6 +130,18 @@ fn note<'a>(err: &'a [String], stage: &str) -> Option<&'a str> {
         .find(|line| line.starts_with(&head))
 }
 
+/// A change to a crate with no library leaves the doc tests out, and says why.
+///
+/// Scenario: in git, the stand-in workspace of `kernel`, `store` on it,
+/// `store-embedded` on both, and the host `server`, a binary alone, on all
+/// three; the change touches the source of `server` alone.
+///
+/// Expected behavior:
+/// - `verify` exits 0;
+/// - the note of `doctest` says that it did not run, since the change touches
+///   only crates with no library for `cargo test --doc` to test: `server`;
+/// - no doc test ran;
+/// - clippy and nextest ran on `server`.
 #[test]
 fn a_change_to_a_crate_with_no_library_leaves_the_doc_tests_out_and_says_why() {
     let fake = changed(&[SERVER]);
@@ -147,6 +159,16 @@ fn a_change_to_a_crate_with_no_library_leaves_the_doc_tests_out_and_says_why() {
     assert!(fake.ran("cargo clippy -p server") && fake.ran("cargo nextest run -p server"));
 }
 
+/// A change to one crate of each kind tests the library alone, and says what it left out.
+///
+/// Scenario: in git, the stand-in workspace; the change touches the source of
+/// `store`, a library, and of `server`, a binary alone.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 0;
+/// - the doc tests ran once, on `store` alone, with `SNAPSHOTS` set empty;
+/// - the note of `doctest` says that it ran with 0 findings, and that it left
+///   out `server`, with no library for `cargo test --doc` to test.
 #[test]
 fn a_change_to_one_crate_of_each_kind_tests_the_library_alone_and_says_what_it_left_out() {
     let fake = changed(&[STORE, SERVER]);
@@ -166,6 +188,14 @@ fn a_change_to_one_crate_of_each_kind_tests_the_library_alone_and_says_what_it_l
     );
 }
 
+/// A crate with a library and a binary is tested.
+///
+/// Scenario: in git, the stand-in workspace in which `kernel` has a binary
+/// beside its library; the change touches the source of `kernel`.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 0;
+/// - the doc tests ran once, on `kernel`.
 #[test]
 fn a_crate_with_a_library_and_a_binary_is_tested() {
     let library_and_binary = stand_ins().replace(
@@ -185,6 +215,14 @@ fn a_crate_with_a_library_and_a_binary_is_tested() {
     );
 }
 
+/// A change to every crate leaves the binaries to cargo.
+///
+/// Scenario: in git, the stand-in workspace; the change touches `Cargo.lock`,
+/// so it touches every crate.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 0;
+/// - the doc tests ran once, over the whole workspace, with no crate named.
 #[test]
 fn a_change_to_every_crate_leaves_the_binaries_to_cargo() {
     let fake = changed(&["Cargo.lock"]);
@@ -198,6 +236,21 @@ fn a_change_to_every_crate_leaves_the_binaries_to_cargo() {
     );
 }
 
+/// `--all` runs the whole workspace, and still judges the change against its base.
+///
+/// Scenario: in git, the stand-in workspace; the change touches the source of
+/// `kernel`, and `verify` runs once with `--base main` and once with
+/// `--all --base main`.
+///
+/// Expected behavior:
+/// - without `--all`, nextest ran on `kernel`, and not over the whole
+///   workspace;
+/// - with `--all`, clippy and nextest ran over the whole workspace;
+/// - with `--all`, the doc tests ran once, over the whole workspace;
+/// - with `--all`, the branch's trailers were read with `git log`;
+/// - with `--all`, the first note says that `--all` asks for every stage over
+///   the whole workspace, and that the change against `main`, from
+///   `0123456789ab`, holds 1 path.
 #[test]
 fn all_runs_the_whole_workspace_and_still_judges_the_change_against_its_base() {
     let narrow = changed(&[KERNEL]);
@@ -228,6 +281,16 @@ fn all_runs_the_whole_workspace_and_still_judges_the_change_against_its_base() {
     );
 }
 
+/// The check of the dependents is not switched on.
+///
+/// Scenario: in git, the stand-in workspace; the change touches the source of
+/// `kernel`, and `cargo check` would report the host's import of the renamed
+/// `kernel::label` as unresolved.
+///
+/// Expected behavior:
+/// - `verify` exits 0;
+/// - `cargo check` never ran;
+/// - no note of `dependents` is printed.
 #[test]
 fn the_check_of_the_dependents_is_not_switched_on() {
     let fake = changed(&[KERNEL]).answering("cargo check", exits(101, UNRESOLVED));
@@ -239,6 +302,22 @@ fn the_check_of_the_dependents_is_not_switched_on() {
     assert_eq!(note(&run.err, "dependents"), None);
 }
 
+/// A rename that breaks a dependent is the compiler's finding, and the note names the crates.
+///
+/// Scenario: in git, the stand-in workspace, with the stage `dependents` let in
+/// after `clippy` and every stage run; the change touches the source of
+/// `kernel`, and `cargo check` reports the host's import of the renamed
+/// `kernel::label` as unresolved, once for its binary and once for its tests.
+///
+/// Expected behavior:
+/// - `verify` exits 1;
+/// - it prints one finding, `[E0432]` at `crates/hosts/server/src/main.rs:7`;
+/// - `cargo check` ran once, on `store`, `store-embedded` and `server`, with
+///   every target;
+/// - the note of `dependents` says that it ran with 1 finding, and that it
+///   checked the crates that depend on `kernel`, directly or through others:
+///   `store`, `store-embedded` and `server`;
+/// - clippy ran on `kernel`, with every target.
 #[test]
 fn a_rename_that_breaks_a_dependent_is_the_compiler_s_finding_and_the_note_names_the_crates() {
     let fake = changed(&[KERNEL]).answering("cargo check", exits(101, UNRESOLVED));
@@ -260,6 +339,18 @@ fn a_rename_that_breaks_a_dependent_is_the_compiler_s_finding_and_the_note_names
     assert!(fake.ran("cargo clippy -p kernel --all-targets"));
 }
 
+/// A dependent that the change also touches is clippy's, and its finding is printed once.
+///
+/// Scenario: in git, the stand-in workspace, with the stage `dependents` let in
+/// and the lints alone run; the change touches the sources of `kernel` and of
+/// `server`, clippy reports the host's unresolved import, and `cargo check`
+/// passes.
+///
+/// Expected behavior:
+/// - `verify` exits 1;
+/// - it prints the finding of the unresolved import once;
+/// - `cargo check` ran once, on `store` and `store-embedded`, leaving `server`
+///   to clippy.
 #[test]
 fn a_dependent_that_the_change_also_touches_is_clippy_s_and_its_finding_is_printed_once() {
     let fake = changed(&[KERNEL, SERVER])
@@ -276,6 +367,17 @@ fn a_dependent_that_the_change_also_touches_is_clippy_s_and_its_finding_is_print
     );
 }
 
+/// A crate that nothing depends on runs no check, and the note says why.
+///
+/// Scenario: in git, the stand-in workspace, with the stage `dependents` let in
+/// and the lints alone run; the change touches the source of `server`, on which
+/// no crate depends.
+///
+/// Expected behavior:
+/// - `verify` exits 0;
+/// - `cargo check` never ran;
+/// - the note of `dependents` says that it did not run, since no crate depends
+///   on `server`, which the change touches.
 #[test]
 fn a_crate_that_nothing_depends_on_runs_no_check_and_the_note_says_why() {
     let fake = changed(&[SERVER]);
@@ -292,6 +394,20 @@ fn a_crate_that_nothing_depends_on_runs_no_check_and_the_note_says_why() {
     );
 }
 
+/// A graph that cannot be read checks every crate but the changed one.
+///
+/// Scenario: in git, the stand-in workspace, with the stage `dependents` let in
+/// and the lints alone run; the change touches the source of `kernel`, and
+/// which crates depend on which is unknown, since `cargo metadata` failed with a
+/// planted fault.
+///
+/// Expected behavior:
+/// - `verify` exits 0;
+/// - `cargo check` ran once, over the whole workspace but `kernel`, with every
+///   target;
+/// - the note of `dependents` ends by saying that it checked every crate but
+///   `kernel`, since which crates depend on them is unknown, and quotes the
+///   failure of `cargo metadata`.
 #[test]
 fn a_graph_that_cannot_be_read_checks_every_crate_but_the_changed_one() {
     let fake = changed(&[KERNEL]);
@@ -310,6 +426,15 @@ fn a_graph_that_cannot_be_read_checks_every_crate_but_the_changed_one() {
     )));
 }
 
+/// The graph is read once more for a change of some crates, and not for any other.
+///
+/// Scenario: in git, the stand-in workspace, and three changes, which is what
+/// varies: the source of `kernel`, the specification, and `Cargo.lock`.
+///
+/// Expected behavior:
+/// - in each case `verify --fast` exits 0;
+/// - `cargo metadata` is read twice for the change to `kernel`, and once for
+///   the specification and for `Cargo.lock`.
 #[test]
 fn the_graph_is_read_once_for_a_change_of_some_crates_and_not_for_any_other() {
     let some = changed(&[KERNEL]);
@@ -349,6 +474,18 @@ help: consider removing the dependency on `gamma`
 error: could not finalize `store-embedded` (manifest) due to 3 previous errors
 ";
 
+/// Three unused dependencies of one manifest are three lines, under one id.
+///
+/// Scenario: outside git, clippy exits 101, and cargo says on standard error
+/// that three dependencies by path of the manifest of `store-embedded`,
+/// `alpha`, `beta` and `gamma`, are unused.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1;
+/// - it prints three `[cargo::unused_dependencies]` findings, one for each
+///   dependency, at lines 17, 18 and 19 of
+///   `crates/contexts/plane/infrastructure/store-embedded/Cargo.toml`, each
+///   with the fix to remove it.
 #[test]
 fn three_unused_dependencies_of_one_manifest_are_three_lines_under_one_id() {
     let fake = Fake::clean().answering(
