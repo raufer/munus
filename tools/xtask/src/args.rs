@@ -79,7 +79,9 @@ pub fn parse(args: &[String]) -> Result<Command, ToolFailure> {
             "--all" if command == "verify" => all = true,
             "--base" if command == "verify" => {
                 base = match words.next() {
-                    Some(name) if !name.starts_with('-') => Base::Given(name.clone()),
+                    Some(name) if !name.is_empty() && !name.starts_with('-') => {
+                        Base::Given(name.clone())
+                    }
                     Some(_) | None => return Err(refused("`--base` is given no commit.")),
                 };
             }
@@ -223,6 +225,11 @@ mod tests {
         assert!(parse(&words("verify --format")).is_err());
         assert!(parse(&words("verify --base")).is_err());
         assert!(parse(&words("verify --base --fast")).is_err());
+        let empty = ["verify", "--all", "--base", ""].map(str::to_owned);
+        assert_eq!(
+            parse(&empty).map_err(|refused| refused.message),
+            Err("`--base` is given no commit.".to_owned())
+        );
         assert!(parse(&words("doctor --base main")).is_err());
         assert!(parse(&words("verify --format yaml")).is_err());
         assert!(parse(&words("frob")).is_err());

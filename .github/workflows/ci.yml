@@ -57,6 +57,7 @@ jobs:
       contents: read
     outputs:
       due: ${{ steps.plan.outputs.due }}
+      against: ${{ steps.plan.outputs.against }}
       artifact: ${{ steps.keep.outputs.artifact-id }}
       sha256: ${{ steps.hash.outputs.sha256 }}
     steps:
@@ -286,38 +287,23 @@ jobs:
         id: zizmor
         run: zizmor --offline --config .github/zizmor.yml .
 
-      # The scanner first finds a fake token and key made for this run, or the
-      # scan below cannot be trusted. No inline waiver is honoured
-      # (`--ignore-gitleaks-allow`), no waiver file is read (an empty folder),
-      # and the configuration is `.github/betterleaks.toml`, a held path, which
-      # keeps the default rules and skips no path.
+      # The scanner first finds a GitHub token and an AWS key pair made for
+      # this run, each by its named rule (`.github/secrets-canary.sh` says why
+      # each is always found), or the scan below cannot be trusted. No inline
+      # waiver is honoured (`--ignore-gitleaks-allow`), no waiver file is read
+      # (an empty folder), and the configuration is `.github/betterleaks.toml`,
+      # a held path, which keeps the default rules and skips no path. On
+      # `main` the scan reads the pushed range, `before..HEAD`.
       - name: Scan the change's commits and messages for secrets
         id: secrets
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          canary="$RUNNER_TEMP/canary"
-          mkdir -p "$canary"
-          alnum=$(openssl rand -base64 96 | tr -dc 'A-Za-z0-9')
-          upper=$(openssl rand -base64 96 | tr -dc 'A-Z2-7')
-          # Each planted line carries a waiver, and the token sits in an image's
-          # name that the default configuration skips: the canary is found only
-          # if neither is honoured.
-          printf 'GITHUB_TOKEN = "ghp_%s" # gitleaks:allow\n' "${alnum:0:36}" > "$canary/token.svg"
-          printf 'AWSToken = "AKIA%s" # betterleaks:allow\n' "${upper:0:16}" > "$canary/key.txt"
           waivers="$RUNNER_TEMP/no-waivers"
           mkdir -p "$waivers"
           strict=(--redact --ignore-gitleaks-allow --gitleaks-ignore-path "$waivers" --config .github/betterleaks.toml)
-          code=0
-          betterleaks dir "$canary" "${strict[@]}" --report-format json --report-path "$RUNNER_TEMP/canary.json" || code=$?
-          found=$(jq -c '[.[] | (.File | split("/") | last) + ": " + .RuleID] | unique' "$RUNNER_TEMP/canary.json" 2>/dev/null || echo '[]')
-          rm -rf "$canary"
-          echo "The canary: betterleaks exited $code and found $found."
-          if [ "$code" = 0 ] || ! jq -e 'any(startswith("token.svg")) and any(startswith("key.txt"))' <<< "$found" > /dev/null; then
-            echo "::error title=secrets::betterleaks missed a fake GitHub token or AWS key made for this run, each with a waiver, the token in an image's name (exit $code, found $found): the scan cannot be trusted"
-            exit 1
-          fi
+          bash .github/secrets-canary.sh "$RUNNER_TEMP/canary" "${strict[@]}"
           rm -f .gitleaksignore .betterleaksignore
           if [ "$EVENT" = pull_request ] || { [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ]; }; then
             range="$BASE..HEAD"
@@ -335,19 +321,21 @@ jobs:
           fi
 
       # Every stage over the whole workspace, on a pull request and on
-      # `main` alike: the local loop selects by the change, CI never does. The
-      # stages that judge a change against its base (the known findings and
-      # TEST-016, jscpd's new copies, OUT-003, the hubs a change grew) read it
-      # against the pull request's base, or the push's `before`.
+      # `main` alike: the local loop selects by the change, CI never does. A
+      # change is judged once, where its commits are: on its pull request,
+      # against the pull request's base. On `main` the base is `HEAD`, the
+      # pushed commit itself, so the stages that judge a change against its
+      # base (the known findings and TEST-016, jscpd's new copies, OUT-003, the
+      # hubs a change grew) have none to judge: a squashed merge keeps its
+      # commits' trailers where git does not read them, and the pull request's
+      # last run was against the `main` it merges into. `ci plan` decides it
+      # (`against=`), and an empty one fails as a base that names no commit.
       - name: Verify every stage, the change against its base
         id: verify
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          AGAINST: ${{ needs.plan.outputs.against }}
         run: |
-          args=(--all)
-          if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ]; then
-            args+=(--base "$BASE")
-          fi
+          args=(--all --base "$AGAINST")
           cargo xtask verify "${args[@]}" | tee "$RUNNER_TEMP/findings"
 
       - name: Keep the tests' reports
