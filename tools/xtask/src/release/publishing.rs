@@ -262,6 +262,36 @@ mod tests {
         found.iter().any(|message| message.contains(words))
     }
 
+    /// The publishing rules pass a workflow with the publishing order, the
+    /// checks before an upload and `PyPI`'s attestations, and find each copy
+    /// without one of them.
+    ///
+    /// Scenario: a workflow whose `build` installs the wheel's tools from their
+    /// lock, checks their licences and packs; whose `prove` checks the wheel;
+    /// whose publishing jobs wait one on another from `publish-npm` to
+    /// `publish-github`; and whose `publish-pypi` checks the wheels, then the
+    /// signed approval, then uploads with `PyPI`'s action. Then copies of it:
+    /// the action's attestations turned off, quoted and unquoted; the wheels'
+    /// check after the upload; that check left in a comment alone; npm's order
+    /// not read from the producer; `publish-github` not waiting on
+    /// `publish-pypi`; `publish-pypi` waiting on the proofs and not on
+    /// `publish-crates`; `prove` not checking the wheel; and `publish-npm`
+    /// renamed.
+    ///
+    /// Expected behavior:
+    /// - the workflow is read as one YAML document, and gives no finding;
+    /// - with attestations off, quoted or not, a finding holds
+    ///   `attestations on`;
+    /// - with the check after the upload, or in a comment, a finding holds
+    ///   `before it uploads`;
+    /// - without npm's order, a finding holds `in the producer's order`;
+    /// - without that wait, a finding holds
+    ///   ``The job `publish-github` does not wait on publish-pypi``;
+    /// - waiting on the proofs, a finding holds
+    ///   ``The job `publish-pypi` does not wait on publish-crates``;
+    /// - without the wheel's check, a finding holds
+    ///   ``The job `prove` does not check the wheel``;
+    /// - renamed, a finding holds ``has no job `publish-npm` ``.
     #[test]
     fn the_order_the_checks_before_upload_and_the_attestations_hold() {
         assert!(super::parsed::document(JOBS).is_ok());
@@ -316,6 +346,24 @@ mod tests {
         assert!(holds(&gone, "has no job `publish-npm`"));
     }
 
+    /// The publishing rules find a workflow that installs what builds the
+    /// wheel, or `uv`, other than from a lock by hash, or checks the build's
+    /// licences late or not at all.
+    ///
+    /// Scenario: the workflow with `build` installing hatchling by its version
+    /// and not from its lock; with the licence check taken out; with the
+    /// licence check after the packing; and with `prove-musl` installing `uv`
+    /// by its version.
+    ///
+    /// Expected behavior:
+    /// - hatchling by its version gives a finding that holds
+    ///   ``The job `build` does not install``, and a finding that holds
+    ///   `installs from an index without a lock's hashes`;
+    /// - without the licence check, a finding holds `check their licences`;
+    /// - with the licence check after the packing, a finding holds
+    ///   `before it packs`;
+    /// - `uv` by its version gives a finding that holds
+    ///   ``The job `prove-musl` installs from an index``.
     #[test]
     fn what_builds_the_wheel_and_uv_come_from_their_locks_by_hash() {
         let unhashed = said(&JOBS.replace(
@@ -347,6 +395,20 @@ mod tests {
         );
     }
 
+    /// The publishing rules find a failure let through, cargo without its
+    /// lockfile, a publish that compiles, and a stored secret.
+    ///
+    /// Scenario: the workflow with the licence check followed by `|| true`;
+    /// with `cargo build` without `--locked`; with `cargo publish` without
+    /// `--no-verify`; and with a workflow-wide `env` that reads a stored
+    /// secret.
+    ///
+    /// Expected behavior:
+    /// - `|| true` gives a finding that holds `lets a failure through`;
+    /// - without `--locked`, a finding holds `runs cargo without its lockfile`;
+    /// - without `--no-verify`, a finding holds
+    ///   `compiles the crates beside its credential`;
+    /// - the secret gives a finding that holds `names a stored secret`.
     #[test]
     fn a_failure_let_through_cargo_unlocked_a_compiling_publish_and_a_secret_are_found() {
         let swallowed = said(&JOBS.replace("build-licences\n", "build-licences || true\n"));
@@ -373,6 +435,20 @@ mod tests {
         assert!(holds(&secret, "names a stored secret"), "{secret:?}");
     }
 
+    /// The publishing rules find a publishing job that does not wait on the one
+    /// before it, or that waits on another publishing job.
+    ///
+    /// Scenario: the workflow with `publish-npm` not waiting on `approval`;
+    /// with `publish-github` waiting on `publish-crates` beside `publish-pypi`;
+    /// and with `publish-npm` waiting on `publish-github` beside every proof.
+    ///
+    /// Expected behavior:
+    /// - without `approval`, a finding holds
+    ///   ``The job `publish-npm` does not wait on review, attest, prove, prove-musl, approval``;
+    /// - with a second publishing job in its `needs`, a finding holds
+    ///   ``The job `publish-github` does not wait on publish-pypi``;
+    /// - the first job waiting on a publishing job gives a finding that holds
+    ///   ``The job `publish-npm` does not wait on review``.
     #[test]
     fn the_chain_waits_on_one_job_before_it_and_no_other_publishing_job() {
         let skipped = said(&JOBS.replace(
@@ -407,6 +483,18 @@ mod tests {
         );
     }
 
+    /// The publishing rules find each form that lets a failure through.
+    ///
+    /// Scenario: the workflow with the licence check followed, in turn, by each
+    /// form that lets its failure through: `|| true`, `|| :`, `|| exit 0`,
+    /// `|| echo skipped` and `; true`; and with `set +e` on the line before it.
+    /// What varies is the form.
+    ///
+    /// Expected behavior:
+    /// - for each of the five forms, a finding holds `lets a failure through:`
+    ///   and then, in backticks, the check's line with the form;
+    /// - `set +e` gives a finding that holds
+    ///   ``lets a failure through: `set +e` ``.
     #[test]
     fn each_form_that_lets_a_failure_through_is_found() {
         for form in ["|| true", "|| :", "|| exit 0", "|| echo skipped", "; true"] {

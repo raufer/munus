@@ -134,6 +134,21 @@ fn at_script(message: &str) -> Finding {
 mod tests {
     use super::{CASES, answers};
 
+    /// The judge of the outcomes that `published.py check` printed passes each
+    /// case's outcome as it must be, and finds another outcome and a failed
+    /// run.
+    ///
+    /// Scenario: the cases of what a registry answers, and what
+    /// `published.py check` printed for them: each case's outcome as it must
+    /// be, the script passing; then the first `stop`, for crates.io holding
+    /// other bytes, printed as `skip`; then a run that failed and printed
+    /// nothing.
+    ///
+    /// Expected behavior:
+    /// - every outcome as it must be gives no finding;
+    /// - the `skip` gives one finding, whose message holds
+    ///   ``When crates.io holds other bytes, the script says `skip` ``;
+    /// - the failed run gives one finding.
     #[test]
     fn each_registry_s_three_answers_give_their_outcomes() {
         let right = CASES

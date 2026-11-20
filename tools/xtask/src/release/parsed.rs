@@ -119,6 +119,15 @@ pub fn line_of_job(text: &str, id: &str) -> u32 {
 mod tests {
     use super::{document, executed, jobs, names, strings};
 
+    /// A step's executed lines leave out comments and blank lines.
+    ///
+    /// Scenario: a workflow of one job whose one step runs a comment line, a
+    /// blank line and `echo one`.
+    ///
+    /// Expected behavior:
+    /// - the step's executed lines are `echo one` alone, the whole list;
+    /// - among the document's strings is one that holds `echo one`;
+    /// - a key that the job does not hold names nothing.
     #[test]
     fn a_step_s_executed_lines_leave_out_comments_and_blank_lines() {
         let text = "jobs:\n  a:\n    steps:\n      - run: |\n          # python3 -I x.py check\n\n          echo one\n";
