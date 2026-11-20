@@ -29,29 +29,48 @@ fn run() -> Vec<Vector> {
 /// four fail at a difference, one is not in the form, and two are out of scope.
 ///
 /// Expected behavior:
-/// - the first finding is ``[replay] tests/replay/vectors/fails-at-a-step-s-answer.jsonl:3:
-///   The vector `fails-at-a-step-s-answer` failed at step 2 outcome: expected "gated", got
-///   "admitted". — fix: Replay it alone with `cargo run -q -p replay --
-///   tests/replay/vectors/fails-at-a-step-s-answer.jsonl`, and mend what gave the
-///   observation, never the vector, which is what the model observed.``;
-/// - there are five findings, as many as the vectors that fail;
-/// - one finding starts ``[replay] tests/replay/vectors/breaks-the-form.jsonl:3: The vector
-///   `breaks-the-form` is not in the form, so it was not replayed. The line is not a
-///   step:``.
+/// - the findings are five, one for each vector that failed, in the order of the vectors,
+///   each whole: `fails-at-a-step-s-answer` at line 3 and `fails-at-a-read-after-a-step` at
+///   line 4, each with its first difference; `breaks-the-form` at line 3, not in the form
+///   since its step is numbered `"two"`; `a-name-used-before-it-is-bound` at line 3; and
+///   `a-difference-before-a-read-not-built` at line 2, though a read not built follows;
+/// - a failure's fix replays the vector alone and mends what gave the observation, and a
+///   refusal's fix records the vector again.
 #[test]
 fn a_failed_vector_is_one_finding_in_the_repository_s_form_and_no_other_result_is() {
     let findings: Vec<String> = run().iter().filter_map(Vector::finding).collect();
+    let failed = |name: &str, line: u32, at: &str| {
+        format!(
+            "[replay] tests/replay/vectors/{name}.jsonl:{line}: The vector `{name}` failed at {at}. — fix: Replay it alone with `cargo run -q -p replay -- tests/replay/vectors/{name}.jsonl`, and mend what gave the observation, never the vector, which is what the model observed."
+        )
+    };
 
     assert_eq!(
-        findings.first().map(String::as_str),
-        Some(
-            "[replay] tests/replay/vectors/fails-at-a-step-s-answer.jsonl:3: The vector `fails-at-a-step-s-answer` failed at step 2 outcome: expected \"gated\", got \"admitted\". — fix: Replay it alone with `cargo run -q -p replay -- tests/replay/vectors/fails-at-a-step-s-answer.jsonl`, and mend what gave the observation, never the vector, which is what the model observed."
-        )
+        findings,
+        [
+            failed(
+                "fails-at-a-step-s-answer",
+                3,
+                "step 2 outcome: expected \"gated\", got \"admitted\""
+            ),
+            failed(
+                "fails-at-a-read-after-a-step",
+                4,
+                "step 3 read {\"task\": \"@task1\"}.position: expected \"taken\", got \"waiting\""
+            ),
+            "[replay] tests/replay/vectors/breaks-the-form.jsonl:3: The vector `breaks-the-form` is not in the form, so it was not replayed. The line is not a step: invalid type: string \"two\", expected u64. — fix: Record the vector again from the model, in the form that `tools/replay/schemas/line.v1.json` gives, rather than edit it by hand.".to_owned(),
+            failed(
+                "a-name-used-before-it-is-bound",
+                3,
+                "step 2: the name @task1 is used before anything bound it"
+            ),
+            failed(
+                "a-difference-before-a-read-not-built",
+                2,
+                "step 1 entries[0].revision: expected 7, got 1"
+            ),
+        ]
     );
-    assert_eq!(findings.len(), 5);
-    assert!(findings.iter().any(|line| line.starts_with(
-        "[replay] tests/replay/vectors/breaks-the-form.jsonl:3: The vector `breaks-the-form` is not in the form, so it was not replayed. The line is not a step:"
-    )));
 }
 
 /// The summary counts each result apart, and each input or read not built.

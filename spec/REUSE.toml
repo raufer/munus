@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# The vectors and the report are JSON, which carries no comment, so they are
+# licensed here.
+version = 1
+
+[[annotations]]
+path = ["vectors/*.jsonl", "recorded.json"]
+SPDX-FileCopyrightText = "The munus Authors"
+SPDX-License-Identifier = "Apache-2.0"

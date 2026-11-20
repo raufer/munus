@@ -152,36 +152,63 @@ fn a_difference_that_comes_before_what_is_not_built_still_fails_the_vector() {
 /// The kernel's driver passes no vector, and puts each one that is in the form out of scope at
 /// its first step.
 ///
-/// Scenario: each of the tool's own vectors that is in the form, replayed through the
-/// kernel's driver, which answers every input and every read as not built.
+/// Scenario: each of the tool's own twelve vectors, replayed through the kernel's driver,
+/// which answers every input and every read as not built; each begins with a take of a seat,
+/// and one is not in the form.
 ///
 /// Expected behavior:
-/// - each is out of scope at line 2, `step 1`, where what is not built is its first step's
-///   input, in that input's own words.
+/// - the one vector not read is `breaks-the-form`;
+/// - each of the other eleven is out of scope at line 2, `step 1`, where what is not built is
+///   `act take`, its first step's input in that input's own words.
 #[test]
 fn the_kernel_s_driver_passes_no_vector_and_puts_each_readable_one_out_of_scope_at_its_first_step()
 {
+    let mut unread = Vec::new();
+    let mut results = Vec::new();
+
     for (name, text) in crate::VECTORS {
-        let Ok(read) = form::read(text) else {
-            continue;
-        };
-        let first = read
-            .steps
-            .first()
-            .map_or_else(String::new, |step| replay::kernel::words(&step.input));
+        match form::read(text) {
+            Ok(read) => results.push((name, vector(&mut KernelDriver, &read))),
+            Err(_) => unread.push(name),
+        }
+    }
 
-        let result = vector(&mut KernelDriver, &read);
-
+    assert_eq!(unread, ["breaks-the-form"]);
+    assert_eq!(results.len(), 11);
+    for (name, result) in results {
         assert_eq!(
             result,
             Replayed::OutOfScope {
                 line: 2,
                 at: "step 1".to_owned(),
-                not_built: first
+                not_built: "act take".to_owned()
             },
             "{name}"
         );
     }
+}
+
+/// A read that is a step is not built in the words of its kind of read.
+///
+/// Scenario: a vector whose one step is a read of a measure that the model refused
+/// `absence_unstated` (§13), replayed through the kernel's driver.
+///
+/// Expected behavior:
+/// - the vector is out of scope at line 2, `step 1`, where `read measure` is not built.
+#[test]
+fn a_read_that_is_a_step_is_not_built_in_the_words_of_its_kind_of_read() {
+    let text = "{\"vector\": \"v\"}\n{\"step\": 1, \"do\": \"read\", \"read\": {\"measure\": \"bug\", \"by\": \"owner\", \"absent\": \"own group\"}, \"expect\": {\"outcome\": \"refused\", \"refusal\": {\"code\": \"absence_unstated\"}, \"entries\": []}}\n";
+
+    let result = vector(&mut KernelDriver, &form::read(text).unwrap());
+
+    assert_eq!(
+        result,
+        Replayed::OutOfScope {
+            line: 2,
+            at: "step 1".to_owned(),
+            not_built: "read measure".to_owned()
+        }
+    );
 }
 
 /// Takes each step of `name` through `driver` and compares its observation alone, as a replay

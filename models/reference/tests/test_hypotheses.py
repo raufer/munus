@@ -237,6 +237,7 @@ def test_h2_the_cost_of_a_message_kind_and_of_joining(capsys):
 
 @pytest.mark.parametrize("message_kind", [True, False])
 def test_h2_one_record_for_what_is_owed(message_kind):
+    """A send makes one record of what is owed, its task, and its message owes nothing (§4.1)."""
     w, _ = fleet(message_kind)
     w, t = T.send(w, "p1", K1, K2, "hello")
     sends = [e for e in w.entries if e["act"] == "send"]

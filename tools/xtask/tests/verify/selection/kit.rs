@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The conformance kit's vectors, replayed against the kernel by the stage
+//! `replay`: what wakes it, what it starts, and what it reads back. The
+//! replayer's lines here are what it printed in a scratch copy of the tree,
+//! on the vectors that the reference model recorded, one of them with its
+//! second step numbered 3; against the kernel as it stands every other vector
+//! is out of scope at its first step, and the replayer prints nothing on
+//! standard output for it.
+
+use xtask::finding::Exit;
+use xtask::stages::replay;
+
+use crate::fake::{Answer, Fake, run, tool_lines};
+
+/// The replay of the whole kit, as the stage starts it.
+const REPLAY: &str = "cargo run --quiet -p replay -- spec/vectors";
+
+/// What the replayer printed for the vector whose second step is numbered 3.
+const RENUMBERED: &str = "[replay] spec/vectors/test_budgets__test_a_budget_on_a_joined_message_is_refused.jsonl:3: The vector `test_budgets__test_a_budget_on_a_joined_message_is_refused` is not in the form, so it was not replayed. The step is numbered 3, and the steps are numbered from 1 in order, so it is 2. — fix: Record the vector again from the model, in the form that `tools/replay/schemas/line.v1.json` gives, rather than edit it by hand.";
+
+/// The notes the replayer printed on standard error for that run.
+const SUMMARY: &str = "note: 3 vectors, 0 steps: 0 passed, 1 failed, 2 out of scope\nnote: out of scope: 2 vectors at the first input or read not built: act rule\n";
+
+/// The note of the stage once it has run with `findings` finding(s) and `failures` failed tool(s).
+fn ran(findings: usize, failures: usize) -> String {
+    format!(
+        "note: `replay` ran in 0.00 s, with {findings} finding(s) and {failures} failed tool(s). It replayed every vector of `spec/vectors/` against the kernel's driver; a vector out of scope, at an input or a read that the kernel has not built, is no finding."
+    )
+}
+
+/// The tree in git, with `tracked` changed against `main`.
+fn changed(tracked: &str) -> Fake {
+    Fake::clean().in_git(tracked, "")
+}
+
+/// A vector not in the form is one finding of the stage, as the replayer printed it.
+///
+/// Scenario: in git, a change to one vector under `spec/vectors/`, whose
+/// second step is numbered 3; the replayer, started over the whole kit,
+/// prints that vector as a failure and exits 1, as it did on the real tree,
+/// with its summary on standard error.
+///
+/// Expected behavior:
+/// - `verify --base main` exits 1;
+/// - its one finding is the replayer's line, `[replay]` at the vector's line
+///   3, whole;
+/// - it started the replayer over `spec/vectors`, as cargo runs it;
+/// - the stage's note counts one finding and no failed tool, and says what it
+///   replayed.
+#[test]
+fn a_vector_not_in_the_form_is_one_finding_of_the_stage_as_the_replayer_printed_it() {
+    let fake = changed(
+        "M\0spec/vectors/test_budgets__test_a_budget_on_a_joined_message_is_refused.jsonl\0",
+    )
+    .answering(
+        REPLAY,
+        Answer::Exits(1, format!("{RENUMBERED}\n"), SUMMARY.to_owned()),
+    );
+
+    let run = run("verify --base main", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(run.out, [RENUMBERED]);
+    assert!(fake.ran(REPLAY));
+    assert!(run.err.contains(&ran(1, 0)));
+}
+
+/// Against the kernel as it stands the whole kit is out of scope, and the stage finds nothing.
+///
+/// Scenario: in git, a change to the replayer's source; the replayer, over
+/// the whole kit, prints nothing on standard output and exits 0, every vector
+/// out of scope at its first step.
+///
+/// Expected behavior:
+/// - `verify --base main` exits 0, with no finding;
+/// - it started the replayer over `spec/vectors`;
+/// - the stage's note counts no finding and no failed tool.
+#[test]
+fn against_the_kernel_as_it_stands_the_whole_kit_is_out_of_scope_and_the_stage_finds_nothing() {
+    let fake = changed("M\0tools/replay/src/form.rs\0").answering(
+        REPLAY,
+        Answer::Exits(
+            0,
+            String::new(),
+            "note: 2160 vectors, 0 steps: 0 passed, 0 failed, 2160 out of scope\n".to_owned(),
+        ),
+    );
+
+    let run = run("verify --base main", &fake);
+
+    assert_eq!(run.exit, Exit::Clean);
+    assert_eq!(run.out, Vec::<String>::new());
+    assert!(fake.ran(REPLAY));
+    assert!(run.err.contains(&ran(0, 0)));
+}
+
+/// The vectors, the replayer, the kernel and the workspace's build each wake the stage, and nothing else does.
+///
+/// Scenario: in git, a table of changes of one path each: a vector, the
+/// replayer's source, a file of the kernel, the root `Cargo.lock`, a page of
+/// the documentation and a file of the reference model. What varies is the
+/// path; the replayer finds nothing.
+///
+/// Expected behavior:
+/// - each of the first four starts the replayer over `spec/vectors`;
+/// - neither the page nor the model starts it, and the stage's note says that
+///   the change touches no vector, nothing of `replay` or the kernel, and not
+///   the workspace's build.
+#[test]
+fn the_vectors_the_replayer_the_kernel_and_the_build_each_wake_the_stage_and_nothing_else_does() {
+    let wakes = [
+        "spec/vectors/test_grants__test_a_grant.jsonl",
+        "tools/replay/src/kernel.rs",
+        "crates/contexts/plane/domain/kernel/src/lib.rs",
+        "Cargo.lock",
+    ];
+    let sleeps = ["docs/kit.md", "models/reference/record/record.py"];
+
+    for path in wakes {
+        let fake = changed(&format!("M\0{path}\0"));
+        run("verify --base main", &fake);
+        assert!(fake.ran(REPLAY), "{path}");
+    }
+    for path in sleeps {
+        let fake = changed(&format!("M\0{path}\0"));
+        let run = run("verify --base main", &fake);
+        assert!(!fake.ran(REPLAY), "{path}");
+        assert!(
+            run.err.contains(
+                &"note: `replay` did not run. The change touches no vector under `spec/vectors/`, nothing of `replay` or the kernel, and not the workspace's build."
+                    .to_owned()
+            ),
+            "{path}"
+        );
+    }
+}
+
+/// A replayer that ends with no finding and a failure is the tool's failure, not a clean run.
+///
+/// Scenario: in git, a change to one vector; the replayer cannot read a path
+/// it is given, prints its failure on standard error and exits 2, with
+/// nothing on standard output.
+///
+/// Expected behavior:
+/// - `verify --base main` exits 2, with no finding;
+/// - its one failed tool is `replay`, whose message names `cargo run`, gives
+///   its exit code and the replayer's last words, and whose fix runs it alone.
+#[test]
+fn a_replayer_that_ends_with_no_finding_and_a_failure_is_the_tool_s_failure_not_a_clean_run() {
+    let fake = changed("M\0spec/vectors/test_grants__test_a_grant.jsonl\0").answering(
+        REPLAY,
+        Answer::Exits(
+            2,
+            String::new(),
+            "tool `replay` failed: `spec/vectors` cannot be read: No such file or directory (os error 2). — fix: Give a vector file or a folder of them.\n".to_owned(),
+        ),
+    );
+
+    let run = run("verify --base main", &fake);
+
+    assert_eq!(run.exit, Exit::ToolFailed);
+    assert_eq!(run.out, Vec::<String>::new());
+    assert_eq!(
+        tool_lines(&run.err),
+        [
+            "tool `replay` failed: `cargo run` ended with code 2 and reported no finding. It printed: tool `replay` failed: `spec/vectors` cannot be read: No such file or directory (os error 2). — fix: Give a vector file or a folder of them. — fix: Run `cargo run --quiet -p replay -- spec/vectors` alone to read the whole of its output, and correct what stops it."
+        ]
+    );
+}
+
+/// A line of the replayer's report is read back whole, and a line of no finding is no finding.
+///
+/// Scenario: the replayer's line for the vector whose second step is
+/// numbered 3, a note of its summary, and a line that names a path but holds
+/// no fix.
+///
+/// Expected behavior:
+/// - the replayer's line reads back as the same line, whole;
+/// - neither the note nor the line without a fix is a finding.
+#[test]
+fn a_line_of_the_replayer_s_report_is_read_back_whole_and_a_line_of_no_finding_is_no_finding() {
+    assert_eq!(
+        replay::finding(RENUMBERED).map(|found| found.to_string()),
+        Some(RENUMBERED.to_owned())
+    );
+    assert_eq!(
+        replay::finding("note: 3 vectors, 0 steps: 0 passed, 1 failed, 2 out of scope"),
+        None
+    );
+    assert_eq!(
+        replay::finding("[replay] spec/vectors/v.jsonl:3: The vector `v` failed."),
+        None
+    );
+}

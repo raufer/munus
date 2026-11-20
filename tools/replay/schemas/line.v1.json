@@ -393,6 +393,21 @@
           "additionalProperties": false
         },
         {
+          "description": "A read of a measure.",
+          "type": "object",
+          "properties": {
+            "absent": true,
+            "by": true,
+            "measure": true
+          },
+          "required": [
+            "absent",
+            "by",
+            "measure"
+          ],
+          "additionalProperties": false
+        },
+        {
           "description": "A read of a record.",
           "type": "object",
           "properties": {
@@ -429,21 +444,11 @@
         },
         {
           "type": "array",
-          "items": {
-            "type": "array",
-            "prefixItems": [
-              {
-                "type": "string"
-              },
-              true
-            ],
-            "minItems": 2,
-            "maxItems": 2
-          },
-          "description": "A head, in order."
+          "items": true,
+          "description": "A list, compared item by item, in order."
         }
       ],
-      "description": "A read's answer: `null` for a thing that does not exist, the fields of a thing, or a seat's head, as a list of `[what, name]`."
+      "description": "A read's answer: `null` for a thing that does not exist, the fields of a thing, or a list. What a list holds is its read's to say (§13): a head's `{word, fact}` for each thing served, a seat's wakes, a measure's `[value, count]`."
     }
   }
 }
