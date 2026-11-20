@@ -22,12 +22,6 @@ on:
         description: Publish to crates.io, PyPI and npm once the owner approves. Unticked, a dry run that publishes nothing.
         type: boolean
         default: false
-  # Temporary: one full dry run of the pull request that brings this
-  # workflow, started by a push to the branch `release-dry-run`, which is
-  # deleted after it; removed before the merge, after which the workflow is
-  # started by hand alone.
-  push:
-    branches: [release-dry-run]
 
 permissions: {}
 
