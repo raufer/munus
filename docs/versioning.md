@@ -41,6 +41,8 @@ What is not on this list promises nothing.
 
 A change names the surfaces it touches by the names in the first column.
 
+The flag `--human` and the variable `MUNUS_OUTPUT`, with its values `json` and `human`, belong to the command line and are stable as names and values. The readable form itself is for people: its wording and its layout promise nothing, and a program reads the JSON.
+
 ## What a reader of the wire owes
 
 The program's JSON is the wire. A published shape changes only in a way that an older reader can read, and no schema is closed where a shape may grow. A reader:
@@ -97,7 +99,7 @@ surfaces = ["munus describe"]
 text = "`munus describe` describes a command of the tree, a reason, a code or a word of the specification, as one line of JSON or, with `--human`, in a readable form."
 ```
 
-`CHANGELOG.md` lists the versions newest first. Under each, the changes are grouped by kind, in the order that `kind` lists them above. Within a group the changes that break come first, and each part is in the order of the files' names. Each change is one line: its text, then the surfaces it touches in brackets. A change that breaks opens with **Breaks.**, and a fix that changes behaviour with **Changes behaviour.**
+`CHANGELOG.md` lists the versions newest first, each under the heading `## <version> - <YYYY-MM-DD>`, the day of its release, which the version's gathered entry records. Under each, the changes are grouped by kind, in the order that `kind` lists them above. Within a group the changes that break come first, and each part is in the order of the files' names. Each change is one line: its text, then the surfaces it touches in brackets. A change that breaks opens with **Breaks.**, and a fix that changes behaviour with **Changes behaviour.**
 
 ## Not built yet
 
@@ -105,4 +107,4 @@ Parts of this page describe what the tools do not do yet:
 
 - `munus describe` does not yet give a command's tier, the format's major and minor, or the specification versions that the program implements;
 - the internal crates still carry the program's version, not `0.0.N`;
-- no tool yet gathers the files under `changes/`, writes `CHANGELOG.md`, or holds that a pull request which changes a surface brings its file; until one does, `CHANGELOG.md` is written by hand, as that tool would write it.
+- no tool yet gathers the files under `changes/`, writes `CHANGELOG.md`, or holds that a pull request which changes a surface brings its file; until one does, nothing writes `CHANGELOG.md`, and it holds no version until the first release.
