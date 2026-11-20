@@ -91,6 +91,10 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             };
             if all {
                 whole(&mut context);
+            } else if let changed::Change::Known { paths, .. } = &context.change
+                && !paths.is_empty()
+            {
+                context.reads = change::reads::read(&context, system);
             }
             let graph = stages::graph::Graph::read(&context, system);
             let stages = stages::standard(&context, &graph);

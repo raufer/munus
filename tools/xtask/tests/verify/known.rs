@@ -146,7 +146,7 @@ fn a_run_that_does_not_run_the_stage_of_an_entry_does_not_call_it_stale() {
         run.err
             .contains(&"note: `ast-grep` did not run. `--tests` runs the tests alone.".to_owned())
     );
-    assert!(!fake.ran("ast-grep scan"));
+    assert!(!fake.ran("ast-grep scan --config"));
 }
 
 #[test]

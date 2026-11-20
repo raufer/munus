@@ -16,11 +16,15 @@
 //! configuration of nextest ([`NEXTEST_CONFIG`]): it lies in a crate's folder,
 //! and every crate's tests run under it; and a configuration of the lints or
 //! of the format below the root, which the lint stages refuse wherever it
-//! lies. A file that belongs to no crate and that the build does not read
-//! affects none.
+//! lies. A file that a crate's source reads from outside its own folder, such as
+//! the map that the tool's tests read, affects that crate as one of its own
+//! ([`crate::change::reads`]); when which crate reads what is unknown, a
+//! change affects every crate. A file that belongs to no crate, and that
+//! neither the build nor a crate's source reads, affects none.
 
 use std::path::Path;
 
+use crate::change::reads::Reads;
 use crate::changed::Change;
 use crate::context::{Context, Package};
 
@@ -69,6 +73,10 @@ pub fn scope(context: &Context) -> Scope {
         Change::Unknown(_) => return Scope::Workspace,
         Change::Known { paths, .. } => paths,
     };
+    let reads = match &context.reads {
+        Reads::Known(reads) => reads.as_slice(),
+        Reads::Unknown(_) => return Scope::Workspace,
+    };
     if paths
         .iter()
         .any(|changed| read_by_every_crate(context, &changed.path))
@@ -77,16 +85,17 @@ pub fn scope(context: &Context) -> Scope {
     }
     let mut crates: Vec<Affected> = Vec::new();
     for changed in paths {
-        let Some(package) = owner(&context.packages, &changed.path) else {
-            continue;
-        };
-        if crates
+        let owned = owner(&context.packages, &changed.path).map(|package| package.name.as_str());
+        let readers = reads
             .iter()
-            .all(|affected| affected.package != package.name)
-        {
-            crates.push(Affected {
-                package: package.name.clone(),
-            });
+            .filter(|read| read.path == changed.path)
+            .map(|read| read.package.as_str());
+        for name in owned.into_iter().chain(readers) {
+            if crates.iter().all(|affected| affected.package != name) {
+                crates.push(Affected {
+                    package: name.to_owned(),
+                });
+            }
         }
     }
     if crates.is_empty() {
@@ -121,7 +130,8 @@ const LINT_CONFIGURATIONS: [&str; 4] = [
 
 /// The crate that `path` belongs to: the one whose manifest's folder is the
 /// longest that holds it.
-fn owner<'a>(packages: &'a [Package], path: &str) -> Option<&'a Package> {
+#[must_use]
+pub fn owner<'a>(packages: &'a [Package], path: &str) -> Option<&'a Package> {
     packages
         .iter()
         .filter_map(|package| {
@@ -150,6 +160,7 @@ pub fn packages(scope: &Scope, whole: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::{Affected, Scope, packages, scope};
+    use crate::change::reads::{Read, Reads};
     use crate::changed::{Change, Changed};
     use crate::context::{Context, Package};
     use std::path::PathBuf;
@@ -189,6 +200,10 @@ mod tests {
                     .collect(),
             },
             measured: None,
+            reads: Reads::Known(vec![Read {
+                path: "crates/map.toml".to_owned(),
+                package: "xtask".to_owned(),
+            }]),
         }
     }
 
@@ -308,6 +323,19 @@ mod tests {
             assert_eq!(scope, Scope::Workspace, "{path}");
             assert_eq!(packages(&scope, "--workspace"), ["--workspace"]);
         }
+    }
+
+    /// A file outside every crate that a crate's source reads affects that
+    /// crate; when which crate reads what is unknown, every crate.
+    #[test]
+    fn a_file_that_a_crate_reads_from_outside_its_folder_affects_the_crate() {
+        let mut context = context(&[("crates/map.toml", false), ("docs/a.md", false)]);
+
+        assert_eq!(scope(&context), crates(&["xtask"]));
+
+        context.reads = Reads::Unknown("`ast-grep` could not start.".to_owned());
+
+        assert_eq!(scope(&context), Scope::Workspace);
     }
 
     #[test]

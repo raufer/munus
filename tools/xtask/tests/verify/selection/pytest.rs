@@ -327,3 +327,52 @@ fn a_passing_run_that_wrote_no_report_is_a_failed_tool() {
         run.err
     );
 }
+
+/// The change that adds a conftest marking the synopsis's tests expected to
+/// fail, admitted by a trailer, beside a fault in the model. The real run
+/// passed: three of the tests passed though expected to fail, one failed as
+/// expected, and pytest counted all as run. `cases/pytest/xfail-report.xml`
+/// is the synopsis's part of the report it wrote.
+fn expecting_failure() -> Fake {
+    in_git(
+        "M\0models/reference/kernel/names.py\0A\0models/reference/conftest.py\0",
+        "449 passed, 1 xfailed, 3 xpassed in 15.57s\n",
+    )
+    .answering(
+        "conftest-switch",
+        exits(0, include_str!("../cases/pytest/conftest-scan.txt")),
+    )
+    .answering(
+        "id: rust-test",
+        exits(0, include_str!("../cases/pytest/synopsis-scan.txt")),
+    )
+    .answering(
+        "git log",
+        exits(
+            0,
+            "Test-Change: models/reference/conftest.py::pytest_collection_modifyitems the synopsis is rewritten\n",
+        ),
+    )
+    .with_file("/r/models/reference/pyproject.toml", PROJECT)
+    .with_file("/r/models/reference/tests/test_synopsis.py", "")
+    .with_file(
+        "/r/target/xtask/pytest/models-reference.xml",
+        include_str!("../cases/pytest/xfail-report.xml"),
+    )
+}
+
+#[test]
+fn a_test_expected_to_fail_is_no_run_though_a_trailer_admits_what_marked_it() {
+    let fake = expecting_failure();
+
+    let run = run("verify --base main", &fake);
+
+    assert_eq!(run.exit, Exit::Findings, "{:?}", tool_lines(&run.err));
+    assert_eq!(
+        run.out,
+        [
+            "[pytest] models/reference/pyproject.toml:1: The suite of `models/reference` holds 3 test(s) that passed though expected to fail, so the run holds no result of them. — fix: Run `uv run pytest -q -rX` in `models/reference` to read which, and remove what marks them expected to fail.",
+            "[pytest] models/reference/tests/test_synopsis.py:54: The test `test_no_rule_reads_a_synopsis_and_the_task_holds_none` is expected to fail, so the run holds no result of it. — fix: Remove what marks it expected to fail, and let it pass or fail; a test that must go is removed, with a `Test-Change` trailer that names it.",
+        ]
+    );
+}

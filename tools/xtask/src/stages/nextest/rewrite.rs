@@ -26,6 +26,7 @@
 
 use toml::de::{DeTable, DeValue};
 
+use crate::change::reads::joined;
 use crate::context::Context;
 use crate::finding::Finding;
 use crate::map::table::{line_of, quoted};
@@ -152,20 +153,6 @@ fn included(path: &str, include: &DeValue<'_>) -> Vec<String> {
     };
     let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
     named.iter().map(|file| joined(folder, file)).collect()
-}
-
-/// Returns `file` as cargo finds it from `folder`, from the root, with each
-/// `.` and `..` of the path taken up.
-fn joined(folder: &str, file: &str) -> String {
-    let mut parts: Vec<&str> = Vec::new();
-    for part in folder.split('/').chain(file.split('/')) {
-        if part == ".." && parts.last().is_some_and(|last| *last != "..") {
-            parts.pop();
-        } else if !part.is_empty() && part != "." {
-            parts.push(part);
-        }
-    }
-    parts.join("/")
 }
 
 /// Returns `invocation`, a cargo command that runs tests, started without

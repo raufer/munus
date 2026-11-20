@@ -305,6 +305,7 @@ mod tests {
             home: "tools/xtask".to_owned(),
             change: crate::changed::Change::Unknown(String::new()),
             measured: None,
+            reads: crate::change::reads::Reads::Known(Vec::new()),
         }
     }
 
