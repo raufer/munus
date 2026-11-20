@@ -6,7 +6,7 @@
 //! |---|---|
 //! | `plan` | always: it is this decision |
 //! | `verify` | on a pull request and on a push to `main` |
-//! | `advisories` | on the schedule, and on a change to a manifest, the lockfile or `deny.toml` |
+//! | `advisories` | on the schedule, and on a change to a manifest, the lockfile or `deny.toml`, or to the site's manifest or lockfile |
 //! | `rules` | on the schedule: it holds the rules of `main`, which no change moves |
 //!
 //! A run started by hand (`workflow_dispatch`) is planned as the schedule's
@@ -47,9 +47,15 @@ const SCHEDULED: [&str; 2] = ["advisories", "rules"];
 /// advisories due.
 const MANIFEST: &str = "Cargo.toml";
 
-/// The lockfile and the dependency policy, at the root, whose change makes the
-/// advisories due.
-const DEPENDENCIES: [&str; 2] = ["Cargo.lock", "deny.toml"];
+/// The lockfiles and the dependency policy, from the root, whose change makes
+/// the advisories due: the crates' lockfile and policy, and the site's
+/// manifest and lockfile, whose packages the job audits too.
+const DEPENDENCIES: [&str; 4] = [
+    "Cargo.lock",
+    "deny.toml",
+    "site/package.json",
+    "site/pnpm-lock.yaml",
+];
 
 /// What decides and runs the plan: a change under any of them owes
 /// everything, since it may change what is owed.
@@ -190,6 +196,21 @@ mod tests {
                 "{path}"
             );
         }
+    }
+
+    #[test]
+    fn the_site_s_manifest_or_lockfile_makes_the_advisories_due_and_its_pages_do_not() {
+        for path in ["site/pnpm-lock.yaml", "site/package.json"] {
+            assert_eq!(
+                due("pull_request", None, &change(&[path])),
+                Ok(vec!["plan", "verify", "advisories"]),
+                "{path}"
+            );
+        }
+        assert_eq!(
+            due("pull_request", None, &change(&["site/sidebars.js"])),
+            Ok(vec!["plan", "verify"])
+        );
     }
 
     #[test]

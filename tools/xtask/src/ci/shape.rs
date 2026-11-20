@@ -20,6 +20,9 @@
 //! | exactly one job across the workflows has the id `ci-ok`; in the workflow that holds it, no job states a `name`; in any other, no job's `name` can read `ci-ok`, its expressions taken as any text | the required check is reported by the one job that judges, and the verdict finds each job of its run by its id |
 //! | `ci-ok` runs `if: always()`, needs every other job, and no step of it runs on any other condition | the required check answers whatever happened, and judges every time |
 //! | a job, in any workflow, that fetches the tool `plan` uploads (the artefact `xtask`, one whose path is the tool, by a name or pattern that can match it, by an id from the job that uploads it, or every artefact of a run that holds it) fetches by `artifact-ids` alone; runs nothing it fetched before a step checks it with `sha256sum --check`; and gives no token to the step that runs it. An artefact of a workflow's own, which is not the tool, is not held here | nothing that code in `verify` writes into the run's artefacts can stand in for the tool that judges, or hold a token |
+//! | a job, in any workflow, that scans for secrets runs `.github/secrets-canary.sh` before its first scan | a scan counts only once its scanner has just found what it must, in the same job |
+//!
+//! A finding of the last two rules is at the line of the step it is about.
 //!
 //! A limit: a shape cannot read what a script does. `cargo xtask verify ||
 //! true` in a step holds every rule above and never fails; the code owners'
@@ -32,8 +35,11 @@ use crate::finding::Finding;
 use super::REQUIRED;
 
 use self::fetched::{Uploaded, could_be, fetched};
+use self::scanned::scanned;
 
 mod fetched;
+mod lines;
+mod scanned;
 
 /// The id of every finding of the shape.
 pub const LINT: &str = "ci";
@@ -77,6 +83,17 @@ impl Found<'_> {
             .unwrap_or(1);
         self.findings
             .push(Finding::new(LINT, self.path, line, what, fix));
+    }
+
+    /// A finding at the line of the step at `index` of the job `job`, else at
+    /// the first line that holds `near`.
+    fn at_step(&mut self, job: &str, index: usize, near: &str, what: &str, fix: &str) {
+        match lines::step(self.text, job, index) {
+            Some(line) => self
+                .findings
+                .push(Finding::new(LINT, self.path, line, what, fix)),
+            None => self.at(near, what, fix),
+        }
     }
 }
 
@@ -314,6 +331,7 @@ fn jobs(found: &mut Found<'_>, document: &Value) {
             self::step(found, step, Holder::Workflow);
         }
         fetched(found, id, steps.map_or(&[], Vec::as_slice), &uploaded);
+        scanned(found, id, steps.map_or(&[], Vec::as_slice));
         if id == REQUIRED {
             required(found, job, jobs);
         }

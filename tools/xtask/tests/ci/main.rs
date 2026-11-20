@@ -7,7 +7,9 @@
 //! starts no program, as the job `ci-ok` runs it with no toolchain.
 
 mod elsewhere;
+mod held;
 mod rules;
+mod scanned;
 mod shape;
 
 use std::path::{Path, PathBuf};
@@ -49,8 +51,18 @@ impl System for Files {
         Err("the machine writes nothing".to_owned())
     }
 
-    fn list(&self, _directory: &Path) -> Vec<PathBuf> {
-        Vec::new()
+    fn list(&self, directory: &Path) -> Vec<PathBuf> {
+        let mut entries: Vec<PathBuf> = self
+            .files
+            .iter()
+            .filter_map(|(file, _)| {
+                let first = file.strip_prefix(directory).ok()?.components().next()?;
+                Some(directory.join(first))
+            })
+            .collect();
+        entries.sort();
+        entries.dedup();
+        entries
     }
 
     fn var(&self, _name: &str) -> Option<String> {
@@ -282,5 +294,33 @@ fn verify_judges_the_change_against_the_base_that_the_plan_gives() {
         run.contains("args=(--all --base \"$AGAINST\")")
             && run.contains("cargo xtask verify \"${args[@]}\""),
         "{run}"
+    );
+}
+
+#[test]
+fn the_advisories_job_audits_the_site_s_lockfile_with_pnpm_at_its_pin() {
+    let document = xtask::ci::shape::parse(CI).unwrap_or_default();
+    let steps = document
+        .pointer("/jobs/advisories/steps")
+        .and_then(|value| value.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let at = |what: &dyn Fn(&serde_json::Value) -> bool| steps.iter().position(what);
+    let pnpm = at(&|step| {
+        step.pointer("/with/name").and_then(|value| value.as_str()) == Some("pnpm")
+            && step
+                .pointer("/with/sha256")
+                .and_then(|value| value.as_str())
+                == Some("${{ steps.pins.outputs.pnpm-sha256 }}")
+    });
+    let audit = at(&|step| {
+        step.get("run")
+            .and_then(|value| value.as_str())
+            .is_some_and(|run| run.contains("pnpm --dir site audit"))
+    });
+
+    assert!(
+        pnpm.is_some_and(|pnpm| audit.is_some_and(|audit| pnpm < audit)),
+        "{pnpm:?} {audit:?}"
     );
 }
