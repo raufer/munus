@@ -101,6 +101,19 @@ fn files(output: &Output) -> [(&'static str, Vec<u8>); 3] {
     ]
 }
 
+/// Every case prints what its snapshots hold, in both forms.
+///
+/// Scenario: the built program, with no variable but those a case sets and `SNAPSHOTS` not
+/// set to `overwrite`, and a table of thirteen cases, each a line: the tree; a leaf's help;
+/// a word; a reason; a code; lines refused `unknown_name`, `unknown_command`,
+/// `unknown_option`, `invalid_usage` and `invalid_value`; `describe grant` under
+/// `MUNUS_OUTPUT=loud`; a name that holds the controls of a terminal; and a word of 100,000
+/// characters. What varies is the case, and the form: JSON, or the readable form asked for
+/// with `--human`.
+///
+/// Expected behavior:
+/// - the standard output, the standard error and the exit class of every case, in each form,
+///   are byte for byte what its snapshots hold: no snapshot differs.
 #[test]
 fn every_case_prints_what_its_snapshots_hold_in_both_forms() {
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/munus/snapshots");
@@ -124,6 +137,15 @@ fn every_case_prints_what_its_snapshots_hold_in_both_forms() {
     );
 }
 
+/// In JSON, the program prints its one line and exits with its exit class.
+///
+/// Scenario: the built program, with no variable but those a case sets, run on each line of
+/// the table of cases, in JSON. What varies is the case.
+///
+/// Expected behavior:
+/// - standard output is one line, ended by a newline, and standard error is empty;
+/// - the line reads back as an output that `Output::line()` writes back byte for byte;
+/// - the exit status is the output's exit class.
 #[test]
 fn in_json_the_program_prints_its_one_line_and_exits_with_its_class() {
     for (case, words, variables) in cases() {
@@ -138,6 +160,17 @@ fn in_json_the_program_prints_its_one_line_and_exits_with_its_class() {
     }
 }
 
+/// In the readable form, a result goes to standard output, a refusal to standard error, and
+/// the exit class stays.
+///
+/// Scenario: the built program, with no variable but those a case sets, run on each line of
+/// the table of cases, in JSON and again with `--human`. What varies is the case.
+///
+/// Expected behavior:
+/// - the readable form exits with the same status as JSON;
+/// - where JSON exits 0, the rendering is on standard output and nothing is on standard
+///   error; where it exits otherwise, the rendering is on standard error and nothing is on
+///   standard output.
 #[test]
 fn in_the_readable_form_a_result_goes_to_stdout_a_refusal_to_stderr_and_the_class_stays() {
     for (case, words, variables) in cases() {
@@ -153,6 +186,19 @@ fn in_the_readable_form_a_result_goes_to_stdout_a_refusal_to_stderr_and_the_clas
     }
 }
 
+/// `MUNUS_OUTPUT` asks for the readable form, the flag `--human` wins, and a value not
+/// understood is refused even with the flag.
+///
+/// Scenario: the built program and the line `describe grant`, run four times: with `--human`
+/// and no variable; without it, under `MUNUS_OUTPUT=human`; with it, under
+/// `MUNUS_OUTPUT=json`; and with it, under `MUNUS_OUTPUT=loud`.
+///
+/// Expected behavior:
+/// - under `human`, standard output is what the flag prints;
+/// - with the flag under `json`, standard output is what the flag prints;
+/// - under `loud`, the program exits 2 and prints nothing on standard output;
+/// - under `loud`, the rendering on standard error holds `reason: invalid_setting` and
+///   `next: none`.
 #[test]
 fn the_variable_asks_for_the_readable_form_the_flag_wins_and_a_bad_value_is_refused_even_with_the_flag()
  {
@@ -174,6 +220,16 @@ fn the_variable_asks_for_the_readable_form_the_flag_wins_and_a_bad_value_is_refu
     );
 }
 
+/// No code of the terminal is written to a pipe, or under `NO_COLOR`, whatever the caller
+/// gave.
+///
+/// Scenario: the built program, its streams pipes, asked for the readable form on three
+/// lines: `describe`; `clam`, which it refuses; and `describe` with a name that sets the
+/// terminal's title and clears its screen. Each runs with no variable and under
+/// `NO_COLOR=1`. What varies is the line and the variables.
+///
+/// Expected behavior:
+/// - neither stream holds a control byte but the newline, nor DEL.
 #[test]
 fn no_code_of_the_terminal_is_written_to_a_pipe_or_under_no_color_whatever_the_caller_gave() {
     let escape = and(
@@ -197,6 +253,19 @@ fn no_code_of_the_terminal_is_written_to_a_pipe_or_under_no_color_whatever_the_c
     }
 }
 
+/// The line holds no character at which a reader of lines would end a line.
+///
+/// Scenario: the built program and the line `describe` with a name that holds NEL, the
+/// separators of lines and of paragraphs, a control of C1 and DEL, in JSON and in the
+/// readable form.
+///
+/// Expected behavior:
+/// - standard output holds none of NEL, `U+2028`, `U+2029`, `U+009B`, DEL, a carriage
+///   return, a vertical tab, a form feed, or the separators `U+001C` to `U+001E`;
+/// - it holds one newline, at its end;
+/// - its line reads back as an output that `Output::line()` writes back byte for byte;
+/// - the rendering on standard error holds none of those characters either;
+/// - every line of the rendering ends with a newline.
 #[test]
 fn the_line_holds_no_character_at_which_a_reader_of_lines_would_end_a_line() {
     let name = "a\u{85}b\u{2028}c\u{9b}d\u{7f}e\u{2029}f";
@@ -219,6 +288,15 @@ fn the_line_holds_no_character_at_which_a_reader_of_lines_would_end_a_line() {
     assert_eq!(rendered.matches('\n').count(), rendered.lines().count());
 }
 
+/// Help prints the same bytes as `describe`.
+///
+/// Scenario: the built program with no variable, run on three pairs of lines: `--help` and
+/// `describe`; the empty line and `describe`; and `describe --help` and `describe describe`.
+///
+/// Expected behavior:
+/// - `--help` prints on standard output the bytes that `describe` prints;
+/// - the empty line prints the bytes that `describe` prints;
+/// - `describe --help` prints the bytes that `describe describe` prints.
 #[test]
 fn help_prints_the_same_bytes_as_describe() {
     let line = |words: &[&str]| munus(&and(&[], words), &[]).unwrap().stdout;
@@ -230,6 +308,15 @@ fn help_prints_the_same_bytes_as_describe() {
     );
 }
 
+/// A closed pipe on a success exits 1, with a note.
+///
+/// Scenario: the built program with no variable, run on the line `describe`, which succeeds,
+/// with its standard output closed by its reader before the program writes.
+///
+/// Expected behavior:
+/// - it exits 1;
+/// - standard error is asserted whole: the one note that `munus` stopped on a fault of its
+///   own, a stream that could not be written.
 #[test]
 fn a_closed_pipe_on_a_success_exits_one_with_a_note() {
     let mut child = Command::new(env!("CARGO_BIN_EXE_munus"))
@@ -255,6 +342,19 @@ fn a_closed_pipe_on_a_success_exits_one_with_a_note() {
     );
 }
 
+/// A hostile line, and the widest line the bounds admit, are answered in well under a second
+/// and at a bounded length.
+///
+/// Scenario: the built program with no variable, started once beforehand so that its first
+/// start is not timed, and seven lines: `describe` with a word of 100,000 characters; a path
+/// of 100,000 characters; `describe --x` with a word of 120; 40,000 words; `describe` with
+/// 60,000 words; the widest line the bounds admit, `bound::WORDS` words of
+/// `bound::ARGUMENT` characters; and `describe` with one word fewer of that width. What
+/// varies is the line.
+///
+/// Expected behavior:
+/// - each is answered in under 500 milliseconds;
+/// - each prints on standard output at most `bound::REFUSAL` bytes and its newline.
 #[test]
 #[expect(
     clippy::disallowed_methods,
