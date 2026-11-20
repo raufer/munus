@@ -143,8 +143,9 @@ pub struct Read {
     pub answer: Answer,
 }
 
-/// A read's answer: `null` for a thing that does not exist, the fields of a thing, or a
-/// seat's head, as a list of `[what, name]`.
+/// A read's answer: `null` for a thing that does not exist, the fields of a thing, or a list.
+/// What a list holds is its read's to say (§13): a head's `{word, fact}` for each thing
+/// served, a seat's wakes, a measure's `[value, count]`.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Answer {
@@ -152,8 +153,8 @@ pub enum Answer {
     Absent(()),
     /// The fields of a thing, those stated compared.
     Fields(Map<String, Value>),
-    /// A head, in order.
-    Head(Vec<(String, Value)>),
+    /// A list, compared item by item, in order.
+    List(Vec<Value>),
 }
 
 /// A query: one of the kinds of read the page lists, each with its keys and no other.
@@ -194,6 +195,15 @@ pub enum Query {
     Wakes(Value),
     /// `{"grant": g}`.
     Grant(Value),
+    /// `{"measure": kind, "by": field, "absent": how}`.
+    Measure {
+        /// The declared kind whose open tasks are counted.
+        measure: Value,
+        /// The field they are grouped by.
+        by: Value,
+        /// What becomes of a task without the field: `skip` or `own group`.
+        absent: Value,
+    },
     /// `{"record": r}`.
     Record(Value),
     /// `{"message": m}`.
@@ -201,7 +211,7 @@ pub enum Query {
 }
 
 /// Each kind of read with the keys of its query, sorted.
-const KINDS: [(&str, &[&str]); 13] = [
+const KINDS: [(&str, &[&str]); 14] = [
     ("task", &["task"]),
     ("set", &["set"]),
     ("hold", &["hold"]),
@@ -213,6 +223,7 @@ const KINDS: [(&str, &[&str]); 13] = [
     ("seat", &["seat"]),
     ("wakes", &["wakes"]),
     ("grant", &["grant"]),
+    ("measure", &["absent", "by", "measure"]),
     ("record", &["record"]),
     ("message", &["message"]),
 ];
@@ -233,6 +244,7 @@ impl Query {
             Self::Seat(_) => "seat",
             Self::Wakes(_) => "wakes",
             Self::Grant(_) => "grant",
+            Self::Measure { .. } => "measure",
             Self::Record(_) => "record",
             Self::Message(_) => "message",
         }
@@ -279,6 +291,11 @@ impl TryFrom<Value> for Query {
             "seat" => Self::Seat(take("seat")),
             "wakes" => Self::Wakes(take("wakes")),
             "grant" => Self::Grant(take("grant")),
+            "measure" => Self::Measure {
+                measure: take("measure"),
+                by: take("by"),
+                absent: take("absent"),
+            },
             "record" => Self::Record(take("record")),
             "message" => Self::Message(take("message")),
             _ => Self::Task(take("task")),

@@ -10,6 +10,7 @@ A member outside the Rust workspace.
 
 ## Map
 
+- `kit.md`: the conformance kit: how an implementation replays the vectors of `../spec/vectors/`, and the format they are written in.
 - `release.md`: what a release is and each step of one, for a maintainer and an agent.
 - `spec/`: the kernel specification, `kernel.md`: the text to build from; and its page, `index.md`, which says which version it is, and that a rule marked `[awaits the model]` belongs to no conformance claim.
 - `store.md`: what a store must give: the list, the calls in their groups, the one commit and the anchor.

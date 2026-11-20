@@ -225,6 +225,7 @@ impl Driver for StandIn {
             | Query::Seat(_)
             | Query::Wakes(_)
             | Query::Grant(_)
+            | Query::Measure { .. }
             | Query::Record(_) => return Ok(Built::NotBuilt(format!("read {}", query.kind()))),
         };
         Ok(Built::Answered(answer.unwrap_or(Value::Null)))
