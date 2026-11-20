@@ -238,6 +238,22 @@ mod tests {
         ]
     }
 
+    /// Each character that a string of the line escapes is written as its escape, and
+    /// read back as it was.
+    ///
+    /// Scenario: every character that JSON requires escaped, the controls below
+    /// U+0020, `"` and `\`, and every character of the line's own list; each at the
+    /// start, in the middle and at the end of a text, and beside a character of two
+    /// code units; the text held in five places of an output: its command, a key and a
+    /// value of its arguments, and a key and an item of its result.
+    ///
+    /// Expected behavior:
+    /// - the line holds no control character and no character of the list as it is;
+    /// - a character of the list is written as `\u` and four lower-case hexadecimal
+    ///   digits, once in each of the five places;
+    /// - the line is read back as the same output;
+    /// - the output as the JSON library writes it, the list's characters as they
+    ///   are, is read back as the same output too.
     #[test]
     fn each_character_of_the_list_is_written_as_its_escape_and_read_back_as_it_was() {
         for character in every_escaped() {
@@ -259,6 +275,17 @@ mod tests {
         }
     }
 
+    /// A line is one line to a reader that ends lines wherever Python's
+    /// `str.splitlines` does.
+    ///
+    /// Scenario: for every character that a string of the line escapes, an output that
+    /// holds it at each of its places in a text at once; and a reader that ends a line
+    /// at each of the ten characters where `str.splitlines` does, the widest of the
+    /// common readers of lines, Rust's `str::lines` and JavaScript's line terminators
+    /// among them.
+    ///
+    /// Expected behavior:
+    /// - the reader finds each output's line to be one line.
     #[test]
     fn a_line_is_one_line_to_a_reader_that_ends_lines_where_python_does() {
         for character in every_escaped() {
@@ -267,6 +294,15 @@ mod tests {
         }
     }
 
+    /// Every character that is not on the list is written as it is.
+    ///
+    /// Scenario: an output that holds, in five places, a text of German, Japanese,
+    /// Hebrew and Arabic letters, an emoji, `½` and a no-break space.
+    ///
+    /// Expected behavior:
+    /// - the text is in the line as it is, five times;
+    /// - the line holds no `\u` escape;
+    /// - the line is what the JSON library itself writes for the output.
     #[test]
     fn every_other_character_is_written_as_it_is() {
         let text = "Grüße, 日本語, עברית, العربية, 😀, ½ and a \u{a0}space";

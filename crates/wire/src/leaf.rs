@@ -314,6 +314,14 @@ impl LeafError {
 mod tests {
     use super::Effect;
 
+    /// `Effect::ALL` holds every effect, in order of consequence.
+    ///
+    /// Scenario: `Effect::ALL`, written as JSON, beside the schema that `Effect`
+    /// derives.
+    ///
+    /// Expected behavior:
+    /// - the list is written `["read","signal","act","destructive"]`;
+    /// - the schema's sum has as many members as the list.
     #[test]
     fn the_list_holds_every_effect_in_order_of_consequence() {
         let spelt = serde_json::to_string(Effect::ALL).unwrap();
@@ -322,6 +330,15 @@ mod tests {
         assert_eq!(schema["oneOf"].as_array().unwrap().len(), Effect::ALL.len());
     }
 
+    /// Only a read is read only, and only a destructive leaf is destructive.
+    ///
+    /// Scenario: each effect of `Effect::ALL`, with whether it is read only and
+    /// whether it is destructive.
+    ///
+    /// Expected behavior:
+    /// - `read` is read only and not destructive;
+    /// - `signal` and `act` are neither;
+    /// - `destructive` is destructive and not read only.
     #[test]
     fn a_read_alone_is_read_only_and_a_destructive_leaf_alone_is_destructive() {
         let hints: Vec<(bool, bool)> = Effect::ALL

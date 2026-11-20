@@ -369,6 +369,15 @@ mod tests {
         Output::new(Text::new("describe").unwrap(), outcome, Vec::new())
     }
 
+    /// A writer makes a line as deep as a reader reads, and no deeper.
+    ///
+    /// Scenario: a success whose result nests arrays so that its line is 127 arrays
+    /// and objects deep, the line itself counted, which is as deep as a reader reads;
+    /// and one whose result nests one array more.
+    ///
+    /// Expected behavior:
+    /// - the line 127 deep is written and read back as the same output;
+    /// - `Output::new` refuses the deeper one with `Error::TooDeep`.
     #[test]
     fn a_writer_makes_a_line_as_deep_as_a_reader_reads_and_no_deeper() {
         let deepest = nested(DEPTH - 1).unwrap();
@@ -377,6 +386,13 @@ mod tests {
         assert_eq!(nested(DEPTH), Err(Error::TooDeep));
     }
 
+    /// A reader refuses a line one deeper than a writer makes.
+    ///
+    /// Scenario: a success written by hand whose result nests 127 arrays, so that its
+    /// line is 128 deep, the line itself counted: one deeper than any writer makes.
+    ///
+    /// Expected behavior:
+    /// - the reader refuses it, saying first `recursion limit exceeded`.
     #[test]
     fn a_reader_refuses_a_line_one_deeper_than_a_writer_makes() {
         let mut result = String::from("null");

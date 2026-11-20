@@ -165,6 +165,19 @@ mod tests {
 
     use super::{Names, canonical};
 
+    /// A name binds at first sight, and must stand for one value after.
+    ///
+    /// Scenario: one vector's names, through four steps: an expectation that names `@task1`
+    /// where `t-7` came, beside a key it does not list; an input that uses `@task1`; `@task1`
+    /// expected where `t-8` came; `@task2` expected where `t-7` came; and an input that uses
+    /// `@set1`, which nothing bound.
+    ///
+    /// Expected behavior:
+    /// - the first expectation matches, though what came carries more;
+    /// - the input is given with `t-7` in place of `@task1`;
+    /// - `@task1` against `t-8` is a mismatch: `@task1 is "t-7", and here "t-8"`;
+    /// - `@task2` against `t-7` is a mismatch: `"t-7" is already @task1, not @task2`;
+    /// - the input with `@set1` is a mismatch: `the name @set1 is used before anything bound it`.
     #[test]
     fn a_name_binds_at_first_sight_and_must_stand_for_one_value_after() {
         let mut names = Names::default();
@@ -197,6 +210,17 @@ mod tests {
         );
     }
 
+    /// Numbers are the same when they are equal, and nothing else is the same across types.
+    ///
+    /// Scenario: expectations against what came: `10` against `10.0`; `1` against `true`; `null`
+    /// against `false`; a list of one against a list of two; an object that lists `live` against
+    /// an empty one; and a number deep in an object, `1` against `2`.
+    ///
+    /// Expected behavior:
+    /// - `10` and `10.0` are the same;
+    /// - `1` and `true`, `null` and `false`, and the two lists each differ;
+    /// - the object without `live` is a mismatch at its place, `` `live` is missing ``;
+    /// - the deep number is a mismatch at its place inside, `f.a[0].b`: `expected 1, got 2`.
     #[test]
     fn numbers_are_the_same_when_equal_and_nothing_else_is_the_same_across_types() {
         let mut names = Names::default();
@@ -222,6 +246,14 @@ mod tests {
         );
     }
 
+    /// A value has one text, whatever the order of its keys.
+    ///
+    /// Scenario: an object whose keys came out of order, and a list that holds an object whose
+    /// keys came out of order, each given the text that names a standing read.
+    ///
+    /// Expected behavior:
+    /// - the object's text lists its keys sorted: `{"budget": "t", "meter": "money"}`;
+    /// - the nested object's keys are sorted too: `{"b": [1, {"c": 3, "d": 2}]}`.
     #[test]
     fn a_value_has_one_text_whatever_the_order_of_its_keys() {
         assert_eq!(
