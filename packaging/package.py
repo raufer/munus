@@ -550,8 +550,16 @@ def self_check(release: Release) -> None:
     results.append(("npm receives every platform's package once, then the package that chooses, last", order[:-1] == platforms and order[-1] == release.npm_file(PROGRAM)))
     manifests = [release.platform_manifest(p) for p in release.platforms] + [release.chooser_manifest()]
     results.append(("no npm package runs a script when it is installed", not any("scripts" in m for m in manifests)))
-    packed = gzip_bytes(b"munus")
-    results.append(("a gzip has the one fixed header, whatever Python writes it, and reads back", packed[:10] == bytes.fromhex("1f8b08000000000000ff") and gzip.decompress(packed) == b"munus"))
+    with tempfile.TemporaryDirectory() as folder:
+        packed = tar_gz(Path(folder) / "a.tar.gz", "a", [("munus", b"munus", 0o755)]).read_bytes()
+    tar = gzip.decompress(packed)
+    level6 = zlib.compressobj(6, zlib.DEFLATED, -15)
+    results.append(
+        (
+            "an archive's gzip is the one fixed header and level-6 deflate of its tar, whatever Python writes it",
+            packed[:10] == bytes.fromhex("1f8b08000000000000ff") and packed[10:-8] == level6.compress(tar) + level6.flush(),
+        )
+    )
     for what, passed in results:
         print(("pass: " if passed else "FAIL: ") + what)
     if not all(passed for _, passed in results):
