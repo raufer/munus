@@ -61,6 +61,20 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           python3 -I packaging/package.py files
 
+  review:
+    name: what the release changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Write the commits, the paths and the crates that changed since the last release
+        run: python3 -I packaging/review.py | tee -a "$GITHUB_STEP_SUMMARY"
+
   build:
     name: build ${{ matrix.target }}
     needs: plan
@@ -366,7 +380,7 @@ jobs:
   publish-crates:
     name: publish to crates.io
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' }}
-    needs: [attest, prove, prove-musl]
+    needs: [review, attest, prove, prove-musl]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: release
@@ -394,18 +408,20 @@ jobs:
           done
       - id: auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
-      - name: Publish each crate, in the order of their dependencies
+      - name: Publish each crate that crates.io does not hold, in the order of their dependencies
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: |
+          python3 -I packaging/published.py crates attested > left.txt
           args=()
-          while read -r crate; do args+=(-p "$crate"); done < <(python3 -I packaging/package.py crates)
+          while read -r flag name; do args+=("$flag" "$name"); done < left.txt
+          if [ "${#args[@]}" -eq 0 ]; then echo "crates.io holds every crate of this release."; exit 0; fi
           cargo publish --locked "${args[@]}"
 
   publish-pypi:
     name: publish to PyPI
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' }}
-    needs: [attest, prove, prove-musl]
+    needs: [review, attest, prove, prove-musl]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release
@@ -429,7 +445,7 @@ jobs:
   publish-npm:
     name: stage on npm
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' }}
-    needs: [plan, attest, prove, prove-musl]
+    needs: [plan, review, attest, prove, prove-musl]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release
@@ -456,6 +472,10 @@ jobs:
       - name: Stage each platform's package, then the package that chooses, for the owner's approval
         run: |
           npm --version
+          files=()
           for file in $(jq -r '.include[].npm' <<< "$PLATFORMS") $(jq -r '.include[0].chooser' <<< "$PLATFORMS"); do
-            npm stage publish "artefacts/$file"
+            files+=("artefacts/$file")
           done
+          python3 -I packaging/published.py npm "${files[@]}" > left.txt
+          if [ ! -s left.txt ]; then echo "npm holds every package of this release."; exit 0; fi
+          while read -r file; do npm stage publish --provenance "$file"; done < left.txt

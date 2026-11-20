@@ -1,12 +1,12 @@
 munus is built from one text, the kernel specification of an agent network, and checked against its models.
-This is the root hub. Read it first; the hub nearest the file you change adds to it.
+The root hub: read it first; the hub nearest the file you change adds to it.
 
 ## Rules
 
 - **The specification is the source.** `docs/spec/kernel.md` and `models/` change in one pull request, because the code is tested against both.
 - **Every file states its licence, and every published crate's package holds `LICENSE` and `NOTICE`:** an SPDX line where a file can carry a comment, `REUSE.toml` for the rest, and copies that `cargo xtask gen` writes; so that the licence travels with each. Held by `reuse lint` and `package`.
-- **Cite only what is in this repository.** Code, hubs and pull requests cite the specification and the repository's own documents, so that every citation resolves. Held in the hubs by GUIDE-001.
-- **Dependencies run in one direction.** Each row and layer imports only what `crates/map.toml` allows, held by the stage `map` of `verify` (MAP-001 to MAP-005, MAP-007 and MAP-012). Each lint's failure prints its id and the fix, and each lint ships cases that must fail, so that a lint is known to bite.
+- **Cite only what is in this repository.** Code, hubs and pull requests cite the specification and this repository's documents, so that every citation resolves. Held in the hubs by GUIDE-001.
+- **Dependencies run in one direction.** Each row and layer imports only what `crates/map.toml` allows, held by `verify`'s stage `map` (MAP-001 to MAP-005, MAP-007 and MAP-012). Each lint's failure prints its id and the fix, and each lint ships cases that must fail, so that a lint is known to bite.
 - **A suppression names its lint and its reason, in place,** so that it is judged where it sits; the list of known findings only shrinks. Held by `allow_attributes`, `allow_attributes_without_reason`, LINTS-002, KNOWN-001 and `[known]`.
 - **A closed sum is matched in full, with no wildcard arm,** so that a new case fails where it is not handled. Held by `wildcard_enum_match_arm`, `match_wildcard_for_single_variants` and, on the kernel's positions, SUM-001.
 - **No panic and no `unsafe`,** so that a failure is a value its caller sees. `unsafe_code` is forbidden, and `unwrap_used`, `expect_used` and `panic` are denied.
@@ -16,7 +16,7 @@ This is the root hub. Read it first; the hub nearest the file you change adds to
 - **Ports arrive as one value, and there is no global slot** (PORT-001), so that a test sees every port it uses. The fakes of the door and of the callouts each pass their port's suite. The store has no fake: a test that needs a store runs on the embedded store opened in memory, behind a wrapper that injects faults.
 - **No test is removed, skipped or loosened without a trailer, and every test asserts something** (TEST-016, TEST-017), so that coverage never falls in silence.
 - **Nothing prints but the one output** (OUT-001), so that output parses and a log carries no content. An event's name is fixed, and what varies is a field. A log holds ids, counts and states only.
-- **Hubs are `AGENTS.md` files, and no `CLAUDE.md` sits beside one,** because Claude Code then stops reading the hub beside it.
+- **Hubs are `AGENTS.md` files, and no `CLAUDE.md` sits beside one,** because Claude Code then skips the hub beside it.
 - **Every crate, every folder between a crate and the root, and every member has a hub,** written in the change that first puts a file under it. Held by GUIDE-003.
 - **A hub keeps its order and its allowance:** a header, then `## Rules`, `## Map`, `## Language`, `## Commands`, `## Pointers`, each left out when it does not apply. No notes, no history, no dates. This file holds 100 lines and 1,200 tokens at most. Held by GUIDE-002 and GUIDE-003.
 - **Change this file in the change that adds or drops a member or a rule.**
@@ -43,3 +43,4 @@ uvx --from 'reuse[charset-normalizer]' reuse lint  # every file's licence
 ## Pointers
 
 - [The kernel specification](docs/spec/kernel.md)
+- [Releases](docs/release.md)
