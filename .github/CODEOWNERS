@@ -16,6 +16,10 @@
 /.github/ @raufer
 /.github/CODEOWNERS @raufer
 
+# The release's own code: what packs each artefact, the gate before each
+# publish, and the checks of what the registries hold.
+/packaging/ @raufer
+
 # The policy files: the dependencies, the lints, the licences, the toolchain
 # and the workspace's lint settings.
 /deny.toml @raufer

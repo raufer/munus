@@ -391,9 +391,13 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "{platform-${{ matrix.target }},chooser}"
+          pattern: platform-${{ matrix.target }}
           path: artefacts
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: chooser
+          path: artefacts
       - name: Check the wheel with the maintained validators, at their pins
         run: |
           twine=$(python3 -I packaging/package.py pin twine)
@@ -440,9 +444,13 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "{platform-${{ matrix.target }},chooser}"
+          pattern: platform-${{ matrix.target }}
           path: artefacts
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: chooser
+          path: artefacts
       - name: Run the program with uvx and npx on musl, from the files alone
         run: |
           uv_pin=$(python3 -I packaging/package.py pin uv)
@@ -592,9 +600,13 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "{platform-*,chooser}"
+          pattern: platform-*
           path: artefacts
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: chooser
+          path: artefacts
       - name: Stage each platform's package, then the package that chooses, for the owner's approval
         run: |
           npm --version
