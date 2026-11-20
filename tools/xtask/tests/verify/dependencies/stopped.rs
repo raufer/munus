@@ -35,6 +35,20 @@ fn stopped(fake: Fake, key: &str) -> Fake {
     fake.answering(key, Answer::Exits(101, String::new(), STOPPED.to_owned()))
 }
 
+/// A lint of cargo's that stops every build is one finding, and no tool failure.
+///
+/// Scenario: in git, a change to the tool's manifest; every stage that builds,
+/// clippy, rustdoc, the doc tests and the generators' examples, meets cargo's
+/// `unused_dependencies` stopping the build at a dependency `memchr` of
+/// `munus-wire` that nothing uses, as cargo printed it in a scratch repository
+/// of the tree; nextest prints the same, with its own error after it.
+///
+/// Expected behavior:
+/// - `verify` prints that one finding, `[cargo::unused_dependencies]` at
+///   `crates/wire/Cargo.toml:28`, with cargo's help as its fix;
+/// - it reports no tool failure;
+/// - it exits 1;
+/// - nextest, rustdoc and the doc tests each ran.
 #[test]
 fn a_cargo_lint_that_stops_every_build_is_one_finding_and_no_failed_tool() {
     let fake = BUILDS.iter().fold(
@@ -54,6 +68,16 @@ fn a_cargo_lint_that_stops_every_build_is_one_finding_and_no_failed_tool() {
     assert!(fake.ran("nextest run") && fake.ran("cargo doc") && fake.ran("cargo test --doc"));
 }
 
+/// Each stage that builds reads the lint alone, when it is the one stopped.
+///
+/// Scenario: in git, a change to the tool's manifest, and one stage that builds
+/// meets cargo's `unused_dependencies` stopping the build, which is what
+/// varies: rustdoc, the doc tests, nextest, or a generator's example.
+///
+/// Expected behavior:
+/// - in each case `verify` prints the one finding,
+///   `[cargo::unused_dependencies]` at `crates/wire/Cargo.toml:28`;
+/// - in each case it reports no tool failure.
 #[test]
 fn each_stage_that_builds_reads_the_lint_alone_when_it_is_the_one_stopped() {
     for key in ["cargo doc", "cargo test --doc", "nextest run", "--example"] {
@@ -82,6 +106,18 @@ error: could not parse `munus-wire` (manifest) due to 1 previous error
 error: failed to verify package tarball
 ";
 
+/// A lint of cargo's that stops the packaging is left to the stages that build.
+///
+/// Scenario: in git, a change to a source file of `wire`; `munus-wire` may be
+/// published and states no `readme`, and `cargo package` stops with cargo's
+/// `unused_dependencies` on a build dependency, at a line of the packaged copy
+/// of the manifest.
+///
+/// Expected behavior:
+/// - `cargo package` ran for `munus-wire`, offline and allowing a dirty tree;
+/// - its one finding is `[package]` at `crates/wire/Cargo.toml:1`, which says
+///   that the crate states no `readme`;
+/// - it reports no tool failure.
 #[test]
 fn a_cargo_lint_that_stops_the_packaging_is_left_to_the_stages_that_build() {
     let fake = Fake::clean()
