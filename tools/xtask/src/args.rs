@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Reads the command line: `verify [--fast | --tests] [--base REF] [--format F]`,
 //! `gen [--check] [--format F]` and `doctor [--format F]`, where `F` is
-//! `text`, `json` or `github`.
+//! `text`, `json` or `github`; and `ci …`, which [`crate::ci::parse`] reads.
 
 use crate::changed::Base;
+use crate::ci;
 use crate::finding::ToolFailure;
 use crate::r#gen::command::Mode;
 use crate::render::Format;
@@ -33,10 +34,12 @@ pub enum Command {
         /// How to render the findings.
         format: Format,
     },
+    /// Answer what the workflow asks.
+    Ci(ci::Ask),
 }
 
 /// The instruction that every refused command line gets.
-const USAGE: &str = "Run `cargo xtask verify [--fast | --tests] [--base REF] [--format text|json|github]`, `cargo xtask gen [--check] [--format text|json|github]` or `cargo xtask doctor [--format text|json|github]`.";
+const USAGE: &str = "Run `cargo xtask verify [--fast | --tests] [--base REF] [--format text|json|github]`, `cargo xtask gen [--check] [--format text|json|github]`, `cargo xtask doctor [--format text|json|github]` or `cargo xtask ci pins|plan|verdict …`.";
 
 /// Reads the arguments that follow `cargo xtask`.
 ///
@@ -47,6 +50,9 @@ pub fn parse(args: &[String]) -> Result<Command, ToolFailure> {
     let Some((command, rest)) = args.split_first() else {
         return Err(refused("The command line names no command."));
     };
+    if command == "ci" {
+        return ci::parse(rest).map(Command::Ci);
+    }
     let mut scope = None;
     let mut format = Format::Text;
     let mut base = Base::Default;

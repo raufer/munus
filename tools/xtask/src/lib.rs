@@ -32,11 +32,13 @@
 //! `AGENTS.md` files, are [`stages::guides`]. The dependency policy of
 //! `deny.toml`, a dependency that nothing uses and a feature that only the
 //! tests turn on are [`stages::dependencies`]; code written twice is
-//! [`stages::jscpd`].
+//! [`stages::jscpd`]. What the workflow asks of the tool, its plan and the
+//! verdict of its one required job, is [`ci`].
 
 pub mod affected;
 pub mod args;
 pub mod changed;
+pub mod ci;
 pub mod context;
 pub mod doctor;
 pub mod finding;
@@ -44,11 +46,13 @@ pub mod r#gen;
 pub mod junit;
 pub mod known;
 pub mod map;
-pub mod render;
 pub mod rules;
 pub mod stage;
 pub mod stages;
 pub mod system;
+
+/// How findings are printed, a part of [`finding`], kept at the root's path.
+pub use finding::render;
 
 use std::io::Write;
 
@@ -66,6 +70,11 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
         Ok(command) => command,
         Err(refused) => return finish(&Outcome::failed(refused), Format::Text, out, err),
     };
+    if let Command::Ci(ask) = &command
+        && !ask.reads_workspace()
+    {
+        return finish(&ci::answer(ask, system), Format::Text, out, err);
+    }
     let mut context = match Context::load(system) {
         Ok(context) => context,
         Err(failed) => return finish(&Outcome::failed(failed), Format::Text, out, err),
@@ -94,6 +103,18 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             finish(&outcome, format, out, err)
         }
         Command::Doctor { format } => finish(&doctor::check(&context, system), format, out, err),
+        Command::Ci(ask) => match ci::lines(&ask, &context, system) {
+            Ok(lines) => print(&lines, out),
+            Err(outcome) => finish(&outcome, Format::Text, out, err),
+        },
+    }
+}
+
+/// Prints a command's lines, its one output, and returns the exit it earns.
+fn print(lines: &[String], out: &mut dyn Write) -> Exit {
+    match lines.iter().try_for_each(|line| writeln!(out, "{line}")) {
+        Ok(()) => Exit::Clean,
+        Err(_) => Exit::ToolFailed,
     }
 }
 

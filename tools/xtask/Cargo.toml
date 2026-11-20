@@ -17,8 +17,8 @@ quick-xml = "0.42.0"
 serde_json = "1.0.154"
 toml = { version = "1.2.1", default-features = false, features = ["std", "parse"] }
 
-# The version of each tool that `verify` runs and that the workspace's own
-# toolchain does not fix. The compiler's pin is `channel` in the root
+# The version of each tool that `verify` runs, or the workflow's job `verify`
+# beside it, and that the workspace's own toolchain does not fix. The compiler's pin is `channel` in the root
 # `rust-toolchain.toml`. `cargo xtask doctor` compares each with the version
 # in use; `verify` runs `reuse` at exactly this version.
 [package.metadata.pins]
@@ -29,3 +29,14 @@ jscpd = "5.4.3"
 cargo-nextest = "0.9.152"
 uv = "0.13.6"
 reuse = "6.3.0"
+zizmor = "1.32.0"
+betterleaks = "1.10.0"
+
+# The SHA-256 of each archive that the workflow downloads for GitHub's Linux
+# runner, from the release of the version pinned above: `uv`'s
+# `uv-x86_64-unknown-linux-gnu.tar.gz`, `betterleaks`'s
+# `betterleaks_<version>_linux_x64.tar.gz`. A pin moves with its checksum, or
+# the download is a failed tool.
+[package.metadata.checksums]
+uv = "sha256:f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645"
+betterleaks = "sha256:9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"

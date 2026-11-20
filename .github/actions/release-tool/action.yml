@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+name: release-tool
+description: >-
+  Installs one tool from its release's archive for GitHub's Linux runner, and
+  puts it on PATH. The archive's SHA-256 is the one committed beside the
+  tool's pin (`[package.metadata.checksums]` of `tools/xtask/Cargo.toml`,
+  read by `cargo xtask ci pins`): an archive that does not download, or does
+  not match, is a failed tool and stops the job. Nothing is cached.
+
+inputs:
+  name:
+    description: The tool, as its pin names it.
+    required: true
+  url:
+    description: The archive's address.
+    required: true
+  sha256:
+    description: The archive's SHA-256, as committed.
+    required: true
+  binaries:
+    description: The path of each program inside the archive, separated by spaces.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Three retries of a download that failed (`--retry 3`), never of one that
+    # does not match.
+    - name: Download and check the archive
+      shell: bash --noprofile --norc -euo pipefail {0}
+      env:
+        NAME: ${{ inputs.name }}
+        URL: ${{ inputs.url }}
+        SHA256: ${{ inputs.sha256 }}
+        BINARIES: ${{ inputs.binaries }}
+      run: |
+        folder="$RUNNER_TEMP/tools/$NAME"
+        archive="$RUNNER_TEMP/$NAME.tar.gz"
+        rm -rf "$folder"
+        mkdir -p "$folder/bin"
+        if ! curl --fail --silent --show-error --location --retry 3 --output "$archive" "$URL"; then
+          echo "::error title=verify::a failed tool: $NAME did not download from $URL"
+          exit 1
+        fi
+        if ! echo "$SHA256  $archive" | sha256sum --check --strict --quiet; then
+          echo "::error title=verify::a failed tool: $NAME's archive does not match the SHA-256 committed beside its pin"
+          exit 1
+        fi
+        tar -xzf "$archive" -C "$folder"
+        for binary in $BINARIES; do
+          install -m 0755 "$folder/$binary" "$folder/bin/"
+        done
+        echo "$folder/bin" >> "$GITHUB_PATH"

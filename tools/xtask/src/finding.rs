@@ -5,6 +5,8 @@
 //! A finding prints as one line, `[LINT-ID] path:line: what — fix: how`. A
 //! finding outranks a tool's failure: a run with both exits `1`.
 
+pub mod render;
+
 use std::fmt;
 use std::path::Path;
 
