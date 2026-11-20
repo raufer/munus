@@ -117,6 +117,7 @@ impl Stage for Release {
         }
         let home = system.read(&context.root.join(HOME)).unwrap_or_default();
         findings.extend(licence::exceptions(&home));
+        findings.extend(cases::sizes(&cases::scripts(context, system)));
         let recorded = held::held(context, system);
         if !recorded.failures.is_empty() {
             return with(recorded, findings);
