@@ -90,10 +90,11 @@ mod tests {
     /// at line 6; and no commit of the branch carries a trailer.
     ///
     /// Expected behavior:
-    /// - the findings are, in order: at line 2, the size of `STRUCT-001 "a.rs"`
-    ///   raised from 600 to 640; at line 3, the entry `STRUCT-001 "b.rs"`
-    ///   added; at line 6, the entry of `TEST-017` added; each saying that no
-    ///   commit of the branch carries a `Known-Finding` trailer that names it.
+    /// - the findings are, in order, each message asserted whole: at line 2,
+    ///   the change raises the size that `STRUCT-001 "a.rs"` admits from 600 to
+    ///   640; at line 3, it adds the entry `STRUCT-001 "b.rs"` to `known.toml`;
+    ///   at line 6, it adds the entry of `TEST-017`; each saying that no commit
+    ///   of the branch carries a `Known-Finding` trailer that names it.
     #[test]
     fn a_new_entry_and_a_raised_size_are_findings_without_a_trailer() {
         let found: Vec<String> = findings(&read(HEAD), &read(BASE), &[])

@@ -246,8 +246,8 @@ mod tests {
     ///
     /// Expected behavior:
     /// - the findings are, in order, `[rustfmt]` at line 5 of `a/src/lib.rs`
-    ///   and `[rustfmt]` at line 1 of `b/src/main.rs`, each saying the file is
-    ///   not laid out as `rustfmt` lays it out, with the fix to run
+    ///   and `[rustfmt]` at line 1 of `b/src/main.rs`, each asserted whole: the
+    ///   file is not laid out as `rustfmt` lays it out, and the fix is to run
     ///   `cargo fmt --all`.
     #[test]
     fn each_file_with_a_change_is_one_finding_at_its_first_change() {

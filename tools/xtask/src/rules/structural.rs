@@ -311,10 +311,11 @@ Error: 2 error(s) found in code."#;
     /// reason, on line 27; and a line comment whose prose names that word.
     ///
     /// Expected behavior:
-    /// - the findings are two `LINTS-002` findings, at lines 1 and 28, each
-    ///   saying that the comment silences a structural rule whose reason no
-    ///   stage judges, with the fix to remove it and fix or record the finding,
-    ///   and no other.
+    /// - the findings are two `LINTS-002` findings, at lines 1 and 28, and no
+    ///   other, each asserted whole: the comment silences a structural rule
+    ///   whose reason no stage judges where it sits; the fix is to remove the
+    ///   comment, and fix the finding it silences or record it in `known.toml`
+    ///   with its reason.
     #[test]
     fn a_comment_that_opens_with_ast_grep_ignore_is_lints_002_and_prose_is_not() {
         let found: Vec<String> = suppressions(RUN, Path::new("/r"))

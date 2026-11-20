@@ -187,9 +187,9 @@ mod tests {
     ///
     /// Expected behavior:
     /// - the chain gives one finding;
-    /// - it is a `GUIDE-002` finding at line 1 of `crates/cli/AGENTS.md`,
-    ///   saying the hubs read on the way hold 50,400 bytes together, over the
-    ///   32,768;
+    /// - it opens as a `GUIDE-002` finding at line 1 of `crates/cli/AGENTS.md`,
+    ///   whose message opens by saying the hubs read on the way to it hold
+    ///   50,400 bytes together, over the 32,768;
     /// - without the hub of `crates/cli`, there is no finding.
     #[test]
     fn a_chain_within_its_allowances_in_tokens_past_32_kib_in_bytes_fails() {

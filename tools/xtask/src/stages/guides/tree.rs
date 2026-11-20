@@ -366,7 +366,7 @@ mod tests {
         tree
     }
 
-    /// A crate's first doc line is the first line of its module's docs.
+    /// A file's first doc line is the first line of its module's docs.
     ///
     /// Scenario: three texts: a licence line, then a module's doc of a first
     /// line and more; a module's doc whose first line is empty; and code with

@@ -282,7 +282,8 @@ mod tests {
     ///
     /// Expected behavior:
     /// - the map gives one finding;
-    /// - it is at line 47, and says that the file is not TOML that can be read.
+    /// - it is at line 47, and its message opens with `The file is not TOML that
+    ///   can be read:`.
     #[test]
     fn text_that_is_not_toml_is_one_fault_at_its_line() {
         let found = faults("[row.wire]", "[row.wire");
@@ -305,11 +306,12 @@ mod tests {
     /// context misspelt.
     ///
     /// Expected behavior:
-    /// - each change gives one finding, and no other: `wire` has no key `hold`,
-    ///   at line 50; `holds` is not one of `crates`, `itself` and `contexts`,
-    ///   at line 49; `infrastructure` may import `hosts`, which is neither a
-    ///   layer below it nor a row that the contexts may import, at line 78;
-    ///   `cli` may import `contexts`, which it never imports, at line 31;
+    /// - each change gives one finding, and no other, its message asserted
+    ///   whole: `wire` has no key `hold`, at line 50; `holds` is not one of
+    ///   `crates`, `itself` and `contexts`, at line 49; `infrastructure` may
+    ///   import `hosts`, which is neither a layer below it nor a row that the
+    ///   contexts may import, at line 78; `cli` may import `contexts`, which it
+    ///   never imports, naming `MAP-003`, at line 31;
     ///   `[row.extra]` is not named in `rows`, at line 60; `search` may import
     ///   `search.domain`, which is no layer of another context, at line 64; and
     ///   `tests_of` of `store-embedded` names `serch`, which is no context or

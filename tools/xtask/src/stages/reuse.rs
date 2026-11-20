@@ -233,9 +233,11 @@ mod tests {
     /// notice.
     ///
     /// Expected behavior:
-    /// - the findings are, in order, `[reuse]` at line 1 of `models/a.py` with
-    ///   the fix of a licence, and `[reuse]` at line 1 of `x.md` with the fix
-    ///   of a copyright, each saying what `reuse lint` reports;
+    /// - the findings are, in order, each asserted whole: `[reuse]` at line 1
+    ///   of `models/a.py`, saying that `reuse lint` reports no license
+    ///   identifier, with the fix of a licence; and `[reuse]` at line 1 of
+    ///   `x.md`, saying that it reports no copyright notice, with the fix of a
+    ///   copyright;
     /// - the fix of a licence names the SPDX line of `Apache-2.0`.
     #[test]
     fn each_line_of_the_report_is_a_finding() {

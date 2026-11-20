@@ -273,7 +273,7 @@ tests/test_decisions.py:33: AssertionError</failure></testcase><testcase classna
     /// - the failed cases are `outer` of `a::outer` and `tests::fails` of `a`,
     ///   in that order;
     /// - the second's message is the line that says where its thread panicked,
-    ///   with its quotes read as written;
+    ///   the report's escaped apostrophes around its name read as apostrophes;
     /// - the second's text opens with that line, then the failed assertion with
     ///   its message.
     #[test]

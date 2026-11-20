@@ -146,9 +146,10 @@ mod tests {
     ///
     /// Expected behavior:
     /// - one finding is given;
-    /// - it is a `[jscpd]` finding at line 86 of the wire's root, saying its 17
-    ///   lines are an exact copy of lines 351 to 367 of
-    ///   `tools/xtask/src/doctor.rs`, and the copy is new against `main`.
+    /// - it opens as a `[jscpd]` finding at line 86 of the wire's root, whose
+    ///   message says that its 17 lines are an exact copy of lines 351 to 367
+    ///   of `tools/xtask/src/doctor.rs`, and that the copy is new against
+    ///   `main`.
     #[test]
     fn a_new_clone_is_a_finding_on_its_changed_side_and_an_old_one_is_not() {
         let changed = ["crates/wire/src/lib.rs"];

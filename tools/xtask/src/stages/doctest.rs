@@ -187,8 +187,10 @@ mod tests {
     /// Expected behavior:
     /// - the findings are, in order, the whole `[doctest]` finding at line 5 of
     ///   `a/src/lib.rs` for `add` and the whole `[doctest]` finding at line 40
-    ///   of `b/src/x.rs` for `x::Y::new`, each with the fix to run
-    ///   `cargo test --doc --workspace` and correct the example or the item.
+    ///   of `b/src/x.rs` for `x::Y::new`, each saying that the example in the
+    ///   documentation of its item failed, with the fix to run
+    ///   `cargo test --doc --workspace` to read its output and correct the
+    ///   example or the item.
     #[test]
     fn a_failed_doc_test_is_found_at_its_example() {
         let stdout = "running 2 tests\ntest a/src/lib.rs - add (line 5) ... FAILED\n\nfailures:\n\n---- a/src/lib.rs - add (line 5) stdout ----\nTest executable failed (exit status: 101).\n\n---- /r/b/src/x.rs - x::Y::new (line 40) stdout ----\n";

@@ -441,12 +441,16 @@ mod tests {
     /// A lint that no stage judging the list produces is refused.
     ///
     /// Scenario: the list holds a table of `clippy::too_many_lines`, a lint
-    /// of the compiler's that no stage judging the list produces.
+    /// of Clippy's that no stage judging the list produces.
     ///
     /// Expected behavior:
     /// - the table admits no entry;
-    /// - the first fault, at the table's line, names the lint and every lint
-    ///   the list may hold, `MAP-011` and `features` among them.
+    /// - the first fault is asserted whole, at the table's line 1: it names
+    ///   the lint; it says that an entry of it could never be found stale, so
+    ///   the list would not shrink; it names every lint the list may hold,
+    ///   `MAP-011` and `features` among them; and its fix is to remove the
+    ///   table and suppress a lint of the compiler, Clippy or rustdoc where it
+    ///   fires.
     #[test]
     fn a_lint_that_no_stage_judging_the_list_produces_is_refused() {
         let list = read("[\"clippy::too_many_lines\"]\n\"a.rs: fn f() {\" = \"long\"\n");
@@ -492,10 +496,11 @@ mod tests {
     /// whose reason is a space, at line 9.
     ///
     /// Expected behavior:
-    /// - the faults are, in order: at line 2 and at line 4, an entry of
-    ///   `STRUCT-001` that is not the form of a lint of sizes; at line 7, a key
-    ///   that names no line of a file; at line 8, an entry that is not a reason
-    ///   in quotes; at line 9, an entry that gives no reason;
+    /// - the faults are, in order, each message asserted whole and naming its
+    ///   entry or key: at line 2 and at line 4, an entry of `STRUCT-001` that
+    ///   is not `{ size = <n>, reason = "…" }`, the form of a lint of sizes; at
+    ///   line 7, a key that names no line of a file; at line 8, an entry that
+    ///   is not a reason in quotes; at line 9, an entry that gives no reason;
     /// - the one row of the right form is the list's one entry.
     #[test]
     fn a_row_of_the_wrong_form_is_a_fault_at_its_line_and_the_others_read() {

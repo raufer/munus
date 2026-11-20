@@ -459,7 +459,8 @@ mod tests {
     /// A link in a fenced block is passed over.
     ///
     /// Scenario: a page that links `spec/kernel.md` inside a fence at line 4,
-    /// and again outside it at line 7.
+    /// and again outside it at line 7; and `nowhere.md`, a page that the page
+    /// does not link.
     ///
     /// Expected behavior:
     /// - the link is found at line 7;

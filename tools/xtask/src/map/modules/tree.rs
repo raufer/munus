@@ -379,12 +379,12 @@ mod tests {
     ///
     /// Scenario: the crate's root names `a::b` again as `c` by `pub use`, uses
     /// a tree of paths with a `self` and a glob, and in a function calls
-    /// through `super`, reads a field of `self` and calls through `crate`.
+    /// through `super`, calls a method on `self` and calls through `crate`.
     ///
     /// Expected behavior:
     /// - the uses are `a::b`, `crate::x`, `crate::x::y`, `crate::z`,
-    ///   `super::g` and `crate::k::l`, each at its line, and the field of
-    ///   `self` is none;
+    ///   `super::g` and `crate::k::l`, each at its line, and the method
+    ///   called on `self` is none;
     /// - the root gives the name `c` to the path `a::b`.
     #[test]
     fn each_path_of_a_use_and_each_path_from_crate_super_or_self_is_a_use_at_its_line() {

@@ -103,9 +103,9 @@ fn the_repository_s_code_owners_file_holds_every_held_path() {
 /// `/known.toml` taken out.
 ///
 /// Expected behavior:
-/// - the one finding is at line 1 of `.github/CODEOWNERS`, saying that no line
-///   of the file covers the held path `/known.toml`, so a change to it merges
-///   without its owner's review.
+/// - the one finding is at line 1 of `.github/CODEOWNERS`, its message
+///   asserted whole: no line of the file covers the held path `/known.toml`,
+///   so a change to it merges without its owner's review.
 #[test]
 fn a_line_taken_out_is_a_finding_that_names_its_path() {
     let found = planted("/known.toml @raufer\n", "");
@@ -126,9 +126,10 @@ fn a_line_taken_out_is_a_finding_that_names_its_path() {
 /// `/tools/xtask/` narrowed to `/tools/xtask/src/`.
 ///
 /// Expected behavior:
-/// - the one finding is at that line, saying that no line covers the held path
-///   `/tools/xtask/`, and that the line `/tools/xtask/src/` holds only a part
-///   of it.
+/// - the one finding is at that line, its message asserted whole: no line
+///   covers the held path `/tools/xtask/`, the line `/tools/xtask/src/` holds
+///   only a part of it, and so a change to it merges without its owner's
+///   review.
 #[test]
 fn a_line_narrowed_to_a_part_is_a_finding_that_names_its_path_at_that_line() {
     let found = planted("/tools/xtask/ @raufer\n", "/tools/xtask/src/ @raufer\n");
@@ -149,8 +150,9 @@ fn a_line_narrowed_to_a_part_is_a_finding_that_names_its_path_at_that_line() {
 /// `/deny.toml` after the first, which names no owner.
 ///
 /// Expected behavior:
-/// - the one finding is at the second line, saying that the held path
-///   `/deny.toml` is covered last by a line that names no owner.
+/// - the one finding is at the second line, its message asserted whole: the
+///   held path `/deny.toml` is covered last by a line that names no owner, so
+///   a change to it merges without its owner's review.
 #[test]
 fn a_later_line_that_names_no_owner_takes_the_path_from_its_owner() {
     let found = planted(
@@ -176,8 +178,10 @@ fn a_later_line_that_names_no_owner_takes_the_path_from_its_owner() {
 ///
 /// Expected behavior:
 /// - the file without the line gives no finding;
-/// - the file of `*` gives one finding alone, that the line `*` holds a path
-///   that `HELD` does not, and no finding of a held path left uncovered.
+/// - the file of `*` gives one finding alone, and no finding of a held path
+///   left uncovered; its message, asserted whole, says that the line `*` holds
+///   a path that `HELD` of `tools/xtask/src/ci/held.rs` does not, so the held
+///   paths are stated in two places that can drift.
 #[test]
 fn a_folder_that_holds_a_held_path_covers_it_and_a_line_of_every_path_too() {
     let without = planted("/.github/CODEOWNERS @raufer\n", "");
@@ -226,9 +230,10 @@ fn reaching(pattern: &str) -> (String, String) {
 /// `/tools/xtask/src/ci/held.rs`; once with no owner, once with another owner.
 ///
 /// Expected behavior:
-/// - each gives one finding, at the last line, that the line comes after the
-///   line that holds `/tools/xtask/`, can match a path inside it, and names
-///   fewer of its owners.
+/// - each gives one finding, at the last line, its message asserted whole:
+///   the line comes after the line that holds `/tools/xtask/`, can match a
+///   path inside it, and names fewer of its owners, so a change there merges
+///   without their review.
 #[test]
 fn a_later_line_under_a_held_folder_with_no_owner_or_another_owner_is_found() {
     let ownerless = appended("/tools/xtask/src/ci/held.rs");
@@ -244,8 +249,9 @@ fn a_later_line_under_a_held_folder_with_no_owner_or_another_owner_is_found() {
 /// no owner. What varies is the glob: `*.rs` and `**/held.rs`.
 ///
 /// Expected behavior:
-/// - each glob's findings hold the one that it reaches into `/tools/xtask/`
-///   with fewer of its owners;
+/// - each glob's findings hold, whole, the one that says it comes after the
+///   line that holds `/tools/xtask/`, can match a path inside it, and names
+///   fewer of its owners;
 /// - each of its findings is at the last line.
 #[test]
 fn a_later_glob_that_reaches_into_a_held_folder_is_found() {
@@ -280,9 +286,9 @@ fn a_later_line_under_a_held_folder_that_keeps_its_owners_is_no_finding() {
 /// that names the owner.
 ///
 /// Expected behavior:
-/// - the one finding is at the last line, saying that the line `/site/` holds a
-///   path that `HELD` of `tools/xtask/src/ci/held.rs` does not, so the held
-///   paths are stated in two places that can drift.
+/// - the one finding is at the last line, its message asserted whole: the line
+///   `/site/` holds a path that `HELD` of `tools/xtask/src/ci/held.rs` does
+///   not, so the held paths are stated in two places that can drift.
 #[test]
 fn a_held_line_that_held_does_not_list_is_found() {
     assert_eq!(
@@ -331,12 +337,15 @@ fn shaped(owners: Option<&str>) -> (Exit, Vec<String>) {
 ///
 /// Expected behavior:
 /// - with the file as committed, it exits 0 and prints nothing;
-/// - with the line taken out, it exits 1 and prints the one whole `[ci]`
-///   finding at line 1 that no line covers `/known.toml`, whose fix is to add
-///   the line with its owners;
-/// - without the file, it exits 1, and prints the one whole `[ci]` finding at
-///   line 1 that `.github/CODEOWNERS` cannot be read, so no held path waits
-///   for its owner's review.
+/// - with the line taken out, it exits 1 and prints one `[ci]` finding at
+///   line 1, asserted whole: no line covers `/known.toml`, so a change to it
+///   merges without its owner's review; its fix is to add the line with its
+///   owners, as the other held paths have theirs, and it names `HELD` of
+///   `tools/xtask/src/ci/held.rs`;
+/// - without the file, it exits 1 and prints one `[ci]` finding at line 1,
+///   asserted whole: `.github/CODEOWNERS` cannot be read, with the reason,
+///   so no held path waits for its owner's review; its fix is to write the
+///   file with a line and its owners for each held path of `HELD`.
 #[test]
 fn ci_shape_holds_the_code_owners_file_and_one_it_cannot_read_is_a_finding() {
     let (held, printed) = shaped(Some(OWNERS));

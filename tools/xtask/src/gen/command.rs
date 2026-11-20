@@ -140,9 +140,10 @@ mod tests {
     /// finding.
     ///
     /// Expected behavior:
-    /// - the run that wrote two files prints the generator's note, which names
-    ///   both files, then the note of `gen`, which says it ran 1 generator in
-    ///   2.00 seconds, and nothing else;
+    /// - the run that wrote two files prints two notes, asserted whole and
+    ///   nothing else: the generator's, which says it ran in 1.50 seconds with
+    ///   0 findings and 0 failed tools and names both files it wrote; then the
+    ///   note of `gen`, which says it ran 1 generator in 2.00 seconds;
     /// - the run with no finding that wrote nothing says that every file it
     ///   generates was already what it writes;
     /// - the run with two findings that wrote nothing says only that it wrote
