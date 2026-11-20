@@ -55,6 +55,10 @@ pub enum Pinned {
     Node,
     /// The package manager that installs and builds the portal.
     Pnpm,
+    /// The workflows' linter, which the job `verify` of CI runs.
+    Zizmor,
+    /// The secret scanner, which the job `verify` of CI runs.
+    Betterleaks,
 }
 
 /// Names the file that holds a tool's pin.
@@ -70,7 +74,7 @@ pub enum PinFile {
 
 impl Pinned {
     /// Every tool that `doctor` checks.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Rustc,
         Self::Nextest,
         Self::Uv,
@@ -81,6 +85,8 @@ impl Pinned {
         Self::Jscpd,
         Self::Node,
         Self::Pnpm,
+        Self::Zizmor,
+        Self::Betterleaks,
     ];
 
     /// Returns the tool's name, as its pin spells it.
@@ -97,6 +103,8 @@ impl Pinned {
             Self::Jscpd => "jscpd",
             Self::Node => "node",
             Self::Pnpm => "pnpm",
+            Self::Zizmor => "zizmor",
+            Self::Betterleaks => "betterleaks",
         }
     }
 
@@ -111,7 +119,9 @@ impl Pinned {
             | Self::AstGrep
             | Self::Deny
             | Self::Shear
-            | Self::Jscpd => PinFile::Manifest,
+            | Self::Jscpd
+            | Self::Zizmor
+            | Self::Betterleaks => PinFile::Manifest,
             Self::Node | Self::Pnpm => PinFile::Site,
         }
     }
@@ -133,7 +143,9 @@ impl Pinned {
             | Self::Deny
             | Self::Shear
             | Self::Jscpd
-            | Self::Pnpm => Ok(found == pin),
+            | Self::Pnpm
+            | Self::Zizmor
+            | Self::Betterleaks => Ok(found == pin),
         }
     }
 
@@ -159,6 +171,8 @@ impl Pinned {
             Self::Jscpd => Invocation::new("jscpd", &["--version"], root),
             Self::Node => Invocation::new("node", &["--version"], root),
             Self::Pnpm => Invocation::new("pnpm", &["--version"], root),
+            Self::Zizmor => Invocation::new("zizmor", &["--version"], root),
+            Self::Betterleaks => Invocation::new("betterleaks", &["version"], root),
         }
     }
 
@@ -177,12 +191,15 @@ impl Pinned {
                 "Run `uvx --from '{}' reuse --version` alone to read why it does not start.",
                 reuse::package(version)
             ),
-            Self::AstGrep | Self::Deny | Self::Shear | Self::Jscpd => format!(
+            Self::AstGrep | Self::Deny | Self::Shear | Self::Jscpd | Self::Zizmor => format!(
                 "Install it with `cargo install --locked {} --version {version}`.",
                 self.name()
             ),
             Self::Node => format!("Install a Node that `{version}` admits, and put it on `PATH`."),
             Self::Pnpm => format!("Install pnpm {version}, and put it on `PATH`."),
+            Self::Betterleaks => {
+                format!("Install betterleaks {version} from its release, and put it on `PATH`.")
+            }
         }
     }
 
@@ -198,7 +215,9 @@ impl Pinned {
             | Self::AstGrep
             | Self::Deny
             | Self::Shear
-            | Self::Jscpd => {
+            | Self::Jscpd
+            | Self::Zizmor
+            | Self::Betterleaks => {
                 format!("Or set the pin to {found} in the change that moves the tool to it.")
             }
             Self::Node => format!(

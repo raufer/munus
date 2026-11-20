@@ -1,5 +1,7 @@
 # munus
 
+[![ci](https://github.com/reveal-hub/munus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/reveal-hub/munus/actions/workflows/ci.yml)
+
 munus is built from one text, the kernel specification, which aims to state "the kernel of an agent network exactly enough to be implemented twice and checked by a model". The machine it describes is called the plane: "The plane admits, records, serves, keeps time and projects. It never chooses who does what, and it never reads what is said."
 
 Its page, [`docs/spec/index.md`](docs/spec/index.md), says:

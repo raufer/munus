@@ -1,0 +1,379 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The shape of the workflows, judged on each file's parsed document: the
+//! repository's own workflow and actions pass, and each way of weakening the
+//! gate, planted in a copy of the workflow, is a finding, in each of YAML's
+//! spellings that a reading of lines would miss.
+
+use xtask::ci::shape::{across, findings};
+
+/// The repository's workflow and action, as committed.
+pub(super) const CI: &str = include_str!("../../../../.github/workflows/ci.yml");
+const RELEASE_TOOL: &str = include_str!("../../../../.github/actions/release-tool/action.yml");
+
+pub(super) const PATH: &str = ".github/workflows/ci.yml";
+
+/// The messages of the findings of the workflow with `old` replaced by
+/// `new`, once.
+pub(super) fn planted(old: &str, new: &str) -> Vec<String> {
+    assert_eq!(CI.matches(old).count(), 1, "{old}");
+    findings(PATH, &CI.replacen(old, new, 1))
+        .into_iter()
+        .map(|finding| finding.message)
+        .collect()
+}
+
+/// Whether one of `found` holds `words`.
+pub(super) fn holds(found: &[String], words: &str) -> bool {
+    found.iter().any(|message| message.contains(words))
+}
+
+/// The step of the job `verify` that runs `verify`, by its first lines.
+const VERIFY_STEP: &str =
+    "      - name: Verify every stage, the change against its base\n        id: verify\n";
+
+#[test]
+fn the_repository_s_workflow_and_action_hold_their_shape() {
+    assert_eq!(findings(PATH, CI), Vec::new());
+    assert_eq!(
+        findings(".github/actions/release-tool/action.yml", RELEASE_TOOL),
+        Vec::new()
+    );
+    assert_eq!(across(&[(PATH.to_owned(), CI.to_owned())]), Vec::new());
+}
+
+#[test]
+fn ci_ok_that_does_not_run_always_or_does_not_need_every_job_is_found() {
+    let skipped = planted(
+        "    needs: [plan, verify, advisories, rules]\n    if: ${{ always() }}\n",
+        "    needs: [plan, verify, advisories, rules]\n",
+    );
+    let unneeded = planted(
+        "    needs: [plan, verify, advisories, rules]\n",
+        "    needs: [plan, advisories, rules]\n",
+    );
+
+    assert_eq!(skipped.len(), 1);
+    assert!(
+        holds(&skipped, "The job `ci-ok` does not run `if: always()`"),
+        "{skipped:?}"
+    );
+    assert_eq!(unneeded.len(), 1);
+    assert!(
+        holds(&unneeded, "The job `ci-ok` does not need `verify`"),
+        "{unneeded:?}"
+    );
+}
+
+#[test]
+fn a_step_of_ci_ok_on_another_condition_is_found() {
+    let judged = planted(
+        "      - name: Judge the run\n",
+        "      - name: Judge the run\n        if: ${{ false }}\n",
+    );
+
+    assert_eq!(judged.len(), 1);
+    assert!(
+        holds(&judged, "A step of `ci-ok` runs only `if: ${{ false }}`"),
+        "{judged:?}"
+    );
+}
+
+#[test]
+fn a_job_without_a_timeout_or_permissions_is_found() {
+    let timeout = planted(
+        "    # One request to the API.\n    timeout-minutes: 5\n",
+        "    # One request to the API.\n",
+    );
+    let permissions = planted(
+        "    timeout-minutes: 5\n    permissions:\n      contents: read\n",
+        "    timeout-minutes: 5\n",
+    );
+
+    assert_eq!(timeout.len(), 1);
+    assert!(
+        holds(&timeout, "The job `rules` states no `timeout-minutes`"),
+        "{timeout:?}"
+    );
+    assert_eq!(permissions.len(), 1);
+    assert!(
+        holds(&permissions, "The job `rules` states no `permissions`"),
+        "{permissions:?}"
+    );
+}
+
+#[test]
+fn an_unpinned_action_and_a_checkout_that_keeps_its_credentials_are_found() {
+    let unpinned = planted(
+        "        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
+        "        uses: actions/setup-node@v7",
+    );
+    let credentials = planted(
+        "          sparse-checkout: .github/workflows\n          persist-credentials: false\n",
+        "          sparse-checkout: .github/workflows\n",
+    );
+
+    assert_eq!(unpinned.len(), 1);
+    assert!(
+        holds(
+            &unpinned,
+            "`actions/setup-node@v7` is not pinned by a full commit hash"
+        ),
+        "{unpinned:?}"
+    );
+    assert_eq!(credentials.len(), 1);
+    assert!(
+        holds(&credentials, "The checkout keeps its credentials on disk"),
+        "{credentials:?}"
+    );
+}
+
+#[test]
+fn a_flow_style_step_is_judged_as_any_other() {
+    let flowed = planted(
+        "      - name: Check the advisories\n",
+        "      - {uses: actions/checkout@v7, continue-on-error: true}\n      - name: Check the advisories\n",
+    );
+
+    assert_eq!(flowed.len(), 3, "{flowed:?}");
+    assert!(holds(
+        &flowed,
+        "`actions/checkout@v7` is not pinned by a full commit hash"
+    ));
+    assert!(holds(&flowed, "The checkout keeps its credentials on disk"));
+    assert!(holds(
+        &flowed,
+        "`continue-on-error` lets a failed step or job read as passed"
+    ));
+}
+
+#[test]
+fn a_stranger_s_trigger_and_a_filter_of_the_events_are_found_quoted_or_not() {
+    let target = planted(
+        "on:\n  # `edited` too: a pull request whose base changes is judged again, against\n  # its new base.\n  pull_request:\n    types: [opened, synchronize, reopened, edited]\n",
+        "on:\n  pull_request_target:\n",
+    );
+    let quoted = planted(
+        "on:\n  # `edited` too: a pull request whose base changes is judged again, against\n  # its new base.\n  pull_request:\n    types: [opened, synchronize, reopened, edited]\n",
+        "\"on\":\n  pull_request_target:\n",
+    );
+    let paths = planted(
+        "  push:\n    branches: [main]\n",
+        "  push:\n    branches: [main]\n    paths: [\"crates/**\"]\n",
+    );
+    let types = planted(
+        "    types: [opened, synchronize, reopened, edited]\n",
+        "    types: [labeled]\n",
+    );
+
+    assert!(
+        target.len() == 1 && holds(&target, "`pull_request_target`"),
+        "{target:?}"
+    );
+    assert!(
+        quoted.len() == 1 && holds(&quoted, "`pull_request_target`"),
+        "{quoted:?}"
+    );
+    assert!(
+        paths.len() == 1 && holds(&paths, "`push` is filtered by `paths`"),
+        "{paths:?}"
+    );
+    assert!(
+        types.len() == 1
+            && holds(
+                &types,
+                "`pull_request` does not state `types: [opened, synchronize, reopened, edited]`"
+            ),
+        "{types:?}"
+    );
+}
+
+#[test]
+fn a_failure_let_through_is_found_quoted_or_not() {
+    let plain = planted(
+        "      - name: Check the advisories\n",
+        "      - name: Check the advisories\n        continue-on-error: true\n",
+    );
+    let quoted = planted(
+        VERIFY_STEP,
+        &format!("{VERIFY_STEP}        \"continue-on-error\": true\n"),
+    );
+
+    assert!(
+        plain.len() == 1 && holds(&plain, "`continue-on-error`"),
+        "{plain:?}"
+    );
+    assert!(
+        quoted.len() == 1 && holds(&quoted, "`continue-on-error`"),
+        "{quoted:?}"
+    );
+}
+
+#[test]
+fn an_expression_in_a_script_no_top_permissions_and_any_other_shell_are_found() {
+    let injected = planted(
+        "          cargo xtask verify \"${args[@]}\" | tee \"$RUNNER_TEMP/findings\"",
+        "          cargo xtask verify --base \"${{ github.event.pull_request.base.sha }}\"",
+    );
+    let open = planted("permissions: {}\n", "permissions: read-all\n");
+    let lax = planted(
+        "    shell: bash --noprofile --norc -euo pipefail {0}\n",
+        "    shell: bash\n",
+    );
+    let step = planted(
+        VERIFY_STEP,
+        &format!("{VERIFY_STEP}        shell: bash {{0}}\n"),
+    );
+
+    assert!(
+        injected.len() == 1 && holds(&injected, "An expression is written inside a `run` script"),
+        "{injected:?}"
+    );
+    assert!(
+        open.len() == 1 && holds(&open, "`permissions: {}`"),
+        "{open:?}"
+    );
+    assert!(
+        lax.len() == 2
+            && holds(&lax, "A script runs under `bash`, not")
+            && holds(&lax, "do not run under"),
+        "{lax:?}"
+    );
+    assert!(
+        step.len() == 1 && holds(&step, "A script runs under `bash {0}`, not"),
+        "{step:?}"
+    );
+}
+
+#[test]
+fn a_job_that_states_a_name_and_a_second_ci_ok_are_found() {
+    let fake = "  fake:\n    name: ci-ok\n    runs-on: ubuntu-24.04\n    timeout-minutes: 1\n    permissions: {}\n    steps:\n      - run: echo green\n";
+    let named = findings(PATH, &format!("{CI}{fake}"));
+    let other = "name: other\non:\n  pull_request:\n    types: [opened, synchronize, reopened, edited]\npermissions: {}\ndefaults:\n  run:\n    shell: bash --noprofile --norc -euo pipefail {0}\njobs:\n  ci-ok:\n    if: ${{ always() }}\n    runs-on: ubuntu-24.04\n    timeout-minutes: 1\n    permissions: {}\n    steps:\n      - run: echo green\n";
+    let twice = across(&[
+        (PATH.to_owned(), CI.to_owned()),
+        (".github/workflows/other.yml".to_owned(), other.to_owned()),
+    ]);
+
+    assert!(
+        named.iter().any(|finding| finding
+            .message
+            .starts_with("The job `fake` states a `name`")),
+        "{named:?}"
+    );
+    assert_eq!(twice.len(), 1);
+    assert_eq!(
+        twice[0].message,
+        "2 job(s) across the workflows have the id `ci-ok`, and the required check must be reported by exactly one."
+    );
+}
+
+#[test]
+fn a_file_that_is_not_one_yaml_document_or_holds_a_key_twice_is_found() {
+    let twice = planted("permissions: {}\n", "permissions: {}\npermissions: {}\n");
+
+    assert_eq!(twice.len(), 1);
+    assert!(
+        holds(&twice, "is not one YAML document that `ci shape` can read"),
+        "{twice:?}"
+    );
+}
+
+#[test]
+fn an_action_whose_script_runs_under_another_shell_or_none_is_found() {
+    let lax = RELEASE_TOOL.replacen(
+        "      shell: bash --noprofile --norc -euo pipefail {0}\n",
+        "      shell: bash\n",
+        1,
+    );
+    let bare = RELEASE_TOOL.replacen(
+        "      shell: bash --noprofile --norc -euo pipefail {0}\n",
+        "",
+        1,
+    );
+
+    let lax = findings(".github/actions/release-tool/action.yml", &lax);
+    let bare = findings(".github/actions/release-tool/action.yml", &bare);
+
+    assert_eq!(lax.len(), 1);
+    assert!(lax[0].message.contains("A script runs under `bash`, not"));
+    assert_eq!(bare.len(), 1);
+    assert!(
+        bare[0]
+            .message
+            .contains("A script of the action does not run under")
+    );
+}
+
+#[test]
+fn a_pull_request_that_does_not_run_on_each_kind_of_activity_is_found() {
+    let defaults = planted("    types: [opened, synchronize, reopened, edited]\n", "");
+    let unedited = planted(
+        "    types: [opened, synchronize, reopened, edited]\n",
+        "    types: [opened, synchronize, reopened]\n",
+    );
+
+    for found in [&defaults, &unedited] {
+        assert!(
+            found.len() == 1
+                && holds(
+                    found,
+                    "`pull_request` does not state `types: [opened, synchronize, reopened, edited]`"
+                ),
+            "{found:?}"
+        );
+    }
+}
+
+/// The steps of the job `rules` that fetch the tool, by their first lines,
+/// which the job `ci-ok` writes after a checkout.
+const RULES_FETCH: &str = "    steps:\n      - name: Fetch the tool that plan built, by its id\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2\n        with:\n          artifact-ids: ${{ needs.plan.outputs.artifact }}\n";
+
+#[test]
+fn a_tool_fetched_by_name_run_unchecked_or_run_with_a_token_is_found() {
+    let by_name = planted(
+        RULES_FETCH,
+        &RULES_FETCH.replace(
+            "artifact-ids: ${{ needs.plan.outputs.artifact }}",
+            "name: xtask",
+        ),
+    );
+    let check = "      - name: Check the tool against the hash that plan took\n";
+    let next = "      # The token reads the API here";
+    let cut = CI.split_once(check).and_then(|(head, rest)| {
+        rest.split_once(next)
+            .map(|(_, tail)| format!("{head}{next}{tail}"))
+    });
+    let unchecked: Vec<String> = findings(PATH, cut.as_deref().unwrap_or_default())
+        .into_iter()
+        .map(|finding| finding.message)
+        .collect();
+    let tokened = planted(
+        "      - name: Hold the rules of main to what the repository expects\n        run:",
+        "      - name: Hold the rules of main to what the repository expects\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run:",
+    );
+
+    assert!(
+        by_name.len() == 1
+            && holds(
+                &by_name,
+                "The job `rules` fetches the run's artefacts by name"
+            ),
+        "{by_name:?}"
+    );
+    assert!(
+        unchecked.len() == 1
+            && holds(
+                &unchecked,
+                "The job `rules` runs what it fetched before a step checks it"
+            ),
+        "{unchecked:?}"
+    );
+    assert!(
+        tokened.len() == 1
+            && holds(
+                &tokened,
+                "A step of `rules` runs what it fetched with a token"
+            ),
+        "{tokened:?}"
+    );
+}

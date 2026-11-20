@@ -18,7 +18,7 @@ This is the root hub. Read it first; the hub nearest the file you change adds to
 - **Nothing prints but the one output** (OUT-001), so that output parses and a log carries no content. An event's name is fixed, and what varies is a field. A log holds ids, counts and states only.
 - **Hubs are `AGENTS.md` files, and no `CLAUDE.md` sits beside one,** because Claude Code then stops reading the hub beside it.
 - **Every crate, every folder between a crate and the root, and every member has a hub,** written in the change that first puts a file under it. Held by GUIDE-003.
-- **A hub keeps its order and its allowance:** a header, then `## Rules`, `## Map`, `## Language`, `## Commands`, `## Pointers`, each left out when it does not apply. No notes, no history, no dates. This file holds 100 lines and 1,200 tokens at most. Held by GUIDE-002 and GUIDE-003.
+- **A hub keeps its order and its allowance:** a header, then `## Rules`, `## Map`, `## Language`, `## Commands`, `## Pointers`, each left out when it does not apply. No notes, no history, no dates. Held by GUIDE-002 and GUIDE-003.
 - **Change this file in the change that adds or drops a member or a rule.**
 
 ## Map
@@ -37,9 +37,6 @@ This is the root hub. Read it first; the hub nearest the file you change adds to
 cargo xtask verify  # judges a change: exit 0 clean, 1 findings, 2 a tool failed
 cargo xtask gen  # writes every generated file; `--check` names a stale one
 cargo xtask doctor  # every pinned tool against the version in use
-uvx --from 'reuse[charset-normalizer]' reuse lint  # every file's licence
+gh pr checks <n> --watch  # until `ci-ok`, the one required check (.github/workflows/ci.yml), answers
+gh run view <id> --log-failed  # a red run's failed steps; each job's summary says what to read
 ```
-
-## Pointers
-
-- [The kernel specification](docs/spec/kernel.md)

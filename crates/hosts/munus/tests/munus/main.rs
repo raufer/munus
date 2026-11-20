@@ -55,9 +55,18 @@ fn cases() -> Vec<Case> {
             ]),
             &[],
         ),
-        ("long-word", words(&["describe", &"a".repeat(200_000)]), &[]),
+        ("long-word", words(&["describe", &"a".repeat(HOSTILE)]), &[]),
     ]
 }
+
+/// The length of the hostile word, in bytes. What the tests hold is the
+/// program's own bound, `cli::bound::ARGUMENT` (128 bytes), and this is far
+/// above it. It stays under what Linux admits for one argument at `execve`,
+/// 131,072 bytes with its closing NUL (`MAX_ARG_STRLEN`): a longer word is
+/// refused by the system with `E2BIG` before the program starts, which would
+/// test the system and not the program. macOS has no such limit for one
+/// argument.
+const HOSTILE: usize = 100_000;
 
 /// Each form, by the name its snapshots carry, with the words that ask for it.
 const FORMS: [(&str, &[&str]); 2] = [("json", &[]), ("human", &["--human"])];
@@ -260,8 +269,8 @@ fn a_hostile_line_and_the_widest_the_bounds_admit_are_answered_in_well_under_a_s
     // The system's first start of a freshly built program is not the line's work: start it once, untimed.
     munus(&and(&[], &["describe"]), &[]).unwrap();
     for words in [
-        and(&[], &["describe", &"a".repeat(200_000)]),
-        and(&[], &[&"b".repeat(200_000)]),
+        and(&[], &["describe", &"a".repeat(HOSTILE)]),
+        and(&[], &[&"b".repeat(HOSTILE)]),
         and(&[], &["describe", "--x", &"c".repeat(120)]),
         vec!["zz".to_owned(); 40_000],
         and(&["describe".to_owned()], &vec!["zz"; 60_000]),

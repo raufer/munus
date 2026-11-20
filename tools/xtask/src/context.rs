@@ -9,8 +9,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::changed::Change;
+use crate::changed::{Change, Changed};
 use crate::finding::{ToolFailure, relative};
+use crate::r#gen::NO_COMMIT;
 use crate::system::{Invocation, RunError, System};
 
 /// The folder that holds the executable models, one `uv` project each.
@@ -58,8 +59,12 @@ pub struct Context {
     pub pins: Vec<Pin>,
     /// This crate's folder, from the root.
     pub home: String,
-    /// The changed set, which `verify` reads after the rest.
+    /// The changed set, which `verify` reads after the rest; unknown under
+    /// `--all`, so that every stage runs over the whole workspace.
     pub change: Change,
+    /// Under `--all`, the change against the base, which the stages that
+    /// judge a change against its base read ([`Context::against`]).
+    pub measured: Option<Change>,
 }
 
 impl Context {
@@ -145,7 +150,26 @@ impl Context {
             pins,
             home,
             change: Change::Unknown("The changed set was not read.".to_owned()),
+            measured: None,
         })
+    }
+
+    /// Returns the change as the stages that judge it against its base read
+    /// it: the one measured under `--all`, else the changed set.
+    #[must_use]
+    pub fn against(&self) -> &Change {
+        self.measured.as_ref().unwrap_or(&self.change)
+    }
+
+    /// Returns the change to judge against its base, as its base, the commit
+    /// it is measured from and its paths; `None` when the changed set is
+    /// unknown or the repository holds no commit.
+    #[must_use]
+    pub fn judged(&self) -> Option<(&str, &str, &[Changed])> {
+        match self.against() {
+            Change::Known { base, from, paths } if from != NO_COMMIT => Some((base, from, paths)),
+            Change::Known { .. } | Change::Unknown(_) => None,
+        }
     }
 
     /// Returns the pinned version of `tool`, if it has one.
