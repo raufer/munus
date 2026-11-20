@@ -214,3 +214,14 @@ fn every_case_of_the_policy_holds_the_policy_it_ran_under() {
             .contains("wrappers = [\"munus-wire\"]")
     );
 }
+
+#[test]
+fn a_policy_that_allows_no_licence_is_one_finding_at_the_policy() {
+    let case = include_str!("../cases/deny/deny-emptied.txt");
+
+    assert_eq!(replayed(case), ["[deny] deny.toml:1"]);
+    let (_, printed) = planted(case);
+    assert!(printed[0].contains("`deny.toml` allows no licence"));
+    assert!(case.ends_with("=== deny.toml\n"));
+    assert_eq!(case.matches("\"code\":\"rejected\"").count(), 51);
+}

@@ -109,6 +109,15 @@ impl Stage for Deny {
         if diagnostics.is_empty() {
             return tool.judge(&invocation, &output, Vec::new());
         }
+        let licences = diagnostics
+            .iter()
+            .any(|diagnostic| LICENCES.contains(&diagnostic.code.as_str()));
+        if let Some(found) = licences
+            .then(|| policy::allows_none(context, system))
+            .flatten()
+        {
+            return Outcome::found(vec![found]);
+        }
         let members = match Members::read(context, system) {
             Ok(members) => members,
             Err(failed) => return failed,

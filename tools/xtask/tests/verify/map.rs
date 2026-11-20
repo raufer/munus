@@ -6,6 +6,7 @@
 //! with them, and the run must print what the real one printed.
 
 mod declared;
+mod modules;
 mod version;
 
 use xtask::finding::Exit;
@@ -284,6 +285,6 @@ fn a_change_to_a_manifest_or_the_map_runs_the_lint_and_any_other_does_not() {
     assert_eq!(unwatched.exit, Exit::Clean);
     assert_eq!(fake.lines("cargo metadata").len(), 1);
     assert!(unwatched.err.contains(
-        &"note: `map` did not run. The change touches no `Cargo.toml`, not `crates/map.toml`, and no example or bench.".to_owned()
+        &"note: `map` did not run. The change touches no `Cargo.toml`, not `crates/map.toml`, no example or bench, and no Rust file.".to_owned()
     ));
 }

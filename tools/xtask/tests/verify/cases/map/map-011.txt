@@ -1,0 +1,350 @@
+=== cargo metadata --format-version 1 --no-deps
+{"packages":[{"name":"xtask","manifest_path":"/r/tools/xtask/Cargo.toml","dependencies":[{"name":"quick-xml","kind":null,"rename":null},{"name":"serde-saphyr","kind":null,"rename":null},{"name":"serde_json","kind":null,"rename":null},{"name":"toml","kind":null,"rename":null}],"targets":[{"name":"xtask","kind":["lib"]},{"name":"xtask","kind":["bin"]},{"name":"copies","kind":["example"]},{"name":"hubs","kind":["example"]},{"name":"ci","kind":["test"]},{"name":"verify","kind":["test"]}],"metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0","zizmor":"1.32.0","betterleaks":"1.10.0"},"checksums":{"cargo-nextest":"sha256:d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a","cargo-deny":"sha256:a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903","cargo-shear":"sha256:1d7d860fdbd0d95857ff1f2643cc70d20c5d31236159ad51be7ce436eb3e5bf4","ast-grep":"sha256:22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47","zizmor":"sha256:bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b","jscpd":"sha256:a19d719331b21a047a7537f982566dabcf6d6e5f51581c3b80d9c420979cc92c","pnpm":"sha256:d4ac2a22e45b50da881855ea6a3734cf83f984eb5fba7163c3f07492fa43c2b0","uv":"sha256:f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645","betterleaks":"sha256:9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"}}},{"name":"munus-egress","manifest_path":"/r/crates/utils/egress/Cargo.toml","dependencies":[],"targets":[{"name":"munus_egress","kind":["lib"]}]},{"name":"munus-kernel","manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","dependencies":[],"targets":[{"name":"munus_kernel","kind":["lib"]}]}],"workspace_root":"/r","target_directory":"/r/target","version":1}
+=== verify --fast
+[MAP-011] crates/utils/egress/src/a.rs:4: The modules `a` and `b` of `egress` use each other: `a` uses `b` at line 4 of `crates/utils/egress/src/a.rs`, and `b` uses `a` at line 8 of `crates/utils/egress/src/b.rs`, so neither can be read or changed without the other. — fix: Move what the modules need of each other into one of them, or into a module beside them that uses neither, so that their uses run one way.
+=== Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+# The Rust workspace. A crate's folder under crates/ is its row, its context
+# and its layer; crates/map.toml says what each row and layer may import.
+# `members` names every crate. A member outside crates/ is one of the
+# repository's own tools: it stands outside the rows and states
+# `publish = false`, as the stage `package` of `verify` holds.
+[workspace]
+resolver = "3"
+members = [
+    "tools/xtask",
+    "crates/utils/egress",
+    "crates/contexts/plane/domain/kernel",
+]
+
+# Every crate inherits these. `version` is the one version of the workspace:
+# every crate is released at it, together.
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+repository = "https://github.com/reveal-hub/munus"
+
+# The workspace's own crates, as a crate that depends on one declares it:
+# `<word>.workspace = true`. A crate of the product is published as
+# `munus-<word>`, the program as `munus`; the key renames it back to its word,
+# so that the code says `wire::` and `cli::`. The requirement is the version
+# above, which publishing needs of a dependency by path; Cargo refuses the
+# workspace when the two differ. A crate that a crate depends on is one line
+# here.
+# The workspace's lints, set once. A crate inherits them with
+# `[lints] workspace = true`; `verify` denies cargo's own warnings, so that a
+# crate which forgets fails (`cargo::missing_lints_inheritance`). Every lint is
+# denied, so that `cargo clippy` alone gives the verdict that `verify` gives.
+# A suppression is `#[expect(lint, reason = "…")]`, in place, and nothing else.
+# The thresholds and the disallowed methods are in `clippy.toml`. Each lint
+# named below has a case that must fail among the tests of `tools/xtask`.
+[workspace.lints.rust]
+# No `unsafe`: an exception needs a decision record.
+unsafe_code = "forbid"
+missing_docs = "deny"
+# An `expect` that no longer fires fails.
+unfulfilled_lint_expectations = "deny"
+
+[workspace.lints.clippy]
+# The group sits below the single lints, so that a single lint overrides it.
+pedantic = { level = "deny", priority = -1 }
+# A suppression names its lint and its reason, and `allow` is refused.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+# A closed sum is matched in full.
+wildcard_enum_match_arm = "deny"
+match_wildcard_for_single_variants = "deny"
+# No panic outside tests; `clippy.toml` admits them in tests.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+# A function holds 80 lines, and NAME-005 wants no positional boolean; the
+# thresholds are in `clippy.toml`.
+too_many_lines = "deny"
+fn_params_excessive_bools = "deny"
+# The clock and sleep are parameters, and only the one output is written;
+# `clippy.toml` lists the methods.
+disallowed_methods = "deny"
+# OUT-001: nothing prints but the one output.
+print_stdout = "deny"
+print_stderr = "deny"
+dbg_macro = "deny"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+bare_urls = "deny"
+redundant_explicit_links = "deny"
+missing_crate_level_docs = "deny"
+
+[workspace.lints.cargo]
+unused_dependencies = "deny"
+=== crates/contexts/plane/domain/kernel/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-kernel"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+=== crates/contexts/plane/domain/kernel/src/a.rs
+// SPDX-License-Identifier: Apache-2.0
+//! A module that uses `b`.
+
+use crate::b::B;
+
+/// A value of `b`'s.
+pub const A: u8 = B;
+=== crates/contexts/plane/domain/kernel/src/b.rs
+// SPDX-License-Identifier: Apache-2.0
+//! A module that uses `a`.
+
+/// A value.
+pub const B: u8 = 1;
+
+/// A value of `a`'s.
+pub const AGAIN: u8 = crate::a::A;
+
+#[cfg(test)]
+mod tests {
+    use crate::c::C;
+}
+=== crates/contexts/plane/domain/kernel/src/c.rs
+// SPDX-License-Identifier: Apache-2.0
+//! A module whose child uses it, and which uses its child.
+
+mod d;
+
+/// A value of its child's.
+pub const C: u8 = d::D;
+
+/// A value that its child uses.
+pub const BASE: u8 = 2;
+
+#[cfg(test)]
+mod tests {
+    use crate::b::B;
+}
+=== crates/contexts/plane/domain/kernel/src/lib.rs
+// SPDX-License-Identifier: Apache-2.0
+//! The planted crate, whose modules are planted.
+
+mod a;
+mod b;
+mod c;
+=== crates/contexts/plane/domain/kernel/src/c/d.rs
+// SPDX-License-Identifier: Apache-2.0
+//! A child that uses its parent.
+
+/// A value of its parent's.
+pub const D: u8 = super::BASE;
+=== crates/utils/egress/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-egress"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+=== crates/utils/egress/src/a.rs
+// SPDX-License-Identifier: Apache-2.0
+//! A module that uses `b`.
+
+use crate::b::B;
+
+/// A value of `b`'s.
+pub const A: u8 = B;
+=== crates/utils/egress/src/b.rs
+// SPDX-License-Identifier: Apache-2.0
+//! A module that uses `a`.
+
+/// A value.
+pub const B: u8 = 1;
+
+/// A value of `a`'s.
+pub const AGAIN: u8 = crate::a::A;
+
+#[cfg(test)]
+mod tests {
+    use crate::c::C;
+}
+=== crates/utils/egress/src/c.rs
+// SPDX-License-Identifier: Apache-2.0
+//! A module whose child uses it, and which uses its child.
+
+mod d;
+
+/// A value of its child's.
+pub const C: u8 = d::D;
+
+/// A value that its child uses.
+pub const BASE: u8 = 2;
+
+#[cfg(test)]
+mod tests {
+    use crate::b::B;
+}
+=== crates/utils/egress/src/lib.rs
+// SPDX-License-Identifier: Apache-2.0
+//! The planted crate, whose modules are planted.
+
+mod a;
+mod b;
+mod c;
+=== crates/utils/egress/src/c/d.rs
+// SPDX-License-Identifier: Apache-2.0
+//! A child that uses its parent.
+
+/// A value of its parent's.
+pub const D: u8 = super::BASE;
+=== tools/xtask/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "xtask"
+version.workspace = true
+description = "The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+# The repository's own tool: it judges this repository and serves no one else.
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+quick-xml = "0.42.0"
+# The parser of the workflows that `cargo xtask ci shape` judges: maintained,
+# panic-free by design, refusing a key given twice; MIT OR Apache-2.0.
+serde-saphyr = { version = "2.1.1", default-features = false, features = ["deserialize"] }
+serde_json = "1.0.154"
+toml = { version = "1.2.1", default-features = false, features = ["std", "parse"] }
+
+# The version of each tool that `verify` runs, or the workflow's job `verify`
+# beside it, and that the workspace's own toolchain does not fix. The compiler's pin is `channel` in the root
+# `rust-toolchain.toml`. `cargo xtask doctor` compares each with the version
+# in use; `verify` runs `reuse` at exactly this version.
+[package.metadata.pins]
+ast-grep = "0.51.3"
+cargo-deny = "0.21.0"
+cargo-shear = "1.14.0"
+jscpd = "5.4.3"
+cargo-nextest = "0.9.152"
+uv = "0.13.6"
+reuse = "6.3.0"
+zizmor = "1.32.0"
+betterleaks = "1.10.0"
+
+# The SHA-256 of the archive that CI downloads of each tool for GitHub's
+# Linux x86-64 runner, from the release of the version pinned above, as its
+# release names it: `cargo-nextest-<version>-x86_64-unknown-linux-gnu.tar.gz`,
+# `cargo-deny-<version>-x86_64-unknown-linux-musl.tar.gz`,
+# `cargo-shear-x86_64-unknown-linux-gnu.tar.gz`,
+# `app-x86_64-unknown-linux-gnu.zip` (ast-grep),
+# `zizmor-x86_64-unknown-linux-gnu.tar.gz`, `jscpd-linux-x64-gnu.tar.gz`,
+# `pnpm-linux-x64`, `uv-x86_64-unknown-linux-gnu.tar.gz` and
+# `betterleaks_<version>_linux_x64.tar.gz`. A pin moves with its checksum, or
+# CI fails the tool.
+[package.metadata.checksums]
+cargo-nextest = "sha256:d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a"
+cargo-deny = "sha256:a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903"
+cargo-shear = "sha256:1d7d860fdbd0d95857ff1f2643cc70d20c5d31236159ad51be7ce436eb3e5bf4"
+ast-grep = "sha256:22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47"
+zizmor = "sha256:bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b"
+jscpd = "sha256:a19d719331b21a047a7537f982566dabcf6d6e5f51581c3b80d9c420979cc92c"
+pnpm = "sha256:d4ac2a22e45b50da881855ea6a3734cf83f984eb5fba7163c3f07492fa43c2b0"
+uv = "sha256:f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645"
+betterleaks = "sha256:9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"
+=== AGENTS.md
+The fake tree.
+
+## Map
+
+<!-- begin generated map -->
+- [`crates/`](crates/AGENTS.md): the planted folder `crates`.
+- [`models/`](models/AGENTS.md): the models.
+- [`site/`](site/AGENTS.md): the portal.
+- [`tools/`](tools/AGENTS.md): the tools.
+<!-- end generated map -->
+=== crates/AGENTS.md
+The planted folder `crates`.
+
+## Map
+
+<!-- begin generated map -->
+- [`contexts/`](contexts/AGENTS.md): the two bounded contexts.
+- [`utils/`](utils/AGENTS.md): plumbing that carries no policy, each crate named for its one job.
+<!-- end generated map -->
+
+## Language
+
+It owns no word of its own.
+=== crates/contexts/AGENTS.md
+<!-- begin generated line -->
+The two bounded contexts.
+<!-- end generated line -->
+
+## Map
+
+<!-- begin generated map -->
+- [`plane/`](plane/AGENTS.md): the core context.
+<!-- end generated map -->
+=== crates/contexts/plane/AGENTS.md
+<!-- begin generated line -->
+The core context.
+<!-- end generated line -->
+
+## Map
+
+<!-- begin generated map -->
+- [`domain/`](domain/AGENTS.md): the pure core.
+<!-- end generated map -->
+
+## Language
+
+It owns no word of its own.
+=== crates/contexts/plane/domain/AGENTS.md
+<!-- begin generated line -->
+The pure core.
+<!-- end generated line -->
+
+## Map
+
+<!-- begin generated map -->
+- [`kernel/`](kernel/AGENTS.md): the planted crate, whose modules are planted.
+<!-- end generated map -->
+=== crates/contexts/plane/domain/kernel/AGENTS.md
+<!-- begin generated line -->
+The planted crate, whose modules are planted.
+<!-- end generated line -->
+
+## Language
+
+It owns no word of its own.
+=== crates/utils/AGENTS.md
+<!-- begin generated line -->
+Plumbing that carries no policy, each crate named for its one job.
+<!-- end generated line -->
+
+## Map
+
+<!-- begin generated map -->
+- [`egress/`](egress/AGENTS.md): the planted crate, whose modules are planted.
+<!-- end generated map -->
+=== crates/utils/egress/AGENTS.md
+<!-- begin generated line -->
+The planted crate, whose modules are planted.
+<!-- end generated line -->

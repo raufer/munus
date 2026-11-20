@@ -2,7 +2,7 @@
 
 === verify
 [known] known.toml:9: `GUIDE-002` is a guide past its allowance, and an allowance is never a known finding. — fix: Remove the table, and bring the guide within its allowance.
-[known] known.toml:12: No stage that judges this list produces `clippy::too_many_lines`, so an entry of it could never be found stale, and the list would not shrink. The list holds `STRUCT-001`, `STRUCT-006`, `PORT-001`, `TEST-002`, `TEST-017`, `MAP-001`, `MAP-002`, `MAP-003`, `MAP-004`, `MAP-005`, `MAP-007` and `MAP-012` alone. — fix: Remove the table. Suppress a lint of the compiler, Clippy or rustdoc where it fires, with `#[expect(<lint>, reason = "…")]`, and fix any other finding.
+[known] known.toml:12: No stage that judges this list produces `clippy::too_many_lines`, so an entry of it could never be found stale, and the list would not shrink. The list holds `STRUCT-001`, `STRUCT-006`, `PORT-001`, `TEST-002`, `TEST-017`, `MAP-001`, `MAP-002`, `MAP-003`, `MAP-004`, `MAP-005`, `MAP-007`, `MAP-012`, `MAP-011` and `features` alone. — fix: Remove the table. Suppress a lint of the compiler, Clippy or rustdoc where it fires, with `#[expect(<lint>, reason = "…")]`, and fix any other finding.
 [STRUCT-001] tools/xtask/src/rules/planted/big.rs:501: The file holds 520 lines, and a file holds at most 500. — fix: Split the file by concern into modules of at most 500 lines each, and move each module's tests with it.
 [TEST-017] tools/xtask/src/rules/planted/tests.rs:7: The test asserts nothing, so it passes whatever the code does. — fix: Assert the value that the code produces with `assert_eq!`, `assert_ne!`, `assert!` or `assert_matches!`, in the test's own body.
 

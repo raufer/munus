@@ -8,3 +8,13 @@
 
 [STRUCT-001]
 "tools/xtask/src/doctor.rs" = { size = 513, reason = "zizmor and betterleaks joined the list of pinned tools as two entries; the change that next restructures doctor splits the file, and drops this row" }
+
+[MAP-011]
+"crates/cli/cli/src/command.rs: use crate::{Error, describe};" = "`command` and `describe` of `cli` use each other; the change that next restructures the command tree's modules breaks the circle, and drops this row"
+"crates/wire/src/leaf.rs: use crate::{Code, Open, Path, Reason, Text};" = "`leaf` and `open` of `wire` use each other; the change that next restructures the wire's modules breaks the circle, and drops this row"
+"crates/wire/src/line.rs: use crate::{Code, NextAction, Open, Output, Reason, Text};" = "`line` and `output` of `wire` use each other; the change that next restructures the wire's modules breaks the circle, and drops this row"
+"tools/xtask/src/change/affected.rs: use crate::change::reads::Reads;" = "`change::affected` and `change::reads` of `xtask` use each other; the change that next restructures what a change affects breaks the circle, and drops this row"
+"tools/xtask/src/change/affected.rs: use crate::context::{Context, Package};" = "`change` and `context` of `xtask` use each other; the change that next restructures the changed set and the context breaks the circle, and drops this row"
+
+[features]
+"crates/cli/cli/Cargo.toml: jsonschema = { version = \"=0.60.2\", default-features = false }" = "`referencing`, which the tests of `cli` reach through `jsonschema`, turns on five features of `hashbrown` that the product build does not hold: `allocator-api2`, `default-hasher`, `equivalent`, `inline-more` and `raw-entry`; each changes nothing for code that does not use it"

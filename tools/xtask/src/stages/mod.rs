@@ -53,12 +53,6 @@ pub const CARGO_INSTALL: &str =
 /// [`dependents::Dependents`], is not in the list: with it, `verify` after a
 /// one-line edit of a stand-in kernel of 20,000 lines took a median past the
 /// 10 seconds that the plan allows. It goes after `clippy` when it is let in.
-///
-/// Nor is the check of a feature that only the tests turn on,
-/// [`dependencies::features::Features`]: on the tree as it stands it finds
-/// five features of `hashbrown` that `referencing` turns on in the tests of
-/// `cli`, through `jsonschema`, which is a crate this list does not own. It
-/// goes after `shear` when it is let in.
 #[must_use]
 pub fn standard(context: &Context, graph: &Graph) -> Vec<Box<dyn Stage>> {
     let mut stages: Vec<Box<dyn Stage>> = vec![
@@ -69,6 +63,7 @@ pub fn standard(context: &Context, graph: &Graph) -> Vec<Box<dyn Stage>> {
         Box::new(reuse::Reuse),
         Box::new(dependencies::deny::Deny),
         Box::new(dependencies::shear::Shear),
+        listed(Box::new(dependencies::features::Features)),
         Box::new(dependencies::package::Package),
         Box::new(site::Site),
     ];
