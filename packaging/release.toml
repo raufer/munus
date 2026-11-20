@@ -9,6 +9,14 @@
 # The project on PyPI that the wheels go to.
 pypi-project = "munus"
 
+# Each published crate, as stable or as internal. A stable crate promises its
+# interface and carries the program's version, `version` of
+# `[workspace.package]` in the root `Cargo.toml`. An internal crate promises
+# nothing and states its own `0.0.N`, one N for every internal crate, raised by
+# one at every release whether it changed or not.
+stable-crates = ["munus", "munus-wire"]
+internal-crates = ["munus-cli", "munus-kernel"]
+
 # The scope on npm. The package that chooses a platform is `<scope>/munus`;
 # each platform's package is `<scope>/<npm>`.
 npm-scope = "@munus"

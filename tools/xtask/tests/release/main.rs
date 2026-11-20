@@ -13,6 +13,7 @@
 mod fake;
 
 mod doctor;
+mod numbers;
 
 use xtask::context::Context;
 use xtask::release::Release;
@@ -188,11 +189,15 @@ fn a_workspace_dependency_and_the_lockfile_at_another_version_are_findings_that_
         heads(&found),
         [
             "[release] Cargo.lock:5".to_owned(),
-            format!("[release] Cargo.toml:{}", line_of(&manifest, "cli = ")),
+            format!("[release] Cargo.toml:{}", line_of(&manifest, "wire = ")),
         ]
     );
-    assert!(found[0].contains("holds the published crate `munus-wire` at `0.0.9`"));
-    assert!(found[1].contains("The workspace's dependency `cli` requires `0.0.9`"));
+    assert!(found[0].contains(&format!(
+        "`Cargo.lock` states `munus-wire` at `0.0.9`, and the program is at `{now}`"
+    )));
+    assert!(found[1].contains(&format!(
+        "`Cargo.toml` states `munus-wire` at `0.0.9`, and the program is at `{now}`"
+    )));
     assert!(
         found.iter().all(
             |line| line.contains("`[workspace.dependencies]`") && line.contains("`Cargo.lock`")

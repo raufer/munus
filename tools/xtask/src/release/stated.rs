@@ -20,12 +20,17 @@ use crate::system::System;
 /// What a release states, each read from its one home.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stated {
-    /// The workspace's one version.
+    /// The program's version, which the program and each stable crate
+    /// inherit.
     pub version: String,
     /// The scope on npm, such as `@munus`.
     pub scope: String,
     /// The project on `PyPI`.
     pub project: String,
+    /// The published crates that promise a stable interface.
+    pub stable: Vec<String>,
+    /// The published crates that promise nothing, each at `0.0.N`.
+    pub internal: Vec<String>,
 }
 
 impl Stated {
@@ -55,6 +60,8 @@ impl Stated {
                 .map_err(found)?,
             scope: key(&home, HOME, &["npm-scope"]).map_err(found)?,
             project: key(&home, HOME, &["pypi-project"]).map_err(found)?,
+            stable: list(&home, "stable-crates").map_err(found)?,
+            internal: list(&home, "internal-crates").map_err(found)?,
         })
     }
 
@@ -65,6 +72,50 @@ impl Stated {
         crate::release::places::python_spelling(&self.version)
             .unwrap_or_else(|| self.version.clone())
     }
+}
+
+#[cfg(test)]
+impl Stated {
+    /// What the tree states, for the tests of the stage's modules.
+    pub(crate) fn example() -> Self {
+        Self {
+            version: "0.1.0".to_owned(),
+            scope: "@munus".to_owned(),
+            project: "munus".to_owned(),
+            stable: vec!["munus".to_owned(), "munus-wire".to_owned()],
+            internal: vec!["munus-cli".to_owned()],
+        }
+    }
+}
+
+/// The list of strings at `name` of the home's TOML `text`.
+fn list(text: &str, name: &str) -> Result<Vec<String>, Box<Finding>> {
+    let missing = || {
+        Box::new(Finding::new(
+            LINT,
+            HOME,
+            1,
+            &format!(
+                "`{HOME}` states no `{name}`, a list of the crates' names, and every published crate is in `stable-crates` or `internal-crates`"
+            ),
+            &format!("Give `{name}` as a list of crates' names in `{HOME}`."),
+        ))
+    };
+    let document = DeTable::parse(text).map_err(|_| missing())?;
+    let Some(DeValue::Array(names)) = document.get_ref().get(name).map(toml::Spanned::get_ref)
+    else {
+        return Err(missing());
+    };
+    names
+        .iter()
+        .map(|entry| {
+            entry
+                .get_ref()
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(missing)
+        })
+        .collect()
 }
 
 /// The string at `path` of the TOML `text` of the file `file`.
@@ -230,11 +281,7 @@ mod tests {
     use super::{Spelled, Stated, has_version, key, spelled};
 
     fn stated() -> Stated {
-        Stated {
-            version: "0.1.0".to_owned(),
-            scope: "@munus".to_owned(),
-            project: "munus".to_owned(),
-        }
+        Stated::example()
     }
 
     #[test]

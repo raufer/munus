@@ -1,6 +1,6 @@
 # Releasing munus
 
-A release puts one version of the program `munus` on three registries, its four crates on crates.io, a wheel for each platform on PyPI, and a package for each platform with one that chooses among them on npm, and then makes a release on GitHub that holds the archives and every proof. Every artefact carries the version of `[workspace.package]` in the root `Cargo.toml`, and a release is one run of the workflow `.github/workflows/release.yml`, started by hand from `main` and approved by the maintainer who owns the environment `release`. This page is for that maintainer, and for an agent that prepares a release or reads a dry run.
+A release puts one version of the program `munus` on three registries, its four crates on crates.io, a wheel for each platform on PyPI, and a package for each platform with one that chooses among them on npm, and then makes a release on GitHub that holds the archives and every proof. Every artefact carries the program's version, `version` of `[workspace.package]` in the root `Cargo.toml`, but the internal crates, which carry their own `0.0.N` (below); a release is one run of the workflow `.github/workflows/release.yml`, started by hand from `main` and approved by the maintainer who owns the environment `release`. This page is for that maintainer, and for an agent that prepares a release or reads a dry run.
 
 ## What a release holds
 
@@ -17,7 +17,7 @@ Linux is built against musl and linked statically, so one binary runs with glibc
 
 | Channel | What it receives | How a person runs it |
 |---|---|---|
-| crates.io | `munus-wire`, `munus-kernel`, `munus-cli`, `munus`, in the order of their dependencies | `cargo install munus` |
+| crates.io | `munus-wire` and `munus` at the program's version, `munus-kernel` and `munus-cli` at `0.0.N`, in the order of their dependencies | `cargo install munus` |
 | PyPI | the project `munus`: one wheel for each platform, whose only content is the program | `uvx munus describe` |
 | npm | `@munus/darwin-arm64`, `@munus/darwin-x64`, `@munus/linux-arm64`, `@munus/linux-x64`, each with the program, and `@munus/munus`, which depends on them optionally and runs the one installed | `npx @munus/munus describe` |
 | GitHub | the release `v<version>`: each platform's archive, `SHA256SUMS`, every CycloneDX bill of materials and every attestation's Sigstore bundle | download the archive |
@@ -26,22 +26,33 @@ Nothing downloads at install time, and no package runs an install script. `npx m
 
 The names live in `packaging/release.toml`: the project on PyPI, the scope on npm, and each platform's target, runner, npm word and wheel tags. To change the scope, change `npm-scope` there. The stage `release` of `cargo xtask verify` fails when another file of `packaging/` or the workflow spells the scope or the version; when an artefact's name, an npm package or the wheels' metadata carries another version or scope; when the version takes no form of a release; when a publishing job stands outside the gate (below); and when the gate or the check of what a registry holds gives a wrong answer to the cases it is handed.
 
-## The version
+## The two numbers
 
-The version is `X.Y.Z`, or a pre-release `X.Y.Z-alpha.N`, `X.Y.Z-beta.N` or `X.Y.Z-rc.N`, never with build metadata (`+…`): one string that crates.io, npm and PyPI all read, and order alike. crates.io and npm take it as it is. PyPI spells a pre-release its own way, and the wheels carry that spelling: `1.2.3-alpha.1` is `1.2.3a1`, `1.2.3-beta.1` is `1.2.3b1`, `1.2.3-rc.1` is `1.2.3rc1`.
+The program's version, `X.Y.Z`, promises what the program does and what `munus-wire`, the published language, says: the program and each stable crate carry it. An internal crate (`munus-cli`, `munus-kernel`) promises nothing, and is numbered `0.0.N` so that nobody floats onto a break: Cargo reads each `0.0.N` as incompatible with every other, so `munus` 0.1.0 depends on `munus-cli` at exactly `0.0.1`.
 
-A bump changes, in one change: `version` of `[workspace.package]` in the root `Cargo.toml`; the `version` of each entry of `[workspace.dependencies]` there that names a `path` (`cli` and `wire` today), which publishing requires of a crate of the workspace; and the published crates' entries in `Cargo.lock`, which `cargo update --workspace` rewrites. Every crate inherits the version with `version.workspace = true`, and every other artefact takes it from there. The stage `release` names each of these places that disagrees. The command that writes the bump is later work.
+`packaging/release.toml` lists each published crate as stable (`stable-crates`) or as internal (`internal-crates`). N is one number for every internal crate, and it rises by one at every release, whether a crate changed or not; the first release publishes the internal crates as `0.0.1`.
+
+The program's version is `X.Y.Z`, or a pre-release `X.Y.Z-alpha.N`, `X.Y.Z-beta.N` or `X.Y.Z-rc.N`, never with build metadata (`+…`): one string that crates.io, npm and PyPI all read, and order alike. crates.io and npm take it as it is. PyPI spells a pre-release its own way, and the wheels carry that spelling: `1.2.3-alpha.1` is `1.2.3a1`, `1.2.3-beta.1` is `1.2.3b1`, `1.2.3-rc.1` is `1.2.3rc1`. The wheel and every npm package carry the program's version; only an internal crate's own package and bill carry `0.0.N`.
+
+A bump moves both numbers in one change, and writes:
+
+- the program's version, `version` of `[workspace.package]` in the root `Cargo.toml`, which the program, `munus-wire` and the tools inherit (`version.workspace = true`);
+- N + 1 in each internal crate's own `version = "0.0.N"`;
+- the `version` of each entry of `[workspace.dependencies]` that names a `path`: the program's for `wire`, `0.0.N` for `cli`;
+- the published crates' entries in `Cargo.lock`, which `cargo update --workspace` rewrites.
+
+The stage `release` names each of these places that disagrees, and refuses a change that moves one number and not the other, or N by more than one. The command that writes the bump is later work.
 
 ## What the workflow does
 
-It is started by hand alone (`workflow_dispatch`): with the input `publish` unticked it is a dry run; ticked, it publishes once approved, and refuses at its first step when it was started on any ref but `refs/heads/main` or the repository is private. A pull request that changes the release's files is judged by the stage `release` of `verify`, offline. Every job runs on GitHub's own runners, states its least permissions, has a time limit, runs its shell with `-euo pipefail`, and uses actions pinned by commit; no job uses an Actions cache.
+It is started by hand (`workflow_dispatch`): with the input `publish` unticked it is a dry run; ticked, it publishes once approved, and refuses at its first step when it was started on any ref but `refs/heads/main` or the repository is private. A pull request that changes the release's files is judged by the stage `release` of `verify`, offline. While the pull request that brings the workflow is open, a temporary trigger lets its one full dry run be started by adding the label `release-dry-run`; it is removed before the merge. Every job runs on GitHub's own runners, states its least permissions, has a time limit, runs its shell with `-euo pipefail`, and uses actions pinned by commit; no job uses an Actions cache.
 
 | Job | What it does | Permissions |
 |---|---|---|
 | `plan` | refuses to publish from another ref or a private repository; reads `packaging/release.toml` into the matrices of the other jobs, and lists every file the release holds | read the repository |
 | `review` | writes the summary a maintainer reads before approving (below), and says whether the environment `release` is a gate | read the repository and its environments |
 | `build` | one for each platform: builds `munus` with `cargo build --release --locked`; `packaging/package.py platform` checks that the binary meets its target and its wheel's tags (its processor, the oldest macOS it states, no C library on Linux) and packs the archive `munus-<version>-<target>.tar.gz`, the wheel and the npm package, the same bytes on any machine | read the repository |
-| `crates` | `cargo package --locked --offline` of the four crates, in the order of their dependencies, verifying each by building it from its package, as `cargo publish --dry-run` does, with no registry asked | read the repository |
+| `crates` | `cargo package --locked --offline` of the four crates, in the order of their dependencies, verifying each by compiling it from its package against the packages before it; it queries no registry, where `cargo publish --dry-run` would query crates.io's index | read the repository |
 | `chooser` | packs `@munus/munus`, and writes its bill of materials with `npm sbom`, listing the four platforms' packages | read the repository |
 | `boms` | installs `cargo-cyclonedx` at its pin, checks the release's tools with `cargo xtask doctor --release`, and writes a CycloneDX bill of materials for the program on each platform and for each crate | read the repository |
 | `digests` | checks that the run made every file `packaging/package.py files` names and nothing else, and lists each with its size and SHA-256 in the summary and in `SHA256SUMS` | read the repository |

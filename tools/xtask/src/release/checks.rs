@@ -17,6 +17,13 @@ use crate::finding::Finding;
 use crate::release::stated::Stated;
 use crate::release::{LINT, PRODUCER};
 
+/// Whether `name` is `crate`, a `-`, then a digit: a file of that crate.
+fn starts_with_version(name: &str, krate: &str) -> bool {
+    name.strip_prefix(krate)
+        .and_then(|rest| rest.strip_prefix('-'))
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+}
+
 /// The extension of a file's name.
 fn extension(name: &str) -> Option<&str> {
     Path::new(name).extension().and_then(OsStr::to_str)
@@ -31,7 +38,7 @@ pub fn at_producer(message: &str, fix: &str) -> Finding {
 /// The finding of each name in `listing`, one a line, that does not carry
 /// what the homes state.
 #[must_use]
-pub fn names(listing: &str, stated: &Stated) -> Vec<Finding> {
+pub fn names(listing: &str, stated: &Stated, internal: Option<&str>) -> Vec<Finding> {
     let version = &stated.version;
     let wheel = format!("{}-", stated.project.replace('-', "_"));
     let npm = format!("{}-", stated.scope.trim_start_matches('@'));
@@ -49,6 +56,34 @@ pub fn names(listing: &str, stated: &Stated) -> Vec<Finding> {
     }
     let python = stated.python();
     for name in names {
+        // An internal crate's package and its bill carry the internal
+        // crates' version, and nothing else does.
+        let crate_file = Path::new(name.trim_end_matches(".cdx.json"))
+            .extension()
+            .is_some_and(|extension| extension == "crate");
+        if let Some(own) = stated
+            .internal
+            .iter()
+            .find(|own| crate_file && starts_with_version(name, own))
+        {
+            let wanted = internal.unwrap_or_default();
+            if !name.starts_with(&format!("{own}-{wanted}.crate")) {
+                findings.push(at_producer(
+                    &format!("The internal crate's file `{name}` does not carry the internal crates' version `{wanted}`"),
+                    "Name an internal crate's package and bill from its own `0.0.N`, as the producer's `Release` does.",
+                ));
+            }
+            continue;
+        }
+        if let Some(n) = internal
+            .filter(|n| name.contains(&format!("-{n}.")) || name.contains(&format!("-{n}-")))
+        {
+            findings.push(at_producer(
+                &format!("The artefact `{name}` carries the internal crates' version `{n}`, which no artefact but an internal crate's carries"),
+                "Take the program's version for every artefact but an internal crate's package and bill.",
+            ));
+            continue;
+        }
         // A wheel carries the version as PyPI spells it.
         let carried = if extension(name) == Some("whl") {
             &python
@@ -235,18 +270,14 @@ mod tests {
     use crate::release::stated::Stated;
 
     fn stated() -> Stated {
-        Stated {
-            version: "0.1.0".to_owned(),
-            scope: "@munus".to_owned(),
-            project: "munus".to_owned(),
-        }
+        Stated::example()
     }
 
     #[test]
     fn a_name_without_the_version_or_outside_the_homes_is_a_finding() {
         let listing = "munus-0.1.0-x86_64-apple-darwin.tar.gz\nmunus-wire-0.1.0.crate\nmunus-0.0.9-py3-none-macosx_11_0_arm64.whl\nother-darwin-arm64-0.1.0.tgz\nmunus_x-0.1.0-py3-none-any.whl\n";
 
-        let found: Vec<String> = names(listing, &stated())
+        let found: Vec<String> = names(listing, &stated(), None)
             .iter()
             .map(|f| f.message.clone())
             .collect();
@@ -261,7 +292,7 @@ mod tests {
         assert!(found[2].starts_with(
             "The wheel `munus_x-0.1.0-py3-none-any.whl` is not of the project `munus`"
         ));
-        assert_eq!(names("", &stated()).len(), 1);
+        assert_eq!(names("", &stated(), None).len(), 1);
     }
 
     /// What the producer's `manifests` print, with one platform.

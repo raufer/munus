@@ -119,11 +119,16 @@ class Release:
         self.readme: str = (PROGRAM_CRATE / "README.md").read_text(encoding="utf-8")
         self.members: dict[str, Path] = {}
         self.crates: list[str] = []
+        # Each published crate's version: the program's, which a stable crate
+        # inherits, or an internal crate's own `0.0.N`.
+        self.crate_versions: dict[str, str] = {}
         for member in workspace["workspace"]["members"]:
             package = read_toml(ROOT / member / "Cargo.toml")["package"]
             self.members[package["name"]] = ROOT / member
             if package.get("publish", True) is not False:
                 self.crates.append(package["name"])
+                own = package.get("version")
+                self.crate_versions[package["name"]] = own if isinstance(own, str) else self.version
 
     def archive_name(self, target: str) -> str:
         return f"{PROGRAM}-{self.version}-{target}.tar.gz"
@@ -149,7 +154,7 @@ class Release:
             for platform in self.platforms
         ]
         for crate in self.crates:
-            subject = f"{crate}-{self.version}.crate"
+            subject = f"{crate}-{self.crate_versions[crate]}.crate"
             bundles.append({"name": crate, "subjects": [subject], "bom": f"{subject}.cdx.json"})
         chooser = self.npm_file(PROGRAM)
         bundles.append({"name": "npm", "subjects": [chooser], "bom": f"{chooser}.cdx.json"})

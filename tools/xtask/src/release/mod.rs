@@ -80,12 +80,14 @@ impl Stage for Release {
             Ok(stated) => stated,
             Err(outcome) => return outcome,
         };
-        let mut findings = places::held(context, system, &stated);
+        let held = places::held(context, system, &stated);
+        let mut findings = held.findings;
         findings.extend(stated::elsewhere(context, system, &stated));
         let workflow = system
             .read(&context.root.join(WORKFLOW))
             .unwrap_or_default();
         findings.extend(shape::shape(&workflow));
+        findings.extend(shape::triggers(&workflow));
         if places::python_spelling(&stated.version).is_none() {
             // The producer refuses such a version, and its finding is above.
             return Outcome::found(findings);
@@ -94,7 +96,7 @@ impl Stage for Release {
             Ok(stdout) => stdout,
             Err(failed) => return with(failed, findings),
         };
-        findings.extend(checks::names(&listing, &stated));
+        findings.extend(checks::names(&listing, &stated, held.internal.as_deref()));
         match produce(context, system, &["manifests"]) {
             Ok(stdout) => findings.extend(checks::manifests(&stdout, &stated)),
             Err(failed) => return with(failed, findings),

@@ -22,7 +22,7 @@ Run in a publishing job, with the registry reachable:
   `publish`, `skip` or `stop` for each, one a line: the stage `release` of
   `cargo xtask verify` holds the three outcomes for each registry so.
 
-The version is the workspace's, read from the root `Cargo.toml`. Standard
+Each crate's version is its own, or the workspace's that it inherits. Standard
 library only; npm and GitHub are asked through their own command lines.
 """
 
@@ -102,9 +102,18 @@ def fetch(url: str) -> str:
         raise
 
 
-def version() -> str:
+def crate_versions() -> dict[str, str]:
+    """Each member's name and version: its own, or the workspace's that it
+    inherits."""
     with (ROOT / "Cargo.toml").open("rb") as file:
-        return tomllib.load(file)["workspace"]["package"]["version"]
+        workspace = tomllib.load(file)["workspace"]
+    found = {}
+    for member in workspace["members"]:
+        with (ROOT / member / "Cargo.toml").open("rb") as file:
+            package = tomllib.load(file)["package"]
+        own = package.get("version")
+        found[package["name"]] = own if isinstance(own, str) else workspace["package"]["version"]
+    return found
 
 
 def crates_index(name: str) -> str:
@@ -118,9 +127,10 @@ def crates_index(name: str) -> str:
 
 
 def crates(folder: Path) -> None:
-    release = version()
-    for crate in sorted(folder.glob(f"*-{release}.crate")):
-        name = crate.name.removesuffix(f"-{release}.crate")
+    for name, release in sorted(crate_versions().items()):
+        crate = folder / f"{name}-{release}.crate"
+        if not crate.is_file():
+            continue
         held = crates_held(fetch(crates_index(name)), name, release)
         if decide(held, sha256(crate), f"`{name}` {release}") == "publish":
             print(f"-p {name}")

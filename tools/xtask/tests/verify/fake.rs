@@ -106,10 +106,23 @@ pub fn release_version() -> String {
 /// What the producer prints for the stage `release`: a part of the files a
 /// release holds, at the version.
 pub fn release_listing() -> String {
-    let v = release_version();
+    let (v, n) = (release_version(), release_internal());
     format!(
-        "munus-{v}-aarch64-apple-darwin.tar.gz\nmunus-{v}-py3-none-macosx_11_0_arm64.whl\nmunus-darwin-arm64-{v}.tgz\nmunus-wire-{v}.crate\nmunus-munus-{v}.tgz\n"
+        "munus-{v}-aarch64-apple-darwin.tar.gz\nmunus-{v}-py3-none-macosx_11_0_arm64.whl\nmunus-darwin-arm64-{v}.tgz\nmunus-wire-{v}.crate\nmunus-cli-{n}.crate\nmunus-cli-{n}.crate.cdx.json\nmunus-munus-{v}.tgz\n"
     )
+}
+
+/// The internal crates' version, `0.0.N`, as the root manifest the fake
+/// reads requires it of `cli`.
+pub fn release_internal() -> String {
+    ROOT_MANIFEST
+        .1
+        .lines()
+        .find(|line| line.starts_with("cli = "))
+        .and_then(|line| line.split("version = \"").nth(1))
+        .and_then(|rest| rest.split('"').next())
+        .unwrap_or_default()
+        .to_owned()
 }
 
 /// What the producer's `manifests` print, with one platform, at the version.

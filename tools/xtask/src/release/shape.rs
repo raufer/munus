@@ -50,6 +50,58 @@ pub const APPROVED: &str = r#"[{"state":"approved","environments":[{"name":"rele
 /// A run's approvals when no one approved it.
 pub const UNAPPROVED: &str = "[]";
 
+/// What starts the workflow: by hand, and, while it lasts, a pull request's
+/// label for one full dry run (`types: [labeled]`, every job gated on the
+/// label `release-dry-run` through `plan` and `review`).
+const TRIGGERS: [&str; 2] = ["workflow_dispatch", "pull_request"];
+
+/// The one kind of a pull request's activity the temporary trigger takes.
+const LABELED: &str = "types: [labeled]";
+
+/// The finding of each trigger of the workflow's `text` but these, and of a
+/// pull request's trigger of any kind but `labeled`.
+#[must_use]
+pub fn triggers(text: &str) -> Vec<Finding> {
+    let mut found = Vec::new();
+    let mut inside = false;
+    let mut current = "";
+    for (index, line) in text.lines().enumerate() {
+        let number = u32::try_from(index + 1).unwrap_or(u32::MAX);
+        if line == "on:" {
+            inside = true;
+            continue;
+        }
+        if !inside {
+            continue;
+        }
+        if !line.is_empty() && !line.starts_with(' ') {
+            break;
+        }
+        if let Some(key) = line
+            .strip_prefix("  ")
+            .and_then(|rest| rest.strip_suffix(':'))
+        {
+            if key.starts_with(' ') || key.starts_with('#') {
+                continue;
+            }
+            current = key;
+            if !TRIGGERS.contains(&key) {
+                found.push(Finding::new(LINT, WORKFLOW, number, &format!("The workflow is started by `{key}`, and a release is started by hand alone"), "Take the trigger out: the release is `workflow_dispatch` alone, and a pull request is judged by the stage `release` of `cargo xtask verify`."));
+            }
+        } else if current == "pull_request"
+            && line.trim().starts_with("types:")
+            && line.trim() != LABELED
+        {
+            found.push(Finding::new(LINT, WORKFLOW, number, "A pull request starts the release's dry run on every push, and the one dry run of a pull request is started by its label", &format!("Give the trigger `{LABELED}`, with `plan` and `review` gated on the label `release-dry-run`, or take it out.")));
+        }
+    }
+    let pull = text.lines().any(|line| line == "  pull_request:");
+    if pull && !text.lines().any(|line| line.trim() == LABELED) {
+        found.push(Finding::new(LINT, WORKFLOW, 1, "A pull request starts the release's dry run on every push, and the one dry run of a pull request is started by its label", &format!("Give the trigger `{LABELED}`, with `plan` and `review` gated on the label `release-dry-run`, or take it out.")));
+    }
+    found
+}
+
 /// One job of the workflow: its name, the line it starts at, and its lines.
 struct Job<'a> {
     name: &'a str,
@@ -230,9 +282,24 @@ pub fn ask_gate(context: &Context, system: &dyn System) -> Result<(Answer, Answe
 
 #[cfg(test)]
 mod tests {
-    use super::{gate_answers, shape};
+    use super::{gate_answers, shape, triggers};
 
     const JOB: &str = "jobs:\n  publish-x:\n    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}\n    environment: release\n    permissions:\n      id-token: write\n    steps:\n      - uses: actions/checkout@abc # v7\n        with:\n          persist-credentials: false\n      - name: Refuse unless the environment `release` is a gate\n        run: python3 -I packaging/gate.py\n      - run: publish\n";
+
+    #[test]
+    fn the_release_is_started_by_hand_or_by_the_one_label_alone() {
+        let by_hand = "on:\n  workflow_dispatch:\n    inputs: {}\n\npermissions: {}\n";
+        let labeled = "on:\n  workflow_dispatch:\n  pull_request:\n    types: [labeled]\n\njobs:\n";
+
+        assert_eq!(triggers(by_hand), Vec::new());
+        assert_eq!(triggers(labeled), Vec::new());
+        let push = triggers("on:\n  workflow_dispatch:\n  push:\n    branches: [main]\n");
+        assert_eq!(push.len(), 1);
+        assert!(push[0].message.contains("started by `push`"));
+        let every = triggers("on:\n  pull_request:\n    types: [opened, synchronize]\n");
+        assert_eq!(every.len(), 2, "{every:?}");
+        assert_eq!(triggers("on:\n  pull_request:\n").len(), 1);
+    }
 
     #[test]
     fn a_publishing_job_runs_from_main_on_a_public_repository_behind_the_gate() {
