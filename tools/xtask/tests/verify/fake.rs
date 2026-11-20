@@ -95,6 +95,10 @@ pub const JSCPD_REPORT: (&str, &str) = (
     r#"{"duplicates":[],"statistics":{}}"#,
 );
 
+/// The report of a model's suite that passed, with no case of its own: the
+/// fake holds no test in the models' source.
+pub const PYTEST_REPORT: &str = r#"<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="0" time="0.010"></testsuite></testsuites>"#;
+
 /// The toolchain file, the compiler's one pin.
 pub const TOOLCHAIN: &str = "/r/rust-toolchain.toml";
 
@@ -169,6 +173,15 @@ impl Fake {
                 (PathBuf::from(MAP.0), MAP.1.to_owned()),
                 (PathBuf::from(SITE_MANIFEST.0), SITE_MANIFEST.1.to_owned()),
                 (PathBuf::from(JSCPD_REPORT.0), JSCPD_REPORT.1.to_owned()),
+                // The report a model's suite writes when it passes.
+                (
+                    PathBuf::from("/r/target/xtask/pytest/models-reference.xml"),
+                    PYTEST_REPORT.to_owned(),
+                ),
+                (
+                    PathBuf::from("/r/target/xtask/pytest/models-rebuild-1.xml"),
+                    PYTEST_REPORT.to_owned(),
+                ),
                 (
                     PathBuf::from(format!("{TARGET_LIBDIR}/libcore.rlib")),
                     String::new(),

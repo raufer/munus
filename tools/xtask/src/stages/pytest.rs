@@ -10,7 +10,15 @@
 //! A suite that skips or deselects a test fails its stage, whatever skipped
 //! it: the count that pytest's last line gives of what ran is held against
 //! the count of what the suite holds. A run that prints no such line cannot
-//! be counted, and is a failed tool.
+//! be counted, and is a failed tool. A test that pytest never collected is
+//! neither skipped nor deselected, so each test of the source must also be a
+//! case of the report ([`held`]).
+//!
+//! pytest is given the model's `pyproject.toml` as its configuration, and
+//! started without the variables of [`UNSET`], so that no other file and no
+//! variable of the caller's chooses what it runs.
+
+pub mod held;
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
@@ -21,6 +29,10 @@ use crate::system::{Invocation, Output, System};
 
 /// pytest's exit code when it collected no test.
 const NO_TESTS: i32 = 5;
+
+/// The variables that would add options or plugins to every run of pytest,
+/// which the stage starts it without.
+pub const UNSET: [&str; 2] = ["PYTEST_ADDOPTS", "PYTEST_PLUGINS"];
 
 /// One model's tests.
 #[derive(Clone, Debug)]
@@ -46,7 +58,7 @@ impl Pytest {
     fn invocation(&self, context: &Context, report: &str) -> Invocation {
         let environment = context.scratch("venv").join(self.key());
         let examples = context.scratch("hypothesis").join(self.key());
-        Invocation::new(
+        let invocation = Invocation::new(
             "uv",
             &[
                 "run",
@@ -59,12 +71,19 @@ impl Pytest {
                 "junit_family=xunit1",
                 "--junitxml",
                 report,
+                "-c",
+                "pyproject.toml",
+                "--rootdir",
+                ".",
             ],
             &context.root.join(&self.model),
         )
         .with_env("UV_PROJECT_ENVIRONMENT", &environment.to_string_lossy())
         .with_env("HYPOTHESIS_STORAGE_DIRECTORY", &examples.to_string_lossy())
-        .with_env("PYTHONDONTWRITEBYTECODE", "1")
+        .with_env("PYTHONDONTWRITEBYTECODE", "1");
+        UNSET
+            .iter()
+            .fold(invocation, |invocation, name| invocation.without_env(name))
     }
 
     /// The findings that pytest's and uv's exit say without a report: no test
@@ -145,8 +164,27 @@ impl Stage for Pytest {
         };
         let counted = counts(&output.stdout);
         let left_out = counted.and_then(|counted| self.left_out(counted));
+        let mut outcome = Outcome::found(held::others(context, system, &self.model));
+        if let Ok(xml) = system.read(&report) {
+            match held::unrun(context, system, &self.model, &xml) {
+                Ok(unrun) => outcome.findings.extend(unrun),
+                Err(failed) => outcome.absorb(failed),
+            }
+        } else if output.succeeded() {
+            outcome.failures.push(ToolFailure::new(
+                "uv",
+                &format!(
+                    "`uv run pytest` wrote no report, so what the suite of `{}` ran is unknown.",
+                    self.model
+                ),
+                &format!(
+                    "Run `uv run pytest -q --junitxml report.xml` in `{}`, and remove what keeps it from writing its report.",
+                    self.model
+                ),
+            ));
+        }
         if output.succeeded() {
-            return match counted {
+            outcome.absorb(match counted {
                 Some(_) => Outcome::found(left_out.into_iter().collect()),
                 None => Outcome::failed(ToolFailure::new(
                     "uv",
@@ -159,9 +197,11 @@ impl Stage for Pytest {
                         self.model
                     ),
                 )),
-            };
+            });
+            return outcome;
         }
-        let mut findings = self.said(&output);
+        let mut findings = outcome.findings;
+        findings.extend(self.said(&output));
         findings.extend(left_out);
         // With no report, uv or pytest stopped before any test ran: a tool's
         // failure, judged below.

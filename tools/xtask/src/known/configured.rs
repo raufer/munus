@@ -227,7 +227,8 @@ fn read_options(text: &str) -> Vec<(String, String, usize)> {
 }
 
 /// The table that `value` holds, if it is one.
-fn table<'a, 'i>(value: Option<&'a toml::Spanned<DeValue<'i>>>) -> Option<&'a DeTable<'i>> {
+#[must_use]
+pub fn table<'a, 'i>(value: Option<&'a toml::Spanned<DeValue<'i>>>) -> Option<&'a DeTable<'i>> {
     match value.map(toml::Spanned::get_ref) {
         Some(DeValue::Table(table)) => Some(table),
         Some(_) | None => None,

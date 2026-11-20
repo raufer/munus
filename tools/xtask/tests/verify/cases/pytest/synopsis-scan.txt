@@ -1,0 +1,13 @@
+{"file":"models/reference/tests/test_synopsis.py","range":{"byteOffset":{"start":939,"end":1320},"start":{"line":28}},"ruleId":"python-test","metaVariables":{"single":{"NAME":{"text":"test_a_kind_that_requires_a_synopsis_refuses_a_send_without_one_and_shows_the_form"}}}}
+{"file":"models/reference/tests/test_synopsis.py","range":{"byteOffset":{"start":1323,"end":2079},"start":{"line":34}},"ruleId":"python-test","metaVariables":{"single":{"NAME":{"text":"test_admission_checks_the_shape_and_never_the_meaning"}}}}
+{"file":"models/reference/tests/test_synopsis.py","range":{"byteOffset":{"start":2082,"end":2566},"start":{"line":44}},"ruleId":"python-test","metaVariables":{"single":{"NAME":{"text":"test_a_send_may_carry_the_first_line_alone_and_a_plain_send_needs_none"}}}}
+{"file":"models/reference/tests/test_synopsis.py","range":{"byteOffset":{"start":2569,"end":3123},"start":{"line":53}},"ruleId":"python-test","metaVariables":{"single":{"NAME":{"text":"test_no_rule_reads_a_synopsis_and_the_task_holds_none"}}}}
+{"file":"models/reference/tests/test_synopsis.py","range":{"byteOffset":{"start":756,"end":778},"start":{"line":22}},"ruleId":"python-oracle"}
+{"file":"models/reference/tests/test_synopsis.py","range":{"byteOffset":{"start":1211,"end":1320},"start":{"line":31}},"ruleId":"python-oracle"}
+{"file":"models/reference/tests/test_synopsis.py","range":{"byteOffset":{"start":1584,"end":1704},"start":{"line":37}},"ruleId":"python-oracle"}
+{"file":"models/reference/tests/test_synopsis.py","range":{"byteOffset":{"start":1987,"end":2079},"start":{"line":41}},"ruleId":"python-oracle"}
+{"file":"models/reference/tests/test_synopsis.py","range":{"byteOffset":{"start":2368,"end":2393},"start":{"line":47}},"ruleId":"python-oracle"}
+{"file":"models/reference/tests/test_synopsis.py","range":{"byteOffset":{"start":2541,"end":2566},"start":{"line":50}},"ruleId":"python-oracle"}
+{"file":"models/reference/tests/test_synopsis.py","range":{"byteOffset":{"start":2720,"end":2847},"start":{"line":55}},"ruleId":"python-oracle"}
+{"file":"models/reference/tests/test_synopsis.py","range":{"byteOffset":{"start":2940,"end":3018},"start":{"line":57}},"ruleId":"python-oracle"}
+{"file":"models/reference/tests/test_synopsis.py","range":{"byteOffset":{"start":3063,"end":3123},"start":{"line":58}},"ruleId":"python-oracle"}
