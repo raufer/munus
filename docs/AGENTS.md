@@ -1,4 +1,4 @@
-The one copy of the public prose. It holds the kernel specification, version 5.
+The one copy of the public prose. It holds the kernel specification, version 6.
 A member outside the Rust workspace.
 
 ## Rules
@@ -11,7 +11,7 @@ A member outside the Rust workspace.
 ## Map
 
 - `release.md`: what a release is and each step of one, for a maintainer and an agent.
-- `spec/`: the kernel specification, `kernel.md`: the text to build from; and its page, `index.md`, which says that version 5 is under revision, and why.
+- `spec/`: the kernel specification, `kernel.md`: the text to build from; and its page, `index.md`, which says which version it is, and that a rule marked `[awaits the model]` belongs to no conformance claim.
 - `versioning.md`: what a version promises, the surfaces and their tiers, and the form of a change's file under `../changes/`, from which `../CHANGELOG.md` is written.
 
 ## Language
@@ -21,7 +21,7 @@ Owns:
 - **specification**: `spec/kernel.md`, which states the kernel exactly enough to be implemented twice and checked by a model.
 - **must**: marks what an implementation has to do.
 - **clause**: one of the twelve of §9, the contract.
-- **property**: what a model of the kernel must hold in every reachable state, P1 to P19, and L1 to L5 under a fair courier (§11).
+- **property**: what a model of the kernel must hold in every reachable state, P1 to P20, and L1 to L5 under a fair courier (§11).
 
 Every other word is the specification's own, with one meaning; §12 lists those it does not define where it first uses them.
 

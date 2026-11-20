@@ -7,7 +7,7 @@ Who may approve such an act is §6.3's: under a gate that asks a distinct witnes
 from her delegate, and a gate that wants the grantor's own yes names her as the witness.
 """
 from .holds import apply_due
-from .tasks import _open, commit_send, judge_send
+from .tasks import _open, commit_send, judge_send, read_again
 from .world import PLANE
 
 
@@ -29,40 +29,56 @@ def revoke(w, by, gid):
     w = w.clone()
     if by != _g(w)[gid]["grantor"]:
         w.refuse("no_power")
+    if not _g(w)[gid]["live"]:
+        w.refuse("closed")                            # §8.1: an act that would change nothing is refused
     _g(w)[gid]["live"] = False
     w.entry(by, ("revoke", gid))
     return w
 
 
-def send_for(w, principal, as_seat, to, content, gid, gate=None, **kw):
-    w = w.clone()
-    apply_due(w)
-    g = _g(w)[gid]
-    if not g["live"]:
+def check(w, principal, as_seat, gid, act="send"):
+    """§10: an act under a grant: its seat first, then the grant, live, given to this principal for this act."""
+    from .holds import acts_as
+    if not acts_as(w, principal, as_seat):
+        w.refuse("not_holder", seat=as_seat)
+    g = _g(w).get(gid)
+    if g is None or not g["live"]:
         w.refuse("grant_ended")
-    if g["grantee"] != principal or "send" not in g["acts"]:
+    if g["grantee"] != principal or act not in g["acts"]:
         w.refuse("not_granted")
-    ref = commit_send(w, judge_send(w, principal, as_seat, to, content, gate=gate, **kw))
-    w.entries[-1]["effects"]["for"] = g["grantor"]          # the entry records both: its author, and for whom
-    if gate:
+    return g
+
+
+def made_for(w, g, gid, entry, ref):
+    """§10: an act made under a grant records both its author and for whom; a gated one keeps its grant, read again
+    at its pass. The surface calls it after every send under a grant, of whatever form, once `check` admitted it."""
+    entry["declared"].append(["for", g["grantor"]])
+    if not isinstance(ref, list) and ref in w.gated:
         w.gated[ref].update(for_=g["grantor"], grant=gid)
-    return w, ref
 
 
 def approve(w, principal, gid, witness="distinct"):
     """A witness's approval over a gated act. `distinct`: neither its author nor the grantor it acts for.
     `grantor`: the grantor's own yes, and nobody else's. At the pass the grant is read again."""
     w = w.clone()
-    apply_due(w)
+    apply_due(w, {("principal", principal), gid})
     g = w.gated[gid]
+    if g["state"] != "waiting":
+        w.refuse("closed", state=g["state"])          # §8.1: nothing to let pass, and P5: once
+    gate = g.get("gate")
+    witnesses = gate[1] if isinstance(gate, tuple) and gate[0] == "approval" else {"owner"}
     if witness == "distinct" and principal in (g["principal"], g.get("for_")):
         w.refuse("not_distinct")
+    if witness == "distinct" and principal not in witnesses:
+        w.refuse("no_power")                          # §5: the named witnesses, or the owner where none is named
     if witness == "grantor" and principal != g.get("for_"):
         w.refuse("not_the_grantor")
     w.entry(principal, ("witness", gid, "approved"))
     if g.get("grant") and not _g(w)[g["grant"]]["live"]:
         g["state"] = "ended"
         w.entry(PLANE, ("end", gid, "capacity_gone"))
+        return w
+    if not read_again(w, g, gid):                     # §5: the repeats guard, the act itself left out
         return w
     g["state"] = "passed"
     w.entry(PLANE, ("pass", gid))

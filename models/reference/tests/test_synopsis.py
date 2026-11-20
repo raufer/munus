@@ -2,7 +2,7 @@
 """The synopsis (§1.2): a part of the content with a fixed shape, which admission checks and nothing reads."""
 import pytest
 
-from kernel import holds as H, names as N
+from kernel import holds as H, names as N, surface as S
 from kernel.props import check
 from kernel.world import Refused, World
 
@@ -13,7 +13,7 @@ FULL = dict(question="Which retry policy do we use?", summary="Retries tripped t
 
 def two():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w, _ = H.take(w, "p1", "agent", "k1")
     w, _ = H.take(w, "p2", "agent", "k2")
     return w

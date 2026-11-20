@@ -5,9 +5,12 @@ Each rule has a switch. With it on, the property holds. With it off, the model d
 and the checker or the scenario shows the fault."""
 import pytest
 
+from kernel import surface as S
+from seats import seat_of
 from kernel import door as D, holds as H, judged as J, meters as M, rules as R, tasks as T
 from kernel.props import check
 from kernel.world import Refused, World
+from kernel.entry import brief, stated
 
 K1, K2, K3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")
 SEAT, ASKER = ("review", "space"), ("agent", "asker")
@@ -15,7 +18,7 @@ SEAT, ASKER = ("review", "space"), ("agent", "asker")
 
 def fleet(**sw):
     w = World(**sw)
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", carries=("witness",), scope="key", eligible="any")
     for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
         w, _ = H.take(w, p, "agent", k)
     return w
@@ -23,8 +26,8 @@ def fleet(**sw):
 
 def team(n=5, **sw):
     w = World(**sw)
-    H.declare(w, "agent", "owner", scope="key")
-    H.declare(w, "review", "owner", places=n)
+    w = S.rule(w, "owner", "role", "agent", carries=("witness",), scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=n)
     for i in range(1, n + 1):
         w, _ = H.take(w, "p%d" % i, "agent", "k%d" % i)
         w, _ = H.take(w, "p%d" % i, "review", "space", as_seat=("agent", "k%d" % i))
@@ -45,7 +48,7 @@ def worked(w, principal, t):
 # ---- E1, E2: budgets (specification §1.5; P19) ----
 def overrun(**sw):
     w = fleet(**sw)
-    w = M.name_recorders(w, "owner", "tokens", {"p2"})
+    w = S.rule(w, "owner", "recorders", "tokens", recorders={"p2"})
     w, parent = M.send_under(w, "p1", K1, K2, "a task", budget={"tokens": 4})
     w = D.pull(T.take_task(w, "p2", parent), "p2", K2, "work", fetch=[parent])   # §10: the parent is its turn's task
     w, child = M.send_under(w, "p2", K2, K3, "a part of it", budget={"tokens": 3}, parent=parent, turn="work")
@@ -59,16 +62,16 @@ def test_e1_three_given_of_four_is_within_the_budget():
 
 def test_e2_a_cost_past_the_budget_is_recorded_as_an_overrun_and_nothing_more_is_given():
     w, parent = overrun()
-    w = M.record_cost(w, "p2", parent, "tokens", 5)            # it has been spent, so it is recorded
+    w = S.witness(w, "p2", seat_of(w, "p2", parent), parent, meter="tokens", amount=5)            # it has been spent, so it is recorded
     assert (parent, "tokens") in M._m(w)["overruns"]
-    assert w.entries[-1]["author"] == "plane" and w.entries[-1]["act"][0] == "overrun"   # in the same step, by the plane
+    assert w.entries[-1]["author"] == "plane" and w.entries[-1]["act"] == "overrun"   # in the same step, by the plane
     assert M.check(w) == [] and check(w) == []
     assert refused(M.send_under, w, "p2", K2, K3, "one more", budget={"tokens": 0}, parent=parent, turn="work").code == "overrun"
 
 
 def test_e2_with_the_rule_off_a_budget_is_passed_and_nothing_says_so():
     w, parent = overrun(overrun_recorded=False)
-    w = M.record_cost(w, "p2", parent, "tokens", 5)
+    w = S.witness(w, "p2", seat_of(w, "p2", parent), parent, meter="tokens", amount=5)
     assert any("P19 budgets" in b for b in M.check(w))
 
 
@@ -135,7 +138,7 @@ def test_e4_under_none_a_set_runs_to_its_deadline():
 def paused(**sw):
     w = fleet(**sw)
     w, t = T.send(w, "p1", K1, K2, "do it", deadline=10)       # opened at 0, so its own length is 10
-    w = T.take_task(T.hand(w, t, "p2"), "p2", t)
+    w = T.take_task(w, "p2", t)
     w, _ = T.send(w, "p2", K2, K1, "which one?", about=t, reply_by=10000)
     return w, t
 
@@ -172,7 +175,7 @@ def test_e6_a_record_that_closed_a_task_still_counts_when_its_witness_speaks_of_
 def test_a11_a_message_about_a_task_to_a_third_party_opens_a_task_of_its_own():
     w = fleet()
     w, t = T.send(w, "p1", K1, K2, "do it")
-    w = T.take_task(T.hand(w, t, "p2"), "p2", t)
+    w = T.take_task(w, "p2", t)
     w, m = T.send(w, "p2", K2, K1, "on it", about=t)           # to the other party: it joins
     assert m in w.tasks[t]["joined"]
     w, t3 = T.send(w, "p2", K2, K3, "can you help with this?", about=t)   # to a third party: a task of its own

@@ -25,7 +25,7 @@ The root hub: read it first; the hub nearest the file you change adds to it.
 
 <!-- begin generated map -->
 - [`crates/`](crates/AGENTS.md): the Rust workspace: every crate of the product, in the folder of its row, its context and its layer.
-- [`docs/`](docs/AGENTS.md): the one copy of the public prose. It holds the kernel specification, version 5.
+- [`docs/`](docs/AGENTS.md): the one copy of the public prose. It holds the kernel specification, version 6.
 - [`models/`](models/AGENTS.md): the three executable models of the kernel, in Python: the oracle that the code is tested against.
 - [`site/`](site/AGENTS.md): the portal: it publishes `docs/` as a website, with each page's Markdown at its own address.
 - [`tools/`](tools/AGENTS.md): the repository's own tools: `xtask` judges a change, writes the generated files and checks the pinned tools; `replay` replays the kit's vectors.
