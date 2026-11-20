@@ -294,6 +294,46 @@ jobs:
       # (an empty folder), and the configuration is `.github/betterleaks.toml`,
       # a held path, which keeps the default rules and skips no path. On
       # `main` the scan reads the pushed range, `before..HEAD`.
+      # Temporary, never to merge: the canary two hundred times, failing at
+      # the first miss, then four breaks of it, each of which must fail.
+      - name: Run the canary two hundred times, then its breaks
+        run: |
+          waivers="$RUNNER_TEMP/no-waivers"
+          mkdir -p "$waivers"
+          strict=(--redact --ignore-gitleaks-allow --gitleaks-ignore-path "$waivers" --config .github/betterleaks.toml)
+          logs="$RUNNER_TEMP/canary-logs"
+          mkdir -p "$logs"
+          for i in $(seq 1 200); do
+            if ! bash .github/secrets-canary.sh "$RUNNER_TEMP/canary-$i" "${strict[@]}" > "$logs/$i.txt" 2>&1; then
+              cat "$logs/$i.txt"
+              echo "::error::the canary missed at run $i of 200"
+              exit 1
+            fi
+          done
+          echo "The canary: 200 of 200 runs found token.svg by github-pat and key.txt by aws-access-token."
+          grep -h "made in" "$logs"/*.txt | sed -E 's/.*made in ([0-9]+) try.*/\1/' | sort -n | uniq -c | sed 's/^ */tries to make the values: /'
+          grep -h "The canary:" "$logs/1.txt" "$logs/200.txt"
+          caught=0
+          broken() {
+            local name=$1
+            shift
+            if "$@" > "$logs/break.txt" 2>&1; then
+              echo "BREAK $name: passed, not caught"
+              cat "$logs/break.txt"
+            else
+              echo "BREAK $name: failed, as it must :: $(grep -o 'found .*\]' "$logs/break.txt" | head -1)"
+              caught=$((caught + 1))
+            fi
+          }
+          sed 's/allow\\naws_secret_access_key/allow\\n\\n\\n\\n\\n\\n\\n\\n\\n\\naws_secret_access_key/' .github/secrets-canary.sh > "$RUNNER_TEMP/b1.sh"
+          broken "B1 the key's component ten lines away" bash "$RUNNER_TEMP/b1.sh" "$RUNNER_TEMP/b1" "${strict[@]}"
+          broken "B2 the waiver marks honoured" bash .github/secrets-canary.sh "$RUNNER_TEMP/b2" --redact --gitleaks-ignore-path "$waivers" --config .github/betterleaks.toml
+          broken "B3 the default configuration, which skips an .svg" bash .github/secrets-canary.sh "$RUNNER_TEMP/b3" --redact --ignore-gitleaks-allow --gitleaks-ignore-path "$waivers"
+          sed -e 's/key="AKIA${base32:0:16}"/key="AKIAAAAAAAAAAAAAAAAA"/' -e 's/ [&][&] at_least "$(entropy "$key")" 3.5//' .github/secrets-canary.sh > "$RUNNER_TEMP/b4.sh"
+          broken "B4 a key below its rule's entropy, its margin unchecked" bash "$RUNNER_TEMP/b4.sh" "$RUNNER_TEMP/b4" "${strict[@]}"
+          echo "Breaks caught: $caught of 4."
+          [ "$caught" = 4 ]
+
       - name: Scan the change's commits and messages for secrets
         id: secrets
         env:
