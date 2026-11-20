@@ -25,6 +25,17 @@ const COMMITTED: [(&str, &str); 2] = [
 /// The committed registry, version 1.
 const REGISTRY: &str = include_str!("../../registry.v1.json");
 
+/// Every published shape has one committed schema, and the crate gives it.
+///
+/// Scenario: the committed schemas, `schemas/output.v1.json` and
+/// `schemas/description.v1.json`, by the name of their shape, beside the
+/// published shapes, `output` and `description`, and the crate's
+/// `OUTPUT_SCHEMA` and `DESCRIPTION_SCHEMA`.
+///
+/// Expected behavior:
+/// - the committed schemas are named for the published shapes, one each and in
+///   order;
+/// - `OUTPUT_SCHEMA` and `DESCRIPTION_SCHEMA` are the committed text of each.
 #[test]
 fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
     let committed: Vec<&str> = COMMITTED.iter().map(|(name, _)| *name).collect();
@@ -35,6 +46,13 @@ fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
     );
 }
 
+/// Each committed schema is the one its type derives.
+///
+/// Scenario: each committed schema, beside the schema that its type derives,
+/// written as a committed file is.
+///
+/// Expected behavior:
+/// - each committed file is the derived schema's text, byte for byte.
 #[test]
 fn each_committed_schema_is_the_one_its_type_derives() {
     for (name, committed) in COMMITTED {
@@ -48,6 +66,13 @@ fn each_committed_schema_is_the_one_its_type_derives() {
     }
 }
 
+/// A client written against each committed schema reads what its type describes.
+///
+/// Scenario: each committed schema as the older one, and the schema that its type
+/// derives as the newer, under the rules of the compatibility test (OUT-003).
+///
+/// Expected behavior:
+/// - the compatibility test finds no break for either shape.
 #[test]
 fn a_client_written_against_each_committed_schema_reads_what_its_type_describes() {
     for (name, committed) in COMMITTED {
@@ -60,6 +85,13 @@ fn a_client_written_against_each_committed_schema_reads_what_its_type_describes(
     }
 }
 
+/// The committed registry is the registry.
+///
+/// Scenario: `registry.v1.json`, beside the registry as data, made from
+/// `Code::ALL` and `Reason::ALL` and written as a committed file is.
+///
+/// Expected behavior:
+/// - the committed file is the registry's text, byte for byte.
 #[test]
 fn the_committed_registry_is_the_registry() {
     let text = derived::text(&derived::registry()).unwrap();
@@ -70,6 +102,13 @@ fn the_committed_registry_is_the_registry() {
     );
 }
 
+/// A client written against the committed registry reads the registry.
+///
+/// Scenario: `registry.v1.json` as the older registry, and the registry as data
+/// as the newer, under the rules of the registry's compatibility test.
+///
+/// Expected behavior:
+/// - the registry's compatibility test finds no break.
 #[test]
 fn a_client_written_against_the_committed_registry_reads_the_registry() {
     let committed = serde_json::from_str(REGISTRY).unwrap();
@@ -80,6 +119,17 @@ fn a_client_written_against_the_committed_registry_reads_the_registry() {
     );
 }
 
+/// Every entry of the committed registry is what `describe` gives, and is written
+/// back as it is.
+///
+/// Scenario: each code and each reason of `registry.v1.json`, under the key that
+/// names its kind, as `describe` returns it.
+///
+/// Expected behavior:
+/// - the registry holds at least one code and at least one reason;
+/// - each entry is read as a description, and written back byte for byte;
+/// - the codes are read as entries of codes, as many as `Code::ALL`;
+/// - the reasons are read as entries of reasons, as many as `Reason::ALL`.
 #[test]
 fn every_entry_of_the_committed_registry_is_what_describe_gives_and_is_written_back_as_it_is() {
     let registry: Value = serde_json::from_str(REGISTRY).unwrap();

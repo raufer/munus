@@ -390,6 +390,19 @@ mod tests {
             .map_or(error.clone(), |(said, _)| said.to_owned())
     }
 
+    /// Each of the crate's objects is read from a JSON object alone, never from a list
+    /// by position.
+    ///
+    /// Scenario: a word, a next action and a description's tree, each given as a list
+    /// that holds its fields in their order, and a leaf given as the number `5`.
+    ///
+    /// Expected behavior:
+    /// - the word is refused: `expected a word, which is a JSON object, not a list`;
+    /// - the next action is refused: `expected a next action, which is a JSON
+    ///   object, not a list`;
+    /// - the tree is refused: `expected a tree, which is a JSON object, not a list`;
+    /// - the leaf is refused: `` expected a leaf, which is a JSON object, not the
+    ///   number `5` ``.
     #[test]
     fn each_of_the_crate_s_objects_is_read_from_an_object_alone_never_from_a_list() {
         assert_eq!(
@@ -410,6 +423,20 @@ mod tests {
         );
     }
 
+    /// The reader names what came in a reader's words.
+    ///
+    /// Scenario: a path given as `true`, as an object, as `null` and as the number
+    /// `1.5`; a code given as the text `"conflict"`, which is no code; and a leaf
+    /// whose `result` is a list.
+    ///
+    /// Expected behavior:
+    /// - the path is refused, in turn, as `` expected a path, not `true` ``,
+    ///   `expected a path, not an object`, `` expected a path, not `null` `` and
+    ///   `` expected a path, not the number `1.5` ``;
+    /// - the code is refused as ``expected a code, one of `generic`, `usage`,
+    ///   `not_found`, `refused`, `unauthenticated`, `invalid_input`, `transient`,
+    ///   not the text "conflict"``;
+    /// - the leaf is refused as `expected an object, not a list`.
     #[test]
     fn the_reader_names_what_came_in_a_reader_s_words() {
         assert_eq!(said::<Path>("true"), "expected a path, not `true`");
@@ -428,6 +455,19 @@ mod tests {
         assert_eq!(said::<Leaf>(&leaf("1")), "expected an object, not a list");
     }
 
+    /// A whole number is read only in its range, and only when it is written with no
+    /// fraction.
+    ///
+    /// Scenario: a leaf whose `timeout_seconds`, a whole number from 1 to 4294967295,
+    /// is given as `0`, `-1`, `4294967296`, `5.0`, `1e1` and the text `"5"`; and a
+    /// code's description whose `exit_class`, a whole number from 1 to 7, is `8`.
+    ///
+    /// Expected behavior:
+    /// - each timeout is refused as `expected a whole number from 1 to 4294967295,
+    ///   not` what came: the number `0`, `-1`, `4294967296` or `5.0`, the number
+    ///   `10.0` for `1e1`, and the text `"5"`;
+    /// - the exit class is refused as `` expected a whole number from 1 to 7, not the
+    ///   number `8` ``.
     #[test]
     fn a_whole_number_is_read_in_its_range_and_written_with_no_fraction() {
         let timeout = |number: &str| {
