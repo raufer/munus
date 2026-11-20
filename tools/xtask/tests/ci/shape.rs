@@ -377,3 +377,57 @@ fn a_tool_fetched_by_name_run_unchecked_or_run_with_a_token_is_found() {
         "{tokened:?}"
     );
 }
+
+/// The line and the message of each finding of the workflow with `old`
+/// replaced by `new`, once.
+fn planted_at(old: &str, new: &str) -> Vec<(u32, String)> {
+    assert_eq!(CI.matches(old).count(), 1, "{old}");
+    findings(PATH, &CI.replacen(old, new, 1))
+        .into_iter()
+        .map(|finding| (finding.line, finding.message))
+        .collect()
+}
+
+/// The line, from 1, of the last line of the workflow that is `line`.
+fn last_line_of(line: &str) -> u32 {
+    CI.lines()
+        .enumerate()
+        .filter(|(_, each)| *each == line)
+        .last()
+        .and_then(|(at, _)| u32::try_from(at + 1).ok())
+        .unwrap_or(0)
+}
+
+/// The fetch of `ci-ok`, the second job that fetches the tool, by the lines
+/// before it that only `ci-ok` holds.
+const CI_OK_FETCH: &str = "          sparse-checkout: .github/workflows\n          persist-credentials: false\n\n      - name: Fetch the tool that plan built, by its id\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2\n        with:\n          artifact-ids: ${{ needs.plan.outputs.artifact }}\n";
+
+#[test]
+fn a_finding_about_a_step_that_fetches_the_tool_is_at_that_step_s_line() {
+    let by_name = planted_at(
+        CI_OK_FETCH,
+        &CI_OK_FETCH.replace(
+            "artifact-ids: ${{ needs.plan.outputs.artifact }}",
+            "name: xtask",
+        ),
+    );
+    let tokened = planted_at(
+        "          DUE: ${{ needs.plan.outputs.due }}\n        run: |\n          status=0\n",
+        "          DUE: ${{ needs.plan.outputs.due }}\n          GH_TOKEN: ${{ github.token }}\n        run: |\n          status=0\n",
+    );
+
+    assert_eq!(
+        by_name,
+        [(
+            last_line_of("      - name: Fetch the tool that plan built, by its id"),
+            "The job `ci-ok` fetches the run's artefacts by name, which code that the run executed could have written.".to_owned()
+        )]
+    );
+    assert_eq!(
+        tokened,
+        [(
+            last_line_of("      - name: Judge the run"),
+            "A step of `ci-ok` runs what it fetched with a token in its environment.".to_owned()
+        )]
+    );
+}
