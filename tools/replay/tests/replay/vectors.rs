@@ -29,12 +29,9 @@ fn failed(line: usize, at: &str, why: &str) -> Replayed {
 
 /// The vectors written to pass pass on the stand-in driver.
 ///
-/// Scenario: four vectors, each replayed through a fresh stand-in: `a-send-and-its-reads`, a
-/// seat taken and a send with its reads; `a-refusal-with-its-code-and-rule`, a send repeated
-/// and refused by the repeats guard; `a-name-bound-in-one-step-and-used-in-a-later-one`, a
-/// task taken by the name that its send bound; and
-/// `a-read-that-changes-two-steps-after-it-was-stated`, a waiting task taken after the clock
-/// moves.
+/// Scenario: four vectors, each replayed through a fresh stand-in: a seat taken and a send
+/// with its reads; a send repeated and refused by the repeats guard; a task taken by the
+/// name that its send bound; and a waiting task taken after the clock moves.
 ///
 /// Expected behavior:
 /// - each passes, after 2, 3, 4 and 5 steps in turn.
@@ -56,9 +53,9 @@ fn the_vectors_written_to_pass_pass_on_the_stand_in() {
 
 /// A vector fails at its first difference, in a step's answer or in a read after a step.
 ///
-/// Scenario: replayed through the stand-in driver, `fails-at-a-step-s-answer`, which expects
-/// a send to be gated where the stand-in admits it; and `fails-at-a-read-after-a-step`, which
-/// expects that send's task to be taken after the clock moves, where nobody took it.
+/// Scenario: replayed through the stand-in driver, a vector that expects a send to be gated
+/// where the stand-in admits it, and one that expects that send's task to be taken after the
+/// clock moves, where nobody took it.
 ///
 /// Expected behavior:
 /// - the first fails at line 3, `step 2 outcome`: `expected "gated", got "admitted"`;
@@ -82,8 +79,8 @@ fn a_vector_fails_at_its_first_difference_in_a_step_s_answer_or_in_a_read_after_
 
 /// A name used before anything bound it fails the step that uses it.
 ///
-/// Scenario: `a-name-used-before-it-is-bound`, replayed through the stand-in driver: its
-/// second step takes the task `@task1`, which no step bound.
+/// Scenario: a vector, replayed through the stand-in driver, whose second step takes the
+/// task `@task1`, which no step bound.
 ///
 /// Expected behavior:
 /// - the vector fails at line 3, `step 2`: `the name @task1 is used before anything bound
@@ -102,10 +99,9 @@ fn a_name_used_before_anything_bound_it_fails_the_step_that_uses_it() {
 
 /// An input or a read not built puts the vector out of scope, with what stopped it.
 ///
-/// Scenario: replayed through the stand-in driver, `out-of-scope-at-an-input-not-built`,
-/// whose second step is a `courier` step, which the stand-in has not built; and
-/// `out-of-scope-at-a-read-not-built`, whose first step reads a seat, a read the stand-in has
-/// not built.
+/// Scenario: replayed through the stand-in driver, a vector whose second step is a `courier`
+/// step, which the stand-in has not built, and one whose first step reads a seat, a read the
+/// stand-in has not built.
 ///
 /// Expected behavior:
 /// - the first is out of scope at line 3, `step 2`, where `courier` is not built;
@@ -136,9 +132,9 @@ fn an_input_or_a_read_not_built_puts_the_vector_out_of_scope_with_what_stopped_i
 
 /// A difference that comes before what is not built still fails the vector.
 ///
-/// Scenario: `a-difference-before-a-read-not-built`, replayed through the stand-in driver:
-/// its first step expects its entry at revision 7, where the stand-in gives 1, and then reads
-/// a seat, a read the stand-in has not built.
+/// Scenario: a vector, replayed through the stand-in driver, whose first step expects its
+/// entry at revision 7, where the stand-in gives 1, and then reads a seat, a read the
+/// stand-in has not built.
 ///
 /// Expected behavior:
 /// - the vector fails at line 2, `step 1 entries[0].revision`: `expected 7, got 1`.
@@ -246,10 +242,10 @@ fn first_answer_that_differs<D: Driver>(driver: &mut D, name: &str) -> Option<u6
 /// A fault in the state that no answer shows for three steps is caught at the step that
 /// makes it.
 ///
-/// Scenario: `a-change-that-no-answer-shows-for-three-steps`: two seats taken, a send that
-/// makes a waiting task, three steps that move the clock, then the task taken. A stand-in
-/// planted at step 4 makes the task's custodian `cy` after that step, with no entry, so that
-/// no step's answer shows it until the take at step 7 is refused.
+/// Scenario: a vector of two seats taken, a send that makes a waiting task, three steps that
+/// move the clock, then the task taken. A stand-in planted at step 4 makes the task's
+/// custodian `cy` after that step, with no entry, so that no step's answer shows it until the
+/// take at step 7 is refused.
 ///
 /// Expected behavior:
 /// - with no fault planted, the vector passes after 7 steps;

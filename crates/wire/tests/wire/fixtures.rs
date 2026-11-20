@@ -173,8 +173,8 @@ fn refused<T: DeserializeOwned>(invalid: &str) -> Result<usize, String> {
 /// Every valid output is written back byte for byte, and both kinds of output are
 /// there.
 ///
-/// Scenario: `fixtures/output/valid.ndjson`, one output a line, as a command
-/// prints it.
+/// Scenario: the outputs that every language reads as valid, one a line, as a
+/// command prints them.
 ///
 /// Expected behavior:
 /// - every line is read, and written back by `Output::line` byte for byte;
@@ -192,7 +192,7 @@ fn every_valid_output_is_written_back_byte_for_byte_and_both_kinds_are_there() {
 /// Every valid description is written back byte for byte, and each kind of
 /// description is there.
 ///
-/// Scenario: `fixtures/description/valid.ndjson`, one description a line.
+/// Scenario: the descriptions that every language reads as valid, one a line.
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
@@ -220,9 +220,8 @@ fn every_valid_description_is_written_back_byte_for_byte_and_each_kind_is_there(
 
 /// Every number of a free value is held exactly when it is read and written back.
 ///
-/// Scenario: `fixtures/output/numbers.json`, four lines whose free values hold
-/// numbers with a fraction or an exponent, each with the numbers that a reader
-/// must hold at their places.
+/// Scenario: four outputs whose free values hold numbers with a fraction or an
+/// exponent, each with the numbers that a reader must hold at their places.
 ///
 /// Expected behavior:
 /// - each of the four lines is read as an output that holds each stated number at
@@ -235,8 +234,8 @@ fn every_number_of_a_free_value_is_held_exactly_when_read_and_written_back() {
 
 /// Every output that a later version wrote is written back without what it added.
 ///
-/// Scenario: `fixtures/output/newer.json`, five lines that each carry what a later
-/// version added, each with the line that this version writes back.
+/// Scenario: five outputs that each carry what a later version added, each with
+/// the line that this version writes back.
 ///
 /// Expected behavior:
 /// - each of the five lines differs from its line written back, is read, and is
@@ -249,8 +248,8 @@ fn every_newer_output_is_written_back_without_what_it_added() {
 /// Every description that a later version wrote is written back without what it
 /// added.
 ///
-/// Scenario: `fixtures/description/newer.json`, two lines that each carry what a
-/// later version added, each with the line that this version writes back.
+/// Scenario: two descriptions that each carry what a later version added, each
+/// with the line that this version writes back.
 ///
 /// Expected behavior:
 /// - each of the two lines differs from its line written back, is read, and is
@@ -262,7 +261,7 @@ fn every_newer_description_is_written_back_without_what_it_added() {
 
 /// Every invalid output is refused, in the words that its example states.
 ///
-/// Scenario: `fixtures/output/invalid.json`, 56 examples, each with `because`, a
+/// Scenario: 56 outputs that every language must refuse, each with `because`, a
 /// sentence that says why it is invalid, and `rust`, what this crate's reader
 /// says of it.
 ///
@@ -277,7 +276,7 @@ fn every_invalid_output_is_refused_for_its_reason() {
 
 /// Every invalid description is refused, in the words that its example states.
 ///
-/// Scenario: `fixtures/description/invalid.json`, 45 examples, each with
+/// Scenario: 45 descriptions that every language must refuse, each with
 /// `because`, a sentence that says why it is invalid, and `rust`, what this
 /// crate's reader says of it.
 ///

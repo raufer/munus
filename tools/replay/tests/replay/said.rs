@@ -25,9 +25,8 @@ fn run() -> Vec<Vector> {
 
 /// A failed vector is one finding in the repository's form, and no other result is.
 ///
-/// Scenario: the twelve vectors under `vectors/`, replayed through the stand-in driver: five
-/// pass, four fail at a difference, `breaks-the-form` is not in the form, and two are out of
-/// scope.
+/// Scenario: the tool's twelve own vectors, replayed through the stand-in driver: five pass,
+/// four fail at a difference, one is not in the form, and two are out of scope.
 ///
 /// Expected behavior:
 /// - the first finding is ``[replay] tests/replay/vectors/fails-at-a-step-s-answer.jsonl:3:
@@ -57,8 +56,8 @@ fn a_failed_vector_is_one_finding_in_the_repository_s_form_and_no_other_result_i
 
 /// The summary counts each result apart, and each input or read not built.
 ///
-/// Scenario: the twelve vectors under `vectors/`, replayed through the stand-in driver, two
-/// of them out of scope: one at the input `courier`, and one at the read `read seat`.
+/// Scenario: the tool's twelve own vectors, replayed through the stand-in driver, two of them
+/// out of scope: one at the input `courier`, and one at the read `read seat`.
 ///
 /// Expected behavior:
 /// - the summary is `12 vectors, 21 steps: 5 passed, 5 failed, 2 out of scope`, then `out of
@@ -83,7 +82,7 @@ fn the_summary_counts_each_result_apart_and_each_input_or_read_not_built() {
 /// Against the kernel's driver, no vector passes and none fails, and the run does not fail
 /// for what is not built.
 ///
-/// Scenario: the eleven vectors in the form, all but `breaks-the-form`, replayed through the
+/// Scenario: the tool's eleven own vectors that are in the form, replayed through the
 /// kernel's driver, which answers every input and every read as not built.
 ///
 /// Expected behavior:
@@ -111,8 +110,8 @@ fn against_the_kernel_none_passes_none_fails_and_the_run_does_not_fail_for_what_
 
 /// Each vector's result is given as JSON, with the kit's keys.
 ///
-/// Scenario: the twelve vectors under `vectors/`, replayed through the stand-in driver, each
-/// result given as JSON.
+/// Scenario: the tool's twelve own vectors, replayed through the stand-in driver, each result
+/// given as JSON.
 ///
 /// Expected behavior:
 /// - `out-of-scope-at-an-input-not-built` gives its `vector` and its `path`, `result` `out of

@@ -34,8 +34,8 @@ fn the_committed_schemas_are_what_the_types_give() {
 /// Every line of the tool's own vectors meets the schema of a line, but the one written to
 /// break it.
 ///
-/// Scenario: every line of the twelve vectors under `vectors/`, against the committed schema
-/// of a line; `breaks-the-form` numbers its second step `"two"`.
+/// Scenario: every line of the tool's twelve own vectors, against the committed schema of a
+/// line; the one written to break it numbers its second step `"two"`.
 ///
 /// Expected behavior:
 /// - the one line that does not meet the schema is line 3 of `breaks-the-form`.
@@ -59,13 +59,14 @@ fn every_line_of_the_tool_s_own_vectors_meets_the_schema_but_the_one_written_to_
 
 /// A line not in the form is refused, with its line and what is wrong.
 ///
-/// Scenario: five vectors that are not in the form: `breaks-the-form`, whose second step is
-/// numbered `"two"`; a vector whose one step, after a blank line, is numbered 2; an empty
-/// text; a text that is not JSON; and a step whose read names both a task and a seat.
+/// Scenario: five vectors that are not in the form: the tool's own vector written to break
+/// it, whose second step is numbered `"two"`; a vector whose one step, after a blank line, is
+/// numbered 2; an empty text; a text that is not JSON; and a step whose read names both a
+/// task and a seat.
 ///
 /// Expected behavior:
-/// - `breaks-the-form` is refused at line 3, as `The line is not a step: invalid type: string
-///   "two"` and what follows;
+/// - the vector written to break the form is refused at line 3, as `The line is not a step:
+///   invalid type: string "two"` and what follows;
 /// - the step numbered 2 is refused at line 3, the blank line counted: `The step is numbered
 ///   2, and the steps are numbered from 1 in order, so it is 1.`;
 /// - the empty text is refused: `The vector is empty: it holds no head.`;
