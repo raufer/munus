@@ -12,6 +12,7 @@ use crate::fake::{
     Fake, RELEASE_HOME, ROOT_MANIFEST, exits, metadata, release_internal, release_listing,
     release_version,
 };
+use crate::listed::{Required, listed, required};
 use crate::{found, heads, line_of, release_internal_after, release_next_minor, tree};
 
 /// The fake's workspace with two published crates, `munus-wire` (stable) and
@@ -66,8 +67,8 @@ fn a_stable_and_an_internal_crate_each_at_their_number_are_clean() {
 /// The stage finds a published crate in neither list, and a tool in one.
 ///
 /// Scenario: the two crates with `packaging/release.toml` listing another crate
-/// in the place of `munus-wire`; and, apart, with the tool `xtask` listed among
-/// the internal crates.
+/// in the place of `munus-wire`; and, apart, with the tool `xtask` added at the
+/// opening of the list of internal crates.
 ///
 /// Expected behavior:
 /// - the stage runs with no tool failure each time;
@@ -81,7 +82,7 @@ fn a_published_crate_in_neither_list_and_a_tool_in_one_are_findings() {
     let neither = RELEASE_HOME.1.replace("\"munus-wire\"", "\"munus-other\"");
     let tool = RELEASE_HOME
         .1
-        .replace("\"munus-kernel\"", "\"munus-kernel\", \"xtask\"");
+        .replace("internal-crates = [", "internal-crates = [\"xtask\", ");
 
     let first = found(&two_crates(&release_internal()).with_file(RELEASE_HOME.0, &neither));
     let second = found(&two_crates(&release_internal()).with_file(RELEASE_HOME.0, &tool));
@@ -92,23 +93,50 @@ fn a_published_crate_in_neither_list_and_a_tool_in_one_are_findings() {
     assert!(second[0].contains("lists `xtask`, a member outside `crates/`"));
 }
 
+/// The stage's findings on the two crates with the manifest of `munus-cli` one
+/// internal number ahead, in a tree whose home and root manifest are `home` and
+/// `root`.
+fn one_ahead(home: &str, root: &str) -> Vec<String> {
+    found(
+        &two_crates(&release_internal_after(1))
+            .with_file(RELEASE_HOME.0, home)
+            .with_file(ROOT_MANIFEST.0, root),
+    )
+}
+
+/// The heads of the findings at the root's requirements by path of the
+/// internal crates that `home` lists, in the root's order, read from the
+/// fixtures.
+fn internal_heads(home: &str, root: &str) -> Vec<String> {
+    let internal = listed(home, "internal-crates");
+    required(root)
+        .into_iter()
+        .filter(|one| internal.contains(&one.name))
+        .map(|one| format!("[release] Cargo.toml:{}", one.line))
+        .collect()
+}
+
 /// The stage finds internal crates at two numbers, at a number not `0.0.N`, or
 /// inheriting the program's version.
 ///
 /// Scenario: the two crates with the manifest of `munus-cli` one internal
-/// number ahead, while the root manifest requires `munus-cli`, `munus-kernel`
-/// and `munus-store` at the tree's internal number and the producer names the
-/// crate's package and its bill at that number; with the manifest of
-/// `munus-cli` at the program's version; and with both crates inheriting the
-/// program's version. Below, `<N>` stands for the tree's internal version,
-/// `0.0.N` whole, and `<N + 1>` for the next of it.
+/// number ahead, while the root manifest requires the internal crates at the
+/// tree's internal number and the producer names the crate's package and its
+/// bill at that number; with the manifest of `munus-cli` at the program's
+/// version; and with both crates inheriting the program's version. The findings
+/// expected at the root are read from the fixtures, not from the stage: the
+/// root's requirements by path of the crates that the home lists as internal,
+/// in the root's order. Below, `<N>` stands for the tree's internal version,
+/// `0.0.N` whole, `<N + 1>` for the next of it, and `<first>` for the first
+/// internal crate that the root requires.
 ///
 /// Expected behavior:
 /// - the stage runs with no tool failure each time;
-/// - one number ahead gives five findings; the first three are at the lines
-///   of the root `Cargo.toml` that open with `cli = `, with `kernel = ` and
-///   with `store = `, in that order, and the first holds
-///   `` `Cargo.toml` states `munus-cli` at `<N>`, and the internal crates are at `<N + 1>` ``;
+/// - the root requires at least one internal crate by path;
+/// - one number ahead opens with one finding at each of those requirements, at
+///   its line, in the root's order, and gives two findings more; the first
+///   holds
+///   `` `Cargo.toml` states `<first>` at `<N>`, and the internal crates are at `<N + 1>` ``;
 /// - at the program's version, some finding holds
 ///   ``The internal crates are at `<the program's version>`, and an internal crate's version is `0.0.N` ``;
 /// - inheriting gives one finding, at line 3 of the manifest of `munus-cli`,
@@ -119,7 +147,13 @@ fn a_published_crate_in_neither_list_and_a_tool_in_one_are_findings() {
 #[test]
 fn internal_crates_at_two_numbers_at_a_number_not_zero_zero_n_or_inheriting_are_findings() {
     let other = release_internal_after(1);
-    let two = found(&two_crates(&other));
+    let expected = internal_heads(RELEASE_HOME.1, ROOT_MANIFEST.1);
+    let first = listed(RELEASE_HOME.1, "internal-crates");
+    let first = required(ROOT_MANIFEST.1)
+        .into_iter()
+        .find(|one| first.contains(&one.name))
+        .map_or_default(|one| one.name);
+    let two = one_ahead(RELEASE_HOME.1, ROOT_MANIFEST.1);
     let not_internal = found(&two_crates(&release_version()));
     let inheriting = found(
         &tree()
@@ -138,26 +172,14 @@ fn internal_crates_at_two_numbers_at_a_number_not_zero_zero_n_or_inheriting_are_
     // `0.0.(N + 1)`: the root manifest's requirements of the internal crates
     // disagree, and so do the names the producer gives the crate's package and
     // bill.
+    assert_ne!(expected, [] as [String; 0]);
     assert_eq!(
-        heads(&two)[..3],
-        [
-            format!(
-                "[release] Cargo.toml:{}",
-                line_of(ROOT_MANIFEST.1, "cli = ")
-            ),
-            format!(
-                "[release] Cargo.toml:{}",
-                line_of(ROOT_MANIFEST.1, "kernel = ")
-            ),
-            format!(
-                "[release] Cargo.toml:{}",
-                line_of(ROOT_MANIFEST.1, "store = ")
-            ),
-        ]
+        heads(&two).get(..expected.len()),
+        Some(&expected.iter().map(String::as_str).collect::<Vec<_>>()[..])
     );
-    assert_eq!(two.len(), 5, "{two:?}");
+    assert_eq!(two.len(), expected.len() + 2, "{two:?}");
     assert!(two[0].contains(&format!(
-        "`Cargo.toml` states `munus-cli` at `{}`, and the internal crates are at `{other}`",
+        "`Cargo.toml` states `{first}` at `{}`, and the internal crates are at `{other}`",
         release_internal()
     )));
     assert!(
@@ -317,127 +339,83 @@ fn no_artefact_but_an_internal_crate_s_carries_the_internal_number() {
     ))));
 }
 
-/// The tree's own files that a bump writes, as they stand: each published
-/// crate's manifest, and the lockfile.
-const PUBLISHED: [(&str, &str, &str); 6] = [
-    (
-        "munus",
-        "crates/hosts/munus/Cargo.toml",
-        include_str!("../../../../crates/hosts/munus/Cargo.toml"),
-    ),
-    (
-        "munus-wire",
-        "crates/wire/Cargo.toml",
-        include_str!("../../../../crates/wire/Cargo.toml"),
-    ),
-    (
-        "munus-cli",
-        "crates/cli/cli/Cargo.toml",
-        include_str!("../../../../crates/cli/cli/Cargo.toml"),
-    ),
-    (
-        "munus-kernel",
-        "crates/contexts/plane/domain/kernel/Cargo.toml",
-        include_str!("../../../../crates/contexts/plane/domain/kernel/Cargo.toml"),
-    ),
-    (
-        "munus-store",
-        "crates/contexts/plane/ports/store/Cargo.toml",
-        include_str!("../../../../crates/contexts/plane/ports/store/Cargo.toml"),
-    ),
-    (
-        "munus-store-suite",
-        "crates/contexts/plane/ports/store-suite/Cargo.toml",
-        include_str!("../../../../crates/contexts/plane/ports/store-suite/Cargo.toml"),
-    ),
-];
 const LOCKFILE: &str = include_str!("../../../../Cargo.lock");
 
-/// The stage passes a correct bump of the tree's own files, in every place.
-///
-/// Scenario: the tree's own root manifest, the manifests of its six published
-/// crates and its lockfile, each bumped: the program and the stable crates
-/// `munus` and `munus-wire` to the next minor, and the internal crates
-/// `munus-cli`, `munus-kernel`, `munus-store` and `munus-store-suite` by one.
-/// The root manifest moves the workspace's version and its requirements by
-/// path of `munus-wire`, `munus-cli`, `munus-kernel` and `munus-store`; each
-/// crate's manifest moves every
-/// `version = ` that holds its number; the lockfile moves each crate's entry.
-/// The producer's files and manifests move every mention of both numbers. All
-/// of it is measured against a base whose root manifest is the tree's own.
-///
-/// Expected behavior:
-/// - the bumped root manifest differs from the tree's;
-/// - the bumped lockfile differs from the tree's;
-/// - the stage gives no finding.
-#[test]
-fn a_correct_bump_of_the_tree_s_own_files_in_every_place_passes() {
+/// A bump of a tree: its root manifest and lockfile bumped, the crates it
+/// bumped, and the fake that holds them.
+struct Bumped {
+    root: String,
+    lock: String,
+    crates: Vec<String>,
+    fake: Fake,
+}
+
+// The bump learns the crates from the fixtures (`listed`): every crate that
+// the home lists, and every crate that the root requires by path, so that a
+// crate the home forgot is still judged. It reads no crate's own manifest: it
+// gives each the form that its kind takes, `version = "0.0.N"` for an internal
+// crate and `version.workspace = true` for any other. That the tree's real
+// manifests are in those two forms is held by the stage itself, which judges
+// each published crate's manifest on the tree whenever one changes
+// (`the_stage_runs_for_a_file_of_the_release_or_the_root_manifest_and_for_nothing_else`):
+// an internal crate at a number not `0.0.N`, or inheriting the program's, is a
+// finding
+// (`internal_crates_at_two_numbers_at_a_number_not_zero_zero_n_or_inheriting_are_findings`),
+// and so is a stable crate that states its own
+// (`a_published_crate_that_states_its_own_version_is_a_finding_at_that_line`).
+// So every real manifest is in one of the two forms, held there; and a bump of
+// those two forms passes, held here.
+/// Bumps the tree whose home, root manifest and lockfile are `home`, `root`
+/// and `lock`: the program and each stable crate to the next minor, each
+/// internal crate by one.
+fn bump(home: &str, root: &str, lock: &str) -> Bumped {
     let (now, n) = (release_version(), release_internal());
     let (next, next_n) = (release_next_minor(""), release_internal_after(1));
-    let internal = |name: &str| {
-        [
-            "munus-cli",
-            "munus-kernel",
-            "munus-store",
-            "munus-store-suite",
-        ]
-        .contains(&name)
-    };
-    // The root manifest: the program's version, and each path dependency's.
-    let root = ROOT_MANIFEST
-        .1
-        .replace(
-            &format!("[workspace.package]\nversion = \"{now}\""),
-            &format!("[workspace.package]\nversion = \"{next}\""),
-        )
-        .replace(
-            &format!("path = \"crates/wire\", version = \"{now}\""),
-            &format!("path = \"crates/wire\", version = \"{next}\""),
-        )
-        .replace(
-            &format!("path = \"crates/cli/cli\", version = \"{n}\""),
-            &format!("path = \"crates/cli/cli\", version = \"{next_n}\""),
-        )
-        .replace(
-            &format!("path = \"crates/contexts/plane/domain/kernel\", version = \"{n}\""),
-            &format!("path = \"crates/contexts/plane/domain/kernel\", version = \"{next_n}\""),
-        )
-        .replace(
-            &format!("path = \"crates/contexts/plane/ports/store\", version = \"{n}\""),
-            &format!("path = \"crates/contexts/plane/ports/store\", version = \"{next_n}\""),
-        );
-    let mut lock = LOCKFILE.to_owned();
-    let mut fake = tree();
+    let internal = listed(home, "internal-crates");
+    let required = required(root);
+    let mut crates: Vec<String> = listed(home, "stable-crates");
+    crates.extend(internal.iter().cloned());
+    for one in &required {
+        if !crates.contains(&one.name) {
+            crates.push(one.name.clone());
+        }
+    }
+    let mut lock = lock.to_owned();
+    let mut fake = tree().with_file(RELEASE_HOME.0, home);
     let mut packages = Vec::new();
-    for (name, path, text) in PUBLISHED {
-        let (was, is) = if internal(name) {
-            (n.as_str(), next_n.as_str())
+    for name in &crates {
+        let (was, is) = numbers(name, &internal);
+        let manifest = required
+            .iter()
+            .find(|one| &one.name == name)
+            .map_or_else(|| format!("crates/{name}"), |one| one.path.clone())
+            + "/Cargo.toml";
+        let version = if internal.contains(name) {
+            format!("version = \"{is}\"")
         } else {
-            (now.as_str(), next.as_str())
+            "version.workspace = true".to_owned()
         };
         lock = lock.replace(
             &format!("name = \"{name}\"\nversion = \"{was}\""),
             &format!("name = \"{name}\"\nversion = \"{is}\""),
         );
         fake = fake.with_file(
-            &format!("/r/{path}"),
-            &text.replace(
-                &format!("version = \"{was}\""),
-                &format!("version = \"{is}\""),
-            ),
+            &format!("/r/{manifest}"),
+            &format!("[package]\nname = \"{name}\"\n{version}\n"),
         );
         packages.push(format!(
-            r#"{{"name":"{name}","manifest_path":"/r/{path}","publish":null,"description":"A crate.","license":"Apache-2.0","repository":"https://example.invalid/munus","readme":"README.md","dependencies":[],"targets":[{{"name":"x","kind":["lib"]}}]}},"#
+            r#"{{"name":"{name}","manifest_path":"/r/{manifest}","publish":null,"description":"A crate.","license":"Apache-2.0","repository":"https://example.invalid/munus","readme":"README.md","dependencies":[],"targets":[{{"name":"x","kind":["lib"]}}]}},"#
         ));
     }
-    let listed = metadata("0.13.6").replace(
+    let root = bumped_root(root, &internal, &required);
+    let members = metadata("0.13.6").replace(
         r#"{"packages":["#,
         &format!(r#"{{"packages":[{}"#, packages.concat()),
     );
-    let bumped = fake
+    let fake = fake
         .with_file(ROOT_MANIFEST.0, &root)
         .with_file("/r/Cargo.lock", &lock)
-        .answering("cargo metadata", exits(0, &listed))
+        .answering("cargo metadata", exits(0, &members))
         .answering(
             "package.py files",
             exits(
@@ -449,8 +427,167 @@ fn a_correct_bump_of_the_tree_s_own_files_in_every_place_passes() {
             "package.py manifests",
             exits(0, &crate::fake::release_manifests().replace(&now, &next)),
         );
+    Bumped {
+        root,
+        lock,
+        crates,
+        fake,
+    }
+}
 
-    assert_ne!(root, ROOT_MANIFEST.1);
-    assert_ne!(lock, LOCKFILE);
-    assert_eq!(against(bumped, ROOT_MANIFEST.1), Vec::<String>::new());
+/// The number a bump moves the crate `name` from and to: the internal crates'
+/// when `internal` lists it, the program's otherwise.
+fn numbers(name: &str, internal: &[String]) -> (String, String) {
+    if internal.iter().any(|one| one == name) {
+        (release_internal(), release_internal_after(1))
+    } else {
+        (release_version(), release_next_minor(""))
+    }
+}
+
+/// The root manifest `root` bumped: its program's version, and each of its
+/// requirements by path `required`, on the requirement's own line.
+fn bumped_root(root: &str, internal: &[String], required: &[Required]) -> String {
+    let (now, next) = (release_version(), release_next_minor(""));
+    let mut lines: Vec<String> = root
+        .replace(
+            &format!("[workspace.package]\nversion = \"{now}\""),
+            &format!("[workspace.package]\nversion = \"{next}\""),
+        )
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    for one in required {
+        let (was, is) = numbers(&one.name, internal);
+        if let Some(line) = one.line.checked_sub(1).and_then(|at| lines.get_mut(at)) {
+            *line = line.replace(
+                &format!("version = \"{was}\""),
+                &format!("version = \"{is}\""),
+            );
+        }
+    }
+    lines.join("\n") + "\n"
+}
+
+/// The root manifest `root` with a requirement by path of the crate
+/// `munus-extra`, at `crates/extra`, at `version`, as its first requirement.
+fn requiring_extra(root: &str, version: &str) -> String {
+    root.replace(
+        "[workspace.dependencies]\n",
+        &format!("[workspace.dependencies]\nextra = {{ package = \"munus-extra\", path = \"crates/extra\", version = \"{version}\" }}\n"),
+    )
+}
+
+/// The stage passes a correct bump of the tree's crates, as its home lists them
+/// and its root requires them, in every place.
+///
+/// Scenario: the tree's own home, root manifest and lockfile. The crates are
+/// read from those fixtures, not from the stage: every crate that the home
+/// lists, stable or internal, and every crate that the root requires by path.
+/// The bump moves the program and the stable crates to the next minor, and the
+/// internal crates by one: in the root, the workspace's version and each
+/// requirement by path; in the lockfile, each crate's entry. Each crate is
+/// given a manifest in the form its kind takes, `version = "0.0.N"` at the
+/// bumped number for an internal crate and `version.workspace = true` for any
+/// other; the crates' own
+/// manifests in the tree are not read. What holds those real manifests to the
+/// two forms is the stage itself, which judges each on the tree whenever one
+/// changes
+/// (`internal_crates_at_two_numbers_at_a_number_not_zero_zero_n_or_inheriting_are_findings`,
+/// `a_published_crate_that_states_its_own_version_is_a_finding_at_that_line`).
+/// The producer's files and manifests move every mention of both numbers, and
+/// all of it is measured against a base whose root manifest is the tree's own.
+///
+/// Expected behavior:
+/// - every crate that the home lists, and every crate that the root requires by
+///   path, is among the crates bumped;
+/// - the bumped root manifest differs from the tree's;
+/// - the bumped lockfile differs from the tree's;
+/// - the stage gives no finding.
+#[test]
+fn a_correct_bump_of_the_tree_s_own_files_in_every_place_passes() {
+    let bumped = bump(RELEASE_HOME.1, ROOT_MANIFEST.1, LOCKFILE);
+    let mut wanted = listed(RELEASE_HOME.1, "stable-crates");
+    wanted.extend(listed(RELEASE_HOME.1, "internal-crates"));
+    wanted.extend(required(ROOT_MANIFEST.1).into_iter().map(|one| one.name));
+
+    assert!(
+        wanted.iter().all(|name| bumped.crates.contains(name)),
+        "{wanted:?}"
+    );
+    assert_ne!(bumped.root, ROOT_MANIFEST.1);
+    assert_ne!(bumped.lock, LOCKFILE);
+    assert_eq!(against(bumped.fake, ROOT_MANIFEST.1), Vec::<String>::new());
+}
+
+/// A crate added to the home and to the root is bumped, and counted, with no
+/// other test naming it.
+///
+/// Scenario: the tree's home with an internal crate `munus-extra` added at the
+/// opening of its list; the root manifest with a requirement by path of it, at
+/// `crates/extra` and the tree's internal number, as its first requirement; and
+/// the lockfile with an entry for it at that number. The findings expected at
+/// the root are read from those fixtures, as in the test of internal crates at
+/// two numbers; and the tree as it stands is run one number ahead beside it.
+///
+/// Expected behavior:
+/// - `munus-extra` is among the crates bumped;
+/// - the bump, measured against that root, gives no finding;
+/// - the root's requirements of internal crates, read from the fixtures, hold
+///   the line of the root that opens with `extra = `;
+/// - one number ahead, the stage runs with no tool failure, for that tree and
+///   for the tree as it stands;
+/// - one number ahead opens with one finding at each of those requirements, at
+///   its line, in the root's order;
+/// - one number ahead gives one finding more than for the tree as it stands.
+#[test]
+fn a_crate_added_to_the_home_and_the_root_is_bumped_and_counted_with_no_test_naming_it() {
+    let n = release_internal();
+    let home = RELEASE_HOME.1.replace(
+        "internal-crates = [",
+        "internal-crates = [\"munus-extra\", ",
+    );
+    let root = requiring_extra(ROOT_MANIFEST.1, &n);
+    let lock = format!("{LOCKFILE}\n[[package]]\nname = \"munus-extra\"\nversion = \"{n}\"\n");
+    let bumped = bump(&home, &root, &lock);
+    let expected = internal_heads(&home, &root);
+    let tree_ahead = one_ahead(RELEASE_HOME.1, ROOT_MANIFEST.1);
+    let ahead = one_ahead(&home, &root);
+
+    assert!(bumped.crates.contains(&"munus-extra".to_owned()));
+    assert_eq!(against(bumped.fake, &root), Vec::<String>::new());
+    assert!(expected.contains(&format!(
+        "[release] Cargo.toml:{}",
+        line_of(&root, "extra = ")
+    )));
+    assert_eq!(
+        heads(&ahead).get(..expected.len()),
+        Some(&expected.iter().map(String::as_str).collect::<Vec<_>>()[..])
+    );
+    assert_eq!(ahead.len(), tree_ahead.len() + 1, "{ahead:?}");
+}
+
+/// A crate that the root requires by path and the home lists in neither list is
+/// a finding of the bump.
+///
+/// Scenario: the tree's home and lockfile, and the root manifest with a
+/// requirement by path of a crate `munus-extra`, at `crates/extra` and the
+/// program's version, that neither of the home's lists names; the bump, which
+/// takes its crates from the home and the root, measured against that root.
+///
+/// Expected behavior:
+/// - the stage gives one finding, at `crates/extra/Cargo.toml:1`, the manifest
+///   that the bump gave the crate;
+/// - its message holds
+///   ``The published crate `munus-extra` is in neither `stable-crates` nor `internal-crates` ``.
+#[test]
+fn a_crate_the_root_requires_by_path_and_the_home_lists_in_neither_list_is_a_finding_of_the_bump() {
+    let root = requiring_extra(ROOT_MANIFEST.1, &release_version());
+
+    let found = against(bump(RELEASE_HOME.1, &root, LOCKFILE).fake, &root);
+
+    assert_eq!(heads(&found), ["[release] crates/extra/Cargo.toml:1"]);
+    assert!(found[0].contains(
+        "The published crate `munus-extra` is in neither `stable-crates` nor `internal-crates`"
+    ));
 }
