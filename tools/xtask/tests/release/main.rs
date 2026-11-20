@@ -2,7 +2,8 @@
 //! The release's part of the tool, over the fake machine of `verify`'s tests:
 //! the stage `release`, on the release's own files as the tree holds them,
 //! with one fault planted in each case beside the tree's clean run, and a
-//! version bump that must pass; and, in `doctor.rs`, `doctor --release`,
+//! version bump that must pass; the workflow under the shape that
+//! `cargo xtask ci shape` asks of every workflow; and, in `doctor.rs`, `doctor --release`,
 //! which checks the tools that only the release runs.
 
 #[expect(
@@ -15,6 +16,7 @@ mod fake;
 mod doctor;
 mod numbers;
 
+use xtask::ci::shape;
 use xtask::context::Context;
 use xtask::release::Release;
 use xtask::stage::{Decision, Stage};
@@ -88,6 +90,26 @@ fn the_release_s_files_as_the_tree_holds_them_are_clean() {
     assert_eq!(ran[1], "uv run --no-project packaging/package.py manifests");
     assert!(ran[2].ends_with("gate/closed.json /r/target/xtask/release/gate/policies.json /r/target/xtask/release/gate/approved.json"));
     assert!(ran[3].ends_with("gate/open.json /r/target/xtask/release/gate/policies.json /r/target/xtask/release/gate/unapproved.json"));
+}
+
+#[test]
+fn the_workflow_holds_the_shape_that_ci_asks_of_every_workflow() {
+    let path = ".github/workflows/release.yml";
+    let one = "pattern: platform-${{ matrix.target }}";
+    let braced = WORKFLOW.1.replacen(
+        one,
+        "pattern: \"{platform-${{ matrix.target }},chooser}\"",
+        1,
+    );
+
+    assert_eq!(shape::findings(path, WORKFLOW.1), Vec::new());
+    let found = shape::findings(path, &braced);
+    assert!(
+        found.iter().any(|finding| finding
+            .message
+            .contains("fetches the run's artefacts by name")),
+        "{found:?}"
+    );
 }
 
 #[test]
