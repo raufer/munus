@@ -14,6 +14,7 @@
 mod fake;
 
 mod doctor;
+mod listed;
 mod numbers;
 mod signers;
 
@@ -310,8 +311,10 @@ fn a_version_in_no_form_of_a_release_is_a_finding_and_the_producer_is_not_asked(
 /// each finding naming every place.
 ///
 /// Scenario: a workspace with the published crate `munus-wire`, which inherits
-/// the workspace's version; the root `Cargo.toml`'s `[workspace.dependencies]`
-/// entry for it at `0.0.9`; and a `Cargo.lock` that states it at `0.0.9`.
+/// the workspace's version; the root `Cargo.toml` with a requirement by path of
+/// a crate `munus-extra` at the workspace's version as its first requirement,
+/// and its requirement of the wire, the one that names `crates/wire`, at
+/// `0.0.9`; and a `Cargo.lock` that states the wire at `0.0.9`.
 ///
 /// Expected behavior:
 /// - the stage runs with no tool failure and gives two findings, at line 5 of
@@ -325,11 +328,19 @@ fn a_version_in_no_form_of_a_release_is_a_finding_and_the_producer_is_not_asked(
 #[test]
 fn a_workspace_dependency_and_the_lockfile_at_another_version_are_findings_that_name_every_place() {
     let now = release_version();
-    let manifest = ROOT_MANIFEST.1.replacen(
-        &format!("version = \"{now}\" }}"),
-        "version = \"0.0.9\" }",
-        1,
-    );
+    // A crate required at the program's version before the wire, so that the
+    // replace must find the wire's own requirement.
+    let manifest = ROOT_MANIFEST
+        .1
+        .replace(
+            "[workspace.dependencies]\n",
+            &format!("[workspace.dependencies]\nextra = {{ package = \"munus-extra\", path = \"crates/extra\", version = \"{now}\" }}\n"),
+        )
+        .replacen(
+            &format!("path = \"crates/wire\", version = \"{now}\""),
+            "path = \"crates/wire\", version = \"0.0.9\"",
+            1,
+        );
     let lock = "version = 4\n\n[[package]]\nname = \"munus-wire\"\nversion = \"0.0.9\"\n";
     let fake = tree()
         .answering("cargo metadata", exits(0, &with_a_published_crate()))
