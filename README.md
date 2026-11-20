@@ -42,3 +42,5 @@ Each model also runs its own tests with uv:
 ## Licence
 
 Apache License 2.0: [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE), which each published crate's package carries. Each file states its licence in an SPDX line, or in [`REUSE.toml`](REUSE.toml).
+
+<!-- The smoke test of the gate changed this line. -->
