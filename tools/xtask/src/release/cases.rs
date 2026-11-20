@@ -15,7 +15,8 @@
 //! with its platform's package, and holds that it asks no network. Each
 //! prints one line a case, `pass: …` or `FAIL: …`. A failed case, a script
 //! that fails with none failed, or another count of cases than the stage
-//! holds, is a finding on the script.
+//! holds, is a finding on the script. And every Python file of `packaging/`
+//! holds at most [`LINES`] lines, as a Rust file does (`STRUCT-001`).
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome};
@@ -30,12 +31,57 @@ pub const CHOOSER_CASES: &str = "packaging/npm/check.js";
 /// Each script of `packaging/` that `uv` runs with its own cases: its path,
 /// the argument that runs them, and how many cases it holds.
 pub const SCRIPTS: [(&str, &str, usize); 5] = [
-    ("packaging/package.py", "check", 69),
+    ("packaging/package.py", "check", 72),
     ("packaging/review.py", "check", 8),
     ("packaging/gate.py", "check", 17),
     ("packaging/published.py", "cases", 13),
     ("packaging/approval.py", "check", 59),
 ];
+
+/// The most lines a Python file of `packaging/` holds, the number that
+/// `STRUCT-001` holds a Rust file to.
+pub const LINES: usize = 500;
+
+/// Every Python file of `packaging/`, at any depth, with its text, each path
+/// from the root.
+#[must_use]
+pub fn scripts(context: &Context, system: &dyn System) -> Vec<(String, String)> {
+    crate::release::stated::under(system, &context.root.join("packaging"))
+        .into_iter()
+        .filter(|path| path.extension().is_some_and(|extension| extension == "py"))
+        .filter_map(|path| {
+            let text = system.read(&path).ok()?;
+            let shown = crate::finding::relative(&path.display().to_string(), &context.root);
+            Some((shown, text))
+        })
+        .collect()
+}
+
+/// The finding of each Python file of `files`, each a path and its text,
+/// that holds more than [`LINES`] lines.
+#[must_use]
+pub fn sizes(files: &[(String, String)]) -> Vec<Finding> {
+    files
+        .iter()
+        .filter(|(path, _)| {
+            std::path::Path::new(path)
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("py"))
+        })
+        .filter_map(|(path, text)| {
+            let lines = text.lines().count();
+            (lines > LINES).then(|| {
+                Finding::new(
+                    LINT,
+                    path,
+                    1,
+                    &format!("`{path}` holds {lines} lines, and a Python file of `packaging/` holds at most {LINES}, as a Rust file does (`STRUCT-001`)"),
+                    "Move a part of it into a module of its own beside it, which the script loads with `own` from its own folder.",
+                )
+            })
+        })
+        .collect()
+}
 
 /// How many cases the chooser's script holds.
 pub const CHOOSER_COUNT: usize = 9;
@@ -122,7 +168,7 @@ pub fn answers(answer: (&str, usize, bool, &str)) -> Vec<Finding> {
 
 #[cfg(test)]
 mod tests {
-    use super::answers;
+    use super::{LINES, answers, sizes};
 
     /// The judge of a script's answer finds a case that fails, a failure that
     /// no case explains, and a lost case.
@@ -156,6 +202,35 @@ mod tests {
             lost[0]
                 .message
                 .contains("holds 2 cases, and the stage holds 3")
+        );
+    }
+
+    /// The size rule finds a Python file of `packaging/` past 500 lines, and
+    /// no file at 500 or of another kind.
+    ///
+    /// Scenario: three files of `packaging/`: a script of 501 lines, a script of
+    /// 500 lines, and a text file of 600 lines.
+    ///
+    /// Expected behavior:
+    /// - the rule gives one finding, the whole of it: at line 1 of the script of
+    ///   501 lines, with its message and its fix.
+    #[test]
+    fn a_python_file_of_the_packaging_past_500_lines_is_a_finding() {
+        let lines = |count: usize| "x = 1\n".repeat(count);
+        let files = [
+            ("packaging/long.py".to_owned(), lines(LINES + 1)),
+            ("packaging/even.py".to_owned(), lines(LINES)),
+            ("packaging/notes.txt".to_owned(), lines(600)),
+        ];
+
+        assert_eq!(
+            sizes(&files)
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            [
+                "[release] packaging/long.py:1: `packaging/long.py` holds 501 lines, and a Python file of `packaging/` holds at most 500, as a Rust file does (`STRUCT-001`). — fix: Move a part of it into a module of its own beside it, which the script loads with `own` from its own folder."
+            ]
         );
     }
 }
