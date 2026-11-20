@@ -494,7 +494,7 @@ jobs:
   publish-crates:
     name: publish to crates.io
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
-    needs: [review, attest, prove, prove-musl]
+    needs: [publish-npm]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: release
@@ -553,7 +553,7 @@ jobs:
   publish-pypi:
     name: publish to PyPI
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
-    needs: [review, attest, prove, prove-musl]
+    needs: [publish-crates]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release
@@ -641,7 +641,7 @@ jobs:
   publish-github:
     name: release on GitHub
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
-    needs: [plan, publish-crates, publish-pypi, publish-npm]
+    needs: [plan, publish-pypi]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release

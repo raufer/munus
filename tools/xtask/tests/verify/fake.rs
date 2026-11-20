@@ -140,7 +140,9 @@ pub const PUBLISHED_OUTCOMES: &str =
 
 /// How many cases the `index`th script of the stage's table holds.
 pub fn release_cases(index: usize) -> usize {
-    xtask::release::cases::SCRIPTS[index].2
+    xtask::release::cases::SCRIPTS
+        .get(index)
+        .map_or(0, |(_, _, count)| *count)
 }
 
 /// What a script of the release prints of its own cases when each of

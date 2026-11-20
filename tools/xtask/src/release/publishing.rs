@@ -5,8 +5,12 @@
 //! does again before it uploads; `publish-pypi` uploads with `PyPI`'s own
 //! publishing action and leaves its attestations on; `publish-npm` hands npm
 //! the packages in the producer's order (`package.py npm-order`), every
-//! platform's first and the package that chooses last; and `publish-github`
-//! waits on the three registries, so that the release on GitHub comes last.
+//! platform's first and the package that chooses last; the publishing jobs
+//! form one chain ([`CHAIN`]), npm's staging first and the release on GitHub
+//! last. No job lets a failure through, installs from an index without a
+//! lock's hashes, runs cargo without `--locked`, or compiles crates beside the
+//! credential, and the workflow names no stored secret. Every rule reads the
+//! parsed workflow, never its text.
 //! `build` installs hatchling and what it needs from `packaging/wheel/build.txt`
 //! with every hash required, and checks their licences before it packs; and
 //! every `pip install` of the workflow installs a lock of `packaging/` with
@@ -14,9 +18,10 @@
 //! A dry run publishes nothing: each publishing job runs only when `publish`
 //! is ticked, which [`super::shape`] holds, so it makes no attestation.
 
+use serde_json::Value;
+
 use crate::finding::Finding;
-use crate::release::shape::{Job, jobs};
-use crate::release::{LINT, WORKFLOW};
+use crate::release::{LINT, WORKFLOW, parsed};
 
 /// The producer's check of a wheel, as a step runs it.
 const CHECK_WHEEL: &str = "packaging/package.py check-wheel";
@@ -25,7 +30,7 @@ const CHECK_WHEEL: &str = "packaging/package.py check-wheel";
 const NPM_ORDER: &str = "packaging/package.py npm-order";
 
 /// `PyPI`'s own publishing action, which attests each file it uploads.
-const PYPI_ACTION: &str = "uses: pypa/gh-action-pypi-publish@";
+const PYPI_ACTION: &str = "pypa/gh-action-pypi-publish@";
 
 /// How `build` installs what writes the wheel: the lock, every hash required.
 const BUILD_INSTALL: &str = "--require-hashes --only-binary :all: -r packaging/wheel/build.txt";
@@ -36,24 +41,45 @@ const BUILD_LICENCES: &str = "packaging/package.py build-licences";
 /// The producer's packing of a platform, as a step runs it.
 const PLATFORM: &str = "packaging/package.py platform";
 
-/// The jobs that publish to a registry, which the release on GitHub follows.
-const REGISTRIES: [&str; 3] = ["publish-crates", "publish-pypi", "publish-npm"];
+/// The publishing jobs, in the order they run, one after the other: what
+/// can be undone first (npm's staging), what is permanent after, and the
+/// release on GitHub last. Each needs the one before it; the first needs
+/// every proof.
+pub const CHAIN: [&str; 4] = [
+    "publish-npm",
+    "publish-crates",
+    "publish-pypi",
+    "publish-github",
+];
+
+/// What the first publishing job waits on: every proof and the review.
+const PROOFS: [&str; 4] = ["review", "attest", "prove", "prove-musl"];
+
+/// Words of an executed line that let its failure through.
+const SWALLOWED: [&str; 5] = ["|| true", "|| :", "|| exit 0", "set +e", "; true"];
 
 /// The finding of each publishing rule that the workflow's `text` breaks.
 /// A text with no jobs, as when the workflow cannot be read, holds no rule
-/// here, as it holds none of the gate's.
+/// here: [`super::shape::shape`] finds a text that cannot be parsed.
 #[must_use]
 pub fn publishing(text: &str) -> Vec<Finding> {
-    let all = jobs(text);
+    let Ok(document) = parsed::document(text) else {
+        return Vec::new();
+    };
+    let all = parsed::jobs(&document);
     if all.is_empty() {
         return Vec::new();
     }
-    let job = |name: &str| all.iter().find(|job| job.name == name);
+    let job = |name: &str| all.iter().find(|(id, _)| *id == name).map(|(_, job)| *job);
     let mut found = Vec::new();
     let mut need =
-        |name: &str, what: &str, fix: &str, holds: &dyn Fn(&Job<'_>) -> bool| match job(name) {
+        |name: &str, what: &str, fix: &str, holds: &dyn Fn(&Value) -> bool| match job(name) {
             Some(job) if holds(job) => {}
-            Some(job) => found.push(at(job.line, &format!("The job `{name}` {what}"), fix)),
+            Some(_) => found.push(at(
+                parsed::line_of_job(text, name),
+                &format!("The job `{name}` {what}"),
+                fix,
+            )),
             None => found.push(at(
                 1,
                 &format!("The workflow has no job `{name}`, which {what}"),
@@ -64,80 +90,145 @@ pub fn publishing(text: &str) -> Vec<Finding> {
         "build",
         "does not install what writes the wheel from its lock with every hash required, and check their licences, before it packs",
         &format!(
-            "Install with `uv pip install --no-config --python wheel-env {BUILD_INSTALL}`, then run `wheel-env/bin/python -I {BUILD_LICENCES}`, before `{PLATFORM}`."
+            "Install with `uv pip install --no-config --python wheel-env {BUILD_INSTALL}`, then run `wheel-env/bin/python -I {BUILD_LICENCES}`, before `{PLATFORM}`, each in a step of its own."
         ),
-        &|job| before(job, BUILD_INSTALL, BUILD_LICENCES) && before(job, BUILD_LICENCES, PLATFORM),
+        &|job| in_order(job, &[BUILD_INSTALL, BUILD_LICENCES, PLATFORM]),
     );
     need(
         "prove",
         "does not check the wheel against the one list of what it may hold",
         &format!("Run `python3 -I {CHECK_WHEEL} \"artefacts/$WHEEL\"` before the validators."),
-        &|job| has(job, CHECK_WHEEL),
+        &|job| parsed::step_running(job, CHECK_WHEEL).is_some(),
     );
     need(
         "publish-pypi",
         "does not check each wheel against the list and PyPI's tag rule before it uploads",
         &format!("Run `python3 -I {CHECK_WHEEL} wheels/*.whl` in a step before the upload."),
-        &|job| before(job, CHECK_WHEEL, PYPI_ACTION),
+        &|job| matches!((parsed::step_running(job, CHECK_WHEEL), uses(job, PYPI_ACTION)), (Some(check), Some(upload)) if check < upload),
     );
     need(
         "publish-pypi",
         "does not upload with PyPI's own publishing action, attestations on",
         "Upload with `pypa/gh-action-pypi-publish`, pinned by its commit, and set no `attestations: false`.",
-        &|job| has(job, PYPI_ACTION) && !job.lines.iter().any(|line| attestations_off(line)),
+        &|job| {
+            uses(job, PYPI_ACTION)
+                .and_then(|index| parsed::steps(job).get(index))
+                .is_some_and(|step| {
+                    step.pointer("/with/attestations").is_none_or(|value| {
+                        !matches!(value, Value::Bool(false))
+                            && value
+                                .as_str()
+                                .is_none_or(|text| !text.trim().eq_ignore_ascii_case("false"))
+                    })
+                })
+        },
     );
     need(
         "publish-npm",
         "does not hand npm the packages in the producer's order, the platforms' first and the package that chooses last",
         &format!("Read the order from `python3 -I {NPM_ORDER} --within artefacts`."),
-        &|job| has(job, NPM_ORDER),
+        &|job| parsed::step_running(job, NPM_ORDER).is_some(),
     );
-    need(
-        "publish-github",
-        "does not wait on every registry, and the release on GitHub comes last",
-        &format!("Give the job `needs:` with {}.", REGISTRIES.join(", ")),
-        &|job| {
-            job.lines
+    for (index, name) in CHAIN.iter().enumerate() {
+        let before: Vec<&str> = index
+            .checked_sub(1)
+            .and_then(|previous| CHAIN.get(previous))
+            .map_or_else(|| PROOFS.to_vec(), |previous| vec![*previous]);
+        need(
+            name,
+            &format!(
+                "does not wait on {}, and the publishing jobs run one after the other: {}",
+                before.join(", "),
+                CHAIN.join(", then ")
+            ),
+            &format!(
+                "Give the job `needs:` holding {}, and no other publishing job.",
+                before.join(", ")
+            ),
+            &|job| {
+                let needs = parsed::names(job.get("needs"));
+                before.iter().all(|wanted| needs.contains(wanted))
+                    && CHAIN.iter().filter(|other| needs.contains(*other)).count()
+                        == usize::from(index > 0)
+            },
+        );
+    }
+    for (id, job) in &all {
+        let line = parsed::line_of_job(text, id);
+        for step in parsed::steps(job) {
+            for executed in parsed::executed(step) {
+                if SWALLOWED.iter().any(|words| executed.contains(words)) {
+                    found.push(at(
+                        line,
+                        &format!("The job `{id}` lets a failure through: `{executed}`"),
+                        "Let the command fail the step: take out what swallows its failure.",
+                    ));
+                }
+                let installs = [
+                    "pip install",
+                    "pip3 install",
+                    "uv pip install",
+                    "uv tool install",
+                    "pipx install",
+                ]
                 .iter()
-                .find_map(|line| line.trim().strip_prefix("needs: "))
-                .is_some_and(|needs| REGISTRIES.iter().all(|registry| needs.contains(registry)))
-        },
-    );
-    for job in &all {
-        for line in job.lines.iter().filter(|line| line.contains("pip install")) {
-            let locked = line.contains("--require-hashes")
-                && line.contains("packaging/")
-                && line.contains(" -r ");
-            if !locked {
-                found.push(at(job.line, &format!("The job `{}` installs from an index without a lock's hashes: `{}`", job.name, line.trim()), "Install a lock of `packaging/` with `--require-hashes`, which names each package at one version with its hashes."));
+                .any(|words| executed.contains(words));
+                if installs
+                    && !(executed.contains("--require-hashes")
+                        && executed.contains(" -r ")
+                        && executed.contains("packaging/"))
+                {
+                    found.push(at(line, &format!("The job `{id}` installs from an index without a lock's hashes: `{executed}`"), "Install a lock of `packaging/` with `--require-hashes`, which names each package at one version with its hashes."));
+                }
+                let cargo = [
+                    "cargo build",
+                    "cargo package",
+                    "cargo publish",
+                    "cargo install",
+                ]
+                .iter()
+                .any(|words| executed.contains(words));
+                if cargo && !executed.contains("--locked") {
+                    found.push(at(
+                        line,
+                        &format!("The job `{id}` runs cargo without its lockfile: `{executed}`"),
+                        "Give the command `--locked`, so that it builds what `Cargo.lock` names.",
+                    ));
+                }
+                if executed.contains("cargo publish") && !executed.contains("--no-verify") {
+                    found.push(at(line, &format!("The job `{id}` compiles the crates beside its credential: `{executed}`"), "Publish with `--no-verify`: the job `crates` built each crate from its package, and the bytes are checked equal."));
+                }
             }
+        }
+    }
+    for value in parsed::strings(&document) {
+        if value.contains("secrets.") {
+            found.push(at(1, &format!("The workflow names a stored secret: `{value}`"), "Take it out: every registry is reached by trusted publishing, and the workflow holds no secret."));
         }
     }
     found
 }
 
-/// Whether a line of the job holds `text`.
-fn has(job: &Job<'_>, text: &str) -> bool {
-    job.lines.iter().any(|line| line.contains(text))
+/// Whether the job runs each of `texts` in executed lines, in that order:
+/// each in a later step than the one before it, or later in the same step.
+fn in_order(job: &Value, texts: &[&str]) -> bool {
+    let at: Vec<Option<(usize, usize)>> = texts
+        .iter()
+        .map(|text| parsed::position(job, text))
+        .collect();
+    at.iter().all(Option::is_some)
+        && at
+            .windows(2)
+            .all(|pair| matches!(pair, [Some(first), Some(then)] if first < then))
 }
 
-/// Whether the job's first line holding `first` comes before its first line
-/// holding `then`, and both are there.
-fn before(job: &Job<'_>, first: &str, then: &str) -> bool {
-    let at = |text: &str| job.lines.iter().position(|line| line.contains(text));
-    matches!((at(first), at(then)), (Some(a), Some(b)) if a < b)
-}
-
-/// Whether a line turns the action's attestations off.
-fn attestations_off(line: &str) -> bool {
-    line.trim()
-        .strip_prefix("attestations:")
-        .is_some_and(|value| {
-            value
-                .trim()
-                .trim_matches(['"', '\''])
-                .eq_ignore_ascii_case("false")
-        })
+/// The index of the job's first step that uses the action `prefix` names.
+fn uses(job: &Value, prefix: &str) -> Option<usize> {
+    parsed::steps(job).iter().position(|step| {
+        step.get("uses")
+            .and_then(Value::as_str)
+            .is_some_and(|uses| uses.starts_with(prefix))
+    })
 }
 
 fn at(line: u32, message: &str, fix: &str) -> Finding {
@@ -148,7 +239,7 @@ fn at(line: u32, message: &str, fix: &str) -> Finding {
 mod tests {
     use super::publishing;
 
-    const JOBS: &str = "jobs:\n  build:\n    steps:\n      - run: uv pip install --no-config --python wheel-env --require-hashes --only-binary :all: -r packaging/wheel/build.txt\n      - run: wheel-env/bin/python -I packaging/package.py build-licences\n      - run: wheel-env/bin/python -I packaging/package.py platform --target x\n  prove-musl:\n    steps:\n      - run: pip install --quiet --require-hashes --only-binary :all: -r /w/packaging/musl/uv.txt\n  prove:\n    steps:\n      - run: python3 -I packaging/package.py check-wheel \"artefacts/$WHEEL\"\n  publish-pypi:\n    steps:\n      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n      - uses: pypa/gh-action-pypi-publish@abc # v1\n        with:\n          packages-dir: wheels/\n  publish-npm:\n    steps:\n      - run: order=$(python3 -I packaging/package.py npm-order --within artefacts)\n  publish-github:\n    needs: [plan, publish-crates, publish-pypi, publish-npm]\n";
+    const JOBS: &str = "jobs:\n  build:\n    steps:\n      - run: |\n          uv pip install --no-config --python wheel-env --require-hashes --only-binary :all: -r packaging/wheel/build.txt\n      - run: wheel-env/bin/python -I packaging/package.py build-licences\n      - run: |\n          cargo build --release --locked -p munus\n          wheel-env/bin/python -I packaging/package.py platform --target x\n  prove-musl:\n    steps:\n      - run: |\n          pip install --quiet --require-hashes --only-binary :all: -r /w/packaging/musl/uv.txt\n  prove:\n    steps:\n      - run: python3 -I packaging/package.py check-wheel \"artefacts/$WHEEL\"\n  publish-npm:\n    needs: [review, attest, prove, prove-musl]\n    steps:\n      - run: order=$(python3 -I packaging/package.py npm-order --within artefacts)\n  publish-crates:\n    needs: [publish-npm]\n    steps:\n      - run: cargo publish --locked --no-verify \"${args[@]}\"\n  publish-pypi:\n    needs: [publish-crates]\n    steps:\n      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n      - uses: pypa/gh-action-pypi-publish@abc # v1\n        with:\n          packages-dir: wheels/\n  publish-github:\n    needs: [plan, publish-pypi]\n";
 
     fn said(text: &str) -> Vec<String> {
         publishing(text)
@@ -157,27 +248,62 @@ mod tests {
             .collect()
     }
 
+    fn holds(found: &[String], words: &str) -> bool {
+        found.iter().any(|message| message.contains(words))
+    }
+
     #[test]
     fn the_order_the_checks_before_upload_and_the_attestations_hold() {
+        assert!(super::parsed::document(JOBS).is_ok());
         assert_eq!(said(JOBS), Vec::<String>::new());
         let off = said(&JOBS.replace(
             "packages-dir: wheels/",
             "packages-dir: wheels/\n          attestations: 'false'",
         ));
-        assert!(off[0].contains("attestations on"), "{off:?}");
+        assert!(holds(&off, "attestations on"), "{off:?}");
+        let off_unquoted = said(&JOBS.replace(
+            "packages-dir: wheels/",
+            "packages-dir: wheels/\n          attestations: false",
+        ));
+        assert!(holds(&off_unquoted, "attestations on"), "{off_unquoted:?}");
         let late = said(&JOBS.replace(
             "      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n      - uses: pypa/gh-action-pypi-publish@abc # v1\n",
             "      - uses: pypa/gh-action-pypi-publish@abc # v1\n      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n",
         ));
-        assert!(late[0].contains("before it uploads"), "{late:?}");
+        assert!(holds(&late, "before it uploads"), "{late:?}");
+        let commented = said(&JOBS.replace(
+            "      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n",
+            "      - run: |\n          # python3 -I packaging/package.py check-wheel wheels/*.whl\n          true\n",
+        ));
+        assert!(holds(&commented, "before it uploads"), "{commented:?}");
         let unordered = said(&JOBS.replace("package.py npm-order --within", "x"));
-        assert!(unordered[0].contains("in the producer's order"));
-        let early = said(&JOBS.replace(", publish-npm]", "]"));
-        assert!(early[0].contains("comes last"));
+        assert!(holds(&unordered, "in the producer's order"));
+        let early = said(&JOBS.replace("    needs: [plan, publish-pypi]\n", "    needs: [plan]\n"));
+        assert!(
+            holds(
+                &early,
+                "The job `publish-github` does not wait on publish-pypi"
+            ),
+            "{early:?}"
+        );
+        let parallel = said(&JOBS.replace(
+            "    needs: [publish-crates]\n",
+            "    needs: [review, attest, prove, prove-musl]\n",
+        ));
+        assert!(
+            holds(
+                &parallel,
+                "The job `publish-pypi` does not wait on publish-crates"
+            ),
+            "{parallel:?}"
+        );
         let unchecked = said(&JOBS.replace(" check-wheel \"artefacts", " other \"artefacts"));
-        assert!(unchecked[0].contains("The job `prove` does not check the wheel"));
+        assert!(holds(
+            &unchecked,
+            "The job `prove` does not check the wheel"
+        ));
         let gone = said(&JOBS.replace("  publish-npm:", "  publish-npm-later:"));
-        assert!(gone[0].contains("has no job `publish-npm`"));
+        assert!(holds(&gone, "has no job `publish-npm`"));
     }
 
     #[test]
@@ -187,34 +313,53 @@ mod tests {
             "hatchling==1.33.0",
         ));
         assert!(
-            unhashed
-                .iter()
-                .any(|m| m.contains("The job `build` does not install")),
+            holds(&unhashed, "The job `build` does not install"),
             "{unhashed:?}"
         );
         assert!(
-            unhashed
-                .iter()
-                .any(|m| m.contains("installs from an index without a lock's hashes")),
+            holds(&unhashed, "installs from an index without a lock's hashes"),
             "{unhashed:?}"
         );
         let unchecked = said(&JOBS.replace(" build-licences", " other"));
-        assert!(
-            unchecked[0].contains("check their licences"),
-            "{unchecked:?}"
-        );
+        assert!(holds(&unchecked, "check their licences"), "{unchecked:?}");
         let late = said(&JOBS.replace(
-            "build-licences\n      - run: wheel-env/bin/python -I packaging/package.py platform",
-            "platform\n      - run: wheel-env/bin/python -I packaging/package.py build-licences",
+            "      - run: wheel-env/bin/python -I packaging/package.py build-licences\n      - run: |\n          cargo build --release --locked -p munus\n          wheel-env/bin/python -I packaging/package.py platform --target x\n",
+            "      - run: |\n          cargo build --release --locked -p munus\n          wheel-env/bin/python -I packaging/package.py platform --target x\n      - run: wheel-env/bin/python -I packaging/package.py build-licences\n",
         ));
-        assert!(late[0].contains("before it packs"), "{late:?}");
+        assert!(holds(&late, "before it packs"), "{late:?}");
         let uv = said(&JOBS.replace(
-            "--require-hashes --only-binary :all: -r /w/packaging/musl/uv.txt",
-            "uv==0.13.6",
+            "pip install --quiet --require-hashes --only-binary :all: -r /w/packaging/musl/uv.txt",
+            "pip3 install --quiet uv==0.13.6",
         ));
         assert!(
-            uv[0].contains("The job `prove-musl` installs from an index"),
+            holds(&uv, "The job `prove-musl` installs from an index"),
             "{uv:?}"
         );
+    }
+
+    #[test]
+    fn a_failure_let_through_cargo_unlocked_a_compiling_publish_and_a_secret_are_found() {
+        let swallowed = said(&JOBS.replace("build-licences\n", "build-licences || true\n"));
+        assert!(holds(&swallowed, "lets a failure through"), "{swallowed:?}");
+        let unlocked = said(&JOBS.replace(
+            "cargo build --release --locked -p munus",
+            "cargo build --release -p munus",
+        ));
+        assert!(
+            holds(&unlocked, "runs cargo without its lockfile"),
+            "{unlocked:?}"
+        );
+        let verifying = said(&JOBS.replace(
+            "cargo publish --locked --no-verify",
+            "cargo publish --locked",
+        ));
+        assert!(
+            holds(&verifying, "compiles the crates beside its credential"),
+            "{verifying:?}"
+        );
+        let secret = said(&format!(
+            "env:\n  NODE_AUTH_TOKEN: ${{{{ secrets.NPM_TOKEN }}}}\n{JOBS}"
+        ));
+        assert!(holds(&secret, "names a stored secret"), "{secret:?}");
     }
 }

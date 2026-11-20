@@ -258,6 +258,32 @@ def linux_binary(binary: bytes) -> tuple[str, bool]:
     return ELF_MACHINES.get(machine, hex(machine)), 3 not in kinds  # 3 is PT_INTERP
 
 
+# The processor a wheel tag's architecture names, as the binary's header
+# gives it.
+TAG_ARCHES = {"x86_64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}
+
+# The oldest macOS a Rust target's binary states by default, for the
+# stand-in headers of the producer's cases; the build checks the real one.
+RUST_MACOS = {"x86_64-apple-darwin": (10, 12), "aarch64-apple-darwin": (11, 0)}
+MACH_O_CPU = {"x86_64": 0x01000007, "aarch64": 0x0100000C}
+ELF_MACHINE = {"x86_64": 0x3E, "aarch64": 0xB7}
+
+
+def stand_in_binary(target: str, macos: tuple[int, int] | None = None, interpreter: bool = False) -> bytes:
+    """A binary's header as the build of `target` writes it, and nothing
+    else: a Mach-O with `LC_BUILD_VERSION` stating `macos` (Rust's default
+    for the target when None), or a static ELF (with `PT_INTERP` when
+    `interpreter`)."""
+    cpu = target.split("-")[0]
+    if target.endswith("-apple-darwin"):
+        major, minor = macos or RUST_MACOS[target]
+        command = struct.pack("<IIIIII", 0x32, 24, 1, (major << 16) | (minor << 8), 0, 0)
+        return struct.pack("<IIiIIIII", 0xFEEDFACF, MACH_O_CPU[cpu], 0, 2, 1, len(command), 0, 0) + command
+    kinds = [1, 3] if interpreter else [1]
+    header = b"\x7fELF\x02\x01" + bytes(10) + struct.pack("<HHIQQQIHHHHHH", 2, ELF_MACHINE[cpu], 1, 0, 64, 0, 0, 64, 56, len(kinds), 0, 0, 0)
+    return header + b"".join(struct.pack("<II", kind, 0) + bytes(48) for kind in kinds)
+
+
 def meets_tags(platform: dict, binary: bytes) -> None:
     """Refuses a binary that its target and its wheel's tags would promise to
     a machine it does not run on: another processor, a newer macOS, a C
@@ -275,6 +301,10 @@ def meets_tags(platform: dict, binary: bytes) -> None:
             sys.exit("package.py: the binary loads a C library, and its tags promise it runs with any.")
     if cpu != wanted:
         sys.exit(f"package.py: the binary is for `{cpu}`, and `{platform['target']}` is for `{wanted}`.")
+    for tag in platform["wheel"]:
+        arch = next((name for name in TAG_ARCHES if tag.endswith(f"_{name}")), None)
+        if TAG_ARCHES.get(arch) != cpu:
+            sys.exit(f"package.py: the tag `{tag}` is for `{arch}`, and the binary is for `{cpu}`.")
 
 
 def write_bytes(path: Path, data: bytes, mode: int = 0o644) -> None:
@@ -867,6 +897,22 @@ def self_check(release: Release) -> None:
     results.append(("an exception taken with another licence is not admitted: `MPL-2.0 WITH x`", any("which the policy does not admit" in p for p in build_licence_problems({**stated, "pathspec": "MPL-2.0 WITH Classpath-exception-2.0"}, allow, release.exceptions, lock))))
     second = [*release.exceptions, {"package": "tomlkit", "licence": "GPL-3.0-only"}]
     results.append(("a second exception is refused", any("admits one at most" in p for p in build_licence_problems({**stated, "tomlkit": "GPL-3.0-only"}, allow, second, lock))))
+    def meets(platform: dict, binary: bytes) -> str:
+        try:
+            meets_tags(platform, binary)
+        except SystemExit as stop:
+            return str(stop.code)
+        return ""
+
+    results.append(("every platform of `release.toml` meets a stand-in binary of its target", all(meets(p, stand_in_binary(p["target"])) == "" for p in release.platforms)))
+    by_target = {p["target"]: p for p in release.platforms}
+    linux = by_target.get("x86_64-unknown-linux-musl", release.platforms[-1])
+    lying = {**linux, "wheel": [tag.replace("x86_64", "aarch64") for tag in linux["wheel"]]}
+    results.append(("an x86_64 binary's wheel tagged aarch64 is refused", "is for `aarch64`" in meets(lying, stand_in_binary(linux["target"]))))
+    mac = by_target.get("aarch64-apple-darwin", release.platforms[0])
+    results.append(("an arm64 macOS wheel tagged macosx_10_9 is refused", "promises 10.9" in meets({**mac, "wheel": ["macosx_10_9_arm64"]}, stand_in_binary(mac["target"]))))
+    results.append(("a binary for another processor is refused", "is for `x86_64`" in meets(mac, stand_in_binary("x86_64-apple-darwin"))))
+    results.append(("a Linux binary that loads a C library is refused", "loads a C library" in meets(linux, stand_in_binary(linux["target"], interpreter=True))))
     order = npm_order(release)
     platforms = [release.npm_file(p["npm"]) for p in release.platforms]
     results.append(("npm receives every platform's package once, then the package that chooses, last", order[:-1] == platforms and order[-1] == release.npm_file(PROGRAM)))

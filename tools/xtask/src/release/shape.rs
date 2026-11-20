@@ -9,16 +9,18 @@
 //! second for each of its four reasons.
 //! Each finding falls on the workflow's job, or on the gate.
 
+use serde_json::Value;
+
 use crate::context::Context;
 use crate::finding::{Finding, Outcome};
-use crate::release::{LINT, WORKFLOW, script, unwritten};
+use crate::release::{LINT, WORKFLOW, parsed, script, unwritten};
 use crate::system::System;
 
 /// The gate's script, from the root.
 pub const GATE: &str = "packaging/gate.py";
 
-/// The step that runs the gate, as a publishing job writes it.
-const GATE_STEP: &str = "run: python3 -I packaging/gate.py";
+/// The command that runs the gate, as a publishing job's step runs it.
+const GATE_RUN: &str = "python3 -I packaging/gate.py";
 
 /// What a publishing job's `if:` holds, each in full.
 const CONDITIONS: [&str; 4] = [
@@ -53,144 +55,164 @@ pub const UNAPPROVED: &str = "[]";
 /// What starts the workflow: by hand, alone.
 const TRIGGER: &str = "workflow_dispatch";
 
-/// The finding of each trigger of the workflow's `text` but `TRIGGER`.
+/// The publishing jobs' one condition, exactly: started by hand with
+/// `publish`, from `main`, on a public repository.
+pub const CONDITION: &str = "${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}";
+
+/// The finding of the workflow's `text` when it cannot be parsed.
+fn unread(why: &str) -> Finding {
+    Finding::new(
+        LINT,
+        WORKFLOW,
+        1,
+        &format!("The workflow is not one YAML document that the stage can read: {why}"),
+        "Write it as one YAML document, each key once.",
+    )
+}
+
+/// The findings of `rule` on the parsed workflow; none when the text is
+/// empty, as when the workflow cannot be read; the finding of a text that
+/// cannot be parsed.
+fn judged(text: &str, rule: fn(&str, &Value) -> Vec<Finding>) -> Vec<Finding> {
+    if text.trim().is_empty() {
+        return Vec::new();
+    }
+    match parsed::document(text) {
+        Ok(document) => rule(text, &document),
+        Err(why) => vec![unread(&why)],
+    }
+}
+
+/// The finding of each trigger of the workflow's `text` but `TRIGGER`,
+/// however its key `on` is quoted.
 #[must_use]
 pub fn triggers(text: &str) -> Vec<Finding> {
-    let mut found = Vec::new();
-    let mut inside = false;
-    for (index, line) in text.lines().enumerate() {
-        let number = u32::try_from(index + 1).unwrap_or(u32::MAX);
-        if line == "on:" {
-            inside = true;
-            continue;
-        }
-        if !inside {
-            continue;
-        }
-        if !line.is_empty() && !line.starts_with(' ') {
-            break;
-        }
-        let key = line
-            .strip_prefix("  ")
-            .and_then(|rest| rest.strip_suffix(':'))
-            .filter(|key| !key.starts_with(' ') && !key.starts_with('#'));
-        if let Some(key) = key.filter(|key| *key != TRIGGER) {
-            found.push(Finding::new(LINT, WORKFLOW, number, &format!("The workflow is started by `{key}`, and a release is started by hand alone"), "Take the trigger out: the release is `workflow_dispatch` alone, and a pull request is judged by the stage `release` of `cargo xtask verify`."));
-        }
-    }
-    found
+    judged(text, triggers_in)
 }
 
-/// One job of the workflow: its name, the line it starts at, and its lines.
-pub(super) struct Job<'a> {
-    pub(super) name: &'a str,
-    pub(super) line: u32,
-    pub(super) lines: Vec<&'a str>,
-}
-
-/// The jobs of a workflow's text, each a key two spaces in under `jobs:`.
-pub(super) fn jobs(text: &str) -> Vec<Job<'_>> {
-    let mut found: Vec<Job<'_>> = Vec::new();
-    let mut inside = false;
-    for (index, line) in text.lines().enumerate() {
-        if line == "jobs:" {
-            inside = true;
-            continue;
-        }
-        if !inside {
-            continue;
-        }
-        let head = line
-            .strip_prefix("  ")
-            .and_then(|rest| rest.strip_suffix(':'));
-        match head {
-            Some(name) if !name.starts_with(' ') && !name.starts_with('#') => found.push(Job {
-                name,
-                line: u32::try_from(index + 1).unwrap_or(u32::MAX),
-                lines: Vec::new(),
-            }),
-            Some(_) | None => {
-                if let Some(job) = found.last_mut() {
-                    job.lines.push(line);
-                }
-            }
-        }
+/// The triggers' findings in the parsed `document` of `text`.
+fn triggers_in(text: &str, document: &Value) -> Vec<Finding> {
+    let on = document.get("on");
+    let keys: Vec<&str> = match on {
+        Some(Value::Object(events)) => events.keys().map(String::as_str).collect(),
+        Some(other) => parsed::names(Some(other)),
+        None => Vec::new(),
+    };
+    let line = text
+        .lines()
+        .position(|line| matches!(line.trim_end(), "on:" | "'on':" | "\"on\":"))
+        .map_or(1, |index| u32::try_from(index + 2).unwrap_or(u32::MAX));
+    let fix = "Take the trigger out: the release is `workflow_dispatch` alone, and a pull request is judged by the stage `release` of `cargo xtask verify`.";
+    let mut found: Vec<Finding> = keys
+        .iter()
+        .filter(|key| **key != TRIGGER)
+        .map(|key| {
+            Finding::new(
+                LINT,
+                WORKFLOW,
+                line,
+                &format!(
+                    "The workflow is started by `{key}`, and a release is started by hand alone"
+                ),
+                fix,
+            )
+        })
+        .collect();
+    if !keys.contains(&TRIGGER) {
+        found.push(Finding::new(
+            LINT,
+            WORKFLOW,
+            line,
+            "The workflow is not started by hand (`workflow_dispatch`)",
+            fix,
+        ));
     }
     found
 }
 
 /// The finding of each job of the workflow's `text` that breaks the gate's
-/// shape.
+/// shape: a job bound to the environment `release` has exactly
+/// [`CONDITION`] as its `if:`, nothing that lets a failure through, its
+/// checkout first and the gate second; no other job but `attest` may mint a
+/// credential.
 #[must_use]
 pub fn shape(text: &str) -> Vec<Finding> {
+    judged(text, shape_in)
+}
+
+/// The gate's findings in the parsed `document` of `text`.
+fn shape_in(text: &str, document: &Value) -> Vec<Finding> {
     let mut found = Vec::new();
-    for job in jobs(text) {
-        let gated = job
-            .lines
-            .iter()
-            .any(|line| line.trim() == "environment: release");
-        let mints = job
-            .lines
-            .iter()
-            .any(|line| line.trim().starts_with("id-token: write"));
+    for (id, job) in parsed::jobs(document) {
+        let at = |what: &str, fix: &str| {
+            Finding::new(
+                LINT,
+                WORKFLOW,
+                parsed::line_of_job(text, id),
+                &format!("The job `{id}` {what}"),
+                fix,
+            )
+        };
+        let gated = job.get("environment").and_then(Value::as_str) == Some("release")
+            || job.pointer("/environment/name").and_then(Value::as_str) == Some("release");
+        let mints = parsed::permissions(job)
+            .get("id-token")
+            .and_then(Value::as_str)
+            == Some("write");
         if !gated {
-            if mints && job.name != SIGNER {
-                found.push(at_job(&job, "may mint a credential (`id-token: write`) outside the environment `release`", "Bind the job to `environment: release` with the publishing jobs' `if:` and gate, or take `id-token: write` away."));
+            if mints && id != SIGNER {
+                found.push(at("may mint a credential (`id-token: write`) outside the environment `release`", "Bind the job to `environment: release` with the publishing jobs' `if:` and gate, or take `id-token: write` away."));
             }
             continue;
         }
-        let condition = job
-            .lines
-            .iter()
-            .find_map(|line| line.trim().strip_prefix("if: "))
-            .unwrap_or_default();
+        let condition = job.get("if").and_then(Value::as_str).unwrap_or_default();
         let missing: Vec<&str> = CONDITIONS
             .into_iter()
             .filter(|wanted| !condition.contains(wanted))
             .collect();
+        let fix = format!("Give the job exactly `if: {CONDITION}`.");
         if !missing.is_empty() {
-            found.push(at_job(
-                &job,
+            found.push(at(
                 &format!("publishes without `{}` in its `if:`", missing.join("`, `")),
-                &format!("Give the job `if: ${{{{ {} }}}}`.", CONDITIONS.join(" && ")),
+                &fix,
+            ));
+        } else if condition.trim() != CONDITION
+            && condition.trim() != CONDITION.trim_start_matches("${{ ").trim_end_matches(" }}")
+        {
+            found.push(at(
+                &format!(
+                    "publishes on `if: {condition}`, which is not exactly the publishing condition"
+                ),
+                &fix,
             ));
         }
-        let steps: Vec<Vec<&str>> = job
-            .lines
-            .iter()
-            .skip_while(|line| line.trim() != "steps:")
-            .skip(1)
-            .fold(Vec::new(), |mut steps: Vec<Vec<&str>>, line| {
-                if line.trim_start().starts_with("- ") || steps.is_empty() {
-                    steps.push(Vec::new());
-                }
-                if let Some(step) = steps.last_mut() {
-                    step.push(line);
-                }
-                steps
-            });
-        let checkout = steps.first().is_some_and(|step| {
-            step.iter()
-                .any(|line| line.contains("uses: actions/checkout@"))
-        });
+        let steps = parsed::steps(job);
+        let lets_through = job.get("continue-on-error").is_some()
+            || steps
+                .iter()
+                .any(|step| step.get("continue-on-error").is_some());
+        if lets_through {
+            found.push(at(
+                "lets a failure through (`continue-on-error`)",
+                "Take `continue-on-error` out of the job and its steps.",
+            ));
+        }
+        let checkout = steps
+            .first()
+            .and_then(|step| step.get("uses"))
+            .and_then(Value::as_str)
+            .is_some_and(|uses| uses.starts_with("actions/checkout@"));
         let gate = steps
             .get(1)
-            .is_some_and(|step| step.iter().any(|line| line.trim() == GATE_STEP));
+            .and_then(|step| step.get("run"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            == Some(GATE_RUN);
         if !checkout || !gate {
-            found.push(at_job(&job, &format!("does not run `{GATE}` as its first step after the checkout, so nothing refuses an environment that is no gate"), &format!("Make the job's first step the checkout and its second `{GATE_STEP}`, with `GH_TOKEN` and the job's `actions: read`.")));
+            found.push(at(&format!("does not run `{GATE}` as its first step after the checkout, so nothing refuses an environment that is no gate"), &format!("Make the job's first step the checkout and its second `run: {GATE_RUN}`, with `GH_TOKEN` and the job's `actions: read`.")));
         }
     }
     found
-}
-
-fn at_job(job: &Job<'_>, what: &str, fix: &str) -> Finding {
-    Finding::new(
-        LINT,
-        WORKFLOW,
-        job.line,
-        &format!("The job `{}` {what}", job.name),
-        fix,
-    )
 }
 
 /// The finding of a gate that passes an open environment or refuses a

@@ -71,14 +71,14 @@ def check() -> None:
     def release(tag: str, published: str | None, draft: bool = False, pre: bool = False) -> dict:
         return {"tag_name": tag, "draft": draft, "prerelease": pre, "published_at": published}
 
-    two = json.dumps([release("v0.2.0", "2026-12-01T10:00:00Z"), release("v0.1.0", "2026-11-01T10:00:00Z")])
+    two = json.dumps([release("v9.2.0", "2026-12-01T10:00:00Z"), release("v9.1.0", "2026-11-01T10:00:00Z")])
     cases = [
-        ("the release published last is the last release", last_published(two) == "v0.2.0"),
-        ("a draft, even a newer one, is not a release", last_published(json.dumps([release("v9.0.0", None, draft=True)]) + json.dumps([release("v0.1.0", "2026-11-01T10:00:00Z")])) == "v0.1.0"),
-        ("a pre-release published last is the last release", last_published(json.dumps([release("v0.3.0-rc.1", "2026-12-02T10:00:00Z", pre=True)]) + two) == "v0.3.0-rc.1"),
-        ("the order of the answer does not matter, the time does", last_published(json.dumps([release("v0.1.0", "2026-11-01T10:00:00Z"), release("v0.2.0", "2026-12-01T10:00:00Z")])) == "v0.2.0"),
+        ("the release published last is the last release", last_published(two) == "v9.2.0"),
+        ("a draft, even a newer one, is not a release", last_published(json.dumps([release("v9.9.0", None, draft=True)]) + json.dumps([release("v9.1.0", "2026-11-01T10:00:00Z")])) == "v9.1.0"),
+        ("a pre-release published last is the last release", last_published(json.dumps([release("v9.3.0-rc.1", "2026-12-02T10:00:00Z", pre=True)]) + two) == "v9.3.0-rc.1"),
+        ("the order of the answer does not matter, the time does", last_published(json.dumps([release("v9.1.0", "2026-11-01T10:00:00Z"), release("v9.2.0", "2026-12-01T10:00:00Z")])) == "v9.2.0"),
         ("with no release published there is no last release", last_published("[]") is None and last_published("") is None),
-        ("pages joined by a line are read as one answer", last_published(json.dumps([release("v0.1.0", "2026-11-01T10:00:00Z")]) + "\n" + json.dumps([release("v0.2.0", "2026-12-01T10:00:00Z")]) + "\n") == "v0.2.0"),
+        ("pages joined by a line are read as one answer", last_published(json.dumps([release("v9.1.0", "2026-11-01T10:00:00Z")]) + "\n" + json.dumps([release("v9.2.0", "2026-12-01T10:00:00Z")]) + "\n") == "v9.2.0"),
     ]
     for what, passed in cases:
         print(("pass: " if passed else "FAIL: ") + what)

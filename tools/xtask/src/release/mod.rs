@@ -19,7 +19,9 @@
 
 pub mod cases;
 pub mod checks;
+pub mod held;
 pub mod licence;
+pub mod parsed;
 pub mod places;
 pub mod publishing;
 pub mod rerun;
@@ -97,6 +99,11 @@ impl Stage for Release {
         findings.extend(publishing::publishing(&workflow));
         let home = system.read(&context.root.join(HOME)).unwrap_or_default();
         findings.extend(licence::exceptions(&home));
+        let recorded = held::held(context, system);
+        if !recorded.failures.is_empty() {
+            return with(recorded, findings);
+        }
+        findings.extend(recorded.findings);
         if places::python_spelling(&stated.version).is_none() {
             // The producer refuses such a version, and its finding is above.
             return Outcome::found(findings);

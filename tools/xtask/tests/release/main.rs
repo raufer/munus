@@ -42,6 +42,17 @@ const LAUNCHER: (&str, &str) = (
     "/r/packaging/npm/munus.js",
     include_str!("../../../../packaging/npm/munus.js"),
 );
+/// The locks that the stage's record holds, as the tree holds them.
+const LOCKS: [(&str, &str); 2] = [
+    (
+        "/r/packaging/wheel/build.txt",
+        include_str!("../../../../packaging/wheel/build.txt"),
+    ),
+    (
+        "/r/packaging/musl/uv.txt",
+        include_str!("../../../../packaging/musl/uv.txt"),
+    ),
+];
 
 /// The internal crates' version `by` releases after the tree's own: `0.0.(N + by)`.
 pub(crate) fn release_internal_after(by: u64) -> String {
@@ -74,6 +85,8 @@ fn tree() -> Fake {
         .with_file(PRODUCER.0, PRODUCER.1)
         .with_file(PUBLISHED.0, PUBLISHED.1)
         .with_file(LAUNCHER.0, LAUNCHER.1)
+        .with_file(LOCKS[0].0, LOCKS[0].1)
+        .with_file(LOCKS[1].0, LOCKS[1].1)
 }
 
 /// The stage's findings on `fake`, one line each.
@@ -357,9 +370,18 @@ fn a_publishing_job_outside_the_gate_is_a_finding_at_the_job() {
     let fake = tree().with_file(WORKFLOW.0, &workflow);
 
     let found = found(&fake);
+    let gate: Vec<&String> = found
+        .iter()
+        .filter(|line| line.contains("does not run `packaging/gate.py`"))
+        .collect();
+    let recorded: Vec<&String> = found
+        .iter()
+        .filter(|line| line.contains("differs from what `tools/xtask/src/release/held.yml` holds"))
+        .collect();
 
-    assert_eq!(found.len(), 4, "{found:?}");
-    for (line, job) in found.iter().zip([
+    assert_eq!(found.len(), 8, "{found:?}");
+    assert_eq!(recorded.len(), 4, "{found:?}");
+    for (line, job) in gate.iter().zip([
         "publish-crates",
         "publish-pypi",
         "publish-npm",
