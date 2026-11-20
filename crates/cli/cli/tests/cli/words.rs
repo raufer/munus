@@ -26,6 +26,13 @@ fn table() -> Result<spec::Table, String> {
     spec::table(&text)
 }
 
+/// The committed words are the specification's table of words.
+///
+/// Scenario: the committed `src/words.rs`, beside the module that the table of words of §12,
+/// read from `docs/spec/kernel.md` as the repository holds it, writes.
+///
+/// Expected behavior:
+/// - the committed module is the written one, byte for byte.
 #[test]
 fn the_committed_words_are_the_specification_s_table() {
     assert!(
@@ -65,6 +72,19 @@ fn describe_answers_each_word_with_its_meaning_and_its_section() {
     assert_eq!(table.rows.len(), 30);
 }
 
+/// The reader refuses a specification without its table of words.
+///
+/// Scenario: four texts given to the reader of the table: one with no section `Words`; one
+/// whose section `## 12. Words` holds no table; one whose table writes its word without bold;
+/// and one whose section `## 3. Words` holds a table of one word in bold, `plane`, meaning
+/// `the machine`.
+///
+/// Expected behavior:
+/// - the text with no section is refused;
+/// - the section with no table is refused;
+/// - the table without bold is refused, with a sentence that says so;
+/// - the last is read as the section `§3`, with one row;
+/// - that row's meaning is `the machine`.
 #[test]
 fn the_reader_refuses_a_specification_without_its_table() {
     assert!(spec::table("# A text\n\n## 1. Other\n").is_err());

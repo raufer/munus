@@ -231,6 +231,15 @@ mod tests {
         }
     }
 
+    /// Each kind's key is the one key its description carries on the wire.
+    ///
+    /// Scenario: the five kinds of what a name names, each with a description of its kind:
+    /// the leaf `describe`, an empty tree, the word `grant` of §12, the reason `timed_out`
+    /// and the code `usage`.
+    ///
+    /// Expected behavior:
+    /// - the kinds' keys, in order, are `Description::KEYS`;
+    /// - each description, written as JSON, is an object whose one key is its kind's key.
     #[test]
     fn each_key_is_the_one_its_description_carries_on_the_wire() {
         let text = |text: &str| Text::new(text).unwrap();
@@ -257,6 +266,19 @@ mod tests {
         }
     }
 
+    /// A name is answered as a leaf, then a reason, then a code, then a word.
+    ///
+    /// Scenario: a tree that holds the leaf `describe` alone, asked through `describe` for
+    /// `describe`, a leaf; `timed_out`, a reason; `refused`, a code; `grant`, a word of §12;
+    /// and for no name at all.
+    ///
+    /// Expected behavior:
+    /// - `describe` is described as a leaf;
+    /// - `timed_out` is described as a reason, and its one next action is
+    ///   `munus describe code transient`;
+    /// - `refused` is described as a code, with no next action;
+    /// - `grant` is described as a word, with no next action;
+    /// - no name is answered with the tree.
     #[test]
     fn a_name_is_answered_as_a_leaf_then_a_reason_then_a_code_then_a_word() {
         let tree = tree(&[]);
@@ -276,6 +298,21 @@ mod tests {
         assert_eq!(answered(&tree, &[]).0, "tree");
     }
 
+    /// A name of two things is answered as the first, with the literal command for the other.
+    ///
+    /// Scenario: a tree that holds `describe` and two more leaves at the paths `grant`, also
+    /// a word, and `refused`, also a code; each name asked with no key, and again with the
+    /// key of the thing it names second.
+    ///
+    /// Expected behavior:
+    /// - `grant` is described as a leaf, and its last next action is
+    ///   `munus describe word grant`;
+    /// - `word grant` is described as a word, and its one next action is
+    ///   `munus describe leaf grant`;
+    /// - `refused` is described as a leaf, and its last next action is
+    ///   `munus describe code refused`;
+    /// - `code refused` is described as a code, and its one next action is
+    ///   `munus describe leaf refused`.
     #[test]
     fn a_name_of_two_things_answers_the_first_and_gives_the_command_for_the_other() {
         let tree = tree(&["grant", "refused"]);
@@ -303,6 +340,23 @@ mod tests {
         );
     }
 
+    /// A name that names nothing is offered the names near it, or the listing when none is
+    /// near.
+    ///
+    /// Scenario: a tree that holds the leaf `describe` alone, asked through `describe` for
+    /// names that name nothing: `refsued`, near the code `refused`; `seat`, near the word
+    /// `seam`; `zzzzqqqqxxxx`, near nothing; under the key `word`, `zzzzqqqq`, near nothing;
+    /// under the key `code`, `grant`, a word; and under the key `tree`, `descibe`, near the
+    /// path `describe`. A name is near within a third of its length, §8.1.
+    ///
+    /// Expected behavior:
+    /// - each is refused `unknown_name`;
+    /// - `refsued`'s one next action is `munus describe refused`;
+    /// - `seat`'s one next action is `munus describe seam`;
+    /// - `zzzzqqqqxxxx`'s and `word zzzzqqqq`'s one next action is the listing,
+    ///   `munus describe`;
+    /// - `code grant`'s first next action is `munus describe word grant`;
+    /// - `tree descibe`'s one next action is `munus describe tree describe`.
     #[test]
     fn a_name_that_names_nothing_is_offered_the_names_near_it_or_the_listing() {
         let tree = tree(&[]);

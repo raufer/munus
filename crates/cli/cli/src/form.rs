@@ -179,6 +179,17 @@ mod tests {
         })
     }
 
+    /// `MUNUS_OUTPUT` asks for either form, and any other value is not understood.
+    ///
+    /// Scenario: a process with no variable set, and processes whose one variable is
+    /// `MUNUS_OUTPUT`, set in turn to the empty text, `json`, `human`, `Human` and `1`.
+    ///
+    /// Expected behavior:
+    /// - unset and empty, the variable asks for no form;
+    /// - `json` asks for JSON;
+    /// - `human` asks for the readable form;
+    /// - `Human` is not understood, and given back as it was set;
+    /// - `1` is not understood, and given back as it was set.
     #[test]
     fn the_variable_asks_for_either_form_and_refuses_any_other_value() {
         assert_eq!(settings(&[]).form(), Ok(None));
@@ -201,6 +212,18 @@ mod tests {
         );
     }
 
+    /// A rendering has colour on a terminal, unless `NO_COLOR` is set to a text that is not
+    /// empty.
+    ///
+    /// Scenario: a process with no variable set, writing to a terminal and to another
+    /// stream; and a process whose one variable is `NO_COLOR`, set to `1` and to the empty
+    /// text, writing to a terminal.
+    ///
+    /// Expected behavior:
+    /// - with no variable, colour is on for a terminal;
+    /// - with no variable, colour is off for another stream;
+    /// - with `NO_COLOR` set to `1`, colour is off for a terminal;
+    /// - with `NO_COLOR` empty, colour is on for a terminal.
     #[test]
     fn colour_needs_a_terminal_and_no_no_color() {
         assert_eq!(settings(&[]).colour(Stream::Terminal), Colour::On);
@@ -215,6 +238,13 @@ mod tests {
         );
     }
 
+    /// The refusal of `MUNUS_OUTPUT` names every value that is understood.
+    ///
+    /// Scenario: the forms, each with the value of `MUNUS_OUTPUT` that asks for it.
+    ///
+    /// Expected behavior:
+    /// - the values understood, as a refusal states them, are `` `json` or `human` ``,
+    ///   asserted whole.
     #[test]
     fn the_refusal_names_every_value_understood() {
         assert_eq!(Form::expected(), "`json` or `human`");

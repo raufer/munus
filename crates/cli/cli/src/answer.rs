@@ -324,6 +324,20 @@ mod tests {
         )
     }
 
+    /// A slow leaf at its time limit refuses `timed_out`, with the literal retry as its next
+    /// action.
+    ///
+    /// Scenario: the program's tree with one more leaf, `slow`, which never finishes; the
+    /// line `slow --human`, with no variable set, under a clock at which every limit has
+    /// passed already.
+    ///
+    /// Expected behavior:
+    /// - the output is asserted whole: it is not ok, its command is `slow` with empty
+    ///   `args`, its error is the code `transient` and the reason `timed_out` with the
+    ///   registry's message and no details, its fix says to run the same command again, and
+    ///   its one next action is `munus slow --human`, described as running the same command
+    ///   again;
+    /// - the form is the readable one.
     #[test]
     fn a_slow_leaf_at_its_limit_refuses_timed_out_with_the_literal_retry() {
         let (line, form) = output(
@@ -351,6 +365,13 @@ mod tests {
         assert_eq!(form, Form::Human);
     }
 
+    /// A leaf that finishes within its time limit gives what it ran to.
+    ///
+    /// Scenario: the program's tree and the line `describe grant`, with no variable set,
+    /// under a clock that waits for the leaf however long it takes.
+    ///
+    /// Expected behavior:
+    /// - the output's result describes the word `grant`.
     #[test]
     fn a_leaf_within_its_limit_gives_what_it_ran_to() {
         let (line, _) = output(
@@ -362,6 +383,16 @@ mod tests {
         assert_eq!(line["result"]["word"]["word"], "grant");
     }
 
+    /// Help is the same output as `describe`, for a leaf and for the root.
+    ///
+    /// Scenario: the program's tree, with no variable set, under a clock that waits for each
+    /// leaf however long it takes; three pairs of lines, a leaf's `--help` beside `describe`
+    /// of that leaf, the root's `--help` and the empty line each beside `describe`.
+    ///
+    /// Expected behavior:
+    /// - `describe --help` gives the same output, in the same form, as `describe describe`;
+    /// - `--help` gives the same output, in the same form, as `describe`;
+    /// - the empty line gives the same output, in the same form, as `describe`.
     #[test]
     fn help_is_the_same_value_as_describe_for_a_leaf_and_for_the_root() {
         let tree = tree().unwrap();
@@ -380,6 +411,23 @@ mod tests {
         );
     }
 
+    /// A value of `MUNUS_OUTPUT` not understood is refused with the line's arguments, and the
+    /// flag `--human` wins the form.
+    ///
+    /// Scenario: the program's tree, under a clock that waits for each leaf; `MUNUS_OUTPUT`
+    /// set in turn to `loud` with the line `describe grant --human`, to a value of 300
+    /// characters with `describe`, to `human` with `describe`, and to `json` with
+    /// `describe --human`.
+    ///
+    /// Expected behavior:
+    /// - under `loud`, the output refuses `invalid_setting`, its details are asserted whole,
+    ///   the setting `MUNUS_OUTPUT`, the value `loud` and the expected `` `json` or `human` ``,
+    ///   its `args` are the name `grant`, it offers no next action, and the form is the
+    ///   readable one;
+    /// - under the long value, the value echoed in the details is 129 characters, the bound's
+    ///   128 and the `…` that cuts it;
+    /// - under `human`, the form is the readable one;
+    /// - under `json`, with `--human` given, the form is the readable one.
     #[test]
     fn a_variable_not_understood_is_refused_with_the_arguments_and_the_flag_wins_the_form() {
         let loud = Settings::read(|name| (name == "MUNUS_OUTPUT").then(|| "loud".into()));
@@ -414,6 +462,15 @@ mod tests {
         );
     }
 
+    /// A line the parser refuses carries no `args`.
+    ///
+    /// Scenario: the program's tree and the line `clam`, which names no leaf, with no
+    /// variable set, under a clock that waits for each leaf.
+    ///
+    /// Expected behavior:
+    /// - the output holds no `args` key;
+    /// - it refuses `unknown_command`;
+    /// - the form is JSON.
     #[test]
     fn a_line_the_parser_refuses_carries_no_args() {
         let (line, form) = output(&tree().unwrap(), &["clam"], &Settings::default(), &Patient);

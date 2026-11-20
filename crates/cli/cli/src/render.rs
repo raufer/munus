@@ -248,6 +248,18 @@ mod tests {
         .unwrap()
     }
 
+    /// A success's rendering is its fields in order, and ends with the next commands.
+    ///
+    /// Scenario: a success of `describe` with the name `grant`, whose result nests a word with its
+    /// meaning, a list of a text and an object, and an empty object, and whose one next action is
+    /// `munus describe`, described as describing the tree; rendered without colour.
+    ///
+    /// Expected behavior:
+    /// - the rendering is asserted whole: `ok: true`, the command, then `args` and the result, each
+    ///   field on its own line as `key: value` and each nested field indented by two more spaces,
+    ///   the list's text as `- a` and its object as `-` alone above its own lines, the empty
+    ///   object as `none`, and last `next:` with `munus describe` and its description indented
+    ///   below it.
     #[test]
     fn a_success_is_its_fields_in_order_and_ends_with_the_next_commands() {
         assert_eq!(
@@ -256,6 +268,15 @@ mod tests {
         );
     }
 
+    /// A refusal with no `args` and no next action says `none` where they would be.
+    ///
+    /// Scenario: an output of `describe` refused `timed_out`, with no `args` and no next action,
+    /// rendered without colour.
+    ///
+    /// Expected behavior:
+    /// - the rendering is asserted whole: `ok: false`, the command, the error with the code
+    ///   `transient`, the reason `timed_out`, the registry's message and `details: none`, the
+    ///   fix, and last `next: none`, with no line for `args`.
     #[test]
     fn a_refusal_with_no_args_and_no_next_action_says_none() {
         let refused = Outcome::Refusal {
@@ -269,6 +290,14 @@ mod tests {
         );
     }
 
+    /// Colour adds the terminal's codes and takes away no word.
+    ///
+    /// Scenario: the same success of `describe`, rendered with colour and without.
+    ///
+    /// Expected behavior:
+    /// - with colour, `true` is painted green;
+    /// - the rendering with colour differs from the one without;
+    /// - the rendering with colour, its codes taken out, is the rendering without colour.
     #[test]
     fn colour_adds_codes_and_takes_away_no_word() {
         let output = success();
@@ -278,6 +307,12 @@ mod tests {
         assert_eq!(plain(&painted), render(&output, Colour::Off).unwrap());
     }
 
+    /// Without colour, no code of the terminal appears.
+    ///
+    /// Scenario: a success of `describe`, rendered without colour.
+    ///
+    /// Expected behavior:
+    /// - the rendering holds no escape character, `\u{1b}`.
     #[test]
     fn without_colour_no_code_of_the_terminal_appears() {
         assert!(!render(&success(), Colour::Off).unwrap().contains('\u{1b}'));
@@ -294,6 +329,18 @@ mod tests {
         Output::new(Text::new("describe").unwrap(), refused, Vec::new()).unwrap()
     }
 
+    /// Every control in a caller's text is written as its escape.
+    ///
+    /// Scenario: a table of five texts of a caller's, each the name of a refusal `unknown_name`
+    /// of `describe` that carries it in its `args` and in its details, rendered without colour:
+    /// a sequence that sets the terminal's title and clears its screen; a newline, a carriage
+    /// return and a tab; DEL; two controls of C1; and four controls of the text's direction. What
+    /// varies is the text.
+    ///
+    /// Expected behavior:
+    /// - each text's escaped form appears twice, once for the `args` and once for the details;
+    /// - the rendering holds no control character but its own newlines, and no character from
+    ///   `U+202A` to `U+202E`.
     #[test]
     fn every_control_of_a_caller_s_text_is_written_as_its_escape() {
         let classes = [
@@ -322,6 +369,14 @@ mod tests {
         }
     }
 
+    /// A key of the result that holds a control is escaped too.
+    ///
+    /// Scenario: a success of `describe` whose result's one key holds the code that clears a
+    /// terminal's screen, and holds an object whose one key holds BEL; rendered without colour.
+    ///
+    /// Expected behavior:
+    /// - the rendering holds the outer key escaped, as `x\u{1b}[2J:`;
+    /// - it holds the inner key escaped, with its value, as `y\u{7}: z`.
     #[test]
     fn a_key_holding_a_control_is_escaped_too() {
         let result = json!({ "x\u{1b}[2J": { "y\u{7}": "z" } });
@@ -341,12 +396,31 @@ mod tests {
         );
     }
 
+    /// A text with no control is written as it came.
+    ///
+    /// Scenario: a refusal `unknown_name` of `describe` for `§12 legal hold, «é»`, which carries
+    /// it in its `args` and its details, rendered without colour.
+    ///
+    /// Expected behavior:
+    /// - the text appears twice, as it came.
     #[test]
     fn a_text_with_no_control_is_written_as_it_came() {
         let rendered = render(&refused_for("§12 legal hold, «é»"), Colour::Off).unwrap();
         assert_eq!(rendered.matches("§12 legal hold, «é»").count(), 2);
     }
 
+    /// A next action that carries a caller's words is written with its controls escaped.
+    ///
+    /// Scenario: an output of `describe` refused `timed_out`, whose one next action is a literal
+    /// retry whose command quotes a word that sets the terminal's title, clears its screen and
+    /// turns the text's direction, and whose description ends with a control of C1; rendered
+    /// without colour and with it.
+    ///
+    /// Expected behavior:
+    /// - in each rendering the command appears with its controls escaped;
+    /// - in each rendering the description appears with its control escaped;
+    /// - no rendering holds BEL, `U+202E` or `U+009B` as they came;
+    /// - the rendering without colour holds no escape character, `\u{1b}`.
     #[test]
     fn a_next_action_that_carries_a_caller_s_words_is_written_with_its_controls_escaped() {
         let refused = Outcome::Refusal {
@@ -378,6 +452,16 @@ mod tests {
         assert!(!render(&output, Colour::Off).unwrap().contains('\u{1b}'));
     }
 
+    /// Every character that the wire's line escapes, the rendering escapes too.
+    ///
+    /// Scenario: a table of characters, every one from `U+0000` to `U+2FFF`, with `U+FEFF` and
+    /// `U+1F600`; for each, a success of `describe` that carries it in a key and a value of its
+    /// `args` and in a key and a list's item of its result. What varies is the character.
+    ///
+    /// Expected behavior:
+    /// - no character that `Output::line()` writes as an escape, `"` and `\` aside, appears as it
+    ///   came in the rendering without colour, its own newlines aside: the list of characters
+    ///   missed is empty.
     #[test]
     fn every_character_that_the_wire_s_line_escapes_the_rendering_escapes_too() {
         let mut missed = Vec::new();
@@ -402,6 +486,16 @@ mod tests {
         assert_eq!(missed, Vec::<String>::new());
     }
 
+    /// A key that holds a control is escaped at the top of the output and nested in it.
+    ///
+    /// Scenario: an output's fields of its own, whose keys hold controls at each depth: `ok`
+    /// followed by the code that clears a screen; a key followed by `U+2028` over an object
+    /// whose key holds BEL over one whose key holds `U+009B`; and a key followed by `U+0085` over
+    /// a list of an object whose key holds `U+202E`. Rendered without colour and with it.
+    ///
+    /// Expected behavior:
+    /// - in each rendering every one of the six keys appears with its control escaped;
+    /// - no rendering holds BEL, `U+2028`, `U+009B`, `U+0085` or `U+202E` as they came.
     #[test]
     fn a_key_holding_a_control_is_escaped_at_the_top_and_nested() {
         let fields: Map<String, serde_json::Value> = serde_json::from_value(json!({
