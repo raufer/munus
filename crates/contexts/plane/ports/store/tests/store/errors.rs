@@ -19,13 +19,31 @@ const CODES: [(Error, &str); 10] = [
     (Error::AdvanceBehind, "advance_behind"),
 ];
 
+/// Returns the member's place in the order of the sum; it names every member, so that a member
+/// added to the sum stops this test's build until the list and the codes say it.
+const fn place(member: Error) -> usize {
+    match member {
+        Error::NotBuilt => 0,
+        Error::Unavailable => 1,
+        Error::Unreadable => 2,
+        Error::StaleEra => 3,
+        Error::EmptyStep => 4,
+        Error::NotNext => 5,
+        Error::TimeBehind => 6,
+        Error::IdRecorded => 7,
+        Error::NotEmpty => 8,
+        Error::AdvanceBehind => 9,
+    }
+}
+
 /// Every member of the error has its own code, which does not change.
 ///
 /// Scenario: the port's one error, each member a condition with a stable code (§13 for
 /// `not_built`).
 ///
 /// Expected behavior:
-/// - the list of every member is the ten members, in the order of the sum, each once;
+/// - the list of every member is the ten members, in the order of the sum, each once, each at
+///   its place;
 /// - each member's code is the one it has always had.
 #[test]
 fn every_member_of_the_error_has_its_own_code_which_does_not_change() {
@@ -37,6 +55,13 @@ fn every_member_of_the_error_has_its_own_code_which_does_not_change() {
         .collect();
 
     assert_eq!(Error::ALL, members.as_slice());
+    assert_eq!(
+        Error::ALL
+            .iter()
+            .map(|member| place(*member))
+            .collect::<Vec<_>>(),
+        (0..CODES.len()).collect::<Vec<_>>()
+    );
     assert_eq!(codes, CODES.to_vec());
 }
 
