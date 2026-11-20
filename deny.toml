@@ -23,6 +23,9 @@ allow = [
     "Apache-2.0",
     # Those 21, and memchr, quick-xml, schemars, schemars_derive, winnow, zmij.
     "MIT",
+    # encoding_rs, as `(Apache-2.0 OR MIT) AND BSD-3-Clause`, through the
+    # workflows' parser, serde-saphyr.
+    "BSD-3-Clause",
     # unicode-ident, beside `MIT OR Apache-2.0`.
     "Unicode-3.0",
     # memchr, as `Unlicense OR MIT`.

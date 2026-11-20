@@ -3,8 +3,14 @@
 # the rule for `main` requires. Everything else merges on `ci-ok`. The last
 # matching line wins.
 
-# The specification.
+# The specification, and the models, its oracle.
 /docs/spec/ @raufer
+/models/ @raufer
+
+# The licence.
+/LICENSE @raufer
+/NOTICE @raufer
+/LICENSES/ @raufer
 
 # The workflows, the actions and the release's configuration, and this file.
 /.github/ @raufer

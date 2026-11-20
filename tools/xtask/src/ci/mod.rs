@@ -201,10 +201,16 @@ fn held(system: &dyn System) -> Outcome {
         ));
     }
     let mut outcome = Outcome::default();
+    let mut workflows = Vec::new();
     for path in files {
         let shown = path.to_string_lossy().replace('\\', "/");
         match system.read(&path) {
-            Ok(text) => outcome.findings.extend(shape::findings(&shown, &text)),
+            Ok(text) => {
+                outcome.findings.extend(shape::findings(&shown, &text));
+                if !shown.ends_with("action.yml") {
+                    workflows.push((shown, text));
+                }
+            }
             Err(why) => outcome.failures.push(ToolFailure::new(
                 "xtask",
                 &format!("The file `{shown}` cannot be read: {why}"),
@@ -212,6 +218,7 @@ fn held(system: &dyn System) -> Outcome {
             )),
         }
     }
+    outcome.findings.extend(shape::across(&workflows));
     outcome.settle();
     outcome
 }
