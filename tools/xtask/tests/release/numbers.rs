@@ -9,10 +9,10 @@ use xtask::release::Release;
 use xtask::stage::Stage;
 
 use crate::fake::{
-    Fake, RELEASE_HOME, ROOT_MANIFEST, exits, metadata, release_internal, release_internal_after,
-    release_listing, release_next_minor, release_version,
+    Fake, RELEASE_HOME, ROOT_MANIFEST, exits, metadata, release_internal, release_listing,
+    release_version,
 };
-use crate::{found, heads, line_of, tree};
+use crate::{found, heads, line_of, release_internal_after, release_next_minor, tree};
 
 /// The fake's workspace with two published crates, `munus-wire` (stable) and
 /// `munus-cli` (internal), beside `xtask`.
@@ -271,7 +271,7 @@ fn a_correct_bump_of_the_tree_s_own_files_in_every_place_passes() {
         );
     let mut lock = LOCKFILE.to_owned();
     let mut fake = tree();
-    let mut packages = String::new();
+    let mut packages = Vec::new();
     for (name, path, text) in PUBLISHED {
         let (was, is) = if internal(name) {
             (n.as_str(), next_n.as_str())
@@ -289,12 +289,14 @@ fn a_correct_bump_of_the_tree_s_own_files_in_every_place_passes() {
                 &format!("version = \"{is}\""),
             ),
         );
-        packages.push_str(&format!(
+        packages.push(format!(
             r#"{{"name":"{name}","manifest_path":"/r/{path}","publish":null,"description":"A crate.","license":"Apache-2.0","repository":"https://example.invalid/munus","readme":"README.md","dependencies":[],"targets":[{{"name":"x","kind":["lib"]}}]}},"#
         ));
     }
-    let listed =
-        metadata("0.13.6").replace(r#"{"packages":["#, &format!(r#"{{"packages":[{packages}"#));
+    let listed = metadata("0.13.6").replace(
+        r#"{"packages":["#,
+        &format!(r#"{{"packages":[{}"#, packages.concat()),
+    );
     let bumped = fake
         .with_file(ROOT_MANIFEST.0, &root)
         .with_file("/r/Cargo.lock", &lock)

@@ -125,30 +125,6 @@ pub fn release_internal() -> String {
         .to_owned()
 }
 
-/// The internal crates' version `by` releases after the tree's own: `0.0.(N + by)`.
-pub fn release_internal_after(by: u64) -> String {
-    let n = release_internal();
-    let number = n
-        .trim_start_matches("0.0.")
-        .parse::<u64>()
-        .unwrap_or_default();
-    format!("0.0.{}", number + by)
-}
-
-/// The program's version one minor release after the tree's own, `X.(Y + 1).0`,
-/// with `suffix` after it (`""`, or a pre-release such as `-rc.1`).
-pub fn release_next_minor(suffix: &str) -> String {
-    let now = release_version();
-    let mut parts = now
-        .split('.')
-        .map(|part| part.parse::<u64>().unwrap_or_default());
-    let (major, minor) = (
-        parts.next().unwrap_or_default(),
-        parts.next().unwrap_or_default(),
-    );
-    format!("{major}.{}.0{suffix}", minor + 1)
-}
-
 /// What the producer's `manifests` print, with one platform, at the version.
 pub fn release_manifests() -> String {
     let v = release_version();

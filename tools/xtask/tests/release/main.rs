@@ -22,7 +22,7 @@ use xtask::release::Release;
 use xtask::stage::{Decision, Stage};
 
 use fake::{
-    Fake, ROOT_MANIFEST, exits, metadata, release_listing, release_manifests, release_next_minor,
+    Fake, ROOT_MANIFEST, exits, metadata, release_internal, release_listing, release_manifests,
     release_version,
 };
 
@@ -42,6 +42,30 @@ const LAUNCHER: (&str, &str) = (
     "/r/packaging/npm/munus.js",
     include_str!("../../../../packaging/npm/munus.js"),
 );
+
+/// The internal crates' version `by` releases after the tree's own: `0.0.(N + by)`.
+pub(crate) fn release_internal_after(by: u64) -> String {
+    let n = release_internal();
+    let number = n
+        .trim_start_matches("0.0.")
+        .parse::<u64>()
+        .unwrap_or_default();
+    format!("0.0.{}", number + by)
+}
+
+/// The program's version one minor release after the tree's own, `X.(Y + 1).0`,
+/// with `suffix` after it (`""`, or a pre-release such as `-rc.1`).
+pub(crate) fn release_next_minor(suffix: &str) -> String {
+    let now = release_version();
+    let mut parts = now
+        .split('.')
+        .map(|part| part.parse::<u64>().unwrap_or_default());
+    let (major, minor) = (
+        parts.next().unwrap_or_default(),
+        parts.next().unwrap_or_default(),
+    );
+    format!("{major}.{}.0{suffix}", minor + 1)
+}
 
 /// The fake machine with the release's files as the tree holds them.
 fn tree() -> Fake {
