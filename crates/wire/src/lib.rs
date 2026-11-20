@@ -83,3 +83,9 @@ pub const OUTPUT_SCHEMA: &str = include_str!("../schemas/output.v1.json");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
 pub const DESCRIPTION_SCHEMA: &str = include_str!("../schemas/description.v1.json");
+
+/// When the crate was first asked.
+#[must_use]
+pub fn started() -> std::time::Instant {
+    std::time::Instant::now()
+}

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# The crate's own thresholds.
+too-many-lines-threshold = 80
+disallowed-methods = [
+    { path = "std::io::stdout", reason = "OUT-001" },
+    { path = "std::io::stderr", reason = "OUT-001" },
+]
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+max-fn-params-bools = 0
