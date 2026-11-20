@@ -15,21 +15,16 @@ use std::path::Path;
 
 use crate::changed::untracked;
 use crate::context::Context;
+use crate::doctor::package;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
+use crate::stage::tool::{Tool, at_file};
 use crate::stage::{Kind, Stage};
-use crate::stages::{Tool, at_file, site};
+use crate::stages::site;
 use crate::system::{Invocation, Output, System};
 
 /// The licence check.
 #[derive(Clone, Copy, Debug)]
 pub struct Reuse;
-
-/// Returns the package that `uvx` runs `reuse` from, at `version`. The extra
-/// spares the tool the system library `libmagic`, which it asks for otherwise.
-#[must_use]
-pub fn package(version: &str) -> String {
-    format!("reuse[charset-normalizer]=={version}")
-}
 
 impl Stage for Reuse {
     fn name(&self) -> &'static str {

@@ -8,8 +8,8 @@
 //! the tree with one planted fault or its control, run through `cargo xtask
 //! verify --fast`; it is read and replayed as the known findings' cases are.
 
+use xtask::doctor::toolchain::TARGET;
 use xtask::finding::Exit;
-use xtask::stages::dependencies::no_std::TARGET;
 
 use crate::fake::{Fake, TOOLCHAIN, exits, run};
 use crate::known::{NONE, replayed};
@@ -99,7 +99,7 @@ fn doctor_finds_a_toolchain_file_that_does_not_name_the_target() {
 
 #[test]
 fn the_toolchain_file_names_the_target_that_the_kernel_builds_for() {
-    let targets = xtask::stages::dependencies::no_std::targets(TOOLCHAIN_FILE);
+    let targets = xtask::doctor::toolchain::targets(TOOLCHAIN_FILE);
 
     assert_eq!(targets, [TARGET]);
 }

@@ -9,14 +9,93 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::change::reads::Reads;
-use crate::changed::{Change, Changed};
 use crate::finding::{ToolFailure, relative};
-use crate::r#gen::NO_COMMIT;
 use crate::system::{Invocation, RunError, System};
 
 /// The folder that holds the executable models, one `uv` project each.
 pub const MODELS: &str = "models";
+
+/// What the changed set names as the commit it is measured from in a
+/// repository with no commit, as [`crate::changed::read`] writes it.
+pub const NO_COMMIT: &str = "no commit";
+
+/// Holds one path of the changed set.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Changed {
+    /// The path, from the repository's root.
+    pub path: String,
+    /// Whether the change deletes it.
+    pub deleted: bool,
+}
+
+/// Names what is known of the change.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Change {
+    /// The changed set cannot be read; the text says why, as a sentence.
+    Unknown(String),
+    /// The changed set against a base.
+    Known {
+        /// The base, as named.
+        base: String,
+        /// The commit the change is measured from, abbreviated.
+        from: String,
+        /// Every changed path, sorted.
+        paths: Vec<Changed>,
+    },
+}
+
+impl Change {
+    /// Returns whether the changed set is known and empty.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        match self {
+            Self::Unknown(_) => false,
+            Self::Known { paths, .. } => paths.is_empty(),
+        }
+    }
+
+    /// Returns whether any changed path starts with `prefix`; true when the
+    /// changed set is unknown.
+    #[must_use]
+    pub fn touches(&self, prefix: &str) -> bool {
+        match self {
+            Self::Unknown(_) => true,
+            Self::Known { paths, .. } => {
+                paths.iter().any(|changed| changed.path.starts_with(prefix))
+            }
+        }
+    }
+
+    /// Returns the sentence that says why a stage that `touches` nothing of
+    /// its own did not run, given what it watches.
+    #[must_use]
+    pub fn untouched(&self, watched: &str) -> String {
+        match self {
+            Self::Known { base, paths, .. } if paths.is_empty() => {
+                format!("Nothing changed against `{base}`.")
+            }
+            Self::Unknown(_) | Self::Known { .. } => format!("The change touches {watched}."),
+        }
+    }
+}
+
+/// Holds one file that a crate reads from outside its own folder.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Read {
+    /// The file, from the root.
+    pub path: String,
+    /// The crate that reads it.
+    pub package: String,
+}
+
+/// Names what is known of the files the crates read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reads {
+    /// These files, each with a crate that reads it.
+    Known(Vec<Read>),
+    /// The source could not be read; the text says why, as a sentence.
+    Unknown(String),
+}
 
 /// Holds one member of the Rust workspace.
 #[derive(Clone, Debug, PartialEq, Eq)]

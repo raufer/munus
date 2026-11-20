@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::changed::Change;
+use crate::context::Change;
 use crate::finding::{Finding, Outcome};
 use crate::stage::Note;
 

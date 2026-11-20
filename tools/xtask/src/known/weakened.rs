@@ -19,12 +19,11 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::changed::Changed;
-use crate::context::Context;
+use crate::context::{Changed, Context};
 use crate::finding::{Finding, Outcome, relative};
 use crate::known::branch::{TEST_CHANGE, Trailer, at_base};
 use crate::known::facts::{self, Test};
-use crate::stages::Tool;
+use crate::stage::tool::Tool;
 use crate::system::{Invocation, System};
 
 /// The id of a test removed, skipped or loosened without its trailer.

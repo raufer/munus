@@ -32,8 +32,7 @@ pub mod list;
 pub mod listed;
 pub mod weakened;
 
-use crate::changed::{Change, Changed};
-use crate::context::Context;
+use crate::context::{Change, Changed, Context};
 use crate::finding::Outcome;
 use crate::known::list::{List, PATH};
 use crate::stage::{Decision, Kind, Stage};

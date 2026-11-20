@@ -21,7 +21,7 @@ use crate::context::Context;
 use crate::finding::{Finding, Outcome};
 use crate::release::LINT;
 use crate::release::script;
-use crate::stages::Tool;
+use crate::stage::tool::Tool;
 use crate::system::{Invocation, System};
 
 /// The chooser's cases, from the root, which Node runs.

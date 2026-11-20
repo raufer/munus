@@ -13,8 +13,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::changed::Change;
-use crate::context::Context;
+use crate::context::{Change, Context};
 use crate::finding::{Finding, Outcome};
 use crate::known::list::{self, Covers, Entry, List, PATH, Producer, fault};
 use crate::rules::crate_folders;

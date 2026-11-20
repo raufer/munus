@@ -20,10 +20,7 @@ use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
 use crate::finding::Finding;
-use crate::map::judge::{
-    HOSTS_ALONE, IMPORTS, NEVER as NEVER_IMPORTS, NOTHING, NOTHING_OF_THE_WORKSPACE, TESTS_ALONE,
-};
-use crate::map::place::LINT as PLACES;
+use crate::map::LINTS as MAP_LINTS;
 use crate::map::table::{line_of, quoted as listed};
 use crate::rules::size::{FILE_LINT, FOLDER_LINT};
 use crate::system::System;
@@ -58,7 +55,7 @@ pub struct Producer {
 }
 
 /// The stages whose findings the list may hold.
-pub const PRODUCERS: [Producer; 3] = [
+pub const PRODUCERS: [Producer; 4] = [
     Producer {
         stage: "sizes",
         lints: &[FILE_LINT, FOLDER_LINT],
@@ -71,16 +68,13 @@ pub const PRODUCERS: [Producer; 3] = [
     },
     Producer {
         stage: "map",
-        lints: &[
-            IMPORTS,
-            PLACES,
-            NEVER_IMPORTS,
-            NOTHING,
-            NOTHING_OF_THE_WORKSPACE,
-            HOSTS_ALONE,
-            TESTS_ALONE,
-        ],
+        lints: &MAP_LINTS,
         covers: Covers::Workspace,
+    },
+    Producer {
+        stage: "features",
+        lints: &["features"],
+        covers: Covers::Crates,
     },
 ];
 
@@ -420,6 +414,15 @@ mod tests {
         assert_eq!(list.entries, []);
     }
 
+    /// A lint that no stage judging the list produces is refused.
+    ///
+    /// Scenario: the list holds a table of `clippy::too_many_lines`, a lint
+    /// of the compiler's that no stage judging the list produces.
+    ///
+    /// Expected behavior:
+    /// - the table admits no entry;
+    /// - the first fault, at the table's line, names the lint and every lint
+    ///   the list may hold, `MAP-011` and `features` among them.
     #[test]
     fn a_lint_that_no_stage_judging_the_list_produces_is_refused() {
         let list = read("[\"clippy::too_many_lines\"]\n\"a.rs: fn f() {\" = \"long\"\n");
@@ -427,7 +430,7 @@ mod tests {
         assert_eq!(list.entries, []);
         assert_eq!(
             list.faults.first().map(ToString::to_string),
-            Some("[known] known.toml:1: No stage that judges this list produces `clippy::too_many_lines`, so an entry of it could never be found stale, and the list would not shrink. The list holds `STRUCT-001`, `STRUCT-006`, `PORT-001`, `TEST-002`, `TEST-017`, `MAP-001`, `MAP-002`, `MAP-003`, `MAP-004`, `MAP-005`, `MAP-007` and `MAP-012` alone. — fix: Remove the table. Suppress a lint of the compiler, Clippy or rustdoc where it fires, with `#[expect(<lint>, reason = \"…\")]`, and fix any other finding.".to_owned())
+            Some("[known] known.toml:1: No stage that judges this list produces `clippy::too_many_lines`, so an entry of it could never be found stale, and the list would not shrink. The list holds `STRUCT-001`, `STRUCT-006`, `PORT-001`, `TEST-002`, `TEST-017`, `MAP-001`, `MAP-002`, `MAP-003`, `MAP-004`, `MAP-005`, `MAP-007`, `MAP-012`, `MAP-011` and `features` alone. — fix: Remove the table. Suppress a lint of the compiler, Clippy or rustdoc where it fires, with `#[expect(<lint>, reason = \"…\")]`, and fix any other finding.".to_owned())
         );
     }
 

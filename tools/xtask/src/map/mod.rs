@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The map lint: holds every crate of the workspace to `crates/map.toml`, from
-//! what the manifests declare and never from a crate's source.
+//! what the manifests declare and never from a crate's source; and inside
+//! each crate but the kernel, its modules to one direction, from its source
+//! ([`modules`], `MAP-011`).
 //!
-//! It reads the map ([`table`], checked whole by [`check`]), cargo's own
+//! It reads the map ([`read`] into [`table`], checked whole by [`check`]), cargo's own
 //! description of the members and of the dependencies each declares, the
 //! entries of `members` in the root `Cargo.toml`, and the crates on disk
 //! ([`workspace`]). A crate's folder gives its place ([`place`]), and each
@@ -17,6 +19,7 @@
 //! | `MAP-004` | `kernel` has no dependency at all, in its tests either |
 //! | `MAP-005` | `wire` and `cel` import nothing of the workspace |
 //! | `MAP-007` | only a host imports `infrastructure`, save the tests that may depend on `store-embedded` |
+//! | `MAP-011` | inside every crate but `kernel`, modules depend in one direction: no modules under one parent use one another in a circle |
 //! | `MAP-012` | a fake or a suite is only ever a test's dependency, and never that of a crate with an example or a bench, which Cargo gives the tests' dependencies |
 //!
 //! A crate is named in the map, in its rules and in its findings by its word
@@ -29,21 +32,35 @@
 
 pub mod check;
 pub mod judge;
+pub mod modules;
 pub mod place;
+pub mod read;
 mod reader;
 pub mod table;
 pub mod workspace;
 
 use std::collections::BTreeMap;
 
-use crate::changed::Change;
-use crate::context::Context;
+use crate::context::{Change, Context};
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::map::judge::Placed;
 use crate::map::workspace::Member;
+use crate::stage::tool::{CARGO_INSTALL, Tool, cargo};
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::{CARGO_INSTALL, Tool, cargo};
 use crate::system::System;
+
+/// Every lint of the map stage, in the order the list of known findings has
+/// always named them, the modules' lint last.
+pub const LINTS: [&str; 8] = [
+    judge::IMPORTS,
+    place::LINT,
+    judge::NEVER,
+    judge::NOTHING,
+    judge::NOTHING_OF_THE_WORKSPACE,
+    judge::HOSTS_ALONE,
+    judge::TESTS_ALONE,
+    modules::LINT,
+];
 
 /// The stage that holds the workspace to its map.
 #[derive(Clone, Copy, Debug)]
@@ -59,39 +76,52 @@ impl Stage for Map {
     }
 
     fn decide(&self, context: &Context) -> Decision {
+        // A Rust file wakes the lint for `MAP-011`, which reads the modules.
+        let wakes = |path: &str| watched(path) || is_rust(path);
         match &context.change {
-            Change::Unknown(_) => Decision::Run,
-            Change::Known { paths, .. } if paths.iter().any(|changed| watched(&changed.path)) => {
-                Decision::Run
+            Change::Known { paths, .. } if !paths.iter().any(|changed| wakes(&changed.path)) => {
+                Decision::Skip(context.change.untouched(
+                    "no `Cargo.toml`, not `crates/map.toml`, no example or bench, and no Rust file",
+                ))
             }
-            Change::Known { .. } => Decision::Skip(
-                context
-                    .change
-                    .untouched("no `Cargo.toml`, not `crates/map.toml`, and no example or bench"),
-            ),
+            Change::Known { .. } | Change::Unknown(_) => Decision::Run,
         }
     }
 
     fn run(&self, context: &Context, system: &dyn System) -> Outcome {
-        let text = match system.read(&context.root.join(table::PATH)) {
-            Ok(text) => text,
-            Err(why) => {
-                return Outcome::found(vec![table::fault(
-                    "",
-                    0,
-                    &format!("The map cannot be read: {why}"),
-                    "Restore `crates/map.toml`, which says what each row, context and layer may import.",
-                )]);
-            }
+        // A change to Rust files alone can change only the modules' verdict.
+        let mut outcome = Outcome::found(modules::findings(context, system));
+        let manifests = match &context.change {
+            Change::Unknown(_) => true,
+            Change::Known { paths, .. } => paths.iter().any(|changed| watched(&changed.path)),
         };
-        let table = match table::read(&text) {
-            Ok(table) => table,
-            Err(faults) => return Outcome::found(faults),
-        };
-        match Workspace::read(context, system) {
-            Ok(workspace) => workspace.judged(&table, context, system),
-            Err(failed) => failed,
+        if manifests {
+            outcome.absorb(declared(context, system));
         }
+        outcome
+    }
+}
+
+/// Holds every crate to what the map lets it declare.
+fn declared(context: &Context, system: &dyn System) -> Outcome {
+    let text = match system.read(&context.root.join(table::PATH)) {
+        Ok(text) => text,
+        Err(why) => {
+            return Outcome::found(vec![table::fault(
+                "",
+                0,
+                &format!("The map cannot be read: {why}"),
+                "Restore `crates/map.toml`, which says what each row, context and layer may import.",
+            )]);
+        }
+    };
+    let table = match read::read(&text) {
+        Ok(table) => table,
+        Err(faults) => return Outcome::found(faults),
+    };
+    match Workspace::read(context, system) {
+        Ok(workspace) => workspace.judged(&table, context, system),
+        Err(failed) => failed,
     }
 }
 
@@ -106,6 +136,13 @@ pub fn watched(path: &str) -> bool {
         || ["examples/", "benches/"]
             .iter()
             .any(|folder| path.starts_with(folder) || path.contains(&format!("/{folder}")))
+}
+
+/// Whether `path` is a Rust file, whose modules `MAP-011` reads.
+fn is_rust(path: &str) -> bool {
+    std::path::Path::new(path)
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("rs"))
 }
 
 /// What the lint reads of the workspace.

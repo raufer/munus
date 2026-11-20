@@ -18,8 +18,8 @@ use crate::affected;
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::map::table::line_of;
+use crate::stage::tool::{Tool, cargo, rust_decision};
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::{Tool, cargo, rust_decision};
 use crate::system::System;
 
 /// A dependency that only tests declare and nothing uses.

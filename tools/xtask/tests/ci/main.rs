@@ -18,9 +18,9 @@ mod swallowed;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use xtask::changed::{Change, Changed};
 use xtask::ci::plan;
 use xtask::ci::verdict::{Job, jobs, verdict};
+use xtask::context::{Change, Changed};
 use xtask::finding::Exit;
 use xtask::system::{Invocation, Output, RunError, System};
 

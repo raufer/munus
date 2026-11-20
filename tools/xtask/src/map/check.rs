@@ -230,7 +230,8 @@ fn names<T>(entries: &[T], name: impl Fn(&T) -> &String) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use crate::map::table::{Holds, read};
+    use crate::map::read::read;
+    use crate::map::table::Holds;
 
     /// The tree's own map.
     const MAP: &str = include_str!("../../../../crates/map.toml");

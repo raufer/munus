@@ -14,12 +14,12 @@ use crate::affected::{self, Scope};
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, relative};
 use crate::map::table::quoted;
+use crate::stage::cargo_lints;
+use crate::stage::cargo_messages::{Levels, compiler_findings};
+use crate::stage::tool::{CARGO_INSTALL, Tool, cargo, no_crate};
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::cargo_lints;
-use crate::stages::cargo_messages::{Levels, compiler_findings};
 use crate::stages::graph::Graph;
 use crate::stages::nextest::{rewrite, switched};
-use crate::stages::{CARGO_INSTALL, Tool, cargo, no_crate};
 use crate::system::System;
 
 /// The doc tests.

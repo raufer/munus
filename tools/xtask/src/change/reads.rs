@@ -14,7 +14,7 @@
 use serde_json::Value;
 
 use crate::affected::owner;
-use crate::context::Context;
+use crate::context::{Context, Read, Reads};
 use crate::system::{Invocation, System};
 
 /// The rules that find a path that a crate's source reads.
@@ -39,24 +39,6 @@ rule:
           - has: { field: value, stopBy: end, kind: macro_invocation, regex: CARGO_MANIFEST_DIR }
     - has: { field: arguments, has: { kind: string_literal, pattern: $PATH } }
 ";
-
-/// Holds one file that a crate reads from outside its own folder.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Read {
-    /// The file, from the root.
-    pub path: String,
-    /// The crate that reads it.
-    pub package: String,
-}
-
-/// Names what is known of the files the crates read.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Reads {
-    /// These files, each with a crate that reads it.
-    Known(Vec<Read>),
-    /// The source could not be read; the text says why, as a sentence.
-    Unknown(String),
-}
 
 /// Reads, from every crate's source, the files that it reads from outside
 /// its own folder.

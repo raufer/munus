@@ -17,6 +17,17 @@ fn skipped(err: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// With nothing changed, no stage runs, and each says why.
+///
+/// Scenario: in git, on the clean machine, the change against `main` holds
+/// no path.
+///
+/// Expected behavior:
+/// - `verify` passes and prints no finding;
+/// - its first note names the empty change against `main`;
+/// - each stage of the list, `features` after `shear` and `release` after
+///   `doctest`, notes that nothing changed, and none of their programs ran;
+/// - its last note says it ran 0 of 23 stages.
 #[test]
 fn with_nothing_changed_no_stage_runs_and_each_says_why() {
     let fake = Fake::clean().in_git("", "");
@@ -40,6 +51,7 @@ fn with_nothing_changed_no_stage_runs_and_each_says_why() {
             "reuse",
             "deny",
             "shear",
+            "features",
             "package",
             "site",
             "inheritance",
@@ -60,7 +72,7 @@ fn with_nothing_changed_no_stage_runs_and_each_says_why() {
     );
     assert_eq!(
         run.err.last().map(String::as_str),
-        Some("note: `verify` ran 0 of 22 stage(s) in 0.00 s.")
+        Some("note: `verify` ran 0 of 23 stage(s) in 0.00 s.")
     );
     assert!(
         !fake.ran("cargo clippy")

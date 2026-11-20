@@ -10,6 +10,7 @@
 
 use std::path::Path;
 
+use crate::context::{Change, Changed};
 use crate::finding::ToolFailure;
 use crate::system::{Invocation, Output, RunError, System};
 
@@ -23,66 +24,6 @@ pub enum Base {
     Default,
     /// The commit that `--base` names.
     Given(String),
-}
-
-/// Holds one path of the changed set.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Changed {
-    /// The path, from the repository's root.
-    pub path: String,
-    /// Whether the change deletes it.
-    pub deleted: bool,
-}
-
-/// Names what is known of the change.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Change {
-    /// The changed set cannot be read; the text says why, as a sentence.
-    Unknown(String),
-    /// The changed set against a base.
-    Known {
-        /// The base, as named.
-        base: String,
-        /// The commit the change is measured from, abbreviated.
-        from: String,
-        /// Every changed path, sorted.
-        paths: Vec<Changed>,
-    },
-}
-
-impl Change {
-    /// Returns whether the changed set is known and empty.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        match self {
-            Self::Unknown(_) => false,
-            Self::Known { paths, .. } => paths.is_empty(),
-        }
-    }
-
-    /// Returns whether any changed path starts with `prefix`; true when the
-    /// changed set is unknown.
-    #[must_use]
-    pub fn touches(&self, prefix: &str) -> bool {
-        match self {
-            Self::Unknown(_) => true,
-            Self::Known { paths, .. } => {
-                paths.iter().any(|changed| changed.path.starts_with(prefix))
-            }
-        }
-    }
-
-    /// Returns the sentence that says why a stage that `touches` nothing of
-    /// its own did not run, given what it watches.
-    #[must_use]
-    pub fn untouched(&self, watched: &str) -> String {
-        match self {
-            Self::Known { base, paths, .. } if paths.is_empty() => {
-                format!("Nothing changed against `{base}`.")
-            }
-            Self::Unknown(_) | Self::Known { .. } => format!("The change touches {watched}."),
-        }
-    }
 }
 
 /// Reads the changed set of the repository at `root` against `base`.

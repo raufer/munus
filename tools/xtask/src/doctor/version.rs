@@ -4,8 +4,8 @@
 //! `packageManager` against its pin of pnpm.
 
 use super::{CHANNEL, LINT, PinFile, Pinned, Pins, TABLE, TOOLCHAIN_TABLE};
+use crate::doctor::pins::{self, ENGINES, PACKAGE_MANAGER};
 use crate::finding::Finding;
-use crate::stages::site::pins::{self, ENGINES, PACKAGE_MANAGER};
 
 /// Returns the first word of a version command's first line that reads as a
 /// version, such as `1.100.0` in `rustc 1.100.0 (0ef1bc386 2026-11-09)`, and
