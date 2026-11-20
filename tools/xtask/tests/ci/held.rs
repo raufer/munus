@@ -38,6 +38,16 @@ fn line_of(text: &str, line: &str) -> usize {
         .map_or(0, |at| at + 1)
 }
 
+/// A line that holds a held path for other owners is found.
+///
+/// Scenario: the line of the code-owners file that holds `/deny.toml` is
+/// given another owner in place of the file's owners, and in another copy
+/// one more owner beside them.
+///
+/// Expected behavior:
+/// - the other owner is one finding at that line, naming it and the owners
+///   that the other held lines name;
+/// - the added owner is one finding at that line, naming both owners.
 #[test]
 fn a_line_that_holds_a_held_path_for_other_owners_is_found() {
     let line = OWNERS

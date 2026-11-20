@@ -325,8 +325,8 @@ jobs:
       # commits' trailers where git does not read them, and the pull request's
       # last run was against the `main` it merges into. `ci plan` decides it
       # (`against=`), and an empty one fails as a base that names no commit.
-      # Every command whose failure is a verdict is held to its exact line by
-      # `REQUIRED` of `tools/xtask/src/ci/shape/required.rs`.
+      # Every step whose failure is a verdict is held whole, its script and
+      # its `env:`, by `REQUIRED` of `tools/xtask/src/ci/shape/required/stated.rs`.
       - name: Verify every stage, the change against its base
         id: verify
         env:

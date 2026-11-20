@@ -11,6 +11,7 @@ mod held;
 mod required;
 mod rules;
 mod scanned;
+mod settings;
 mod shape;
 mod swallowed;
 
@@ -268,6 +269,15 @@ fn the_plan_is_due_verify_on_every_change_and_the_advisories_on_a_dependency_or_
 /// The repository's workflow, as committed.
 const CI: &str = include_str!("../../../../.github/workflows/ci.yml");
 
+/// `verify` judges the change against the base that the plan gives.
+///
+/// Scenario: the workflow as committed, read as its parsed document.
+///
+/// Expected behavior:
+/// - the job `plan` gives its step's `against=` as the output `against`;
+/// - the step `verify` reads that output as `AGAINST`;
+/// - its script runs `verify --all` against `AGAINST`, with no array of
+///   arguments.
 #[test]
 fn verify_judges_the_change_against_the_base_that_the_plan_gives() {
     let document = xtask::ci::shape::parse(CI).unwrap_or_default();
@@ -326,6 +336,16 @@ fn the_advisories_job_audits_the_site_s_lockfile_with_pnpm_at_its_pin() {
     );
 }
 
+/// A plan given an empty base, or one of zeros, has none.
+///
+/// Scenario: `ci plan` is given the base as GitHub gives it: empty on the
+/// schedule, forty zeros for a push that makes a branch, and a commit on a
+/// pull request.
+///
+/// Expected behavior:
+/// - the empty base is no base;
+/// - the base of zeros is no base;
+/// - the commit is the base given.
 #[test]
 fn a_plan_given_an_empty_base_or_one_of_zeros_has_none() {
     let asked = |base: &str| {
