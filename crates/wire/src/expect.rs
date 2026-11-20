@@ -285,6 +285,15 @@ pub(crate) fn present_object<'de, 'a, D: Deserializer<'de>>(
     object(deserializer).map(|object| Some(Cow::Owned(object)))
 }
 
+/// Reads a field that, when it is present, holds a `T` and is never `null`.
+pub(crate) fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
 /// Reads the entries of a free object.
 struct Entries;
 

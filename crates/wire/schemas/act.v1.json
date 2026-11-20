@@ -1,0 +1,299 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The id its author's client made before it sent the act, scoped to its author (§9, clause 3)."
+    },
+    "act": {
+      "$ref": "#/$defs/OpenActName",
+      "description": "The act: one word of §7's closed set."
+    },
+    "seat": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The agent's seat it is made as (§2)."
+    },
+    "capacity": {
+      "$ref": "#/$defs/Capacity",
+      "description": "The capacity it names, where it names one (§2)."
+    },
+    "generation": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "maxLength": 20,
+      "description": "The generation it read of the fact it moves, where it moves one (§7)."
+    },
+    "declared": {
+      "type": "array",
+      "items": true,
+      "description": "What it states: each value it stated, in the act's own order, then each pair of a name and its value, in the order of the names (§1.1)."
+    },
+    "content": {
+      "description": "Its content, which the plane never interprets, where it has one (§1.2)."
+    }
+  },
+  "required": [
+    "id",
+    "act",
+    "seat",
+    "declared"
+  ],
+  "description": "An act, as its author's client sends it (§7, §8.1).",
+  "title": "Act",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "OpenActName": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ActName"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "ActName": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "take",
+          "description": "Begins a hold, or takes a task (§7)."
+        },
+        {
+          "type": "string",
+          "const": "transfer",
+          "description": "Offers what its holder holds to a successor (§7)."
+        },
+        {
+          "type": "string",
+          "const": "send",
+          "description": "Says a message, opening a task at each address it is to (§7)."
+        },
+        {
+          "type": "string",
+          "const": "ask",
+          "description": "Puts a question to an expected set (§7, §4.7)."
+        },
+        {
+          "type": "string",
+          "const": "promise",
+          "description": "Opens a task its author owes (§7, §4.2)."
+        },
+        {
+          "type": "string",
+          "const": "assign",
+          "description": "Offers a seat or a task under a power (§7)."
+        },
+        {
+          "type": "string",
+          "const": "amend",
+          "description": "Changes what a task declares (§7)."
+        },
+        {
+          "type": "string",
+          "const": "release",
+          "description": "Ends a hold, or gives a task back, by its holder (§7)."
+        },
+        {
+          "type": "string",
+          "const": "refuse",
+          "description": "Ends a task as refused, by the seat addressed (§7)."
+        },
+        {
+          "type": "string",
+          "const": "answer",
+          "description": "A joined message that also discharges (§7, §4.3)."
+        },
+        {
+          "type": "string",
+          "const": "report",
+          "description": "Files a report about its author's own work (§7)."
+        },
+        {
+          "type": "string",
+          "const": "attend",
+          "description": "A runtime's end of a turn (§7)."
+        },
+        {
+          "type": "string",
+          "const": "cancel",
+          "description": "Ends a task, by the party it is owed to (§7)."
+        },
+        {
+          "type": "string",
+          "const": "revoke",
+          "description": "Ends a hold, a grant or a principal's standing, by an authority (§7)."
+        },
+        {
+          "type": "string",
+          "const": "post",
+          "description": "Says one message, read by revision (§7)."
+        },
+        {
+          "type": "string",
+          "const": "witness",
+          "description": "Records an outcome, under the power to witness it (§7)."
+        },
+        {
+          "type": "string",
+          "const": "apply",
+          "description": "Confirms a plan of its author's own (§7, §5)."
+        },
+        {
+          "type": "string",
+          "const": "watch",
+          "description": "Leaves a subscription (§7)."
+        },
+        {
+          "type": "string",
+          "const": "rule",
+          "description": "Changes the rules (§7)."
+        },
+        {
+          "type": "string",
+          "const": "grant",
+          "description": "Passes a power or a read grade on (§7)."
+        },
+        {
+          "type": "string",
+          "const": "open",
+          "description": "Opens an enactment of a protocol (§7)."
+        },
+        {
+          "type": "string",
+          "const": "redact",
+          "description": "Removes content, and leaves the entry (§7)."
+        },
+        {
+          "type": "string",
+          "const": "hand",
+          "description": "The plane hands a task at a door (§8.2)."
+        },
+        {
+          "type": "string",
+          "const": "wake",
+          "description": "The plane wakes what runs at a door (§8.2)."
+        },
+        {
+          "type": "string",
+          "const": "pass",
+          "description": "The plane lets a gated act pass (§8.2)."
+        },
+        {
+          "type": "string",
+          "const": "end",
+          "description": "The plane ends a fact at its deadline, its lease, its term or the end of its source (§8.2)."
+        },
+        {
+          "type": "string",
+          "const": "close",
+          "description": "The plane closes a set whose line is met (§8.2)."
+        },
+        {
+          "type": "string",
+          "const": "take_back",
+          "description": "The plane takes a task back (§8.2)."
+        },
+        {
+          "type": "string",
+          "const": "set_aside",
+          "description": "The plane sets a task aside (§8.2)."
+        },
+        {
+          "type": "string",
+          "const": "apply_default",
+          "description": "The plane applies a default declared in advance (§8.2)."
+        },
+        {
+          "type": "string",
+          "const": "record_breach",
+          "description": "The plane records a breach (§8.2)."
+        },
+        {
+          "type": "string",
+          "const": "change_status",
+          "description": "The plane changes a status (§8.2)."
+        },
+        {
+          "type": "string",
+          "const": "reveal",
+          "description": "The plane reveals (§8.2)."
+        },
+        {
+          "type": "string",
+          "const": "overrun",
+          "description": "The plane records an overrun (§8.2, §1.5)."
+        },
+        {
+          "type": "string",
+          "const": "gate",
+          "description": "The plane gates a task at a cap (§8.2, §6.7)."
+        },
+        {
+          "type": "string",
+          "const": "unanswered",
+          "description": "The plane tells a custodian its question went unanswered (§8.2, §5)."
+        },
+        {
+          "type": "string",
+          "const": "restore",
+          "description": "The plane records a restore (§8.2, §9)."
+        }
+      ],
+      "description": "The word of an act, or of a reaction of the plane, as an entry names it (§1.1, `act`)."
+    },
+    "Capacity": {
+      "description": "What an act is made in beside the seat it is made as: an object of one key, `seat` or `grant`.",
+      "anyOf": [
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "seat": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "seat"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "grant": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "grant"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "not": {
+              "enum": [
+                "seat",
+                "grant"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

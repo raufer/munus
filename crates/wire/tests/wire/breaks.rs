@@ -229,7 +229,7 @@ fn a_member_taken_out_of_a_closed_sum_breaks() {
 /// the sum.
 ///
 /// Expected behavior:
-/// - the first break found is that, at `code`, `transient` is added to a sum that
+/// - the one break found is that, at `code`, `transient` is added to a sum that
 ///   is closed on the wire, which an older client refuses.
 #[test]
 fn a_member_added_to_a_closed_sum_breaks() {
@@ -238,8 +238,10 @@ fn a_member_added_to_a_closed_sum_breaks() {
         members.push(json!({ "type": "string", "const": "transient" }));
     });
     assert_eq!(
-        found(&new)[0],
-        "the shape.code: the member `\"transient\"` is added to a sum that is closed on the wire, which an older client refuses."
+        found(&new),
+        [
+            "the shape.code: the member `\"transient\"` is added to a sum that is closed on the wire, which an older client refuses."
+        ]
     );
 }
 
@@ -323,12 +325,18 @@ fn a_sum_that_stops_being_open_breaks() {
 /// `^[a-z]+$`.
 ///
 /// Expected behavior:
-/// - one break is found.
+/// - the one break found is that, at `reason`, the unknown member changed from a
+///   string of the pattern `^[a-z][a-z0-9_]*$` to one of `^[a-z]+$`.
 #[test]
 fn the_unknown_member_read_otherwise_breaks() {
     let new =
         changed(|schema| schema["$defs"]["OpenReason"]["anyOf"][1]["pattern"] = json!("^[a-z]+$"));
-    assert_eq!(found(&new).len(), 1, "{:?}", found(&new));
+    assert_eq!(
+        found(&new),
+        [
+            "the shape.reason: `the unknown member` changed from `{\"type\":\"string\",\"pattern\":\"^[a-z][a-z0-9_]*$\"}` to `{\"type\":\"string\",\"pattern\":\"^[a-z]+$\"}`."
+        ]
+    );
 }
 
 /// A constraint beside a `$ref`, dropped, breaks a client.
@@ -390,13 +398,19 @@ fn a_tagged_member_taken_out_or_changed_breaks() {
 /// pairing it with `refused` instead.
 ///
 /// Expected behavior:
-/// - one break is found.
+/// - the one break found is that, at the clause of the reason `unknown_name`,
+///   its `then` changed from the code `usage` to the code `refused`.
 #[test]
 fn a_clause_that_pairs_a_member_changed_breaks() {
     let new = changed(|schema| {
         schema["allOf"][0]["then"]["properties"]["code"]["const"] = json!("refused");
     });
-    assert_eq!(found(&new).len(), 1, "{:?}", found(&new));
+    assert_eq!(
+        found(&new),
+        [
+            "the shape#`reason` `\"unknown_name\"`: `then` changed from `{\"properties\":{\"code\":{\"const\":\"usage\"}}}` to `{\"properties\":{\"code\":{\"const\":\"refused\"}}}`."
+        ]
+    );
 }
 
 /// A member added to an open sum, with its clause, does not break a client.

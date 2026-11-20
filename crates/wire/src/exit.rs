@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The exit classes: the number a command exits with, one of eight.
+//! The exit classes: the number a command exits with, one of eight; and the codes, each of which sets one.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Deserializer, Serialize};
+
+use crate::expect;
 
 /// One of the eight classes a command exits with, each with its number and its meaning.
 ///
 /// The sum is closed for good: a ninth class would change what every script
 /// that reads a command's exit status sees. A success has class `0`; a
-/// refusal has the class its [`Code`](crate::Code) sets.
+/// refusal has the class its [`Code`] sets.
 ///
 /// # Examples
 ///
@@ -76,6 +81,139 @@ impl ExitClass {
             Self::Unauthenticated => "unauthenticated",
             Self::InvalidInput => "invalid input",
             Self::Transient => "transient",
+        }
+    }
+}
+
+/// The class of a refusal, which sets the command's exit class.
+///
+/// The sum is closed for good, on the wire too: each code is one exit class
+/// but success, and a new code would be a ninth class. No field beside it says
+/// whether a retry can help: [`Code::Transient`] is the one code under which it
+/// can, and the literal retry is then a next action.
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::{Code, ExitClass};
+///
+/// assert_eq!(Code::NotFound.exit_class(), ExitClass::NotFound);
+/// assert_eq!(serde_json::to_string(&Code::InvalidInput)?, r#""invalid_input""#);
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Code {
+    /// A refusal that no other code describes.
+    Generic,
+    /// The command was called in a form it does not take.
+    Usage,
+    /// What the command was asked about does not exist.
+    NotFound,
+    /// The plane's state or one of its rules refused the act.
+    Refused,
+    /// The caller is not authenticated.
+    Unauthenticated,
+    /// The input does not have the shape the command takes.
+    InvalidInput,
+    /// The command could not finish, and the same call may succeed later.
+    Transient,
+}
+
+impl<'de> Deserialize<'de> for Code {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = expect::string(deserializer, "a code")?;
+        Self::ALL
+            .into_iter()
+            .find(|code| code.name() == name)
+            .ok_or_else(|| {
+                let names: Vec<String> = Self::ALL
+                    .iter()
+                    .map(|code| format!("`{}`", code.name()))
+                    .collect();
+                expect::refuse(
+                    &format_args!("a code, one of {}", names.join(", ")),
+                    &expect::quoted(&name),
+                )
+            })
+    }
+}
+
+impl Code {
+    /// Every code, in the order of the exit classes they set.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(munus_wire::Code::ALL.len(), 7);
+    /// ```
+    pub const ALL: [Self; 7] = [
+        Self::Generic,
+        Self::Usage,
+        Self::NotFound,
+        Self::Refused,
+        Self::Unauthenticated,
+        Self::InvalidInput,
+        Self::Transient,
+    ];
+
+    /// Returns the code's name, which is how it is spelt on the wire.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(munus_wire::Code::NotFound.name(), "not_found");
+    /// ```
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Generic => "generic",
+            Self::Usage => "usage",
+            Self::NotFound => "not_found",
+            Self::Refused => "refused",
+            Self::Unauthenticated => "unauthenticated",
+            Self::InvalidInput => "invalid_input",
+            Self::Transient => "transient",
+        }
+    }
+
+    /// Returns what the code means, in a sentence: what its page and `describe <code>` say.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(munus_wire::Code::NotFound.meaning(), "What the command was asked about does not exist.");
+    /// ```
+    #[must_use]
+    pub const fn meaning(self) -> &'static str {
+        match self {
+            Self::Generic => "A refusal that no other code describes.",
+            Self::Usage => "The command was called in a form it does not take.",
+            Self::NotFound => "What the command was asked about does not exist.",
+            Self::Refused => "The plane's state or one of its rules refused the act.",
+            Self::Unauthenticated => "The caller is not authenticated.",
+            Self::InvalidInput => "The input does not have the shape the command takes.",
+            Self::Transient => "The command could not finish, and the same call may succeed later.",
+        }
+    }
+
+    /// Returns the exit class that the code sets.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(munus_wire::Code::Usage.exit_class().number(), 2);
+    /// ```
+    #[must_use]
+    pub const fn exit_class(self) -> ExitClass {
+        match self {
+            Self::Generic => ExitClass::Generic,
+            Self::Usage => ExitClass::Usage,
+            Self::NotFound => ExitClass::NotFound,
+            Self::Refused => ExitClass::Refused,
+            Self::Unauthenticated => ExitClass::Unauthenticated,
+            Self::InvalidInput => ExitClass::InvalidInput,
+            Self::Transient => ExitClass::Transient,
         }
     }
 }
