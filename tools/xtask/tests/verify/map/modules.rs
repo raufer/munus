@@ -22,6 +22,7 @@ const CASE: &str = include_str!("../cases/map/map-011.txt");
 /// recorded from a real run of `verify --fast`.
 ///
 /// Expected behavior:
+/// - the run exits 1;
 /// - the run prints what the real run printed: one `MAP-011` finding at each
 ///   of the four uses;
 /// - the finding at the use of `g` names the way back through `a`, and the
@@ -116,6 +117,7 @@ fn a_parent_and_its_child_a_test_s_use_and_the_kernel_make_no_knot() {
 /// the clean machine.
 ///
 /// Expected behavior:
+/// - `verify --fast` exits 0;
 /// - `verify --fast` passes, and the stage `map` ran;
 /// - `cargo metadata` is read twice, for the context and the doc tests'
 ///   graph, and never for the map's rules of the manifests.
