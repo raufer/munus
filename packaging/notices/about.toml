@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# cargo-about's configuration for THIRD-PARTY-NOTICES, the notices of every
+# crate the program links, which each archive, wheel and npm package holds.
+# `accepted` is `allow` of `deny.toml`, the project's licence policy; the
+# producer's cases hold that the two lists are the same.
+accepted = ["Apache-2.0", "MIT", "BSD-3-Clause", "Unicode-3.0", "Unlicense", "Zlib"]
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "aarch64-unknown-linux-musl",
+    "x86_64-unknown-linux-musl",
+]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true

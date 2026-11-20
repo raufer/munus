@@ -197,10 +197,10 @@ fn a_later_line_under_a_held_folder_that_keeps_its_owners_is_no_finding() {
 #[test]
 fn a_held_line_that_held_does_not_list_is_found() {
     assert_eq!(
-        appended("/packaging/ @raufer"),
+        appended("/site/ @raufer"),
         [(
             format!(".github/CODEOWNERS:{}", last()),
-            "The line `/packaging/` holds a path that `HELD` of `tools/xtask/src/ci/held.rs` does not, so the held paths are stated in two places that can drift.".to_owned()
+            "The line `/site/` holds a path that `HELD` of `tools/xtask/src/ci/held.rs` does not, so the held paths are stated in two places that can drift.".to_owned()
         )]
     );
 }

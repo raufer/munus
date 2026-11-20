@@ -105,5 +105,4 @@ text = "`munus describe` describes a command of the tree, a reason, a code or a 
 Parts of this page describe what the tools do not do yet:
 
 - `munus describe` does not yet give a command's tier, the format's major and minor, or the specification versions that the program implements;
-- the internal crates still carry the program's version, not `0.0.N`;
 - no tool yet gathers the files under `changes/`, writes `CHANGELOG.md`, or holds that a pull request which changes a surface brings its file; until one does, nothing writes `CHANGELOG.md`, and it holds no version until the first release.

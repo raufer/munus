@@ -15,6 +15,7 @@
 # The workflows, the actions and the release's configuration, and this file.
 /.github/ @raufer
 /.github/CODEOWNERS @raufer
+/packaging/ @raufer
 
 # The policy files: the dependencies, the lints, the licences, the toolchain
 # and the workspace's lint settings.

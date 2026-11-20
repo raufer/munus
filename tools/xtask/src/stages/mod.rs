@@ -81,6 +81,7 @@ pub fn standard(context: &Context, graph: &Graph) -> Vec<Box<dyn Stage>> {
     stages.extend([
         Box::new(nextest::Nextest) as Box<dyn Stage>,
         Box::new(doctest::Doctest::new(graph)),
+        Box::new(crate::release::Release),
     ]);
     for model in &context.models {
         stages.push(Box::new(pytest::Pytest::new(model)));

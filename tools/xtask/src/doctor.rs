@@ -9,13 +9,25 @@
 //! tool that cannot say its version has failed. Each target that `targets` of
 //! `rust-toolchain.toml` names is pinned there too, and one that the compiler
 //! in use has not installed is a finding of `PIN-001` at that line.
+//!
+//! A tool that only the release runs, such as `cargo-cyclonedx`, is pinned in
+//! the same table and checked where the release runs: `doctor --release`
+//! checks those tools alone, and `doctor` all the others.
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::stages::dependencies::no_std;
 use crate::stages::reuse;
-use crate::stages::site::pins::{self, ENGINES, PACKAGE_MANAGER};
+use crate::stages::site::pins::{self, ENGINES};
 use crate::system::{Invocation, RunError, System};
+
+mod fix;
+mod version;
+
+use version::{manager, unpinned};
+
+pub use version::{channel, version};
+pub(crate) use version::{entry, line_of};
 
 /// The id of every finding of `doctor`: the pins and the tools in use agree.
 pub const LINT: &str = "PIN-001";
@@ -59,6 +71,30 @@ pub enum Pinned {
     Zizmor,
     /// The secret scanner, which the job `verify` of CI runs.
     Betterleaks,
+    /// The writer of each artefact's bill of materials, which the release
+    /// alone runs.
+    Cyclonedx,
+    /// The writer of the third-party notices that each artefact holds, which
+    /// the release alone runs.
+    About,
+    /// The checker of a wheel's metadata, run through `uvx` by the release.
+    Twine,
+    /// The checker of a wheel's contents, run through `uvx` by the release.
+    CheckWheelContents,
+    /// The unpacker that checks each file of a wheel against its `RECORD`,
+    /// run through `uvx` by the release.
+    Wheel,
+    /// The verifier of `PyPI`'s attestations, run through `uvx` by the release.
+    PypiAttestations,
+}
+
+/// Names the tools that one run of `doctor` checks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tools {
+    /// Every tool that `verify` runs: `doctor`.
+    Verify,
+    /// Every tool that the release alone runs: `doctor --release`.
+    Release,
 }
 
 /// Names the file that holds a tool's pin.
@@ -73,7 +109,17 @@ pub enum PinFile {
 }
 
 impl Pinned {
-    /// Every tool that `doctor` checks.
+    /// Every tool that only the release runs, which `doctor --release` checks.
+    pub const RELEASE: [Self; 6] = [
+        Self::Cyclonedx,
+        Self::About,
+        Self::Twine,
+        Self::CheckWheelContents,
+        Self::Wheel,
+        Self::PypiAttestations,
+    ];
+
+    /// Every tool that `verify` or CI's job `verify` runs, which `doctor` checks.
     pub const ALL: [Self; 12] = [
         Self::Rustc,
         Self::Nextest,
@@ -105,6 +151,12 @@ impl Pinned {
             Self::Pnpm => "pnpm",
             Self::Zizmor => "zizmor",
             Self::Betterleaks => "betterleaks",
+            Self::Cyclonedx => "cargo-cyclonedx",
+            Self::About => "cargo-about",
+            Self::Twine => "twine",
+            Self::CheckWheelContents => "check-wheel-contents",
+            Self::Wheel => "wheel",
+            Self::PypiAttestations => "pypi-attestations",
         }
     }
 
@@ -120,6 +172,12 @@ impl Pinned {
             | Self::Deny
             | Self::Shear
             | Self::Jscpd
+            | Self::Cyclonedx
+            | Self::About
+            | Self::Twine
+            | Self::CheckWheelContents
+            | Self::Wheel
+            | Self::PypiAttestations
             | Self::Zizmor
             | Self::Betterleaks => PinFile::Manifest,
             Self::Node | Self::Pnpm => PinFile::Site,
@@ -144,6 +202,12 @@ impl Pinned {
             | Self::Shear
             | Self::Jscpd
             | Self::Pnpm
+            | Self::Cyclonedx
+            | Self::About
+            | Self::Twine
+            | Self::CheckWheelContents
+            | Self::Wheel
+            | Self::PypiAttestations
             | Self::Zizmor
             | Self::Betterleaks => Ok(found == pin),
         }
@@ -173,59 +237,22 @@ impl Pinned {
             Self::Pnpm => Invocation::new("pnpm", &["--version"], root),
             Self::Zizmor => Invocation::new("zizmor", &["--version"], root),
             Self::Betterleaks => Invocation::new("betterleaks", &["version"], root),
-        }
-    }
-
-    /// Returns how to install the tool at `version`, as an instruction.
-    #[must_use]
-    pub fn install(self, version: &str) -> String {
-        match self {
-            Self::Rustc => format!(
-                "Run without a toolchain override, such as `cargo +<toolchain>`, `RUSTUP_TOOLCHAIN` or `rustup override`, so that rustup runs the toolchain that `{TOOLCHAIN}` names; install it with `rustup toolchain install {version}` if it is missing."
+            Self::Cyclonedx => Invocation::new(&context.cargo, &["cyclonedx", "--version"], root),
+            Self::About => Invocation::new(&context.cargo, &["about", "--version"], root),
+            Self::Twine | Self::CheckWheelContents | Self::PypiAttestations => Invocation::new(
+                "uvx",
+                &[
+                    "--from",
+                    &format!("{}=={pin}", self.name()),
+                    self.name(),
+                    "--version",
+                ],
+                root,
             ),
-            Self::Nextest => format!(
-                "Install it with `cargo install --locked cargo-nextest --version {version}`."
-            ),
-            Self::Uv => format!("Install `uv` {version}, and put it on `PATH`."),
-            Self::Reuse => format!(
-                "Run `uvx --from '{}' reuse --version` alone to read why it does not start.",
-                reuse::package(version)
-            ),
-            Self::AstGrep | Self::Deny | Self::Shear | Self::Jscpd | Self::Zizmor => format!(
-                "Install it with `cargo install --locked {} --version {version}`.",
-                self.name()
-            ),
-            Self::Node => format!("Install a Node that `{version}` admits, and put it on `PATH`."),
-            Self::Pnpm => format!("Install pnpm {version}, and put it on `PATH`."),
-            Self::Betterleaks => {
-                format!("Install betterleaks {version} from its release, and put it on `PATH`.")
-            }
-        }
-    }
-
-    /// Returns how to move the pin instead, as an instruction.
-    fn moved(self, found: &str) -> String {
-        match self {
-            Self::Rustc => format!(
-                "Or set `{CHANNEL}` in `{TOOLCHAIN}` to {found} in the change that moves the toolchain to it."
-            ),
-            Self::Nextest
-            | Self::Uv
-            | Self::Reuse
-            | Self::AstGrep
-            | Self::Deny
-            | Self::Shear
-            | Self::Jscpd
-            | Self::Zizmor
-            | Self::Betterleaks => {
-                format!("Or set the pin to {found} in the change that moves the tool to it.")
-            }
-            Self::Node => format!(
-                "Or set `{ENGINES}.node` in `{}` to a range that admits {found} in the change that moves the tool to it.",
-                pins::MANIFEST
-            ),
-            Self::Pnpm => format!(
-                "Or set `{ENGINES}.pnpm` and `{PACKAGE_MANAGER}` to {found} in the change that moves the tool to it."
+            Self::Wheel => Invocation::new(
+                "uvx",
+                &["--from", &format!("wheel=={pin}"), "wheel", "version"],
+                root,
             ),
         }
     }
@@ -248,9 +275,9 @@ struct Pins {
     text: String,
 }
 
-/// Checks every pinned tool against the version in use.
+/// Checks each pinned tool of `tools` against the version in use.
 #[must_use]
-pub fn check(context: &Context, system: &dyn System) -> Outcome {
+pub fn check(context: &Context, system: &dyn System, tools: Tools) -> Outcome {
     // A file that cannot be read costs the findings only their line, and each
     // falls on line 1; cargo read the manifest to find the pins, and a
     // toolchain file that cannot be read holds no pin, which is a finding.
@@ -262,7 +289,11 @@ pub fn check(context: &Context, system: &dyn System) -> Outcome {
     let toolchain = read(TOOLCHAIN.to_owned());
     let site = read(pins::MANIFEST.to_owned());
     let mut outcome = Outcome::default();
-    for tool in Pinned::ALL {
+    let checked: &[Pinned] = match tools {
+        Tools::Verify => &Pinned::ALL,
+        Tools::Release => &Pinned::RELEASE,
+    };
+    for &tool in checked {
         let (pins, pin) = match tool.pin_file() {
             PinFile::Manifest => (&manifest, context.pin(tool.name()).map(str::to_owned)),
             PinFile::Toolchain => (&toolchain, channel(&toolchain.text)),
@@ -273,20 +304,20 @@ pub fn check(context: &Context, system: &dyn System) -> Outcome {
             None => outcome.findings.push(unpinned(tool, pins)),
         }
     }
-    outcome.findings.extend(manager(&site));
-    outcome.findings.extend(no_std::unnamed(&toolchain.text));
-    for target in no_std::targets(&toolchain.text) {
-        outcome.absorb(no_std::installed(&target, context, system, &toolchain.text));
+    if tools == Tools::Verify {
+        outcome.findings.extend(manager(&site));
+        outcome.findings.extend(no_std::unnamed(&toolchain.text));
+        for target in no_std::targets(&toolchain.text) {
+            outcome.absorb(no_std::installed(&target, context, system, &toolchain.text));
+        }
     }
+    let every = || Pinned::ALL.iter().chain(Pinned::RELEASE.iter());
     for pin in &context.pins {
         let homed = |tool: &Pinned| tool.name() == pin.tool;
-        if Pinned::ALL
-            .iter()
-            .any(|tool| homed(tool) && tool.pin_file() == PinFile::Manifest)
-        {
+        if every().any(|tool| homed(tool) && tool.pin_file() == PinFile::Manifest) {
             continue;
         }
-        let fix = if Pinned::ALL.iter().any(homed) {
+        let fix = if every().any(homed) {
             format!("Remove the pin: the compiler's pin is `{CHANNEL}` in `{TOOLCHAIN}`.")
         } else {
             "Remove the pin, or add the tool to `Pinned` in `tools/xtask/src/doctor.rs`.".to_owned()
@@ -304,47 +335,6 @@ pub fn check(context: &Context, system: &dyn System) -> Outcome {
     }
     outcome.settle();
     outcome
-}
-
-/// The finding for a tool that has no pin in its file.
-fn unpinned(tool: Pinned, pins: &Pins) -> Finding {
-    let name = tool.name();
-    let (entry, table) = match tool.pin_file() {
-        PinFile::Manifest => (format!("`{name} = \"<version>\"`"), TABLE),
-        PinFile::Toolchain => (format!("`{CHANNEL} = \"<version>\"`"), TOOLCHAIN_TABLE),
-        PinFile::Site => (format!("`\"{name}\": \"<version>\"`"), ENGINES),
-    };
-    Finding::new(
-        LINT,
-        &pins.path,
-        tool.line(pins),
-        &format!("The tool `{name}` has no pin."),
-        &format!(
-            "Add {entry} under `{table}` in `{}`, with the version that it reports in use.",
-            pins.path
-        ),
-    )
-}
-
-/// The finding for a `packageManager` of `site/package.json` that is not
-/// `pnpm@` and the version that `engines.pnpm` pins, so that the two never
-/// name two versions.
-fn manager(site: &Pins) -> Option<Finding> {
-    let pin = pins::engine(&site.text, Pinned::Pnpm.name())?;
-    let wanted = format!("pnpm@{pin}");
-    let named = pins::package_manager(&site.text);
-    (named.as_deref() != Some(wanted.as_str())).then(|| {
-        Finding::new(
-            LINT,
-            &site.path,
-            pins::line(&site.text, PACKAGE_MANAGER, None),
-            &format!(
-                "`{PACKAGE_MANAGER}` is `{}`, and `{ENGINES}.pnpm` pins {pin}.",
-                named.as_deref().unwrap_or("missing")
-            ),
-            &format!("Set `{PACKAGE_MANAGER}` to `{wanted}`, so that both name one version."),
-        )
-    })
 }
 
 fn compare(
@@ -406,60 +396,6 @@ fn compare(
         &message,
         &fix,
     )])
-}
-
-/// Returns the first word of a version command's first line that reads as a
-/// version, such as `1.100.0` in `rustc 1.100.0 (0ef1bc386 2026-11-09)`, and
-/// `26.11.1` in Node's `v26.11.1`.
-#[must_use]
-pub fn version(stdout: &str) -> Option<String> {
-    stdout
-        .lines()
-        .next()?
-        .split([' ', ','])
-        .map(|word| {
-            word.strip_prefix('v')
-                .filter(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
-                .unwrap_or(word)
-        })
-        .find(|word| word.starts_with(|c: char| c.is_ascii_digit()) && word.contains('.'))
-        .map(str::to_owned)
-}
-
-/// Returns the compiler's pin: `channel` under `[toolchain]` in the text of
-/// `rust-toolchain.toml`.
-#[must_use]
-pub fn channel(text: &str) -> Option<String> {
-    entry(text, TOOLCHAIN_TABLE, CHANNEL)
-        .map(|(_, value)| value.trim().trim_matches('"').to_owned())
-        .filter(|value| !value.is_empty())
-}
-
-/// The index and value of the line that sets `key` in `table`.
-pub(crate) fn entry<'a>(text: &'a str, table: &str, key: &str) -> Option<(usize, &'a str)> {
-    let lines: Vec<&str> = text.lines().collect();
-    let start = lines.iter().position(|line| line.trim() == table)?;
-    lines
-        .iter()
-        .enumerate()
-        .skip(start + 1)
-        .take_while(|(_, line)| !line.trim_start().starts_with('['))
-        .find_map(|(index, line)| {
-            let (name, value) = line.split_once('=')?;
-            (name.trim().trim_matches('"') == key).then_some((index, value))
-        })
-}
-
-/// The line that sets `key` in `table`, or the table itself when `key` is
-/// `None` or not in it; 1 when the table is missing.
-pub(crate) fn line_of(text: &str, table: &str, key: Option<&str>) -> u32 {
-    let Some(start) = text.lines().position(|line| line.trim() == table) else {
-        return 1;
-    };
-    let index = key
-        .and_then(|key| entry(text, table, key))
-        .map_or(start, |(index, _)| index);
-    u32::try_from(index + 1).unwrap_or(u32::MAX)
 }
 
 #[cfg(test)]

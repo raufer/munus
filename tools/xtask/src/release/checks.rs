@@ -1,0 +1,347 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What the producer, `packaging/package.py`, writes, judged against what
+//! the homes state: the name of every file a release holds carries the
+//! workspace's version, a wheel's name the project, an npm package's the
+//! scope; every npm package is in the scope, at the version, and carries
+//! `NOTICE`; a platform's package is named by Node's words for its `os` and
+//! `cpu`; the package that chooses depends on each platform's package at the
+//! version; and the wheels' `METADATA` names the project at the version. Each
+//! finding falls on the producer.
+
+use std::ffi::OsStr;
+use std::path::Path;
+
+use serde_json::Value;
+
+use crate::finding::Finding;
+use crate::release::stated::Stated;
+use crate::release::{LINT, PRODUCER};
+
+/// Whether `name` is `crate`, a `-`, then a digit: a file of that crate.
+fn starts_with_version(name: &str, krate: &str) -> bool {
+    name.strip_prefix(krate)
+        .and_then(|rest| rest.strip_prefix('-'))
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+}
+
+/// The extension of a file's name.
+fn extension(name: &str) -> Option<&str> {
+    Path::new(name).extension().and_then(OsStr::to_str)
+}
+
+/// The finding of a fault of what the producer wrote.
+#[must_use]
+pub fn at_producer(message: &str, fix: &str) -> Finding {
+    Finding::new(LINT, PRODUCER, 1, message, fix)
+}
+
+/// The finding of each name in `listing`, one a line, that does not carry
+/// what the homes state.
+#[must_use]
+pub fn names(listing: &str, stated: &Stated, internal: Option<&str>) -> Vec<Finding> {
+    let version = &stated.version;
+    let wheel = format!("{}-", stated.project.replace('-', "_"));
+    let npm = format!("{}-", stated.scope.trim_start_matches('@'));
+    let mut findings = Vec::new();
+    let names: Vec<&str> = listing
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    if names.is_empty() {
+        findings.push(at_producer(
+            "The producer names no artefact of a release",
+            "Run the producer's command `files`, and correct what it prints.",
+        ));
+    }
+    let python = stated.python();
+    for name in names {
+        // An internal crate's package and its bill carry the internal
+        // crates' version, and nothing else does.
+        let crate_file = Path::new(name.trim_end_matches(".cdx.json"))
+            .extension()
+            .is_some_and(|extension| extension == "crate");
+        if let Some(own) = stated
+            .internal
+            .iter()
+            .find(|own| crate_file && starts_with_version(name, own))
+        {
+            let wanted = internal.unwrap_or_default();
+            if !name.starts_with(&format!("{own}-{wanted}.crate")) {
+                findings.push(at_producer(
+                    &format!("The internal crate's file `{name}` does not carry the internal crates' version `{wanted}`"),
+                    "Name an internal crate's package and bill from its own `0.0.N`, as the producer's `Release` does.",
+                ));
+            }
+            continue;
+        }
+        if let Some(n) = internal
+            .filter(|n| name.contains(&format!("-{n}.")) || name.contains(&format!("-{n}-")))
+        {
+            findings.push(at_producer(
+                &format!("The artefact `{name}` carries the internal crates' version `{n}`, which no artefact but an internal crate's carries"),
+                "Take the program's version for every artefact but an internal crate's package and bill.",
+            ));
+            continue;
+        }
+        // A wheel carries the version as PyPI spells it.
+        let carried = if extension(name) == Some("whl") {
+            &python
+        } else {
+            version
+        };
+        if !name.contains(&format!("-{carried}-")) && !name.contains(&format!("-{carried}.")) {
+            findings.push(at_producer(
+                &format!("The artefact `{name}` does not carry the workspace's version `{carried}`"),
+                "Take the version from `version` of `[workspace.package]` in the root `Cargo.toml`, as every artefact does.",
+            ));
+        }
+        if extension(name) == Some("whl") && !name.starts_with(&wheel) {
+            findings.push(at_producer(
+                &format!("The wheel `{name}` is not of the project `{}` that `packaging/release.toml` states", stated.project),
+                "Name each wheel from `pypi-project` of `packaging/release.toml`.",
+            ));
+        }
+        if extension(name) == Some("tgz") && !name.starts_with(&npm) {
+            findings.push(at_producer(
+                &format!("The npm package `{name}` is not in the scope `{}` that `packaging/release.toml` states", stated.scope),
+                "Name each npm package from `npm-scope` of `packaging/release.toml`.",
+            ));
+        }
+    }
+    findings
+}
+
+/// Node's words for a system and a processor, as `process.platform` and
+/// `process.arch` give them, which the launcher joins to find a platform's
+/// package.
+const NODE_SYSTEMS: [&str; 7] = [
+    "aix", "darwin", "freebsd", "linux", "openbsd", "sunos", "win32",
+];
+const NODE_CPUS: [&str; 10] = [
+    "arm", "arm64", "ia32", "loong64", "mips", "mipsel", "ppc64", "riscv64", "s390x", "x64",
+];
+
+/// The finding of each way the producer's `manifests`, as `text`, depart
+/// from the scope, the project and the version: each npm package's name,
+/// version and `files`; a platform's `os` and `cpu`, which name its package;
+/// the optional dependencies of the package that chooses; the wheels'
+/// `METADATA`.
+#[must_use]
+pub fn manifests(text: &str, stated: &Stated) -> Vec<Finding> {
+    let Ok(manifests) = serde_json::from_str::<Value>(text) else {
+        return vec![fault("The producer's `manifests` are not JSON")];
+    };
+    let packages: Vec<&Value> = manifests
+        .get("packages")
+        .and_then(Value::as_array)
+        .map_or_else(Vec::new, |packages| packages.iter().collect());
+    let (choosers, platforms): (Vec<&Value>, Vec<&Value>) = packages
+        .into_iter()
+        .partition(|package| package.get("optionalDependencies").is_some());
+    let mut faults = Vec::new();
+    if choosers.len() != 1 {
+        faults.push(format!(
+            "The producer writes {} npm packages that choose, and a release has one",
+            choosers.len()
+        ));
+    }
+    for package in platforms.iter().chain(&choosers) {
+        faults.extend(package_faults(package, stated));
+    }
+    for platform in &platforms {
+        faults.extend(platform_fault(platform, stated));
+    }
+    for chooser in &choosers {
+        faults.extend(chooser_faults(chooser, &platforms, stated));
+    }
+    let metadata = text_of(&manifests, "metadata");
+    let field = |key: &str| {
+        metadata
+            .lines()
+            .take_while(|line| !line.is_empty())
+            .find_map(|line| line.strip_prefix(key))
+            .unwrap_or_default()
+    };
+    if field("Name: ") != stated.project || field("Version: ") != stated.python() {
+        faults.push(format!(
+            "The wheels' `METADATA` names `{}` at `{}`, and the release is the project `{}` at `{}`",
+            field("Name: "),
+            field("Version: "),
+            stated.project,
+            stated.python()
+        ));
+    }
+    faults.iter().map(|message| fault(message)).collect()
+}
+
+/// The faults of one npm package's name, version and `files`.
+fn package_faults(package: &Value, stated: &Stated) -> Vec<String> {
+    let name = text_of(package, "name");
+    let mut faults = Vec::new();
+    if !name.starts_with(&format!("{}/", stated.scope)) {
+        faults.push(format!(
+            "The npm package `{name}` is outside the scope `{}`",
+            stated.scope
+        ));
+    }
+    let version = text_of(package, "version");
+    if version != stated.version {
+        faults.push(format!(
+            "The npm package `{name}` is at `{version}`, and the release is at `{}`",
+            stated.version
+        ));
+    }
+    let files = package.get("files").and_then(Value::as_array);
+    if !files.is_some_and(|files| files.iter().any(|file| file.as_str() == Some("NOTICE"))) {
+        faults.push(format!("The npm package `{name}` names no `NOTICE` in `files`, so the licence's notice does not travel with it"));
+    }
+    faults
+}
+
+/// The fault of a platform's package whose `os` and `cpu` are not one word
+/// each of Node's, or whose name is not `<scope>/<os>-<cpu>`.
+fn platform_fault(platform: &Value, stated: &Stated) -> Option<String> {
+    let name = text_of(platform, "name");
+    let one = |key: &str| match platform
+        .get(key)
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+    {
+        Some([word]) => word.as_str().unwrap_or_default(),
+        Some(_) | None => "",
+    };
+    let (system, cpu) = (one("os"), one("cpu"));
+    let known = NODE_SYSTEMS.contains(&system) && NODE_CPUS.contains(&cpu);
+    (!known || name != format!("{}/{system}-{cpu}", stated.scope)).then(|| {
+        format!("The npm package `{name}` is for `os` `{system}` and `cpu` `{cpu}`, and a platform's package is `<scope>/<os>-<cpu>` in Node's words, one each, which the launcher looks up")
+    })
+}
+
+/// The faults of the package that chooses: it depends on each platform's
+/// package, and on no other, at the version.
+fn chooser_faults(chooser: &Value, platforms: &[&Value], stated: &Stated) -> Vec<String> {
+    let optional = chooser
+        .get("optionalDependencies")
+        .and_then(Value::as_object);
+    let mut wanted: Vec<&str> = optional
+        .into_iter()
+        .flatten()
+        .map(|(name, _)| name.as_str())
+        .collect();
+    let mut have: Vec<&str> = platforms
+        .iter()
+        .map(|platform| text_of(platform, "name"))
+        .collect();
+    wanted.sort_unstable();
+    have.sort_unstable();
+    let mut faults = Vec::new();
+    if wanted.is_empty() || wanted != have {
+        faults.push(format!("The npm package that chooses depends on {wanted:?}, and the platforms' packages are {have:?}"));
+    }
+    for (dependency, version) in optional.into_iter().flatten() {
+        let version = version.as_str().unwrap_or_default();
+        if version != stated.version {
+            faults.push(format!(
+                "The npm package that chooses depends on `{dependency}` at `{version}`, and the release is at `{}`",
+                stated.version
+            ));
+        }
+    }
+    faults
+}
+
+/// The string at `key` of a JSON object, or nothing.
+fn text_of<'a>(value: &'a Value, key: &str) -> &'a str {
+    value.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+/// The finding of one fault of what the producer writes.
+fn fault(message: &str) -> Finding {
+    at_producer(
+        message,
+        "Write each npm package and the wheels' `METADATA` from `packaging/release.toml` and the workspace's version, as the producer's `Release` does, and run its command `manifests` to read them.",
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{manifests, names};
+    use crate::release::stated::Stated;
+
+    fn stated() -> Stated {
+        Stated::example()
+    }
+
+    #[test]
+    fn a_name_without_the_version_or_outside_the_homes_is_a_finding() {
+        let listing = "munus-0.1.0-x86_64-apple-darwin.tar.gz\nmunus-wire-0.1.0.crate\nmunus-0.0.9-py3-none-macosx_11_0_arm64.whl\nother-darwin-arm64-0.1.0.tgz\nmunus_x-0.1.0-py3-none-any.whl\n";
+
+        let found: Vec<String> = names(listing, &stated(), None)
+            .iter()
+            .map(|f| f.message.clone())
+            .collect();
+
+        assert_eq!(found.len(), 3, "{found:?}");
+        assert!(found[0].starts_with(
+            "The artefact `munus-0.0.9-py3-none-macosx_11_0_arm64.whl` does not carry"
+        ));
+        assert!(found[1].starts_with(
+            "The npm package `other-darwin-arm64-0.1.0.tgz` is not in the scope `@munus`"
+        ));
+        assert!(found[2].starts_with(
+            "The wheel `munus_x-0.1.0-py3-none-any.whl` is not of the project `munus`"
+        ));
+        assert_eq!(names("", &stated(), None).len(), 1);
+    }
+
+    /// What the producer's `manifests` print, with one platform.
+    fn printed(chooser_version: &str, os: &str, metadata_version: &str) -> String {
+        format!(
+            r#"{{"packages":[{{"name":"@munus/darwin-arm64","version":"0.1.0","os":["{os}"],"cpu":["arm64"],"files":["bin/munus","NOTICE"]}},{{"name":"@munus/munus","version":"0.1.0","files":["NOTICE"],"optionalDependencies":{{"@munus/darwin-arm64":"{chooser_version}"}}}}],"metadata":"Metadata-Version: 2.4\nName: munus\nVersion: {metadata_version}\n\nVersion: 9.9.9\n"}}"#
+        )
+    }
+
+    #[test]
+    fn every_manifest_and_the_metadata_carry_the_scope_the_project_and_the_version() {
+        assert_eq!(
+            manifests(&printed("0.1.0", "darwin", "0.1.0"), &stated()),
+            Vec::new()
+        );
+        let found = |text: &str| -> Vec<String> {
+            manifests(text, &stated())
+                .iter()
+                .map(|f| f.message.clone())
+                .collect()
+        };
+
+        let caret = found(&printed("^0.1.0", "darwin", "0.1.0"));
+        assert_eq!(caret.len(), 1, "{caret:?}");
+        assert!(caret[0].contains("depends on `@munus/darwin-arm64` at `^0.1.0`"));
+        let word = found(&printed("0.1.0", "macos", "0.1.0"));
+        assert!(
+            word[0].contains("is for `os` `macos` and `cpu` `arm64`"),
+            "{word:?}"
+        );
+        let metadata = found(&printed("0.1.0", "darwin", "0.0.9"));
+        assert!(
+            metadata[0].contains("`METADATA` names `munus` at `0.0.9`"),
+            "{metadata:?}"
+        );
+        let bare = found(
+            r#"{"packages":[{"name":"@other/x","version":"0.2.0","optionalDependencies":{}}],"metadata":""}"#,
+        );
+        assert!(
+            bare.iter()
+                .any(|f| f.contains("is outside the scope `@munus`")),
+            "{bare:?}"
+        );
+        assert!(bare.iter().any(|f| f.contains("is at `0.2.0`")), "{bare:?}");
+        assert!(
+            bare.iter().any(|f| f.contains("names no `NOTICE`")),
+            "{bare:?}"
+        );
+        assert!(bare.iter().any(|f| f.contains("depends on []")), "{bare:?}");
+        assert_eq!(found("not json").len(), 1);
+    }
+}

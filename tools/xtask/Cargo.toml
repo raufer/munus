@@ -23,7 +23,9 @@ toml = { version = "1.2.1", default-features = false, features = ["std", "parse"
 # The version of each tool that `verify` runs, or the workflow's job `verify`
 # beside it, and that the workspace's own toolchain does not fix. The compiler's pin is `channel` in the root
 # `rust-toolchain.toml`. `cargo xtask doctor` compares each with the version
-# in use; `verify` runs `reuse` at exactly this version.
+# in use, and `cargo xtask doctor --release` those that only the release runs
+# (`cargo-cyclonedx`, `cargo-about`, the wheel's validators `twine`, `check-wheel-contents`
+# and `wheel`, and `pypi-attestations`); `verify` runs `reuse` at exactly this version.
 [package.metadata.pins]
 ast-grep = "0.51.3"
 cargo-deny = "0.21.0"
@@ -34,6 +36,12 @@ uv = "0.13.6"
 reuse = "6.3.0"
 zizmor = "1.32.0"
 betterleaks = "1.10.0"
+cargo-cyclonedx = "0.5.10"
+cargo-about = "0.9.3"
+twine = "7.0.0"
+check-wheel-contents = "0.6.3"
+wheel = "0.48.0"
+pypi-attestations = "0.0.31"
 
 # The SHA-256 of the archive that CI downloads of each tool for GitHub's
 # Linux x86-64 runner, from the release of the version pinned above, as its
