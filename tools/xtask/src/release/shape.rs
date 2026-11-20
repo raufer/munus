@@ -82,14 +82,14 @@ pub fn triggers(text: &str) -> Vec<Finding> {
 }
 
 /// One job of the workflow: its name, the line it starts at, and its lines.
-struct Job<'a> {
-    name: &'a str,
-    line: u32,
-    lines: Vec<&'a str>,
+pub(super) struct Job<'a> {
+    pub(super) name: &'a str,
+    pub(super) line: u32,
+    pub(super) lines: Vec<&'a str>,
 }
 
 /// The jobs of a workflow's text, each a key two spaces in under `jobs:`.
-fn jobs(text: &str) -> Vec<Job<'_>> {
+pub(super) fn jobs(text: &str) -> Vec<Job<'_>> {
     let mut found: Vec<Job<'_>> = Vec::new();
     let mut inside = false;
     for (index, line) in text.lines().enumerate() {

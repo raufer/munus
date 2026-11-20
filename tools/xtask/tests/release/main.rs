@@ -85,7 +85,9 @@ fn the_release_s_files_as_the_tree_holds_them_are_clean() {
 
     assert_eq!(found(&fake), Vec::<String>::new());
     let ran = fake.lines("uv run");
-    assert_eq!(ran.len(), 5, "{ran:?}");
+    assert_eq!(ran.len(), 6, "{ran:?}");
+    assert_eq!(ran[5], "uv run --no-project packaging/package.py check");
+    assert!(fake.ran("node packaging/npm/check.js"));
     assert_eq!(ran[0], "uv run --no-project packaging/package.py files");
     assert_eq!(ran[1], "uv run --no-project packaging/package.py manifests");
     assert!(ran[2].ends_with("gate/closed.json /r/target/xtask/release/gate/policies.json /r/target/xtask/release/gate/approved.json"));

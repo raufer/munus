@@ -22,9 +22,9 @@ Linux is built against musl and linked statically, so one binary runs with glibc
 | npm | `@munus/darwin-arm64`, `@munus/darwin-x64`, `@munus/linux-arm64`, `@munus/linux-x64`, each with the program, and `@munus/munus`, which depends on them optionally and runs the one installed | `npx @munus/munus describe` |
 | GitHub | the release `v<version>`: each platform's archive, `SHA256SUMS`, every CycloneDX bill of materials and every attestation's Sigstore bundle | download the archive |
 
-Nothing downloads at install time, and no package runs an install script. `npx munus` would run a package that is not ours: the scoped name is the command. The launcher of `@munus/munus` finds its platform's package under npm, pnpm and Yarn's plug-and-play alike.
+Nothing downloads at install time, and no package runs an install script. `npx munus` would run a package that is not ours: the scoped name is the command. The launcher of `@munus/munus` finds its platform's package under npm, pnpm and Yarn's plug-and-play alike. When that package is missing, it says so, names what leaves an optional dependency out (`--no-optional`, `--omit=optional`, or a lockfile written on another platform), gives the repair for npm (`npm install --include=optional`), pnpm (`pnpm install --force`) and Yarn (`yarn install --check-files`), and exits 1; `MUNUS_BINARY` names a program to run in its place. `packaging/npm/check.js` holds each of these, and that it asks no network, and the stage `release` runs it.
 
-The names live in `packaging/release.toml`: the project on PyPI, the scope on npm, and each platform's target, runner, npm word and wheel tags. To change the scope, change `npm-scope` there. The stage `release` of `cargo xtask verify` fails when another file of `packaging/` or the workflow spells the scope or the version; when an artefact's name, an npm package or the wheels' metadata carries another version or scope; when the version takes no form of a release; when a publishing job stands outside the gate (below); and when the gate or the check of what a registry holds gives a wrong answer to the cases it is handed.
+The names live in `packaging/release.toml`: the project on PyPI, the scope on npm, and each platform's target, runner, npm word and wheel tags. To change the scope, change `npm-scope` there. The stage `release` of `cargo xtask verify` fails when another file of `packaging/` or the workflow spells the scope or the version; when an artefact's name, an npm package or the wheels' metadata carries another version or scope; when the version takes no form of a release; when a publishing job stands outside the gate (below), or the checks before an upload, npm's order or PyPI's attestations leave the workflow; when the gate or the check of what a registry holds gives a wrong answer to the cases it is handed; and when a case of the producer (`package.py check`) or of the launcher (`npm/check.js`) fails.
 
 ## The two numbers
 
@@ -51,23 +51,33 @@ It is started by hand alone (`workflow_dispatch`), and the stage `release` refus
 |---|---|---|
 | `plan` | refuses to publish from another ref or a private repository; reads `packaging/release.toml` into the matrices of the other jobs, and lists every file the release holds | read the repository |
 | `review` | writes the summary a maintainer reads before approving (below), and says whether the environment `release` is a gate | read the repository and its environments |
-| `build` | one for each platform: builds `munus` with `cargo build --release --locked`; `packaging/package.py platform` checks that the binary meets its target and its wheel's tags (its processor, the oldest macOS it states, no C library on Linux) and packs the archive `munus-<version>-<target>.tar.gz`, the wheel and the npm package, the same bytes on any machine | read the repository |
+| `build` | one for each platform: builds `munus` with `cargo build --release --locked`; `packaging/package.py platform` checks that the binary meets its target and its wheel's tags (its processor, the oldest macOS it states, no C library on Linux) and packs the archive `munus-<version>-<target>.tar.gz`, the wheel and the npm package, the same bytes on any machine (each gzip is written with one fixed header, at level 6, not as the runner's Python would write it); the wheel is checked against the one list (below) as it is written | read the repository |
 | `crates` | `cargo package --locked --offline` of the four crates, in the order of their dependencies, verifying each by compiling it from its package against the packages before it; it queries no registry, where `cargo publish --dry-run` would query crates.io's index | read the repository |
 | `chooser` | packs `@munus/munus`, and writes its bill of materials with `npm sbom`, listing the four platforms' packages | read the repository |
 | `boms` | installs `cargo-cyclonedx` at its pin, checks the release's tools with `cargo xtask doctor --release`, and writes a CycloneDX bill of materials for the program on each platform and for each crate | read the repository |
 | `digests` | checks that the run made every file `packaging/package.py files` names and nothing else, and lists each with its size and SHA-256 in the summary and in `SHA256SUMS` | read the repository |
 | `attest` | one for each bill of materials: names its artefacts and their digests; in a release, and only then, GitHub's attestation of build provenance for them, and one that binds the bill to them, each kept as a Sigstore bundle | `id-token`, `attestations` |
-| `prove` | one for each platform, on its own runner: checks the wheel with `twine check --strict`, `check-wheel-contents` and `wheel unpack` (each file against its `RECORD`, and the program executable); `uvx --offline --no-index` runs the program from the wheel, and `npx --offline` from the two npm packages, with npm's registry set to an address that nothing listens on; each answer must be one JSON line with `ok` true | read the repository |
+| `prove` | one for each platform, on its own runner: checks the wheel against the one list and PyPI's tag rule (`package.py check-wheel`), then with `twine check --strict`, `check-wheel-contents` and `wheel unpack` (each file against its `RECORD`, and the program executable); `uvx --offline --no-index` runs the program from the wheel, and `npx --offline` from the two npm packages, with npm's registry set to an address that nothing listens on; each answer must be one JSON line with `ok` true | read the repository |
 | `prove-musl` | the same runs on Alpine, in a container on each Linux runner | read the repository |
 | `publish-crates` | refuses unless the gate holds; packages the crates again, without building them, and checks each is byte for byte the one attested; asks crates.io which it holds; for the rest, asks crates.io for a short-lived credential by trusted publishing, and publishes them without building them | `id-token`, read environments |
-| `publish-pypi` | refuses unless the gate holds; asks PyPI which wheels it holds; uploads the rest by trusted publishing, which also makes PyPI's own attestations. It stays in this workflow: PyPI's attestations are refused from a reusable one | `id-token`, read environments |
-| `publish-npm` | refuses unless the gate holds; stages each platform's package, then `@munus/munus`, that npm does not hold, by trusted publishing, with provenance; each staged version waits for a maintainer's second factor | `id-token`, read environments |
+| `publish-pypi` | refuses unless the gate holds; asks PyPI which wheels it holds; checks the rest against the one list and PyPI's tag rule again; uploads them by trusted publishing with PyPI's own action, which makes a PEP 740 attestation for each wheel. It stays in this workflow: PyPI's attestations are refused from a reusable one | `id-token`, read environments |
+| `publish-npm` | refuses unless the gate holds; stages each platform's package, then `@munus/munus`, in the order `package.py npm-order` gives, those that npm does not hold, by trusted publishing, with provenance; each staged version waits for a maintainer's second factor | `id-token`, read environments |
 | `publish-github` | refuses unless the gate holds; after the three registries: makes the release `v<version>` as a draft, attaches each asset it does not hold, and publishes it | write the repository's contents, read environments |
 | `verify` | checks every channel as a person will (below), after the release; until each staged npm version is approved it fails, and is run again once they are | read the repository and its attestations |
 
 The publishing jobs run only when the run was started by hand, with `publish` ticked, from `main`, on a public repository, after `review`, `attest`, `prove` and `prove-musl` have passed, and after the environment's approval. In them nothing but the upload and what asks the registry runs beside the credential: the crates are not compiled there (`--no-verify`), since the job `crates` built each from its package and the bytes are checked equal.
 
 Each publishing job can be run again. Before uploading a version it asks its registry: a version the registry holds with the same digest is left out; one it holds with other bytes stops the job (below); the rest is uploaded. A failure in transit is mended by running the failed job again, never by a new version. The stage `release` hands the check a registry's three answers on each of the four channels and holds each outcome.
+
+A release that stops half published is finished, never started over: run its failed jobs again, and each registry keeps what it holds. The order is fixed: crates.io, PyPI and npm, each platform's npm package before `@munus/munus`, and the release on GitHub last, once the three hold the version; the stage `release` holds npm's order and that the release on GitHub waits on the three. PyPI shows a release's wheels one by one, as each is uploaded, so for a moment it can offer some platforms' wheels and not others.
+
+PyPI's wheels carry PyPI's own attestations, which `pypa/gh-action-pypi-publish` makes at the upload; the stage `release` holds that the job uploads with that action and does not turn them off. A dry run uploads nothing, so it makes none.
+
+## What a wheel may hold
+
+A wheel of the release holds six files and nothing else: the program, executable, under `munus-<version>.data/scripts/`, and in `munus-<version>.dist-info/` the two licence files, `METADATA`, `WHEEL` and `RECORD`. `RECORD` gives each other file once with its hash and size, `WHEEL` gives the platform's tags and `Root-Is-Purelib: false`, and `METADATA` names the project at the version. `package.py check-wheel` holds that list, and each tag against PyPI's own rule, when the wheel is written, in `prove` on the wheel that was downloaded, and in `publish-pypi` before the upload. The rule is PyPI's `is_valid_platform_tag`, in `warehouse/utils/wheel.py` of `github.com/pypi/warehouse`, read at commit `27a1542` on 2026-11-20, for the macOS and Linux tags this release uses. The validators that run beside it hold less: `twine check` reads the description, and `check-wheel-contents` refuses a wheel that holds only a program (its `W007`, ignored here).
+
+`package.py` writes the wheel itself. hatchling, through a build hook, was tried as its writer: from the same binary it wrote a wheel of the same name and the same six files, with the program byte for byte, which the validators passed and which ran from the file on each platform. It was not taken: what it needs to build brings a licence that the project's policy does not admit.
 
 ## The gate
 
@@ -97,7 +107,7 @@ In each registry, a trusted publisher names the repository `reveal-hub/munus`, t
 
 ## The first release
 
-1. **TestPyPI, before anything else**: whether PyPI accepts a wheel whose name carries both sets of Linux tags has not been tried. Upload one Linux wheel of a dry run to TestPyPI, with a TestPyPI account's credential:
+1. **TestPyPI, before anything else**: PyPI's rule admits each of a Linux wheel's tags, and other projects' wheels on PyPI carry a glibc and a musl tag in one name; this release has not uploaded one yet, and the check costs a minute. Upload one Linux wheel of a dry run to TestPyPI, with a TestPyPI account's credential:
 
    ```sh
    uvx --from twine==<twine's pin> twine upload --repository-url https://test.pypi.org/legacy/ munus-<version>-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_1_x86_64.whl
@@ -183,7 +193,7 @@ The second refuses an attestation that a pull request or another branch made; ad
 
 Checked by no one before the first release:
 
-- whether PyPI accepts a wheel's name that carries both sets of tags (the TestPyPI step above settles it; `uv` installs the wheel on glibc and on musl);
+- that PyPI takes this release's own wheel with both sets of tags, which its rule and other projects' wheels say it does (the TestPyPI step above settles it; `uv` installs the wheel on glibc and on musl);
 - what npm does with a version staged a second time;
 - the gate against the environment as GitHub will hold it: before the repository was public, GitHub held the environment `release` with deployments limited to `main`, no required reviewer and administrators allowed to bypass it, and the gate refused it;
 - `publish-github` and `verify`, which no dry run reaches.

@@ -11,11 +11,16 @@
 //! wheels' `METADATA`. [`shape`] holds the publishing jobs' shape in the
 //! workflow and asks the gate, `packaging/gate.py`, about an environment that
 //! is a gate and one that is not. [`rerun`] hands `packaging/published.py`
-//! a fake registry's three answers on each registry. The scripts run through
-//! `uv`, so the stage is of the tests' kind.
+//! a fake registry's three answers on each registry. [`publishing`] holds
+//! the checks before each upload, npm's order, `PyPI`'s attestations and the
+//! release on GitHub last; [`cases`] runs the producer's and the chooser's
+//! own cases. The scripts run through `uv` and Node, so the stage is of the
+//! tests' kind.
 
+pub mod cases;
 pub mod checks;
 pub mod places;
+pub mod publishing;
 pub mod rerun;
 pub mod shape;
 pub mod stated;
@@ -88,6 +93,7 @@ impl Stage for Release {
             .unwrap_or_default();
         findings.extend(shape::shape(&workflow));
         findings.extend(shape::triggers(&workflow));
+        findings.extend(publishing::publishing(&workflow));
         if places::python_spelling(&stated.version).is_none() {
             // The producer refuses such a version, and its finding is above.
             return Outcome::found(findings);
@@ -110,6 +116,14 @@ impl Stage for Release {
         }
         match rerun::ask(context, system) {
             Ok((passed, printed)) => findings.extend(rerun::answers((passed, &printed))),
+            Err(failed) => return with(failed, findings),
+        }
+        match cases::ask(context, system) {
+            Ok(answers) => {
+                for (file, count, passed, printed) in &answers {
+                    findings.extend(cases::answers((file, *count, *passed, printed)));
+                }
+            }
             Err(failed) => return with(failed, findings),
         }
         Outcome::found(findings)

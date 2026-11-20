@@ -138,6 +138,12 @@ pub fn release_manifests() -> String {
 pub const PUBLISHED_OUTCOMES: &str =
     "publish\nskip\nstop\npublish\nskip\nstop\npublish\nskip\nstop\npublish\nskip\nstop\n";
 
+/// What a script of the release prints of its own cases when each of
+/// `count` passes.
+pub fn passing(count: usize) -> String {
+    "pass: a case\n".repeat(count)
+}
+
 /// What the gate prints of an environment that is no gate, for a run no one
 /// approved: its four reasons.
 pub const GATE_REFUSES: &str = "gate.py: the environment `release` is no gate: it names no required reviewer.\ngate.py: the environment `release` is no gate: its deployments are not limited to chosen branches.\ngate.py: the environment `release` is no gate: administrators may bypass it.\ngate.py: the environment `release` is no gate: no reviewer approved this run.\n";
@@ -215,6 +221,14 @@ impl Fake {
             ),
             ("gate/open.json", exits(1, GATE_REFUSES)),
             ("published.py check", exits(0, PUBLISHED_OUTCOMES)),
+            (
+                "package.py check",
+                exits(0, &passing(xtask::release::cases::PRODUCER_COUNT)),
+            ),
+            (
+                "npm/check.js",
+                exits(0, &passing(xtask::release::cases::CHOOSER_COUNT)),
+            ),
             ("", exits(0, "")),
         ];
         Self {
