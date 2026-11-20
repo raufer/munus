@@ -1,0 +1,4 @@
+{"file":"models/reference/conftest.py","metaVariables":{"single":{"NAME":{"text":"pytest_collection_modifyitems"}}},"range":{"byteOffset":{"start":40,"end":224},"start":{"line":3}},"ruleId":"conftest-switch"}
+{"file":"models/reference/conftest.py","metaVariables":{"single":{"NAME":{"text":"item.add_marker"}}},"range":{"byteOffset":{"start":173,"end":224},"start":{"line":7}},"ruleId":"conftest-switch"}
+{"file":"models/reference/conftest.py","metaVariables":{"single":{"NAME":{"text":"pytest.mark.skip"}}},"range":{"byteOffset":{"start":189,"end":223},"start":{"line":7}},"ruleId":"conftest-switch"}
+{"file":"models/reference/conftest.py","metaVariables":{"single":{"NAME":{"text":"pytest_collection_modifyitems"}}},"range":{"byteOffset":{"start":40,"end":224},"start":{"line":3}},"ruleId":"conftest-def"}

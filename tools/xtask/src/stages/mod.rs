@@ -24,6 +24,7 @@ pub mod site;
 use std::path::Path;
 
 use crate::affected;
+use crate::changed::{Change, untracked};
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::junit::{self, Failed};
@@ -230,4 +231,70 @@ pub fn no_crate(context: &Context) -> String {
 #[must_use]
 pub fn at_file(lint: &str, path: &str, message: &str, fix: &str) -> Finding {
     Finding::new(lint, path, 1, message, fix)
+}
+
+/// Returns a finding, under `lint`, for each file named one of `names` that
+/// lies below the root: in the change's paths, or every file that git
+/// tracks or would track when the change is unknown.
+#[must_use]
+pub fn nested(context: &Context, system: &dyn System, lint: &str, names: &[&str]) -> Vec<Finding> {
+    let paths: Vec<String> = match context.against() {
+        Change::Known { paths, .. } => paths
+            .iter()
+            .filter(|changed| !changed.deleted)
+            .map(|changed| changed.path.clone())
+            .collect(),
+        Change::Unknown(_) => tracked(context, system),
+    };
+    paths
+        .iter()
+        .filter(|path| {
+            let file = Path::new(path);
+            file.parent().is_some_and(|folder| !folder.as_os_str().is_empty())
+                && file
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| names.contains(&name))
+        })
+        .map(|path| {
+            let name = Path::new(path)
+                .file_name()
+                .map_or_default(|name| name.to_string_lossy().into_owned());
+            Finding::new(
+                lint,
+                path,
+                1,
+                &format!(
+                    "The file `{name}` replaces the root's configuration for every crate below it, so a run by hand there judges by other rules than `verify`"
+                ),
+                &format!("Remove it, and change the root's `{name}`, which its owner reviews"),
+            )
+        })
+        .collect()
+}
+
+/// Every file that git tracks, or would track, at the root; none outside a
+/// git repository.
+fn tracked(context: &Context, system: &dyn System) -> Vec<String> {
+    let invocation = Invocation::new(
+        "git",
+        &[
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ],
+        &context.root,
+    );
+    system
+        .run(&invocation)
+        .ok()
+        .filter(Output::succeeded)
+        .map_or_default(|output| {
+            untracked(&output.stdout)
+                .into_iter()
+                .map(|changed| changed.path)
+                .collect()
+        })
 }

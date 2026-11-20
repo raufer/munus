@@ -146,7 +146,8 @@ pub fn findings(path: &str, weakened: &[Weakened], trailers: &[Trailer]) -> Vec<
 }
 
 /// Returns whether a `Test-Change` trailer names the test `id`.
-fn named(id: &str, trailers: &[Trailer]) -> bool {
+#[must_use]
+pub fn named(id: &str, trailers: &[Trailer]) -> bool {
     trailers.iter().any(|trailer| {
         trailer.is(TEST_CHANGE) && trailer.value.split_whitespace().next() == Some(id)
     })
@@ -177,21 +178,10 @@ pub fn judge(
         return Outcome::default();
     }
     let copies = context.target.join(BASE_COPIES);
-    let mut args: Vec<String> = Vec::new();
-    for (path, text) in &base {
-        let copy = copies.join(path);
-        if let Err(why) = system.write(&copy, text) {
-            return Outcome::failed(crate::finding::ToolFailure::new(
-                "xtask",
-                &format!("The base's copy of `{path}` cannot be written: {why}"),
-                &format!(
-                    "Make `{}` writable, and run `cargo xtask verify` again.",
-                    copies.display()
-                ),
-            ));
-        }
-        args.push(copy.to_string_lossy().into_owned());
-    }
+    let mut args = match written(context, system, &base) {
+        Ok(written) => written,
+        Err(failed) => return failed,
+    };
     args.extend(
         changed
             .iter()
@@ -212,20 +202,68 @@ pub fn judge(
     Outcome::found(found)
 }
 
+/// Writes the base's copy of each `(path, text)` under [`BASE_COPIES`], and
+/// returns where each was written, in order.
+///
+/// # Errors
+///
+/// Returns the failure of `xtask` when a copy cannot be written.
+pub fn written(
+    context: &Context,
+    system: &dyn System,
+    base: &[(String, String)],
+) -> Result<Vec<String>, Outcome> {
+    let copies = context.target.join(BASE_COPIES);
+    let mut written = Vec::new();
+    for (path, text) in base {
+        let copy = copies.join(path);
+        if let Err(why) = system.write(&copy, text) {
+            return Err(Outcome::failed(crate::finding::ToolFailure::new(
+                "xtask",
+                &format!("The base's copy of `{path}` cannot be written: {why}"),
+                &format!(
+                    "Make `{}` writable, and run `cargo xtask verify` again.",
+                    copies.display()
+                ),
+            )));
+        }
+        written.push(copy.to_string_lossy().into_owned());
+    }
+    Ok(written)
+}
+
 /// Runs ast-grep with the rules of the facts over `files`, and returns the
-/// tests of each, by the path it was given, made relative to the root when
-/// ast-grep printed it absolute.
+/// tests of each, by the path it was given ([`given`]).
 fn scan(
     context: &Context,
     system: &dyn System,
     files: &[String],
 ) -> Result<BTreeMap<String, Vec<Test>>, Outcome> {
+    let stdout = scanned(context, system, facts::RULES, files)?;
+    Ok(facts::tests(&stdout)
+        .into_iter()
+        .map(|(file, tests)| (given(file, files, context), tests))
+        .collect())
+}
+
+/// Runs ast-grep with the inline `rules` over `files`, and returns what it
+/// printed, one match a line as JSON.
+///
+/// # Errors
+///
+/// Returns the failure of ast-grep when it cannot run or fails.
+pub fn scanned(
+    context: &Context,
+    system: &dyn System,
+    rules: &str,
+    files: &[String],
+) -> Result<String, Outcome> {
     let version = context.pin("ast-grep").unwrap_or("its pinned version");
     let tool = Tool::new(
         "ast-grep",
         &format!("Install it with `cargo install --locked ast-grep --version {version}`."),
     );
-    let mut args = vec!["scan", "--inline-rules", facts::RULES, "--json=stream"];
+    let mut args = vec!["scan", "--inline-rules", rules, "--json=stream"];
     args.extend(files.iter().map(String::as_str));
     let invocation = Invocation::new("ast-grep", &args, &context.root);
     let output = tool.launch(system, &invocation)?;
@@ -233,17 +271,18 @@ fn scan(
     if !judged.failures.is_empty() {
         return Err(judged);
     }
-    Ok(facts::tests(&output.stdout)
-        .into_iter()
-        .map(|(file, tests)| {
-            let given = if files.contains(&file) {
-                file
-            } else {
-                relative(&file, &context.root)
-            };
-            (given, tests)
-        })
-        .collect())
+    Ok(output.stdout)
+}
+
+/// Returns a file as ast-grep printed it, by the path it was given in
+/// `files`: made relative to the root when it printed it absolute.
+#[must_use]
+pub fn given(file: String, files: &[String], context: &Context) -> String {
+    if files.contains(&file) {
+        file
+    } else {
+        relative(&file, &context.root)
+    }
 }
 
 #[cfg(test)]

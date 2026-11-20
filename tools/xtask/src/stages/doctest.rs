@@ -8,6 +8,7 @@
 //! asked for the whole workspace.
 
 use std::path::Path;
+use std::sync::OnceLock;
 
 use crate::affected::{self, Scope};
 use crate::context::Context;
@@ -16,6 +17,7 @@ use crate::map::table::quoted;
 use crate::stage::{Decision, Kind, Stage};
 use crate::stages::cargo_messages::{Levels, compiler_findings};
 use crate::stages::graph::Graph;
+use crate::stages::nextest::{rewrite, switched};
 use crate::stages::{CARGO_INSTALL, Tool, cargo, no_crate};
 use crate::system::System;
 
@@ -23,6 +25,9 @@ use crate::system::System;
 #[derive(Clone, Debug)]
 pub struct Doctest {
     graph: Graph,
+    /// Why the stage started no doc test, once a run has found that it must
+    /// not.
+    held: OnceLock<&'static str>,
 }
 
 impl Doctest {
@@ -31,6 +36,7 @@ impl Doctest {
     pub fn new(graph: &Graph) -> Self {
         Self {
             graph: graph.clone(),
+            held: OnceLock::new(),
         }
     }
 
@@ -96,6 +102,9 @@ impl Stage for Doctest {
     }
 
     fn detail(&self, context: &Context) -> Option<String> {
+        if let Some(why) = self.held.get() {
+            return Some((*why).to_owned());
+        }
         let left_out = self.plan(context).ok()?.left_out;
         (!left_out.is_empty()).then(|| {
             format!(
@@ -107,6 +116,11 @@ impl Stage for Doctest {
 
     fn run(&self, context: &Context, system: &dyn System) -> Outcome {
         let tool = Tool::new("cargo", CARGO_INSTALL);
+        let set = rewrite::entries(context, system);
+        if !set.is_empty() {
+            self.held.get_or_init(|| rewrite::HELD);
+            return Outcome::found(set);
+        }
         // A stage runs only once it decided to, so its plan is there.
         let Ok(plan) = self.plan(context) else {
             return Outcome::default();
@@ -114,8 +128,8 @@ impl Stage for Doctest {
         let mut args: Vec<&str> = vec!["test", "--doc"];
         args.extend(plan.args.iter().map(String::as_str));
         args.extend(["--message-format", "json"]);
-        let invocation = cargo(context, &args);
-        match tool.launch(system, &invocation) {
+        let invocation = rewrite::without(cargo(context, &args));
+        let mut outcome = match tool.launch(system, &invocation) {
             Ok(output) => {
                 let mut findings =
                     compiler_findings(&output.stdout, &context.root, Levels::Errors, "rustc");
@@ -123,7 +137,14 @@ impl Stage for Doctest {
                 tool.judge(&invocation, &output, findings)
             }
             Err(failed) => failed,
-        }
+        };
+        outcome.absorb(Outcome::found(switched::manifest_keys(
+            context,
+            system,
+            "doctest",
+            &["doctest"],
+        )));
+        outcome
     }
 }
 

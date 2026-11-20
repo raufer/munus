@@ -5,13 +5,22 @@
 //! `-D warnings` reaches the compiler and Clippy alone. A crate that forgets
 //! `[lints] workspace = true` is caught by cargo's own warning, which
 //! `CARGO_BUILD_WARNINGS=deny` turns into a failure.
+//!
+//! Clippy reads the `clippy.toml` nearest each crate, and one below the root
+//! would replace the root's. `CLIPPY_CONF_DIR` names the root, so that every
+//! crate is judged by the root's configuration, and a configuration below it
+//! is refused ([`crate::stages::nested`]).
 
 use crate::context::Context;
 use crate::finding::Outcome;
 use crate::stage::{Decision, Kind, Stage};
 use crate::stages::cargo_lints::cargo_findings;
 use crate::stages::cargo_messages::{Levels, compiler_findings};
-use crate::stages::{Tool, cargo_for, rust_decision};
+use crate::stages::{Tool, cargo_for, nested, rust_decision};
+
+/// The names of Clippy's configuration, which `verify` reads at the root
+/// alone.
+pub const CONFIGURATIONS: [&str; 2] = ["clippy.toml", ".clippy.toml"];
 use crate::system::System;
 
 /// The compiler's and Clippy's lints.
@@ -49,8 +58,10 @@ impl Stage for Clippy {
                 "warnings",
             ],
         )
-        .with_env("CARGO_BUILD_WARNINGS", "deny");
-        match tool.launch(system, &invocation) {
+        .with_env("CARGO_BUILD_WARNINGS", "deny")
+        .with_env("CLIPPY_CONF_DIR", &context.root.to_string_lossy());
+        let mut outcome = Outcome::found(nested(context, system, "clippy", &CONFIGURATIONS));
+        outcome.absorb(match tool.launch(system, &invocation) {
             Ok(output) => {
                 let mut findings = compiler_findings(
                     &output.stdout,
@@ -62,6 +73,7 @@ impl Stage for Clippy {
                 tool.judge(&invocation, &output, findings)
             }
             Err(failed) => failed,
-        }
+        });
+        outcome
     }
 }

@@ -92,6 +92,10 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             };
             if all {
                 whole(&mut context);
+            } else if let changed::Change::Known { paths, .. } = &context.change
+                && !paths.is_empty()
+            {
+                context.reads = change::reads::read(&context, system);
             }
             let graph = stages::graph::Graph::read(&context, system);
             let stages = stages::standard(&context, &graph);
@@ -157,6 +161,11 @@ pub fn verify(
     crate::stages::format::yield_to_compiler(&mut report);
     let took = system.now().saturating_duration_since(started);
     if render::notes(&report.notes, &context.change, took, err).is_err() {
+        return Exit::ToolFailed;
+    }
+    if let Some(note) = stages::nextest::rewrite::note(stages, &report.notes, context, system)
+        && writeln!(err, "note: {note}").is_err()
+    {
         return Exit::ToolFailed;
     }
     finish(&report.outcome, format, out, err)

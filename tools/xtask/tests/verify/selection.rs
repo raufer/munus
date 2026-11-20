@@ -3,7 +3,8 @@
 //! `cargo metadata --no-deps` describes it: the doc tests leave out a crate
 //! with no library, and `dependents`, let in, compiles the crates that depend
 //! on a changed one. Each compiler's and cargo's output here is what they
-//! printed there, cut to the fields `verify` reads.
+//! printed there, cut to the fields `verify` reads. The modules beside it hold
+//! what the stages that run tests run, and with what.
 
 use xtask::changed::{self, Base};
 use xtask::context::Context;
@@ -14,6 +15,12 @@ use xtask::stages::dependents::Dependents;
 use xtask::stages::graph::Graph;
 
 use crate::fake::{Answer, Fake, MANIFEST, Run, exits, run};
+
+mod pytest;
+mod reads;
+mod replay;
+mod rewrite;
+mod switched;
 
 /// The tree's tool and the four stand-ins: `kernel`, `store` on it,
 /// `store-embedded` on both, and the host `server`, a binary alone, on all
@@ -149,7 +156,7 @@ fn a_change_to_one_crate_of_each_kind_tests_the_library_alone_and_says_what_it_l
     assert_eq!(run.exit, Exit::Clean);
     assert_eq!(
         fake.lines("cargo test --doc"),
-        ["cargo test --doc -p store --message-format json"]
+        ["cargo test --doc -p store --message-format json --config env.SNAPSHOTS=\"\""]
     );
     assert_eq!(
         note(&run.err, "doctest"),
@@ -174,7 +181,7 @@ fn a_crate_with_a_library_and_a_binary_is_tested() {
     assert_eq!(run.exit, Exit::Clean);
     assert_eq!(
         fake.lines("cargo test --doc"),
-        ["cargo test --doc -p kernel --message-format json"]
+        ["cargo test --doc -p kernel --message-format json --config env.SNAPSHOTS=\"\""]
     );
 }
 
@@ -187,7 +194,7 @@ fn a_change_to_every_crate_leaves_the_binaries_to_cargo() {
     assert_eq!(run.exit, Exit::Clean);
     assert_eq!(
         fake.lines("cargo test --doc"),
-        ["cargo test --doc --workspace --message-format json"]
+        ["cargo test --doc --workspace --message-format json --config env.SNAPSHOTS=\"\""]
     );
 }
 
@@ -205,7 +212,7 @@ fn all_runs_the_whole_workspace_and_still_judges_the_change_against_its_base() {
     assert!(fake.ran("cargo clippy --workspace") && fake.ran("cargo nextest run --workspace"));
     assert_eq!(
         fake.lines("cargo test --doc"),
-        ["cargo test --doc --workspace --message-format json"]
+        ["cargo test --doc --workspace --message-format json --config env.SNAPSHOTS=\"\""]
     );
     assert!(
         fake.ran("git log"),

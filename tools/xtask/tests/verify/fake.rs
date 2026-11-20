@@ -31,6 +31,10 @@ pub struct Fake {
     pub files: Vec<(PathBuf, String)>,
     ran: Mutex<Vec<String>>,
     clock: Instant,
+    /// The environment the tool was started with.
+    vars: Vec<(String, String)>,
+    /// Every program it was asked to start, whole.
+    started: Mutex<Vec<Invocation>>,
 }
 
 pub const MANIFEST: &str = "/r/tools/xtask/Cargo.toml";
@@ -162,6 +166,10 @@ pub const JSCPD_REPORT: (&str, &str) = (
     r#"{"duplicates":[],"statistics":{}}"#,
 );
 
+/// The report of a model's suite that passed, with no case of its own: the
+/// fake holds no test in the models' source.
+pub const PYTEST_REPORT: &str = r#"<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="0" time="0.010"></testsuite></testsuites>"#;
+
 /// The toolchain file, the compiler's one pin.
 pub const TOOLCHAIN: &str = "/r/rust-toolchain.toml";
 
@@ -185,10 +193,34 @@ fn fixed_instant() -> Instant {
     Instant::now()
 }
 
+/// What the release's scripts answer on a clean machine: the producer's
+/// listing and manifests, the gate's two verdicts, and every script's cases.
+fn release_answers() -> Vec<(&'static str, Answer)> {
+    vec![
+        ("package.py files", exits(0, &release_listing())),
+        ("package.py manifests", exits(0, &release_manifests())),
+        (
+            "gate/closed.json",
+            exits(0, "gate.py: the environment `release` is a gate.\n"),
+        ),
+        ("gate/open.json", exits(1, GATE_REFUSES)),
+        ("published.py check", exits(0, PUBLISHED_OUTCOMES)),
+        ("package.py check", exits(0, &passing(release_cases(0)))),
+        ("review.py check", exits(0, &passing(release_cases(1)))),
+        ("gate.py check", exits(0, &passing(release_cases(2)))),
+        ("published.py cases", exits(0, &passing(release_cases(3)))),
+        ("approval.py check", exits(0, &passing(release_cases(4)))),
+        (
+            "npm/check.js",
+            exits(0, &passing(xtask::release::cases::CHOOSER_COUNT)),
+        ),
+    ]
+}
+
 impl Fake {
     /// A machine on which every tool is as pinned and finds nothing.
     pub fn clean() -> Self {
-        let answers = [
+        let mut answers = vec![
             ("cargo metadata", exits(0, &metadata("0.13.6"))),
             // Outside a git repository, as `tree/` is: every stage runs.
             (
@@ -216,29 +248,16 @@ impl Fake {
             ("pnpm --version", exits(0, "10.15.1\n")),
             ("zizmor --version", exits(0, "zizmor 1.32.0\n")),
             ("betterleaks version", exits(0, "1.10.0\n")),
+            // A model's suite that passes, and its last line of counts.
+            ("uv run --locked pytest", exits(0, "1 passed in 0.01s\n")),
             (
                 "--print target-libdir",
                 exits(0, &format!("{TARGET_LIBDIR}\n")),
             ),
-            ("package.py files", exits(0, &release_listing())),
-            ("package.py manifests", exits(0, &release_manifests())),
-            (
-                "gate/closed.json",
-                exits(0, "gate.py: the environment `release` is a gate.\n"),
-            ),
-            ("gate/open.json", exits(1, GATE_REFUSES)),
-            ("published.py check", exits(0, PUBLISHED_OUTCOMES)),
-            ("package.py check", exits(0, &passing(release_cases(0)))),
-            ("review.py check", exits(0, &passing(release_cases(1)))),
-            ("gate.py check", exits(0, &passing(release_cases(2)))),
-            ("published.py cases", exits(0, &passing(release_cases(3)))),
-            ("approval.py check", exits(0, &passing(release_cases(4)))),
-            (
-                "npm/check.js",
-                exits(0, &passing(xtask::release::cases::CHOOSER_COUNT)),
-            ),
-            ("", exits(0, "")),
         ];
+        answers.extend(release_answers());
+        // Anything else succeeds and prints nothing; it stays last.
+        answers.push(("", exits(0, "")));
         Self {
             answers: answers
                 .into_iter()
@@ -252,6 +271,15 @@ impl Fake {
                 (PathBuf::from(SITE_MANIFEST.0), SITE_MANIFEST.1.to_owned()),
                 (PathBuf::from(JSCPD_REPORT.0), JSCPD_REPORT.1.to_owned()),
                 (PathBuf::from(RELEASE_HOME.0), RELEASE_HOME.1.to_owned()),
+                // The report a model's suite writes when it passes.
+                (
+                    PathBuf::from("/r/target/xtask/pytest/models-reference.xml"),
+                    PYTEST_REPORT.to_owned(),
+                ),
+                (
+                    PathBuf::from("/r/target/xtask/pytest/models-rebuild-1.xml"),
+                    PYTEST_REPORT.to_owned(),
+                ),
                 (
                     PathBuf::from(format!("{TARGET_LIBDIR}/libcore.rlib")),
                     String::new(),
@@ -265,6 +293,8 @@ impl Fake {
             .collect(),
             ran: Mutex::new(Vec::new()),
             clock: fixed_instant(),
+            vars: Vec::new(),
+            started: Mutex::new(Vec::new()),
         }
     }
 
@@ -297,6 +327,37 @@ impl Fake {
             .is_ok_and(|ran| ran.iter().any(|line| line.contains(key)))
     }
 
+    /// The same machine, with `name` set to `value` in the environment the
+    /// tool is started with.
+    pub fn with_var(mut self, name: &str, value: &str) -> Self {
+        self.vars.push((name.to_owned(), value.to_owned()));
+        self
+    }
+
+    /// What each program whose command line holds `key` found `name` set to
+    /// in its environment, in the order they were started: what its
+    /// invocation set, else nothing when its invocation took the variable
+    /// away, else what the tool's own environment holds.
+    pub fn found(&self, key: &str, name: &str) -> Vec<Option<String>> {
+        self.started.lock().map_or_else(
+            |_| Vec::new(),
+            |started| {
+                started
+                    .iter()
+                    .filter(|invocation| invocation.shown().contains(key))
+                    .map(|invocation| {
+                        let set = invocation.env.iter().rev().find(|(set, _)| set == name);
+                        match set {
+                            Some((_, value)) => Some(value.clone()),
+                            None if invocation.unset.iter().any(|unset| unset == name) => None,
+                            None => self.var(name),
+                        }
+                    })
+                    .collect()
+            },
+        )
+    }
+
     /// Every command line it was given that holds `key`.
     pub fn lines(&self, key: &str) -> Vec<String> {
         self.ran.lock().map_or_else(
@@ -316,6 +377,9 @@ impl System for Fake {
         let line = invocation.shown();
         if let Ok(mut ran) = self.ran.lock() {
             ran.push(line.clone());
+        }
+        if let Ok(mut started) = self.started.lock() {
+            started.push(invocation.clone());
         }
         let answer = self
             .answers
@@ -363,8 +427,12 @@ impl System for Fake {
         entries
     }
 
-    fn var(&self, _name: &str) -> Option<String> {
-        None
+    fn var(&self, name: &str) -> Option<String> {
+        self.vars
+            .iter()
+            .rev()
+            .find(|(var, _)| var == name)
+            .map(|(_, value)| value.clone())
     }
 
     fn now(&self) -> Instant {
