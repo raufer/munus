@@ -57,6 +57,7 @@ jobs:
       contents: read
     outputs:
       due: ${{ steps.plan.outputs.due }}
+      against: ${{ steps.plan.outputs.against }}
       artifact: ${{ steps.keep.outputs.artifact-id }}
       sha256: ${{ steps.hash.outputs.sha256 }}
     steps:
@@ -335,19 +336,21 @@ jobs:
           fi
 
       # Every stage over the whole workspace, on a pull request and on
-      # `main` alike: the local loop selects by the change, CI never does. The
-      # stages that judge a change against its base (the known findings and
-      # TEST-016, jscpd's new copies, OUT-003, the hubs a change grew) read it
-      # against the pull request's base, or the push's `before`.
+      # `main` alike: the local loop selects by the change, CI never does. A
+      # change is judged once, where its commits are: on its pull request,
+      # against the pull request's base. On `main` the base is `HEAD`, the
+      # pushed commit itself, so the stages that judge a change against its
+      # base (the known findings and TEST-016, jscpd's new copies, OUT-003, the
+      # hubs a change grew) have none to judge: a squashed merge keeps its
+      # commits' trailers where git does not read them, and the pull request's
+      # last run was against the `main` it merges into. `ci plan` decides it
+      # (`against=`), and an empty one fails as a base that names no commit.
       - name: Verify every stage, the change against its base
         id: verify
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          AGAINST: ${{ needs.plan.outputs.against }}
         run: |
-          args=(--all)
-          if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ]; then
-            args+=(--base "$BASE")
-          fi
+          args=(--all --base "$AGAINST")
           cargo xtask verify "${args[@]}" | tee "$RUNNER_TEMP/findings"
 
       - name: Keep the tests' reports

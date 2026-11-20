@@ -20,8 +20,19 @@
 //! can owe. The advisories are the one check that needs the network: a new
 //! advisory can turn red a change that touched no dependency, so a change
 //! that touches none is not due it, and the schedule finds it instead.
+//!
+//! A change is judged once, where its commits are: on its pull request,
+//! against the pull request's base. On a push to `main`, `verify` still runs
+//! every stage over the whole workspace, so that the merged tree is verified
+//! in full, but against `HEAD`, the pushed commit itself: the change is
+//! empty, and the stages that judge a change against its base (the known
+//! entries and `TEST-016`, a new copy, `OUT-003`, a hub that grew) have none
+//! to judge. A squashed merge leaves its commits' trailers where git's own
+//! reading does not find them, and the pull request's last run was already
+//! against the `main` it merges into, so nothing is lost. [`against`] gives
+//! that base, which `ci plan` prints as `against=`.
 
-use crate::changed::Change;
+use crate::changed::{Base, Change};
 
 /// The jobs that every run is due.
 const ALWAYS: [&str; 1] = ["plan"];
@@ -83,6 +94,30 @@ pub fn due(
     Ok(due)
 }
 
+/// The base that `verify` is given on `main`: the pushed commit itself, so
+/// that the change it judges is empty.
+pub const MERGED: &str = "HEAD";
+
+/// Returns the base that `verify` judges the run's change against, for a run
+/// started by `event` and planned against `base`: a pull request's own base,
+/// and [`MERGED`] on a push to `main`; none for a run that is not due
+/// `verify`.
+///
+/// # Errors
+///
+/// Returns why, as a sentence, when a pull request's run is given no base,
+/// so that its change is never judged against a guessed one.
+pub fn against(event: &str, base: &Base) -> Result<Option<String>, String> {
+    match (event, base) {
+        ("pull_request", Base::Given(base)) => Ok(Some(base.clone())),
+        ("pull_request", Base::Default) => Err(
+            "A pull request's run is given no `--base`, so its change cannot be judged against the commit it merges into.".to_owned(),
+        ),
+        ("push", _) => Ok(Some(MERGED.to_owned())),
+        _ => Ok(None),
+    }
+}
+
 /// Returns whether the change owes everything: it cannot be read, it is
 /// empty, or it touches what plans.
 fn everything(change: &Change) -> bool {
@@ -112,8 +147,8 @@ fn dependencies(change: &Change) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::due;
-    use crate::changed::{Change, Changed};
+    use super::{MERGED, against, due};
+    use crate::changed::{Base, Change, Changed};
 
     fn change(paths: &[&str]) -> Change {
         Change::Known {
@@ -198,6 +233,26 @@ mod tests {
                 .map_err(|why| why.starts_with("A run started by hand on"));
             assert_eq!(refused, Err(true), "{reference:?}");
         }
+    }
+
+    #[test]
+    fn a_pull_request_is_judged_against_its_base_and_main_against_itself() {
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        assert_eq!(
+            against("pull_request", &Base::Given(sha.to_owned())),
+            Ok(Some(sha.to_owned()))
+        );
+        assert_eq!(
+            against("push", &Base::Given(sha.to_owned())),
+            Ok(Some(MERGED.to_owned()))
+        );
+        assert_eq!(against("push", &Base::Default), Ok(Some("HEAD".to_owned())));
+        for event in ["schedule", "workflow_dispatch"] {
+            assert_eq!(against(event, &Base::Default), Ok(None), "{event}");
+        }
+        let refused = against("pull_request", &Base::Default)
+            .map_err(|why| why.starts_with("A pull request's run is given no `--base`"));
+        assert_eq!(refused, Err(true));
     }
 
     #[test]

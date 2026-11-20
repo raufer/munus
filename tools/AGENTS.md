@@ -27,7 +27,7 @@ Members outside the rows: `xtask` imports nothing of the workspace, `replay` onl
 - **`cargo xtask gen` alone writes the generated files,** so that one command mends a stale one. The stage `gen` finds a stale file (`[gen]`), and one that breaks a client written against its copy at the base (`OUT-003`), by the generator's own rules. Held by `xtask/tests/verify/gen.rs`.
 - **`verify` rewrites no file, and writes into the tree only what `site/.gitignore` names,** so that a run leaves the checkout as it found it: all else it writes lives under `<target>/xtask/`.
 - **`replay` follows the kit's page:** a vector passes, fails at its first difference, or is out of scope where the driver answers not built; only a failure fails a run. `replay/src/kernel.rs` holds the kernel's driver. Held by `replay/tests/replay/`.
-- **`cargo xtask ci` makes every decision of `.github/workflows/ci.yml`** (`xtask/src/ci/mod.rs` lists them), with cases in `xtask/tests/ci/`.
+- **`cargo xtask ci` makes every decision of `.github/workflows/ci.yml`** (`xtask/src/ci/mod.rs`), with cases in `xtask/tests/ci/`; `main`'s run judges no change.
 - **A message says what happened, and its fix what to do, each in full sentences with identifiers in backticks,** so that a finding needs nothing beside it. No "please", "sorry", "illegal", "bad", "soon", "new" or "currently".
 
 ## Map
@@ -61,7 +61,7 @@ Synonyms to avoid: check, for stage; problem and violation, for finding.
 ## Commands
 
 ```sh
-cargo xtask verify [--all]  # what the change affects; `--all`, every stage, as in CI
+cargo xtask verify [--all]  # what the change affects; `--all`, every stage, as CI
 cargo xtask verify --base REF  # the change measured against REF
 cargo xtask verify --fast  # the lints alone
 cargo xtask verify --tests  # the tests alone

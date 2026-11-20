@@ -250,3 +250,37 @@ fn the_plan_is_due_verify_on_every_change_and_the_advisories_on_a_dependency_or_
     assert!(plan::due("workflow_dispatch", Some("refs/heads/topic"), &change(&[])).is_err());
     assert!(plan::due("workflow_dispatch", Some(plan::MAIN), &change(&[])).is_ok());
 }
+
+/// The repository's workflow, as committed.
+const CI: &str = include_str!("../../../../.github/workflows/ci.yml");
+
+#[test]
+fn verify_judges_the_change_against_the_base_that_the_plan_gives() {
+    let document = xtask::ci::shape::parse(CI).unwrap_or_default();
+    let output = document
+        .pointer("/jobs/plan/outputs/against")
+        .and_then(|value| value.as_str());
+    let steps = document
+        .pointer("/jobs/verify/steps")
+        .and_then(|value| value.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let verify = steps
+        .iter()
+        .find(|step| step.get("id").and_then(|id| id.as_str()) == Some("verify"));
+    let against = verify
+        .and_then(|step| step.pointer("/env/AGAINST"))
+        .and_then(|value| value.as_str());
+    let run = verify
+        .and_then(|step| step.get("run"))
+        .and_then(|value| value.as_str())
+        .unwrap_or_default();
+
+    assert_eq!(output, Some("${{ steps.plan.outputs.against }}"));
+    assert_eq!(against, Some("${{ needs.plan.outputs.against }}"));
+    assert!(
+        run.contains("args=(--all --base \"$AGAINST\")")
+            && run.contains("cargo xtask verify \"${args[@]}\""),
+        "{run}"
+    );
+}
