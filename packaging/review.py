@@ -72,9 +72,19 @@ def listed(diff: str, prefixes: list[str]) -> list[str]:
     lines = []
     for line in diff.splitlines():
         status, _, path = line.partition("\t")
-        mark = " **held**" if any(path.startswith(prefix.rstrip("*")) for prefix in prefixes) else ""
+        mark = " **held**" if any(holds(prefix, path) for prefix in prefixes) else ""
         lines.append(f"- {status} `{path}`{mark}")
     return lines
+
+
+def holds(pattern: str, path: str) -> bool:
+    """Whether a pattern of `.github/CODEOWNERS`, its leading `/` taken off,
+    holds a path: `**/<name>` the file of that name in any folder, any other
+    pattern the paths that begin with it."""
+    if pattern.startswith("**/"):
+        name = pattern.removeprefix("**/")
+        return path == name or path.endswith(f"/{name}")
+    return path.startswith(pattern.rstrip("*"))
 
 
 def check() -> None:
@@ -90,6 +100,7 @@ def check() -> None:
         ("the order of the answer does not matter, the time does", last_published(json.dumps([release("v9.1.0", "2026-11-01T10:00:00Z"), release("v9.2.0", "2026-12-01T10:00:00Z")])) == "v9.2.0"),
         ("with no release published there is no last release", last_published("[]") is None and last_published("") is None),
         ("the approver reads every changed path, the workflow and `packaging/` among them, the held ones marked", listed("M\t.github/workflows/release.yml\nA\tpackaging/approval.py\nM\tREADME.md\n", [".github/", "packaging/"]) == ["- M `.github/workflows/release.yml` **held**", "- A `packaging/approval.py` **held**", "- M `README.md`"]),
+        ("the tree's held paths mark the release's files, a lint's configuration in any folder, and nothing else", listed("M\tpackaging/package.py\nM\tcrates/kernel/clippy.toml\nA\tsite/conftest.py\nM\tdocs/spec/language.md\nM\tcrates/kernel/src/lib.rs\n", held()) == ["- M `packaging/package.py` **held**", "- M `crates/kernel/clippy.toml` **held**", "- A `site/conftest.py` **held**", "- M `docs/spec/language.md` **held**", "- M `crates/kernel/src/lib.rs`"]),
         ("pages joined by a line are read as one answer", last_published(json.dumps([release("v9.1.0", "2026-11-01T10:00:00Z")]) + "\n" + json.dumps([release("v9.2.0", "2026-12-01T10:00:00Z")]) + "\n") == "v9.2.0"),
     ]
     for what, passed in cases:
