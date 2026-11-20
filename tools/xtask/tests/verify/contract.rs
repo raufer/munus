@@ -318,6 +318,74 @@ fn a_command_line_that_cannot_be_read_exits_two_with_the_usage() {
     assert!(run.err[0].contains("`verify` takes no argument `--slow`."));
 }
 
+/// What `cargo xtask` prints for every command, one line each.
+const LISTED: [&str; 4] = [
+    "cargo xtask verify [--fast | --tests] [--all] [--base REF] [--format text|json|github]  # Judges the change, and exits 0 when it is clean, 1 with findings and 2 when a tool failed.",
+    "cargo xtask gen [--check] [--format text|json|github]  # Writes every generated file, or with `--check` writes none and names each stale one.",
+    "cargo xtask doctor [--release] [--format text|json|github]  # Checks each pinned tool against the version in use, or with `--release` the tools that the release alone runs.",
+    "cargo xtask ci COMMAND …  # Makes each decision of the workflow `.github/workflows/ci.yml`; `cargo xtask ci` alone names its commands.",
+];
+
+/// The tool alone, and with `--help`, prints every command with its line and exits zero.
+///
+/// Scenario: a clean machine; `cargo xtask` is run with no command, and on
+/// another clean machine with `--help` alone.
+///
+/// Expected behavior:
+/// - both exit 0;
+/// - both print, on standard output, the same four lines, one for each
+///   command: `verify`, `gen`, `doctor` and `ci`, each with its usage and
+///   the sentence that says what it does;
+/// - neither prints anything on standard error;
+/// - neither starts `cargo metadata`, so the list reads nothing of the
+///   workspace.
+#[test]
+fn the_tool_alone_and_with_help_prints_every_command_and_exits_zero() {
+    for line in ["", "--help"] {
+        let fake = Fake::clean();
+
+        let run = run(line, &fake);
+
+        assert_eq!(run.exit, Exit::Clean, "{line}");
+        assert_eq!(run.out, LISTED, "{line}");
+        assert_eq!(run.err, Vec::<String>::new(), "{line}");
+        assert!(!fake.ran("cargo metadata"), "{line}");
+    }
+}
+
+/// A command that does not exist is refused, and exits 2, with the nearest commands named.
+///
+/// Scenario: on a clean machine, `cargo xtask verfy`, whose first letter
+/// begins `verify` alone, and `cargo xtask fmt`, whose first letter begins
+/// no command.
+///
+/// Expected behavior:
+/// - both exit 2 and print nothing on standard output;
+/// - `verfy` prints one tool line, which names `verify`:
+///   ``tool `xtask` failed: `verfy` names no command of `cargo xtask`; `verify` begins with the same letter. — fix: Run `cargo xtask verify`; `cargo xtask` lists every command with what it does.``;
+/// - `fmt` prints one tool line, which names every command:
+///   ``tool `xtask` failed: `fmt` names no command of `cargo xtask`, and none begins with the same letter. — fix: Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor` or `cargo xtask ci`; `cargo xtask` lists every command with what it does.``.
+#[test]
+fn a_command_that_does_not_exist_is_refused_with_the_nearest_named() {
+    let cases = [
+        (
+            "verfy",
+            "tool `xtask` failed: `verfy` names no command of `cargo xtask`; `verify` begins with the same letter. — fix: Run `cargo xtask verify`; `cargo xtask` lists every command with what it does.",
+        ),
+        (
+            "fmt",
+            "tool `xtask` failed: `fmt` names no command of `cargo xtask`, and none begins with the same letter. — fix: Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor` or `cargo xtask ci`; `cargo xtask` lists every command with what it does.",
+        ),
+    ];
+    for (line, refused) in cases {
+        let run = run(line, &Fake::clean());
+
+        assert_eq!(run.exit, Exit::ToolFailed, "{line}");
+        assert_eq!(run.out, Vec::<String>::new(), "{line}");
+        assert_eq!(run.err, [refused], "{line}");
+    }
+}
+
 /// `doctor` exits zero when every tool is as pinned.
 ///
 /// Scenario: every tool reports the version that its pin names.

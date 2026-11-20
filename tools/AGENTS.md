@@ -61,10 +61,10 @@ Synonyms to avoid: check, for stage; problem and violation, for finding.
 ## Commands
 
 ```sh
+cargo xtask  # every command
 cargo xtask verify [--all]  # what the change affects; `--all`: every stage
-cargo xtask verify --base REF  # the change measured against REF
-cargo xtask verify --fast  # the lints alone
-cargo xtask verify --tests  # the tests alone
+cargo xtask verify --base REF  # measured against REF
+cargo xtask verify --fast  # the lints alone; `--tests`, the tests alone
 cargo xtask verify --format json  # the same findings as JSON, one a line; or `github`
 cargo xtask gen  # every generated file; `--check` writes none
 cargo nextest run -p xtask  # this crate's tests
