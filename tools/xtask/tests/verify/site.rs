@@ -204,7 +204,7 @@ fn a_build_that_fails_with_no_fault_it_can_read_is_a_failed_tool() {
 /// after a run of the site had left its packages and its generator's files.
 const WRITTEN: &str = "/r/site/node_modules/.bin/docusaurus: no license identifier\n/r/site/.docusaurus/@easyops-cn/docusaurus-search-local/default/generated.js: no license identifier\n";
 
-/// Outside git, the licence check leaves out what the portal's build wrote.
+/// Outside git, the licence stage leaves out what the portal's build wrote.
 ///
 /// Scenario: outside git, `reuse lint` reports no licence for two files that a
 /// run of the portal wrote: a package's under `site/node_modules/` and a
@@ -223,7 +223,7 @@ fn outside_git_the_licence_check_leaves_out_what_the_site_wrote() {
     assert_eq!(tool_lines(&run.err), Vec::<&str>::new());
 }
 
-/// Outside git, the licence check still finds a file of the portal's own.
+/// Outside git, the licence stage still finds a file of the portal's own.
 ///
 /// Scenario: outside git, `reuse lint` reports no licence for the same two
 /// files, and for a file of the portal's own, `site/planted.js`.

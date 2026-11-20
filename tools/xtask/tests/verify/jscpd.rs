@@ -12,7 +12,7 @@ use xtask::finding::Exit;
 use crate::fake::{Fake, run};
 use crate::known::{NONE, replayed};
 
-/// A new exact copy of a function in a second crate is found against the base.
+/// An exact copy of a function in a second crate, which the base does not hold, is found against it.
 ///
 /// Scenario: a recorded change copies 17 lines of a function of `xtask` into
 /// `wire`, a copy that `main` does not hold.

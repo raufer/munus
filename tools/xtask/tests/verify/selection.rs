@@ -281,7 +281,7 @@ fn all_runs_the_whole_workspace_and_still_judges_the_change_against_its_base() {
     );
 }
 
-/// The check of the dependents is not switched on.
+/// The stage `dependents` is not switched on.
 ///
 /// Scenario: in git, the stand-in workspace; the change touches the source of
 /// `kernel`, and `cargo check` would report the host's import of the renamed
@@ -367,7 +367,7 @@ fn a_dependent_that_the_change_also_touches_is_clippy_s_and_its_finding_is_print
     );
 }
 
-/// A crate that nothing depends on runs no check, and the note says why.
+/// A crate that nothing depends on runs no `cargo check`, and the note says why.
 ///
 /// Scenario: in git, the stand-in workspace, with the stage `dependents` let in
 /// and the lints alone run; the change touches the source of `server`, on which

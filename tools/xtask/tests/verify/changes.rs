@@ -204,7 +204,7 @@ fn a_change_to_the_workspace_s_build_runs_every_crate() {
     assert!(!fake.ran("uv run"));
 }
 
-/// A change to the specification or to a hub runs the licence check and the portal's build alone.
+/// A change to the specification or to a hub runs the licence stage and the portal's build alone.
 ///
 /// Scenario: in git, the change against `main` modifies `docs/spec/kernel.md`
 /// and `tools/AGENTS.md`, and nothing else.
