@@ -77,6 +77,13 @@ fn a_line_that_holds_a_held_path_for_other_owners_is_found() {
     assert_eq!(added, [(at, said(&both.join(" ")))]);
 }
 
+/// The repository's code-owners file holds every held path.
+///
+/// Scenario: `.github/CODEOWNERS` as committed, and every path of `HELD`.
+///
+/// Expected behavior:
+/// - the file gives no finding;
+/// - each held path opens a line of the file.
 #[test]
 fn the_repository_s_code_owners_file_holds_every_held_path() {
     assert_eq!(findings(OWNERS), Vec::new());
@@ -90,6 +97,15 @@ fn the_repository_s_code_owners_file_holds_every_held_path() {
     }
 }
 
+/// A line taken out of the code-owners file is a finding that names its path.
+///
+/// Scenario: `.github/CODEOWNERS` as committed, with the line that holds
+/// `/known.toml` taken out.
+///
+/// Expected behavior:
+/// - the one finding is at line 1 of `.github/CODEOWNERS`, saying that no line
+///   of the file covers the held path `/known.toml`, so a change to it merges
+///   without its owner's review.
 #[test]
 fn a_line_taken_out_is_a_finding_that_names_its_path() {
     let found = planted("/known.toml @raufer\n", "");
@@ -103,6 +119,16 @@ fn a_line_taken_out_is_a_finding_that_names_its_path() {
     );
 }
 
+/// A line narrowed to a part of a held path is a finding that names the path,
+/// at that line.
+///
+/// Scenario: `.github/CODEOWNERS` as committed, with the line of
+/// `/tools/xtask/` narrowed to `/tools/xtask/src/`.
+///
+/// Expected behavior:
+/// - the one finding is at that line, saying that no line covers the held path
+///   `/tools/xtask/`, and that the line `/tools/xtask/src/` holds only a part
+///   of it.
 #[test]
 fn a_line_narrowed_to_a_part_is_a_finding_that_names_its_path_at_that_line() {
     let found = planted("/tools/xtask/ @raufer\n", "/tools/xtask/src/ @raufer\n");
@@ -117,6 +143,14 @@ fn a_line_narrowed_to_a_part_is_a_finding_that_names_its_path_at_that_line() {
     );
 }
 
+/// A later line that names no owner takes the held path from its owner.
+///
+/// Scenario: `.github/CODEOWNERS` as committed, with a second line of
+/// `/deny.toml` after the first, which names no owner.
+///
+/// Expected behavior:
+/// - the one finding is at the second line, saying that the held path
+///   `/deny.toml` is covered last by a line that names no owner.
 #[test]
 fn a_later_line_that_names_no_owner_takes_the_path_from_its_owner() {
     let found = planted(
@@ -134,6 +168,16 @@ fn a_later_line_that_names_no_owner_takes_the_path_from_its_owner() {
     );
 }
 
+/// A folder that holds a held path covers it, and so does a line of every path.
+///
+/// Scenario: `.github/CODEOWNERS` as committed, without the line of
+/// `/.github/CODEOWNERS`, which the line of `/.github/` holds; and a file whose
+/// one line is `*`, with an owner.
+///
+/// Expected behavior:
+/// - the file without the line gives no finding;
+/// - the file of `*` gives one finding alone, that the line `*` holds a path
+///   that `HELD` does not, and no finding of a held path left uncovered.
 #[test]
 fn a_folder_that_holds_a_held_path_covers_it_and_a_line_of_every_path_too() {
     let without = planted("/.github/CODEOWNERS @raufer\n", "");
@@ -175,6 +219,16 @@ fn reaching(pattern: &str) -> (String, String) {
     )
 }
 
+/// A later line under a held folder, with no owner or with another owner, is
+/// found.
+///
+/// Scenario: `.github/CODEOWNERS` as committed, with a last line for
+/// `/tools/xtask/src/ci/held.rs`; once with no owner, once with another owner.
+///
+/// Expected behavior:
+/// - each gives one finding, at the last line, that the line comes after the
+///   line that holds `/tools/xtask/`, can match a path inside it, and names
+///   fewer of its owners.
 #[test]
 fn a_later_line_under_a_held_folder_with_no_owner_or_another_owner_is_found() {
     let ownerless = appended("/tools/xtask/src/ci/held.rs");
@@ -184,6 +238,15 @@ fn a_later_line_under_a_held_folder_with_no_owner_or_another_owner_is_found() {
     assert_eq!(another, [reaching("/tools/xtask/src/ci/held.rs")]);
 }
 
+/// A later glob that reaches into a held folder is found.
+///
+/// Scenario: `.github/CODEOWNERS` as committed, with a last line of a glob and
+/// no owner. What varies is the glob: `*.rs` and `**/held.rs`.
+///
+/// Expected behavior:
+/// - each glob's findings hold the one that it reaches into `/tools/xtask/`
+///   with fewer of its owners;
+/// - each of its findings is at the last line.
 #[test]
 fn a_later_glob_that_reaches_into_a_held_folder_is_found() {
     for glob in ["*.rs", "**/held.rs"] {
@@ -199,11 +262,27 @@ fn a_later_glob_that_reaches_into_a_held_folder_is_found() {
     }
 }
 
+/// A later line under a held folder that keeps its owners is no finding.
+///
+/// Scenario: `.github/CODEOWNERS` as committed, with a last line for
+/// `/tools/xtask/src/` that names the same owner.
+///
+/// Expected behavior:
+/// - there is no finding.
 #[test]
 fn a_later_line_under_a_held_folder_that_keeps_its_owners_is_no_finding() {
     assert_eq!(appended("/tools/xtask/src/ @raufer"), Vec::new());
 }
 
+/// A line with an owner that holds a path `HELD` does not list is found.
+///
+/// Scenario: `.github/CODEOWNERS` as committed, with a last line for `/site/`
+/// that names the owner.
+///
+/// Expected behavior:
+/// - the one finding is at the last line, saying that the line `/site/` holds a
+///   path that `HELD` of `tools/xtask/src/ci/held.rs` does not, so the held
+///   paths are stated in two places that can drift.
 #[test]
 fn a_held_line_that_held_does_not_list_is_found() {
     assert_eq!(
@@ -242,6 +321,23 @@ fn shaped(owners: Option<&str>) -> (Exit, Vec<String>) {
     (exit, printed)
 }
 
+/// `ci shape` holds the code-owners file, and a file it cannot read is a
+/// finding.
+///
+/// Scenario: `cargo xtask ci shape` run on a machine that holds the workflow
+/// and the action as committed, and starts no program; once with
+/// `.github/CODEOWNERS` as committed, once without the file, and once with the
+/// line of `/known.toml` taken out.
+///
+/// Expected behavior:
+/// - with the file as committed, it exits 0 and prints nothing;
+/// - with the line taken out, it exits 1 and prints the one whole `[ci]`
+///   finding at line 1 that no line covers `/known.toml`, whose fix is to add
+///   the line with its owners;
+/// - without the file, it exits 1;
+/// - and it prints the one whole `[ci]` finding at line 1 that
+///   `.github/CODEOWNERS` cannot be read, so no held path waits for its owner's
+///   review.
 #[test]
 fn ci_shape_holds_the_code_owners_file_and_one_it_cannot_read_is_a_finding() {
     let (held, printed) = shaped(Some(OWNERS));

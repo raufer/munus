@@ -25,11 +25,29 @@ fn heads(text: &str) -> (Exit, Vec<String>) {
     (outcome.exit(), messages)
 }
 
+/// Rules of `main` that hold everything the repository expects pass.
+///
+/// Scenario: GitHub's answer for the rules of `main`: no deletion, no
+/// force-push, a linear history, a pull request with the code owners' review
+/// and merges by squash, and the check `ci-ok` required from GitHub Actions'
+/// app on a branch up to date.
+///
+/// Expected behavior:
+/// - the judgement is clean, with no finding.
 #[test]
 fn rules_that_hold_everything_expected_pass() {
     assert_eq!(heads(HELD), (Exit::Clean, Vec::new()));
 }
 
+/// A required check that any app may report, or no rule at all, is found.
+///
+/// Scenario: the same answer with the app of the required check taken out; and
+/// an answer that holds no rule.
+///
+/// Expected behavior:
+/// - the first gives the one finding
+///   `` `main` does not require the check `ci-ok` from GitHub Actions' app (15368). ``;
+/// - the empty answer gives six findings.
 #[test]
 fn a_required_check_any_app_may_report_or_none_at_all_is_found() {
     let any_app = HELD.replace(r#", "integration_id": 15368"#, "");
@@ -42,6 +60,19 @@ fn a_required_check_any_app_may_report_or_none_at_all_is_found() {
     assert_eq!(heads(none).1.len(), 6);
 }
 
+/// A branch that may merge behind `main`, no code owners' review, or a history
+/// that may be rewritten is found.
+///
+/// Scenario: the same answer, three times with one rule weakened: a branch need
+/// not be up to date, the code owners' review is not required, and the rule
+/// against force-pushes is taken out.
+///
+/// Expected behavior:
+/// - the first gives the one finding
+///   `` `main` does not require a branch to be up to date before it merges. ``;
+/// - the second gives the one finding
+///   `` `main` does not require the code owners' review. ``;
+/// - the third gives the one finding `` `main` may be force-pushed. ``.
 #[test]
 fn a_branch_behind_main_no_code_owners_or_a_rewritable_history_is_found() {
     let behind = HELD.replace(
@@ -65,6 +96,13 @@ fn a_branch_behind_main_no_code_owners_or_a_rewritable_history_is_found() {
     assert_eq!(heads(&forced).1, ["`main` may be force-pushed."]);
 }
 
+/// An answer that is not the list of rules is a tool failure.
+///
+/// Scenario: GitHub's answer of an object that says `Not Found`, and an answer
+/// that is not JSON.
+///
+/// Expected behavior:
+/// - each exits as a failed tool.
 #[test]
 fn an_answer_that_is_not_the_list_of_rules_is_a_failed_tool() {
     assert_eq!(heads(r#"{"message": "Not Found"}"#).0, Exit::ToolFailed);

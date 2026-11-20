@@ -65,6 +65,18 @@ fn released(old: &str, new: &str) -> Vec<String> {
         .collect()
 }
 
+/// A workflow that does not hold the required check may name its jobs and pass
+/// its own artefacts between them.
+///
+/// Scenario: a second workflow, started by hand, whose two named jobs pass an
+/// artefact of their own, not the tool, by its name; beside the repository's
+/// workflow as committed; and the second workflow also started on a push to
+/// `main`.
+///
+/// Expected behavior:
+/// - the second workflow gives no finding;
+/// - the two workflows together give no finding;
+/// - the second workflow started on a push to `main` gives no finding.
 #[test]
 fn a_workflow_without_the_required_check_may_name_its_jobs_and_pass_its_own_artefacts() {
     assert_eq!(findings(RELEASE_PATH, RELEASE), Vec::new());
@@ -82,6 +94,18 @@ fn a_workflow_without_the_required_check_may_name_its_jobs_and_pass_its_own_arte
     assert_eq!(pushed, Vec::<String>::new());
 }
 
+/// A job of another workflow named as the required check is found, and in the
+/// workflow of `ci-ok` any name is.
+///
+/// Scenario: the second workflow with its job `publish` named `ci-ok`, and in
+/// another copy named by an expression; and the repository's workflow with its
+/// job `rules` given a name.
+///
+/// Expected behavior:
+/// - each copy of the second workflow gives one finding, that the job `publish`
+///   is named so that GitHub can report it as the required check `ci-ok`;
+/// - the repository's workflow gives one finding, that the job `rules` states a
+///   `name`.
 #[test]
 fn a_job_of_another_workflow_named_as_the_required_check_is_found() {
     let plain = released("    name: Publish the archives\n", "    name: ci-ok\n");
@@ -111,6 +135,16 @@ fn a_job_of_another_workflow_named_as_the_required_check_is_found() {
     );
 }
 
+/// Another workflow that fetches the tool by its name, or every artefact of a
+/// run, is found.
+///
+/// Scenario: the second workflow, whose job `publish` fetches, from another
+/// run, the artefact named `xtask` in one copy, and every artefact of that run
+/// in another.
+///
+/// Expected behavior:
+/// - each copy gives a finding that the job `publish` fetches the run's
+///   artefacts by name.
 #[test]
 fn another_workflow_that_fetches_the_tool_by_name_is_found() {
     let by_name = released(
