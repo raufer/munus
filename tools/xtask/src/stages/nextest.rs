@@ -59,6 +59,10 @@ impl Stage for Nextest {
             "cargo-nextest",
             &format!("Install it with `cargo install --locked cargo-nextest --version {version}`."),
         );
+        let set = rewrite::entries(context, system);
+        if !set.is_empty() {
+            return Outcome::found(set);
+        }
         let (report, store) = match prepare(context, system) {
             Ok(prepared) => prepared,
             Err(failed) => return failed,

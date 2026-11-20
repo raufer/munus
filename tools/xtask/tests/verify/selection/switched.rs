@@ -6,7 +6,10 @@
 //! real run printed for the same file in a scratch repository, the root
 //! written `/r`.
 
+use xtask::changed::{self, Base};
+use xtask::context::Context;
 use xtask::finding::Exit;
+use xtask::stages::nextest::switched;
 
 use crate::fake::{Fake, MANIFEST, manifest, run};
 
@@ -87,6 +90,37 @@ fn autotests_switched_off_in_the_package_is_refused_and_a_key_set_true_is_not() 
         )]
     );
     assert_eq!((on.exit, on.out), (Exit::Clean, Vec::<String>::new()));
+}
+
+#[test]
+fn a_key_that_the_held_list_admits_is_not_refused_and_another_key_is() {
+    let fake =
+        manifest_changed("\n[lib]\ntest = false\n\n[[test]]\nname = \"verify\"\nharness = false\n");
+    let mut context = Context::load(&fake).expect("the fake answers `cargo metadata`");
+    context.change = changed::read(&fake, &context.root, &Base::Default)
+        .expect("the fake answers the changed set");
+
+    let found = switched::refused(
+        &context,
+        &fake,
+        "nextest",
+        &["test", "harness"],
+        &[("tools/xtask/Cargo.toml", "test")],
+    );
+
+    assert_eq!(
+        found
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<String>>(),
+        [refused(
+            "nextest",
+            20,
+            "harness",
+            "[[test]]",
+            "runs the target without the test harness, so that its tests are not run as tests"
+        )]
+    );
 }
 
 /// The line of a configuration's finding below the root.

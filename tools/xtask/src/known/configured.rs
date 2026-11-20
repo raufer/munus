@@ -335,25 +335,35 @@ fn conftest_findings(
             .cloned()
             .unwrap_or_default();
         let now = read.get(*path).cloned().unwrap_or_default();
-        let mut seen: Vec<&str> = Vec::new();
-        for (name, line) in &now {
-            if seen.contains(&name.as_str()) {
-                continue;
-            }
-            seen.push(name);
-            let count =
-                |list: &[(String, u32)]| list.iter().filter(|(held, _)| held == name).count();
-            if count(&now) > count(&was) {
-                found.push((
-                    (*path).to_owned(),
-                    name.clone(),
-                    *line,
-                    format!("The change adds `{name}` to a `conftest.py`, which can skip or deselect a test"),
-                ));
-            }
-        }
+        found.extend(added(path, &was, &now));
     }
     Ok(found)
+}
+
+/// Returns each name that a conftest's switches, `now`, hold more often than
+/// the base's, `was`, each once, at its first line in `now`.
+#[must_use]
+pub fn added(path: &str, was: &[(String, u32)], now: &[(String, u32)]) -> Vec<Left> {
+    let mut seen: Vec<&str> = Vec::new();
+    let mut found = Vec::new();
+    for (name, line) in now {
+        if seen.contains(&name.as_str()) {
+            continue;
+        }
+        seen.push(name);
+        let count = |list: &[(String, u32)]| list.iter().filter(|(held, _)| held == name).count();
+        if count(now) > count(was) {
+            found.push((
+                path.to_owned(),
+                name.clone(),
+                *line,
+                format!(
+                    "The change adds `{name}` to a `conftest.py`, which can skip or deselect a test"
+                ),
+            ));
+        }
+    }
+    found
 }
 
 /// One match of the rules of [`RULES`]: its rule, its bytes, its line and the
@@ -430,7 +440,36 @@ fn switches(
 
 #[cfg(test)]
 mod tests {
-    use super::{leaving, options, watched};
+    use super::{added, leaving, options, watched};
+
+    #[test]
+    fn a_name_the_change_holds_more_often_than_the_base_is_found_once_at_its_first_line() {
+        let switch = |name: &str, line: u32| (name.to_owned(), line);
+        let was = [
+            switch("pytest_collection_modifyitems", 4),
+            switch("pytest_collection_modifyitems", 7),
+        ];
+        let one_more = [
+            switch("pytest_configure", 2),
+            switch("pytest_collection_modifyitems", 5),
+            switch("pytest_collection_modifyitems", 8),
+            switch("pytest_collection_modifyitems", 9),
+        ];
+
+        let found: Vec<(String, u32)> = added("c.py", &was, &one_more)
+            .into_iter()
+            .map(|(_, name, line, _)| (name, line))
+            .collect();
+
+        assert_eq!(
+            found,
+            [
+                switch("pytest_configure", 2),
+                switch("pytest_collection_modifyitems", 5)
+            ]
+        );
+        assert_eq!(added("c.py", &was, &was), []);
+    }
 
     #[test]
     fn the_files_read_are_a_project_and_a_conftest_anywhere() {

@@ -55,6 +55,19 @@ pub fn manifest_keys(
     lint: &str,
     keys: &[&str],
 ) -> Vec<Finding> {
+    refused(context, system, lint, keys, &ADMITTED)
+}
+
+/// Returns what [`manifest_keys`] finds when `admitted` lists the manifests'
+/// keys that the owner admits, each the manifest from the root and the key.
+#[must_use]
+pub fn refused(
+    context: &Context,
+    system: &dyn System,
+    lint: &str,
+    keys: &[&str],
+    admitted: &[(&str, &str)],
+) -> Vec<Finding> {
     let chosen: Vec<&str> = match affected::scope(context) {
         Scope::Nothing => Vec::new(),
         Scope::Workspace => context
@@ -79,7 +92,7 @@ pub fn manifest_keys(
                 .unwrap_or_default();
             switched_off(&text, keys)
                 .into_iter()
-                .filter(|(key, _, _)| !ADMITTED.contains(&(package.manifest.as_str(), key)))
+                .filter(|(key, _, _)| !admitted.contains(&(package.manifest.as_str(), key)))
                 .map(|(key, table, at)| {
                     finding(lint, &package.manifest, line_of(&text, at), key, &table)
                 })
