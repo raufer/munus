@@ -1,28 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The graph of a crate's modules, and its cycles. Each use goes to the
-//! deepest module its path names, through any `pub use` that names a module
-//! again. A use between a module and one that holds it, or that it holds,
-//! is no edge: a parent and its child are one unit. Any other use is lifted
-//! to the two modules under one parent that hold its ends, so that the
-//! modules beside each other under every parent are judged as one graph,
-//! and a cycle is two or more of them that each reach the others.
+//! The graph of a crate's modules, and its knots. Each use goes to the
+//! deepest module its path names, through the names that each module's
+//! `use`s, items and globs give. A use between a module and one that holds
+//! it, or that it holds, is no edge: a parent and its child are one unit.
+//! Any other use is lifted to the two modules under one parent that hold its
+//! ends, so that the modules beside each other under every parent are judged
+//! as one graph. A knot is two or more of them that each reach the others;
+//! every use that makes an edge inside a knot lies on a circle, and each
+//! line that holds one is a finding of its own.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use crate::map::modules::tree::{Crate, Module};
+use crate::map::modules::tree::{Crate, Module, Use, Written};
 
-/// Holds one edge between two modules under one parent, and the first use
-/// that makes it.
+/// Holds one edge between two modules under one parent, and each use that
+/// makes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Edge {
     /// The module that uses.
     pub from: Module,
     /// The module used.
     pub to: Module,
-    /// The file of the use, from the repository's root.
+    /// Each file and line of a use that makes it, sorted; the first is the
+    /// first use.
+    pub at: Vec<(String, u32)>,
+}
+
+/// Holds one line that makes an edge inside a knot.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OnKnot {
+    /// The file, from the repository's root.
     pub file: String,
-    /// Its line.
+    /// The line.
     pub line: u32,
+    /// The module that uses, under the knot's parent.
+    pub from: Module,
+    /// The modules of the knot that the line uses.
+    pub to: Vec<Module>,
+    /// The shortest way back from the first of them to `from`, each step
+    /// at its first use.
+    pub back: Vec<Edge>,
+    /// Every module of the knot, sorted.
+    pub knot: Vec<Module>,
 }
 
 /// Returns the module that `path`, written in `from`, names: the deepest it
@@ -38,55 +57,103 @@ fn resolve_within(read: &Crate, from: &Module, path: &[String], depth: u8) -> Op
     }
     let (mut current, rest): (Module, &[String]) = match path.first()?.as_str() {
         "crate" => (Vec::new(), path.get(1..)?),
-        "super" => {
-            let up = path.iter().take_while(|part| *part == "super").count();
+        "self" | "super" => {
             let mut module = from.clone();
-            for _ in 0..up {
-                module.pop()?;
+            let mut taken = 0;
+            for part in path
+                .iter()
+                .take_while(|part| *part == "self" || *part == "super")
+            {
+                if part == "super" {
+                    module.pop()?;
+                }
+                taken += 1;
             }
-            (module, path.get(up..)?)
+            (module, path.get(taken..)?)
         }
-        "self" => (from.clone(), path.get(1..)?),
-        first => {
-            if read.modules.contains_key(&child(from, first)) {
-                (from.clone(), path)
-            } else {
-                let alias = read.aliases.get(&(from.clone(), first.to_owned()))?;
-                let target = resolve_within(read, from, alias, depth + 1)?;
-                (target, path.get(1..)?)
-            }
-        }
+        first => (name_in(read, from, first, depth)?, path.get(1..)?),
     };
     for part in rest {
-        let next = child(&current, part);
-        if read.modules.contains_key(&next) {
-            current = next;
-        } else if let Some(alias) = read.aliases.get(&(current.clone(), part.clone())) {
-            match resolve_within(read, &current, alias, depth + 1) {
-                Some(target) => current = target,
-                None => break,
-            }
-        } else {
-            break;
+        match name_in(read, &current, part, depth + 1) {
+            Some(next) if next != current => current = next,
+            Some(_) | None => break,
         }
     }
     Some(current)
+}
+
+/// The module that `name`, in `module`, lands in: a child module; the module
+/// itself for an item of its own; where its `use` names; or where a glob of
+/// it brings the name from.
+fn name_in(read: &Crate, module: &Module, name: &str, depth: u8) -> Option<Module> {
+    if depth > 8 {
+        return None;
+    }
+    let child = child(module, name);
+    if read.modules.contains_key(&child) {
+        return Some(child);
+    }
+    if read.items.contains(&(module.clone(), name.to_owned())) {
+        return Some(module.clone());
+    }
+    if let Some(path) = read.aliases.get(&(module.clone(), name.to_owned())) {
+        return resolve_within(read, module, path, depth + 1);
+    }
+    globbed(read, module, name, depth).map(|(_, found)| found)
+}
+
+/// The module whose glob, in `module`, brings `name`, and where the name
+/// lands.
+fn globbed(read: &Crate, module: &Module, name: &str, depth: u8) -> Option<(Module, Module)> {
+    read.globs
+        .get(module)
+        .into_iter()
+        .flatten()
+        .find_map(|glob| {
+            let target = resolve_within(read, module, glob, depth + 1)?;
+            if &target == module {
+                return None;
+            }
+            name_in(read, &target, name, depth + 1).map(|found| (target, found))
+        })
 }
 
 fn child(module: &Module, name: &str) -> Module {
     module.iter().cloned().chain([name.to_owned()]).collect()
 }
 
-/// Returns every edge between two modules under one parent, each with the
-/// first use that makes it.
+/// The module that a use names where it is written, or none. A path in the
+/// code whose first name its own module gives, by a child, an item or a
+/// `use`, names nothing more than that `use` did; one whose first name a
+/// glob brings names a module where it goes past the glob's module, which
+/// the glob already names.
+fn named(read: &Crate, used: &Use) -> Option<Module> {
+    let first = used.path.first()?;
+    if used.written == Written::Use || matches!(first.as_str(), "crate" | "self" | "super") {
+        return resolve(read, &used.from, &used.path);
+    }
+    let own = (used.from.clone(), first.clone());
+    if read.modules.contains_key(&child(&used.from, first))
+        || read.items.contains(&own)
+        || read.aliases.contains_key(&own)
+    {
+        return None;
+    }
+    let (target, _) = globbed(read, &used.from, first, 0)?;
+    let to = resolve(read, &used.from, &used.path)?;
+    (to != target).then_some(to)
+}
+
+/// Returns every edge between two modules under one parent, each with every
+/// use that makes it.
 #[must_use]
 pub fn edges(read: &Crate) -> Vec<Edge> {
-    let mut found: BTreeMap<(Module, Module), (String, u32)> = BTreeMap::new();
+    let mut found: BTreeMap<(Module, Module), BTreeSet<(String, u32)>> = BTreeMap::new();
     for used in &read.uses {
         if read.tests.iter().any(|test| used.from.starts_with(test)) {
             continue;
         }
-        let Some(to) = resolve(read, &used.from, &used.path) else {
+        let Some(to) = named(read, used) else {
             continue;
         };
         let from = &used.from;
@@ -96,32 +163,36 @@ pub fn edges(read: &Crate) -> Vec<Edge> {
         let (Some(a), Some(b)) = (from.get(..=shared), to.get(..=shared)) else {
             continue;
         };
-        let witness = (used.file.clone(), used.line);
         found
             .entry((a.to_vec(), b.to_vec()))
-            .and_modify(|first| *first = first.clone().min(witness.clone()))
-            .or_insert(witness);
+            .or_default()
+            .insert((used.file.clone(), used.line));
     }
     found
         .into_iter()
-        .map(|((from, to), (file, line))| Edge {
+        .map(|((from, to), at)| Edge {
             from,
             to,
-            file,
-            line,
+            at: at.into_iter().collect(),
         })
         .collect()
 }
 
-/// Returns each cycle among the edges: for each set of modules under one
-/// parent that each reach the others, the shortest circle from the first of
-/// them, as its edges in order.
-#[must_use]
-pub fn cycles(edges: &[Edge]) -> Vec<Vec<Edge>> {
+/// Each module's edges out.
+fn following(edges: &[Edge]) -> BTreeMap<&Module, Vec<&Edge>> {
     let mut next: BTreeMap<&Module, Vec<&Edge>> = BTreeMap::new();
     for edge in edges {
         next.entry(&edge.from).or_default().push(edge);
     }
+    next
+}
+
+/// Returns each knot among the edges: a set of two or more modules under
+/// one parent that each reach the others, sorted, the knots in the order of
+/// their first modules.
+#[must_use]
+pub fn knots(edges: &[Edge]) -> Vec<Vec<Module>> {
+    let next = following(edges);
     let reach = |start: &Module| -> BTreeSet<Module> {
         let mut seen = BTreeSet::new();
         let mut pending = vec![start.clone()];
@@ -145,23 +216,54 @@ pub fn cycles(edges: &[Edge]) -> Vec<Vec<Edge>> {
         if !ahead.contains(node) {
             continue;
         }
-        let set: BTreeSet<Module> = ahead
+        let knot: BTreeSet<Module> = ahead
             .iter()
             .filter(|other| reach(other).contains(node))
             .cloned()
             .collect();
-        judged.extend(set.iter().cloned());
-        found.extend(circle(node, &set, &next));
+        judged.extend(knot.iter().cloned());
+        found.push(knot.into_iter().collect());
     }
     found
 }
 
-/// The shortest circle from `start` back to it, through `set` alone.
-fn circle(
-    start: &Module,
-    set: &BTreeSet<Module>,
+/// Returns each line that makes an edge inside a knot, in the order of its
+/// file and line.
+#[must_use]
+pub fn on_knots(edges: &[Edge]) -> Vec<OnKnot> {
+    let next = following(edges);
+    let mut found: BTreeMap<(String, u32), OnKnot> = BTreeMap::new();
+    for knot in knots(edges) {
+        let set: BTreeSet<Module> = knot.iter().cloned().collect();
+        let inside = edges
+            .iter()
+            .filter(|edge| set.contains(&edge.from) && set.contains(&edge.to));
+        for edge in inside {
+            for (file, line) in &edge.at {
+                found
+                    .entry((file.clone(), *line))
+                    .and_modify(|on| on.to.push(edge.to.clone()))
+                    .or_insert_with(|| OnKnot {
+                        file: file.clone(),
+                        line: *line,
+                        from: edge.from.clone(),
+                        to: vec![edge.to.clone()],
+                        back: way(&next, &set, &edge.to, &edge.from),
+                        knot: knot.clone(),
+                    });
+            }
+        }
+    }
+    found.into_values().collect()
+}
+
+/// The shortest way from `start` to `goal`, through `set` alone.
+fn way(
     next: &BTreeMap<&Module, Vec<&Edge>>,
-) -> Option<Vec<Edge>> {
+    set: &BTreeSet<Module>,
+    start: &Module,
+    goal: &Module,
+) -> Vec<Edge> {
     let mut came: BTreeMap<Module, &Edge> = BTreeMap::new();
     let mut pending = VecDeque::from([start.clone()]);
     while let Some(module) = pending.pop_front() {
@@ -170,27 +272,29 @@ fn circle(
                 continue;
             }
             came.insert(edge.to.clone(), edge);
-            if &edge.to == start {
-                let mut path = vec![(*edge).clone()];
+            if &edge.to == goal {
+                let mut steps = vec![(*edge).clone()];
                 let mut at = edge.from.clone();
                 while &at != start {
-                    let back = came.get(&at)?;
-                    path.push((*back).clone());
+                    let Some(back) = came.get(&at) else {
+                        return Vec::new();
+                    };
+                    steps.push((*back).clone());
                     at = back.from.clone();
                 }
-                path.reverse();
-                return Some(path);
+                steps.reverse();
+                return steps;
             }
             pending.push_back(edge.to.clone());
         }
     }
-    None
+    Vec::new()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{cycles, edges};
-    use crate::map::modules::tree::{Crate, Use};
+    use super::{edges, knots, on_knots};
+    use crate::map::modules::tree::{Crate, Use, Written};
 
     /// A module's path, from `a::b`.
     fn module(path: &str) -> Vec<String> {
@@ -200,8 +304,9 @@ mod tests {
             .collect()
     }
 
-    /// A crate of `modules`, each use `(from, path, line)`, where `again`
-    /// names `a` again at the root and `c::tests` is a test's module.
+    /// A crate of `modules`, each use `(from, path, line)` written in a
+    /// `use`, where `again` names `a` again at the root and `c::tests` is a
+    /// test's module.
     fn crate_with(modules: &[&str], uses: &[(&str, &str, u32)]) -> Crate {
         Crate {
             modules: modules
@@ -217,47 +322,56 @@ mod tests {
                 .map(|(from, path, line)| Use {
                     from: module(from),
                     path: path.split("::").map(str::to_owned).collect(),
+                    written: Written::Use,
                     file: format!("{from}.rs"),
                     line: *line,
                 })
                 .collect(),
+            ..Crate::default()
         }
     }
 
-    /// Each cycle of the crate, each edge as `from -> to at line`.
-    fn found(read: &Crate) -> Vec<Vec<String>> {
-        cycles(&edges(read))
+    /// Each line on a knot, as `file:line from -> to back steps in knot`.
+    fn found(read: &Crate) -> Vec<String> {
+        let name = |module: &Vec<String>| module.join("::");
+        on_knots(&edges(read))
             .iter()
-            .map(|cycle| {
-                cycle
+            .map(|on| {
+                let back: Vec<String> = on
+                    .back
                     .iter()
-                    .map(|edge| {
-                        format!(
-                            "{} -> {} at {}",
-                            edge.from.join("::"),
-                            edge.to.join("::"),
-                            edge.line
-                        )
-                    })
-                    .collect()
+                    .map(|edge| format!("{}>{}", name(&edge.from), name(&edge.to)))
+                    .collect();
+                format!(
+                    "{}:{} {} -> {} back {} in {}",
+                    on.file,
+                    on.line,
+                    name(&on.from),
+                    on.to.iter().map(name).collect::<Vec<_>>().join(","),
+                    back.join(","),
+                    on.knot.iter().map(name).collect::<Vec<_>>().join(","),
+                )
             })
             .collect()
     }
 
-    /// Two modules that use each other are a cycle, and a parent with its child is not.
+    /// Two modules that use each other are a knot at each use, and a parent with its child is none.
     ///
-    /// Scenario: `a::x` uses `b`, and `b` uses `a` through the name `again`
-    /// that the root gives it again; `c` uses its child `d`, and `d` its
+    /// Scenario: `a::x` uses `b` twice, and `b` uses `a` through the name
+    /// `again` that the root gives it; `c` uses its child `d`, and `d` its
     /// parent; `b` also uses a crate outside the workspace.
     ///
     /// Expected behavior:
-    /// - the one cycle is `a` and `b`, at the first use of each side.
+    /// - each of the three uses between `a` and `b` is a line on the knot of
+    ///   `a` and `b`, with the way back from the module it uses.
     #[test]
-    fn two_modules_that_use_each_other_are_a_cycle_and_a_parent_with_its_child_is_not() {
+    fn two_modules_that_use_each_other_are_a_knot_at_each_use_and_a_parent_with_its_child_is_none()
+    {
         let read = crate_with(
             &["", "a", "a::x", "b", "c", "c::d"],
             &[
                 ("a::x", "crate::b::Thing", 3),
+                ("a::x", "crate::b::Other", 5),
                 ("b", "crate::again::Item", 7),
                 ("c", "self::d::Item", 2),
                 ("c::d", "super::Item", 4),
@@ -265,43 +379,64 @@ mod tests {
             ],
         );
 
-        assert_eq!(found(&read), [["a -> b at 3", "b -> a at 7"]]);
+        assert_eq!(
+            found(&read),
+            [
+                "a::x.rs:3 a -> b back b>a in a,b",
+                "a::x.rs:5 a -> b back b>a in a,b",
+                "b.rs:7 b -> a back a>b in a,b",
+            ]
+        );
     }
 
-    /// A circle of three is named from its first module, in order.
+    /// A module that joins a knot, and a circle inside one, are lines of their own, the whole knot named.
     ///
-    /// Scenario: `a` uses `b`, `b` uses `c` by `super`, and `c` uses an item
-    /// of `a`.
+    /// Scenario: `a` and `b` use each other; `c` comes to use `a`, and `b`
+    /// uses `c`, so `c` joins them; `a` also uses `c` on a line of its own.
     ///
     /// Expected behavior:
-    /// - the one cycle runs `a`, `b`, `c` and back to `a`, each step at its use.
+    /// - the one knot is `a`, `b` and `c`;
+    /// - each of the five uses is a line on it, each with the shortest way
+    ///   back from what it uses.
     #[test]
-    fn a_circle_of_three_is_named_from_its_first_module_in_order() {
+    fn a_module_that_joins_a_knot_and_a_circle_inside_one_are_lines_of_their_own() {
         let read = crate_with(
             &["", "a", "b", "c"],
             &[
                 ("a", "crate::b", 1),
-                ("b", "super::c", 2),
-                ("c", "crate::a::X", 3),
+                ("b", "crate::a", 2),
+                ("b", "super::c", 3),
+                ("c", "crate::a::X", 4),
+                ("a", "crate::c", 5),
             ],
         );
 
         assert_eq!(
+            knots(&edges(&read)),
+            [vec![module("a"), module("b"), module("c")]]
+        );
+        assert_eq!(
             found(&read),
-            [["a -> b at 1", "b -> c at 2", "c -> a at 3"]]
+            [
+                "a.rs:1 a -> b back b>a in a,b,c",
+                "a.rs:5 a -> c back c>a in a,b,c",
+                "b.rs:2 b -> a back a>b in a,b,c",
+                "b.rs:3 b -> c back c>a,a>b in a,b,c",
+                "c.rs:4 c -> a back a>c in a,b,c",
+            ]
         );
     }
 
-    /// Two circles, the second downstream of the first, are each a cycle.
+    /// Two knots, the second downstream of the first, are each a knot, and the use between them is on neither.
     ///
     /// Scenario: `a` and `b` use each other, `b` uses `c`, and `c` and `d`
-    /// use each other; `c` is reached from the first circle and is not in it.
+    /// use each other; `c` is reached from the first knot and is not in it.
     ///
     /// Expected behavior:
-    /// - the cycles are `a` with `b`, and `c` with `d`, each named from its
-    ///   first module.
+    /// - the knots are `a` with `b`, and `c` with `d`;
+    /// - the use of `c` by `b` is no line on a knot.
     #[test]
-    fn a_circle_downstream_of_another_is_a_cycle_of_its_own() {
+    fn a_knot_downstream_of_another_is_a_knot_of_its_own() {
         let read = crate_with(
             &["", "a", "b", "c", "d"],
             &[
@@ -314,23 +449,24 @@ mod tests {
         );
 
         assert_eq!(
-            found(&read),
+            knots(&edges(&read)),
             [
-                ["a -> b at 1", "b -> a at 2"],
-                ["c -> d at 4", "d -> c at 5"]
+                vec![module("a"), module("b")],
+                vec![module("c"), module("d")]
             ]
         );
+        assert!(found(&read).iter().all(|line| !line.starts_with("b.rs:3 ")));
     }
 
-    /// Uses in one direction are no cycle, and a test's use is none of them.
+    /// Uses in one direction are no knot, and a test's use is none of them.
     ///
     /// Scenario: `a` uses `b` and `c`, and `b` uses `c`; the test module
     /// `c::tests` uses `a`, which would close a circle if it counted.
     ///
     /// Expected behavior:
-    /// - there is no cycle.
+    /// - there is no line on a knot.
     #[test]
-    fn uses_in_one_direction_are_no_cycle_and_a_test_s_use_is_none_of_them() {
+    fn uses_in_one_direction_are_no_knot_and_a_test_s_use_is_none_of_them() {
         let read = crate_with(
             &["", "a", "b", "c", "c::tests"],
             &[
@@ -341,6 +477,6 @@ mod tests {
             ],
         );
 
-        assert_eq!(found(&read), Vec::<Vec<String>>::new());
+        assert_eq!(found(&read), Vec::<String>::new());
     }
 }

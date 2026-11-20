@@ -1,58 +1,104 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `MAP-011`, modules in one direction: a planted workspace where two
-//! modules of one crate use each other, beside a parent and its child that
-//! use each other, a pair whose circle a test's use alone would close, and
-//! the same modules in a crate named `kernel`, which the lint leaves out.
+//! `MAP-011`, modules in one direction: a planted workspace where three
+//! modules of one crate form a knot, the third joining it through the
+//! root's glob and a use inside a function's body, beside a parent and its
+//! child that use each other, a pair whose circle a test's use alone would
+//! close, and the same modules in a crate named `kernel`, which the lint
+//! leaves out.
 
 use xtask::finding::Exit;
 
-use crate::fake::{Fake, run};
+use crate::fake::{Fake, heads, run};
 use crate::map::{planted, replayed};
 
-/// Two modules that use each other are one finding, naming both and a use of each.
+/// The case of the knot.
+const CASE: &str = include_str!("../cases/map/map-011.txt");
+
+/// Each use that lies on a knot is a finding of its own, naming the whole knot.
 ///
-/// Scenario: in a planted workspace, the modules `a` and `b` of `egress` use
-/// each other, recorded from a real run of `verify --fast`.
+/// Scenario: in a planted workspace, `a` of `egress` uses `b` in a leaf of a
+/// group on its own line, `b` uses `a` by a path in its code and `g` by a
+/// `use` in a function's body, and `g` uses `a` through the root's glob;
+/// recorded from a real run of `verify --fast`.
 ///
 /// Expected behavior:
-/// - the run prints what the real run printed: one `MAP-011` finding, at the
-///   use in `a`;
-/// - it names both modules, the use of `b` in `a` and the use of `a` in `b`,
-///   each at its line.
+/// - the run prints what the real run printed: one `MAP-011` finding at each
+///   of the four uses;
+/// - the finding at the use of `g` names the way back through `a`, and the
+///   knot of `a`, `b` and `g`.
 #[test]
-fn two_modules_that_use_each_other_are_one_finding_that_names_both_and_a_use_of_each() {
-    let case = include_str!("../cases/map/map-011.txt");
-
-    assert_eq!(replayed(case), ["[MAP-011] crates/utils/egress/src/a.rs:4"]);
-    let (_, printed) = planted(case);
-    assert!(printed[0].contains(
-        "The modules `a` and `b` of `egress` use each other: `a` uses `b` at line 4 of `crates/utils/egress/src/a.rs`, and `b` uses `a` at line 8 of `crates/utils/egress/src/b.rs`"
+fn each_use_that_lies_on_a_knot_is_a_finding_of_its_own_naming_the_whole_knot() {
+    assert_eq!(
+        replayed(CASE),
+        [
+            "[MAP-011] crates/utils/egress/src/a.rs:5",
+            "[MAP-011] crates/utils/egress/src/b.rs:8",
+            "[MAP-011] crates/utils/egress/src/b.rs:13",
+            "[MAP-011] crates/utils/egress/src/g.rs:7",
+        ]
+    );
+    let (_, printed) = planted(CASE);
+    assert!(printed[2].contains(
+        "`b` uses `g` here, and `g` leads back to it (`g` uses `a` at line 7 of `crates/utils/egress/src/g.rs`, then `a` uses `b` at line 5 of `crates/utils/egress/src/a.rs`): `a`, `b` and `g` of `egress` each reach the others"
     ));
 }
 
-/// A parent and its child, a test's use, and the kernel make no cycle.
+/// A row admits the one use it records, and a module that joins the knot is a finding of its own.
+///
+/// Scenario: the same workspace, judged with a list of known findings that
+/// holds the two uses between `a` and `b` alone, as if their circle had been
+/// listed before `g` joined it.
+///
+/// Expected behavior:
+/// - the run prints the two uses that bring `g` into the knot, and no other.
+#[test]
+fn a_row_admits_the_one_use_it_records_and_a_module_that_joins_the_knot_is_a_finding_of_its_own() {
+    let (fake, _) = planted(CASE);
+    let fake = fake.with_file(
+        "/r/known.toml",
+        "[MAP-011]\n\"crates/utils/egress/src/a.rs: b::B,\" = \"the circle of `a` and `b`\"\n\"crates/utils/egress/src/b.rs: pub const AGAIN: u8 = crate::a::A;\" = \"the circle of `a` and `b`\"\n",
+    );
+
+    let joined = run("verify --fast", &fake);
+
+    assert_eq!(
+        heads(&joined.out),
+        [
+            "[MAP-011] crates/utils/egress/src/b.rs:13",
+            "[MAP-011] crates/utils/egress/src/g.rs:7",
+        ]
+    );
+}
+
+/// A parent and its child, a test's use, and the kernel make no knot.
 ///
 /// Scenario: in the same workspace, `c` and its child `d` use each other,
 /// `e` uses `f` while `f` uses `e` in its tests alone, and the crate `kernel`
-/// holds the same modules as `egress`, its own `a` and `b` among them.
+/// holds the same modules as `egress`, its own knot of `a`, `b` and `g`
+/// among them.
 ///
 /// Expected behavior:
-/// - the real run printed one finding, the one of `egress`;
+/// - the real run printed the four findings of `egress` and none other;
 /// - each crate's sources hold those uses, as planted.
 #[test]
-fn a_parent_and_its_child_a_test_s_use_and_the_kernel_are_no_cycle() {
-    let case = include_str!("../cases/map/map-011.txt");
-    let (_, printed) = planted(case);
+fn a_parent_and_its_child_a_test_s_use_and_the_kernel_make_no_knot() {
+    let (_, printed) = planted(CASE);
 
-    assert_eq!(printed.len(), 1);
+    assert_eq!(printed.len(), 4);
+    assert!(
+        printed
+            .iter()
+            .all(|line| line.starts_with("[MAP-011] crates/utils/egress/"))
+    );
     for crate_folder in ["crates/utils/egress", "crates/contexts/plane/domain/kernel"] {
         for (file, holds) in [
             ("src/b.rs", "pub const AGAIN: u8 = crate::a::A;"),
             ("src/c/d.rs", "pub const D: u8 = super::BASE;"),
             ("src/e.rs", "use crate::f::F;"),
             ("src/f.rs", "    use crate::e::E;"),
+            ("src/g.rs", "use super::*;"),
         ] {
-            let text = case
+            let text = CASE
                 .split(&format!("=== {crate_folder}/{file}\n"))
                 .nth(1)
                 .unwrap_or_default();

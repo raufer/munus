@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The few forms of Rust's syntax that the module lint reads from tokens:
 //! an attribute that names a module's file or makes it a test's, a `use`
-//! tree, and a path in the code.
+//! tree, a path in the code, and the words that open an item.
 
 use crate::map::modules::tokens::{Located, Token};
 
-/// One path of a `use` tree, and the name that `as` gives it.
-pub type Leaf = (Vec<String>, Option<String>);
+/// Holds one path of a `use` tree.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Leaf {
+    /// The path, with a closing `self` dropped.
+    pub path: Vec<String>,
+    /// The name that `as` gives it.
+    pub rename: Option<String>,
+    /// Whether it ends in `*`, which brings every name of the path's module.
+    pub glob: bool,
+    /// The line of its last part, so that a path added on a line of its own
+    /// in a group is a use of its own line.
+    pub line: u32,
+}
 
 /// Names what an attribute says that the reader follows.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,27 +30,18 @@ pub enum Attribute {
     Other,
 }
 
-/// Whether the name `first` at `at` opens a path that the lint follows:
-/// `crate`, `super` or `self`, then `::`, and no `::` before it.
+/// Whether the name at `at` opens a path in the code: a name, then `::`,
+/// and no `::` before it.
 #[must_use]
-pub fn starts_path(found: &[Located], at: usize, first: &str) -> bool {
-    matches!(first, "crate" | "super" | "self")
-        && found.get(at + 1).map(|found| &found.token) == Some(&Token::Path)
-        && !after_path(found, at)
+pub fn starts_path(found: &[Located], at: usize) -> bool {
+    found.get(at + 1).map(|found| &found.token) == Some(&Token::Path) && !after_path(found, at)
 }
 
-/// Whether the `use` at `at` is public: `pub use` or `pub(…) use`.
-#[must_use]
-pub fn found_public(found: &[Located], at: usize) -> bool {
-    let before = |back: usize| {
-        at.checked_sub(back)
-            .and_then(|index| found.get(index))
-            .map(|found| &found.token)
-    };
-    before(1) == Some(&Token::Word("pub".to_owned()))
-        || (before(1) == Some(&Token::Mark(')'))
-            && (2..=5).any(|back| before(back) == Some(&Token::Word("pub".to_owned()))))
-}
+/// The words before an item's name that the reader records, so that a name
+/// that a glob brings is found in the module that declares it.
+pub const ITEMS: [&str; 8] = [
+    "fn", "struct", "enum", "trait", "type", "const", "static", "union",
+];
 
 /// Whether the name at `at` follows a `::`, and so is no path's start.
 fn after_path(found: &[Located], at: usize) -> bool {
@@ -95,38 +97,56 @@ pub fn attribute(found: &[Located], at: usize) -> (usize, Attribute) {
     (index + 1, said)
 }
 
-/// A path in the code that starts at `at`: names joined by `::`.
+/// A path in the code that starts at `at`: names joined by `::`, where it
+/// ends, and the line of its last name.
 #[must_use]
-pub fn path_from(found: &[Located], at: usize) -> (Vec<String>, usize) {
+pub fn path_from(found: &[Located], at: usize) -> (Vec<String>, usize, u32) {
     let mut path = Vec::new();
     let mut index = at;
-    while let Some(Token::Word(word)) = found.get(index).map(|found| &found.token) {
+    let mut line = found.get(at).map_or(0, |found| found.line);
+    while let Some(Located {
+        token: Token::Word(word),
+        line: here,
+    }) = found.get(index)
+    {
         path.push(word.clone());
+        line = *here;
         if found.get(index + 1).map(|found| &found.token) != Some(&Token::Path) {
-            return (path, index + 1);
+            return (path, index + 1, line);
         }
         index += 2;
     }
-    (path, index)
+    (path, index, line)
 }
 
 /// The paths of a `use` tree that starts at `at` under `prefix`, each with
-/// the name it is given by `as`, and where the tree ends.
+/// the name it is given by `as` and the line of its last part, and where the
+/// tree ends.
 #[must_use]
 pub fn use_tree(found: &[Located], at: usize, mut prefix: Vec<String>) -> (Vec<Leaf>, usize) {
     let mut index = at;
     let mut paths = Vec::new();
+    let mut line = found.get(at).map_or(0, |found| found.line);
     loop {
-        match found.get(index).map(|found| &found.token) {
-            Some(Token::Path) => index += 1,
-            Some(Token::Word(word)) if word != "as" => {
+        match found.get(index) {
+            Some(Located {
+                token: Token::Path, ..
+            }) => index += 1,
+            Some(Located {
+                token: Token::Word(word),
+                line: here,
+            }) if word != "as" => {
                 prefix.push(word.clone());
+                line = *here;
                 index += 1;
                 if found.get(index).map(|found| &found.token) != Some(&Token::Path) {
                     break;
                 }
             }
-            Some(Token::Mark('{')) => {
+            Some(Located {
+                token: Token::Mark('{'),
+                ..
+            }) => {
                 index += 1;
                 while let Some(here) = found.get(index) {
                     match here.token {
@@ -144,8 +164,16 @@ pub fn use_tree(found: &[Located], at: usize, mut prefix: Vec<String>) -> (Vec<L
                 }
                 return (paths, skip_to_end(found, index));
             }
-            Some(Token::Mark('*')) => {
-                paths.push((prefix, None));
+            Some(Located {
+                token: Token::Mark('*'),
+                line: here,
+            }) => {
+                paths.push(Leaf {
+                    path: prefix,
+                    rename: None,
+                    glob: true,
+                    line: *here,
+                });
                 return (paths, skip_to_end(found, index + 1));
             }
             Some(_) | None => break,
@@ -154,18 +182,35 @@ pub fn use_tree(found: &[Located], at: usize, mut prefix: Vec<String>) -> (Vec<L
     if prefix.last().is_some_and(|last| last == "self") && prefix.len() > 1 {
         prefix.pop();
     }
-    let rename = match (
-        found.get(index).map(|found| &found.token),
-        found.get(index + 1).map(|found| &found.token),
-    ) {
-        (Some(Token::Word(word)), Some(Token::Word(name))) if word == "as" => {
-            index += 2;
-            Some(name.clone())
-        }
-        _ => None,
-    };
-    paths.push((prefix, rename));
+    let rename = renamed(found, index);
+    if let Some((_, here)) = &rename {
+        index += 2;
+        line = *here;
+    }
+    paths.push(Leaf {
+        path: prefix,
+        rename: rename.map(|(name, _)| name),
+        glob: false,
+        line,
+    });
     (paths, skip_to_end(found, index))
+}
+
+/// The name that `as` at `at` gives, and its line.
+fn renamed(found: &[Located], at: usize) -> Option<(String, u32)> {
+    match (found.get(at), found.get(at + 1)) {
+        (
+            Some(Located {
+                token: Token::Word(word),
+                ..
+            }),
+            Some(Located {
+                token: Token::Word(name),
+                line,
+            }),
+        ) if word == "as" => Some((name.clone(), *line)),
+        _ => None,
+    }
 }
 
 /// Where a `use` tree's part ends: at a `,` or `}` of the group it is in, or

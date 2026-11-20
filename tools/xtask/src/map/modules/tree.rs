@@ -2,16 +2,15 @@
 //! Reads one crate's modules from its root file down, as the compiler finds
 //! them: `mod <name>;` in `<name>.rs` or `<name>/mod.rs` beside the file, or
 //! where `#[path]` says, and `mod <name> { … }` inline; and every use of one
-//! module by another: each path of a `use`, and each path in the code that
-//! opens with `crate`, `super` or `self`. A `pub use` of a module is followed
-//! where a path goes through it.
+//! module by another, at any depth of the module's items: each path of a
+//! `use`, plain, grouped, renamed or a glob, and each path in the code. It
+//! records the names that each module's `use`s and items give, and the
+//! modules each glob brings, so that a path is followed through them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::map::modules::syntax::{
-    Attribute, attribute, found_public, path_from, starts_path, use_tree,
-};
+use crate::map::modules::syntax::{Attribute, ITEMS, attribute, path_from, starts_path, use_tree};
 use crate::map::modules::tokens::{Located, Token, tokens};
 use crate::system::System;
 
@@ -19,29 +18,44 @@ use crate::system::System;
 /// root.
 pub type Module = Vec<String>;
 
-/// Holds one use: the module it is written in, the path as written, and
-/// where.
+/// Names where a use is written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Written {
+    /// In a `use`.
+    Use,
+    /// In the code, with no `use`.
+    Code,
+}
+
+/// Holds one use: the module it is written in, the path as written, how,
+/// and where.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Use {
     /// The module the use is written in.
     pub from: Module,
     /// The path, as written.
     pub path: Vec<String>,
+    /// Whether it is written in a `use` or in the code.
+    pub written: Written,
     /// The file, from the repository's root.
     pub file: String,
-    /// The line.
+    /// The line of the path's last part.
     pub line: u32,
 }
 
-/// Holds a crate's modules, the modules that each `pub use` names again,
-/// and its uses.
+/// Holds a crate's modules, the names that its `use`s, items and globs
+/// give, and its uses.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Crate {
     /// Every module, and the file that holds it.
     pub modules: BTreeMap<Module, String>,
-    /// Each name that a module gives another module by `pub use`, and the
-    /// path it gives, as written, in that module.
+    /// Each name that a module's `use` gives, and the path it names, as
+    /// written in that module.
     pub aliases: BTreeMap<(Module, String), Vec<String>>,
+    /// Each module's globs, each path as written in that module.
+    pub globs: BTreeMap<Module, Vec<Vec<String>>>,
+    /// Each name that a module declares as an item.
+    pub items: BTreeSet<(Module, String)>,
     /// Every use.
     pub uses: Vec<Use>,
     /// Each module under `#[cfg(test)]`, whose uses are a test's and none of
@@ -149,19 +163,32 @@ impl Reading {
                     self.module_item(found, at, &module, &mut place, into, &mut declared)
                 }
                 Token::Word(keyword) if keyword == "use" => {
-                    let public = found_public(found, at);
-                    let (paths, end) = use_tree(found, at + 1, Vec::new());
-                    for (path, rename) in paths {
-                        if public && let Some(name) = rename.or_else(|| path.last().cloned()) {
-                            into.aliases.insert((module.clone(), name), path.clone());
+                    let (leaves, end) = use_tree(found, at + 1, Vec::new());
+                    for leaf in leaves {
+                        if leaf.glob {
+                            into.globs
+                                .entry(module.clone())
+                                .or_default()
+                                .push(leaf.path.clone());
+                        } else if let Some(name) = leaf.rename.or_else(|| leaf.path.last().cloned())
+                            && name != "_"
+                        {
+                            into.aliases
+                                .insert((module.clone(), name), leaf.path.clone());
                         }
-                        self.used(into, &module, path, here.line);
+                        self.used(into, &module, leaf.path, Written::Use, leaf.line);
                     }
                     end
                 }
-                Token::Word(first) if starts_path(found, at, first) => {
-                    let (path, end) = path_from(found, at);
-                    self.used(into, &module, path, here.line);
+                Token::Word(keyword) if ITEMS.contains(&keyword.as_str()) => {
+                    if let Some(Token::Word(name)) = found.get(at + 1).map(|found| &found.token) {
+                        into.items.insert((module.clone(), name.clone()));
+                    }
+                    at + 1
+                }
+                Token::Word(_) if starts_path(found, at) => {
+                    let (path, end, line) = path_from(found, at);
+                    self.used(into, &module, path, Written::Code, line);
                     end
                 }
                 Token::Mark(mark) => {
@@ -174,10 +201,18 @@ impl Reading {
         declared
     }
 
-    fn used(&self, into: &mut Crate, module: &Module, path: Vec<String>, line: u32) {
+    fn used(
+        &self,
+        into: &mut Crate,
+        module: &Module,
+        path: Vec<String>,
+        written: Written,
+        line: u32,
+    ) {
         into.uses.push(Use {
             from: module.clone(),
             path,
+            written,
             file: self.file.clone(),
             line,
         });
@@ -278,48 +313,21 @@ fn join(folder: &str, name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{Crate, read};
-    use crate::system::{Invocation, Output, RunError, System};
-    use std::path::{Path, PathBuf};
-    use std::time::Instant;
-
-    /// A machine that holds these files under `/r` and nothing else.
-    struct Files(Vec<(&'static str, &'static str)>);
-
-    impl System for Files {
-        fn run(&self, _: &Invocation) -> Result<Output, RunError> {
-            Err(RunError::NotFound)
-        }
-        fn read(&self, path: &Path) -> Result<String, String> {
-            self.0
-                .iter()
-                .find(|(file, _)| Path::new("/r").join(file) == path)
-                .map(|(_, text)| (*text).to_owned())
-                .ok_or_else(|| "none".to_owned())
-        }
-        fn remove(&self, _: &Path) -> Result<(), String> {
-            Ok(())
-        }
-        fn write(&self, _: &Path, _: &str) -> Result<(), String> {
-            Ok(())
-        }
-        fn list(&self, _: &Path) -> Vec<PathBuf> {
-            Vec::new()
-        }
-        fn var(&self, _: &str) -> Option<String> {
-            None
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the trait asks for a clock, and no read here asks it"
-        )]
-        fn now(&self) -> Instant {
-            Instant::now()
-        }
-    }
+    use crate::map::modules::tests::Files;
+    use std::path::Path;
 
     /// The crate whose root file is `c/src/lib.rs` among `files`.
     fn crate_of(files: Vec<(&'static str, &'static str)>) -> Crate {
-        read("c/src/lib.rs", Path::new("/r"), &Files(files))
+        read(
+            "c/src/lib.rs",
+            Path::new("/r"),
+            &Files(
+                files
+                    .into_iter()
+                    .map(|(file, text)| (file.to_owned(), text.to_owned()))
+                    .collect(),
+            ),
+        )
     }
 
     /// Modules are found in files, in folders, by `#[path]` and inline, and a test's apart.

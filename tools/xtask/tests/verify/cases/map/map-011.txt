@@ -1,7 +1,10 @@
 === cargo metadata --format-version 1 --no-deps
 {"packages":[{"name":"xtask","manifest_path":"/r/tools/xtask/Cargo.toml","dependencies":[{"name":"quick-xml","kind":null,"rename":null},{"name":"serde-saphyr","kind":null,"rename":null},{"name":"serde_json","kind":null,"rename":null},{"name":"toml","kind":null,"rename":null}],"targets":[{"name":"xtask","kind":["lib"]},{"name":"xtask","kind":["bin"]},{"name":"copies","kind":["example"]},{"name":"hubs","kind":["example"]},{"name":"ci","kind":["test"]},{"name":"release","kind":["test"]},{"name":"verify","kind":["test"]}],"metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0","zizmor":"1.32.0","betterleaks":"1.10.0","cargo-cyclonedx":"0.5.10","cargo-about":"0.9.3","twine":"7.0.0","check-wheel-contents":"0.6.3","wheel":"0.48.0","pypi-attestations":"0.0.31"},"checksums":{"cargo-nextest":"sha256:d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a","cargo-deny":"sha256:a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903","cargo-shear":"sha256:1d7d860fdbd0d95857ff1f2643cc70d20c5d31236159ad51be7ce436eb3e5bf4","ast-grep":"sha256:22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47","zizmor":"sha256:bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b","jscpd":"sha256:a19d719331b21a047a7537f982566dabcf6d6e5f51581c3b80d9c420979cc92c","pnpm":"sha256:d4ac2a22e45b50da881855ea6a3734cf83f984eb5fba7163c3f07492fa43c2b0","uv":"sha256:f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645","betterleaks":"sha256:9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"}}},{"name":"munus-egress","manifest_path":"/r/crates/utils/egress/Cargo.toml","dependencies":[],"targets":[{"name":"munus_egress","kind":["lib"]}]},{"name":"munus-kernel","manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","dependencies":[],"targets":[{"name":"munus_kernel","kind":["lib"]}]}],"workspace_root":"/r","target_directory":"/r/target","version":1}
 === verify --fast
-[MAP-011] crates/utils/egress/src/a.rs:4: The modules `a` and `b` of `egress` use each other: `a` uses `b` at line 4 of `crates/utils/egress/src/a.rs`, and `b` uses `a` at line 8 of `crates/utils/egress/src/b.rs`, so neither can be read or changed without the other. — fix: Move what the modules need of each other into one of them, or into a module beside them that uses neither, so that their uses run one way.
+[MAP-011] crates/utils/egress/src/a.rs:5: `a` uses `b` here, and `b` leads back to it (`b` uses `a` at line 8 of `crates/utils/egress/src/b.rs`): `a`, `b` and `g` of `egress` each reach the others, so none of them can be read or changed without the others. — fix: Move what the modules need of each other into one of them, or into a module beside them that uses neither, so that their uses run one way.
+[MAP-011] crates/utils/egress/src/b.rs:8: `b` uses `a` here, and `a` leads back to it (`a` uses `b` at line 5 of `crates/utils/egress/src/a.rs`): `a`, `b` and `g` of `egress` each reach the others, so none of them can be read or changed without the others. — fix: Move what the modules need of each other into one of them, or into a module beside them that uses neither, so that their uses run one way.
+[MAP-011] crates/utils/egress/src/b.rs:13: `b` uses `g` here, and `g` leads back to it (`g` uses `a` at line 7 of `crates/utils/egress/src/g.rs`, then `a` uses `b` at line 5 of `crates/utils/egress/src/a.rs`): `a`, `b` and `g` of `egress` each reach the others, so none of them can be read or changed without the others. — fix: Move what the modules need of each other into one of them, or into a module beside them that uses neither, so that their uses run one way.
+[MAP-011] crates/utils/egress/src/g.rs:7: `g` uses `a` here, and `a` leads back to it (`a` uses `b` at line 5 of `crates/utils/egress/src/a.rs`, then `b` uses `g` at line 13 of `crates/utils/egress/src/b.rs`): `a`, `b` and `g` of `egress` each reach the others, so none of them can be read or changed without the others. — fix: Move what the modules need of each other into one of them, or into a module beside them that uses neither, so that their uses run one way.
 === Cargo.toml
 # SPDX-License-Identifier: Apache-2.0
 # The Rust workspace. A crate's folder under crates/ is its row, its context
@@ -103,21 +106,31 @@ publish = false
 workspace = true
 === crates/contexts/plane/domain/kernel/src/a.rs
 // SPDX-License-Identifier: Apache-2.0
-//! A module that uses `b`.
+//! A module that uses `b`, and `c` beside it.
 
-use crate::b::B;
+use crate::{
+    b::B,
+    c::C,
+};
 
-/// A value of `b`'s.
-pub const A: u8 = B;
+/// A value of `b`'s and `c`'s.
+pub const A: u8 = B + C;
 === crates/contexts/plane/domain/kernel/src/b.rs
 // SPDX-License-Identifier: Apache-2.0
-//! A module that uses `a`.
+//! A module that uses `a`, and `g` in a function.
 
 /// A value.
 pub const B: u8 = 1;
 
 /// A value of `a`'s.
 pub const AGAIN: u8 = crate::a::A;
+
+/// A value of `g`'s.
+#[must_use]
+pub fn planted() -> u8 {
+    use super::g::G;
+    G
+}
 === crates/contexts/plane/domain/kernel/src/c.rs
 // SPDX-License-Identifier: Apache-2.0
 //! A module whose child uses it, and which uses its child.
@@ -148,6 +161,14 @@ pub const F: u8 = 3;
 mod tests {
     use crate::e::E;
 }
+=== crates/contexts/plane/domain/kernel/src/g.rs
+// SPDX-License-Identifier: Apache-2.0
+//! A module that joins `a` and `b`, through the root's glob.
+
+use super::*;
+
+/// A value of `a`'s.
+pub const G: u8 = a::A;
 === crates/contexts/plane/domain/kernel/src/lib.rs
 // SPDX-License-Identifier: Apache-2.0
 //! The planted crate, whose modules are planted.
@@ -157,6 +178,7 @@ mod b;
 mod c;
 mod e;
 mod f;
+mod g;
 === crates/contexts/plane/domain/kernel/src/c/d.rs
 // SPDX-License-Identifier: Apache-2.0
 //! A child that uses its parent.
@@ -176,21 +198,31 @@ publish = false
 workspace = true
 === crates/utils/egress/src/a.rs
 // SPDX-License-Identifier: Apache-2.0
-//! A module that uses `b`.
+//! A module that uses `b`, and `c` beside it.
 
-use crate::b::B;
+use crate::{
+    b::B,
+    c::C,
+};
 
-/// A value of `b`'s.
-pub const A: u8 = B;
+/// A value of `b`'s and `c`'s.
+pub const A: u8 = B + C;
 === crates/utils/egress/src/b.rs
 // SPDX-License-Identifier: Apache-2.0
-//! A module that uses `a`.
+//! A module that uses `a`, and `g` in a function.
 
 /// A value.
 pub const B: u8 = 1;
 
 /// A value of `a`'s.
 pub const AGAIN: u8 = crate::a::A;
+
+/// A value of `g`'s.
+#[must_use]
+pub fn planted() -> u8 {
+    use super::g::G;
+    G
+}
 === crates/utils/egress/src/c.rs
 // SPDX-License-Identifier: Apache-2.0
 //! A module whose child uses it, and which uses its child.
@@ -221,6 +253,14 @@ pub const F: u8 = 3;
 mod tests {
     use crate::e::E;
 }
+=== crates/utils/egress/src/g.rs
+// SPDX-License-Identifier: Apache-2.0
+//! A module that joins `a` and `b`, through the root's glob.
+
+use super::*;
+
+/// A value of `a`'s.
+pub const G: u8 = a::A;
 === crates/utils/egress/src/lib.rs
 // SPDX-License-Identifier: Apache-2.0
 //! The planted crate, whose modules are planted.
@@ -230,6 +270,7 @@ mod b;
 mod c;
 mod e;
 mod f;
+mod g;
 === crates/utils/egress/src/c/d.rs
 // SPDX-License-Identifier: Apache-2.0
 //! A child that uses its parent.
