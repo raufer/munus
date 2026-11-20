@@ -13,7 +13,7 @@ The program `munus` and those two crates carry the program's version. Every othe
 - A bump of the middle number, as from 0.1.3 to 0.2.0, may break a stable surface.
 - A bump of the last number, as from 0.1.0 to 0.1.1, never does. Cargo and npm already resolve such numbers this way.
 - A changed default is a bump of the middle number.
-- A fix that makes the program refuse what its specification already says it must refuse is a patch release, marked in the changelog as a change of behaviour.
+- A fix that makes the program refuse what its specification already says it must refuse is a bump of the middle number, because a setup that worked can start to be refused.
 - The oldest compiler supported is the pinned toolchain, `channel` in `rust-toolchain.toml` at the repository's root. It rises only in a bump of the middle number.
 
 ## The surfaces and their tiers
@@ -85,7 +85,6 @@ A change's file is TOML, named for the change in lower-case words joined by `-`,
 |---|---|
 | `kind` | one of `added`, `changed`, `deprecated`, `removed`, `fixed`, `security` |
 | `breaks` | `true` if the change breaks a stable surface, else `false` |
-| `behaviour` | written only as `true`, on a `fixed` change that does not break: the fix makes the program refuse what its specification already says it must refuse. Left out otherwise |
 | `surfaces` | the names of the surfaces it touches, as the table of surfaces gives them, and for a command `munus` and its path; one at least |
 | `text` | one sentence for a person, ending with a full stop, on one line |
 
@@ -99,7 +98,7 @@ surfaces = ["munus describe"]
 text = "`munus describe` describes a command of the tree, a reason, a code or a word of the specification, as one line of JSON or, with `--human`, in a readable form."
 ```
 
-`CHANGELOG.md` lists the versions newest first, each under the heading `## <version> - <YYYY-MM-DD>`, the day of its release, which the version's gathered entry records. Under each, the changes are grouped by kind, in the order that `kind` lists them above. Within a group the changes that break come first, and each part is in the order of the files' names. Each change is one line: its text, then the surfaces it touches in brackets. A change that breaks opens with **Breaks.**, and a fix that changes behaviour with **Changes behaviour.**
+`CHANGELOG.md` lists the versions newest first, each under the heading `## <version> - <YYYY-MM-DD>`, the day of its release, which the version's gathered entry records. Under each, the changes are grouped by kind, in the order that `kind` lists them above. Within a group the changes that break come first, and each part is in the order of the files' names. Each change is one line: its text, then the surfaces it touches in brackets. A change that breaks opens with **Breaks.**
 
 ## Not built yet
 
