@@ -9,10 +9,10 @@ use std::marker::PhantomData;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::value::{Error as ValueError, StrDeserializer};
 use serde::de::{DeserializeOwned, Error as _, MapAccess};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserializer, Serialize, Serializer};
 use serde_json::{Value, json};
 
-use crate::{Effect, Name, Reason};
+use crate::Name;
 
 /// A member of a closed sum, or the text of a member that this version does not know.
 ///
@@ -23,7 +23,7 @@ use crate::{Effect, Name, Reason};
 /// underscores, starting with a letter. A text that names a member of `T` is
 /// always read as [`Open::Known`], and only a read for `T` makes an
 /// [`Unknown<T>`], so two values that are written alike are equal. The sums
-/// open on the wire this way are [`Reason`], [`Effect`] and the kernel's words'
+/// open on the wire this way are [`Reason`](crate::Reason), [`Effect`](crate::Effect) and the kernel's words'
 /// [`ActName`](crate::ActName), [`ActOutcome`](crate::ActOutcome),
 /// [`FactKind`](crate::FactKind), [`WakeDecision`](crate::WakeDecision),
 /// [`FieldType`](crate::FieldType) and [`Strength`](crate::Strength).
@@ -194,18 +194,6 @@ pub(crate) fn read<'de, D: Deserializer<'de>, T: DeserializeOwned>(
         Err(_) => Unknown::read(text)
             .map(Open::Unknown)
             .map_err(D::Error::custom),
-    }
-}
-
-impl<'de> Deserialize<'de> for Open<Reason> {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        read(deserializer)
-    }
-}
-
-impl<'de> Deserialize<'de> for Open<Effect> {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        read(deserializer)
     }
 }
 

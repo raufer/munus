@@ -61,16 +61,17 @@ mod text;
 pub use describe::{Description, Tree, TreeEntry, Word};
 pub use entry::{CodeEntry, ReasonEntry};
 pub use error::Error;
-pub use exit::ExitClass;
+pub use exit::{Code, ExitClass};
 pub use leaf::{Effect, Leaf, LeafError};
 pub use ledger::{
     Act, ActName, ActOutcome, Author, Capacity, Content, Digest, Entry, Fact, FactKind, Field,
     FieldType, Receipt, Strength, Wake, WakeDecision,
 };
+pub use line::NextAction;
 pub use open::{Open, Unknown};
-pub use output::{NextAction, Outcome, Output};
+pub use output::{Outcome, Output};
 pub use reason::Reason;
-pub use refusal::{Code, Refusal};
+pub use refusal::Refusal;
 pub use text::{Name, Natural, Path, Section, Text};
 
 /// The committed JSON Schema of an output, version 1, as its file holds it.
