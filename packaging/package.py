@@ -58,6 +58,7 @@ import shutil
 import struct
 import subprocess
 import tarfile
+import tempfile
 import tomllib
 import zipfile
 from pathlib import Path
@@ -65,6 +66,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RELEASE = ROOT / "packaging" / "release.toml"
 LAUNCHER = ROOT / "packaging" / "npm" / "munus.js"
+WHEEL_HOOK = ROOT / "packaging" / "wheel" / "hatch_build.py"
 PROGRAM = "munus"
 PROGRAM_CRATE = ROOT / "crates" / "hosts" / PROGRAM
 LICENCE_FILES = ("LICENSE", "NOTICE")
@@ -321,6 +323,68 @@ def wheel(release: Release, platform: dict, binary: bytes, out: Path) -> Path:
             item.external_attr = (0o100000 | mode) << 16
             item.compress_type = zipfile.ZIP_DEFLATED
             zip_file.writestr(item, data)
+    return path
+
+
+def wheel_project(release: Release, platform: dict) -> str:
+    """The `pyproject.toml` from which hatchling writes a platform's wheel:
+    the release's names and version, and the hook with the program and the
+    tag. Strings are written as JSON writes them, which TOML reads alike."""
+    q = json.dumps
+    tag = f"py3-none-{'.'.join(platform['wheel'])}"
+    return "\n".join(
+        [
+            "[build-system]",
+            f"requires = [{q('hatchling')}]",
+            f"build-backend = {q('hatchling.build')}",
+            "",
+            "[project]",
+            f"name = {q(release.project)}",
+            f"version = {q(release.python_version)}",
+            f"description = {q(release.description)}",
+            f"readme = {{ file = {q('README.md')}, content-type = {q('text/markdown')} }}",
+            f"license = {q(release.licence)}",
+            f"license-files = [{', '.join(q(name) for name in LICENCE_FILES)}]",
+            "",
+            "[project.urls]",
+            f"Repository = {q(release.repository)}",
+            "",
+            "[tool.hatch.build.targets.wheel]",
+            "bypass-selection = true",
+            f"core-metadata-version = {q('2.4')}",
+            "",
+            "[tool.hatch.build.targets.wheel.hooks.custom]",
+            f"path = {q(WHEEL_HOOK.name)}",
+            f"program = {q(PROGRAM)}",
+            f"tag = {q(tag)}",
+            "",
+        ]
+    )
+
+
+def hatchling_wheel(release: Release, platform: dict, binary: bytes, out: Path) -> Path:
+    """The platform's wheel, written by hatchling around the program, through
+    the hook `wheel/hatch_build.py`: from a folder that holds the project, the
+    hook, the readme, the licence files and the program, and nothing else.
+    hatchling is imported by the interpreter that runs this, which must hold
+    it at its pin; nothing is fetched here."""
+    with tempfile.TemporaryDirectory() as folder:
+        project = Path(folder)
+        write_bytes(project / "pyproject.toml", wheel_project(release, platform).encode())
+        write_bytes(project / WHEEL_HOOK.name, WHEEL_HOOK.read_bytes())
+        write_bytes(project / "README.md", release.readme.encode())
+        for name, data in licence_files():
+            write_bytes(project / name, data)
+        write_bytes(project / PROGRAM, binary, 0o755)
+        out.mkdir(parents=True, exist_ok=True)
+        build = "import sys\nfrom hatchling.build import build_wheel\nprint(build_wheel(sys.argv[1]))"
+        environment = {"PATH": "/usr/bin:/bin", "SOURCE_DATE_EPOCH": str(EPOCH_SECONDS)}
+        done = subprocess.run([sys.executable, "-I", "-c", build, str(out.resolve())], cwd=project, env=environment, capture_output=True, text=True)
+        if done.returncode != 0:
+            sys.exit(f"package.py: hatchling did not write the wheel: {done.stderr.strip()}")
+    path = out / done.stdout.strip().splitlines()[-1]
+    if path.name != release.wheel_name(platform):
+        sys.exit(f"package.py: hatchling wrote `{path.name}`, and the release names the wheel `{release.wheel_name(platform)}`.")
     return path
 
 
