@@ -65,7 +65,7 @@ in that order, a blank line between each.
 
 | The test | Its `Scenario:` names |
 |---|---|
-| a case replayed from a recording | the case's file and what it plants: "the case `tools/xtask/tests/verify/cases/guides/grown.txt`, replayed: a change grows the hub of `munus` to 597 tokens, under its allowance of 600 and past the 2% a grown hub keeps free." |
+| a case replayed from a recording | what the case plants, and never the case's path, since the body names the file and a path stated twice goes stale in silence when the case is renamed: "a recorded change grows the hub of `munus` to 597 tokens, under its allowance of 600 and past the 2% a grown hub keeps free." |
 | a loop over a table of cases | the members of the table, what is fixed and what varies from case to case; its expected behavior says what holds of every case (the third example below) |
 | a property | what is generated, from what, and with which seed: "any registry of up to eight codes, generated from a fixed seed, and the same registry with one code taken out." |
 
