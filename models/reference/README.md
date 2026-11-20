@@ -1,11 +1,11 @@
 # A reference model of the kernel
 
-A small executable model of the kernel specification, version 5 (`../../docs/spec/kernel.md`), written by the specification's author. A second model, built by an independent implementer from the first draft alone, is in `../rebuild-1/`. This one runs the final forms: joining, copies under a set, and the rule on a seat that parties hold. The second one does not, because it was built before they were written.
+A small executable model of the kernel specification, version 6 (`../../docs/spec/kernel.md`), written by the specification's author. A second model, built by an independent implementer from the first draft alone, is in `../rebuild-1/`. This one runs the final forms: joining, copies under a set, and the rule on a seat that parties hold. The second one does not, because it was built before they were written.
 
 The specification's page, [`../../docs/spec/index.md`](../../docs/spec/index.md), says:
 
 <!-- begin generated notice -->
-This is version 5 of the specification, and it is under revision. A rebuild of the kernel from this text alone found two errors, both in its wording on budgets, and 36 places that can be read in two ways; and the reference model beside it differs from the text in places. The next version is being prepared: it says which rules the reference model runs, and it defines conformance by that model and a kit of its scenarios.
+This is version 6 of the specification. A rule that the reference model does not yet run is marked `[awaits the model]` where the text states it, and belongs to no conformance claim until the model runs it; §13 says what conforms.
 <!-- end generated notice -->
 
 It is a pure state machine: every event returns a new `World`, and time is an input. Nothing here is product code.
@@ -13,7 +13,7 @@ It is a pure state machine: every event returns a new `World`, and time is an in
 ## Run it
 
 ```
-uv run pytest -q          # 453 tests, about 20 seconds; the random walks take most of it
+uv run pytest -q          # 848 tests, about 30 seconds; the random walks take most of it
 uv run pytest -q -s       # also prints the table of facts and entries
 ```
 
@@ -21,7 +21,9 @@ uv run pytest -q -s       # also prints the table of facts and entries
 
 | File | Holds |
 |---|---|
-| `kernel/world.py` | the state of one space; the switches that turn one rule of the contract off |
+| `kernel/surface.py` | the model's one surface: one function for each act of §7 that the unmarked text states, each signal, each answer of a seam, a registration's door and card, the courier, the clock and the reads (§13). A driver calls it and nothing else |
+| `kernel/entry.py` | the shape of an entry (§1.1): its author, its act as one word of §7 or §8.2, what it states, its outcome and its effects |
+| `kernel/world.py` | the state of one space; the switches that turn one rule of the contract off; the form the text states of each setting a test may set otherwise |
 | `kernel/holds.py` | seats and holds: one mechanism, driven only by a declaration; who holds a seat (a principal holds an agent's seats, and an agent's seat holds any other); tokens and the mark that orders nothing; a backup and a restore; acting as a seat; replicas that share a registration |
 | `kernel/tasks.py` | the message, the task, joining, custody and attention, copies and a line, an ask; a send to a selection, and a plan with its `apply`; a send's parent and what it says of its turn; what the guards count |
 | `kernel/guards.py` | the default guards that count what is said and what is open: the rate and the burst, the budget for a pair, the caps on open tasks and each principal's share (specification §6.7) |
@@ -34,6 +36,7 @@ uv run pytest -q -s       # also prints the table of facts and entries
 | `kernel/judged.py` | judged records: a witness's record that carries a belief (specification §6.4) |
 | `kernel/meters.py` | meters, costs and budgets that only narrow, and who records a cost (specification §1.5) |
 | `kernel/names.py` | declared names: candidates on a miss, what reads a field, a field required from an epoch, confidential clauses, the synopsis, and what an epoch records (specification §1.2, §6.1, §6.5, §6.6) |
+| `tables/` | the generators of the text's tables, each run against this model: the examples (§1.5, §4.7, §6.3, §6.7), the refusal codes and the order of the checks (§8.1), the forms of entry and what each act records (§1.1), what a head holds (§4.6), what the courier does at a judged gate (§6.4), the rules awaiting the model, what each read returns and the places that read two ways (§13); and `write.py`, which puts them into the text |
 | `variants/` | the first form of to-many (places on one task), kept with its tests and its result. The suite does not run it, and it was written before the model held who holds a seat (§3.1) |
 
 ## What it shows
@@ -80,7 +83,7 @@ uv run pytest -q -s       # also prints the table of facts and entries
 2. `distinct_from` has to be judged both ways. A party that witnesses an open task and then performs it would verify its own work, so its record stops counting when it takes custody (`distinct_later`).
 3. After an interruption only a lease that had not run out starts again. Otherwise an outage brings back a hold that was dead by the clock (`restart_live_only`).
 
-The text of the specification is `../../docs/spec/kernel.md` (version 5).
+The text of the specification is `../../docs/spec/kernel.md` (version 6).
 
 ## Judged records
 
@@ -173,6 +176,44 @@ Version 5 corrects what a fresh implementer, given version 4's text alone, found
 
 One switch is new, `line_distinct_at_a_seat`: on, a line counts distinct principals at one seat and each address of a selection on its own; off, as version 4 had it, a distinct principal always. Where the text chose between forms, the model keeps the other form as a setting, run beside the text's in a test to show what the choice avoids: `pair_unit` (`principals`, version 4's rule), `parent_by` (`named`), `turn_while_open` (`free`, `required`), `showings_count` (`ever`), `rate_selection` (once for a selection), `pool_mixed`, `notices_wake` and `unordered_mark`.
 
+## What version 6 added
+
+Version 6 corrects what a second fresh implementer, given version 5's text alone, found wrong or open, and states each rule the model runs through one surface, `kernel/surface.py`. A rule of the text that the model does not run is marked `[awaits the model]` where it is stated. 395 tests run it: thirteen new files, and tests added to eleven others. Each cites the sections it holds.
+
+| File | Tests | What is checked |
+|---|---|---|
+| `test_what_the_text_states.py` | 64 | what the text states that version 5 left unsaid, and where two of its sentences disagreed, each through the surface: asks, a detail's closed set of words, a head's named items, leases, restores, judged clauses, the forms of entry |
+| `test_surface_reaches_every_code.py` | 70 | every refusal code of §8.1's table that the unmarked text states is produced through the surface, and each act's entries with it |
+| `test_surface_reaches_every_entry_form.py` | 4 | every form of entry in §1.1's table is recorded by a run through the surface |
+| `test_surface_agrees_with_the_text.py` | 35 | where the unmarked text and version 5's model disagreed through the surface, the rule the model now runs |
+| `test_rules_held_by_one_test_each.py` | 30 | rules that had no test of their own, one test each |
+| `test_small_rules.py` | 26 | small rules inside the areas the model runs, and a test for each rule that no test held before |
+| `test_scenarios.py` | 22 | places where a sentence is read with care, rules that a faulty implementation could pass, and the rows of the text's tables of examples |
+| `test_what_the_text_says_plainly.py` | 20 | where the text is plain and version 5's model did otherwise |
+| `test_which_refusal.py` | 20 | which refusal an act gets when it breaks several checks (§8.1) |
+| `test_surface.py` | 9 | for each act the model once reached by two entry points, the one function does what the text states |
+| `test_examples_in_text.py`, `test_refusals_in_text.py`, `test_entries_and_marks_in_text.py` | 9 | each generated table of the text is what its generator writes now, and the text holds exactly the marks that the table of rules awaiting the model lists |
+| `test_switches.py` | +32 | with nothing set, every switch and every setting takes the form that the text states |
+| `test_deliberate_mistakes.py` | +24 | twelve more deliberate mistakes, each caught, and clean without it |
+| `test_budgets.py` | +16 | a draw of exactly what is left; an overrun refuses any draw on its meter; an ended task's open children stay allotted above it |
+| `test_copies.py` | +6 | one principal, one copy, across its agent's seats; a copy taken back or completed by attention |
+| `test_hypotheses.py`, `test_decisions.py`, `test_door.py`, `test_turns.py`, `test_wakes.py`, `test_holds.py`, `test_restores.py` | +8 | one test each for a rule version 6 states |
+
+`tests/spec.py` is where the suite finds the text, `docs/spec/kernel.md` from the repository's root, and the generators; `tests/seats.py` gives a test's set-up the agent's seat a principal acts as.
+
+## Writing a table of the text again
+
+A table that the text marks as generated is written by its generator in `tables/`, run against this model, and a test fails when the text holds another. After a change to the model that changes a table, write the tables again, from this folder:
+
+```
+uv run python tables/write.py           # puts every generated table into ../../docs/spec/kernel.md
+uv run python tables/write.py --check   # writes nothing; exits 1 when a table differs from its generator's
+uv run python tables/heads.py           # prints one generator's table
+uv run python tables/write.py cases     # the writer's own cases
+```
+
+`write.py` finds each table in the text by its header row. A table whose header changed is not written, and the script names it: put it in place by hand once.
+
 ## What it does not cover
 
-Rules are a few built-in lines, and no rule language. Visibility is one audience and a grant. Liveness is checked only as bounded scenarios. There is one space, so nothing about boundaries, and no ledger of the installation's own. Hash chains and signatures are not modelled. The default guards that count what is said and what is open are in `kernel/guards.py`, and hops in `kernel/tasks.py`; each holds once it is set, and `guards.default_guards` sets the grammar's defaults, so most tests set only the lines they need. A budget is carried by a task alone; spend at a seat or in a scope is bounded by an owner's line on a measure (§1.4, §6.2), and the model has no declared measures with lines, so that bound, and a measure of an outer scope counting its inner ones, rest on the text alone. Nor does the model run a runtime's duty to show only a token that covers the resource, a fenced runtime's duty not to come back, or `proceed` on a witness's silence judged by the expected set's cursors. The exhaustive search is used on the two races of C1, and everything else is scenarios and random walks of 300 seeds.
+Rules are a few built-in lines, and no rule language. Visibility is one audience and a grant. Liveness is checked only as bounded scenarios. There is one space, so nothing about boundaries, and no ledger of the installation's own. Hash chains and signatures are not modelled. The default guards that count what is said and what is open are in `kernel/guards.py`, and hops in `kernel/tasks.py`; each holds once it is set, and `guards.default_guards` sets the grammar's defaults, so most tests set only the lines they need. A budget is carried by a task alone; spend at a seat or in a scope is bounded by an owner's line on a measure (§1.4, §6.2), and the model has no declared measures with lines, so that bound, and a measure of an outer scope counting its inner ones, rest on the text alone. Nor does the model run a runtime's duty to show only a token that covers the resource, a fenced runtime's duty not to come back, or `proceed` on a witness's silence judged by the expected set's cursors. The exhaustive search is used on the two races of C1, and everything else is scenarios and random walks of 300 seeds. Every rule that the text marks `[awaits the model]`, and §13's table lists, is stated and not run here.

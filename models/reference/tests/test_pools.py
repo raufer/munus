@@ -3,16 +3,17 @@
 decide (§8.4, rule 2)."""
 import pytest
 
-from kernel import door as D, holds as H, tasks as T
+from kernel import door as D, holds as H, surface as S, tasks as T
 from kernel.props import check
 from kernel.world import World
+from seats import hold_seat, set_lines
 
 ANA, RUN = ("agent", "ana"), ("agent", "run")
 
 
 def pool():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any", places=2)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=2)
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b1 = H.take(w, "r1", "agent", "run")
     w, b2 = H.take(w, "r2", "agent", "run")
@@ -23,11 +24,11 @@ def pool():
 
 def pool_with_counts(**counts):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any", places=2)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=2)
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b1 = H.take(w, "r1", "agent", "run")
     w, b2 = H.take(w, "r2", "agent", "run")
-    w.counts.update(counts)
+    w = set_lines(w, counts)
     for p, b in (("r1", b1), ("r2", b2)):
         w = D.open_door(w, p, b)
     return w, b1, b2
@@ -35,7 +36,7 @@ def pool_with_counts(**counts):
 
 def three_doors():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any", places=3)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=3)
     w, _ = H.take(w, "ana", "agent", "ana")
     bs = []
     for p in ("r1", "r2", "r3"):
@@ -128,7 +129,7 @@ def test_when_the_last_door_that_had_not_answered_leaves_the_courier_ends_the_ta
     w, (b1, b2, b3) = three_doors()
     w, t = T.send(w, "ana", ANA, RUN, "x", deadline=10 ** 6)
     w = D.reply(D.reply(D.react(w), b1, t, "refused"), b2, t, "refused")
-    w = H.release(w, "r3", b3)                                        # the last one leaves without answering
+    w = (lambda _w: S.release(_w, "r3", b3, as_seat=hold_seat(_w, b3)))(w)                                        # the last one leaves without answering
     w = D.react(w)
     assert (w.tasks[t]["ending"], w.tasks[t]["by"]) == ("refused", "declined")
 
@@ -137,7 +138,7 @@ def test_when_a_lone_door_is_left_and_it_said_no_the_courier_ends_the_task():
     w, b1, b2 = pool()
     w, t = T.send(w, "ana", ANA, RUN, "x", deadline=10 ** 6)
     w = D.reply(D.react(w), b1, t, "refused")
-    w = H.release(w, "r2", b2)
+    w = (lambda _w: S.release(_w, "r2", b2, as_seat=hold_seat(_w, b2)))(w)
     w = D.react(w)
     assert w.tasks[t]["ending"] == "refused"
 
@@ -158,14 +159,14 @@ def test_a_door_that_said_gone_at_a_key_no_longer_serves_it():
 
 def test_when_every_door_leaves_after_a_no_the_task_waits_at_its_seat():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any", places=3)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=3)
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b1 = H.take(w, "r1", "agent", "run")
     w, b2 = H.take(w, "r2", "agent", "run")
     w = D.open_door(D.open_door(w, "r1", b1), "r2", b2)
     w, t = T.send(w, "ana", ANA, RUN, "x", deadline=10 ** 6)
     w = D.reply(D.react(w), b1, t, "refused")
-    w = H.release(H.release(w, "r1", b1), "r2", b2)
+    w = (lambda _w: S.release(_w, "r2", b2, as_seat=hold_seat(_w, b2)))((lambda _w: S.release(_w, "r1", b1, as_seat=hold_seat(_w, b1)))(w))
     w = D.react(H.tick(w, 1))
     assert w.tasks[t]["open"] and check(w) == []
     w = D.react(H.tick(w, 10 ** 6))

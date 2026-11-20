@@ -2,8 +2,6 @@
 //! Seats and holds (§3): roles, seats, the two holds a hold of a seat can be, and what a
 //! holder shows outside the ledger.
 
-use alloc::vec::Vec;
-
 use crate::shape::ledger::{Generation, Id, Name, Revision, Space, Time};
 use crate::shape::parties::{Party, Principal};
 
@@ -248,17 +246,6 @@ pub struct Door {
     pub address: Name,
 }
 
-/// **brief**: what a new holder is handed (§3.3, rule 5).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Brief {
-    /// What is open at the seat, with what has been said about it.
-    pub open: Vec<Id>,
-    /// What ended since anything was last shown there.
-    pub ended: Vec<Id>,
-    /// What the seat is itself owed.
-    pub owed: Vec<Id>,
-}
-
 /// **offer**: what one party makes to another, which moves nothing until it is taken (§3.3,
 /// rule 1).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -270,6 +257,11 @@ pub struct Offer {
     /// What is offered: a task or a hold.
     pub of: Id,
 }
+
+/// **taken**: of a task, that its custody was taken (§3.3, rule 1), as the reply, the
+/// position, the milestone and the cursor of that name say. It names the task.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Taken(pub Id);
 
 /// **collision**: a take that meets a live hold whose region overlaps its own, on a role with
 /// counted places (§12).

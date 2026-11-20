@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["specification"]
+text = "The kernel specification is version 6: it marks `[awaits the model]` each rule that the reference model does not yet run, and §13 says what conforms."

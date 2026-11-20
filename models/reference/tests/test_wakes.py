@@ -3,7 +3,8 @@
 the spend line, and the wake's own call."""
 import pytest
 
-from kernel import door as D, holds as H, tasks as T, wakes as W
+from kernel import door as D, holds as H, surface as S, tasks as T, wakes as W
+from kernel.entry import brief
 from kernel.props import check
 from kernel.world import World
 
@@ -13,7 +14,7 @@ MIN = 60
 
 def space(**card):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w, _ = H.take(w, "ana", "agent", "ana")
     w, _ = H.take(w, "bo", "agent", "bo")
     w, b = H.take(w, "runtime", "agent", "run")
@@ -22,7 +23,7 @@ def space(**card):
 
 def space_with_a_door(push=False, **card):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b = H.take(w, "runtime", "agent", "run")
     w = W.card(w, "runtime", b, **card)
@@ -40,7 +41,7 @@ def wake_calls(w, b):
 
 def wake_space():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b = H.take(w, "runtime", "agent", "run")
     w = W.card(w, "runtime", b, wakeable=True)
@@ -93,10 +94,10 @@ def test_each_sender_has_a_half_share_of_the_day_and_the_seat_twelve():
     for i in range(6):
         w, r = asked(H.tick(w, 16 * MIN), "bo", OTHER, "b%d" % i)
     assert r["decision"] == "granted"
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w, _ = H.take(w, "cy", "agent", "cy")
     w, r = asked(H.tick(w, 16 * MIN), "cy", ("agent", "cy"), "c")
-    assert r == dict(decision="deferred", why="budget") and check(w) == []
+    assert r == dict(decision="deferred", why="guard") and check(w) == []
 
 
 def test_a_card_that_may_not_be_woken_is_reported_as_deferred_by_the_card():
@@ -134,7 +135,7 @@ def test_an_unanswered_wake_is_retried_on_the_doors_schedule_within_its_fold_and
     wakes = [c for c in w.doors[b]["calls"] if c["call"] == "wake"]
     assert [c["attempt"] for c in wakes] == [1, 2, 3, 4] and all(c["wake"] == wakes[0]["wake"] for c in wakes)
     assert len(w.wakes["granted"]) == 1 and W.owed(w, RUN) == []      # one wake of the budget; no longer owed
-    assert [e["act"][0] for e in w.entries].count("wake") == 4 and check(w) == []
+    assert [e["act"] for e in w.entries].count("wake") == 4 and check(w) == []
 
 
 def test_a_wake_answered_ok_is_not_called_again():
@@ -172,7 +173,7 @@ def test_a_wake_asked_on_a_gated_send_is_decided_at_its_pass_and_not_called_whil
     w, g = W.send(w, "ana", SENDER, RUN, "wake me once approved", wake=True, gate="approval")
     w = D.react(H.tick(w, 10))
     assert wake_calls(w, b) == [] and w.receipts[g]["wake"]["decision"] == "at the pass"
-    w = R.approve(w, "ana", g)
+    w = S.witness(w, "owner", None, g)                                     # a witness that is not the act's author
     t = max(w.tasks, key=lambda x: int(x[1:]))
     assert w.receipts[t]["wake"]["decision"] == "granted"
     w = D.react(w)
@@ -204,7 +205,15 @@ def test_a_notice_wakes_its_subscriber_on_its_own_share_and_on_no_receipt(on):
     w, t = T.send(w, "ana", SENDER, ("agent", "ana"), "a fact the subscriber watches")
     w = W.serve_notice(w, RUN, t, "runtime")
     assert ("notice", t) in w.heads[RUN]
-    assert [e["act"][-1] for e in w.entries if e["act"][:2] == ("wake", RUN)] == (["granted"] if on else [])
+    assert [brief(e)[-1] for e in w.entries if e["act"] == "wake" and RUN in brief(e)] == (["granted"] if on else [])
     assert (W.owed(w, RUN) == [t]) is on and t not in w.receipts
     w = D.react(w)
     assert len(wake_calls(w, b)) == (1 if on else 0)
+
+
+# ---- with nothing set, a notice wakes its subscriber (§8.4, rule 7) ----
+def test_with_nothing_set_a_notice_wakes_its_subscriber():
+    w, b = space_with_a_door(wakeable=True, arrivals_wake=True)
+    w, t = T.send(w, "ana", SENDER, ("agent", "ana"), "a fact the subscriber watches")
+    w = W.serve_notice(w, RUN, t, "runtime")
+    assert W.owed(w, RUN) == [t]

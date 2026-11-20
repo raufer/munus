@@ -2,7 +2,7 @@
 """The default guards of §6.7 that count what is said and what is open (specification §6.7).
 
 The rate and the burst count each message once, against the unit its act was counted as (`tasks.counted_as`). The
-budget for a pair counts each address the message is to, under one of two units (the setting `pair_unit`): `seats`,
+limit for a pair counts each address the message is to, under one of two units (the setting `pair_unit`): `seats`,
 the seat an act is made as and the seat it is sent to, which is the text's; or `principals`, version 4's rule. The
 cap on open tasks has two halves: past the cap of unattended tasks at an address a new task is gated, and past the cap
 of gated ones the send is refused; each principal (as counted) has a share of each half. A gated task starts in the
@@ -11,7 +11,7 @@ order of its opening when its address and its share have room. An answer counts 
 None of these lines holds until it is set: `default_guards` sets the grammar's defaults. A model test sets what it
 needs, so that the rest of the suite keeps the behaviour it was written for.
 """
-from .world import PLANE
+from .world import PLANE, OWNER
 
 HOUR, DAY = 3600, 86400
 
@@ -23,7 +23,7 @@ def default_guards(w, pair_unit="seats"):
                     unattended_cap=20, gated_cap=100, share=0.5, hops=4, parent_by="turn")
 
 
-# ---- the rate, the burst and the budget for a pair ----
+# ---- the rate, the burst and the limit for a pair ----
 def _attending(w, seat):
     """The principals that attend a seat: by a registration that covers it, or, for a seat that parties hold, by
     attending a seat that holds it."""
@@ -39,7 +39,7 @@ def _attending(w, seat):
 
 def pair_of(w, principal, as_seat, to):
     """The pair an exchange counts against. Unordered: the two directions of one conversation are one pair."""
-    if w.counts.get("pair_unit", "seats") == "seats":
+    if w.counts.get("pair_unit", OWNER["pair_unit"]) == "seats":
         return frozenset((as_seat, to))
     far = _attending(w, to)                               # known at a send only where one principal attends
     return frozenset((principal, next(iter(far)) if len(far) == 1 else ("seat", to)))
@@ -50,7 +50,7 @@ def message(w, unit, principal, as_seat, tos, reach=None, again=False):
     record that `count` keeps when the act is admitted, gated or not."""
     sent = w.__dict__.get("sent", [])
     # §6.7: a send to a selection counts once for each address; once in all is not the text's
-    each = w.counts.get("rate_selection", "each_address") == "each_address"
+    each = w.counts.get("rate_selection", OWNER["rate_selection"]) == "each_address"
     n = (reach if reach is not None else len(tos)) if tos and each else 1   # copies each; an ask each member
     if again:
         n = 0                                         # read again at a pass, not counted again
