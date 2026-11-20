@@ -3,18 +3,27 @@
 # requires-python = ">=3.11"
 # ///
 """Says which artefacts a registry already holds, byte for byte, so that a
-publishing job publishes the rest and a run can be started again.
+publishing job uploads the rest and a run can be started again: a version
+that a registry holds with the same digest is left out, one it holds with
+other bytes stops the job, since a version is never published twice, and a
+failure in transit is mended by running again, never by a new version.
 
 Run in a publishing job, with the registry reachable:
 
 - `published.py crates DIR` prints `-p NAME` for each `.crate` in DIR that
-  crates.io does not hold at its version, for `cargo publish`.
+  crates.io does not hold, for `cargo publish`.
+- `published.py pypi DIR` prints each wheel in DIR that PyPI does not hold.
 - `published.py npm FILE...` prints each package FILE, in the order given,
-  that npm does not hold at its version.
+  that npm does not hold.
+- `published.py github TAG FILE...` prints each FILE that the release TAG
+  on GitHub does not hold.
+- `published.py check CASES` reads registry answers from the JSON file
+  CASES instead, each `{"registry", "answer", "name", "digest"}`, and prints
+  `publish`, `skip` or `stop` for each, one a line: the stage `release` of
+  `cargo xtask verify` holds the three outcomes for each registry so.
 
-A version that the registry holds with other content is an error, and the
-job stops: a published version is never published again. Standard library
-only; npm is asked through its own command line.
+The version is the workspace's, read from the root `Cargo.toml`. Standard
+library only; npm and GitHub are asked through their own command lines.
 """
 
 import base64
@@ -23,9 +32,79 @@ import json
 import subprocess
 import sys
 import tarfile
+import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class Stop(Exception):
+    """A registry holds the version with other bytes."""
+
+
+def decide(held: str | None, ours: str, what: str) -> str:
+    """`publish` when the registry holds nothing, `skip` when it holds the
+    same digest; `Stop` when it holds another."""
+    if held is None:
+        return "publish"
+    if held == ours:
+        return "skip"
+    raise Stop(f"published.py: the registry holds {what} with another content; a version is never published twice (docs/release.md says what to do).")
+
+
+# What each registry answers, read: the digest it holds of `name`, or None.
+
+
+def crates_held(answer: str, name: str, version: str) -> str | None:
+    """crates.io's sparse index file of the crate: one JSON line a version."""
+    for line in answer.splitlines():
+        entry = json.loads(line) if line.strip() else {}
+        if entry.get("vers") == version:
+            return entry.get("cksum")
+    return None
+
+
+def pypi_held(answer: str, name: str) -> str | None:
+    """PyPI's JSON of a release: each file with its SHA-256."""
+    for file in json.loads(answer).get("urls", []) if answer.strip() else []:
+        if file.get("filename") == name:
+            return file.get("digests", {}).get("sha256")
+    return None
+
+
+def npm_held(answer: str) -> str | None:
+    """`npm view <name>@<version> dist.integrity`: the integrity, or nothing."""
+    return answer.strip() or None
+
+
+def github_held(answer: str, name: str) -> str | None:
+    """`gh release view --json assets`: each asset with its digest."""
+    for asset in json.loads(answer).get("assets", []) if answer.strip() else []:
+        if asset.get("name") == name:
+            return (asset.get("digest") or "").removeprefix("sha256:") or "unknown"
+    return None
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def fetch(url: str) -> str:
+    """The body at `url`, or nothing when it does not exist."""
+    try:
+        with urllib.request.urlopen(url, timeout=30) as answer:
+            return answer.read().decode()
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return ""
+        raise
+
+
+def version() -> str:
+    with (ROOT / "Cargo.toml").open("rb") as file:
+        return tomllib.load(file)["workspace"]["package"]["version"]
 
 
 def crates_index(name: str) -> str:
@@ -39,25 +118,21 @@ def crates_index(name: str) -> str:
 
 
 def crates(folder: Path) -> None:
-    for crate in sorted(folder.glob("*.crate")):
-        # The version is three plain numbers (package.py refuses any other),
-        # so the name is all before the last `-`.
-        name, _, version = crate.stem.rpartition("-")
-        digest = hashlib.sha256(crate.read_bytes()).hexdigest()
-        try:
-            with urllib.request.urlopen(crates_index(name), timeout=30) as answer:
-                entries = [json.loads(line) for line in answer.read().decode().splitlines() if line]
-        except urllib.error.HTTPError as error:
-            if error.code != 404:
-                raise
-            entries = []
-        held = [entry for entry in entries if entry["vers"] == version]
-        if not held:
+    release = version()
+    for crate in sorted(folder.glob(f"*-{release}.crate")):
+        name = crate.name.removesuffix(f"-{release}.crate")
+        held = crates_held(fetch(crates_index(name)), name, release)
+        if decide(held, sha256(crate), f"`{name}` {release}") == "publish":
             print(f"-p {name}")
-        elif held[0]["cksum"] != digest:
-            sys.exit(f"published.py: crates.io holds `{name}` {version} with another content; a version is never published twice.")
-        else:
-            print(f"published.py: crates.io holds `{name}` {version} as built here; it is left out.", file=sys.stderr)
+
+
+def pypi(folder: Path) -> None:
+    wheels = sorted(folder.glob("*.whl"))
+    for wheel in wheels:
+        project, python_version = wheel.name.split("-")[:2]
+        answer = fetch(f"https://pypi.org/pypi/{project}/{python_version}/json")
+        if decide(pypi_held(answer, wheel.name), sha256(wheel), f"`{wheel.name}`") == "publish":
+            print(wheel)
 
 
 def npm(packages: list[Path]) -> None:
@@ -75,26 +150,57 @@ def npm(packages: list[Path]) -> None:
                 sys.exit(f"published.py: npm holds no package `{manifest['name']}`: its first version is staged by hand from this run's `{package.name}`, as docs/release.md says.")
             sys.exit(f"published.py: `npm view {manifest['name']}` failed: {exists.stderr.strip()}")
         spec = f"{manifest['name']}@{manifest['version']}"
-        integrity = "sha512-" + base64.b64encode(hashlib.sha512(package.read_bytes()).digest()).decode()
         asked = subprocess.run(["npm", "view", spec, "dist.integrity"], capture_output=True, text=True)
-        held = asked.stdout.strip()
         if asked.returncode != 0 and "E404" not in asked.stderr:
             sys.exit(f"published.py: `npm view {spec}` failed: {asked.stderr.strip()}")
-        if not held:
+        integrity = "sha512-" + base64.b64encode(hashlib.sha512(package.read_bytes()).digest()).decode()
+        if decide(npm_held(asked.stdout), integrity, f"`{spec}`") == "publish":
             print(package)
-        elif held != integrity:
-            sys.exit(f"published.py: npm holds `{spec}` with another content; a version is never published twice.")
-        else:
-            print(f"published.py: npm holds `{spec}` as built here; it is left out.", file=sys.stderr)
+
+
+def github(tag: str, files: list[Path]) -> None:
+    asked = subprocess.run(["gh", "release", "view", tag, "--json", "assets"], capture_output=True, text=True)
+    if asked.returncode != 0 and "release not found" not in asked.stderr:
+        sys.exit(f"published.py: `gh release view {tag}` failed: {asked.stderr.strip()}")
+    answer = asked.stdout if asked.returncode == 0 else ""
+    for file in files:
+        if decide(github_held(answer, file.name), sha256(file), f"`{file.name}` in `{tag}`") == "publish":
+            print(file)
+
+
+def check(cases: Path) -> None:
+    """Each case's outcome, from a registry's answer given as text."""
+    for case in json.loads(cases.read_text(encoding="utf-8")):
+        registry, answer, name, digest = case["registry"], case["answer"], case["name"], case["digest"]
+        held = {
+            "crates": lambda: crates_held(answer, name, case.get("version", "")),
+            "pypi": lambda: pypi_held(answer, name),
+            "npm": lambda: npm_held(answer),
+            "github": lambda: github_held(answer, name),
+        }[registry]()
+        try:
+            print(decide(held, digest, name))
+        except Stop:
+            print("stop")
 
 
 def main() -> None:
-    if len(sys.argv) == 3 and sys.argv[1] == "crates":
-        crates(Path(sys.argv[2]))
-    elif len(sys.argv) > 2 and sys.argv[1] == "npm":
-        npm([Path(arg) for arg in sys.argv[2:]])
-    else:
-        sys.exit("Usage: published.py crates DIR | published.py npm FILE...")
+    args = sys.argv[1:]
+    try:
+        if len(args) == 2 and args[0] == "crates":
+            crates(Path(args[1]))
+        elif len(args) == 2 and args[0] == "pypi":
+            pypi(Path(args[1]))
+        elif len(args) > 1 and args[0] == "npm":
+            npm([Path(arg) for arg in args[1:]])
+        elif len(args) > 2 and args[0] == "github":
+            github(args[1], [Path(arg) for arg in args[2:]])
+        elif len(args) == 2 and args[0] == "check":
+            check(Path(args[1]))
+        else:
+            sys.exit("Usage: published.py crates DIR | pypi DIR | npm FILE... | github TAG FILE... | check CASES")
+    except Stop as stop:
+        sys.exit(str(stop))
 
 
 if __name__ == "__main__":

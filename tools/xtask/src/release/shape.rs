@@ -4,8 +4,9 @@
 //! `main`, on a public repository, and its first step after the checkout is
 //! `packaging/gate.py`, which refuses unless the environment is a gate; and
 //! no other job but `attest` may mint a credential (`id-token: write`). The
-//! gate itself is asked about two environments, one a gate and one not, and
-//! must pass the first and refuse the second for each of its three reasons.
+//! gate itself is asked about two environments, one a gate whose run a
+//! reviewer approved and one not, and must pass the first and refuse the
+//! second for each of its four reasons.
 //! Each finding falls on the workflow's job, or on the gate.
 
 use crate::context::Context;
@@ -41,6 +42,13 @@ pub const GATE_POLICIES: &str =
 /// One that is not, for each of the three reasons.
 pub const OPEN_ENVIRONMENT: &str =
     r#"{"name":"release","protection_rules":[],"deployment_branch_policy":null}"#;
+
+/// A run's approvals, as GitHub answers them: one approval for the
+/// environment.
+pub const APPROVED: &str = r#"[{"state":"approved","environments":[{"name":"release"}],"user":{"login":"owner"},"comment":""}]"#;
+
+/// A run's approvals when no one approved it.
+pub const UNAPPROVED: &str = "[]";
 
 /// One job of the workflow: its name, the line it starts at, and its lines.
 struct Job<'a> {
@@ -159,7 +167,7 @@ fn at_job(job: &Job<'_>, what: &str, fix: &str) -> Finding {
 #[must_use]
 pub fn gate_answers(closed: (bool, &str), open: (bool, &str)) -> Vec<Finding> {
     let mut found = Vec::new();
-    let fix = "Make `packaging/gate.py` refuse an environment without required reviewers, with deployments not limited to `main` alone, or with a bypass for administrators, and pass one with none of the three.";
+    let fix = "Make `packaging/gate.py` refuse an environment without required reviewers, with deployments not limited to `main` alone, or with a bypass for administrators, and a run no reviewer approved; and pass an approved run of one with none of the three.";
     if !closed.0 {
         found.push(Finding::new(
             LINT,
@@ -177,8 +185,8 @@ pub fn gate_answers(closed: (bool, &str), open: (bool, &str)) -> Vec<Finding> {
         .lines()
         .filter(|line| line.contains("is no gate:"))
         .count();
-    if open.0 || refusals != 3 {
-        found.push(Finding::new(LINT, GATE, 1, &format!("The gate gives {refusals} refusals of three, and passes: {}, an environment with no reviewer, no branch policy and no word on administrators", open.0), fix));
+    if open.0 || refusals != 4 {
+        found.push(Finding::new(LINT, GATE, 1, &format!("The gate gives {refusals} refusals of four, and passes: {}, an environment with no reviewer, no branch policy and no word on administrators, for a run no one approved", open.0), fix));
     }
     found
 }
@@ -199,19 +207,25 @@ pub fn ask_gate(context: &Context, system: &dyn System) -> Result<(Answer, Answe
         ("closed.json", GATE_ENVIRONMENT),
         ("open.json", OPEN_ENVIRONMENT),
         ("policies.json", GATE_POLICIES),
+        ("approved.json", APPROVED),
+        ("unapproved.json", UNAPPROVED),
     ];
     for (name, text) in written {
         system
             .write(&folder.join(name), text)
             .map_err(|why| unwritten(&why))?;
     }
-    let policies = folder.join("policies.json").display().to_string();
-    let ask = |environment: &str| -> Result<Answer, Outcome> {
-        let environment = folder.join(environment).display().to_string();
-        let (_, output) = script(context, system, GATE, &["--from", &environment, &policies])?;
+    let path = |name: &str| folder.join(name).display().to_string();
+    let policies = path("policies.json");
+    let ask = |environment: &str, approvals: &str| -> Result<Answer, Outcome> {
+        let args = ["--from", &path(environment), &policies, &path(approvals)];
+        let (_, output) = script(context, system, GATE, &args)?;
         Ok((output.succeeded(), output.stdout))
     };
-    Ok((ask("closed.json")?, ask("open.json")?))
+    Ok((
+        ask("closed.json", "approved.json")?,
+        ask("open.json", "unapproved.json")?,
+    ))
 }
 
 #[cfg(test)]
@@ -261,12 +275,12 @@ mod tests {
     }
 
     #[test]
-    fn a_gate_passes_a_gate_and_refuses_an_open_environment_three_times() {
-        let three = "x is no gate: a\nx is no gate: b\nx is no gate: c\n";
+    fn a_gate_passes_an_approved_gate_and_refuses_an_open_unapproved_one_four_times() {
+        let four = "x is no gate: a\nx is no gate: b\nx is no gate: c\nx is no gate: d\n";
 
-        assert_eq!(gate_answers((true, ""), (false, three)), Vec::new());
-        assert_eq!(gate_answers((false, "no"), (false, three)).len(), 1);
-        assert_eq!(gate_answers((true, ""), (true, three)).len(), 1);
+        assert_eq!(gate_answers((true, ""), (false, four)), Vec::new());
+        assert_eq!(gate_answers((false, "no"), (false, four)).len(), 1);
+        assert_eq!(gate_answers((true, ""), (true, four)).len(), 1);
         assert_eq!(
             gate_answers((true, ""), (false, "x is no gate: a\n")).len(),
             1

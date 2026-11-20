@@ -8,11 +8,12 @@ use xtask::finding::Exit;
 use crate::fake::{Answer, Fake, MANIFEST, exits, manifest, metadata, run};
 
 /// The release's tools and their pins, as the fake's manifest pins them.
-const PINS: [(&str, &str); 4] = [
+const PINS: [(&str, &str); 5] = [
     ("cargo-cyclonedx", "0.5.10"),
     ("twine", "7.0.0"),
     ("check-wheel-contents", "0.6.3"),
     ("wheel", "0.48.0"),
+    ("pypi-attestations", "0.0.31"),
 ];
 
 /// The fake machine with the release's tools pinned, and each reporting its
@@ -53,6 +54,10 @@ fn with_release_tools(found: &str) -> Fake {
             exits(0, "check-wheel-contents 0.6.3\n"),
         )
         .answering("wheel version", exits(0, "wheel 0.48.0\n"))
+        .answering(
+            "pypi-attestations --version",
+            exits(0, "pypi-attestations 0.0.31\n"),
+        )
 }
 
 #[test]
@@ -66,6 +71,7 @@ fn doctor_release_checks_the_release_s_tools_alone() {
     assert!(fake.ran("uvx --from twine==7.0.0 twine --version"));
     assert!(fake.ran("uvx --from check-wheel-contents==0.6.3 check-wheel-contents --version"));
     assert!(fake.ran("uvx --from wheel==0.48.0 wheel version"));
+    assert!(fake.ran("uvx --from pypi-attestations==0.0.31 pypi-attestations --version"));
     assert!(!fake.ran("nextest --version") && !fake.ran("rustc --version"));
     let fake = with_release_tools("0.5.10");
     assert_eq!(run("doctor", &fake).exit, Exit::Clean);
@@ -90,7 +96,7 @@ fn doctor_release_finds_the_release_s_tools_unpinned_and_fails_when_one_is_missi
     let unpinned = run("doctor --release", &Fake::clean());
 
     assert_eq!(unpinned.exit, Exit::Findings);
-    assert_eq!(unpinned.out.len(), 4, "{:?}", unpinned.out);
+    assert_eq!(unpinned.out.len(), 5, "{:?}", unpinned.out);
     assert!(unpinned.out[0].contains("The tool `cargo-cyclonedx` has no pin."));
     let missing = run(
         "doctor --release",

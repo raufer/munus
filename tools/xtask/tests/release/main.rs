@@ -82,11 +82,11 @@ fn the_release_s_files_as_the_tree_holds_them_are_clean() {
 
     assert_eq!(found(&fake), Vec::<String>::new());
     let ran = fake.lines("uv run");
-    assert_eq!(ran.len(), 4, "{ran:?}");
+    assert_eq!(ran.len(), 5, "{ran:?}");
     assert_eq!(ran[0], "uv run --no-project packaging/package.py files");
     assert_eq!(ran[1], "uv run --no-project packaging/package.py manifests");
-    assert!(ran[2].ends_with("gate/closed.json /r/target/xtask/release/gate/policies.json"));
-    assert!(ran[3].ends_with("gate/open.json /r/target/xtask/release/gate/policies.json"));
+    assert!(ran[2].ends_with("gate/closed.json /r/target/xtask/release/gate/policies.json /r/target/xtask/release/gate/approved.json"));
+    assert!(ran[3].ends_with("gate/open.json /r/target/xtask/release/gate/policies.json /r/target/xtask/release/gate/unapproved.json"));
 }
 
 #[test]
@@ -113,13 +113,42 @@ fn a_plain_version_bump_moves_every_place_and_passes() {
 }
 
 #[test]
-fn a_version_that_is_not_three_plain_numbers_is_a_finding_and_the_producer_is_not_asked() {
+fn a_pre_release_passes_with_the_wheels_in_pypi_s_spelling_and_not_in_semver_s() {
+    let now = release_version();
+    let next = "0.2.0-rc.1";
+    let spelt = |text: String| {
+        text.replace(&format!("munus-{now}-py3"), "munus-0.2.0rc1-py3")
+            .replace(&format!("Version: {now}"), "Version: 0.2.0rc1")
+            .replace(&now, next)
+    };
+    let fake = tree()
+        .with_file(
+            ROOT_MANIFEST.0,
+            &ROOT_MANIFEST
+                .1
+                .replace(&format!("\"{now}\""), &format!("\"{next}\"")),
+        )
+        .answering("package.py files", exits(0, &spelt(release_listing())))
+        .answering(
+            "package.py manifests",
+            exits(0, &spelt(release_manifests())),
+        );
+
+    assert_eq!(found(&fake), Vec::<String>::new());
+    let semver = release_listing().replace(&now, next);
+    let found = found(&fake.answering("package.py files", exits(0, &semver)));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("`munus-0.2.0-rc.1-py3-none-macosx_11_0_arm64.whl` does not carry the workspace's version `0.2.0rc1`"));
+}
+
+#[test]
+fn a_version_in_no_form_of_a_release_is_a_finding_and_the_producer_is_not_asked() {
     let now = release_version();
     let fake = tree().with_file(
         ROOT_MANIFEST.0,
         &ROOT_MANIFEST
             .1
-            .replace(&format!("\"{now}\""), "\"0.2.0-alpha.1\""),
+            .replace(&format!("\"{now}\""), "\"0.2.0+build.1\""),
     );
 
     let found = found(&fake);
@@ -131,7 +160,7 @@ fn a_version_that_is_not_three_plain_numbers_is_a_finding_and_the_producer_is_no
             line_of(ROOT_MANIFEST.1, "version = ")
         )]
     );
-    assert!(found[0].contains("`0.2.0-alpha.1` is not three plain numbers"));
+    assert!(found[0].contains("`0.2.0+build.1` is not `X.Y.Z` or `X.Y.Z-alpha.N`"));
     assert!(!fake.ran("package.py"));
 }
 
@@ -266,11 +295,13 @@ fn a_publishing_job_outside_the_gate_is_a_finding_at_the_job() {
 
     let found = found(&fake);
 
-    assert_eq!(found.len(), 3, "{found:?}");
-    for (line, job) in found
-        .iter()
-        .zip(["publish-crates", "publish-pypi", "publish-npm"])
-    {
+    assert_eq!(found.len(), 4, "{found:?}");
+    for (line, job) in found.iter().zip([
+        "publish-crates",
+        "publish-pypi",
+        "publish-npm",
+        "publish-github",
+    ]) {
         assert!(
             line.starts_with(&format!(
                 "[release] .github/workflows/release.yml:{}",
@@ -291,7 +322,7 @@ fn a_gate_that_lets_an_open_environment_through_is_a_finding() {
     let found = found(&fake);
 
     assert_eq!(heads(&found), ["[release] packaging/gate.py:1"]);
-    assert!(found[0].contains("The gate gives 0 refusals of three, and passes: true"));
+    assert!(found[0].contains("The gate gives 0 refusals of four, and passes: true"));
 }
 
 /// The fake's workspace with a published crate, `munus-wire`, beside `xtask`.

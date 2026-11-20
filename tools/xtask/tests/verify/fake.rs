@@ -120,9 +120,14 @@ pub fn release_manifests() -> String {
     )
 }
 
-/// What the gate prints of an environment that is no gate, for its three
-/// reasons.
-pub const GATE_REFUSES: &str = "gate.py: the environment `release` is no gate: it names no required reviewer.\ngate.py: the environment `release` is no gate: its deployments are not limited to chosen branches.\ngate.py: the environment `release` is no gate: administrators may bypass it.\n";
+/// What `published.py check` prints of the stage's cases: for each registry,
+/// nothing held, the same held, other bytes held.
+pub const PUBLISHED_OUTCOMES: &str =
+    "publish\nskip\nstop\npublish\nskip\nstop\npublish\nskip\nstop\npublish\nskip\nstop\n";
+
+/// What the gate prints of an environment that is no gate, for a run no one
+/// approved: its four reasons.
+pub const GATE_REFUSES: &str = "gate.py: the environment `release` is no gate: it names no required reviewer.\ngate.py: the environment `release` is no gate: its deployments are not limited to chosen branches.\ngate.py: the environment `release` is no gate: administrators may bypass it.\ngate.py: the environment `release` is no gate: no reviewer approved this run.\n";
 
 /// The report that jscpd writes when it finds no clone, where the stage
 /// `jscpd` reads it.
@@ -194,6 +199,7 @@ impl Fake {
                 exits(0, "gate.py: the environment `release` is a gate.\n"),
             ),
             ("gate/open.json", exits(1, GATE_REFUSES)),
+            ("published.py check", exits(0, PUBLISHED_OUTCOMES)),
             ("", exits(0, "")),
         ];
         Self {

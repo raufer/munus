@@ -19,6 +19,9 @@ Run with `uv run --no-project packaging/package.py <command>`:
   materials of the program on each platform and of each published crate.
 - `answer FILE` checks that FILE holds what `munus describe` answers: one
   line of JSON, `ok` true.
+- `version` prints, as JSON, the workspace's version, PyPI's spelling of it,
+  the release's tag `v<version>`, the npm package that chooses, the project
+  on PyPI and the repository.
 - `pin TOOL` prints the version that `[package.metadata.pins]` of
   `tools/xtask/Cargo.toml` pins for TOOL, so that the workflow installs it
   at its one pin.
@@ -32,8 +35,8 @@ Run with `uv run --no-project packaging/package.py <command>`:
   lockfile, whatever the runner's platform. It is never packed.
 
 Every artefact takes the version of the workspace, `version` of
-`[workspace.package]` in the root `Cargo.toml`, which must be three numbers,
-and its names from `release.toml`; nothing here states either. Standard
+`[workspace.package]` in the root `Cargo.toml`, in one of the forms of
+`VERSION`, and its names from `release.toml`; nothing here states either. Standard
 library only, and every file it writes is the same for the same input, byte
 for byte, whatever machine or Node writes it: the npm packages are packed
 here, not by `npm pack`.
@@ -75,6 +78,24 @@ MACH_O_CPUS = {0x01000007: "x86_64", 0x0100000C: "aarch64"}
 ELF_MACHINES = {0x3E: "x86_64", 0xB7: "aarch64"}
 
 
+# The forms a release's version takes, which all three registries read alike:
+# `X.Y.Z`, or a pre-release `X.Y.Z-alpha.N`, `X.Y.Z-beta.N` or `X.Y.Z-rc.N`;
+# never build metadata (`+…`). PyPI spells a pre-release `X.Y.ZaN`, `X.Y.ZbN`,
+# `X.Y.ZrcN`, which orders as SemVer does.
+VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(alpha|beta|rc)\.(0|[1-9][0-9]*))?")
+PYTHON_PRE = {"alpha": "a", "beta": "b", "rc": "rc"}
+
+
+def python_spelling(version: str) -> str:
+    """The version as PyPI spells it: `1.2.3` stays, `1.2.3-rc.1` is `1.2.3rc1`.
+    Refuses any other form."""
+    found = VERSION.fullmatch(version)
+    if found is None:
+        sys.exit(f"package.py: the workspace's version `{version}` is not `X.Y.Z` or `X.Y.Z-alpha.N`, `-beta.N`, `-rc.N`, the forms a release takes.")
+    major, minor, patch, pre, number = found.groups()
+    return f"{major}.{minor}.{patch}" + (f"{PYTHON_PRE[pre]}{number}" if pre else "")
+
+
 def read_toml(path: Path) -> dict:
     with path.open("rb") as file:
         return tomllib.load(file)
@@ -91,8 +112,7 @@ class Release:
         self.scope: str = release["npm-scope"]
         self.platforms: list[dict] = release["platform"]
         self.version: str = workspace["workspace"]["package"]["version"]
-        if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", self.version):
-            sys.exit(f"package.py: the workspace's version `{self.version}` is not three plain numbers, the only form a release takes.")
+        self.python_version: str = python_spelling(self.version)
         self.licence: str = workspace["workspace"]["package"]["license"]
         self.repository: str = workspace["workspace"]["package"]["repository"]
         self.description: str = crate["package"]["description"]
@@ -110,7 +130,7 @@ class Release:
 
     def wheel_name(self, platform: dict) -> str:
         name = self.project.replace("-", "_")
-        return f"{name}-{self.version}-py3-none-{'.'.join(platform['wheel'])}.whl"
+        return f"{name}-{self.python_version}-py3-none-{'.'.join(platform['wheel'])}.whl"
 
     def npm_file(self, word: str) -> str:
         """The file of `<scope>/<word>`, named as `npm pack` names it."""
@@ -175,7 +195,7 @@ class Release:
             [
                 "Metadata-Version: 2.4",
                 f"Name: {self.project}",
-                f"Version: {self.version}",
+                f"Version: {self.python_version}",
                 f"Summary: {self.description}",
                 f"License-Expression: {self.licence}",
                 *[f"License-File: {licence}" for licence in LICENCE_FILES],
@@ -278,7 +298,7 @@ def wheel(release: Release, platform: dict, binary: bytes, out: Path) -> Path:
     format of Python's packaging specifications: the program under `.data/scripts/`,
     `METADATA`, `WHEEL`, the licence files and `RECORD`."""
     name = release.project.replace("-", "_")
-    stem = f"{name}-{release.version}"
+    stem = f"{name}-{release.python_version}"
     info = f"{stem}.dist-info"
     wheel_file = "\n".join(
         ["Wheel-Version: 1.0", "Root-Is-Purelib: false", *[f"Tag: py3-none-{tag}" for tag in platform["wheel"]], ""]
@@ -359,7 +379,7 @@ def main() -> None:
     matrix.add_argument("--musl", action="store_true", help="only the platforms whose wheel installs with musl")
     bundles = commands.add_parser("bundles")
     bundles.add_argument("--within", required=True, help="the folder that holds every artefact")
-    for name in ("files", "manifests", "crates"):
+    for name in ("files", "manifests", "crates", "version"):
         commands.add_parser(name)
     commands.add_parser("answer").add_argument("file", type=Path)
     commands.add_parser("boms").add_argument("--out", required=True, type=Path)
@@ -394,6 +414,15 @@ def main() -> None:
         print(json.dumps({"include": include}))
     elif args.command == "crates":
         print("\n".join(release.crates))
+    elif args.command == "version":
+        print(json.dumps({
+            "version": release.version,
+            "python": release.python_version,
+            "tag": f"v{release.version}",
+            "chooser": release.npm_name(PROGRAM),
+            "project": release.project,
+            "repository": release.repository,
+        }))
     elif args.command == "boms":
         for written in boms(release, args.out):
             print(written)

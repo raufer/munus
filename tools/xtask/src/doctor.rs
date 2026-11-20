@@ -23,7 +23,7 @@ use crate::system::{Invocation, RunError, System};
 
 mod version;
 
-use version::manager;
+use version::{manager, unpinned};
 
 pub use version::{channel, version};
 pub(crate) use version::{entry, line_of};
@@ -76,6 +76,8 @@ pub enum Pinned {
     /// The unpacker that checks each file of a wheel against its `RECORD`,
     /// run through `uvx` by the release.
     Wheel,
+    /// The verifier of `PyPI`'s attestations, run through `uvx` by the release.
+    PypiAttestations,
 }
 
 /// Names the tools that one run of `doctor` checks.
@@ -101,11 +103,12 @@ pub enum PinFile {
 impl Pinned {
     /// Every tool that the release alone runs, which `doctor --release`
     /// checks.
-    pub const RELEASE: [Self; 4] = [
+    pub const RELEASE: [Self; 5] = [
         Self::Cyclonedx,
         Self::Twine,
         Self::CheckWheelContents,
         Self::Wheel,
+        Self::PypiAttestations,
     ];
 
     /// Every tool that `verify` runs, which `doctor` checks.
@@ -140,6 +143,7 @@ impl Pinned {
             Self::Twine => "twine",
             Self::CheckWheelContents => "check-wheel-contents",
             Self::Wheel => "wheel",
+            Self::PypiAttestations => "pypi-attestations",
         }
     }
 
@@ -158,7 +162,8 @@ impl Pinned {
             | Self::Cyclonedx
             | Self::Twine
             | Self::CheckWheelContents
-            | Self::Wheel => PinFile::Manifest,
+            | Self::Wheel
+            | Self::PypiAttestations => PinFile::Manifest,
             Self::Node | Self::Pnpm => PinFile::Site,
         }
     }
@@ -184,7 +189,8 @@ impl Pinned {
             | Self::Cyclonedx
             | Self::Twine
             | Self::CheckWheelContents
-            | Self::Wheel => Ok(found == pin),
+            | Self::Wheel
+            | Self::PypiAttestations => Ok(found == pin),
         }
     }
 
@@ -211,7 +217,7 @@ impl Pinned {
             Self::Node => Invocation::new("node", &["--version"], root),
             Self::Pnpm => Invocation::new("pnpm", &["--version"], root),
             Self::Cyclonedx => Invocation::new(&context.cargo, &["cyclonedx", "--version"], root),
-            Self::Twine | Self::CheckWheelContents => Invocation::new(
+            Self::Twine | Self::CheckWheelContents | Self::PypiAttestations => Invocation::new(
                 "uvx",
                 &[
                     "--from",
@@ -248,7 +254,7 @@ impl Pinned {
                 "Install it with `cargo install --locked {} --version {version}`.",
                 self.name()
             ),
-            Self::Twine | Self::CheckWheelContents => format!(
+            Self::Twine | Self::CheckWheelContents | Self::PypiAttestations => format!(
                 "Run `uvx --from '{}=={version}' {} --version` alone to read why it does not start.",
                 self.name(),
                 self.name()
@@ -359,26 +365,6 @@ pub fn check(context: &Context, system: &dyn System, tools: Tools) -> Outcome {
     }
     outcome.settle();
     outcome
-}
-
-/// The finding for a tool that has no pin in its file.
-fn unpinned(tool: Pinned, pins: &Pins) -> Finding {
-    let name = tool.name();
-    let (entry, table) = match tool.pin_file() {
-        PinFile::Manifest => (format!("`{name} = \"<version>\"`"), TABLE),
-        PinFile::Toolchain => (format!("`{CHANNEL} = \"<version>\"`"), TOOLCHAIN_TABLE),
-        PinFile::Site => (format!("`\"{name}\": \"<version>\"`"), ENGINES),
-    };
-    Finding::new(
-        LINT,
-        &pins.path,
-        tool.line(pins),
-        &format!("The tool `{name}` has no pin."),
-        &format!(
-            "Add {entry} under `{table}` in `{}`, with the version that it reports in use.",
-            pins.path
-        ),
-    )
 }
 
 fn compare(

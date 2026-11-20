@@ -47,10 +47,17 @@ pub fn names(listing: &str, stated: &Stated) -> Vec<Finding> {
             "Run the producer's command `files`, and correct what it prints.",
         ));
     }
+    let python = stated.python();
     for name in names {
-        if !name.contains(&format!("-{version}-")) && !name.contains(&format!("-{version}.")) {
+        // A wheel carries the version as PyPI spells it.
+        let carried = if extension(name) == Some("whl") {
+            &python
+        } else {
+            version
+        };
+        if !name.contains(&format!("-{carried}-")) && !name.contains(&format!("-{carried}.")) {
             findings.push(at_producer(
-                &format!("The artefact `{name}` does not carry the workspace's version `{version}`"),
+                &format!("The artefact `{name}` does not carry the workspace's version `{carried}`"),
                 "Take the version from `version` of `[workspace.package]` in the root `Cargo.toml`, as every artefact does.",
             ));
         }
@@ -121,13 +128,13 @@ pub fn manifests(text: &str, stated: &Stated) -> Vec<Finding> {
             .find_map(|line| line.strip_prefix(key))
             .unwrap_or_default()
     };
-    if field("Name: ") != stated.project || field("Version: ") != stated.version {
+    if field("Name: ") != stated.project || field("Version: ") != stated.python() {
         faults.push(format!(
             "The wheels' `METADATA` names `{}` at `{}`, and the release is the project `{}` at `{}`",
             field("Name: "),
             field("Version: "),
             stated.project,
-            stated.version
+            stated.python()
         ));
     }
     faults.iter().map(|message| fault(message)).collect()

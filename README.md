@@ -37,6 +37,17 @@ Each model also runs its own tests with uv:
 (cd models/rebuild-2 && uv run pytest -q)
 ```
 
+## Releases
+
+A release puts the program on crates.io, PyPI and npm, and makes a release on GitHub that holds its archives and proofs; [`docs/release.md`](docs/release.md) says each step. Each artefact can be checked:
+
+```sh
+gh release verify v<version> --repo reveal-hub/munus
+gh attestation verify <file> --repo reveal-hub/munus --signer-workflow reveal-hub/munus/.github/workflows/release.yml --source-ref refs/heads/main
+uvx pypi-attestations verify pypi --repository https://github.com/reveal-hub/munus pypi:<wheel's file name>
+npm audit signatures   # in a project that installed @munus/munus
+```
+
 ## Licence
 
 Apache License 2.0: [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE), which each published crate's package carries. Each file states its licence in an SPDX line, or in [`REUSE.toml`](REUSE.toml).

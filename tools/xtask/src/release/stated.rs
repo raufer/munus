@@ -57,6 +57,14 @@ impl Stated {
             project: key(&home, HOME, &["pypi-project"]).map_err(found)?,
         })
     }
+
+    /// The version as `PyPI` spells it, which a wheel's name and metadata
+    /// carry; the version itself when it takes none of the release's forms.
+    #[must_use]
+    pub fn python(&self) -> String {
+        crate::release::places::python_spelling(&self.version)
+            .unwrap_or_else(|| self.version.clone())
+    }
 }
 
 /// The string at `path` of the TOML `text` of the file `file`.

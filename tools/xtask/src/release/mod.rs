@@ -10,11 +10,13 @@
 //! of every file a release holds, every npm package's manifest and the
 //! wheels' `METADATA`. [`shape`] holds the publishing jobs' shape in the
 //! workflow and asks the gate, `packaging/gate.py`, about an environment that
-//! is a gate and one that is not. The scripts run through `uv`, so the stage
-//! is of the tests' kind.
+//! is a gate and one that is not. [`rerun`] hands `packaging/published.py`
+//! a fake registry's three answers on each registry. The scripts run through
+//! `uv`, so the stage is of the tests' kind.
 
 pub mod checks;
 pub mod places;
+pub mod rerun;
 pub mod shape;
 pub mod stated;
 
@@ -84,7 +86,7 @@ impl Stage for Release {
             .read(&context.root.join(WORKFLOW))
             .unwrap_or_default();
         findings.extend(shape::shape(&workflow));
-        if !places::plain(&stated.version) {
+        if places::python_spelling(&stated.version).is_none() {
             // The producer refuses such a version, and its finding is above.
             return Outcome::found(findings);
         }
@@ -102,6 +104,10 @@ impl Stage for Release {
                 (closed.0, &closed.1),
                 (open.0, &open.1),
             )),
+            Err(failed) => return with(failed, findings),
+        }
+        match rerun::ask(context, system) {
+            Ok((passed, printed)) => findings.extend(rerun::answers((passed, &printed))),
             Err(failed) => return with(failed, findings),
         }
         Outcome::found(findings)

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Every place that a version bump writes, held to the one version: `version`
-//! of `[workspace.package]` in the root `Cargo.toml`, which is three plain
-//! numbers; the `version` of each entry of `[workspace.dependencies]` there
+//! of `[workspace.package]` in the root `Cargo.toml`, in a form all three
+//! registries read alike (`X.Y.Z`, or `X.Y.Z-alpha.N`, `-beta.N`, `-rc.N`,
+//! never `+build`); the `version` of each entry of `[workspace.dependencies]` there
 //! that names a `path`, the requirement that publishing needs of a crate of
 //! the workspace; each published crate's `version`, which inherits the
 //! workspace's; and the entry of each published crate in `Cargo.lock`, which
@@ -20,20 +21,42 @@ use crate::system::System;
 /// What a bump changes, in one change; every finding's fix.
 pub const BUMP: &str = "A version bump changes, in one change, `version` of `[workspace.package]` in the root `Cargo.toml`, the `version` of each entry of `[workspace.dependencies]` there that names a `path`, and the published crates' entries in `Cargo.lock`, which `cargo update --workspace` rewrites; every crate inherits it with `version.workspace = true`.";
 
-/// Whether `version` is three plain numbers, with no leading zero.
+/// Whether `part` is a number with no leading zero.
+fn number(part: &str) -> bool {
+    !part.is_empty()
+        && part.bytes().all(|byte| byte.is_ascii_digit())
+        && (part == "0" || !part.starts_with('0'))
+}
+
+/// The version as `PyPI` spells it, when it takes one of the release's forms:
+/// `1.2.3` stays, and `1.2.3-alpha.1`, `1.2.3-beta.1`, `1.2.3-rc.1` are
+/// `1.2.3a1`, `1.2.3b1`, `1.2.3rc1`; `None` for any other form. The producer
+/// spells it the same way.
 #[must_use]
-pub fn plain(version: &str) -> bool {
-    let parts: Vec<&str> = version.split('.').collect();
-    parts.len() == 3
-        && parts.iter().all(|part| {
-            !part.is_empty()
-                && part.bytes().all(|byte| byte.is_ascii_digit())
-                && (*part == "0" || !part.starts_with('0'))
-        })
+pub fn python_spelling(version: &str) -> Option<String> {
+    let (release, pre) = match version.split_once('-') {
+        Some((release, pre)) => (release, Some(pre)),
+        None => (version, None),
+    };
+    let parts: Vec<&str> = release.split('.').collect();
+    if parts.len() != 3 || !parts.iter().all(|part| number(part)) {
+        return None;
+    }
+    let Some(pre) = pre else {
+        return Some(release.to_owned());
+    };
+    let (kind, count) = pre.split_once('.')?;
+    let short = match kind {
+        "alpha" => "a",
+        "beta" => "b",
+        "rc" => "rc",
+        _ => return None,
+    };
+    number(count).then(|| format!("{release}{short}{count}"))
 }
 
 /// The finding of each place of the version that disagrees with it, or of a
-/// version that is not three plain numbers.
+/// version in a form that is not the release's.
 #[must_use]
 pub fn held(context: &Context, system: &dyn System, stated: &Stated) -> Vec<Finding> {
     let mut found = Vec::new();
@@ -49,9 +72,9 @@ pub fn held(context: &Context, system: &dyn System, stated: &Stated) -> Vec<Find
             .and_then(|table| table.get("package"))
             .and_then(|value| value.get_ref().as_table())
             .and_then(|table| table.get_key_value("version"));
-        if !plain(&stated.version) {
+        if python_spelling(&stated.version).is_none() {
             let line = version.map_or(1, |(key, _)| line_of(&root, key.span().start));
-            found.push(finding("Cargo.toml", line, &format!("The workspace's version `{}` is not three plain numbers, the only form a release takes: a wheel's name and the registries' order of versions read it so", stated.version)));
+            found.push(finding("Cargo.toml", line, &format!("The workspace's version `{}` is not `X.Y.Z` or `X.Y.Z-alpha.N`, `-beta.N`, `-rc.N`, the forms that crates.io, PyPI and npm read and order alike", stated.version)));
         }
         let dependencies = workspace
             .and_then(|table| table.get("dependencies"))
@@ -156,23 +179,36 @@ fn locked(context: &Context, system: &dyn System, stated: &Stated) -> Vec<Findin
 
 #[cfg(test)]
 mod tests {
-    use super::plain;
+    use super::python_spelling;
 
     #[test]
-    fn a_version_is_three_plain_numbers() {
-        for good in ["0.1.0", "1.0.0", "10.20.30"] {
-            assert!(plain(good), "{good}");
+    fn a_version_takes_the_release_s_forms_and_pypi_spells_a_pre_release_its_way() {
+        for (version, spelt) in [
+            ("0.1.0", "0.1.0"),
+            ("10.20.30", "10.20.30"),
+            ("1.2.3-alpha.1", "1.2.3a1"),
+            ("1.2.3-beta.0", "1.2.3b0"),
+            ("1.2.3-rc.10", "1.2.3rc10"),
+        ] {
+            assert_eq!(
+                python_spelling(version).as_deref(),
+                Some(spelt),
+                "{version}"
+            );
         }
         for bad in [
-            "0.2.0-alpha.1",
             "1.0",
             "1.0.0.0",
             "01.0.0",
             "1.0.0+build",
+            "1.0.0-alpha",
+            "1.0.0-alpha.01",
+            "1.0.0-pre.1",
+            "1.0.0-rc.1+build",
             "v1.0.0",
             "",
         ] {
-            assert!(!plain(bad), "{bad}");
+            assert_eq!(python_spelling(bad), None, "{bad}");
         }
     }
 }
