@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The dependency policy of `deny.toml`: `cargo deny --offline check licenses
-//! bans sources`, at the version pinned in this crate's manifest. It needs no
+//! The dependency policy of `deny.toml`: `cargo deny --offline --config
+//! deny.toml check licenses bans sources`, at the version pinned in this
+//! crate's manifest. The policy is given by its path, so that cargo-deny
+//! never takes another file for it, such as `.deny.toml`. It needs no
 //! network; the advisories, which do, are CI's.
 //!
 //! Each of cargo-deny's diagnostics at the level of an error is a finding
@@ -8,7 +10,17 @@
 //! does not allow and `source-not-allowed` for a crate from another source.
 //! A crate that depends on a supplier and is not its wrapper is `MAP-006`,
 //! from cargo-deny's `unmatched-wrapper`, which names that crate; the
-//! `banned` beside it says no more, and is left out.
+//! `banned` beside it says no more, and is left out. An error with no code of
+//! cargo-deny's carries the stage's own, `deny`, and so does a policy that is
+//! missing or does not parse ([`policy`]), which is one finding rather than
+//! one for each crate that cargo-deny's defaults refuse, or a failed tool.
+//!
+//! A finding's words and fix fit what it is about: a crate of the workspace
+//! whose own licence the policy does not allow, a third-party crate that
+//! depends on a supplier, or any other crate.
+
+pub mod policy;
+mod words;
 
 use std::collections::{BTreeSet, VecDeque};
 
@@ -20,6 +32,7 @@ use crate::stage::{Decision, Kind, Stage};
 use crate::stages::dependencies::{Members, changes_declarations, section};
 use crate::stages::{Tool, cargo};
 use crate::system::System;
+use words::{about, fix, message};
 
 /// The policy, from the root.
 pub const POLICY: &str = "deny.toml";
@@ -27,9 +40,18 @@ pub const POLICY: &str = "deny.toml";
 /// The id of a crate that reaches a supplier other than through its wrapper.
 pub const SUPPLIERS: &str = "MAP-006";
 
+/// The id of an error that cargo-deny prints with no code of its own, and of
+/// a tree with no policy: the stage's own.
+pub const UNCODED: &str = "deny";
+
 /// cargo-deny's code for a direct dependent of a supplier that is not its
 /// wrapper.
 const UNMATCHED_WRAPPER: &str = "unmatched-wrapper";
+
+/// cargo-deny's codes for a licence that the policy does not allow. The
+/// policy leaves out the crates that only tests use, so such a finding is
+/// never placed on a test's dependency.
+const LICENCES: [&str; 2] = ["rejected", "unlicensed"];
 
 /// The checks that the stage asks for: all but the advisories.
 const CHECKS: [&str; 3] = ["licenses", "bans", "sources"];
@@ -65,13 +87,24 @@ impl Stage for Deny {
             "cargo-deny",
             &format!("Install it with `cargo install --locked cargo-deny --version {version}`."),
         );
-        let mut args = vec!["deny", "--offline", "--format", "json", "check"];
+        let mut args = vec![
+            "deny",
+            "--offline",
+            "--format",
+            "json",
+            "--config",
+            POLICY,
+            "check",
+        ];
         args.extend(CHECKS);
         let invocation = cargo(context, &args);
         let output = match tool.launch(system, &invocation) {
             Ok(output) => output,
             Err(failed) => return failed,
         };
+        if let Some(found) = policy::finding(&output.stderr, context, system) {
+            return Outcome::found(vec![found]);
+        }
         let diagnostics = diagnostics(&output.stderr);
         if diagnostics.is_empty() {
             return tool.judge(&invocation, &output, Vec::new());
@@ -184,19 +217,28 @@ pub fn findings(diagnostics: &[Diagnostic], members: &Members) -> Vec<Finding> {
         .iter()
         .map(|diagnostic| {
             let (path, line) = place(diagnostic, members);
-            let id = if diagnostic.code == UNMATCHED_WRAPPER {
-                SUPPLIERS
-            } else {
-                diagnostic.code.as_str()
+            let id = match diagnostic.code.as_str() {
+                UNMATCHED_WRAPPER => SUPPLIERS,
+                "" => UNCODED,
+                code => code,
             };
-            Finding::new(id, &path, line, &message(diagnostic), &fix(diagnostic))
+            let about = about(diagnostic, members);
+            Finding::new(
+                id,
+                &path,
+                line,
+                &message(diagnostic, about),
+                &fix(diagnostic, about),
+            )
         })
         .collect()
 }
 
 /// Where a diagnostic is mended: the manifest line of the member that
 /// declares what it is about, the nearest such member in its graph, or else
-/// its first label in `deny.toml`.
+/// its first label in `deny.toml`. A licence is traced neither onto a test's
+/// dependency nor through one, since the policy does not hold what only
+/// tests use.
 fn place(diagnostic: &Diagnostic, members: &Members) -> (String, u32) {
     let at_policy = (POLICY.to_owned(), diagnostic.line);
     let (Some((name, _)), Some(graph)) = (&diagnostic.krate, &diagnostic.graph) else {
@@ -208,6 +250,8 @@ fn place(diagnostic: &Diagnostic, members: &Members) -> (String, u32) {
     let named = (diagnostic.code == UNMATCHED_WRAPPER)
         .then(|| parent_named(&diagnostic.message))
         .flatten();
+    let untraced =
+        |up: &Value| LICENCES.contains(&diagnostic.code.as_str()) && kind_of(up) == Some("dev");
     let mut pending = VecDeque::from([graph]);
     while let Some(node) = pending.pop_front() {
         let child = node
@@ -220,27 +264,32 @@ fn place(diagnostic: &Diagnostic, members: &Members) -> (String, u32) {
             .and_then(Value::as_array)
             .map_or(&[][..], Vec::as_slice);
         for up in parents {
-            let krate = up.get("Krate");
-            let up_name = krate
+            let up_name = up
+                .get("Krate")
                 .and_then(|krate| krate.get("name"))
                 .and_then(Value::as_str)
                 .unwrap_or_default();
-            if named.is_some_and(|named| named != up_name) {
+            if named.is_some_and(|named| named != up_name) || untraced(up) {
                 continue;
             }
             if let Some(member) = members.named(up_name) {
-                let kind = krate
-                    .and_then(|krate| krate.get("kind"))
-                    .and_then(Value::as_str);
                 return (
                     member.manifest.clone(),
-                    members.line(member, child, section(kind)),
+                    members.line(member, child, section(kind_of(up))),
                 );
             }
         }
-        pending.extend(parents);
+        pending.extend(parents.iter().filter(|up| !untraced(up)));
     }
     at_policy
+}
+
+/// The kind of the dependency that reaches a crate from a parent of its
+/// graph: `dev`, `build`, or none.
+fn kind_of(up: &Value) -> Option<&str> {
+    up.get("Krate")
+        .and_then(|krate| krate.get("kind"))
+        .and_then(Value::as_str)
 }
 
 /// The direct parent that cargo-deny's `unmatched-wrapper` names, from
@@ -252,54 +301,13 @@ fn parent_named(message: &str) -> Option<&str> {
         .map(|(name, _)| name)
 }
 
-fn message(diagnostic: &Diagnostic) -> String {
-    let details = if diagnostic.labels.is_empty() {
-        String::new()
-    } else {
-        format!(": {}", diagnostic.labels.join("; "))
-    };
-    match (&diagnostic.krate, diagnostic.code.as_str()) {
-        (Some((name, _)), UNMATCHED_WRAPPER) => format!(
-            "`{}` depends on the supplier `{name}` directly, and a supplier enters through its one adapter or connector alone. `{POLICY}` gives its reason: {}",
-            parent_named(&diagnostic.message).unwrap_or("A crate"),
-            diagnostic.reason.as_deref().unwrap_or("none")
-        ),
-        (Some((name, version)), _) => format!(
-            "`{name}` {version} fails `{POLICY}`: {}{details}",
-            diagnostic.message
-        ),
-        (None, _) => format!(
-            "The check of `{POLICY}` reports: {}{details}",
-            diagnostic.message
-        ),
-    }
-}
-
-fn fix(diagnostic: &Diagnostic) -> String {
-    let krate = diagnostic
-        .krate
-        .as_ref()
-        .map_or("the crate", |(name, _)| name.as_str());
-    match diagnostic.code.as_str() {
-        UNMATCHED_WRAPPER => format!(
-            "Remove this dependency, and reach `{krate}` through its one adapter or connector, the wrapper that `{POLICY}` names for it."
-        ),
-        "rejected" | "unlicensed" => format!(
-            "Depend on a crate whose licence `{POLICY}` allows. A licence enters `[licenses] allow` only when it is permissive, in the change that brings in a crate that carries it."
-        ),
-        "source-not-allowed" | "git-source-underspecified" => format!(
-            "Depend on `{krate}` from the crates.io registry, the one source that `{POLICY}` allows."
-        ),
-        "license-not-encountered" => format!(
-            "Remove the licence from `[licenses] allow` in `{POLICY}`, since no crate carries it."
-        ),
-        _ => "Run `cargo deny --offline check licenses bans sources` to read its whole report, and follow its advice.".to_owned(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{diagnostics, parent_named};
+    use std::collections::BTreeMap;
+
+    use super::{diagnostics, findings, parent_named};
+    use crate::map::workspace::{Dependency, Member, Section};
+    use crate::stages::dependencies::Members;
 
     /// What cargo-deny 0.21.0 printed for `cli` depending on `rusqlite`,
     /// which `wire` alone may wrap, and a licence allowed that no crate
@@ -338,5 +346,56 @@ mod tests {
             Some("cli")
         );
         assert_eq!(parent_named("crate 'rusqlite' is banned"), None);
+    }
+
+    /// A member `host` that depends on `tool`, as its manifest declares it.
+    fn members() -> Members {
+        let member = |name: &str, dependencies: Vec<Dependency>| Member {
+            name: name.to_owned(),
+            word: name.to_owned(),
+            folder: format!("crates/{name}"),
+            manifest: format!("crates/{name}/Cargo.toml"),
+            dependencies,
+            examples_and_benches: Vec::new(),
+        };
+        let tool = Dependency {
+            name: "tool".to_owned(),
+            key: "tool".to_owned(),
+            section: Section::Normal,
+            folder: Some("crates/tool".to_owned()),
+            target: None,
+        };
+        Members {
+            members: vec![member("host", vec![tool]), member("tool", Vec::new())],
+            texts: BTreeMap::from([
+                (
+                    "crates/host/Cargo.toml".to_owned(),
+                    "[package]\nname = \"host\"\n\n[dependencies]\ntool = { path = \"../tool\" }\n"
+                        .to_owned(),
+                ),
+                (
+                    "crates/tool/Cargo.toml".to_owned(),
+                    "[package]\n".to_owned(),
+                ),
+            ]),
+        }
+    }
+
+    #[test]
+    fn a_licence_is_traced_neither_onto_nor_through_a_test_s_dependency() {
+        // `bad` is reached from `tool` through `helper`, which `tool` uses
+        // in its tests alone; `host` depends on `tool`, whose tests' crates
+        // it never builds.
+        let printed = r#"{"fields":{"code":"rejected","graphs":[{"Krate":{"name":"bad","version":"1.0.0"},"parents":[{"Krate":{"name":"helper","version":"1.0.0"},"parents":[{"Krate":{"kind":"dev","name":"tool","version":"0.1.0"},"parents":[{"Krate":{"name":"host","version":"0.1.0"}}]}]}]}],"labels":[{"column":1,"line":7,"message":"rejected: license is not explicitly allowed","span":"MPL-2.0"}],"message":"failed to satisfy license requirements","severity":"error"},"type":"diagnostic"}"#;
+
+        let found = findings(&diagnostics(printed), &members());
+
+        assert_eq!(
+            found
+                .iter()
+                .map(|finding| (finding.path.as_str(), finding.line))
+                .collect::<Vec<_>>(),
+            [("deny.toml", 7)]
+        );
     }
 }

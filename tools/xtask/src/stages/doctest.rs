@@ -15,6 +15,7 @@ use crate::context::Context;
 use crate::finding::{Finding, Outcome, relative};
 use crate::map::table::quoted;
 use crate::stage::{Decision, Kind, Stage};
+use crate::stages::cargo_lints;
 use crate::stages::cargo_messages::{Levels, compiler_findings};
 use crate::stages::graph::Graph;
 use crate::stages::nextest::{rewrite, switched};
@@ -134,6 +135,7 @@ impl Stage for Doctest {
                 let mut findings =
                     compiler_findings(&output.stdout, &context.root, Levels::Errors, "rustc");
                 findings.extend(failures(&output.stdout, &context.root));
+                findings.extend(cargo_lints::cargo_findings(&output.stderr, &context.root));
                 tool.judge(&invocation, &output, findings)
             }
             Err(failed) => failed,

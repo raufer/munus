@@ -11,12 +11,15 @@
 //! that does not state its description, licence, repository or readme; one
 //! whose package, as `cargo package --list` gives it, holds no `LICENSE` or
 //! no `NOTICE`; and a member outside `crates/`, a tool, that does not state
-//! `publish = false`, since a tool is never published.
+//! `publish = false`, since a tool is never published. A lint of cargo's own
+//! that stops the packaging is not, since it names a line of the packaged
+//! copy of a manifest: the stages that build give it at its line in the tree.
 
 use crate::context::{Context, Package as ContextPackage};
 use crate::finding::{Finding, Outcome};
 use crate::r#gen::copies::LICENCE_FILES;
 use crate::stage::{Decision, Kind, Stage};
+use crate::stages::cargo_lints::cargo_findings;
 use crate::stages::{CARGO_INSTALL, Tool, at_file, cargo, rust_decision};
 use crate::system::System;
 
@@ -68,6 +71,12 @@ impl Stage for Package {
             Err(failed) => return failed,
         };
         if !output.succeeded() {
+            if !cargo_findings(&output.stderr, &context.root).is_empty() {
+                // A lint of cargo's own stopped the packaging. It names a line
+                // of the packaged copy of the manifest, and the stages that
+                // build give it at its line in the tree, so it is theirs.
+                return Outcome::found(findings);
+            }
             findings.extend(refused(&output.stderr, &published, &invocation.shown()));
             return tool.judge(&invocation, &output, findings);
         }

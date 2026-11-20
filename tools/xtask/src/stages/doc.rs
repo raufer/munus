@@ -5,6 +5,7 @@
 use crate::context::Context;
 use crate::finding::Outcome;
 use crate::stage::{Decision, Kind, Stage};
+use crate::stages::cargo_lints;
 use crate::stages::cargo_messages::{Levels, compiler_findings};
 use crate::stages::{CARGO_INSTALL, Tool, cargo_for, rust_decision};
 use crate::system::System;
@@ -39,8 +40,11 @@ impl Stage for Doc {
             Ok(output) => {
                 // A message with no code is the compiler's, such as a syntax
                 // error that `clippy` reports too: one id prints it once.
-                let findings =
+                let mut findings =
                     compiler_findings(&output.stdout, &context.root, Levels::Errors, "rustc");
+                // A lint of cargo's own that stops the build is `clippy`'s
+                // finding too, and the run prints it once.
+                findings.extend(cargo_lints::cargo_findings(&output.stderr, &context.root));
                 tool.judge(&invocation, &output, findings)
             }
             Err(failed) => failed,

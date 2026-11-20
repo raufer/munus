@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # The workspace's dependency policy, which cargo-deny holds. The stage `deny`
-# of `cargo xtask verify` runs `cargo deny --offline check licenses bans
-# sources`, which needs no network. Advisories need the advisory database, so
-# CI runs `cargo deny check advisories` against this file.
+# of `cargo xtask verify` runs `cargo deny --offline --config deny.toml check
+# licenses bans sources`, which needs no network and reads no other file as
+# the policy. Advisories need the advisory database, so CI runs `cargo deny
+# check advisories` against this file.
 
 [graph]
 # Every feature of every workspace crate, so that no optional dependency

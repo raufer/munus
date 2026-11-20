@@ -29,6 +29,7 @@ use crate::finding::{Finding, Outcome, ToolFailure, relative};
 use crate::junit::{self, Failed, Timed};
 use crate::rules::time;
 use crate::stage::{Decision, Kind, Stage};
+use crate::stages::cargo_lints::cargo_findings;
 use crate::stages::cargo_messages::{Levels, compiler_findings, place};
 use crate::stages::{Tool, cargo, rust_decision};
 use crate::system::{Invocation, Output, System};
@@ -137,6 +138,9 @@ fn failures(
     system: &dyn System,
 ) -> Outcome {
     let mut findings = compiler_findings(&output.stdout, &context.root, Levels::Errors, "rustc");
+    // A lint of cargo's own that stops the build, which nextest passes on from
+    // cargo's standard error.
+    findings.extend(cargo_findings(&output.stderr, &context.root));
     // With no report, the build or the tool stopped first; what the build
     // found is above, and a tool that found nothing is judged below.
     match tool.cases(system, report) {

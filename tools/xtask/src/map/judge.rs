@@ -11,13 +11,19 @@
 //!    import, save the one exception in tests.
 //! 5. `MAP-003`: a row imports a row that it never imports.
 //! 6. `MAP-012`: a crate depends on a fake or a suite outside its tests,
-//!    where the same dependency would pass in its tests.
+//!    where the same dependency would pass in its tests; or in its tests,
+//!    while it has an example or a bench, which Cargo gives the tests'
+//!    dependencies too.
 //! 7. `MAP-001`: a crate imports what its row or its layer may not.
 //!
 //! A dependency for tests is judged as a normal one, with two additions: a
 //! context's fakes and suites, and the exception of `MAP-007`. A dependency of
 //! the build script is judged as a normal one. A fake or a suite is a crate of
 //! a layer with `test_suffixes`, named with one of them.
+//!
+//! A dependency is matched to a member by its folder, and by its package's
+//! name where its manifest gives a version and no path: to a crate under
+//! `crates/` then, and never to the crate that declares it.
 
 use crate::map::place::{self, Place};
 use crate::map::table::{Imports, Table, joined, quoted};
@@ -83,10 +89,7 @@ pub fn judge(
             ),
         });
     }
-    let to = dependency
-        .folder
-        .as_ref()
-        .and_then(|folder| placed.iter().find(|other| &other.member.folder == folder))?;
+    let to = target(placed, from, dependency)?;
     let b = &to.member.word;
     if imports == Some(Imports::NothingOfTheWorkspace) {
         return Some(Breach {
@@ -128,7 +131,57 @@ pub fn judge(
             ),
         });
     }
+    if let Some(breach) = example_beside(table, from, to, dependency) {
+        return Some(breach);
+    }
     (!allowed(table, from, to, dependency.section)).then(|| refused(table, from, to, dependency))
+}
+
+/// The member that a dependency names: by its folder when its manifest gives
+/// a path, and else by its package's name, so that a crate of the workspace
+/// declared by a version is judged as the crate it is. By its name it is only
+/// ever a crate under `crates/`, since a tool is never published, and never
+/// the crate that declares it, whose own release is another crate.
+fn target<'p, 'w>(
+    placed: &'p [Placed<'w>],
+    from: &Placed<'_>,
+    dependency: &Dependency,
+) -> Option<&'p Placed<'w>> {
+    match &dependency.folder {
+        Some(folder) => placed.iter().find(|other| &other.member.folder == folder),
+        None => placed.iter().find(|other| {
+            other.member.name == dependency.name
+                && !matches!(other.place, Place::Tool(_))
+                && other.member.folder != from.member.folder
+        }),
+    }
+}
+
+/// `MAP-012` for a fake or a suite that a crate depends on in its tests while
+/// it has an example or a bench, which Cargo gives that dependency too.
+fn example_beside(
+    table: &Table,
+    from: &Placed<'_>,
+    to: &Placed<'_>,
+    dependency: &Dependency,
+) -> Option<Breach> {
+    if dependency.section != Section::Tests
+        || !test_crate(table, to)
+        || !allowed(table, from, to, Section::Tests)
+    {
+        return None;
+    }
+    let target = from.member.examples_and_benches.first()?;
+    let (a, b) = (&from.member.word, &to.member.word);
+    Some(Breach {
+        lint: TESTS_ALONE,
+        message: format!(
+            "`{a}` depends in its tests on `{b}`, a fake or a suite by its name, and Cargo gives its {target} that dependency too, while a fake or a suite is only ever a test's dependency."
+        ),
+        fix: format!(
+            "Move the {target} to a crate whose tests do not depend on `{b}`, or remove it."
+        ),
+    })
 }
 
 /// Names what one rule says of a dependency.

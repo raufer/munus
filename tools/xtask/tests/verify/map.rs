@@ -5,6 +5,9 @@
 //! `verify --fast` printed there, and its manifests; the fake machine answers
 //! with them, and the run must print what the real one printed.
 
+mod declared;
+mod version;
+
 use xtask::finding::Exit;
 
 use crate::fake::{Fake, MAP, ROOT_MANIFEST, exits, heads, run};
@@ -29,7 +32,7 @@ pub fn planted(case: &str) -> (Fake, Vec<String>) {
 
 /// Runs `verify --fast` on a planted case, and checks that it printed what
 /// the real run printed, with the exit that earns.
-fn replayed(case: &str) -> Vec<String> {
+pub fn replayed(case: &str) -> Vec<String> {
     let (fake, printed) = planted(case);
 
     let run = run("verify --fast", &fake);

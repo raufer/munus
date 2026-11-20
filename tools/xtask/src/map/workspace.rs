@@ -73,6 +73,9 @@ pub struct Dependency {
     pub section: Section,
     /// Its folder from the root, for a dependency by path.
     pub folder: Option<String>,
+    /// The target it is declared for, such as `cfg(unix)`, when its section
+    /// sits under a `[target.<target>]` table.
+    pub target: Option<String>,
 }
 
 /// Holds one member of the workspace.
@@ -158,11 +161,16 @@ fn declared(dependency: &Value, root: &Path) -> Result<Dependency, String> {
         .get("path")
         .and_then(Value::as_str)
         .map(|path| relative(path, root));
+    let target = dependency
+        .get("target")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     Ok(Dependency {
         name,
         key,
         section,
         folder,
+        target,
     })
 }
 
@@ -207,22 +215,36 @@ pub fn entries(manifest: &str) -> Result<Vec<(String, u32)>, String> {
 }
 
 /// Returns the line of a manifest that declares `dependency`: its key in its
-/// section, or in that section under a `[target.<cfg>]` table; 1 when the key
-/// is not found.
+/// section, under the `[target.<target>]` table that cargo names for it when
+/// it names one, and else at the top; 1 when the key is not found there.
+/// Cargo prints a target in its own spelling, so where no table carries it
+/// the table that differs from it in white space alone is the one meant.
 #[must_use]
 pub fn declared_at(manifest: &str, dependency: &Dependency) -> u32 {
     let Ok(document) = DeTable::parse(manifest) else {
         return 1;
     };
     let top = document.get_ref();
-    let targets = top
-        .get("target")
-        .and_then(|targets| targets.get_ref().as_table())
+    let under = dependency.target.as_ref().and_then(|wanted| {
+        let targets = top
+            .get("target")
+            .and_then(|targets| targets.get_ref().as_table())?;
+        targets
+            .get(wanted.as_str())
+            .or_else(|| {
+                targets
+                    .iter()
+                    .find(|(key, _)| squeezed(key.get_ref()) == squeezed(wanted))
+                    .map(|(_, table)| table)
+            })
+            .and_then(|target| target.get_ref().as_table())
+    });
+    let table = match (&dependency.target, under) {
+        (None, _) => Some(top),
+        (Some(_), found) => found,
+    };
+    table
         .into_iter()
-        .flat_map(|targets| targets.values())
-        .filter_map(|target| target.get_ref().as_table());
-    std::iter::once(top)
-        .chain(targets)
         .filter_map(|table| table.get(dependency.section.table()))
         .filter_map(|section| section.get_ref().as_table())
         .find_map(|section| {
@@ -231,6 +253,14 @@ pub fn declared_at(manifest: &str, dependency: &Dependency) -> u32 {
                 .find(|key| key.get_ref() == dependency.key.as_str())
         })
         .map_or(1, |key| line_of(manifest, key.span().start))
+}
+
+/// A target's spelling with its white space taken out.
+fn squeezed(target: &str) -> String {
+    target
+        .chars()
+        .filter(|letter| !letter.is_whitespace())
+        .collect()
 }
 
 /// Returns the folder, from the root, of every crate on disk under
@@ -274,6 +304,14 @@ mod tests {
             key: key.to_owned(),
             section,
             folder: None,
+            target: None,
+        }
+    }
+
+    fn for_target(key: &str, section: Section, target: &str) -> Dependency {
+        Dependency {
+            target: Some(target.to_owned()),
+            ..dependency(key, section)
         }
     }
 
@@ -303,6 +341,7 @@ mod tests {
             key: "wire-types".to_owned(),
             section: Section::Normal,
             folder: None,
+            target: None,
         };
 
         assert_eq!(declared_at(manifest, &renamed), 6);
@@ -317,8 +356,36 @@ mod tests {
             4
         );
         assert_eq!(
-            declared_at(manifest, &dependency("wire", Section::Tests)),
+            declared_at(manifest, &for_target("wire", Section::Tests, "cfg(unix)")),
             8
+        );
+    }
+
+    #[test]
+    fn one_dependency_under_two_targets_is_found_under_each_and_a_respelled_target_too() {
+        let manifest = "[package]\nname = \"store\"\n\n[target.'cfg(unix)'.dependencies]\nmemchr = \"2\"\n\n[target.'cfg(any(windows,target_os = \"wasi\"))'.dependencies]\nmemchr = \"2\"\n";
+
+        assert_eq!(
+            declared_at(
+                manifest,
+                &for_target("memchr", Section::Normal, "cfg(unix)")
+            ),
+            5
+        );
+        assert_eq!(
+            declared_at(
+                manifest,
+                &for_target(
+                    "memchr",
+                    Section::Normal,
+                    "cfg(any(windows, target_os = \"wasi\"))"
+                )
+            ),
+            8
+        );
+        assert_eq!(
+            declared_at(manifest, &dependency("memchr", Section::Normal)),
+            1
         );
     }
 
