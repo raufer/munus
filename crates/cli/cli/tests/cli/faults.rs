@@ -46,8 +46,8 @@ fn written(tree: Result<&Tree, munus_cli::Error>, words: &[&str]) -> (u8, String
 /// - that line's command is `faulty`, its reason `internal_error` and its `args` the name
 ///   `qqq`;
 /// - its first next action is the literal retry, `munus faulty qqq`;
-/// - standard error is asserted whole: the one note that `munus` stopped on a fault of its
-///   own, a value that did not become JSON or JSON that did not become a value;
+/// - standard error is asserted whole, one line: ``note: `munus` stopped on a fault of its own:
+///   a value did not become JSON, or the JSON did not become a value.``;
 /// - `describe` with no tree exits 1, with the command `munus` and no `args`.
 #[test]
 fn a_fault_of_the_program_prints_internal_error_and_exits_one() -> Result<(), Failed> {
@@ -97,8 +97,8 @@ impl Write for Closed {
 /// is.
 ///
 /// Expected behavior:
-/// - it exits 1, and standard error is asserted whole: the one note that `munus` stopped on a
-///   fault of its own, a stream that could not be written.
+/// - it exits 1, and standard error is asserted whole, one line:
+///   ``note: `munus` stopped on a fault of its own: a stream could not be written.``.
 #[test]
 fn a_write_that_fails_exits_one_with_a_note() -> Result<(), Failed> {
     let tree = munus_cli::tree()?;

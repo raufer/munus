@@ -185,7 +185,7 @@ fn world(asking: &Asking) -> Answers {
 /// The example reads the principal, then the entry alone, then the rest in one round.
 ///
 /// Scenario: the example of the form, a decider that reads what an act's admission reads
-/// first (§8.1) and decides nothing, asked at time 0 about ana's credential, the seat of the
+/// first and decides nothing, asked at time 0 about ana's credential, the seat of the
 /// role `agent` at the point `ana` in the space `work`, the id `a1` and the role `review`; its
 /// questions answered round by round from a world that holds ana as the principal, no entry
 /// under the id, no chain, no declared role and no epoch.

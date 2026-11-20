@@ -315,8 +315,8 @@ fn help_prints_the_same_bytes_as_describe() {
 ///
 /// Expected behavior:
 /// - it exits 1;
-/// - standard error is asserted whole: the one note that `munus` stopped on a fault of its
-///   own, a stream that could not be written.
+/// - standard error is asserted whole, one line:
+///   ``note: `munus` stopped on a fault of its own: a stream could not be written.``.
 #[test]
 fn a_closed_pipe_on_a_success_exits_one_with_a_note() {
     let mut child = Command::new(env!("CARGO_BIN_EXE_munus"))

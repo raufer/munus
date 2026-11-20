@@ -82,7 +82,7 @@ fn describe_answers_each_word_with_its_meaning_and_its_section() {
 /// Expected behavior:
 /// - the text with no section is refused;
 /// - the section with no table is refused;
-/// - the table without bold is refused, with a sentence that says so;
+/// - the table without bold is refused, with a sentence that holds the word `bold`;
 /// - the last is read as the section `§3`, with one row;
 /// - that row's meaning is `the machine`.
 #[test]

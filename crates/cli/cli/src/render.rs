@@ -274,9 +274,12 @@ mod tests {
     /// rendered without colour.
     ///
     /// Expected behavior:
-    /// - the rendering is asserted whole: `ok: false`, the command, the error with the code
-    ///   `transient`, the reason `timed_out`, the registry's message and `details: none`, the
-    ///   fix, and last `next: none`, with no line for `args`.
+    /// - the rendering is asserted whole: `ok: false`, `command: describe`, then `error:` with
+    ///   the code `transient`, the reason `timed_out`, the message
+    ///   `The command did not finish within the time that its leaf allows.` and
+    ///   `details: none`, each indented; then the fix,
+    ///   `Run the same command again: the next actions give it, as it was called.`; and last
+    ///   `next: none`, with no line for `args`.
     #[test]
     fn a_refusal_with_no_args_and_no_next_action_says_none() {
         let refused = Outcome::Refusal {

@@ -104,8 +104,10 @@ mod tests {
 
     /// A canonical form drops case, separators, and one plural `s` from each word.
     ///
-    /// Scenario: the canonical form of §8.1, taken of five names: `Not-Found`, `unknown_names`,
-    /// `legal holds`, `--humn` and `s`, a word that is its ending alone.
+    /// Scenario: the command line's own canonical form, which lowers the case, takes out spaces,
+    /// `_` and `-`, and drops one final `s` from each word longer than it, taken of five names:
+    /// `Not-Found`, `unknown_names`, `legal holds`, `--humn` and `s`, a word that is its ending
+    /// alone.
     ///
     /// Expected behavior:
     /// - `Not-Found` is `notfound`;
@@ -124,9 +126,10 @@ mod tests {
 
     /// The distance counts each insertion, removal, replacement and swap of neighbours as one.
     ///
-    /// Scenario: the edit distance of §8.1, taken between pairs of texts: two empty texts, a name
-    /// and itself, names one replacement, one insertion or one swap apart, an empty text and a
-    /// text of three characters each way, `kitten` and `sitting`, and `ca` and `abc`.
+    /// Scenario: the command line's own edit distance, taken between pairs of texts: two empty
+    /// texts, a name and itself, names one replacement, one insertion or one swap apart, an
+    /// empty text and a text of three characters each way, `kitten` and `sitting`, and `ca` and
+    /// `abc`.
     ///
     /// Expected behavior:
     /// - two empty texts, and `grant` and itself, are 0 apart;
@@ -151,8 +154,9 @@ mod tests {
 
     /// A candidate is near within a third of the asked name's length, and never less than one.
     ///
-    /// Scenario: the bound of nearness of §8.1, taken for names in canonical form of 2, 4, 10 and
-    /// 12 characters.
+    /// Scenario: the command line's own bound of nearness, a third of the asked name's length
+    /// in canonical form and never less than 1, taken for names in canonical form of 2, 4, 10
+    /// and 12 characters.
     ///
     /// Expected behavior:
     /// - `ad` and `seat` are given a bound of 1;
@@ -168,8 +172,8 @@ mod tests {
 
     /// The near names come nearest first.
     ///
-    /// Scenario: as §8.1 offers near names, the candidates `code`, `grant`, `grade`, `grand` and
-    /// `brief`, asked for `grnt`, `Grants` and `grade`.
+    /// Scenario: as the command line offers near names, within its own bound of nearness, the candidates `code`, `grant`,
+    /// `grade`, `grand` and `brief`, asked for `grnt`, `Grants` and `grade`.
     ///
     /// Expected behavior:
     /// - `grnt` is offered `grant` alone;
@@ -185,10 +189,10 @@ mod tests {
 
     /// A name far from every candidate is offered none.
     ///
-    /// Scenario: as §8.1 offers near names, five names, each asked among its own candidates:
-    /// `zzzzqqqqxxxx` among `describe`, `grant` and `refused`; `seat` among `seam`, `sealed` and
-    /// `grant`; `refusd` among `refused`, `sealed` and `not_found`; `--frobnicate` and `--humna`
-    /// among `--help` and `--human`.
+    /// Scenario: as the command line offers near names, within its own bound of nearness, five names, each asked among its
+    /// own candidates: `zzzzqqqqxxxx` among `describe`, `grant` and `refused`; `seat` among
+    /// `seam`, `sealed` and `grant`; `refusd` among `refused`, `sealed` and `not_found`;
+    /// `--frobnicate` and `--humna` among `--help` and `--human`.
     ///
     /// Expected behavior:
     /// - `zzzzqqqqxxxx` is offered none;
@@ -216,8 +220,8 @@ mod tests {
 
     /// No more than three names are offered, however many are near.
     ///
-    /// Scenario: as §8.1 offers near names, six candidates of two letters, `ab` to `ag`, each one
-    /// replacement from the asked name `ax`.
+    /// Scenario: as the command line offers near names, within its own bound of nearness, six candidates of two letters,
+    /// `ab` to `ag`, each one replacement from the asked name `ax`.
     ///
     /// Expected behavior:
     /// - `ax` is offered `ab`, `ac` and `ad`, the first three in the candidates' order;
@@ -231,9 +235,10 @@ mod tests {
 
     /// A short name is offered no word that shares half its letters.
     ///
-    /// Scenario: as §8.1 offers near names, the candidates `card`, `door`, `turn`, `seam` and
-    /// `sealed`; asked, a table of short names that share half their letters with one of them,
-    /// `ad`, `do`, `un`, `am`, `read` and `send`, what varies being the name; and `cards`.
+    /// Scenario: as the command line offers near names, within its own bound of nearness, which is 1 for a name of up to five
+    /// characters, the candidates `card`, `door`, `turn`, `seam` and `sealed`; asked, a table
+    /// of short names that share half their letters with one of them, `ad`, `do`, `un`, `am`,
+    /// `read` and `send`, what varies being the name; and `cards`.
     ///
     /// Expected behavior:
     /// - each name of the table is offered none;
@@ -249,8 +254,8 @@ mod tests {
 
     /// A name in another spelling is nearest, at distance nought.
     ///
-    /// Scenario: as §8.1 offers near names, `not-found` asked among `generic`, `not_found` and
-    /// `usage`.
+    /// Scenario: as the command line offers near names, within its own bound of nearness, `not-found` asked among `generic`,
+    /// `not_found` and `usage`.
     ///
     /// Expected behavior:
     /// - it is offered `not_found` alone.
@@ -264,8 +269,8 @@ mod tests {
 
     /// A candidate given twice counts once, at its first place.
     ///
-    /// Scenario: as §8.1 offers near names, `refuse` asked among `refused`, `x` and `refused`
-    /// again.
+    /// Scenario: as the command line offers near names, within its own bound of nearness, `refuse` asked among `refused`,
+    /// `x` and `refused` again.
     ///
     /// Expected behavior:
     /// - it is offered `refused` once, and nothing else.

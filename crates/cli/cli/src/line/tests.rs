@@ -218,8 +218,8 @@ fn the_root_and_its_help_are_the_tree_and_a_leaf_s_help_is_its_description() {
 ///
 /// Scenario: the program's tree with two more leaves, `task cancel` and `task take`; three
 /// lines that name no leaf: `descrbe grant --human`, near `describe`; `task cancl x`, near
-/// `task cancel`; and `send --to bob`, near nothing. A path is near within a third of its
-/// length, §8.1.
+/// `task cancel`; and `send --to bob`, near nothing. A path is near within the command line's
+/// own bound of nearness, a third of its length and never less than 1.
 ///
 /// Expected behavior:
 /// - `descrbe grant --human` is refused as asserted whole: the command `descrbe`, the reason

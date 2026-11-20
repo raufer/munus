@@ -50,11 +50,12 @@ fn holds(findings: &[String], what: &str) -> bool {
 /// `other --undeclared`, without the program's name.
 ///
 /// Expected behavior:
-/// - a finding says that `munus describe refsued`, stated for `unknown_name`, does not call
-///   the leaf's own path;
-/// - a finding says that `other --undeclared`, stated for `unknown_option`, cannot be read;
-/// - a finding says that a line reaches `describe`, not its own leaf;
-/// - a finding says that a line refuses with `invalid_usage`, which its leaf does not list.
+/// - a finding holds the words
+///   `` `munus describe refsued` stated for `unknown_name` does not call the leaf's own path ``;
+/// - a finding holds the words
+///   `` `other --undeclared` stated for `unknown_option` cannot be read ``;
+/// - a finding holds the words ``reaches `describe`, not its own leaf``;
+/// - a finding holds the words `refuses with Known(InvalidUsage), which its leaf does not list`.
 #[test]
 fn a_leaf_that_borrows_a_line_states_one_outside_munus_and_refuses_what_it_does_not_list_fails()
 -> Result<(), Failed> {
@@ -105,8 +106,9 @@ fn a_leaf_that_borrows_a_line_states_one_outside_munus_and_refuses_what_it_does_
 /// `unknown_name`, `munus open 'qqq`, which leaves a quote open.
 ///
 /// Expected behavior:
-/// - the findings of `refusals` on `open` are asserted whole: the one finding that the line
-///   `munus open 'qqq`, stated for `unknown_name`, cannot be read as one command of `munus`.
+/// - the findings of `refusals` on `open` are asserted whole, one finding:
+///   `` the line `munus open 'qqq` stated for `unknown_name` cannot be read as one command
+///   of `munus` ``.
 #[test]
 fn a_stated_line_with_a_quote_left_open_fails() -> Result<(), Failed> {
     let base = planted("open", crate::planted::fine)?;
@@ -136,8 +138,8 @@ fn a_stated_line_with_a_quote_left_open_fails() -> Result<(), Failed> {
 /// given a value.
 ///
 /// Expected behavior:
-/// - a finding says that `munus quiet --help=1` refuses with `invalid_usage`, which its leaf
-///   does not list.
+/// - a finding holds the words
+///   `` `munus quiet --help=1` refuses with Known(InvalidUsage), which its leaf does not list ``.
 #[test]
 fn a_leaf_that_lists_neither_the_reader_s_refusal_nor_states_its_line_fails() -> Result<(), Failed>
 {

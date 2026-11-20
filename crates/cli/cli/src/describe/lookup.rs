@@ -347,7 +347,8 @@ mod tests {
     /// names that name nothing: `refsued`, near the code `refused`; `seat`, near the word
     /// `seam`; `zzzzqqqqxxxx`, near nothing; under the key `word`, `zzzzqqqq`, near nothing;
     /// under the key `code`, `grant`, a word; and under the key `tree`, `descibe`, near the
-    /// path `describe`. A name is near within a third of its length, §8.1.
+    /// path `describe`. A name is near within the command line's own bound of nearness, a
+    /// third of its length and never less than 1.
     ///
     /// Expected behavior:
     /// - each is refused `unknown_name`;

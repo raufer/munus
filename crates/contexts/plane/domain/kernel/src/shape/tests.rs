@@ -71,14 +71,16 @@ fn each_word_of_the_table_has_exactly_one_type_and_each_type_s_word_is_in_the_ta
 /// A word with no type, a word with two, and a type whose word the table lacks are each a
 /// fault.
 ///
-/// Scenario: as the rule that each word of the table of words of §12 has one type reads
-/// them, a table of three words, `plane`, `door` and `card`, beside four words of the kernel:
+/// Scenario: as the kernel's rule that each word of the table of words of §12 has exactly
+/// one type reads them, a table of three words, `plane`, `door` and `card`, beside four words of the kernel:
 /// `plane` as `Plane`, `door` as `Door` and again as `Gate`, and `hand` as `Hand`.
 ///
 /// Expected behavior:
-/// - the faults are asserted whole, in this order: `door` has 2 types in the kernel, `Door`
-///   and `Gate`, and a word has one; `card` has no type in the kernel; and `hand`, the word of
-///   `Hand`, is not in the table of words, which a word enters first.
+/// - the faults are asserted whole, in this order:
+///   ```door` has 2 types in the kernel, `Door`, `Gate`, and a word has one: keep the one
+///   that is its meaning.``; ```card` has no type in the kernel: give it one in `WORDS` of
+///   `src/shape/mod.rs`.``; and ```hand`, the word of `Hand`, is not in the table of
+///   words: a word enters the specification first.``.
 #[test]
 fn a_word_with_no_type_with_two_and_a_type_whose_word_is_unlisted_are_each_a_fault() {
     let rows: Vec<(String, String)> = ["plane", "door", "card"]

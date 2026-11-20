@@ -332,11 +332,12 @@ mod tests {
     /// passed already.
     ///
     /// Expected behavior:
-    /// - the output is asserted whole: it is not ok, its command is `slow` with empty
-    ///   `args`, its error is the code `transient` and the reason `timed_out` with the
-    ///   registry's message and no details, its fix says to run the same command again, and
-    ///   its one next action is `munus slow --human`, described as running the same command
-    ///   again;
+    /// - the output is asserted whole: it is not ok; its command is `slow`, with empty
+    ///   `args`; its error is the code `transient`, the reason `timed_out`, the message
+    ///   `The command did not finish within the time that its leaf allows.` and no details;
+    ///   its fix is `Run the same command again: the next actions give it, as it was called.`;
+    ///   and its one next action is `munus slow --human`, described as
+    ///   `Run the same command again`;
     /// - the form is the readable one.
     #[test]
     fn a_slow_leaf_at_its_limit_refuses_timed_out_with_the_literal_retry() {
