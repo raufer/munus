@@ -248,10 +248,13 @@ impl Pinned {
                 "Install it with `cargo install --locked {} --version {version}`.",
                 self.name()
             ),
-            Self::Twine | Self::CheckWheelContents | Self::Wheel => format!(
+            Self::Twine | Self::CheckWheelContents => format!(
                 "Run `uvx --from '{}=={version}' {} --version` alone to read why it does not start.",
                 self.name(),
                 self.name()
+            ),
+            Self::Wheel => format!(
+                "Run `uvx --from 'wheel=={version}' wheel version` alone to read why it does not start."
             ),
             Self::Node => format!("Install a Node that `{version}` admits, and put it on `PATH`."),
             Self::Pnpm => format!("Install pnpm {version}, and put it on `PATH`."),
