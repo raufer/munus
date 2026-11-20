@@ -370,6 +370,25 @@ fn within(pattern: &str, held: &str) -> bool {
 mod tests {
     use super::{covers, inside, reaches, within};
 
+    /// A line's pattern reaches a held path when some path matches both.
+    ///
+    /// Scenario: patterns of the code-owners file beside held paths: a file
+    /// inside a held folder, `*.rs`, `**/held.rs` and a folder with a glob,
+    /// each beside `/tools/xtask/`; a file beside the held pattern
+    /// `**/clippy.toml`; and patterns that no path inside the held path
+    /// matches: `*.rs` beside `/known.toml`, a sibling folder, and a file
+    /// beside a folder of the same parent. Then patterns that lie inside a held
+    /// path, and one that does not.
+    ///
+    /// Expected behavior:
+    /// - `/tools/xtask/src/ci/held.rs`, `*.rs`, `**/held.rs` and
+    ///   `/tools/*/src/` reach `/tools/xtask/`;
+    /// - `/crates/cli/clippy.toml` reaches `**/clippy.toml`;
+    /// - `*.rs` does not reach `/known.toml`, `/tools/replay/` does not reach
+    ///   `/tools/xtask/`, and `/docs/guide.md` does not reach `/docs/spec/`;
+    /// - `/tools/xtask/src/` lies inside `/tools/xtask/`, and
+    ///   `/crates/cli/clippy.toml` inside `**/clippy.toml`;
+    /// - `/packaging/` does not lie inside `/tools/xtask/`.
     #[test]
     fn a_pattern_reaches_a_held_path_when_some_path_matches_both() {
         assert!(reaches("/tools/xtask/src/ci/held.rs", "/tools/xtask/"));
@@ -385,6 +404,24 @@ mod tests {
         assert!(!inside("/packaging/", "/tools/xtask/"));
     }
 
+    /// A line covers its own path, a path in its folder from the root, and
+    /// every path when its pattern says so.
+    ///
+    /// Scenario: patterns of the code-owners file beside held paths: the same
+    /// path, a folder from the root that holds the held path, `*` beside a path
+    /// held everywhere, a folder inside the held one, a folder written without
+    /// its closing slash, and a name written without its leading slash. Then
+    /// three folders, each beside the held folder `/tools/xtask/`: one inside
+    /// it, the same folder, and its parent.
+    ///
+    /// Expected behavior:
+    /// - `/known.toml` covers `/known.toml`, `/.github/` covers
+    ///   `/.github/CODEOWNERS`, and `*` covers `**/conftest.py`;
+    /// - `/tools/xtask/src/` does not cover `/tools/xtask/`, `/.github` does
+    ///   not cover `/.github/CODEOWNERS`, and `known.toml` does not cover
+    ///   `/known.toml`;
+    /// - `/tools/xtask/src/` lies within `/tools/xtask/` without covering it;
+    /// - neither `/tools/xtask/` nor `/tools/` lies within `/tools/xtask/`.
     #[test]
     fn a_line_covers_its_own_path_a_path_in_its_folder_and_everything_when_it_says_so() {
         assert!(covers("/known.toml", "/known.toml"));

@@ -368,6 +368,17 @@ mod tests {
 "crates/x/src/lib.rs: fn the_parser_runs() {" = "a smoke test of the parser, kept until it has a reader"
 "#;
 
+    /// A row of each form of `known.toml` reads with its line and its name.
+    ///
+    /// Scenario: a list, as the hub's example writes it, of one row under
+    /// `STRUCT-001`, a file with its size of 612 and a reason, at line 3; and
+    /// one row under `TEST-017`, a line of a file with a reason, at line 6.
+    ///
+    /// Expected behavior:
+    /// - the list holds no fault;
+    /// - its entries are, in order, `STRUCT-001 "crates/x/src/big.rs"` of size
+    ///   612 at line 3, of the file `crates/x/src/big.rs`, and the entry of
+    ///   `TEST-017` with no size at line 6, of the file `crates/x/src/lib.rs`.
     #[test]
     fn a_row_of_each_form_reads_with_its_line_and_its_name() {
         let list = read(LIST);
@@ -397,6 +408,19 @@ mod tests {
         );
     }
 
+    /// A lint that may never be listed is refused at its table, whatever its
+    /// rows.
+    ///
+    /// Scenario: a list with a table of `GUIDE-002`, at line 1, and a table of
+    /// `LINTS-002`, at line 4, each with one row.
+    ///
+    /// Expected behavior:
+    /// - the faults are the whole
+    ///   ``[known] known.toml:1: `GUIDE-002` is a guide past its allowance, and an allowance is never a known finding. — fix: Remove the table, and bring the guide within its allowance.``
+    ///   and the whole `[known]` fault at line 4 that says `LINTS-002` is an
+    ///   inner `allow`, a suppression that names its lint and its reason in
+    ///   place, with the fix to write `#[expect]` on the item, in that order;
+    /// - the list admits no entry.
     #[test]
     fn a_lint_that_may_never_be_listed_is_refused_at_its_table_whatever_its_rows() {
         let list = read(
@@ -434,6 +458,16 @@ mod tests {
         );
     }
 
+    /// No lint that may never be listed has a stage that judges the list, and
+    /// every lint of sizes has one.
+    ///
+    /// Scenario: every lint of `NEVER`, beside the lints that each stage of
+    /// `PRODUCERS` produces; and every lint of `SIZED`.
+    ///
+    /// Expected behavior:
+    /// - no stage produces a lint of `NEVER`, and none is found as its
+    ///   producer;
+    /// - each lint of `SIZED` has a producer.
     #[test]
     fn no_lint_that_may_never_be_listed_has_a_stage_that_judges_it() {
         for (never, _, _) in NEVER {
@@ -448,6 +482,21 @@ mod tests {
         assert!(SIZED.iter().all(|lint| producer_of(lint).is_some()));
     }
 
+    /// A row of the wrong form is a fault at its line, and the other rows still
+    /// read.
+    ///
+    /// Scenario: a list whose table of `STRUCT-001` holds a row with a reason
+    /// and no size, at line 2, a row of the right form, and a row of size 0, at
+    /// line 4; and whose table of `TEST-017` holds a key that names no line of
+    /// a file, at line 7, a row whose reason is a number, at line 8, and a row
+    /// whose reason is a space, at line 9.
+    ///
+    /// Expected behavior:
+    /// - the faults are, in order: at line 2 and at line 4, an entry of
+    ///   `STRUCT-001` that is not the form of a lint of sizes; at line 7, a key
+    ///   that names no line of a file; at line 8, an entry that is not a reason
+    ///   in quotes; at line 9, an entry that gives no reason;
+    /// - the one row of the right form is the list's one entry.
     #[test]
     fn a_row_of_the_wrong_form_is_a_fault_at_its_line_and_the_others_read() {
         let list = read(
@@ -472,6 +521,13 @@ mod tests {
         assert_eq!(list.entries.len(), 1);
     }
 
+    /// Text that is not TOML is one fault, at its line.
+    ///
+    /// Scenario: a list whose second line opens a key and gives it no value.
+    ///
+    /// Expected behavior:
+    /// - the list holds one fault;
+    /// - it is at line 2.
     #[test]
     fn text_that_is_not_toml_is_one_fault_at_its_line() {
         let list = read("[TEST-017]\n\"a.rs: x\" = \n");
@@ -480,6 +536,14 @@ mod tests {
         assert_eq!(list.faults.first().map(|fault| fault.line), Some(2));
     }
 
+    /// A key is quoted as TOML spells a basic string.
+    ///
+    /// Scenario: a key that holds a quote and a backslash; and a list with a
+    /// table of `PORT-001` whose one key, holding quotes, is written quoted.
+    ///
+    /// Expected behavior:
+    /// - the first key is quoted with its quote and its backslash each escaped;
+    /// - the list reads the quoted key back as it was.
     #[test]
     fn a_key_is_quoted_as_toml_spells_a_basic_string() {
         assert_eq!(

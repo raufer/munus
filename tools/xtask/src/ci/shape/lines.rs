@@ -119,6 +119,20 @@ jobs:
     steps: [{run: x}]
 ";
 
+    /// A step is found at the line of its item, in its own job.
+    ///
+    /// Scenario: a workflow of three jobs: `first`, whose two steps are items
+    /// at lines 5 and 7 with a comment between them and a script whose text
+    /// holds a line that looks like an item; `"second"`, a quoted key whose
+    /// steps are items at the indent of `steps:`, the second at line 14; and
+    /// `third`, whose steps are written in flow style. No job `fourth`.
+    ///
+    /// Expected behavior:
+    /// - the first step of `first` is at line 5, and its second at line 7;
+    /// - `first` has no third step, so the line in its script is no step;
+    /// - the second step of `second` is at line 14;
+    /// - the step of `third` has no line;
+    /// - `fourth` has no step.
     #[test]
     fn a_step_is_found_at_the_line_of_its_item_in_its_own_job() {
         assert_eq!(step(WORKFLOW, "first", 0), Some(5));

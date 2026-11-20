@@ -130,6 +130,26 @@ mod tests {
         String::from_utf8_lossy(&err).into_owned()
     }
 
+    /// A generator's note names the files it wrote, or says that it wrote none
+    /// and why.
+    ///
+    /// Scenario: runs of `gen` of 2 seconds, each with one run of the generator
+    /// `munus-wire` of 1.5 seconds and no failed tool: one that wrote two files
+    /// of the wire with no finding; one that wrote nothing with no finding; one
+    /// that wrote nothing with two findings; and one with `--check` and a
+    /// finding.
+    ///
+    /// Expected behavior:
+    /// - the run that wrote two files prints the generator's note, which names
+    ///   both files, then the note of `gen`, which says it ran 1 generator in
+    ///   2.00 seconds, and nothing else;
+    /// - the run with no finding that wrote nothing says that every file it
+    ///   generates was already what it writes;
+    /// - the run with two findings that wrote nothing says only that it wrote
+    ///   nothing;
+    /// - the run with `--check` ends its generator's note at its count of
+    ///   failed tools, with nothing of what it wrote, and the note of `gen`
+    ///   follows.
     #[test]
     fn a_note_names_the_files_a_generator_wrote_or_says_it_wrote_none() {
         assert_eq!(
