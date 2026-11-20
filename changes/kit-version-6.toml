@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["kit"]
+text = "The conformance kit is in the repository: its vectors, recorded from the reference model of version 6 of the specification, are under `spec/vectors/`, and `docs/kit.md` says how an implementation replays them."

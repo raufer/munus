@@ -17,6 +17,7 @@ pub mod guides;
 pub mod jscpd;
 pub mod nextest;
 pub mod pytest;
+pub mod replay;
 pub mod reuse;
 pub mod site;
 
@@ -39,7 +40,8 @@ use crate::system::{Invocation, Output, System};
 /// [`crate::rules`], the map lint of [`crate::map`], code written twice of
 /// [`jscpd`], the lints on the hubs of [`guides`],
 /// the known findings and the trailers of [`crate::known`], the generated
-/// files of `gen::Gen`, then the tests, then
+/// files of `gen::Gen`, then the tests, the kit's vectors replayed against
+/// the kernel by [`replay`], then
 /// one run of tests for each model. `graph` is what the doc tests read of the
 /// workspace. Each stage whose findings `known.toml` may hold is wrapped by
 /// [`crate::known::listed::listed`].
@@ -70,6 +72,7 @@ pub fn standard(context: &Context, graph: &Graph) -> Vec<Box<dyn Stage>> {
     stages.push(Box::new(crate::r#gen::Gen));
     stages.extend([
         Box::new(nextest::Nextest) as Box<dyn Stage>,
+        Box::new(replay::Replay),
         Box::new(doctest::Doctest::new(graph)),
         Box::new(crate::release::Release),
     ]);

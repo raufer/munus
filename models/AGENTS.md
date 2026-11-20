@@ -8,10 +8,11 @@ A member outside the Rust workspace. It imports nothing of the workspace, and no
 - **Each model is its own `uv` project, with its own lock, and no model imports another,** so that each stands as built.
 - **A checker is shown to fail:** each model plants deliberate mistakes, and its tests catch them, because a checker that cannot fail proves nothing.
 - **A switch is tested on both sides:** a test shows the property holding on one side and failing on the other, so that each rule is seen to matter.
+- **The conformance kit's vectors are recorded from `reference/`'s suite, never written by hand,** so that each is what the model observed: `reference/record/` records every test it can into `../spec/vectors/` and lists every test, with its vectors or why it has none, in `../spec/recorded.json`. The tests of `reference/tests/test_vectors.py` hold them: each vector replays through the surface, by a comparison that is shown to find each kind of difference; the report accounts for every test and each vector's steps; and every section of the text is carried by a vector or marked. They do not catch a test whose steps changed while its old vector still replays, nor a case of a parametrised test whose row is gone: record again after any change to the suite.
 
 ## Map
 
-- `reference/`: a reference model of the kernel specification (version 6), by its author. It runs, through one surface, every rule that the text does not mark `[awaits the model]`, and it writes the text's generated tables (`reference/tables/`).
+- `reference/`: a reference model of the kernel specification (version 6), by its author. It runs, through one surface, every rule that the text does not mark `[awaits the model]`, and it writes the text's generated tables (`reference/tables/`) and the conformance kit's vectors (`reference/record/`).
 - `rebuild-1/`: an executable model of the kernel specification (draft 1), built from that text alone.
 - `rebuild-2/`: an executable model of the kernel of `SPEC.md` (version 2): a pure state machine, built from that text alone.
 
@@ -36,6 +37,7 @@ Synonyms to avoid: mutation, teeth and planted mistake, for deliberate mistake (
 (cd rebuild-2 && uv run pytest -q)          # about 30 seconds
 (cd rebuild-1 && uv run python report.py)   # every switch on and off, with its trace
 (cd reference && uv run python tables/write.py)   # writes the text's generated tables again
+(cd reference && uv run python record/record.py)  # records the kit's vectors and their report again, about 3 minutes
 ```
 
 ## Pointers

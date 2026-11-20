@@ -79,6 +79,10 @@ pub trait Abstraction {
     fn grant(&self, _grant: &Value) -> Built<Value> {
         not_built("grant")
     }
+    /// `{"measure": kind, "by": field, "absent": how}`.
+    fn measure(&self, _measure: &Value, _by: &Value, _absent: &Value) -> Built<Value> {
+        not_built("measure")
+    }
     /// `{"record": r}`.
     fn record(&self, _record: &Value) -> Built<Value> {
         not_built("record")
@@ -114,18 +118,32 @@ pub fn read(state: &impl Abstraction, query: &Query) -> Built<Value> {
         Query::Seat(seat) => state.seat(seat),
         Query::Wakes(wakes) => state.wakes(wakes),
         Query::Grant(grant) => state.grant(grant),
+        Query::Measure {
+            measure,
+            by,
+            absent,
+        } => state.measure(measure, by, absent),
         Query::Record(record) => state.record(record),
         Query::Message(message) => state.message(message),
     }
 }
 
-/// A step's input in its own words: `act <act>`, `signal <signal>`, or what it does.
+/// A step's input in its own words: `act <act>`, `signal <signal>`, `read <kind>` for a read
+/// that is a step (one that is refused), or what it does.
 #[must_use]
 pub fn words(step: &Map<String, Value>) -> String {
     let field = |key: &str| step.get(key).and_then(Value::as_str).unwrap_or_default();
     match field("do") {
         "act" => format!("act {}", field("act")),
         "signal" => format!("signal {}", field("signal")),
+        "read" => step
+            .get("read")
+            .cloned()
+            .and_then(|query| Query::try_from(query).ok())
+            .map_or_else(
+                || "read".to_owned(),
+                |query| format!("read {}", query.kind()),
+            ),
         other => other.to_owned(),
     }
 }

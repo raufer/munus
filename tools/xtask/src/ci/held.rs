@@ -37,12 +37,14 @@ use super::shape::{LINT, could_be};
 pub const OWNERS: &str = ".github/CODEOWNERS";
 
 /// The held paths, written as the code-owners file writes them: the
-/// specification and its models, the licence, the workflows and this file,
+/// specification, its models and the vectors recorded from them, the
+/// licence, the workflows and this file,
 /// the policy files, `verify`'s own code and configuration, and what
 /// configures the lints, the format and the tests' runs wherever it sits.
-pub const HELD: [&str; 23] = [
+pub const HELD: [&str; 24] = [
     "/docs/spec/",
     "/models/",
+    "/spec/",
     "/LICENSE",
     "/NOTICE",
     "/LICENSES/",

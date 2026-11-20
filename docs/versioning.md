@@ -36,7 +36,7 @@ What is not on this list promises nothing.
 | `munus-wire` | the crate of the published language | stable |
 | `munus-client` | the client crate, not written yet | stable |
 | `specification` | the kernel specification, [`spec/kernel.md`](spec/kernel.md), which has versions of its own | preview |
-| `kit` | the conformance kit's vectors, kept by the specification's version | preview |
+| `kit` | the [conformance kit](kit.md)'s vectors, kept by the specification's version | preview |
 | every other crate | `munus-cli`, `munus-kernel` and each crate to come | internal |
 
 A change names the surfaces it touches by the names in the first column.

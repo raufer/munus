@@ -17,7 +17,7 @@ Members outside the rows: `xtask` imports nothing of the workspace, `replay` onl
 - **A test removed, skipped or loosened is `TEST-016` until a commit's trailer names it,** so that coverage never falls in silence; a rename is a removal. Held by `weakened.rs`. A configured switch is too for pytest, refused elsewhere (`xtask/src/stages/nextest/switched.rs`).
 - **A lint enters with a case that must fail,** replayed from a real run by `xtask/tests/verify/`, so that it is known to bite; `xtask/tests/verify/main.rs` states where each kind keeps its case.
 - **The map lint judges a crate by its folder and declared dependencies, and its modules by their uses (`MAP-011`),** so that what may import what is a fact. `xtask/src/map/mod.rs` states what it reads and each rule; held by `xtask/tests/verify/map.rs`. `xtask/src/lib.rs` tables the order of `xtask`'s modules: `MAP-011` refuses a use closing a circle, `map/order.rs` there a use against the order, an unlisted module, a stale table.
-- **The dependencies meet `deny.toml`,** so that no licence, source or second way to a supplier enters unseen; a supplier is one `[bans] deny` line wrapped by its adapter (`MAP-006`). What `deny`, `shear`, `features` and `package` each refuse: `xtask/src/stages/dependencies/mod.rs`.
+- **The dependencies meet `deny.toml`,** so that no licence, source or second way to a supplier enters unseen; a supplier is one `[bans] deny` line wrapped by its adapter (`MAP-006`). Their refusals: `xtask/src/stages/dependencies/mod.rs`.
 - **A member outside `crates/` states `publish = false`,** so that a tool is never published. Held by `package`.
 - **A new exact copy of code fails, and one the base holds does not** (`jscpd`, outside each `tests/` folder), so that pasted code never enters in silence. A meant copy is marked in place: `// jscpd:ignore-start: <reason>` above it, `// jscpd:ignore-end` below.
 - **Every hub holds its class's allowance, its fixed form and its generated lines, and what it names resolves,** so that what agents read stays short and true. Held by GUIDE-001 to GUIDE-003, the stage `guides` of `xtask/src/stages/guides/`, whose `class.rs` lists the classes.
@@ -26,7 +26,7 @@ Members outside the rows: `xtask` imports nothing of the workspace, `replay` onl
 - **Each tool that `verify` runs has one pin, in one home,** so that a laptop and CI run one version: the compiler's and targets', the root `rust-toolchain.toml`; Node's and pnpm's, `engines` of `site/package.json`; the rest, `[package.metadata.pins]` of `xtask/Cargo.toml`, and CI's checksums beside them. Held by `cargo xtask doctor` (`PIN-001`); the release's: `doctor --release`.
 - **`cargo xtask gen` alone writes the generated files,** so that one command mends a stale one. The stage `gen` finds a stale file (`[gen]`), and one that breaks a client written against its copy at the base (`OUT-003`), by the generator's own rules. Held by `xtask/tests/verify/gen.rs`.
 - **`verify` rewrites no file, and writes into the tree only what `site/.gitignore` names,** so that a run leaves the checkout as it was: all else lives under `<target>/xtask/`.
-- **`replay` follows the kit's page:** a vector passes, fails at its first difference, or is out of scope where the driver answers not built; only a failure fails a run. `replay/src/kernel.rs` holds the kernel's driver. Held by `replay/tests/replay/`.
+- **`replay` follows the kit's page:** a vector passes, fails at its first difference, or is out of scope where the driver says not built; only a failure fails a run. `replay/src/kernel.rs` holds the kernel's driver, which the stage `replay` runs `../spec/vectors/` on. Held by `replay/tests/`.
 - **`cargo xtask ci` makes every decision of `.github/workflows/ci.yml`,** held by `xtask/tests/ci/`: `main` judges no change, a judging step is held whole (`xtask/src/ci/shape/required.rs`), a held path enters `xtask/src/ci/held.rs` with its line.
 - **A message says what happened, and its fix what to do, each in full sentences with identifiers in backticks,** so that a finding needs nothing beside it. No "please", "sorry", "illegal", "bad", "soon", "new" or "currently".
 
@@ -61,10 +61,10 @@ Synonyms to avoid: check, for stage; problem and violation, for finding.
 ## Commands
 
 ```sh
+cargo xtask  # every command
 cargo xtask verify [--all]  # what the change affects; `--all`: every stage
-cargo xtask verify --base REF  # the change measured against REF
-cargo xtask verify --fast  # the lints alone
-cargo xtask verify --tests  # the tests alone
+cargo xtask verify --base REF  # measured against REF
+cargo xtask verify --fast  # the lints alone; `--tests`, the tests alone
 cargo xtask verify --format json  # the same findings as JSON, one a line; or `github`
 cargo xtask gen  # every generated file; `--check` writes none
 cargo nextest run -p xtask  # this crate's tests

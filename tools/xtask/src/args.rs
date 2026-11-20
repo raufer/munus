@@ -1,7 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Reads the command line: `verify [--fast | --tests] [--all] [--base REF] [--format F]`,
-//! `gen [--check] [--format F]` and `doctor [--release] [--format F]`, where `F` is
-//! `text`, `json` or `github`; and `ci …`, which [`crate::ci::parse`] reads.
+//! Reads the command line by the one table of commands, [`COMMANDS`], and
+//! lists every command from it.
+//!
+//! `cargo xtask` alone, or `cargo xtask --help`, is [`Command::List`], whose
+//! lines [`list`] returns. Any other first word is looked up in the table,
+//! and the words after it are read by that command's reader ([`commands`]).
+//!
+//! A word that names no command is answered with the commands that begin
+//! with its first letter, or with every command when none does.
+
+pub mod commands;
+
+pub use commands::{COMMANDS, Listed};
 
 use crate::changed::Base;
 use crate::ci;
@@ -11,9 +21,14 @@ use crate::r#gen::command::Mode;
 use crate::render::Format;
 use crate::stage::Scope;
 
+/// The word that asks for the list of commands.
+pub const HELP: &str = "--help";
+
 /// Names what the command line asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
+    /// Print every command with its line.
+    List,
     /// Judge the change.
     Verify {
         /// Which stages to run.
@@ -45,92 +60,95 @@ pub enum Command {
     Ci(ci::Ask),
 }
 
-/// The instruction that every refused command line gets.
-const USAGE: &str = "Run `cargo xtask verify [--fast | --tests] [--all] [--base REF] [--format text|json|github]`, `cargo xtask gen [--check] [--format text|json|github]`, `cargo xtask doctor [--release] [--format text|json|github]` or `cargo xtask ci pins|plan|verdict …`.";
-
 /// Reads the arguments that follow `cargo xtask`.
 ///
 /// # Errors
 ///
 /// Returns a [`ToolFailure`] of `xtask` that names the word it cannot read.
 pub fn parse(args: &[String]) -> Result<Command, ToolFailure> {
-    let Some((command, rest)) = args.split_first() else {
-        return Err(refused("The command line names no command."));
+    let Some((word, rest)) = args.split_first() else {
+        return Ok(Command::List);
     };
-    if command == "ci" {
-        return ci::parse(rest).map(Command::Ci);
+    if word == HELP {
+        return rest.first().map_or(Ok(Command::List), |other| {
+            Err(ToolFailure::new(
+                "xtask",
+                &format!("`{HELP}` takes no argument `{other}`."),
+                &format!(
+                    "Run `cargo xtask {HELP}` alone, which lists every command with what it does"
+                ),
+            ))
+        });
     }
-    let mut scope = None;
-    let mut format = Format::Text;
-    let mut base = Base::Default;
-    let mut mode = Mode::Write;
-    let mut tools = Tools::Verify;
-    let mut all = false;
-    let mut words = rest.iter();
-    while let Some(word) = words.next() {
-        match word.as_str() {
-            "--fast" | "--tests" if command == "verify" => {
-                let asked = if word == "--fast" {
-                    Scope::Lints
-                } else {
-                    Scope::Tests
-                };
-                if scope.is_some_and(|already| already != asked) {
-                    return Err(refused("`--fast` and `--tests` exclude each other."));
-                }
-                scope = Some(asked);
-            }
-            "--check" if command == "gen" => mode = Mode::Check,
-            "--release" if command == "doctor" => tools = Tools::Release,
-            "--all" if command == "verify" => all = true,
-            "--base" if command == "verify" => {
-                base = match words.next() {
-                    Some(name) if !name.is_empty() && !name.starts_with('-') => {
-                        Base::Given(name.clone())
-                    }
-                    Some(_) | None => return Err(refused("`--base` is given no commit.")),
-                };
-            }
-            "--format" => {
-                format = match words.next().map(String::as_str) {
-                    Some("text") => Format::Text,
-                    Some("json") => Format::Json,
-                    Some("github") => Format::Github,
-                    Some(other) => {
-                        return Err(refused(&format!("`--format {other}` names no format.")));
-                    }
-                    None => return Err(refused("`--format` is given no format.")),
-                };
-            }
-            other => {
-                return Err(refused(&format!(
-                    "`{command}` takes no argument `{other}`."
-                )));
-            }
-        }
-    }
-    match command.as_str() {
-        "verify" => Ok(Command::Verify {
-            scope: scope.unwrap_or(Scope::All),
-            format,
-            base,
-            all,
-        }),
-        "gen" => Ok(Command::Gen { mode, format }),
-        "doctor" => Ok(Command::Doctor { format, tools }),
-        other => Err(refused(&format!(
-            "`{other}` names no command of `cargo xtask`."
-        ))),
+    match COMMANDS.iter().find(|listed| listed.word == word) {
+        Some(listed) => (listed.read)(listed, rest),
+        None => Err(missed(word, COMMANDS)),
     }
 }
 
-fn refused(message: &str) -> ToolFailure {
-    ToolFailure::new("xtask", message, USAGE)
+/// Returns the lines that `cargo xtask` prints: one for each command, in the
+/// order of [`COMMANDS`].
+#[must_use]
+pub fn list() -> Vec<String> {
+    COMMANDS.iter().map(Listed::line).collect()
+}
+
+/// Returns the refusal of a word that names none of `commands`, which names
+/// those that begin with its first letter, or every one when none does.
+fn missed(word: &str, commands: &[Listed]) -> ToolFailure {
+    let first = word.chars().next();
+    let near: Vec<&str> = commands
+        .iter()
+        .map(|listed| listed.word)
+        .filter(|command| first.is_some_and(|letter| command.starts_with(letter)))
+        .collect();
+    let missed = format!("`{word}` names no command of `cargo xtask`");
+    let message = match near.as_slice() {
+        [] => format!("{missed}, and none begins with the same letter."),
+        [one] => format!("{missed}; `{one}` begins with the same letter."),
+        several => {
+            let quoted: Vec<String> = several
+                .iter()
+                .map(|command| format!("`{command}`"))
+                .collect();
+            format!(
+                "{missed}; {} begin with the same letter.",
+                joined(&quoted, "and")
+            )
+        }
+    };
+    let named = if near.is_empty() {
+        commands.iter().map(|listed| listed.word).collect()
+    } else {
+        near
+    };
+    let runs: Vec<String> = named
+        .iter()
+        .map(|command| format!("`cargo xtask {command}`"))
+        .collect();
+    ToolFailure::new(
+        "xtask",
+        &message,
+        &format!(
+            "Run {}; `cargo xtask` lists every command with what it does",
+            joined(&runs, "or")
+        ),
+    )
+}
+
+/// Returns `items` as a list in prose, the last joined by `last`: `a`,
+/// `a and b`, `a, b and c`.
+fn joined(items: &[String], last: &str) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [before @ .., end] => format!("{} {last} {end}", before.join(", ")),
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, parse};
+    use super::{COMMANDS, Command, HELP, Listed, missed, parse};
     use crate::changed::Base;
     use crate::doctor::Tools;
     use crate::r#gen::command::Mode;
@@ -267,8 +285,7 @@ mod tests {
     /// `--release` to `verify`, `--fast`, `--release` and `--base` to `gen`,
     /// and `--base` to `doctor`; `--format` and `--base` with no value, and
     /// `--base` followed by another option; `--base` given an empty commit; a
-    /// format that does not exist; a command that does not exist; and no word
-    /// at all.
+    /// format that does not exist; and a command that does not exist.
     ///
     /// Expected behavior:
     /// - `verify --fast --tests` is refused with
@@ -279,7 +296,7 @@ mod tests {
     ///   by an option are refused;
     /// - `--base` given an empty commit is refused with
     ///   `` `--base` is given no commit. ``;
-    /// - the format `yaml`, the command `frob` and the empty line are refused.
+    /// - the format `yaml` and the command `frob` are refused.
     #[test]
     fn a_line_that_cannot_be_read_is_refused_with_the_usage() {
         let refused = parse(&words("verify --fast --tests")).expect_err("they exclude each other");
@@ -307,6 +324,141 @@ mod tests {
         assert!(parse(&words("doctor --base main")).is_err());
         assert!(parse(&words("verify --format yaml")).is_err());
         assert!(parse(&words("frob")).is_err());
-        assert!(parse(&[]).is_err());
+    }
+
+    /// Returns the word of the command that `command` is, and none for the list.
+    fn word(command: &Command) -> Option<&'static str> {
+        match command {
+            Command::List => None,
+            Command::Verify { .. } => Some("verify"),
+            Command::Gen { .. } => Some("gen"),
+            Command::Doctor { .. } => Some("doctor"),
+            Command::Ci(_) => Some("ci"),
+        }
+    }
+
+    /// Each command that the tool reads is a row of the table, and each row a command it reads.
+    ///
+    /// Scenario: one command line for each kind of command the tool reads, as
+    /// the hubs quote them: `verify`, `gen`, `doctor` and `ci shape`; each
+    /// command read is named by its word through a match that names every
+    /// kind, so that a kind added later is named here before the tests build.
+    ///
+    /// Expected behavior:
+    /// - the words of the commands read are the words of `COMMANDS`, one by
+    ///   one, in the table's order.
+    #[test]
+    fn each_command_the_tool_reads_is_a_row_of_the_table() {
+        let read: Vec<Option<&str>> = ["verify", "gen", "doctor", "ci shape"]
+            .iter()
+            .map(|line| word(&parse(&words(line)).expect("the tool reads it")))
+            .collect();
+
+        let listed: Vec<Option<&str>> = COMMANDS.iter().map(|listed| Some(listed.word)).collect();
+        assert_eq!(read, listed);
+    }
+
+    /// No command, and `--help` alone, ask for the list.
+    ///
+    /// Scenario: the empty command line; `--help`; and `--help verify`.
+    ///
+    /// Expected behavior:
+    /// - the empty line is the list;
+    /// - `--help` is the list;
+    /// - `--help verify` is refused with `` `--help` takes no argument `verify`. ``,
+    ///   and the fix ``Run `cargo xtask --help` alone, which lists every command with what it does.``.
+    #[test]
+    fn no_command_and_help_alone_ask_for_the_list() {
+        assert_eq!(parse(&[]), Ok(Command::List));
+        assert_eq!(parse(&[HELP.to_owned()]), Ok(Command::List));
+        let refused = parse(&words("--help verify")).expect_err("`--help` takes nothing");
+        assert_eq!(
+            (refused.message.as_str(), refused.fix.as_str()),
+            (
+                "`--help` takes no argument `verify`.",
+                "Run `cargo xtask --help` alone, which lists every command with what it does."
+            )
+        );
+    }
+
+    /// A word that names no command is answered with the commands that begin with its letter, or every one.
+    ///
+    /// Scenario: command lines whose first word names no command: `verfy`, `g`
+    /// and `d --fast`, whose first letters begin a command; `fmt`, `Verify`,
+    /// `help`, `-h` and the empty word, whose first letters begin none. What
+    /// varies is the word.
+    ///
+    /// Expected behavior:
+    /// - `verfy` is refused with
+    ///   `` `verfy` names no command of `cargo xtask`; `verify` begins with the same letter. ``,
+    ///   and the fix ``Run `cargo xtask verify`; `cargo xtask` lists every command with what it does.``;
+    /// - the fix for `g` names `gen` alone;
+    /// - `d --fast` is refused as a word that names no command, `doctor` the
+    ///   one that begins with the same letter, never as an option;
+    /// - `fmt` is refused with
+    ///   `` `fmt` names no command of `cargo xtask`, and none begins with the same letter. ``,
+    ///   and the fix that names every command:
+    ///   ``Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor` or `cargo xtask ci`; `cargo xtask` lists every command with what it does.``;
+    /// - `Verify`, `help`, `-h` and the empty word get the fix of `fmt`.
+    #[test]
+    fn a_word_that_names_no_command_is_answered_with_those_that_begin_with_its_letter() {
+        let refused = |args: &[String]| parse(args).expect_err("it names no command");
+        let every = "Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor` or `cargo xtask ci`; `cargo xtask` lists every command with what it does.";
+
+        let verfy = refused(&words("verfy"));
+        assert_eq!(
+            verfy.message,
+            "`verfy` names no command of `cargo xtask`; `verify` begins with the same letter."
+        );
+        assert_eq!(
+            verfy.fix,
+            "Run `cargo xtask verify`; `cargo xtask` lists every command with what it does."
+        );
+        assert_eq!(
+            refused(&words("g")).fix,
+            "Run `cargo xtask gen`; `cargo xtask` lists every command with what it does."
+        );
+        assert_eq!(
+            refused(&words("d --fast")).message,
+            "`d` names no command of `cargo xtask`; `doctor` begins with the same letter."
+        );
+        let fmt = refused(&words("fmt"));
+        assert_eq!(
+            fmt.message,
+            "`fmt` names no command of `cargo xtask`, and none begins with the same letter."
+        );
+        assert_eq!(fmt.fix, every);
+        for word in ["Verify", "help", "-h", ""] {
+            assert_eq!(refused(&[word.to_owned()]).fix, every, "{word}");
+        }
+    }
+
+    /// Two commands that begin with the same letter are both named for a word that begins with it.
+    ///
+    /// Scenario: a table of three commands, `verify`, `vet` and `gen`, and the
+    /// word `ve`, which names none of them and begins as the first two do.
+    ///
+    /// Expected behavior:
+    /// - the refusal says
+    ///   `` `ve` names no command of `cargo xtask`; `verify` and `vet` begin with the same letter. ``;
+    /// - its fix is ``Run `cargo xtask verify` or `cargo xtask vet`; `cargo xtask` lists every command with what it does.``.
+    #[test]
+    fn two_commands_that_begin_with_the_same_letter_are_both_named() {
+        let named = |word| Listed {
+            word,
+            ..COMMANDS[0]
+        };
+        let commands = [named("verify"), named("vet"), named("gen")];
+
+        let refused = missed("ve", &commands);
+
+        assert_eq!(
+            refused.message,
+            "`ve` names no command of `cargo xtask`; `verify` and `vet` begin with the same letter."
+        );
+        assert_eq!(
+            refused.fix,
+            "Run `cargo xtask verify` or `cargo xtask vet`; `cargo xtask` lists every command with what it does."
+        );
     }
 }
