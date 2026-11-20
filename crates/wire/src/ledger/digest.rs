@@ -20,7 +20,6 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 // jscpd:ignore-end
-use sha2::Digest as _;
 
 use crate::Error;
 
@@ -111,7 +110,7 @@ impl<T> Digest<T> {
 
     /// Returns the digest of `hashed`, a hashed form.
     pub(crate) fn of(hashed: &str) -> Self {
-        let sum = sha2::Sha256::digest(hashed.as_bytes());
+        let sum = hmac_sha256::Hash::hash(hashed.as_bytes());
         let digit = |half: u8| char::from_digit(u32::from(half), 16).unwrap_or('0');
         let digits: String = sum
             .iter()
