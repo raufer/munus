@@ -44,6 +44,9 @@ Run with `uv run --no-project packaging/package.py <command>`:
 - `build-licences` checks the licence of every package of the build's
   environment against `allow` of `deny.toml` and `release.toml`'s one
   exception, run by that environment's interpreter.
+- `runtime node|python` prints the exact Node or Python that `release.toml`
+  pins for the release's jobs.
+- `npm-can-stage VERSION` refuses an npm too old to stage a version.
 - `check` runs the producer's own cases, for the stage `release`.
 
 Every artefact takes the version of the workspace, `version` of
@@ -137,6 +140,8 @@ class Release:
         self.scope: str = release["npm-scope"]
         self.platforms: list[dict] = release["platform"]
         self.exceptions: list[dict] = release.get("build-licence-exception", [])
+        self.node: str = release["node"]
+        self.python: str = release["python"]
         self.version: str = workspace["workspace"]["package"]["version"]
         self.python_version: str = python_spelling(self.version)
         self.licence: str = workspace["workspace"]["package"]["license"]
@@ -765,6 +770,29 @@ def answer(file: Path) -> None:
     print(f"{file}: one line, `ok` true, `command` `describe`")
 
 
+
+# The oldest npm that stages a version (`npm stage publish`).
+NPM_STAGES = (11, 15, 0)
+
+
+def npm_can_stage(version: str) -> bool:
+    """Whether npm at `version` (`X.Y.Z`) can stage a version."""
+    found = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version.strip())
+    return found is not None and tuple(int(part) for part in found.groups()) >= NPM_STAGES
+
+
+def in_range(version: str, admitted: str) -> bool:
+    """Whether `version` (`X.Y.Z`) is inside `admitted`, a range of the form
+    `>=A.B.C <D` that `engines` states."""
+    found = re.fullmatch(r">=(\d+)\.(\d+)\.(\d+) <(\d+)", admitted.strip())
+    numbers = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version.strip())
+    if not found or not numbers:
+        return False
+    low, below = tuple(int(part) for part in found.groups()[:3]), int(found.group(4))
+    exact = tuple(int(part) for part in numbers.groups())
+    return low <= exact and exact[0] < below
+
+
 def check_wheels(release: Release, files: list[Path]) -> None:
     """Checks each wheel against the one list (`wheel_problems`), by the
     platform its name gives; exits non-zero on any problem."""
@@ -913,6 +941,9 @@ def self_check(release: Release) -> None:
     results.append(("an arm64 macOS wheel tagged macosx_10_9 is refused", "promises 10.9" in meets({**mac, "wheel": ["macosx_10_9_arm64"]}, stand_in_binary(mac["target"]))))
     results.append(("a binary for another processor is refused", "is for `x86_64`" in meets(mac, stand_in_binary("x86_64-apple-darwin"))))
     results.append(("a Linux binary that loads a C library is refused", "loads a C library" in meets(linux, stand_in_binary(linux["target"], interpreter=True))))
+    engines = json.loads((ROOT / "site" / "package.json").read_text())["engines"]["node"]
+    results.append(("the release's Node is inside the range the portal admits", in_range(release.node, engines)))
+    results.append(("npm 11.15.0 and later stage; 11.14.9 and a version that cannot be read do not", npm_can_stage("11.15.0") and npm_can_stage("12.0.0") and not npm_can_stage("11.14.9") and not npm_can_stage("eleven")))
     order = npm_order(release)
     platforms = [release.npm_file(p["npm"]) for p in release.platforms]
     results.append(("npm receives every platform's package once, then the package that chooses, last", order[:-1] == platforms and order[-1] == release.npm_file(PROGRAM)))
@@ -962,6 +993,8 @@ def main() -> None:
     commands.add_parser("npm-order").add_argument("--within", required=True)
     commands.add_parser("check")
     commands.add_parser("build-licences")
+    commands.add_parser("runtime").add_argument("name", choices=["node", "python"])
+    commands.add_parser("npm-can-stage").add_argument("version")
     bom_folder = commands.add_parser("bom-folder")
     bom_folder.add_argument("--platforms", required=True, type=Path)
     bom_folder.add_argument("--out", required=True, type=Path)
@@ -995,6 +1028,12 @@ def main() -> None:
         self_check(release)
     elif args.command == "build-licences":
         build_licences(release)
+    elif args.command == "runtime":
+        print(release.node if args.name == "node" else release.python)
+    elif args.command == "npm-can-stage":
+        if not npm_can_stage(args.version):
+            sys.exit(f"package.py: npm {args.version} cannot stage a version; staging needs npm {'.'.join(map(str, NPM_STAGES))} or later.")
+        print(f"npm {args.version} stages")
     elif args.command == "version":
         print(json.dumps({
             "version": release.version,

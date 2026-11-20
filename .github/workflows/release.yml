@@ -152,7 +152,7 @@ jobs:
           enable-cache: false
       - name: Install hatchling and what it needs, each by its hash in the lock, and check their licences
         run: |
-          uv venv --no-config --python python3 wheel-env
+          uv venv --no-config --python "$(python3 -I packaging/package.py runtime python)" wheel-env
           uv pip install --no-config --python wheel-env --require-hashes --only-binary :all: -r packaging/wheel/build.txt
           wheel-env/bin/python -I packaging/package.py build-licences
       - name: Pack the archive, the wheel (by hatchling) and the npm package, each with the one binary
@@ -215,9 +215,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: node
+        name: Read the release's Node, exactly
+        run: echo "version=$(python3 -I packaging/package.py runtime node)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version-file: site/package.json
+          node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -409,9 +412,12 @@ jobs:
         with:
           version: ${{ steps.pins.outputs.uv }}
           enable-cache: false
+      - id: node
+        name: Read the release's Node, exactly
+        run: echo "version=$(python3 -I packaging/package.py runtime node)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version-file: site/package.json
+          node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -672,9 +678,12 @@ jobs:
         with:
           name: digests
           path: sums
+      - id: node
+        name: Read the release's Node, exactly
+        run: echo "version=$(python3 -I packaging/package.py runtime node)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version-file: site/package.json
+          node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -692,7 +701,7 @@ jobs:
         run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS
       - name: Stage each platform's package, then the package that chooses, for the owner's approval
         run: |
-          npm --version
+          python3 -I packaging/package.py npm-can-stage "$(npm --version)"
           # Every platform's package first, the package that chooses last.
           order=$(python3 -I packaging/package.py npm-order --within artefacts)
           mapfile -t files <<< "$order"
@@ -786,9 +795,12 @@ jobs:
         with:
           version: ${{ steps.pins.outputs.uv }}
           enable-cache: false
+      - id: node
+        name: Read the release's Node, exactly
+        run: echo "version=$(python3 -I packaging/package.py runtime node)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version-file: site/package.json
+          node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

@@ -256,9 +256,14 @@
           }
         },
         {
+          "id": "node",
+          "name": "Read the release's Node, exactly",
+          "run": "echo \"version=$(python3 -I packaging/package.py runtime node)\" >> \"$GITHUB_OUTPUT\""
+        },
+        {
           "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
           "with": {
-            "node-version-file": "site/package.json",
+            "node-version": "${{ steps.node.outputs.version }}",
             "package-manager-cache": false
           }
         },
@@ -287,7 +292,7 @@
         },
         {
           "name": "Stage each platform's package, then the package that chooses, for the owner's approval",
-          "run": "npm --version\n# Every platform's package first, the package that chooses last.\norder=$(python3 -I packaging/package.py npm-order --within artefacts)\nmapfile -t files <<< \"$order\"\npython3 -I packaging/published.py npm \"${files[@]}\" > left.txt\nif [ ! -s left.txt ]; then echo \"npm holds every package of this release.\"; exit 0; fi\n# The job runs only on a public repository, from which npm makes\n# provenance.\nwhile read -r file; do npm stage publish --provenance \"$file\"; done < left.txt\n"
+          "run": "python3 -I packaging/package.py npm-can-stage \"$(npm --version)\"\n# Every platform's package first, the package that chooses last.\norder=$(python3 -I packaging/package.py npm-order --within artefacts)\nmapfile -t files <<< \"$order\"\npython3 -I packaging/published.py npm \"${files[@]}\" > left.txt\nif [ ! -s left.txt ]; then echo \"npm holds every package of this release.\"; exit 0; fi\n# The job runs only on a public repository, from which npm makes\n# provenance.\nwhile read -r file; do npm stage publish --provenance \"$file\"; done < left.txt\n"
         }
       ],
       "timeout-minutes": 15
@@ -431,9 +436,14 @@
           }
         },
         {
+          "id": "node",
+          "name": "Read the release's Node, exactly",
+          "run": "echo \"version=$(python3 -I packaging/package.py runtime node)\" >> \"$GITHUB_OUTPUT\""
+        },
+        {
           "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
           "with": {
-            "node-version-file": "site/package.json",
+            "node-version": "${{ steps.node.outputs.version }}",
             "package-manager-cache": false
           }
         },
