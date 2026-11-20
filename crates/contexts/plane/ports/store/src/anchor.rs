@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The anchor: one small record outside what a backup restores, so that a restore cannot bring
+//! an old generation back (§1.1; §9, clause 4).
+//!
+//! It holds four things: the store's era; each space's generation; the last signed checkpoint;
+//! and the counts from which the plane makes its ids, so that no restore makes an id twice (§9,
+//! clause 3). Nothing in it goes back: every value an advance or a record names must be after
+//! the one held, or the call is refused and writes nothing. That also orders two writers that
+//! read the same value: the second is refused.
+//!
+//! The plane compares the store with its anchor; a store knows nothing of its anchor.
+//! [`MemoryAnchor`] keeps one in memory, for a run that keeps nothing and for tests.
+
+use std::collections::BTreeMap;
+use std::future::ready;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use kernel::shape::ledger::{Generation, Name, Space};
+
+use crate::{Capability, Error, Store};
+
+/// Counts the store's restores and promotions of a replica: a step written in an older era is
+/// refused, so a writer cut off across either is shut out.
+///
+/// # Examples
+///
+/// ```
+/// use munus_store::Era;
+///
+/// assert!(Era(2) > Era(1));
+/// assert_eq!(Era::default(), Era(0));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct Era(pub u64);
+
+/// Names the record kept outside what a backup restores: the era, each space's generation, the
+/// last signed checkpoint and the counts of made ids.
+pub trait Anchor {
+    /// Returns what the anchor holds.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unavailable`] when the anchor does not answer; [`Error::Unreadable`] when what
+    /// it holds does not read back.
+    fn read(&self) -> impl Future<Output = Result<Anchored, Error>> + Send;
+
+    /// Moves forward each value the advance names, all at once, and returns what the anchor
+    /// holds after it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::AdvanceBehind`] when a value it names is not after the one held, and nothing is
+    /// written; [`Error::Unavailable`] when the anchor does not answer.
+    fn advance(&self, to: Advance) -> impl Future<Output = Result<Anchored, Error>> + Send;
+
+    /// Records a signed checkpoint in place of the last, and returns what the anchor holds
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::AdvanceBehind`] when its number is not after the last one's, and nothing is
+    /// written; [`Error::Unavailable`] when the anchor does not answer.
+    fn record(
+        &self,
+        checkpoint: Checkpoint,
+    ) -> impl Future<Output = Result<Anchored, Error>> + Send;
+}
+
+/// Holds what an anchor keeps.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Anchored {
+    /// The store's era.
+    pub era: Era,
+    /// Each space's generation (§1.1).
+    pub generations: BTreeMap<Space, Generation>,
+    /// The last signed checkpoint, or none before the first.
+    pub checkpoint: Option<Checkpoint>,
+    /// Each count of made ids, by its space and the word of its kind (§9, clause 3).
+    pub counts: BTreeMap<(Space, Name), u64>,
+}
+
+/// Names the values an advance moves forward; a value it does not name stays as it is.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Advance {
+    /// The era it moves to, or none.
+    pub era: Option<Era>,
+    /// The generation each space moves to.
+    pub generations: Vec<(Space, Generation)>,
+    /// The value each count moves to.
+    pub counts: Vec<Count>,
+}
+
+/// Names the value one count of made ids moves to: the plane makes its next ids of that kind,
+/// in that space, from it (§9, clause 3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Count {
+    /// The space it is kept for.
+    pub space: Space,
+    /// The word of its kind of id: a task, a set, a gated act, a message, a post, a record or
+    /// an answer.
+    pub kind: Name,
+    /// The value it moves to.
+    pub next: u64,
+}
+
+/// Holds the last signed checkpoint, as the plane signed it, with its number.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Checkpoint {
+    /// Its number: each checkpoint's is after the one before.
+    pub number: u64,
+    /// The bytes the plane signed, which the anchor never reads.
+    pub signed: Vec<u8>,
+}
+
+impl Anchored {
+    /// Returns what the anchor holds after an advance, or the refusal of it.
+    fn advanced(&self, to: &Advance) -> Result<Self, Error> {
+        let mut next = self.clone();
+        if let Some(era) = to.era {
+            if era <= next.era {
+                return Err(Error::AdvanceBehind);
+            }
+            next.era = era;
+        }
+        for (space, generation) in &to.generations {
+            // A space the anchor does not hold yet stands at generation 0.
+            let held = next.generations.get(space).copied().unwrap_or_default();
+            if *generation <= held {
+                return Err(Error::AdvanceBehind);
+            }
+            next.generations.insert(space.clone(), *generation);
+        }
+        for count in &to.counts {
+            let key = (count.space.clone(), count.kind.clone());
+            // A count the anchor does not hold yet stands at 0.
+            let held = next.counts.get(&key).copied().unwrap_or_default();
+            if count.next <= held {
+                return Err(Error::AdvanceBehind);
+            }
+            next.counts.insert(key, count.next);
+        }
+        Ok(next)
+    }
+
+    /// Returns what the anchor holds after a checkpoint is recorded, or the refusal of it.
+    fn recorded(&self, checkpoint: Checkpoint) -> Result<Self, Error> {
+        if let Some(last) = &self.checkpoint
+            && checkpoint.number <= last.number
+        {
+            return Err(Error::AdvanceBehind);
+        }
+        let mut next = self.clone();
+        next.checkpoint = Some(checkpoint);
+        Ok(next)
+    }
+}
+
+/// Keeps an anchor in memory, for a run that keeps nothing and for tests.
+///
+/// It lacks every [`Capability`]: nothing in it outlives its process, it has no replica and no
+/// backup, and only its own process writes it.
+///
+/// # Examples
+///
+/// ```
+/// use std::pin::pin;
+/// use std::task::{Context, Poll, Waker};
+///
+/// use munus_store::{Advance, Anchor, Era, MemoryAnchor};
+///
+/// let anchor = MemoryAnchor::new();
+/// let advance = Advance { era: Some(Era(1)), ..Advance::default() };
+/// let mut future = pin!(anchor.advance(advance));
+/// let Poll::Ready(Ok(held)) = future.as_mut().poll(&mut Context::from_waker(Waker::noop())) else {
+///     panic!("the anchor in memory answers at once");
+/// };
+/// assert_eq!(held.era, Era(1));
+/// ```
+#[derive(Debug, Default)]
+pub struct MemoryAnchor {
+    held: Mutex<Anchored>,
+}
+
+impl MemoryAnchor {
+    /// Returns an anchor in memory at era 0, holding nothing else.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Returns what it holds, to read or to change.
+    fn held(&self) -> MutexGuard<'_, Anchored> {
+        // A holder that panicked left the record whole: a change is made on a copy and put in
+        // place in one assignment.
+        self.held.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Puts in place what `how` makes of the record, or leaves it as it is on a refusal.
+    fn change(
+        &self,
+        how: impl FnOnce(&Anchored) -> Result<Anchored, Error>,
+    ) -> Result<Anchored, Error> {
+        let mut held = self.held();
+        let next = how(&held)?;
+        held.clone_from(&next);
+        Ok(next)
+    }
+}
+
+impl Anchor for MemoryAnchor {
+    fn read(&self) -> impl Future<Output = Result<Anchored, Error>> + Send {
+        ready(Ok(self.held().clone()))
+    }
+
+    fn advance(&self, to: Advance) -> impl Future<Output = Result<Anchored, Error>> + Send {
+        ready(self.change(|held| held.advanced(&to)))
+    }
+
+    fn record(
+        &self,
+        checkpoint: Checkpoint,
+    ) -> impl Future<Output = Result<Anchored, Error>> + Send {
+        ready(self.change(|held| held.recorded(checkpoint)))
+    }
+}
+
+impl Store for MemoryAnchor {
+    fn lacks(&self) -> &[Capability] {
+        Capability::ALL
+    }
+}

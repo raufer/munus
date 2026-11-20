@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The error's codes: one for each member, stable, each a condition's name.
+
+use std::collections::BTreeSet;
+
+use munus_store::Error;
+
+/// Every member with its code, in the order of the sum: the codes a caller and a log rely on.
+const CODES: [(Error, &str); 10] = [
+    (Error::NotBuilt, "not_built"),
+    (Error::Unavailable, "unavailable"),
+    (Error::Unreadable, "unreadable"),
+    (Error::StaleEra, "stale_era"),
+    (Error::EmptyStep, "empty_step"),
+    (Error::NotNext, "not_next"),
+    (Error::TimeBehind, "time_behind"),
+    (Error::IdRecorded, "id_recorded"),
+    (Error::NotEmpty, "not_empty"),
+    (Error::AdvanceBehind, "advance_behind"),
+];
+
+/// Every member of the error has its own code, which does not change.
+///
+/// Scenario: the port's one error, each member a condition with a stable code (§13 for
+/// `not_built`).
+///
+/// Expected behavior:
+/// - the list of every member is the ten members, in the order of the sum, each once;
+/// - each member's code is the one it has always had.
+#[test]
+fn every_member_of_the_error_has_its_own_code_which_does_not_change() {
+    let members: Vec<Error> = CODES.iter().map(|(member, _)| *member).collect();
+
+    let codes: Vec<(Error, &str)> = Error::ALL
+        .iter()
+        .map(|member| (*member, member.code()))
+        .collect();
+
+    assert_eq!(Error::ALL, members.as_slice());
+    assert_eq!(codes, CODES.to_vec());
+}
+
+/// The codes are distinct names in lower snake case, and so are the messages.
+///
+/// Scenario: every member of the port's error, its code and its message.
+///
+/// Expected behavior:
+/// - no two members share a code, or a message;
+/// - each code is lower-case letters joined by single underscores;
+/// - each message is a clause that opens in lower case and ends with no full stop.
+#[test]
+fn the_codes_are_distinct_names_in_lower_snake_case_and_so_are_the_messages() {
+    let codes: BTreeSet<&str> = Error::ALL.iter().map(|member| member.code()).collect();
+    let messages: BTreeSet<String> = Error::ALL.iter().map(ToString::to_string).collect();
+
+    assert_eq!(
+        (codes.len(), messages.len()),
+        (Error::ALL.len(), Error::ALL.len())
+    );
+    for code in &codes {
+        assert!(
+            code.split('_')
+                .all(|word| !word.is_empty()
+                    && word.chars().all(|letter| letter.is_ascii_lowercase())),
+            "`{code}` is lower-case words joined by single underscores"
+        );
+    }
+    for message in &messages {
+        assert!(
+            message.starts_with(|letter: char| letter.is_ascii_lowercase())
+                && !message.ends_with('.'),
+            "`{message}` opens in lower case and ends with no full stop"
+        );
+    }
+}
