@@ -6,8 +6,9 @@
 //!   committed for each archive the workflow downloads as
 //!   `<tool>-sha256=<hex>`, one a line, for the workflow to install and to
 //!   key its caches by; nothing in the workflow states a version.
-//! - `ci plan --event EVENT [--base REF]` prints `due=<jobs>`: the jobs that
-//!   the run is due ([`plan`]).
+//! - `ci plan --event EVENT [--ref REF] [--base BASE]` prints `due=<jobs>`:
+//!   the jobs that the run is due ([`plan`]); `--ref` is the ref the run
+//!   started on, which a run started by hand needs.
 //! - `ci shape` holds every workflow and action under `.github/` to the shape
 //!   of [`shape`].
 //! - `ci verdict --due JOBS --jobs FILE` reads the run's own list of jobs, as
@@ -37,6 +38,10 @@ pub const WORKFLOW: &str = ".github/workflows/ci.yml";
 /// The one job that the repository requires, which answers for the run.
 pub const REQUIRED: &str = "ci-ok";
 
+/// Where `ci-ok` and `rules` keep the tool that `plan` built, once checked
+/// against its SHA-256: the one path from which a job runs it.
+pub const JUDGE: &str = "$RUNNER_TEMP/judge";
+
 /// The table of the tool's manifest that holds the archives' checksums.
 const CHECKSUMS: &str = "[package.metadata.checksums]";
 
@@ -49,6 +54,8 @@ pub enum Ask {
     Plan {
         /// The event that started the run, as GitHub names it.
         event: String,
+        /// The ref the run started on, such as `refs/heads/main`.
+        reference: Option<String>,
         /// What a change is measured against.
         base: Base,
     },
@@ -80,7 +87,7 @@ impl Ask {
 }
 
 /// The instruction that every refused `ci` command line gets.
-const USAGE: &str = "Run `cargo xtask ci pins`, `ci plan --event EVENT [--base REF]`, `ci shape`, `ci verdict --due JOBS --jobs FILE` or `ci rules --rules FILE`.";
+const USAGE: &str = "Run `cargo xtask ci pins`, `ci plan --event EVENT [--ref REF] [--base BASE]`, `ci shape`, `ci verdict --due JOBS --jobs FILE` or `ci rules --rules FILE`.";
 
 /// Reads the arguments that follow `cargo xtask ci`.
 ///
@@ -100,7 +107,9 @@ pub fn parse(args: &[String]) -> Result<Ask, ToolFailure> {
         };
         let known = matches!(
             (what.as_str(), word.as_str()),
-            ("plan", "--event" | "--base") | ("verdict", "--due" | "--jobs") | ("rules", "--rules")
+            ("plan", "--event" | "--ref" | "--base")
+                | ("verdict", "--due" | "--jobs")
+                | ("rules", "--rules")
         );
         if !known {
             return Err(refused(&format!("`ci {what}` takes no argument `{word}`.")));
@@ -120,6 +129,7 @@ pub fn parse(args: &[String]) -> Result<Ask, ToolFailure> {
         "shape" => Ok(Ask::Shape),
         "plan" => Ok(Ask::Plan {
             event: needed("--event")?,
+            reference: value("--ref"),
             base: value("--base").map_or(Base::Default, Base::Given),
         }),
         "verdict" => Ok(Ask::Verdict {
@@ -232,10 +242,14 @@ fn held(system: &dyn System) -> Outcome {
 pub fn lines(ask: &Ask, context: &Context, system: &dyn System) -> Result<Vec<String>, Outcome> {
     match ask {
         Ask::Pins => Ok(pinned(context, system)),
-        Ask::Plan { event, base } => {
+        Ask::Plan {
+            event,
+            reference,
+            base,
+        } => {
             let change =
                 crate::changed::read(system, &context.root, base).map_err(Outcome::failed)?;
-            plan::due(event, &change)
+            plan::due(event, reference.as_deref(), &change)
                 .map(|due| vec![format!("due={}", due.join(" "))])
                 .map_err(|why| Outcome::failed(refused(&why)))
         }

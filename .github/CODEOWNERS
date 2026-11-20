@@ -29,3 +29,12 @@
 /tools/xtask/ @raufer
 /crates/map.toml @raufer
 /known.toml @raufer
+
+# What configures the lints, the format and the tests' runs, wherever it sits:
+# a nested file replaces the root's.
+/.config/ @raufer
+**/clippy.toml @raufer
+**/.clippy.toml @raufer
+**/rustfmt.toml @raufer
+**/.rustfmt.toml @raufer
+**/conftest.py @raufer

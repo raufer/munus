@@ -10,7 +10,7 @@
 //! |---|---|
 //! | the workflow states `permissions: {}` at its top, and each job its own `permissions` | a job holds the least it needs |
 //! | each job states `timeout-minutes` | a job that hangs ends |
-//! | no `pull_request_target`; no `paths` or `paths-ignore` under any event; under `pull_request`, no `types`, `branches` or `branches-ignore` | no job runs a stranger's code with a secret, and the required check reports on every push of every pull request |
+//! | no `pull_request_target`; no `paths` or `paths-ignore` under any event; under `pull_request`, no `branches` or `branches-ignore`, and `types` exactly `[opened, synchronize, reopened, edited]` | no job runs a stranger's code with a secret, and the required check reports on every push of every pull request, and again when its base changes |
 //! | no `continue-on-error`, at any level | a failure is never read as a pass |
 //! | every `uses` is the repository's own action in the self-repository form (`$/…`), or a full commit hash | an action cannot change under the workflow, nor be swapped on disk by an earlier step |
 //! | every checkout states `persist-credentials: false` | no later step finds the token on disk |
@@ -19,6 +19,7 @@
 //! | a job with a `strategy` states `fail-fast: false` | a cancelled leg never hides a real red |
 //! | no job states a `name`, and exactly one job across the workflows has the id `ci-ok` | the required check is reported by the one job that judges |
 //! | `ci-ok` runs `if: always()`, needs every other job, and no step of it runs on any other condition | the required check answers whatever happened, and judges every time |
+//! | a job that fetches the run's artefacts fetches by `artifact-ids`, never by a name; runs nothing it fetched before a step checks it with `sha256sum --check`; and gives no token to the step that runs it | nothing that code in `verify` writes into the run's artefacts can stand in for the tool that judges, or hold a token |
 //!
 //! A limit: a shape cannot read what a script does. `cargo xtask verify ||
 //! true` in a step holds every rule above and never fails; the code owners'
@@ -38,13 +39,17 @@ pub const SHELL: &str = "bash --noprofile --norc -euo pipefail {0}";
 
 /// The keys that filter the events of a pull request, which would keep the
 /// required check from reporting.
-const FILTERS: [&str; 5] = [
-    "types",
-    "branches",
-    "branches-ignore",
-    "paths",
-    "paths-ignore",
-];
+const FILTERS: [&str; 4] = ["branches", "branches-ignore", "paths", "paths-ignore"];
+
+/// The kinds of a pull request's activity that start a run: the defaults,
+/// and `edited`, which a change of base fires.
+const TYPES: [&str; 4] = ["opened", "synchronize", "reopened", "edited"];
+
+/// The download of the run's artefacts.
+const DOWNLOAD: &str = "actions/download-artifact@";
+
+/// What a script that checks a fetched file runs.
+const CHECK: &str = "sha256sum --check";
 
 /// Names what holds a step: a workflow's job, whose default is the one
 /// shell, or an action, where each script states its shell.
@@ -229,7 +234,102 @@ fn top(found: &mut Found<'_>, document: &Value) {
                 );
             }
         }
+        if event == "pull_request" {
+            activity(found, &filters);
+        }
     }
+}
+
+/// The rule of `pull_request`'s `types`: exactly the four kinds that start a
+/// run, `edited` among them.
+fn activity(found: &mut Found<'_>, filters: &Value) {
+    let mut named: Vec<&str> = filters
+        .get("types")
+        .and_then(Value::as_array)
+        .map_or_else(Vec::new, |types| {
+            types.iter().filter_map(Value::as_str).collect()
+        });
+    named.sort_unstable();
+    let mut wanted = TYPES.to_vec();
+    wanted.sort_unstable();
+    if named != wanted {
+        found.at(
+            "pull_request:",
+            &format!("`pull_request` does not state `types: [{}]`, so a run is not started on each push, or not again when the base changes", TYPES.join(", ")),
+            &format!("Give `pull_request` exactly `types: [{}]`.", TYPES.join(", ")),
+        );
+    }
+}
+
+/// The rules of a job that fetches the run's artefacts: by id, checked before
+/// it runs, and with no token where it runs.
+fn fetched(found: &mut Found<'_>, id: &str, steps: &[Value]) {
+    let downloads: Vec<&Value> = steps
+        .iter()
+        .filter(|step| {
+            step.get("uses")
+                .and_then(Value::as_str)
+                .is_some_and(|uses| uses.starts_with(DOWNLOAD))
+        })
+        .collect();
+    let mut folders = Vec::new();
+    for download in &downloads {
+        let by_id = download.pointer("/with/artifact-ids").is_some();
+        let by_name =
+            download.pointer("/with/name").is_some() || download.pointer("/with/pattern").is_some();
+        if !by_id || by_name {
+            found.at(DOWNLOAD, &format!("The job `{id}` fetches the run's artefacts by name, which code that the run executed could have written"), "Fetch by `artifact-ids`, the id that the job that made the artefact gives as an output.");
+        }
+        let folder = download
+            .pointer("/with/path")
+            .and_then(Value::as_str)
+            .and_then(|path| path.rsplit('/').next())
+            .unwrap_or_default()
+            .to_owned();
+        if !folder.is_empty() {
+            folders.push(format!("/{folder}"));
+        }
+    }
+    if downloads.is_empty() {
+        return;
+    }
+    let scripts: Vec<(&str, &Value)> = steps
+        .iter()
+        .filter_map(|step| {
+            step.get("run")
+                .and_then(Value::as_str)
+                .map(|run| (run, step))
+        })
+        .collect();
+    let checked = scripts.iter().position(|(run, _)| run.contains(CHECK));
+    for (index, (run, step)) in scripts.iter().enumerate() {
+        let touches = folders.iter().any(|folder| run.contains(folder.as_str()))
+            || run.contains(super::JUDGE);
+        if !touches || run.contains(CHECK) {
+            if touches && tokened(step) {
+                found.at(run.lines().next().unwrap_or_default().trim(), &format!("A step of `{id}` that holds what it fetched also holds a token"), "Read the API in a step of its own, and run the fetched tool in a step with no token.");
+            }
+            continue;
+        }
+        if checked.is_none_or(|checked| checked > index) {
+            found.at(run.lines().next().unwrap_or_default().trim(), &format!("The job `{id}` runs what it fetched before a step checks it with `{CHECK}`"), "Check the fetched file against the SHA-256 that the job that made it gives, before anything runs it.");
+        }
+        if tokened(step) {
+            found.at(run.lines().next().unwrap_or_default().trim(), &format!("A step of `{id}` runs what it fetched with a token in its environment"), "Read the API in a step of its own, and run the fetched tool in a step with no token.");
+        }
+    }
+}
+
+/// Returns whether a step's environment holds a token.
+fn tokened(step: &Value) -> bool {
+    step.get("env")
+        .and_then(Value::as_object)
+        .is_some_and(|env| {
+            env.iter().any(|(name, value)| {
+                let text = value.as_str().unwrap_or_default();
+                name.contains("TOKEN") || text.contains("github.token") || text.contains("secrets.")
+            })
+        })
 }
 
 /// The rules of each job, and of `ci-ok` among them.
@@ -274,6 +374,7 @@ fn jobs(found: &mut Found<'_>, document: &Value) {
         for step in steps.into_iter().flatten() {
             self::step(found, step, Holder::Workflow);
         }
+        fetched(found, id, steps.map_or(&[], Vec::as_slice));
         if id == REQUIRED {
             required(found, job, jobs);
         }

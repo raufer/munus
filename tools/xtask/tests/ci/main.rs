@@ -231,16 +231,21 @@ fn change(paths: &[&str]) -> Change {
 #[test]
 fn the_plan_is_due_verify_on_every_change_and_the_advisories_on_a_dependency_or_the_schedule() {
     assert_eq!(
-        plan::due("pull_request", &change(&["README.md"])),
+        plan::due("pull_request", None, &change(&["README.md"])),
         Ok(vec!["plan", "verify"])
     );
     assert_eq!(
-        plan::due("pull_request", &change(&["crates/cli/cli/Cargo.toml"])),
+        plan::due(
+            "pull_request",
+            None,
+            &change(&["crates/cli/cli/Cargo.toml"])
+        ),
         Ok(vec!["plan", "verify", "advisories"])
     );
     assert_eq!(
-        plan::due("schedule", &change(&[])),
+        plan::due("schedule", None, &change(&[])),
         Ok(vec!["plan", "advisories", "rules"])
     );
-    assert!(plan::due("workflow_dispatch", &change(&[])).is_err());
+    assert!(plan::due("workflow_dispatch", Some("refs/heads/topic"), &change(&[])).is_err());
+    assert!(plan::due("workflow_dispatch", Some(plan::MAIN), &change(&[])).is_ok());
 }

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# The secret scanner's configuration, read by the job `verify` of `ci.yml`:
+# the default rules, with no path skipped. The default's own prefilter skips
+# images, fonts and lockfiles, among them `pnpm-lock.yaml` and
+# `package-lock.json`; a prefilter of `false` here, which wins over the
+# default's, skips none.
+title = "munus"
+prefilter = '''false'''
+
+[extend]
+useDefault = true

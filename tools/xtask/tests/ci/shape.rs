@@ -148,9 +148,12 @@ fn a_flow_style_step_is_judged_as_any_other() {
 
 #[test]
 fn a_stranger_s_trigger_and_a_filter_of_the_events_are_found_quoted_or_not() {
-    let target = planted("on:\n  pull_request:\n", "on:\n  pull_request_target:\n");
+    let target = planted(
+        "on:\n  # `edited` too: a pull request whose base changes is judged again, against\n  # its new base.\n  pull_request:\n    types: [opened, synchronize, reopened, edited]\n",
+        "on:\n  pull_request_target:\n",
+    );
     let quoted = planted(
-        "on:\n  pull_request:\n",
+        "on:\n  # `edited` too: a pull request whose base changes is judged again, against\n  # its new base.\n  pull_request:\n    types: [opened, synchronize, reopened, edited]\n",
         "\"on\":\n  pull_request_target:\n",
     );
     let paths = planted(
@@ -158,8 +161,8 @@ fn a_stranger_s_trigger_and_a_filter_of_the_events_are_found_quoted_or_not() {
         "  push:\n    branches: [main]\n    paths: [\"crates/**\"]\n",
     );
     let types = planted(
-        "on:\n  pull_request:\n",
-        "on:\n  pull_request:\n    types: [labeled]\n",
+        "    types: [opened, synchronize, reopened, edited]\n",
+        "    types: [labeled]\n",
     );
 
     assert!(
@@ -175,7 +178,11 @@ fn a_stranger_s_trigger_and_a_filter_of_the_events_are_found_quoted_or_not() {
         "{paths:?}"
     );
     assert!(
-        types.len() == 1 && holds(&types, "`pull_request` is filtered by `types`"),
+        types.len() == 1
+            && holds(
+                &types,
+                "`pull_request` does not state `types: [opened, synchronize, reopened, edited]`"
+            ),
         "{types:?}"
     );
 }
@@ -241,7 +248,7 @@ fn an_expression_in_a_script_no_top_permissions_and_any_other_shell_are_found() 
 fn a_job_that_states_a_name_and_a_second_ci_ok_are_found() {
     let fake = "  fake:\n    name: ci-ok\n    runs-on: ubuntu-24.04\n    timeout-minutes: 1\n    permissions: {}\n    steps:\n      - run: echo green\n";
     let named = findings(PATH, &format!("{CI}{fake}"));
-    let other = "name: other\non:\n  pull_request:\npermissions: {}\ndefaults:\n  run:\n    shell: bash --noprofile --norc -euo pipefail {0}\njobs:\n  ci-ok:\n    if: ${{ always() }}\n    runs-on: ubuntu-24.04\n    timeout-minutes: 1\n    permissions: {}\n    steps:\n      - run: echo green\n";
+    let other = "name: other\non:\n  pull_request:\n    types: [opened, synchronize, reopened, edited]\npermissions: {}\ndefaults:\n  run:\n    shell: bash --noprofile --norc -euo pipefail {0}\njobs:\n  ci-ok:\n    if: ${{ always() }}\n    runs-on: ubuntu-24.04\n    timeout-minutes: 1\n    permissions: {}\n    steps:\n      - run: echo green\n";
     let twice = across(&[
         (PATH.to_owned(), CI.to_owned()),
         (".github/workflows/other.yml".to_owned(), other.to_owned()),
@@ -294,5 +301,79 @@ fn an_action_whose_script_runs_under_another_shell_or_none_is_found() {
         bare[0]
             .message
             .contains("A script of the action does not run under")
+    );
+}
+
+#[test]
+fn a_pull_request_that_does_not_run_on_each_kind_of_activity_is_found() {
+    let defaults = planted("    types: [opened, synchronize, reopened, edited]\n", "");
+    let unedited = planted(
+        "    types: [opened, synchronize, reopened, edited]\n",
+        "    types: [opened, synchronize, reopened]\n",
+    );
+
+    for found in [&defaults, &unedited] {
+        assert!(
+            found.len() == 1
+                && holds(
+                    found,
+                    "`pull_request` does not state `types: [opened, synchronize, reopened, edited]`"
+                ),
+            "{found:?}"
+        );
+    }
+}
+
+/// The steps of the job `rules` that fetch the tool, by their first lines,
+/// which the job `ci-ok` writes after a checkout.
+const RULES_FETCH: &str = "    steps:\n      - name: Fetch the tool that plan built, by its id\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2\n        with:\n          artifact-ids: ${{ needs.plan.outputs.artifact }}\n";
+
+#[test]
+fn a_tool_fetched_by_name_run_unchecked_or_run_with_a_token_is_found() {
+    let by_name = planted(
+        RULES_FETCH,
+        &RULES_FETCH.replace(
+            "artifact-ids: ${{ needs.plan.outputs.artifact }}",
+            "name: xtask",
+        ),
+    );
+    let check = "      - name: Check the tool against the hash that plan took\n";
+    let next = "      # The token reads the API here";
+    let cut = CI.split_once(check).and_then(|(head, rest)| {
+        rest.split_once(next)
+            .map(|(_, tail)| format!("{head}{next}{tail}"))
+    });
+    let unchecked: Vec<String> = findings(PATH, cut.as_deref().unwrap_or_default())
+        .into_iter()
+        .map(|finding| finding.message)
+        .collect();
+    let tokened = planted(
+        "      - name: Hold the rules of main to what the repository expects\n        run:",
+        "      - name: Hold the rules of main to what the repository expects\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run:",
+    );
+
+    assert!(
+        by_name.len() == 1
+            && holds(
+                &by_name,
+                "The job `rules` fetches the run's artefacts by name"
+            ),
+        "{by_name:?}"
+    );
+    assert!(
+        unchecked.len() == 1
+            && holds(
+                &unchecked,
+                "The job `rules` runs what it fetched before a step checks it"
+            ),
+        "{unchecked:?}"
+    );
+    assert!(
+        tokened.len() == 1
+            && holds(
+                &tokened,
+                "A step of `rules` runs what it fetched with a token"
+            ),
+        "{tokened:?}"
     );
 }
