@@ -533,6 +533,13 @@ def self_check(release: Release) -> None:
             lambda f: [(n, d.replace(b"Tag: py3-none-", b"Tag: py3-none-x"), m) if n.endswith("/WHEEL") else (n, d, m) for n, d, m in f],
             "its `WHEEL` gives the tags",
         )
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            wheel(release, {**platform, "wheel": ["linux_x86_64"]}, program, Path(folder))
+        refused = False
+    except SystemExit as stop:
+        refused = "PyPI refuses the platform tag `linux_x86_64`" in str(stop.code)
+    results.append(("the producer refuses to write a wheel that the list refuses", refused))
     for tag in ("macosx_10_12_x86_64", "macosx_11_0_arm64", "manylinux_2_17_aarch64", "manylinux2014_x86_64", "musllinux_1_1_x86_64"):
         results.append((f"PyPI's rule accepts `{tag}`", pypi_accepts(tag)))
     for tag in ("linux_x86_64", "macosx_11_5_arm64", "macosx_16_0_arm64", "musllinux_1_1_ppc64", "manylinux_2_17_riscv32"):

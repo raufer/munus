@@ -20,7 +20,7 @@ use crate::system::{Invocation, System};
 pub const CHOOSER_CASES: &str = "packaging/npm/check.js";
 
 /// How many cases the producer holds.
-pub const PRODUCER_COUNT: usize = 22;
+pub const PRODUCER_COUNT: usize = 23;
 
 /// How many cases the chooser's script holds.
 pub const CHOOSER_COUNT: usize = 9;
