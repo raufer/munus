@@ -39,6 +39,35 @@ fn line_of(text: &str, line: &str) -> usize {
 }
 
 #[test]
+fn a_line_that_holds_a_held_path_for_other_owners_is_found() {
+    let line = OWNERS
+        .lines()
+        .find(|line| line.starts_with("/deny.toml "))
+        .unwrap_or_default();
+    let owners = line
+        .split_whitespace()
+        .skip(1)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let other = planted(&format!("{line}\n"), "/deny.toml @someone-else\n");
+    let added = planted(
+        &format!("{line}\n"),
+        &format!("/deny.toml {owners} @someone-else\n"),
+    );
+    let at = format!(".github/CODEOWNERS:{}", line_of(OWNERS, line));
+    let said = |named: &str| {
+        format!(
+            "The line `/deny.toml` names the owners `{named}`, and the other lines that hold a held path name `{owners}`, so its paths wait for others than every held path does."
+        )
+    };
+
+    assert_eq!(other, [(at.clone(), said("@someone-else"))]);
+    let mut both: Vec<&str> = vec![owners.as_str(), "@someone-else"];
+    both.sort_unstable();
+    assert_eq!(added, [(at, said(&both.join(" ")))]);
+}
+
+#[test]
 fn the_repository_s_code_owners_file_holds_every_held_path() {
     assert_eq!(findings(OWNERS), Vec::new());
     for held in HELD {

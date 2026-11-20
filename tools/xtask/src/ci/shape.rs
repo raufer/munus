@@ -20,33 +20,24 @@
 //! | exactly one job across the workflows has the id `ci-ok`; in the workflow that holds it, no job states a `name`; in any other, no job's `name` can read `ci-ok`, its expressions taken as any text | the required check is reported by the one job that judges, and the verdict finds each job of its run by its id |
 //! | `ci-ok` runs `if: always()`, needs every other job, and no step of it runs on any other condition | the required check answers whatever happened, and judges every time |
 //! | a job, in any workflow, that fetches the tool `plan` uploads (the artefact `xtask`, one whose path is the tool, by a name or pattern that can match it, by an id from the job that uploads it, or every artefact of a run that holds it) fetches by `artifact-ids` alone; runs nothing it fetched before a step checks it with `sha256sum --check`; and gives no token to the step that runs it. An artefact of a workflow's own, which is not the tool, is not held here | nothing that code in `verify` writes into the run's artefacts can stand in for the tool that judges, or hold a token |
-//! | a job, in any workflow, that scans for secrets runs `.github/secrets-canary.sh` before its first scan, a comment being no run | a scan counts only once its scanner has just found what it must, in the same job |
-//! | no step lets the failure of `.github/secrets-canary.sh` or of `pnpm … audit` through: no `\|\|` with a branch that does not fail, no subshell with a command after it, no `set +e` before it, no `if` whose branch for its failure does not fail | the self-check and the audit judge, and a judge whose failure passes judges nothing |
+//! | in the workflow that holds `ci-ok`, each job that `ci-ok` waits for, and `ci-ok`, holds the exact lines of [`required::REQUIRED`], in order, at the top level of steps that always run, and no other line of it names one of its commands | a command whose failure is a verdict cannot be let through in a form that no list foresaw: any other form is its line gone |
 //!
-//! A finding of the last three rules is at the line of the step it is about.
-//!
-//! A limit: a shape cannot read what a script does, beyond those forms.
-//! `cargo xtask verify || true` in a step holds every rule above and never
-//! fails, and so does the judge of `ci-ok`, whose `|| status=$?` keeps its
-//! status to fail on later; the code owners' review of `.github/` is what
-//! stands against both.
+//! A finding of the last two rules is at the line of the step it is about.
 
 use serde_json::{Map, Value};
 
 use crate::finding::Finding;
 
-use super::REQUIRED;
+use super::CHECK;
 
 pub(in crate::ci) use self::fetched::could_be;
 use self::fetched::{Uploaded, fetched};
-use self::scanned::scanned;
-use self::swallowed::swallowed;
+use self::required::required;
 
 mod fetched;
 mod lines;
-mod scanned;
+pub mod required;
 mod shell;
-mod swallowed;
 
 /// The id of every finding of the shape.
 pub const LINT: &str = "ci";
@@ -156,8 +147,7 @@ pub fn across(workflows: &[(String, String)]) -> Vec<Finding> {
     let holders: Vec<&str> = workflows
         .iter()
         .filter(|(_, text)| {
-            parse(text)
-                .is_ok_and(|document| document.pointer(&format!("/jobs/{REQUIRED}")).is_some())
+            parse(text).is_ok_and(|document| document.pointer(&format!("/jobs/{CHECK}")).is_some())
         })
         .map(|(path, _)| path.as_str())
         .collect();
@@ -170,10 +160,10 @@ pub fn across(workflows: &[(String, String)]) -> Vec<Finding> {
         path,
         1,
         &format!(
-            "{} job(s) across the workflows have the id `{REQUIRED}`, and the required check must be reported by exactly one",
+            "{} job(s) across the workflows have the id `{CHECK}`, and the required check must be reported by exactly one",
             holders.len()
         ),
-        &format!("Keep the one job `{REQUIRED}` of `{}`.", super::WORKFLOW),
+        &format!("Keep the one job `{CHECK}` of `{}`.", super::WORKFLOW),
     )]
 }
 
@@ -289,7 +279,10 @@ fn jobs(found: &mut Found<'_>, document: &Value) {
         found.at("jobs:", "The workflow holds no jobs", "Give it `jobs:`.");
         return;
     };
-    let holds_required = jobs.contains_key(REQUIRED);
+    let holds_required = jobs.contains_key(CHECK);
+    if holds_required {
+        required(found, jobs);
+    }
     let uploaded = Uploaded::of(jobs);
     for (id, job) in jobs {
         let near = format!("  {id}:");
@@ -302,12 +295,12 @@ fn jobs(found: &mut Found<'_>, document: &Value) {
             );
         } else if let Some(name) = name
             .and_then(Value::as_str)
-            .filter(|name| could_be(name, REQUIRED))
+            .filter(|name| could_be(name, CHECK))
         {
             found.at(
                 &near,
-                &format!("The job `{id}` is named `{name}`, which GitHub can report as the required check `{REQUIRED}`"),
-                &format!("Give it a name that cannot read `{REQUIRED}`; the required check is reported by the one job `{REQUIRED}` of `{}`.", super::WORKFLOW),
+                &format!("The job `{id}` is named `{name}`, which GitHub can report as the required check `{CHECK}`"),
+                &format!("Give it a name that cannot read `{CHECK}`; the required check is reported by the one job `{CHECK}` of `{}`.", super::WORKFLOW),
             );
         }
         if job.get("timeout-minutes").is_none() {
@@ -338,28 +331,26 @@ fn jobs(found: &mut Found<'_>, document: &Value) {
             self::step(found, step, Holder::Workflow);
         }
         fetched(found, id, steps.map_or(&[], Vec::as_slice), &uploaded);
-        scanned(found, id, steps.map_or(&[], Vec::as_slice));
-        swallowed(found, id, steps.map_or(&[], Vec::as_slice));
-        if id == REQUIRED {
-            required(found, job, jobs);
+        if id == CHECK {
+            answers(found, job, jobs);
         }
     }
 }
 
 /// The rules of `ci-ok`, given every job of its workflow.
-fn required(found: &mut Found<'_>, job: &Value, jobs: &Map<String, Value>) {
-    let near = format!("  {REQUIRED}:");
+fn answers(found: &mut Found<'_>, job: &Value, jobs: &Map<String, Value>) {
+    let near = format!("  {CHECK}:");
     if !job.get("if").and_then(Value::as_str).is_some_and(always) {
-        found.at(&near, &format!("The job `{REQUIRED}` does not run `if: always()`, so a failure before it skips it, and a skipped required check reads as passed"), "Give it `if: ${{ always() }}`.");
+        found.at(&near, &format!("The job `{CHECK}` does not run `if: always()`, so a failure before it skips it, and a skipped required check reads as passed"), "Give it `if: ${{ always() }}`.");
     }
     let needs: Vec<&str> = match job.get("needs") {
         Some(Value::String(one)) => vec![one.as_str()],
         Some(Value::Array(many)) => many.iter().filter_map(Value::as_str).collect(),
         Some(_) | None => Vec::new(),
     };
-    for other in jobs.keys().filter(|other| *other != REQUIRED) {
+    for other in jobs.keys().filter(|other| *other != CHECK) {
         if !needs.contains(&other.as_str()) {
-            found.at(&near, &format!("The job `{REQUIRED}` does not need `{other}`, so it can answer before `{other}` ends"), &format!("Add `{other}` to its `needs`."));
+            found.at(&near, &format!("The job `{CHECK}` does not need `{other}`, so it can answer before `{other}` ends"), &format!("Add `{other}` to its `needs`."));
         }
     }
     let steps = job.get("steps").and_then(Value::as_array);
@@ -369,7 +360,7 @@ fn required(found: &mut Found<'_>, job: &Value, jobs: &Map<String, Value>) {
             .and_then(Value::as_str)
             .filter(|condition| !always(condition))
         {
-            found.at(&format!("if: {condition}"), &format!("A step of `{REQUIRED}` runs only `if: {condition}`, so the run can end without its verdict"), &format!("Let every step of `{REQUIRED}` run, or run it on `always()` alone."));
+            found.at(&format!("if: {condition}"), &format!("A step of `{CHECK}` runs only `if: {condition}`, so the run can end without its verdict"), &format!("Let every step of `{CHECK}` run, or run it on `always()` alone."));
         }
     }
 }

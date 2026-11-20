@@ -21,6 +21,13 @@
 //! The two lists are one: a line that names an owner and holds a path that
 //! `HELD` neither lists nor holds inside one of its paths is a finding too,
 //! so a path enters `HELD` in the change that adds its line.
+//!
+//! Every line that holds a held path names one set of owners, the set that
+//! most of them name: a line that names another is a finding, so one line
+//! cannot hand a path to someone else. The owners are read from the file;
+//! the tool names no one.
+
+use std::collections::BTreeSet;
 
 use crate::finding::Finding;
 
@@ -96,7 +103,48 @@ pub fn findings(text: &str) -> Vec<Finding> {
     let lines = read(text);
     let mut found: Vec<Finding> = HELD.iter().flat_map(|held| owned(&lines, held)).collect();
     found.extend(unlisted(&lines));
+    found.extend(one_set(&lines));
     found
+}
+
+/// The lines that hold a held path and name owners other than the set that
+/// most of them name: every held path waits for one set of owners, read from
+/// the file, so that one line cannot give a path to others.
+fn one_set(lines: &[Line<'_>]) -> Vec<Finding> {
+    let holding: Vec<&Line<'_>> = lines
+        .iter()
+        .filter(|line| !line.owners.is_empty())
+        .filter(|line| HELD.iter().any(|held| covers(line.pattern, held)))
+        .collect();
+    let sets: Vec<BTreeSet<&str>> = holding
+        .iter()
+        .map(|line| line.owners.iter().copied().collect())
+        .collect();
+    let Some(common) = sets
+        .iter()
+        .max_by_key(|set| sets.iter().filter(|other| other == set).count())
+    else {
+        return Vec::new();
+    };
+    let named = common.iter().copied().collect::<Vec<_>>().join(" ");
+    holding
+        .iter()
+        .zip(&sets)
+        .filter(|(_, set)| *set != common)
+        .map(|(line, set)| {
+            Finding::new(
+                LINT,
+                OWNERS,
+                line.number,
+                &format!(
+                    "The line `{}` names the owners `{}`, and the other lines that hold a held path name `{named}`, so its paths wait for others than every held path does",
+                    line.pattern,
+                    set.iter().copied().collect::<Vec<_>>().join(" ")
+                ),
+                &format!("Name `{named}` on the line, as every line that holds a held path does."),
+            )
+        })
+        .collect()
 }
 
 /// The findings of one held path: no line covers it, the line that covers

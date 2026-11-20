@@ -211,8 +211,8 @@ fn a_failure_let_through_is_found_quoted_or_not() {
 #[test]
 fn an_expression_in_a_script_no_top_permissions_and_any_other_shell_are_found() {
     let injected = planted(
-        "          cargo xtask verify \"${args[@]}\" | tee \"$RUNNER_TEMP/findings\"",
-        "          cargo xtask verify --base \"${{ github.event.pull_request.base.sha }}\"",
+        "          echo \"The scan reads $(git rev-list --count \"$range\") commit(s): $range.\"",
+        "          echo \"The scan reads ${{ github.event.pull_request.base.sha }}\"",
     );
     let open = planted("permissions: {}\n", "permissions: read-all\n");
     let lax = planted(
@@ -361,10 +361,14 @@ fn a_tool_fetched_by_name_run_unchecked_or_run_with_a_token_is_found() {
         "{by_name:?}"
     );
     assert!(
-        unchecked.len() == 1
+        unchecked.len() == 4
             && holds(
                 &unchecked,
                 "The job `rules` runs what it fetched before a step checks it"
+            )
+            && holds(
+                &unchecked,
+                "The job `rules` does not run `found=$(find \"$RUNNER_TEMP/fetched\" -type f -name xtask)`"
             ),
         "{unchecked:?}"
     );

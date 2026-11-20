@@ -23,11 +23,11 @@ Members outside the rows: `xtask` imports nothing of the workspace, `replay` onl
 - **Every hub holds its class's allowance, its fixed form and its generated lines, and what it names resolves,** so that what agents read stays short and true. Held by GUIDE-001 to GUIDE-003, the stage `guides` of `xtask/src/stages/guides/`, whose `class.rs` lists the classes.
 - **Rust code is held by the compiler and Clippy first, by an ast-grep rule where a pattern of the syntax holds it, and by a stage of `xtask/src/rules/` only where neither can,** so that each rule has the cheapest holder that bites.
 - **A test may run 4 seconds (`TEST-027`),** so that a slow test is found when it lands (`xtask/src/rules/time.rs`).
-- **Each tool that `verify` runs has one pin, in one home,** so that a laptop and CI run one version: the compiler's and its targets', `channel` and `targets` of the root `rust-toolchain.toml`; Node's and pnpm's, `engines` of `site/package.json`; the rest, `[package.metadata.pins]` of `xtask/Cargo.toml`, and CI's checksums beside them. Held by `cargo xtask doctor` (`PIN-001`).
+- **Each tool that `verify` runs has one pin, in one home,** so that a laptop and CI run one version: the compiler's and targets', the root `rust-toolchain.toml`; Node's and pnpm's, `engines` of `site/package.json`; the rest, `[package.metadata.pins]` of `xtask/Cargo.toml`, and CI's checksums beside them. Held by `cargo xtask doctor` (`PIN-001`).
 - **`cargo xtask gen` alone writes the generated files,** so that one command mends a stale one. The stage `gen` finds a stale file (`[gen]`), and one that breaks a client written against its copy at the base (`OUT-003`), by the generator's own rules. Held by `xtask/tests/verify/gen.rs`.
 - **`verify` rewrites no file, and writes into the tree only what `site/.gitignore` names,** so that a run leaves the checkout as it was: all else lives under `<target>/xtask/`.
 - **`replay` follows the kit's page:** a vector passes, fails at its first difference, or is out of scope where the driver answers not built; only a failure fails a run. `replay/src/kernel.rs` holds the kernel's driver. Held by `replay/tests/replay/`.
-- **`cargo xtask ci` makes every decision of `.github/workflows/ci.yml`** (`xtask/src/ci/`; cases `xtask/tests/ci/`); `main`'s run judges no change; a held path enters `xtask/src/ci/held.rs` with its owners' line.
+- **`cargo xtask ci` makes every decision of `.github/workflows/ci.yml`,** held by `xtask/tests/ci/`: `main` judges no change, a judging command has one line (`xtask/src/ci/shape/required.rs`), a held path enters `xtask/src/ci/held.rs` with its line.
 - **A message says what happened, and its fix what to do, each in full sentences with identifiers in backticks,** so that a finding needs nothing beside it. No "please", "sorry", "illegal", "bad", "soon", "new" or "currently".
 
 ## Map
@@ -68,7 +68,7 @@ cargo xtask verify --tests  # the tests alone
 cargo xtask verify --format json  # the same findings as JSON, one a line; or `github`
 cargo xtask gen  # every generated file; `--check` writes none
 cargo nextest run -p xtask  # this crate's tests
-.github/ci-smoke.sh  # after a CI change: `ci-ok` bites and passes
+.github/ci-smoke.sh  # after a CI change: `ci-ok` bites, passes
 cargo run -q -p replay -- PATH...  # against the kernel's driver
 cargo nextest run -p xtask -E 'test(/^(lints|map|site|guides|dependencies|jscpd|kernel)::/)'  # the cases of the planted faults
 git commit -m '<subject>' -m 'Known-Finding: <LINT> "<key>" <reason>'  # admits one entry; KNOWN-001's fix prints it

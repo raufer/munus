@@ -8,6 +8,7 @@
 
 mod elsewhere;
 mod held;
+mod required;
 mod rules;
 mod scanned;
 mod shape;
@@ -292,8 +293,7 @@ fn verify_judges_the_change_against_the_base_that_the_plan_gives() {
     assert_eq!(output, Some("${{ steps.plan.outputs.against }}"));
     assert_eq!(against, Some("${{ needs.plan.outputs.against }}"));
     assert!(
-        run.contains("args=(--all --base \"$AGAINST\")")
-            && run.contains("cargo xtask verify \"${args[@]}\""),
+        run.contains("cargo xtask verify --all --base \"$AGAINST\"") && !run.contains("args"),
         "{run}"
     );
 }
@@ -323,5 +323,36 @@ fn the_advisories_job_audits_the_site_s_lockfile_with_pnpm_at_its_pin() {
     assert!(
         pnpm.is_some_and(|pnpm| audit.is_some_and(|audit| pnpm < audit)),
         "{pnpm:?} {audit:?}"
+    );
+}
+
+#[test]
+fn a_plan_given_an_empty_base_or_one_of_zeros_has_none() {
+    let asked = |base: &str| {
+        let args = [
+            "plan",
+            "--event",
+            "push",
+            "--ref",
+            "refs/heads/main",
+            "--base",
+            base,
+        ]
+        .map(str::to_owned);
+        match xtask::ci::parse(&args) {
+            Ok(xtask::ci::Ask::Plan { base, .. }) => Some(base),
+            Ok(_) | Err(_) => None,
+        }
+    };
+    let sha = "0123456789abcdef0123456789abcdef01234567";
+
+    assert_eq!(asked(""), Some(xtask::changed::Base::Default));
+    assert_eq!(
+        asked("0000000000000000000000000000000000000000"),
+        Some(xtask::changed::Base::Default)
+    );
+    assert_eq!(
+        asked(sha),
+        Some(xtask::changed::Base::Given(sha.to_owned()))
     );
 }

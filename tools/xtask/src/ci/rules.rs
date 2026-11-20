@@ -19,7 +19,7 @@ use serde_json::Value;
 
 use crate::finding::{Finding, Outcome, ToolFailure};
 
-use super::{REQUIRED, WORKFLOW};
+use super::{CHECK, WORKFLOW};
 
 /// The id of every finding: the job that holds the rules.
 pub const LINT: &str = "rules";
@@ -46,13 +46,15 @@ pub fn missing(rules: &[Value]) -> Vec<Finding> {
             .and_then(Value::as_array)
             .is_some_and(|listed| {
                 listed.iter().any(|check| {
-                    check.get("context").and_then(Value::as_str) == Some(REQUIRED)
+                    check.get("context").and_then(Value::as_str) == Some(CHECK)
                         && check.get("integration_id").and_then(Value::as_u64) == Some(ACTIONS_APP)
                 })
             })
     });
     if !required {
-        found.push(finding(&format!("`main` does not require the check `{REQUIRED}` from GitHub Actions' app ({ACTIONS_APP})")));
+        found.push(finding(&format!(
+            "`main` does not require the check `{CHECK}` from GitHub Actions' app ({ACTIONS_APP})"
+        )));
     }
     if !checks.iter().any(|parameters| {
         parameters

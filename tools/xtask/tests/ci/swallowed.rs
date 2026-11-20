@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The secret scan's self-check and the site's audit cannot be let through:
-//! each form of letting a failure pass, planted around each of the two in a
-//! copy of the workflow, is a finding at its step's line, and a form whose
-//! failing branch fails is not.
+//! The forms that let the failure of the secret scan's self-check or of the
+//! site's audit through, each still a finding: each is planted around the
+//! command in a copy of the workflow, and the command's required line is
+//! gone, at the step's line, beside a finding for the line that names it in
+//! another form. A form whose own branch fails is no required line either.
 
 use xtask::ci::shape::findings;
 
@@ -14,27 +15,27 @@ const PATH: &str = ".github/workflows/ci.yml";
 /// The self-check, as the workflow runs it.
 const CANARY: &str = "bash .github/secrets-canary.sh \"$RUNNER_TEMP/canary\" \"${strict[@]}\"";
 
+/// The scanner's arguments, the required line before the self-check.
+const STRICT: &str = "strict=(--redact --ignore-gitleaks-allow --gitleaks-ignore-path \"$waivers\" --config .github/betterleaks.toml)";
+
+/// The scans, the required line after the self-check.
+const SCAN: &str = "if ! betterleaks git . \"${strict[@]}\" --log-opts=\"--diff-merges=first-parent $range\" || ! betterleaks dir \"$messages\" \"${strict[@]}\"; then";
+
+/// The audit's required line, and the one before it.
+const AUDIT: &str = "if ! pnpm --dir site audit; then";
+const DENY: &str = "cargo deny --config deny.toml check advisories";
+
 /// The indent of a script's lines in the workflow.
 const INDENT: &str = "          ";
 
-/// The forms that let a command's failure through, each with what the
-/// finding says of it; `{}` is the command.
-const FORMS: [(&str, &str); 6] = [
-    ("{} || true", "`||` runs a branch that does not fail"),
-    ("{} || :", "`||` runs a branch that does not fail"),
-    (
-        "{} || echo it failed",
-        "`||` runs a branch that does not fail",
-    ),
-    (
-        "({}; true)",
-        "it runs in a subshell with a command after it",
-    ),
-    ("set +e\n          {}", "`set +e` comes before it"),
-    (
-        "if {}; then echo it passed; fi",
-        "it is the condition of an `if` whose branch for its failure does not fail",
-    ),
+/// The forms that let a command's failure through; `{}` is the command.
+const FORMS: [&str; 6] = [
+    "{} || true",
+    "{} || :",
+    "{} || echo it failed",
+    "({}; true)",
+    "set +e\n          {}",
+    "if {}; then echo it passed; fi",
 ];
 
 /// The line and message of each finding of the workflow with `old` replaced
@@ -67,25 +68,49 @@ fn audit_block() -> &'static str {
     CI.get(start..end).unwrap_or_default()
 }
 
+/// What the shape says of a required line of `job` that is gone, after the
+/// one before it.
+fn gone(job: &str, wanted: &str, after: &str) -> String {
+    format!(
+        "The job `{job}` does not run `{wanted}` at the top level of a step that always runs, after `{after}`, so the failure that line would give may not fail the run."
+    )
+}
+
+/// What the shape says of a line of `job` that names `name` in another form.
+fn named(job: &str, name: &str, text: &str) -> String {
+    format!(
+        "A line of the job `{job}` names `{name}` and is not a line that `REQUIRED` holds there: `{text}`."
+    )
+}
+
+/// The planted form's line that names the command, as the shape reads it: its
+/// last line, which is the command's own unless the form is `set +e`, where
+/// the line is the required line itself after a line that voids it.
+fn naming(form: &str, command: &str) -> Option<String> {
+    let text = form.replace("{}", command);
+    let last = text.lines().last().unwrap_or_default().trim().to_owned();
+    (last != command).then_some(last)
+}
+
 #[test]
 fn every_form_that_lets_the_self_check_s_failure_through_is_found() {
     let step = line_of("      - name: Scan the change's commits and messages for secrets");
-    for (form, said) in FORMS {
+    for form in FORMS {
         let found = planted(
             &format!("{INDENT}{CANARY}\n"),
             &format!("{INDENT}{}\n", form.replace("{}", CANARY)),
         );
+        let mut wanted = vec![(step, gone("verify", CANARY, STRICT))];
+        // From `set +e` on, the step stops on no failure: the scan after it is
+        // gone too.
+        if form.starts_with("set +e") {
+            wanted.push((step, gone("verify", SCAN, CANARY)));
+        }
+        if let Some(text) = naming(form, CANARY) {
+            wanted.push((step, named("verify", ".github/secrets-canary.sh", &text)));
+        }
 
-        assert_eq!(
-            found,
-            [(
-                step,
-                format!(
-                    "A step of `verify` runs `.github/secrets-canary.sh` so that its failure does not fail the step: {said}."
-                )
-            )],
-            "{form}"
-        );
+        assert_eq!(found, wanted, "{form}");
     }
 }
 
@@ -93,20 +118,20 @@ fn every_form_that_lets_the_self_check_s_failure_through_is_found() {
 fn every_form_that_lets_the_audit_s_failure_through_is_found() {
     let step = line_of("      - name: Audit the site's lockfile");
     let block = audit_block();
-    for (form, said) in FORMS {
+    for form in FORMS {
         let found = planted(
             block,
             &format!("{INDENT}{}\n", form.replace("{}", "pnpm --dir site audit")),
         );
+        let text = form.replace("{}", "pnpm --dir site audit");
+        let last = text.lines().last().unwrap_or_default().trim().to_owned();
 
         assert_eq!(
             found,
-            [(
-                step,
-                format!(
-                    "A step of `advisories` runs `pnpm audit` so that its failure does not fail the step: {said}."
-                )
-            )],
+            [
+                (step, gone("advisories", AUDIT, DENY)),
+                (step, named("advisories", "pnpm", &last)),
+            ],
             "{form}"
         );
     }
@@ -118,33 +143,64 @@ fn an_audit_swallowed_inside_the_condition_of_its_if_is_found() {
         "          if ! pnpm --dir site audit; then\n",
         "          if ! (pnpm --dir site audit || true); then\n",
     );
+    let step = line_of("      - name: Audit the site's lockfile");
 
     assert_eq!(
         found,
-        [(
-            line_of("      - name: Audit the site's lockfile"),
-            "A step of `advisories` runs `pnpm audit` so that its failure does not fail the step: `||` runs a branch that does not fail.".to_owned()
-        )]
+        [
+            (step, gone("advisories", AUDIT, DENY)),
+            (
+                step,
+                named(
+                    "advisories",
+                    "pnpm",
+                    "if ! (pnpm --dir site audit || true); then"
+                )
+            ),
+        ]
     );
 }
 
 #[test]
-fn a_form_whose_branch_for_the_failure_fails_is_no_finding() {
+fn a_form_whose_branch_fails_is_still_not_its_required_line() {
     let block = audit_block();
+    let step = line_of("      - name: Audit the site's lockfile");
     let braced = planted(
         block,
         "          pnpm --dir site audit || { echo it failed; exit 1; }\n",
-    );
-    let otherwise = planted(
-        block,
-        "          if pnpm --dir site audit; then\n            echo it passed\n          else\n            exit 1\n          fi\n",
     );
     let negated = planted(
         &format!("{INDENT}{CANARY}\n"),
         &format!("{INDENT}if ! {CANARY}; then echo it failed; exit 1; fi\n"),
     );
+    let scan = line_of("      - name: Scan the change's commits and messages for secrets");
 
-    assert_eq!(braced, Vec::new());
-    assert_eq!(otherwise, Vec::new());
-    assert_eq!(negated, Vec::new());
+    assert_eq!(
+        braced,
+        [
+            (step, gone("advisories", AUDIT, DENY)),
+            (
+                step,
+                named(
+                    "advisories",
+                    "pnpm",
+                    "pnpm --dir site audit || { echo it failed; exit 1; }"
+                )
+            ),
+        ]
+    );
+    assert_eq!(
+        negated,
+        [
+            (scan, gone("verify", CANARY, STRICT)),
+            (
+                scan,
+                named(
+                    "verify",
+                    ".github/secrets-canary.sh",
+                    &format!("if ! {CANARY}; then echo it failed; exit 1; fi")
+                )
+            ),
+        ]
+    );
 }

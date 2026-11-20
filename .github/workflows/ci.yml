@@ -88,12 +88,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          args=(--event "$EVENT" --ref "$REF")
-          if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ]; then
-            args+=(--base "$BASE")
-          fi
-          target/debug/xtask ci plan "${args[@]}" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+        run: target/debug/xtask ci plan --event "$EVENT" --ref "$REF" --base "$BASE" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
 
       # `ci-ok` and `rules` take the tool by this artefact's id and check it
       # against this hash, so that nothing written into the run's artefacts
@@ -330,13 +325,13 @@ jobs:
       # commits' trailers where git does not read them, and the pull request's
       # last run was against the `main` it merges into. `ci plan` decides it
       # (`against=`), and an empty one fails as a base that names no commit.
+      # Every command whose failure is a verdict is held to its exact line by
+      # `REQUIRED` of `tools/xtask/src/ci/shape/required.rs`.
       - name: Verify every stage, the change against its base
         id: verify
         env:
           AGAINST: ${{ needs.plan.outputs.against }}
-        run: |
-          args=(--all --base "$AGAINST")
-          cargo xtask verify "${args[@]}" | tee "$RUNNER_TEMP/findings"
+        run: cargo xtask verify --all --base "$AGAINST" | tee "$RUNNER_TEMP/findings"
 
       - name: Keep the tests' reports
         if: ${{ always() }}
@@ -434,8 +429,11 @@ jobs:
           sha256: ${{ steps.pins.outputs.cargo-deny-sha256 }}
           programs: cargo-deny
 
+      # The policy by its path, as the stage `deny` reads it: with no path,
+      # cargo-deny takes `.deny.toml` or `.cargo/deny.toml` when the root
+      # holds no `deny.toml`, in silence.
       - name: Check the advisories
-        run: cargo deny check advisories
+        run: cargo deny --config deny.toml check advisories
 
       - name: Install pnpm at its pin
         uses: $/.github/actions/release-tool
