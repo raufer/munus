@@ -1,0 +1,144 @@
+# The conformance kit
+
+The kit is the reference model's scenarios as data. Each scenario is a **vector**: the inputs a space is given, in the specification's terms, and what the model observed after each. An implementation conforms on a vector when, given the same inputs, it gives the same observations. You need [the specification](spec/kernel.md) and this page, and never the model's code. The kit holds what the specification calls its first area: the text that carries no `[awaits the model]` mark. §13 says what conforms; this page says how the kit is written and replayed.
+
+The vectors are under `spec/vectors/`, one file each, recorded from the reference model of the specification's current version. `spec/recorded.json` lists every test of the model's suite, with the vectors recorded from it, or why it has none.
+
+## Replaying the kit
+
+An implementation is reached through a **driver** of three calls:
+
+```
+new(settings) -> state
+step(state, step) -> (state, observation)
+read(state, query) -> answer
+```
+
+- `new` makes a fresh space whose settings are the specification's defaults (§6.7), overlaid by the vector's `settings`.
+- `step` applies one step, the input part of a line without `step` and `expect`, and returns the new state and the observation: `{"outcome", "refusal"?, "receipt"?, "entries"}`. A refused step returns the state the refusal leaves: unchanged, but for the ends that admission recorded on its way (§1.1).
+- `read` answers one read, and `null` for a thing that does not exist.
+
+The state is whatever the implementation keeps: a handle to a server, an object, a database. The replayer only passes it back.
+
+For each vector, the replayer calls `new` with its settings; then, for each step, puts in place of each name the value it is bound to, calls `step`, and compares the observation; then asks every read stated so far, and compares each with its answer as last stated.
+
+In this repository, `tools/replay` is the replayer, and it replays against the kernel's driver:
+
+```sh
+cargo run -q -p replay -- spec/vectors                  # every vector
+cargo run -q -p replay -- spec/vectors/<name>.jsonl     # one
+cargo run -q -p replay -- --format json spec/vectors    # each vector's result as JSON
+```
+
+Each vector that failed is one line that names its file, its line, the step and observation of the first difference, what was expected and what came. A summary follows. The run exits 0 when no vector failed.
+
+**Not built.** An implementation built in parts answers what it has not built with `{"not_built": "<what>"}`: `step` in place of an observation, for an input it cannot take, and `read` in place of an answer, for a read it cannot give. `<what>` says which, in the step's or the read's own words, such as `act rule`, `signal pull` or `read turn`. The replayer then stops that vector and counts it **out of scope**, with the step and the `<what>`. A vector is *passed* when every observation of every step, and every standing read after it, was the same; *failed* at the first difference, or when the driver raises; *out of scope* at the first input or read not built, provided no difference came before it. A run fails only if a vector failed. A driver answers not built only for an input or a read it has not built at all: one built in part answers as it can, and the comparison decides.
+
+## The format
+
+A vector is a file of JSON lines. The first line is its head; each next line is one step with what it expects.
+
+### The head
+
+```json
+{"vector": "<name>", "scenario": "<the model's test it was recorded from>",
+ "settings": {"rate": null, "burst": null, "limit for a pair": null}}
+```
+
+`settings` holds only what differs from the specification's defaults, by the names that §6.7 gives the lines, the attribute the guards count by and the line on spend on wakes. `null` means **no line**: the guard does not hold at all. A pair of numbers is `[count, window in seconds]`; a time or a length is in seconds.
+
+### Values
+
+- **Time** is a number of seconds from the start of the vector, and every space starts at time 0. `deadline`, `expires` and `reply_by` are times on that clock, as are an entry's `time` and `due` and a read's `deadline`, `expires` and `ended_at`. `advance`, `length`, a card's or a door's `wait`, and every setting's window are lengths, in seconds.
+- **A seat** is written `"<role>/<point>"`: the role is the text up to the first `/`, the point all the rest, so `"edit//a"` is the point `/a` of the role `edit`. A point that is an interval is `{"role": r, "interval": [parent, low, high]}`.
+- **A principal** is its name, as the identity seam returns it.
+- **A name** is a string that starts with `@`, such as `"@task3"`: an id that the implementation makes. See "Names".
+- **A digest of an act** is `{"digest_of": {...}}`: the digest that the plane computes of what an act said (§6.4), taken over a send's `to`, `content`, `copies` and `about`, and a selection's `to` and `content`, and no other part. The implementation computes its own digest.
+- **A line** (§4.7), in an input, is `"all"`, `"majority"`, `"none"` or `{"k_of_n": k}`; a set's read gives it as §13's table states it.
+
+### Steps
+
+Every step has `"step"`, its number from 1, and `"do"`. The rest depends on `do`.
+
+| `do` | Fields | What it is |
+|---|---|---|
+| `act` | `act`, `by`, `as`, and the act's fields | an act of §7, by the principal `by`, made as the seat `as` |
+| `signal` | `signal`, `by`, and the signal's fields | a signal of §1.3: `heartbeat` (`hold`), `pull` (`as`, `turn`, `fetch`) or `cursor` (`shown`) |
+| `time` | `advance` | the clock moves on by that many seconds |
+| `courier` | | one pass of the courier (§8.2) |
+| `reply` | `door`, `task` or `wake`, `answer` | a door's reply to a hand, or its answer to a wake (§8.4) |
+| `unsent` | `door` | the door's outstanding push could not be sent (§8.4) |
+| `door` | `by`, `registration`, `push`?, `wait`?, `at_once`? | the registration's door opens |
+| `card` | `by`, `registration`, and what the card states | what the registration's card states (§8.4, §12) |
+| `outage` | `length` | an interruption of that many seconds (§5) |
+| `backup`, `restore` | | a backup of the space's ledger, and a restore of the last one (§9, clause 4) |
+| `resource` | `by`, `hold`, `resource` | the token of `hold`'s chain shown at a resource that keeps the largest it has seen (§3.3) |
+| `read` | `read`, a query | a read that is refused, with its code, as an act's refusal is: the one of the text is `absence_unstated` (§13). A read that answers is never a step: it is a standing read |
+
+**The seat an act is made as.** Every act states `as`, never guessed. It is `null` in three cases and no other: the owner's acts; a take of a seat in its taker's own name; and a party's act that names no seat, refused `not_holder` for it (§2). An act's entry names its author's seat: `as` itself; or, where `as` is a seat that parties hold, the agent's seat its principal acts through, with `as` as the author's `capacity`; or, where `as` is a registration that covers keys by prefix, the key the act was at.
+
+A role's `declaration` holds §3.2's fields by their names. A `rule` that declares a role appends an entry whose `effects` is empty: the role is declared, and no fact is named.
+
+### What a step expects
+
+```json
+"expect": {"outcome": "admitted", "refusal": {...}, "receipt": {...}, "entries": [...], "reads": [...]}
+```
+
+- **`outcome`**: for an act, `admitted`, `gated` or `refused`; for any other step, `ok` or `refused`. A retry under an id the act already used makes no entry, and its outcome is the one recorded with the first (§8.1).
+- **`refusal`**: `{"code": c}`, and where §8.1 asks for them, `nearest`, `recorded`, `left` and `holders`, and `rule`, the guard that refused it, by its name in §6.7.
+- **`receipt`**: what an act answers its author, as §13's table gives it; `{"accepted": true|false}` for a `resource` step.
+- **`entries`**: every entry the step appended, in order. After a `restore`, that is the restore's own entry and the end of each hold it ended.
+- **`reads`**: the reads whose answer is new or has changed after this step.
+
+### Entries
+
+An entry is §1.1's record, nothing in it renamed; only values are written as the format writes them. `author` is `"plane"`, or `{"principal", "seat", "capacity"}`, each `null` where the act names none. A reaction's entry carries `due`, the time it was due, and `id`, the id the plane derives for it. `effects` lists each fact the entry made or changed, as `{"kind", "id"}`. Revisions are compared exactly. A hold's generation is numbered by the holds begun at its seat: the first hold of a seat is 1 and the next 2, whoever takes it; a renewal keeps its number.
+
+### Reads
+
+A read is a query and its answer. **Reads stand**: after each step the replayer asks every read the vector has stated so far, and compares each with its answer as last stated. So a difference that no answer of a step shows is caught at the step that makes it. Every answer holds the fields that §13's table of what each read returns names for its kind.
+
+| Query | §13's row |
+|---|---|
+| `{"task": t}` | `{task}` |
+| `{"set": s}` | `{set}` |
+| `{"hold": h}` | `{hold}` |
+| `{"gated": g}` | `{gated}` |
+| `{"budget": t, "meter": m}` | `{budget, meter}` |
+| `{"head": seat}`, `{"head": {"set": s}}` | `{head}` |
+| `{"door": h}`, where `h` is the registration's hold | `{door}` |
+| `{"turn": u, "registration": h, "incarnation": n}` | `{turn, registration, incarnation}` |
+| `{"seat": s}` | `{seat}` |
+| `{"wakes": s}` | `{wakes}` |
+| `{"grant": g}` | `{grant}` |
+| `{"measure": kind, "by": field, "absent": how}` | `{measure, by, absent}`; one that cannot be answered answers `{"refused": code}` |
+| `{"record": r}` | `{record}` |
+| `{"message": m}` | `{message}` |
+
+### Names
+
+The plane makes ids; an implementation makes its own. A vector writes each as a name, `@<kind><n>`, numbered by kind in the order it first appears.
+
+- In an expected observation, a name that is not yet bound binds to the value at that place in the actual observation; a name already bound must be that value. Two names never bind one value. Within a step, the receipt binds first, then the entries, then the reads in the order listed.
+- In an input, a name is replaced by the value it is bound to, which an earlier observation always bound.
+
+So an implementation that numbers its ids otherwise still passes, as long as each id stands for the same thing throughout. A name stands only at a place that holds an id the plane made, and anywhere else a string is a literal, written as the scenario gave it: a turn named `t1` stays `t1`. The places are listed in `models/reference/record/places.py`.
+
+### "The same"
+
+- Strings, booleans and `null` are the same when identical; numbers when equal, so `10` and `10.0` are the same.
+- An object in an expectation lists the keys compared. An actual answer may carry more keys, which are ignored.
+- A list is compared item by item, in order, and must be as long.
+
+## What the kit does not cover
+
+- The rules marked `[awaits the model]`, which §13's table lists.
+- An entry's fields that §1.1 leaves for later: each effect's generation, and an entry's own id, its digest and the hash chain.
+- A refusal's fix, and the count of refusals.
+- The reads the model holds no state for: projection and grades (§8.3), briefs and cursors beyond `shown`, subscriptions and milestones.
+- A record's `counts` once its witness takes a task opened under the task it is over (§6.3, §10): no observation names the record, so no vector can read it.
+
+## How the kit is made
+
+The kit is recorded from the reference model's own suite by `models/reference/record/`. A step is kept only where replaying it through the model's surface into a fresh model gives the same answer and the same whole state as the test saw; a scenario that cannot be recorded so is listed in `spec/recorded.json` with why, and never forced. The model's suite holds the kit: every vector replays through the surface, the report accounts for every test, and every section of the specification is carried by a vector or marked as awaiting the model.
