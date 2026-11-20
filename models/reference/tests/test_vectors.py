@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The conformance kit's vectors, as `record/record.py` recorded them into `spec/vectors/`, held against this model, its
-suite and the text: each replays through the surface and an edited one does not, the report accounts for every test, and
-every section of the text is carried by a vector or marked as awaiting the model (§13). The recorder leaves these
-tests out by name."""
+suite and the text: each replays through the surface; the comparison finds each kind of difference and passes what is
+the same; the report accounts for every test and every vector's steps; and every section of the text is carried by a
+vector or marked as awaiting the model (§13). The recorder leaves these tests out by name."""
 import ast
 import json
 import re
@@ -134,23 +134,106 @@ def test_a_vector_edited_by_one_value_differs_from_the_model_at_that_value():
     assert said == "step 1 entries[0].revision: expected 2, got 1"
 
 
-def test_the_report_accounts_for_every_test_of_the_suite():
-    """The report accounts for every test of the suite, and names every committed vector.
+# The committed vector that the comparison's own tests edit, one way at a time: eight steps, among them a take's
+# receipt, a send's reads of a head, a task, a budget and a message, a take that makes the task's read untrue, a pull
+# whose turn reads a list, and a send refused `over_budget`.
+SMALL = "test_budgets__test_a_send_whose_sum_is_more_than_is_left_is_refused_whole.jsonl"
 
-    Scenario: `spec/recorded.json`, which the recorder writes with one row for each test it ran, beside the test
-    functions of this suite, read from its source, and the files under `spec/vectors/`.
+
+def stated(lines, step, kind):
+    """Returns the read of `kind` that the step numbered `step` states, as the vector holds it."""
+    return next(read for read in lines[step]["expect"]["reads"] if kind in read["read"])
+
+
+def compared(edit):
+    """Returns what the comparison says of the small vector after `edit`: its first difference, or `None`."""
+    lines = json.loads(json.dumps(vectors()[SMALL]))
+    edit(lines)
+    try:
+        check.vector(lines)
+    except check.Mismatch as mismatch:
+        return str(mismatch)
+    return None
+
+
+def test_the_comparison_finds_each_kind_of_difference_where_it_is():
+    """The comparison finds each kind of difference that `docs/kit.md` names, at its step and its place.
+
+    Scenario: the committed vector of a send whose sum is more than is left, refused whole (§1.5), edited one way at a
+    time by code: its refused step's outcome; that refusal's code; a send's receipt; an entry's revision; a read's
+    answer at the step that states it; a standing read, the task stated waiting, whose later statement is removed though
+    a take makes it untrue; a turn's list of fetched tasks one item longer, and a head one item shorter; a name met again
+    with another value; a second name for a value already named; and a key that the expectation lists and the answer
+    lacks. What varies is the edit; each replays through the model's surface.
+
+    Expected behavior:
+    - each edit differs at the first step and place it makes untrue, in the words the comparison gives, whole: the
+      outcome and the refusal's code at step 8, the receipt at step 5, the entry at step 1, the budget's `left` at step
+      5, the task's `position` at step 6, the turn's `fetched` at step 7, the head at step 5, and at steps 4 and 6 the
+      receipts' names, and at step 4 the seat's missing key.
+    """
+    turn = '{"incarnation": 1, "registration": "@hold2", "turn": "work"}'
+    cases = [
+        (lambda v: v[8]["expect"].update(outcome="admitted"), "step 8 outcome: expected 'admitted', got 'refused'"),
+        (lambda v: v[8]["expect"]["refusal"].update(code="overrun"),
+         "step 8 refusal.code: expected 'overrun', got 'over_budget'"),
+        (lambda v: v[5]["expect"]["receipt"].update(outcome="gated"),
+         "step 5 receipt.outcome: expected 'gated', got 'admitted'"),
+        (lambda v: v[1]["expect"]["entries"][0].update(revision=2), "step 1 entries[0].revision: expected 2, got 1"),
+        (lambda v: stated(v, 5, "budget")["answer"].update(left=9),
+         'step 5 read {"budget": "@task1", "meter": "money"}.left: expected 9, got 10'),
+        (lambda v: v[6]["expect"].update(reads=[]),
+         "step 6 read {\"task\": \"@task1\"}.position: expected 'waiting', got 'taken'"),
+        (lambda v: stated(v, 7, "turn")["answer"]["fetched"].append("@task1"),
+         "step 7 read %s.fetched: expected 2 items, got ['t1']" % turn),
+        (lambda v: stated(v, 5, "head")["answer"].clear(),
+         "step 5 read {\"head\": \"agent/bo\"}: expected 0 items, got [{'word': 'task', 'fact': 't1'}]"),
+        (lambda v: v[4]["expect"]["receipt"].update(ref="@hold1"), "step 4 receipt.ref: @hold1 is 'b1', and here 'b2'"),
+        (lambda v: v[6]["expect"]["receipt"].update(ref="@task2"),
+         "step 6 receipt.ref: 't1' is already @task1, not @task2"),
+        (lambda v: stated(v, 4, "seat")["answer"].update(nowhere=1),
+         'step 4 read {"seat": "agent/bo"}: `nowhere` is missing'),
+    ]
+
+    assert [compared(edit) for edit, _ in cases] == [said for _, said in cases]
+
+
+def test_the_comparison_passes_what_the_page_calls_the_same():
+    """The comparison passes what `docs/kit.md` calls the same: a number however written, and an answer's unlisted key.
+
+    Scenario: the same committed vector, as it is; with the budget's `amount` written `10.0` where the model gives `10`;
+    and with the budget's `overrun` taken out of what the expectation lists, though the model's answer holds it.
+
+    Expected behavior:
+    - the vector as committed, the number written otherwise and the key not listed each replay with no difference.
+    """
+    assert [
+        compared(lambda v: None),
+        compared(lambda v: stated(v, 5, "budget")["answer"].update(amount=10.0)),
+        compared(lambda v: stated(v, 5, "budget")["answer"].pop("overrun")),
+    ] == [None, None, None]
+
+
+def test_the_report_accounts_for_every_test_of_the_suite():
+    """The report accounts for every test of the suite, and names every committed vector with its count of steps.
+
+    Scenario: `spec/recorded.json`, which the recorder writes with one row for each test it ran, each recorded row
+    naming its vectors with the count of steps of each, beside the test functions of this suite, read from its source,
+    and the files under `spec/vectors/`.
 
     Expected behavior:
     - every row is recorded, excluded or unrecordable; a recorded row names its vectors, and every other row its
       reason;
     - every test function of the suite has a row, and every row names a test function of the suite;
     - each test of this file is excluded as a holder of the vectors, which no recording made;
-    - the vectors that the recorded rows name are the files under `spec/vectors/`, each once.
+    - the vectors that the recorded rows name are the files under `spec/vectors/`, each once;
+    - each file holds as many steps as its row gives it.
     """
     rows = json.loads(REPORT.read_text())
     tests = suite()
-    named = [vector for row in rows for vector in row.get("vectors", [])]
+    named = [(vector, steps) for row in rows for vector, steps in row.get("vectors", {}).items()]
     holders = [test for test in tests if test.startswith("tests/test_vectors.py::")]
+    held = vectors()
 
     assert [row["test"] for row in rows if row["status"] not in STATUSES
             or (row["status"] == "recorded") != bool(row.get("vectors"))
@@ -159,7 +242,8 @@ def test_the_report_accounts_for_every_test_of_the_suite():
     assert sorted({unparametrised(row["test"]) for row in rows} - set(tests)) == []
     assert [(row["test"], row["status"], row.get("reason")) for row in rows if row["test"] in holders] == [
         (test, "excluded", "holds the recorded vectors against the model: it is no scenario") for test in sorted(holders)]
-    assert sorted(name + ".jsonl" for name in named) == sorted(vectors())
+    assert sorted(name + ".jsonl" for name, _ in named) == sorted(held)
+    assert [(name, steps) for name, steps in named if len(held.get(name + ".jsonl", [])) - 1 != steps] == []
 
 
 def test_every_section_of_the_text_carries_a_vector_or_a_mark():

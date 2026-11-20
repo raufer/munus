@@ -48,6 +48,8 @@ REPORT = os.environ.get("RECORD_REPORT", os.path.join(ROOT, "spec", "recorded.js
 HOLDERS = frozenset("tests/test_vectors.py::" + name for name in (
     "test_every_committed_vector_replays_through_the_surface",
     "test_a_vector_edited_by_one_value_differs_from_the_model_at_that_value",
+    "test_the_comparison_finds_each_kind_of_difference_where_it_is",
+    "test_the_comparison_passes_what_the_page_calls_the_same",
     "test_the_report_accounts_for_every_test_of_the_suite",
     "test_every_section_of_the_text_carries_a_vector_or_a_mark",
 ))
@@ -1172,7 +1174,7 @@ def finish(rec, outcome):
         report["literals_with_an_ids_text"] = sorted("%s = %s" % x for x in LITERALS)
     nodeid = rec.nodeid
     base = re.sub(r"[^A-Za-z0-9_.-]+", "_", nodeid.replace("tests/", "").replace(".py::", "__"))
-    names = []
+    names = {}                                          # each vector's name, with its count of steps
     for k, lines in enumerate(vectors, 1):
         name = base if len(vectors) == 1 else "%s.%d" % (base, k)
         lines[0]["vector"] = name
@@ -1180,7 +1182,7 @@ def finish(rec, outcome):
         with open(os.path.join(OUT, name + ".jsonl"), "w") as f:
             for line in lines:
                 f.write(json.dumps(line, sort_keys=False, separators=(",", ":")) + "\n")
-        names.append(name)
+        names[name] = len(lines) - 1
     report["cut_via"] = sorted({c for c in cut_via if c})
     report.update(status="recorded", vectors=names, steps=sum(len(v) - 1 for v in vectors),
                   calls=sorted({(e["fn"] or "settings", step_form(e["step"])) for e in rec.edges}))
@@ -1232,8 +1234,8 @@ def pytest_runtest_logreport(report):
 
 
 def pytest_sessionfinish(session):
-    """Writes the report: each test of the run by its id, in order, recorded with its vectors and the paths it left
-    out, or not, with why."""
+    """Writes the report: each test of the run by its id, in order, recorded with its vectors, each with its count of
+    steps, and the paths it left out, or not, with why."""
     rows = []
     for r in sorted(RESULTS, key=lambda r: r["nodeid"]):
         row = dict(test=r["nodeid"], status=r["status"])
