@@ -65,15 +65,24 @@ def write(text, generated):
 
 CASES = [
     # (what holds, the text, the generated tables as (generator, name, table), the text written, what is not placed)
-    ("a table is written in place of the one under its header, and the prose around it stays",
-     "a\n\n| H | I |\n|---|---|\n| old | 1 |\n\nb", [("g", "t", "| H | I |\n|---|---|\n| new | 2 |\n| more | 3 |")],
-     "a\n\n| H | I |\n|---|---|\n| new | 2 |\n| more | 3 |\n\nb", []),
+    ("a table is written in place of the one under its header, all its rows, and the prose and a table of another "
+     "header stay",
+     "a\n\n| H | J |\n|---|---|\n| x | 0 |\n\n| H | I |\n|---|---|\n| old | 1 |\n| old | 2 |\n| old | 3 |\n| old | 4 |\n\nb",
+     [("g", "t", "| H | I |\n|---|---|\n| new | 2 |\n| more | 3 |")],
+     "a\n\n| H | J |\n|---|---|\n| x | 0 |\n\n| H | I |\n|---|---|\n| new | 2 |\n| more | 3 |\n\nb", []),
     ("tables that share a header are written in the generator's order, which is the text's",
      "| H |\n|---|\n| 1 |\n\nx\n\n| H |\n|---|\n| 2 |", [("g", "a", "| H |\n|---|\n| one |"), ("g", "b", "| H |\n|---|\n| two |")],
      "| H |\n|---|\n| one |\n\nx\n\n| H |\n|---|\n| two |", []),
     ("prose on the last row's line, after its last `|`, stays on that line",
      "| H |\n|---|\n| 1 | A sentence.\nc", [("g", "t", "| H |\n|---|\n| 2 |")],
      "| H |\n|---|\n| 2 | A sentence.\nc", []),
+    ("a table that grows leaves the tables after it where they were",
+     "| A |\n|---|\n| 1 |\n\n| B |\n|---|\n| 2 |",
+     [("g", "a", "| A |\n|---|\n| 1 |\n| 1b |\n| 1c |"), ("h", "b", "| B |\n|---|\n| two |")],
+     "| A |\n|---|\n| 1 |\n| 1b |\n| 1c |\n\n| B |\n|---|\n| two |", []),
+    ("a header that the text holds more often than the generator gives it is not written, and is named",
+     "| H |\n|---|\n| 1 |\n\n| H |\n|---|\n| 2 |", [("g", "t", "| H |\n|---|\n| 3 |")],
+     "| H |\n|---|\n| 1 |\n\n| H |\n|---|\n| 2 |", ["g: t (its header is in the text 2 times, for 1 tables)"]),
     ("a table whose header is not in the text is not written, and is named",
      "| H |\n|---|\n| 1 |", [("g", "t", "| K |\n|---|\n| 2 |")],
      "| H |\n|---|\n| 1 |", ["g: t (its header is in the text 0 times, for 1 tables)"]),
