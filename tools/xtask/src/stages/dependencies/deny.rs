@@ -420,7 +420,11 @@ fn fix(diagnostic: &Diagnostic, about: About<'_>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{diagnostics, parent_named, unconfigured};
+    use std::collections::BTreeMap;
+
+    use super::{diagnostics, findings, parent_named, unconfigured};
+    use crate::map::workspace::{Dependency, Member, Section};
+    use crate::stages::dependencies::Members;
 
     /// What cargo-deny 0.21.0 printed for `cli` depending on `rusqlite`,
     /// which `wire` alone may wrap, and a licence allowed that no crate
@@ -459,6 +463,57 @@ mod tests {
             Some("cli")
         );
         assert_eq!(parent_named("crate 'rusqlite' is banned"), None);
+    }
+
+    /// A member `host` that depends on `tool`, as its manifest declares it.
+    fn members() -> Members {
+        let member = |name: &str, dependencies: Vec<Dependency>| Member {
+            name: name.to_owned(),
+            word: name.to_owned(),
+            folder: format!("crates/{name}"),
+            manifest: format!("crates/{name}/Cargo.toml"),
+            dependencies,
+            examples_and_benches: Vec::new(),
+        };
+        let tool = Dependency {
+            name: "tool".to_owned(),
+            key: "tool".to_owned(),
+            section: Section::Normal,
+            folder: Some("crates/tool".to_owned()),
+            target: None,
+        };
+        Members {
+            members: vec![member("host", vec![tool]), member("tool", Vec::new())],
+            texts: BTreeMap::from([
+                (
+                    "crates/host/Cargo.toml".to_owned(),
+                    "[package]\nname = \"host\"\n\n[dependencies]\ntool = { path = \"../tool\" }\n"
+                        .to_owned(),
+                ),
+                (
+                    "crates/tool/Cargo.toml".to_owned(),
+                    "[package]\n".to_owned(),
+                ),
+            ]),
+        }
+    }
+
+    #[test]
+    fn a_licence_is_traced_neither_onto_nor_through_a_test_s_dependency() {
+        // `bad` is reached from `tool` through `helper`, which `tool` uses
+        // in its tests alone; `host` depends on `tool`, whose tests' crates
+        // it never builds.
+        let printed = r#"{"fields":{"code":"rejected","graphs":[{"Krate":{"name":"bad","version":"1.0.0"},"parents":[{"Krate":{"name":"helper","version":"1.0.0"},"parents":[{"Krate":{"kind":"dev","name":"tool","version":"0.1.0"},"parents":[{"Krate":{"name":"host","version":"0.1.0"}}]}]}]}],"labels":[{"column":1,"line":7,"message":"rejected: license is not explicitly allowed","span":"MPL-2.0"}],"message":"failed to satisfy license requirements","severity":"error"},"type":"diagnostic"}"#;
+
+        let found = findings(&diagnostics(printed), &members());
+
+        assert_eq!(
+            found
+                .iter()
+                .map(|finding| (finding.path.as_str(), finding.line))
+                .collect::<Vec<_>>(),
+            [("deny.toml", 7)]
+        );
     }
 
     #[test]
