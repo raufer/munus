@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# The structural rules of the ten, for ast-grep. `cargo xtask verify` runs
+# `ast-grep scan` with them over the crates a change affects, and
+# `ast-grep test` over their cases. Each rule has cases that pass and cases
+# that must fail, in `tests/`.
+ruleDirs:
+  - rules
+testConfigs:
+  - testDir: tests

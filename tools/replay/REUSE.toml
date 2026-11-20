@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# The tool's schemas and its own vectors are JSON, which carries no comment,
+# so they are licensed here.
+version = 1
+
+[[annotations]]
+path = ["schemas/*.json", "tests/replay/vectors/*.jsonl"]
+SPDX-FileCopyrightText = "The munus Authors"
+SPDX-License-Identifier = "Apache-2.0"

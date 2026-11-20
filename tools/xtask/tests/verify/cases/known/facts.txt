@@ -1,0 +1,314 @@
+=== facts.rs
+// SPDX-License-Identifier: Apache-2.0
+//! Each kind of Rust test that `TEST-016` reads.
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[ignore = "slow"]
+    fn ignored() {
+        assert_eq!(1, 1);
+        assert!(true);
+    }
+
+    mod inner {
+        #[tokio::test]
+        async fn in_a_module() {
+            debug_assert!(true);
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "boom")]
+    fn panics_with_its_message() { panic!("boom") }
+
+    #[test]
+    fn asserts_nothing() {}
+
+    // A skip on one platform.
+    #[cfg_attr(windows, ignore)]
+    #[test]
+    fn skipped_on_windows() { assert!(true, "a { brace"); }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn with_arguments() {
+        assert_ne!(1, 2);
+    }
+
+    fn a_helper() {
+        assert!(true);
+    }
+}
+
+#[cfg(all(test, unix))]
+mod off {
+    #[test]
+    fn compiled_on_unix_alone() {
+        assert_matches!(Some(1), Some(_));
+    }
+}
+=== test_facts.py
+# SPDX-License-Identifier: Apache-2.0
+"""Each kind of Python test that `TEST-016` reads."""
+
+import pytest
+
+
+def helper():
+    assert True
+
+
+def test_first():
+    assert 1 == 1
+    assert 2 == 2
+
+
+@pytest.mark.skip(reason="slow")
+def test_second():
+    assert True
+
+
+class TestGroup:
+    def test_third(self):
+        with pytest.raises(ValueError, match="boom"):
+            raise ValueError("boom")
+
+    @pytest.mark.xfail
+    def test_fourth(self):
+        self.assertEqual(1, 1)
+
+    def test_fifth(self):
+        pytest.skip("not today")
+
+    def test_sixth(self):
+        def test_inner():
+            assert True
+        mock = object()
+        mock.assert_called_once()
+
+
+@pytest.mark.skip
+class TestSkipped:
+    def test_seventh(self):
+        assert True
+
+
+class Helpers:
+    def test_not_collected(self):
+        assert True
+
+
+@pytest.mark.parametrize("on", [True, False])
+async def test_eighth(on):
+    assert on in (True, False)
+=== test_marked.py
+# SPDX-License-Identifier: Apache-2.0
+"""A module whose `pytestmark` skips every test in it."""
+
+import pytest
+
+pytestmark = pytest.mark.skipif(True, reason="never on this machine")
+
+
+def test_one():
+    assert True
+
+
+def test_two():
+    assert True
+=== forms.rs
+// SPDX-License-Identifier: Apache-2.0
+//! Each form of a skip and of an expected panic that `TEST-016` reads, and
+//! the attributes that only look like one.
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[ignore]
+    fn ignored_bare() {
+        assert!(true);
+    }
+
+    #[test]
+    #[ignore = "slow on a laptop"]
+    fn ignored_with_a_reason() {
+        assert!(true);
+    }
+
+    #[test]
+    #[ignore =
+        "a reason on a line of its own"]
+    fn ignored_with_a_reason_wrapped() {
+        assert!(true);
+    }
+
+    #[test]
+    #[cfg_attr(windows, ignore)]
+    fn ignored_on_windows() {
+        assert!(true);
+    }
+
+    #[test]
+    #[cfg_attr(
+        any(target_os = "windows", target_os = "macos"),
+        ignore = "the clock of these machines is coarse"
+    )]
+    fn ignored_on_two_machines() {
+        assert!(true);
+    }
+
+    #[test]
+    #[should_panic]
+    fn panics_bare() {
+        panic!("boom")
+    }
+
+    #[test]
+    #[should_panic(expected = "boom")]
+    fn panics_with_its_message() {
+        panic!("boom")
+    }
+
+    #[test]
+    #[should_panic(
+        expected = "a message long enough that the formatter wraps the attribute over lines"
+    )]
+    fn panics_with_a_long_message() {
+        panic!("a message long enough that the formatter wraps the attribute over lines")
+    }
+
+    #[test]
+    #[cfg_attr(not(miri), should_panic)]
+    fn panics_off_miri() {
+        panic!("boom")
+    }
+
+    #[test]
+    #[cfg_attr(not(miri), should_panic(expected = "boom"))]
+    fn panics_with_its_message_off_miri() {
+        panic!("boom")
+    }
+
+    #[test]
+    #[cfg_attr(
+        not(miri),
+        should_panic(expected = "a message long enough that the formatter wraps it")
+    )]
+    fn panics_with_a_long_message_off_miri() {
+        panic!("a message long enough that the formatter wraps it")
+    }
+
+    #[test]
+    #[ignored_by_design]
+    fn looks_ignored() {
+        assert!(true);
+    }
+
+    #[test]
+    /// Marks nothing: it quotes `#[ignore]` and `#[should_panic(expected = "x")]`.
+    fn quotes_the_attributes_in_its_doc() {
+        assert!(true);
+    }
+
+    #[test]
+    #[cfg_attr(feature = "slow", doc = "ignore it, and should_panic(expected) too")]
+    fn holds_the_words_in_a_string() {
+        assert_eq!("should_panic", "should_panic");
+    }
+}
+=== $ ast-grep scan --inline-rules <RULES> --json=stream facts.rs test_facts.py test_marked.py forms.rs
+{"ruleId":"python-oracle","file":"test_marked.py","range":{"byteOffset":{"start":204,"end":215},"start":{"line":9}}}
+{"ruleId":"python-oracle","file":"test_marked.py","range":{"byteOffset":{"start":238,"end":249},"start":{"line":13}}}
+{"ruleId":"python-skip-file","file":"test_marked.py","range":{"byteOffset":{"start":112,"end":181},"start":{"line":5}}}
+{"ruleId":"python-test","file":"test_marked.py","range":{"byteOffset":{"start":184,"end":215},"start":{"line":8}},"metaVariables":{"single":{"NAME":{"text":"test_one"}}}}
+{"ruleId":"python-test","file":"test_marked.py","range":{"byteOffset":{"start":218,"end":249},"start":{"line":12}},"metaVariables":{"single":{"NAME":{"text":"test_two"}}}}
+{"ruleId":"python-test","file":"test_facts.py","range":{"byteOffset":{"start":141,"end":194},"start":{"line":10}},"metaVariables":{"single":{"NAME":{"text":"test_first"}}}}
+{"ruleId":"python-test","file":"test_facts.py","range":{"byteOffset":{"start":230,"end":264},"start":{"line":16}},"metaVariables":{"single":{"NAME":{"text":"test_second"}}}}
+{"ruleId":"python-test","file":"test_facts.py","range":{"byteOffset":{"start":288,"end":400},"start":{"line":21}},"metaVariables":{"single":{"NAME":{"text":"test_third"}}}}
+{"ruleId":"python-test","file":"test_facts.py","range":{"byteOffset":{"start":429,"end":482},"start":{"line":26}},"metaVariables":{"single":{"NAME":{"text":"test_fourth"}}}}
+{"ruleId":"python-test","file":"test_facts.py","range":{"byteOffset":{"start":488,"end":542},"start":{"line":29}},"metaVariables":{"single":{"NAME":{"text":"test_fifth"}}}}
+{"ruleId":"python-test","file":"test_facts.py","range":{"byteOffset":{"start":548,"end":677},"start":{"line":32}},"metaVariables":{"single":{"NAME":{"text":"test_sixth"}}}}
+{"ruleId":"python-test","file":"test_facts.py","range":{"byteOffset":{"start":578,"end":619},"start":{"line":33}},"metaVariables":{"single":{"NAME":{"text":"test_inner"}}}}
+{"ruleId":"python-test","file":"test_facts.py","range":{"byteOffset":{"start":721,"end":764},"start":{"line":41}},"metaVariables":{"single":{"NAME":{"text":"test_seventh"}}}}
+{"ruleId":"python-test","file":"test_facts.py","range":{"byteOffset":{"start":786,"end":835},"start":{"line":46}},"metaVariables":{"single":{"NAME":{"text":"test_not_collected"}}}}
+{"ruleId":"python-test","file":"test_facts.py","range":{"byteOffset":{"start":884,"end":941},"start":{"line":51}},"metaVariables":{"single":{"NAME":{"text":"test_eighth"}}}}
+{"ruleId":"python-skip","file":"test_facts.py","range":{"byteOffset":{"start":197,"end":264},"start":{"line":15}}}
+{"ruleId":"python-skip","file":"test_facts.py","range":{"byteOffset":{"start":198,"end":229},"start":{"line":15}}}
+{"ruleId":"python-skip","file":"test_facts.py","range":{"byteOffset":{"start":406,"end":482},"start":{"line":25}}}
+{"ruleId":"python-skip","file":"test_facts.py","range":{"byteOffset":{"start":518,"end":542},"start":{"line":30}}}
+{"ruleId":"python-skip","file":"test_facts.py","range":{"byteOffset":{"start":680,"end":764},"start":{"line":39}}}
+{"ruleId":"python-oracle","file":"test_facts.py","range":{"byteOffset":{"start":127,"end":138},"start":{"line":7}}}
+{"ruleId":"python-oracle","file":"test_facts.py","range":{"byteOffset":{"start":163,"end":176},"start":{"line":11}}}
+{"ruleId":"python-oracle","file":"test_facts.py","range":{"byteOffset":{"start":181,"end":194},"start":{"line":12}}}
+{"ruleId":"python-oracle","file":"test_facts.py","range":{"byteOffset":{"start":253,"end":264},"start":{"line":17}}}
+{"ruleId":"python-oracle","file":"test_facts.py","range":{"byteOffset":{"start":323,"end":362},"start":{"line":22}}}
+{"ruleId":"python-oracle","file":"test_facts.py","range":{"byteOffset":{"start":349,"end":361},"start":{"line":22}}}
+{"ruleId":"python-oracle","file":"test_facts.py","range":{"byteOffset":{"start":460,"end":482},"start":{"line":27}}}
+{"ruleId":"python-oracle","file":"test_facts.py","range":{"byteOffset":{"start":608,"end":619},"start":{"line":34}}}
+{"ruleId":"python-oracle","file":"test_facts.py","range":{"byteOffset":{"start":652,"end":677},"start":{"line":36}}}
+{"ruleId":"python-oracle","file":"test_facts.py","range":{"byteOffset":{"start":753,"end":764},"start":{"line":42}}}
+{"ruleId":"python-oracle","file":"test_facts.py","range":{"byteOffset":{"start":824,"end":835},"start":{"line":47}}}
+{"ruleId":"python-oracle","file":"test_facts.py","range":{"byteOffset":{"start":915,"end":941},"start":{"line":52}}}
+{"ruleId":"python-scope","file":"test_facts.py","range":{"byteOffset":{"start":267,"end":677},"start":{"line":20}},"metaVariables":{"single":{"NAME":{"text":"TestGroup"}}}}
+{"ruleId":"python-scope","file":"test_facts.py","range":{"byteOffset":{"start":698,"end":764},"start":{"line":40}},"metaVariables":{"single":{"NAME":{"text":"TestSkipped"}}}}
+{"ruleId":"python-scope","file":"test_facts.py","range":{"byteOffset":{"start":767,"end":835},"start":{"line":45}},"metaVariables":{"single":{"NAME":{"text":"Helpers"}}}}
+{"ruleId":"rust-test","file":"facts.rs","range":{"byteOffset":{"start":154,"end":223},"start":{"line":7}},"metaVariables":{"single":{"NAME":{"text":"ignored"}}}}
+{"ruleId":"rust-test","file":"facts.rs","range":{"byteOffset":{"start":272,"end":339},"start":{"line":14}},"metaVariables":{"single":{"NAME":{"text":"in_a_module"}}}}
+{"ruleId":"rust-test","file":"facts.rs","range":{"byteOffset":{"start":402,"end":449},"start":{"line":21}},"metaVariables":{"single":{"NAME":{"text":"panics_with_its_message"}}}}
+{"ruleId":"rust-test","file":"facts.rs","range":{"byteOffset":{"start":467,"end":490},"start":{"line":24}},"metaVariables":{"single":{"NAME":{"text":"asserts_nothing"}}}}
+{"ruleId":"rust-test","file":"facts.rs","range":{"byteOffset":{"start":572,"end":627},"start":{"line":29}},"metaVariables":{"single":{"NAME":{"text":"skipped_on_windows"}}}}
+{"ruleId":"rust-test","file":"facts.rs","range":{"byteOffset":{"start":677,"end":736},"start":{"line":32}},"metaVariables":{"single":{"NAME":{"text":"with_arguments"}}}}
+{"ruleId":"rust-test","file":"facts.rs","range":{"byteOffset":{"start":840,"end":918},"start":{"line":44}},"metaVariables":{"single":{"NAME":{"text":"compiled_on_unix_alone"}}}}
+{"ruleId":"rust-scope","file":"facts.rs","range":{"byteOffset":{"start":103,"end":788},"start":{"line":4}},"metaVariables":{"single":{"NAME":{"text":"tests"}}}}
+{"ruleId":"rust-scope","file":"facts.rs","range":{"byteOffset":{"start":229,"end":345},"start":{"line":12}},"metaVariables":{"single":{"NAME":{"text":"inner"}}}}
+{"ruleId":"rust-scope","file":"facts.rs","range":{"byteOffset":{"start":814,"end":920},"start":{"line":42}},"metaVariables":{"single":{"NAME":{"text":"off"}}}}
+{"ruleId":"rust-oracle","file":"facts.rs","range":{"byteOffset":{"start":177,"end":193},"start":{"line":8}}}
+{"ruleId":"rust-oracle","file":"facts.rs","range":{"byteOffset":{"start":203,"end":216},"start":{"line":9}}}
+{"ruleId":"rust-oracle","file":"facts.rs","range":{"byteOffset":{"start":309,"end":328},"start":{"line":15}}}
+{"ruleId":"rust-oracle","file":"facts.rs","range":{"byteOffset":{"start":402,"end":449},"start":{"line":21}}}
+{"ruleId":"rust-oracle","file":"facts.rs","range":{"byteOffset":{"start":598,"end":624},"start":{"line":29}}}
+{"ruleId":"rust-oracle","file":"facts.rs","range":{"byteOffset":{"start":713,"end":729},"start":{"line":33}}}
+{"ruleId":"rust-oracle","file":"facts.rs","range":{"byteOffset":{"start":766,"end":779},"start":{"line":37}}}
+{"ruleId":"rust-oracle","file":"facts.rs","range":{"byteOffset":{"start":878,"end":911},"start":{"line":45}}}
+{"ruleId":"rust-expected","file":"facts.rs","range":{"byteOffset":{"start":402,"end":449},"start":{"line":21}}}
+{"ruleId":"rust-skip","file":"facts.rs","range":{"byteOffset":{"start":154,"end":223},"start":{"line":7}}}
+{"ruleId":"rust-skip","file":"facts.rs","range":{"byteOffset":{"start":572,"end":627},"start":{"line":29}}}
+{"ruleId":"rust-skip","file":"facts.rs","range":{"byteOffset":{"start":814,"end":920},"start":{"line":42}}}
+{"ruleId":"rust-test","file":"forms.rs","range":{"byteOffset":{"start":215,"end":263},"start":{"line":8}},"metaVariables":{"single":{"NAME":{"text":"ignored_bare"}}}}
+{"ruleId":"rust-test","file":"forms.rs","range":{"byteOffset":{"start":316,"end":373},"start":{"line":14}},"metaVariables":{"single":{"NAME":{"text":"ignored_with_a_reason"}}}}
+{"ruleId":"rust-test","file":"forms.rs","range":{"byteOffset":{"start":447,"end":512},"start":{"line":21}},"metaVariables":{"single":{"NAME":{"text":"ignored_with_a_reason_wrapped"}}}}
+{"ruleId":"rust-test","file":"forms.rs","range":{"byteOffset":{"start":563,"end":617},"start":{"line":27}},"metaVariables":{"single":{"NAME":{"text":"ignored_on_windows"}}}}
+{"ruleId":"rust-test","file":"forms.rs","range":{"byteOffset":{"start":772,"end":831},"start":{"line":36}},"metaVariables":{"single":{"NAME":{"text":"ignored_on_two_machines"}}}}
+{"ruleId":"rust-test","file":"forms.rs","range":{"byteOffset":{"start":869,"end":916},"start":{"line":42}},"metaVariables":{"single":{"NAME":{"text":"panics_bare"}}}}
+{"ruleId":"rust-test","file":"forms.rs","range":{"byteOffset":{"start":973,"end":1032},"start":{"line":48}},"metaVariables":{"single":{"NAME":{"text":"panics_with_its_message"}}}}
+{"ruleId":"rust-test","file":"forms.rs","range":{"byteOffset":{"start":1170,"end":1299},"start":{"line":56}},"metaVariables":{"single":{"NAME":{"text":"panics_with_a_long_message"}}}}
+{"ruleId":"rust-test","file":"forms.rs","range":{"byteOffset":{"start":1358,"end":1409},"start":{"line":62}},"metaVariables":{"single":{"NAME":{"text":"panics_off_miri"}}}}
+{"ruleId":"rust-test","file":"forms.rs","range":{"byteOffset":{"start":1487,"end":1555},"start":{"line":68}},"metaVariables":{"single":{"NAME":{"text":"panics_with_its_message_off_miri"}}}}
+{"ruleId":"rust-test","file":"forms.rs","range":{"byteOffset":{"start":1700,"end":1816},"start":{"line":77}},"metaVariables":{"single":{"NAME":{"text":"panics_with_a_long_message_off_miri"}}}}
+{"ruleId":"rust-test","file":"forms.rs","range":{"byteOffset":{"start":1859,"end":1908},"start":{"line":83}},"metaVariables":{"single":{"NAME":{"text":"looks_ignored"}}}}
+{"ruleId":"rust-test","file":"forms.rs","range":{"byteOffset":{"start":2010,"end":2078},"start":{"line":89}},"metaVariables":{"single":{"NAME":{"text":"quotes_the_attributes_in_its_doc"}}}}
+{"ruleId":"rust-test","file":"forms.rs","range":{"byteOffset":{"start":2181,"end":2273},"start":{"line":95}},"metaVariables":{"single":{"NAME":{"text":"holds_the_words_in_a_string"}}}}
+{"ruleId":"rust-expected","file":"forms.rs","range":{"byteOffset":{"start":973,"end":1032},"start":{"line":48}}}
+{"ruleId":"rust-expected","file":"forms.rs","range":{"byteOffset":{"start":1170,"end":1299},"start":{"line":56}}}
+{"ruleId":"rust-expected","file":"forms.rs","range":{"byteOffset":{"start":1487,"end":1555},"start":{"line":68}}}
+{"ruleId":"rust-expected","file":"forms.rs","range":{"byteOffset":{"start":1700,"end":1816},"start":{"line":77}}}
+{"ruleId":"rust-oracle","file":"forms.rs","range":{"byteOffset":{"start":243,"end":256},"start":{"line":9}}}
+{"ruleId":"rust-oracle","file":"forms.rs","range":{"byteOffset":{"start":353,"end":366},"start":{"line":15}}}
+{"ruleId":"rust-oracle","file":"forms.rs","range":{"byteOffset":{"start":492,"end":505},"start":{"line":22}}}
+{"ruleId":"rust-oracle","file":"forms.rs","range":{"byteOffset":{"start":597,"end":610},"start":{"line":28}}}
+{"ruleId":"rust-oracle","file":"forms.rs","range":{"byteOffset":{"start":811,"end":824},"start":{"line":37}}}
+{"ruleId":"rust-oracle","file":"forms.rs","range":{"byteOffset":{"start":869,"end":916},"start":{"line":42}}}
+{"ruleId":"rust-oracle","file":"forms.rs","range":{"byteOffset":{"start":973,"end":1032},"start":{"line":48}}}
+{"ruleId":"rust-oracle","file":"forms.rs","range":{"byteOffset":{"start":1170,"end":1299},"start":{"line":56}}}
+{"ruleId":"rust-oracle","file":"forms.rs","range":{"byteOffset":{"start":1358,"end":1409},"start":{"line":62}}}
+{"ruleId":"rust-oracle","file":"forms.rs","range":{"byteOffset":{"start":1487,"end":1555},"start":{"line":68}}}
+{"ruleId":"rust-oracle","file":"forms.rs","range":{"byteOffset":{"start":1700,"end":1816},"start":{"line":77}}}
+{"ruleId":"rust-oracle","file":"forms.rs","range":{"byteOffset":{"start":1888,"end":1901},"start":{"line":84}}}
+{"ruleId":"rust-oracle","file":"forms.rs","range":{"byteOffset":{"start":2058,"end":2071},"start":{"line":90}}}
+{"ruleId":"rust-oracle","file":"forms.rs","range":{"byteOffset":{"start":2224,"end":2266},"start":{"line":96}}}
+{"ruleId":"rust-skip","file":"forms.rs","range":{"byteOffset":{"start":215,"end":263},"start":{"line":8}}}
+{"ruleId":"rust-skip","file":"forms.rs","range":{"byteOffset":{"start":316,"end":373},"start":{"line":14}}}
+{"ruleId":"rust-skip","file":"forms.rs","range":{"byteOffset":{"start":447,"end":512},"start":{"line":21}}}
+{"ruleId":"rust-skip","file":"forms.rs","range":{"byteOffset":{"start":563,"end":617},"start":{"line":27}}}
+{"ruleId":"rust-skip","file":"forms.rs","range":{"byteOffset":{"start":772,"end":831},"start":{"line":36}}}
+{"ruleId":"rust-scope","file":"forms.rs","range":{"byteOffset":{"start":173,"end":2275},"start":{"line":5}},"metaVariables":{"single":{"NAME":{"text":"tests"}}}}

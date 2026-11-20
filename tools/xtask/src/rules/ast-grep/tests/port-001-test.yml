@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match PORT-001, and each of `invalid` must.
+id: PORT-001
+valid:
+  - |
+    static NAME: &str = "verify";
+  - |
+    const LIMIT: usize = 500;
+  - |
+    struct Fake {
+        ran: std::sync::Mutex<Vec<String>>,
+    }
+  - |
+    fn count() -> usize {
+        let seen = std::cell::Cell::new(0);
+        seen.get()
+    }
+invalid:
+  - |
+    static RAN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+  - |
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+  - |
+    pub static PORTS: OnceLock<Ports> = OnceLock::new();
+  - |
+    static mut LAST: u32 = 0;
+  - |
+    thread_local! {
+        static SEEN: RefCell<u32> = RefCell::new(0);
+    }

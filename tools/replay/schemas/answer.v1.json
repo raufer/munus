@@ -1,0 +1,31 @@
+{
+  "anyOf": [
+    {
+      "type": "null",
+      "description": "The thing does not exist."
+    },
+    {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "The fields of a thing, those stated compared."
+    },
+    {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          true
+        ],
+        "minItems": 2,
+        "maxItems": 2
+      },
+      "description": "A head, in order."
+    }
+  ],
+  "description": "A read's answer: `null` for a thing that does not exist, the fields of a thing, or a seat's head, as a list of `[what, name]`.",
+  "title": "Answer",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

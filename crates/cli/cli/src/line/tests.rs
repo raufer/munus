@@ -1,0 +1,380 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The reading of a line: paths, flags, options, the root, help, and each refusal of usage with its next actions.
+
+use serde_json::{Map, Value, json};
+use wire::{Leaf, Path, Refusal, Text};
+
+use super::{Reading, read};
+use crate::command::Ran;
+use crate::{Command, Form, Tree, tree};
+
+/// Returns the words of `line`, split at its spaces.
+fn words(line: &str) -> Vec<String> {
+    line.split(' ')
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Returns the path and the arguments of the call that `words` read as, or panics.
+fn call_of(tree: &Tree, words: &[String]) -> (String, Value) {
+    let read = read(tree, words).unwrap();
+    let (command, args) = read.call().unwrap();
+    (command.leaf().path.to_string(), Value::Object(args.clone()))
+}
+
+/// Returns the path and the arguments of the call that `line` reads as, or panics.
+fn call(tree: &Tree, line: &str) -> (String, Value) {
+    call_of(tree, &words(line))
+}
+
+/// Returns the refusal that `words` read as, as the output would carry it, or panics.
+fn refused_of(tree: &Tree, words: &[String]) -> (String, String, Value, Vec<String>) {
+    let Reading::Refused {
+        command,
+        refusal,
+        next_actions,
+    } = read(tree, words).unwrap().into_reading()
+    else {
+        panic!("`{words:?}` is read as a call");
+    };
+    let reason = serde_json::to_value(refusal.reason()).unwrap();
+    let next = next_actions
+        .iter()
+        .map(|next| next.command.to_string())
+        .collect();
+    (
+        command.to_string(),
+        reason.as_str().unwrap().to_owned(),
+        Value::Object(refusal.details().clone()),
+        next,
+    )
+}
+
+/// Returns the refusal that `line` reads as, or panics.
+fn refused(tree: &Tree, line: &str) -> (String, String, Value, Vec<String>) {
+    refused_of(tree, &words(line))
+}
+
+/// Takes every positional word as it came.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "its signature is `cli::Resolve`'s, which a leaf that refuses words needs"
+)]
+fn named(_: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
+    let mut args = Map::new();
+    if !words.is_empty() {
+        args.insert("words".to_owned(), json!(words));
+    }
+    Ok(args)
+}
+
+/// Is never run by these tests.
+fn unrun(_: &Tree, _: Map<String, Value>) -> Ran {
+    Err(crate::Error::Ended)
+}
+
+/// Returns a leaf at `path` of `template`, whose `parameters` are `parameters`.
+fn planted(path: &str, template: &str, parameters: Value) -> Command {
+    let mut leaf = tree().unwrap().commands()[0].leaf().clone();
+    leaf.path = Path::new(path).unwrap();
+    leaf.template = Text::new(template).unwrap();
+    leaf.parameters = serde_json::from_value(parameters).unwrap();
+    leaf.examples = vec![Text::new(&format!("munus {path}")).unwrap()];
+    Command::new(leaf, named, unrun)
+}
+
+/// Returns the program's tree with `commands`.
+fn grafted(commands: Vec<Command>) -> Tree {
+    let mut all = tree().unwrap().commands().to_vec();
+    all.extend(commands);
+    Tree::new(all)
+}
+
+/// Returns the program's tree with a leaf at each of `paths`, which takes any words.
+fn with_paths(paths: &[&str]) -> Tree {
+    let any = json!({ "type": "object", "properties": { "words": { "type": "array" } } });
+    grafted(
+        paths
+            .iter()
+            .map(|path| planted(path, &format!("munus {path} [<words>]"), any.clone()))
+            .collect(),
+    )
+}
+
+/// Returns the program's tree with a leaf `copy`, which takes a required
+/// `--copies` from 1 to 10 and a flag `--yes`.
+fn with_options() -> Tree {
+    let parameters = json!({
+        "type": "object",
+        "properties": {
+            "copies": { "type": "integer", "minimum": 1, "maximum": 10 },
+            "yes": { "type": "boolean" },
+            "words": { "type": "array" }
+        },
+        "required": ["copies"]
+    });
+    grafted(vec![planted(
+        "copy",
+        "munus copy --copies <copies> [--yes] [<words>]",
+        parameters,
+    )])
+}
+
+#[test]
+fn a_path_is_the_longest_run_of_first_words_that_names_a_leaf() {
+    let tree = with_paths(&["task", "task cancel"]);
+    assert_eq!(
+        call(&tree, "task cancel x"),
+        ("task cancel".to_owned(), json!({ "words": ["x"] }))
+    );
+    assert_eq!(
+        call(&tree, "task list"),
+        ("task".to_owned(), json!({ "words": ["list"] }))
+    );
+}
+
+#[test]
+fn a_flag_is_read_wherever_it_stands_and_after_two_dashes_a_word_is_a_word() {
+    let tree = tree().unwrap();
+    for line in [
+        "--human describe grant",
+        "describe --human grant",
+        "describe grant --human",
+    ] {
+        assert_eq!(
+            read(&tree, &words(line)).unwrap().form(),
+            Some(Form::Human),
+            "{line}"
+        );
+        assert_eq!(
+            call(&tree, line),
+            ("describe".to_owned(), json!({ "name": "grant" })),
+            "{line}"
+        );
+    }
+    assert_eq!(read(&tree, &words("describe grant")).unwrap().form(), None);
+    assert_eq!(
+        call(&tree, "describe -- --human"),
+        ("describe".to_owned(), json!({ "name": "--human" }))
+    );
+    assert_eq!(
+        read(&tree, &words("describe -- --human")).unwrap().form(),
+        None
+    );
+}
+
+#[test]
+fn the_root_and_its_help_are_the_tree_and_a_leaf_s_help_is_its_description() {
+    let tree = with_paths(&["task cancel"]);
+    assert_eq!(call(&tree, ""), ("describe".to_owned(), json!({})));
+    assert_eq!(call(&tree, "--help"), ("describe".to_owned(), json!({})));
+    assert_eq!(
+        call(&tree, "--human --help"),
+        ("describe".to_owned(), json!({}))
+    );
+    assert_eq!(
+        call(&tree, "describe --help"),
+        ("describe".to_owned(), json!({ "name": "describe" }))
+    );
+    assert_eq!(
+        call(&tree, "task cancel x --help"),
+        ("describe".to_owned(), json!({ "name": "task cancel" }))
+    );
+}
+
+#[test]
+fn a_line_that_names_no_leaf_is_offered_the_help_of_each_near_path_or_the_listing() {
+    let tree = with_paths(&["task cancel", "task take"]);
+    assert_eq!(
+        refused(&tree, "descrbe grant --human"),
+        (
+            "descrbe".to_owned(),
+            "unknown_command".to_owned(),
+            json!({ "command": "descrbe" }),
+            vec!["munus describe --help".to_owned()]
+        )
+    );
+    let (command, _, details, next) = refused(&tree, "task cancl x");
+    assert_eq!(
+        (command.as_str(), details),
+        ("task cancl", json!({ "command": "task cancl" }))
+    );
+    assert_eq!(next, ["munus task cancel --help"]);
+    assert_eq!(refused(&tree, "send --to bob").3, ["munus describe"]);
+}
+
+#[test]
+fn a_word_past_the_bound_is_never_searched_for_and_is_cut_where_it_is_shown() {
+    let tree = tree().unwrap();
+    let long = "a".repeat(200_000);
+    let (command, reason, details, next) = refused_of(&tree, std::slice::from_ref(&long));
+    assert_eq!(
+        (reason.as_str(), next),
+        ("unknown_command", vec!["munus describe".to_owned()])
+    );
+    assert_eq!(command.chars().count(), 129);
+    assert_eq!(
+        details["command"]
+            .as_str()
+            .map(|shown| shown.ends_with('…')),
+        Some(true)
+    );
+    let (command, reason, details, _) = refused_of(&tree, &["describe".to_owned(), long]);
+    assert_eq!(
+        (command.as_str(), reason.as_str()),
+        ("describe", "invalid_usage")
+    );
+    assert_eq!(
+        details,
+        json!({ "usage": "munus describe [<key>] [<name>]" })
+    );
+}
+
+#[test]
+fn an_empty_word_where_a_path_goes_is_called_as_the_shell_writes_it() {
+    let (command, reason, details, next) = refused_of(&tree().unwrap(), &[String::new()]);
+    assert_eq!(
+        (command.as_str(), reason.as_str()),
+        ("''", "unknown_command")
+    );
+    assert_eq!(
+        (details, next),
+        (
+            json!({ "command": "''" }),
+            vec!["munus describe".to_owned()]
+        )
+    );
+}
+
+#[test]
+fn a_flag_that_the_leaf_does_not_take_is_offered_the_near_flag_or_the_leaf_s_help() {
+    let tree = tree().unwrap();
+    assert_eq!(
+        refused(&tree, "describe grant --humn"),
+        (
+            "describe".to_owned(),
+            "unknown_option".to_owned(),
+            json!({ "option": "--humn" }),
+            vec!["munus describe --human".to_owned()],
+        )
+    );
+    assert_eq!(
+        refused(&tree, "describe --frobnicate").3,
+        ["munus describe --help"]
+    );
+    assert_eq!(
+        refused(&tree, "describe --hlep --humn").3,
+        ["munus describe --help"]
+    );
+    assert_eq!(refused(&tree, "--humna").3, ["munus --human"]);
+    assert_eq!(refused(&tree, "--bogus").3, ["munus describe --help"]);
+    let (_, reason, details, _) = refused(&tree, "describe --human=yes");
+    assert_eq!(
+        (reason.as_str(), details),
+        (
+            "invalid_usage",
+            json!({ "usage": "munus describe [<key>] [<name>]" })
+        )
+    );
+}
+
+#[test]
+fn a_leaf_s_options_are_read_as_it_declares_them() {
+    let tree = with_options();
+    let copies = |line: &str| call(&tree, line);
+    assert_eq!(
+        copies("copy --copies 3"),
+        ("copy".to_owned(), json!({ "copies": 3 }))
+    );
+    assert_eq!(
+        copies("copy --copies=3 --yes x"),
+        (
+            "copy".to_owned(),
+            json!({ "words": ["x"], "copies": 3, "yes": true })
+        )
+    );
+    assert_eq!(
+        copies("--copies 3 copy"),
+        ("copy".to_owned(), json!({ "copies": 3 }))
+    );
+    assert_eq!(
+        copies("copy --copies 3 -- --yes"),
+        (
+            "copy".to_owned(),
+            json!({ "words": ["--yes"], "copies": 3 })
+        )
+    );
+}
+
+#[test]
+fn missing_option_and_invalid_value_are_made_from_the_declaration() {
+    let tree = with_options();
+    let (_, reason, details, next) = refused(&tree, "copy --yes");
+    assert_eq!(
+        (reason.as_str(), details, next),
+        (
+            "missing_option",
+            json!({ "option": "--copies" }),
+            vec!["munus copy --help".to_owned()]
+        )
+    );
+    let (_, reason, details, _) = refused(&tree, "copy --copies three");
+    assert_eq!(reason, "invalid_value");
+    assert_eq!(
+        details,
+        json!({ "option": "--copies", "value": "three", "expected": "a whole number from 1 to 10" })
+    );
+    let (_, reason, details, _) = refused(&tree, "copy --copies 11");
+    assert_eq!(
+        (reason.as_str(), &details["value"]),
+        ("invalid_value", &json!("11"))
+    );
+    for line in [
+        "copy --copies",
+        "copy --copies 1 --copies 2",
+        "copy --copies 1 --yes=no",
+    ] {
+        assert_eq!(refused(&tree, line).1, "invalid_usage", "{line}");
+    }
+    let (_, reason, details, _) = refused_of(&tree, &["copy".to_owned(), "--copies=".to_owned()]);
+    assert_eq!(
+        (reason.as_str(), &details["value"]),
+        ("invalid_value", &json!("''"))
+    );
+}
+
+#[test]
+fn a_name_past_its_declared_length_is_refused_with_its_value_cut() {
+    let tree = tree().unwrap();
+    let half = "a".repeat(100);
+    let (_, reason, details, next) =
+        refused_of(&tree, &["describe".to_owned(), half.clone(), half]);
+    assert_eq!(
+        (reason.as_str(), &details["option"], &details["expected"]),
+        (
+            "invalid_value",
+            &json!("<name>"),
+            &json!("a text of 1 to 128 characters")
+        )
+    );
+    assert_eq!(
+        details["value"].as_str().map(|value| value.chars().count()),
+        Some(129)
+    );
+    assert_eq!(next, ["munus describe --help"]);
+}
+
+#[test]
+fn a_leaf_that_refuses_its_words_is_answered_with_its_help() {
+    let (command, reason, details, next) = refused(&tree().unwrap(), "describe word");
+    assert_eq!(
+        (command.as_str(), reason.as_str()),
+        ("describe", "invalid_usage")
+    );
+    assert_eq!(
+        details,
+        json!({ "usage": "munus describe [<key>] [<name>]" })
+    );
+    assert_eq!(next, ["munus describe --help"]);
+}

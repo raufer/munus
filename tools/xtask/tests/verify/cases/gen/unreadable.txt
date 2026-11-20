@@ -1,0 +1,275 @@
+=== case unreadable: `cargo xtask verify --fast` exited 2
+
+=== verify
+
+=== $ cargo metadata --format-version 1 --no-deps
+exit 0
+{"packages":[{"name":"munus","version":"0.1.0","id":"path+file:///r/crates/hosts/munus#0.1.0","license":"Apache-2.0","license_file":null,"description":"The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.","source":null,"dependencies":[{"name":"munus-cli","source":null,"req":"^0.1.0","kind":null,"rename":"cli","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/cli/cli"},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":"dev","rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/tests/munus/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/hosts/munus/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-cli","version":"0.1.0","id":"path+file:///r/crates/cli/cli#munus-cli@0.1.0","license":"Apache-2.0","license_file":null,"description":"The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.","source":null,"dependencies":[{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":null,"rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_cli","src_path":"/r/crates/cli/cli/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"words","src_path":"/r/crates/cli/cli/examples/words.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"cli","src_path":"/r/crates/cli/cli/tests/cli/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/cli/cli/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-wire","version":"0.1.0","id":"path+file:///r/crates/wire#munus-wire@0.1.0","license":"Apache-2.0","license_file":null,"description":"The published language: the shapes that the command line speaks, with their schemas.","source":null,"dependencies":[{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","preserve_order","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["float_roundtrip","preserve_order","std"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_wire","src_path":"/r/crates/wire/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schemas","src_path":"/r/crates/wire/examples/schemas.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"wire","src_path":"/r/crates/wire/tests/wire/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/wire/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-kernel","version":"0.1.0","id":"path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","license":"Apache-2.0","license_file":null,"description":"The kernel: the specification's nouns, and how the kernel is asked and what it asks back.","source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_kernel","src_path":"/r/crates/contexts/plane/domain/kernel/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"kernel","src_path":"/r/crates/contexts/plane/domain/kernel/tests/kernel/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"replay","version":"0.1.0","id":"path+file:///r/tools/replay#0.1.0","license":"Apache-2.0","license_file":null,"description":"Replays the conformance kit's vectors against a driver of three calls.","source":null,"dependencies":[{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["preserve_order","std"],"target":null,"registry":null},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"replay","src_path":"/r/tools/replay/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schema","src_path":"/r/tools/replay/examples/schema.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/tests/replay/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/replay/Cargo.toml","metadata":null,"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"xtask","version":"0.1.0","id":"path+file:///r/tools/xtask#0.1.0","license":"Apache-2.0","license_file":null,"description":"The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools.","source":null,"dependencies":[{"name":"quick-xml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.42.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"toml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std","parse"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"xtask","src_path":"/r/tools/xtask/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"xtask","src_path":"/r/tools/xtask/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"copies","src_path":"/r/tools/xtask/examples/copies.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["example"],"crate_types":["bin"],"name":"hubs","src_path":"/r/tools/xtask/examples/hubs.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"verify","src_path":"/r/tools/xtask/tests/verify/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/xtask/Cargo.toml","metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0"}},"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"}],"workspace_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.1.0","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"workspace_default_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.1.0","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"resolve":null,"target_directory":"/r/target","build_directory":"/r/target","version":1,"workspace_root":"/r","metadata":null}
+
+=== $ git rev-parse --show-toplevel
+exit 0
+/r
+
+=== $ git rev-parse --verify --quiet origin/main^{commit}
+exit 1
+
+=== $ git rev-parse --verify --quiet main^{commit}
+exit 0
+cae41348e6226a3ad4cfa9f295dcd11d62a49816
+
+=== $ git merge-base cae41348e6226a3ad4cfa9f295dcd11d62a49816 HEAD
+exit 0
+cae41348e6226a3ad4cfa9f295dcd11d62a49816
+
+=== $ git diff --name-status -z --no-renames --relative cae41348e6226a3ad4cfa9f295dcd11d62a49816
+exit 0
+M crates/wire/fixtures/description/invalid.json M crates/wire/fixtures/description/valid.ndjson M crates/wire/schemas/description.v1.json M crates/wire/src/describe.rs M crates/wire/tests/wire/fixtures.rs 
+=== $ git ls-files -z --others --exclude-standard
+exit 0
+
+=== $ cargo metadata --format-version 1 --no-deps
+exit 0
+{"packages":[{"name":"munus","version":"0.1.0","id":"path+file:///r/crates/hosts/munus#0.1.0","license":"Apache-2.0","license_file":null,"description":"The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.","source":null,"dependencies":[{"name":"munus-cli","source":null,"req":"^0.1.0","kind":null,"rename":"cli","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/cli/cli"},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":"dev","rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/tests/munus/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/hosts/munus/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-cli","version":"0.1.0","id":"path+file:///r/crates/cli/cli#munus-cli@0.1.0","license":"Apache-2.0","license_file":null,"description":"The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.","source":null,"dependencies":[{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":null,"rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_cli","src_path":"/r/crates/cli/cli/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"words","src_path":"/r/crates/cli/cli/examples/words.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"cli","src_path":"/r/crates/cli/cli/tests/cli/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/cli/cli/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-wire","version":"0.1.0","id":"path+file:///r/crates/wire#munus-wire@0.1.0","license":"Apache-2.0","license_file":null,"description":"The published language: the shapes that the command line speaks, with their schemas.","source":null,"dependencies":[{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","preserve_order","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["float_roundtrip","preserve_order","std"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_wire","src_path":"/r/crates/wire/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schemas","src_path":"/r/crates/wire/examples/schemas.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"wire","src_path":"/r/crates/wire/tests/wire/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/wire/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-kernel","version":"0.1.0","id":"path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","license":"Apache-2.0","license_file":null,"description":"The kernel: the specification's nouns, and how the kernel is asked and what it asks back.","source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_kernel","src_path":"/r/crates/contexts/plane/domain/kernel/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"kernel","src_path":"/r/crates/contexts/plane/domain/kernel/tests/kernel/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"replay","version":"0.1.0","id":"path+file:///r/tools/replay#0.1.0","license":"Apache-2.0","license_file":null,"description":"Replays the conformance kit's vectors against a driver of three calls.","source":null,"dependencies":[{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["preserve_order","std"],"target":null,"registry":null},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"replay","src_path":"/r/tools/replay/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schema","src_path":"/r/tools/replay/examples/schema.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/tests/replay/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/replay/Cargo.toml","metadata":null,"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"xtask","version":"0.1.0","id":"path+file:///r/tools/xtask#0.1.0","license":"Apache-2.0","license_file":null,"description":"The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools.","source":null,"dependencies":[{"name":"quick-xml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.42.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"toml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std","parse"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"xtask","src_path":"/r/tools/xtask/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"xtask","src_path":"/r/tools/xtask/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"copies","src_path":"/r/tools/xtask/examples/copies.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["example"],"crate_types":["bin"],"name":"hubs","src_path":"/r/tools/xtask/examples/hubs.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"verify","src_path":"/r/tools/xtask/tests/verify/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/xtask/Cargo.toml","metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0"}},"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"}],"workspace_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.1.0","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"workspace_default_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.1.0","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"resolve":null,"target_directory":"/r/target","build_directory":"/r/target","version":1,"workspace_root":"/r","metadata":null}
+
+=== $ ast-grep test --config tools/xtask/src/rules/ast-grep/sgconfig.yml --skip-snapshot-tests
+exit 0
+Running 5 tests
+
+----------- Case Details -----------
+PASS SUM-001  .........
+PASS PORT-001  .........
+PASS TEST-017  ......................
+PASS LINTS-002  ......
+PASS TEST-002  ......
+
+test result: ok. 5 passed; 0 failed;
+
+=== $ git log --format=%(trailers:key=Known-Finding,key=Test-Change,unfold) cae41348e622..HEAD
+exit 0
+
+
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --json=stream crates/wire
+exit 0
+
+
+=== $ git ls-tree -z --name-only cae41348e622 -- crates/wire/src/describe.rs crates/wire/tests/wire/fixtures.rs
+exit 0
+crates/wire/src/describe.rs crates/wire/tests/wire/fixtures.rs 
+=== $ ast-grep run --lang rust --kind line_comment, block_comment --json=stream crates/wire
+exit 0
+
+=== $ git show cae41348e622:./crates/wire/src/describe.rs
+exit 128
+(cut by the recorder: the base's text, which the tool writes for ast-grep to read and reads no further)
+
+=== $ cargo shear --offline --format json -p munus-wire
+exit 0
+{
+  "summary": {
+    "errors": 0,
+    "warnings": 0,
+    "fixed": 0
+  },
+  "findings": []
+}
+
+=== $ cargo clippy -p munus-wire --all-targets --message-format json -- -D warnings
+exit 0
+
+=== $ jscpd --format rust --reporters json --output /r/target/xtask/jscpd --absolute --no-tips --ignore **/tests/** --baseline-from-ref cae41348e622 crates tools
+exit 1
+
+=== $ cargo run --quiet --message-format json -p munus-wire --example schemas -- --check
+exit 0
+
+=== $ git ls-tree -z --name-only cae41348e622 -- crates/wire/schemas/description.v1.json
+exit 0
+crates/wire/schemas/description.v1.json 
+=== $ git show cae41348e622:./crates/wire/schemas/description.v1.json
+exit 128
+(cut by the recorder: the base's text, which the tool writes for ast-grep to read and reads no further)
+
+=== $ cargo run --quiet --message-format json -p xtask --example hubs -- --check
+exit 0
+
+=== $ cargo run --quiet --message-format json -p xtask --example copies -- --check
+exit 0
+
+=== $ cargo package -p munus -p munus-cli -p munus-wire -p munus-kernel --offline --allow-dirty
+exit 0
+
+=== stderr of $ cargo package -p munus -p munus-cli -p munus-wire -p munus-kernel --offline --allow-dirty
+    Blocking waiting for file lock on package cache
+   Packaging munus-wire v0.1.0 (/r/crates/wire)
+warning: ignoring example `schemas` as `examples/schemas.rs` is not included in the published package
+warning: ignoring test `wire` as `tests/wire/main.rs` is not included in the published package
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Packaged 26 files, 200.8KiB (42.8KiB compressed)
+   Packaging munus-cli v0.1.0 (/r/crates/cli/cli)
+warning: ignoring example `words` as `examples/words.rs` is not included in the published package
+warning: ignoring test `cli` as `tests/cli/main.rs` is not included in the published package
+    Blocking waiting for file lock on package cache
+    Packaged 24 files, 171.1KiB (46.6KiB compressed)
+   Packaging munus v0.1.0 (/r/crates/hosts/munus)
+warning: ignoring test `munus` as `tests/munus/main.rs` is not included in the published package
+    Packaged 8 files, 20.2KiB (7.3KiB compressed)
+   Packaging munus-kernel v0.1.0 (/r/crates/contexts/plane/domain/kernel)
+warning: ignoring test `kernel` as `tests/kernel/main.rs` is not included in the published package
+    Packaged 22 files, 88.0KiB (25.0KiB compressed)
+   Verifying munus-wire v0.1.0 (/r/crates/wire)
+   Compiling munus-wire v0.1.0 (/r/target/package/munus-wire-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.53s
+   Verifying munus-cli v0.1.0 (/r/crates/cli/cli)
+   Compiling munus-cli v0.1.0 (/r/target/package/munus-cli-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.77s
+   Verifying munus v0.1.0 (/r/crates/hosts/munus)
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling munus v0.1.0 (/r/target/package/munus-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.90s
+   Verifying munus-kernel v0.1.0 (/r/crates/contexts/plane/domain/kernel)
+   Compiling munus-kernel v0.1.0 (/r/target/package/munus-kernel-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.05s
+
+=== $ cargo package -p munus --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/main.rs
+
+=== stderr of $ cargo package -p munus --list --offline --allow-dirty
+
+=== $ cargo package -p munus-cli --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/answer.rs
+src/bound.rs
+src/command.rs
+src/describe/lookup.rs
+src/describe/mod.rs
+src/error.rs
+src/form.rs
+src/lib.rs
+src/line/mod.rs
+src/line/options.rs
+src/line/refused.rs
+src/line/tests.rs
+src/nearest.rs
+src/render.rs
+src/shell.rs
+src/words.rs
+src/write.rs
+
+=== stderr of $ cargo package -p munus-cli --list --offline --allow-dirty
+
+=== $ cargo package -p munus-wire --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+REUSE.toml
+registry.v1.json
+schemas/description.v1.json
+schemas/output.v1.json
+src/describe.rs
+src/entry.rs
+src/error.rs
+src/exit.rs
+src/expect.rs
+src/leaf.rs
+src/lib.rs
+src/line.rs
+src/open.rs
+src/output.rs
+src/pairing.rs
+src/read.rs
+src/reason.rs
+src/refusal.rs
+src/text.rs
+
+=== stderr of $ cargo package -p munus-wire --list --offline --allow-dirty
+
+=== $ cargo package -p munus-kernel --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/lib.rs
+src/shape/act.rs
+src/shape/ask.rs
+src/shape/envelope.rs
+src/shape/hand.rs
+src/shape/ledger.rs
+src/shape/machine.rs
+src/shape/mod.rs
+src/shape/parties.rs
+src/shape/rules.rs
+src/shape/saying.rs
+src/shape/seats.rs
+src/shape/task.rs
+src/shape/tests.rs
+src/shape/turn.rs
+
+=== stderr of $ cargo package -p munus-kernel --list --offline --allow-dirty
+
+=== /r/known.toml
+# SPDX-License-Identifier: Apache-2.0
+# The known findings, each a finding that `cargo xtask verify` does not report
+# while its row is here: a table for each lint, a row for each key, the reason
+# beside it. A row of `STRUCT-001` or `STRUCT-006` is
+# `"<path>" = { size = <n>, reason = "..." }`, any other
+# `"<path>: <the finding's line, trimmed>" = "<reason>"`. The list only
+# shrinks: `tools/AGENTS.md` says how a row is admitted.
+
+=== /r/crates/wire/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-wire"
+description = "The published language: the shapes that the command line speaks, with their schemas."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests, examples and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "REUSE.toml", "src/**", "schemas/*.json", "registry.v1.json"]
+
+[lints]
+workspace = true
+
+# `preserve_order` keeps an object's keys in the order they came, so that a
+# value is written back byte for byte, and a derived schema lists a type's
+# fields in their order on the wire. `float_roundtrip` reads a number with a
+# fraction as exactly the value it names, so that no number changes when read.
+[dependencies]
+schemars = { version = "1.2.3", default-features = false, features = ["derive", "preserve_order", "std"] }
+serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "1.0.154", default-features = false, features = ["float_roundtrip", "preserve_order", "std"] }
+
+=== /r/crates/wire/src/lib.rs
+//! The published language: the shapes that the command line speaks, with their schemas.
+
+=== end
+

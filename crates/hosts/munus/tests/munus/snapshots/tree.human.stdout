@@ -1,0 +1,12 @@
+ok: true
+command: describe
+args: none
+result:
+  tree:
+    leaves:
+      -
+        path: describe
+        description: Describes a command of the tree, a reason, a code or a word of the specification.
+next:
+  munus describe describe
+    Describe `describe`: its form, its options and its refusals

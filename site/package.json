@@ -1,0 +1,28 @@
+{
+  "name": "munus-site",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The portal: publishes ../docs, with each page's Markdown at its own address.",
+  "packageManager": "pnpm@10.15.1",
+  "engines": {
+    "node": ">=26.0.0 <27",
+    "pnpm": "10.15.1"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "serve": "docusaurus serve"
+  },
+  "dependencies": {
+    "@docusaurus/core": "3.10.2",
+    "@docusaurus/faster": "3.10.2",
+    "@docusaurus/preset-classic": "3.10.2",
+    "@docusaurus/theme-mermaid": "3.10.2",
+    "@easyops-cn/docusaurus-search-local": "0.55.3",
+    "mdast-util-from-markdown": "2.1.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "pnpm": {
+    "ignoredBuiltDependencies": ["@swc/core", "core-js"]
+  }
+}

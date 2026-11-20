@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Each published shape, by its name, with the JSON Schema derived from its type; and the registry, as data.
+//!
+//! The example `schemas` includes this file too, so that the tests and the
+//! command that rewrites the committed files derive them in one way.
+
+use munus_wire::{Code, CodeEntry, Description, Output, Reason, ReasonEntry};
+use schemars::generate::SchemaSettings;
+use schemars::transform::transform_subschemas;
+use schemars::{JsonSchema, Schema};
+use serde_json::{Value, json};
+
+/// The published shapes, by the name of their committed file, `schemas/<name>.v1.json`.
+pub const NAMES: [&str; 2] = ["output", "description"];
+
+/// Returns the schema derived from the type of the shape named `name`, or
+/// `None` for a name that is not among [`NAMES`].
+pub fn schema(name: &str) -> Option<Value> {
+    match name {
+        "output" => Some(derive::<Output>()),
+        "description" => Some(derive::<Description>()),
+        _ => None,
+    }
+}
+
+/// Returns the registry as data: every code with its exit class, and every
+/// reason with its code, texts and the keys of its details, in the shapes that
+/// `describe` gives them.
+pub fn registry() -> Value {
+    let codes: Vec<CodeEntry> = Code::ALL.into_iter().map(CodeEntry::from).collect();
+    let reasons: Vec<ReasonEntry> = Reason::ALL.iter().copied().map(ReasonEntry::from).collect();
+    json!({ "codes": codes, "reasons": reasons })
+}
+
+/// Returns the text of a committed file: indented by two spaces, with a
+/// newline at the end.
+pub fn text(value: &Value) -> Result<String, serde_json::Error> {
+    let mut text = serde_json::to_string_pretty(value)?;
+    text.push('\n');
+    Ok(text)
+}
+
+/// Returns the schema of `T` under the 2020-12 draft, each description cut to its first paragraph.
+fn derive<T: JsonSchema>() -> Value {
+    SchemaSettings::draft2020_12()
+        .with_transform(first_paragraph)
+        .into_generator()
+        .into_root_schema_for::<T>()
+        .to_value()
+}
+
+/// Cuts the description of `schema` and of each schema inside it to its first
+/// paragraph, on one line: the rest of a type's documentation is its Rust
+/// examples, which a reader of the schema in another language does not run.
+fn first_paragraph(schema: &mut Schema) {
+    if let Some(Value::String(description)) = schema.get_mut("description") {
+        let first = description
+            .split_once("\n\n")
+            .map_or(description.as_str(), |(first, _)| first);
+        *description = first.replace('\n', " ");
+    }
+    transform_subschemas(&mut first_paragraph, schema);
+}

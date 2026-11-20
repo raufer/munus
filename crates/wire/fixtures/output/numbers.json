@@ -1,0 +1,74 @@
+[
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{\"x\":0.40159101448507484,\"y\":7.370437700706686e+208,\"z\":-1.3207500170060027e-08,\"w\":1E3},\"result\":{\"half\":0.5,\"tiny\":1e-300},\"next_actions\":[]}",
+    "numbers": [
+      {
+        "pointer": "/args/x",
+        "value": 0.40159101448507484
+      },
+      {
+        "pointer": "/args/y",
+        "value": 7.370437700706686e+208
+      },
+      {
+        "pointer": "/args/z",
+        "value": -1.3207500170060027e-08
+      },
+      {
+        "pointer": "/args/w",
+        "value": 1000.0
+      },
+      {
+        "pointer": "/result/half",
+        "value": 0.5
+      },
+      {
+        "pointer": "/result/tiny",
+        "value": 1e-300
+      }
+    ]
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{\"a\":0.1,\"b\":0.2,\"c\":0.30000000000000004},\"result\":null,\"next_actions\":[]}",
+    "numbers": [
+      {
+        "pointer": "/args/a",
+        "value": 0.1
+      },
+      {
+        "pointer": "/args/b",
+        "value": 0.2
+      },
+      {
+        "pointer": "/args/c",
+        "value": 0.30000000000000004
+      }
+    ]
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{\"big\":18446744073709551616,\"negative_zero\":-0.0},\"result\":{},\"next_actions\":[]}",
+    "numbers": [
+      {
+        "pointer": "/args/big",
+        "value": 1.8446744073709552e+19
+      },
+      {
+        "pointer": "/args/negative_zero",
+        "value": -0.0
+      }
+    ]
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"refused\",\"reason\":\"a_later_reason\",\"message\":\"The ratio is past its bound.\",\"details\":{\"ratio\":2.5e-7,\"bound\":7.010812017205215e-05}},\"fix\":\"Lower the ratio.\",\"next_actions\":[]}",
+    "numbers": [
+      {
+        "pointer": "/error/details/ratio",
+        "value": 2.5e-07
+      },
+      {
+        "pointer": "/error/details/bound",
+        "value": 7.010812017205215e-05
+      }
+    ]
+  }
+]

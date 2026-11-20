@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Rust workspace. A crate's folder under crates/ is its row, its context
+# and its layer; crates/map.toml says what each row and layer may import.
+# `members` names every crate. A member outside crates/ is one of the
+# repository's own tools: it stands outside the rows and states
+# `publish = false`, as the stage `package` of `verify` holds.
+[workspace]
+resolver = "3"
+members = [
+    "crates/hosts/munus",
+    "crates/cli/cli",
+    "crates/contexts/plane/domain/kernel",
+    "crates/wire",
+    "tools/replay",
+    "tools/xtask",
+]
+
+# Every crate inherits these. `version` is the one version of the workspace:
+# every crate is released at it, together.
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+repository = "https://github.com/reveal-hub/munus"
+
+# The workspace's own crates, as a crate that depends on one declares it:
+# `<word>.workspace = true`. A crate of the product is published as
+# `munus-<word>`, the program as `munus`; the key renames it back to its word,
+# so that the code says `wire::` and `cli::`. The requirement is the version
+# above, which publishing needs of a dependency by path; Cargo refuses the
+# workspace when the two differ. A crate that a crate depends on is one line
+# here.
+[workspace.dependencies]
+cli = { package = "munus-cli", path = "crates/cli/cli", version = "0.1.0" }
+wire = { package = "munus-wire", path = "crates/wire", version = "0.1.0" }
+
+# The workspace's lints, set once. A crate inherits them with
+# `[lints] workspace = true`; `verify` denies cargo's own warnings, so that a
+# crate which forgets fails (`cargo::missing_lints_inheritance`). Every lint is
+# denied, so that `cargo clippy` alone gives the verdict that `verify` gives.
+# A suppression is `#[expect(lint, reason = "…")]`, in place, and nothing else.
+# The thresholds and the disallowed methods are in `clippy.toml`. Each lint
+# named below has a case that must fail among the tests of `tools/xtask`.
+[workspace.lints.rust]
+# No `unsafe`: an exception needs a decision record.
+unsafe_code = "forbid"
+missing_docs = "deny"
+# An `expect` that no longer fires fails.
+unfulfilled_lint_expectations = "deny"
+
+[workspace.lints.clippy]
+# The group sits below the single lints, so that a single lint overrides it.
+pedantic = { level = "deny", priority = -1 }
+# A suppression names its lint and its reason, and `allow` is refused.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+# A closed sum is matched in full.
+wildcard_enum_match_arm = "deny"
+match_wildcard_for_single_variants = "deny"
+# No panic outside tests; `clippy.toml` admits them in tests.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+# A function holds 80 lines, and NAME-005 wants no positional boolean; the
+# thresholds are in `clippy.toml`.
+too_many_lines = "deny"
+fn_params_excessive_bools = "deny"
+# The clock and sleep are parameters, and only the one output is written;
+# `clippy.toml` lists the methods.
+disallowed_methods = "deny"
+# OUT-001: nothing prints but the one output.
+print_stdout = "deny"
+print_stderr = "deny"
+dbg_macro = "deny"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+bare_urls = "deny"
+redundant_explicit_links = "deny"
+missing_crate_level_docs = "deny"
+
+[workspace.lints.cargo]
+unused_dependencies = "deny"

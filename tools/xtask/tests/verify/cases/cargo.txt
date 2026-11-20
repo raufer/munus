@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# What the same run of clippy printed on standard error, from its first line that
+# is not a crate being built: cargo's own lint on the manifest of manifest.txt.
+error: could not compile `planted` (lib test) due to 28 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `planted` (lib) due to 28 previous errors
+error: unused dependency `itoa`
+  --> crates/planted/Cargo.toml:15:1
+   |
+15 | itoa = "1.0.19"
+   | ^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `deny` in `[lints]`
+help: consider removing the dependency on `itoa`
+error: could not finalize `planted` (manifest) due to 1 previous error

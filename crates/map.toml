@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: Apache-2.0
+# What each row, context and layer of the workspace holds, and what it may
+# import from the workspace. The stage `map` of `cargo xtask verify` holds
+# every crate to it. A crate's folder is its place: `crates/<row>/<crate>`,
+# `crates/<row>` for a row that is one crate, and
+# `crates/contexts/<context>/<layer>/<crate>`; a tool is `tools/<name>`.
+# Rows and layers are listed top to bottom, and imports run downward.
+# Third-party crates are not listed here.
+
+rows = ["hosts", "connectors", "cli", "contexts", "mechanisms", "wire", "utils"]
+contexts = ["plane", "search"]
+layers = ["api", "application", "infrastructure", "ports", "domain"]
+
+# `holds` is what the row's folder holds: `crates`, a folder each; `itself`,
+# the row's one crate; or `contexts`, a folder each, holding the layers.
+# `may_import` names rows at or below; a row names itself where its crates
+# may import one another. `never_imports` names a row that it is never
+# given (MAP-003).
+
+[row.hosts]
+says = "Programs. They compose, and hold no logic."
+holds = "crates"
+may_import = ["connectors", "cli", "contexts", "mechanisms", "wire", "utils"]
+
+[row.connectors]
+says = "The wire joined to one foreign system each, outside the server."
+holds = "crates"
+may_import = ["cli", "wire", "utils"]
+never_imports = ["contexts"]
+
+[row.cli]
+says = "What speaks only the wire."
+holds = "crates"
+may_import = ["cli", "wire", "utils"]
+never_imports = ["contexts"]
+
+[row.contexts]
+says = "The two bounded contexts."
+holds = "contexts"
+may_import = ["mechanisms", "wire", "utils"]
+
+[row.mechanisms]
+says = "A closed formal language and its interpreter, which knows no word of the plane."
+holds = "crates"
+may_import = ["utils"]
+
+[row.wire]
+says = "The published language: one crate, and its folder is its row."
+holds = "itself"
+may_import = []
+
+[row.utils]
+says = "Plumbing that carries no policy, each crate named for its one job."
+holds = "crates"
+may_import = []
+
+# A context's `may_import` names layers of another context. A crate reaches
+# one of them where its own layer may import that layer too.
+
+[context.plane]
+says = "The core context."
+may_import = []
+
+[context.search]
+says = "The supporting context."
+may_import = ["plane.ports", "plane.domain"]
+
+# A layer's `may_import` names layers below it, of its own context, and rows.
+
+[layer.api]
+says = "Driving adapters. Each adapts a transport, and never decides."
+may_import = ["application", "wire", "utils"]
+
+[layer.application]
+says = "What applies the domain's decisions and talks to ports."
+may_import = ["ports", "domain", "mechanisms", "wire", "utils"]
+
+[layer.infrastructure]
+says = "The driven side: one adapter for each supplier."
+may_import = ["ports", "domain", "utils"]
+# Only a host imports infrastructure (MAP-007).
+only_imported_by = ["hosts"]
+
+[layer.ports]
+says = "Traits that application calls and infrastructure implements."
+may_import = ["domain", "utils"]
+# `<port>-memory` and `<port>-suite` are a port's fake and its suite. Each may
+# import its port; any crate of its context may depend on it in its tests
+# (MAP-001), and only tests depend on it (MAP-012).
+test_suffixes = ["-memory", "-suite"]
+
+[layer.domain]
+says = "The pure core."
+may_import = []
+
+# Crates whose rule is stricter than their place's, or that have an exception.
+
+[crate.kernel]
+# No dependency at all, third-party crates included, in its tests either (MAP-004).
+imports = "nothing"
+
+[crate.wire]
+# Nothing of the workspace, `utils` included, in its tests either (MAP-005).
+imports = "nothing of the workspace"
+
+[crate.cel]
+imports = "nothing of the workspace"
+
+[crate.store-embedded]
+# The one exception to MAP-007: the tests of these may depend on it, and
+# never a bench or an example.
+tests_of = ["plane.application", "plane.api", "search"]
+
+# The members outside the rows, in `tools/<name>`. Nothing imports either.
+
+[tool.xtask]
+may_import = []
+
+[tool.replay]
+may_import = ["kernel", "cel", "wire"]

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+[project]
+name = "agent-network-kernel-model"
+version = "0.1.0"
+description = "A small executable model of the kernel specification (draft 1), with an explorer and property checks."
+requires-python = ">=3.13"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8", "hypothesis>=6"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

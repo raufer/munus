@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: Apache-2.0
+//! How the kernel is asked, and what it asks back.
+//!
+//! The kernel decides and performs no input or output, but what it must read depends on what
+//! it finds. So each decider is a pure function of what happened, the time and what is known
+//! so far: it returns its output, or the questions whose answers it lacks, as many at once as
+//! it can name. Its caller reads every answer at one revision of the space, adds them to the
+//! table, and calls it again from the start. The kernel keeps nothing between calls.
+//!
+//! Every decider is written in two halves ([`Decider`]): the reads it needs, which name every
+//! question that what is known lets it name, and then its checks, in the specification's
+//! order, each read they rest on taken with [`Round::need`]. A read left out of the first half
+//! is still found by the checks, one round later; a test of the number of rounds each act
+//! takes is what sees it. One round is fixed by the specification: once the principal is
+//! known, the entry under the act's id is asked for and nothing else (§8.1, step 2), so the
+//! first half names nothing beside it until it is known.
+//!
+//! The questions are a closed sum, [`Question`], and the table of answers, [`Answers`], holds
+//! one map for each kind, so that an answer of one kind cannot stand under a question of
+//! another. Each kind is also a type of [`kind`], which names the key and the value of its
+//! answers.
+
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
+
+use crate::shape::ledger::{Entry, Id, Signal, Time};
+use crate::shape::machine::Refusal;
+use crate::shape::seats::Seat;
+
+/// One kind of question: what it names, what answers it, and where the table keeps it.
+pub trait Kind {
+    /// What the question names.
+    type Key: Ord + Clone + 'static;
+    /// What answers it.
+    type Value: Clone + 'static;
+    /// The question, as the closed sum.
+    fn question(key: Self::Key) -> Question;
+    /// Where the table keeps this kind's answers.
+    fn answers(table: &Answers) -> &BTreeMap<Self::Key, Self::Value>;
+    /// The same, to fill.
+    fn answers_mut(table: &mut Answers) -> &mut BTreeMap<Self::Key, Self::Value>;
+}
+
+/// Writes the closed sum of questions, the table with one map for each kind, and a type for
+/// each kind, from one list.
+macro_rules! questions {
+    ($($(#[$doc:meta])* $kind:ident, $field:ident: $key:ty => $value:ty;)*) => {
+        /// A question the kernel asks: the store, the seams' callouts and its caller answer
+        /// them. Closed.
+        #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+        pub enum Question {
+            $($(#[$doc])* $kind($key),)*
+        }
+
+        /// The table of answers: one map for each kind of question.
+        #[derive(Clone, Debug, Default, PartialEq, Eq)]
+        pub struct Answers {
+            $($(#[$doc])* pub $field: BTreeMap<$key, $value>,)*
+        }
+
+        impl Answers {
+            /// Puts the answer to `question` that `from` holds into this table, and returns
+            /// whether `from` held one: how a caller adds what it read.
+            pub fn fill(&mut self, question: &Question, from: &Answers) -> bool {
+                match question {
+                    $(Question::$kind(key) => match from.$field.get(key) {
+                        Some(value) => {
+                            self.$field.insert(key.clone(), value.clone());
+                            true
+                        }
+                        None => false,
+                    },)*
+                }
+            }
+        }
+
+        /// A type for each kind of question, which names its key and its value.
+        pub mod kind {
+            use alloc::collections::BTreeMap;
+
+            use super::{Answers, Kind, Question};
+
+            $(
+                $(#[$doc])*
+                #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+                pub struct $kind;
+
+                impl Kind for $kind {
+                    type Key = $key;
+                    type Value = $value;
+                    fn question(key: $key) -> Question {
+                        Question::$kind(key)
+                    }
+                    fn answers(table: &Answers) -> &BTreeMap<$key, $value> {
+                        &table.$field
+                    }
+                    fn answers_mut(table: &mut Answers) -> &mut BTreeMap<$key, $value> {
+                        &mut table.$field
+                    }
+                }
+            )*
+        }
+    };
+}
+
+questions! {
+    /// The principal behind a credential, and the attributes the identity seam asserts
+    /// (§8.1, step 1).
+    Principal, principal: crate::shape::parties::Credential
+        => (crate::shape::parties::Principal, crate::shape::parties::Attributes);
+    /// The entry recorded under an id by its author, the principal and the seat it named
+    /// (§8.1, step 2; §9, clause 3).
+    Entry, entry: (crate::shape::parties::Principal, crate::shape::seats::Seat, crate::shape::ledger::Id)
+        => Option<crate::shape::ledger::Entry>;
+    /// The epochs in force in a scope (§8.1, step 3; §6.1, law 3).
+    Epochs, epochs: crate::shape::rules::Scope => alloc::vec::Vec<crate::shape::rules::Epoch>;
+    /// The authorization seam's answer for a principal in a space: the grade up to which it may
+    /// read, none where it may not enter, and the answer's age (§8.1, step 3).
+    Authorization, authorization: (crate::shape::parties::Principal, crate::shape::ledger::Space)
+        => (Option<crate::shape::machine::Grade>, crate::shape::ledger::Time);
+    /// The chain of holds at the seat a principal acts as, in the capacity it names (§2).
+    Chain, chain: (crate::shape::parties::Principal, crate::shape::seats::Seat, Option<crate::shape::parties::Capacity>)
+        => Option<crate::shape::parties::Chain>;
+    /// A hold, by its id (§3.3, rule 3).
+    Hold, hold: crate::shape::ledger::Id => Option<crate::shape::seats::Hold>;
+    /// Every live hold that covers a seat: its holders, and what a take there meets (§8.1,
+    /// step 4; §4.7).
+    Holders, holders: crate::shape::seats::Seat => alloc::vec::Vec<crate::shape::seats::Hold>;
+    /// The members of a scope, whose role in it carries membership (§2; §4.7).
+    Members, members: crate::shape::rules::Scope => alloc::vec::Vec<crate::shape::seats::Seat>;
+    /// A role's declaration (§3.2).
+    Role, role: crate::shape::ledger::Name => Option<crate::shape::seats::Role>;
+    /// A grant, by its id, where an act names one as its capacity (§2).
+    Grant, grant: crate::shape::ledger::Id => Option<crate::shape::rules::Grant>;
+    /// The clauses that may match an act in a scope, for the kernel to match (§8.1, step 5).
+    Rules, rules: (crate::shape::rules::Scope, crate::shape::act::Act)
+        => alloc::vec::Vec<crate::shape::rules::Clause>;
+    /// One group of a measure, by the parties it is grouped by, read at a time (§1.4).
+    Measure, measure: (crate::shape::ledger::Measure, alloc::vec::Vec<crate::shape::parties::Party>, crate::shape::ledger::Time)
+        => i64;
+    /// A task, by its id (§4.2).
+    Task, task: crate::shape::ledger::Id => Option<crate::shape::task::Task>;
+    /// The tasks a message opened, in its order (§4.7).
+    Copies, copies: crate::shape::ledger::Id => alloc::vec::Vec<crate::shape::task::Task>;
+    /// A set of copies or an ask, by its id (§4.7).
+    Set, set: crate::shape::ledger::Id => Option<crate::shape::saying::Set>;
+    /// A gated act, by its author and its id (§5).
+    Gated, gated: (crate::shape::parties::Principal, crate::shape::seats::Seat, crate::shape::ledger::Id)
+        => Option<crate::shape::act::Gated>;
+    /// The gated acts and the sets that wait on a fact the act moves (§5).
+    Waiting, waiting: crate::shape::ledger::Id => alloc::vec::Vec<crate::shape::ledger::Id>;
+    /// A task's budget on a meter, with what is allotted and what is used under it (§1.5).
+    Budget, budget: (crate::shape::ledger::Id, crate::shape::ledger::Meter)
+        => (crate::shape::ledger::Budget, crate::shape::ledger::Amount, crate::shape::ledger::Amount);
+    /// A turn, by the registration that pulled it and its name (§4.6).
+    Turn, turn: (crate::shape::ledger::Id, crate::shape::ledger::Name) => Option<crate::shape::turn::Turn>;
+    /// The turn a registration has open at a seat, where it has one (§10).
+    OpenTurn, open_turn: (crate::shape::ledger::Id, crate::shape::seats::Seat)
+        => Option<crate::shape::ledger::Name>;
+    /// When the last value of a signal came, for what it names: a heartbeat for a
+    /// registration, progress or a wait (§1.3).
+    Signal, signal: (crate::shape::ledger::Signal, crate::shape::ledger::Id) => Option<crate::shape::ledger::Time>;
+    /// A registration's two cursors at a seat, taken through and shown through (§4.6).
+    Cursor, cursor: (crate::shape::ledger::Id, crate::shape::seats::Seat)
+        => (Option<crate::shape::turn::Cursor>, Option<crate::shape::turn::Cursor>);
+    /// What falls due by a time (§8.2).
+    Due, due: crate::shape::ledger::Time => alloc::vec::Vec<crate::shape::ledger::Id>;
+    /// A registration's door and card (§3.1, §8.4).
+    Door, door: crate::shape::ledger::Id => Option<(crate::shape::seats::Door, crate::shape::seats::Card)>;
+    /// The hands at a registration's door (§8.2, §8.4).
+    Hands, hands: crate::shape::ledger::Id => alloc::vec::Vec<crate::shape::hand::Hand>;
+    /// Whether a registration's runtime is live, where its engine can say; none where it
+    /// cannot (§12, seam).
+    Live, live: crate::shape::ledger::Id => Option<bool>;
+    /// The revision a read is made at (§8.3).
+    Revision, revision: () => crate::shape::ledger::Bookmark;
+    /// The nearest valid names to one that missed, among what the reader may see (§8.1).
+    Nearest, nearest: (crate::shape::parties::Principal, crate::shape::ledger::Name)
+        => alloc::vec::Vec<crate::shape::ledger::Name>;
+    /// A clause's condition, by the clause, evaluated over an act (§6.2).
+    Condition, condition: (crate::shape::ledger::Name, crate::shape::ledger::Id) => bool;
+    /// The digest of a selection, which the kernel compares and never makes (§4.7).
+    Digest, digest: alloc::vec::Vec<crate::shape::seats::Seat> => crate::shape::ledger::Digest;
+    /// A draw among the eligible, where a seat is filled by lot (§3.2).
+    Draw, draw: (crate::shape::seats::Seat, alloc::vec::Vec<crate::shape::parties::Principal>)
+        => crate::shape::parties::Principal;
+}
+
+impl Answers {
+    /// The answer to a question of kind `K`, where the table holds it.
+    #[must_use]
+    pub fn get<K: Kind>(&self, key: &K::Key) -> Option<&K::Value> {
+        K::answers(self).get(key)
+    }
+
+    /// Puts the answer to a question of kind `K`.
+    pub fn put<K: Kind>(&mut self, key: K::Key, value: K::Value) {
+        K::answers_mut(self).insert(key, value);
+    }
+}
+
+/// What a decider stops for before its end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stop {
+    /// It needs answers it lacks: every question named so far goes back together.
+    Ask,
+    /// Its answers do not fit together: a fault of whoever answered, and no refusal.
+    Fault(Fault),
+}
+
+/// Answers that do not fit together, which a decider cannot decide on, with what did not fit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fault(pub &'static str);
+
+/// One call of a decider: the table it was given, and the questions it has named.
+#[derive(Debug)]
+pub struct Round<'a> {
+    known: &'a Answers,
+    asked: Vec<Question>,
+}
+
+impl<'a> Round<'a> {
+    /// A round over a table.
+    #[must_use]
+    pub const fn new(known: &'a Answers) -> Self {
+        Self {
+            known,
+            asked: Vec::new(),
+        }
+    }
+
+    /// Reads an answer, and names its question where the table lacks it. It never stops: the
+    /// first half of a decider reads with it.
+    pub fn read<K: Kind>(&mut self, key: K::Key) -> Option<&'a K::Value> {
+        let found = self.known.get::<K>(&key);
+        if found.is_none() {
+            let question = K::question(key);
+            if !self.asked.contains(&question) {
+                self.asked.push(question);
+            }
+        }
+        found
+    }
+
+    /// Reads an answer a check rests on, and stops the round where the table lacks it.
+    ///
+    /// # Errors
+    ///
+    /// [`Stop::Ask`] when the answer is not known; its question is named.
+    pub fn need<K: Kind>(&mut self, key: K::Key) -> Result<&'a K::Value, Stop> {
+        self.read::<K>(key).ok_or(Stop::Ask)
+    }
+
+    /// The questions named, in the order they were named.
+    #[must_use]
+    pub fn into_questions(self) -> Vec<Question> {
+        self.asked
+    }
+}
+
+/// What one call of a decider returns: its output, or the questions it lacks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Asked<O> {
+    /// Everything it needed was known.
+    Output(O),
+    /// Answer these, add them to the table, and call again from the start.
+    Questions(Vec<Question>),
+}
+
+/// A decider, written in two halves over the time and what is known so far. It keeps nothing
+/// between calls, and given every answer it returns its output at once.
+pub trait Decider {
+    /// What happened: an act, a signal, a time, a read, a door's reply or a restore.
+    type Happened;
+    /// What it returns: for an act, a [`Verdict`].
+    type Output;
+
+    /// The first half: names every read it needs that what is known lets it name, and decides
+    /// nothing.
+    fn reads(happened: &Self::Happened, now: Time, round: &mut Round<'_>);
+
+    /// The second half: the checks, in the specification's order, each read it rests on taken
+    /// with [`Round::need`].
+    ///
+    /// # Errors
+    ///
+    /// [`Stop::Ask`] where an answer it rests on is not known, [`Stop::Fault`] where its
+    /// answers do not fit together.
+    fn checks(
+        happened: &Self::Happened,
+        now: Time,
+        round: &mut Round<'_>,
+    ) -> Result<Self::Output, Stop>;
+}
+
+/// Calls a decider once over a table: its two halves, then its output, or every question the
+/// round named.
+///
+/// # Errors
+///
+/// The [`Fault`] where the decider's answers do not fit together.
+pub fn decide<D: Decider>(
+    happened: &D::Happened,
+    now: Time,
+    known: &Answers,
+) -> Result<Asked<D::Output>, Fault> {
+    let mut round = Round::new(known);
+    D::reads(happened, now, &mut round);
+    match D::checks(happened, now, &mut round) {
+        Ok(output) => Ok(Asked::Output(output)),
+        Err(Stop::Ask) => Ok(Asked::Questions(round.into_questions())),
+        Err(Stop::Fault(fault)) => Err(fault),
+    }
+}
+
+/// What a decider of an act decided: what fell due on the way, and the act's entry or its
+/// refusal, with the heads to advance and the signals it rested on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Verdict {
+    /// What fell due on the way: the plane's own entries, which stay when the act is refused
+    /// (§1.1, §8.1, step 4).
+    pub due: Vec<Entry>,
+    /// The act's entry, admitted or gated; or its refusal, which makes no entry (§1.1).
+    pub act: Result<Entry, Refusal>,
+    /// The seats whose head the commit advances (§4.6).
+    pub heads: Vec<Seat>,
+    /// The last value of each signal the verdict rested on, by what it names: its commit
+    /// lands only while each is unchanged, since a signal moves no revision (§1.3).
+    pub signals: Vec<(Signal, Id, Time)>,
+}

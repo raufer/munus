@@ -1,0 +1,12 @@
+ok: false
+command: describe
+error:
+  code: usage
+  reason: invalid_usage
+  message: The command was called in a form that it does not take.
+  details:
+    usage: munus describe [<key>] [<name>]
+fix: Call the command in the form that its template shows, which its `--help` prints.
+next:
+  munus describe --help
+    Show the form and the options that `describe` takes

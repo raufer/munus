@@ -1,0 +1,544 @@
+{
+  "description": "What every command prints: one JSON value, written as one line.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Success"
+    },
+    {
+      "$ref": "#/$defs/Refused"
+    }
+  ],
+  "title": "Output",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Success": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "const": true,
+          "description": "`true`: the command did what was asked."
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The path of the command, as it was called."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments the command ran with, by name; `{}` when it was given none."
+        },
+        "result": {
+          "description": "What the command returns, of the shape its leaf declares."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "The commands that may follow, each of which a reader runs as it is written."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "args",
+        "result",
+        "next_actions"
+      ],
+      "description": "The output of a command that did what was asked.",
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "error"
+            ]
+          },
+          {
+            "required": [
+              "fix"
+            ]
+          }
+        ]
+      }
+    },
+    "NextAction": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The command, written so that it runs as it is."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the command does, in a few words."
+        }
+      },
+      "required": [
+        "command",
+        "description"
+      ],
+      "description": "A command that may follow, written so that it runs as it is."
+    },
+    "Refused": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "const": false,
+          "description": "`false`: the command did not do what was asked."
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The path of the command, as it was called."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments the command was given, by name. Absent when the line was refused before its arguments were resolved."
+        },
+        "error": {
+          "$ref": "#/$defs/OutputError",
+          "description": "What was refused, and why."
+        },
+        "fix": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What to do, as an instruction."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "The commands that may follow, among them the nearest valid values where a lookup missed."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "error",
+        "fix",
+        "next_actions"
+      ],
+      "description": "The output of a command that did not do what was asked.",
+      "not": {
+        "required": [
+          "result"
+        ]
+      }
+    },
+    "OutputError": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/Code",
+          "description": "The class of the refusal, which sets the exit class; a program branches on it."
+        },
+        "reason": {
+          "$ref": "#/$defs/OpenReason",
+          "description": "The refusal, as the plane names it; a program branches on it."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What happened, for a reader; a program never branches on it."
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The facts of the refusal, by name: every value that varies, and for a known reason each key it declares."
+        }
+      },
+      "required": [
+        "code",
+        "reason",
+        "message",
+        "details"
+      ],
+      "description": "What was refused, and why.",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "unknown_command"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "usage"
+              },
+              "details": {
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "command"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "unknown_option"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "usage"
+              },
+              "details": {
+                "properties": {
+                  "option": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "option"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "missing_option"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "usage"
+              },
+              "details": {
+                "properties": {
+                  "option": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "option"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "invalid_value"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "usage"
+              },
+              "details": {
+                "properties": {
+                  "option": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "expected": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "option",
+                  "value",
+                  "expected"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "invalid_usage"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "usage"
+              },
+              "details": {
+                "properties": {
+                  "usage": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "usage"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "unknown_name"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "not_found"
+              },
+              "details": {
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "timed_out"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "transient"
+              },
+              "details": {
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "invalid_setting"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "usage"
+              },
+              "details": {
+                "properties": {
+                  "setting": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "expected": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "setting",
+                  "value",
+                  "expected"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "internal_error"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              },
+              "details": {
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Code": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "generic",
+          "description": "A refusal that no other code describes."
+        },
+        {
+          "type": "string",
+          "const": "usage",
+          "description": "The command was called in a form it does not take."
+        },
+        {
+          "type": "string",
+          "const": "not_found",
+          "description": "What the command was asked about does not exist."
+        },
+        {
+          "type": "string",
+          "const": "refused",
+          "description": "The plane's state or one of its rules refused the act."
+        },
+        {
+          "type": "string",
+          "const": "unauthenticated",
+          "description": "The caller is not authenticated."
+        },
+        {
+          "type": "string",
+          "const": "invalid_input",
+          "description": "The input does not have the shape the command takes."
+        },
+        {
+          "type": "string",
+          "const": "transient",
+          "description": "The command could not finish, and the same call may succeed later."
+        }
+      ],
+      "description": "The class of a refusal, which sets the command's exit class."
+    },
+    "OpenReason": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Reason"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "Reason": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "unknown_command",
+          "description": "No command of the tree has this path."
+        },
+        {
+          "type": "string",
+          "const": "unknown_option",
+          "description": "The command takes no option of this name."
+        },
+        {
+          "type": "string",
+          "const": "missing_option",
+          "description": "An option that the command requires is not given."
+        },
+        {
+          "type": "string",
+          "const": "invalid_value",
+          "description": "An option's value is not of the type that the option takes."
+        },
+        {
+          "type": "string",
+          "const": "invalid_usage",
+          "description": "The command was called in a form that it does not take."
+        },
+        {
+          "type": "string",
+          "const": "unknown_name",
+          "description": "No path of the tree and no registered name is the one that was asked about."
+        },
+        {
+          "type": "string",
+          "const": "timed_out",
+          "description": "The command did not finish within the time that its leaf allows."
+        },
+        {
+          "type": "string",
+          "const": "invalid_setting",
+          "description": "A setting's value is not one that the setting takes."
+        },
+        {
+          "type": "string",
+          "const": "internal_error",
+          "description": "The program met a fault of its own, and what was asked may or may not have been done."
+        }
+      ],
+      "description": "A refusal that the plane can give, spelt on the wire as its name."
+    }
+  }
+}

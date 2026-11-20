@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The structural rules, which ast-grep runs from `ast-grep/` beside this
+//! module: no inner `allow` (`LINTS-002`), no global slot (`PORT-001`), a
+//! unit test names no input or output (`TEST-002`), every test asserts
+//! something (`TEST-017`), and the kernel reads a position by a `match` that
+//! names every case of its sum (`SUM-001`).
+//!
+//! The stage holds four things. Each rule has a file of cases with at least
+//! one that must fail; `ast-grep test` passes every case; `ast-grep scan`
+//! finds nothing in the crates that the change affects; and no comment there
+//! silences a rule. A match is a finding under the rule's own id, with the
+//! rule's `note` as its fix.
+//!
+//! A comment that opens with `ast-grep-ignore` silences a rule for the code
+//! it sits by, and names no reason that anything judges; a suppression names
+//! its lint and its reason in place, or it is refused. So each such comment
+//! is `LINTS-002`, whatever it names. A rule cannot find it, since the scan
+//! obeys the comment, and one that names the rule's own id, or sits on a
+//! file's first line, would silence the rule that looks for it. The comments
+//! are therefore listed by `ast-grep run`, which obeys none.
+
+use std::path::Path;
+
+use serde_json::Value;
+
+use crate::context::Context;
+use crate::finding::{Finding, Outcome, relative};
+use crate::rules::crate_folders;
+use crate::stage::{Decision, Kind, Stage};
+use crate::stages::{Tool, at_file, rust_decision};
+use crate::system::{Invocation, System};
+
+/// The folder of the rules' configuration, under this crate's folder.
+pub const FOLDER: &str = "src/rules/ast-grep";
+
+/// The id of a finding about the rules themselves: a rule with no case that
+/// must fail, or a case that does not hold.
+pub const LINT: &str = "ast-grep";
+
+/// The id of a comment that silences a structural rule: the rule that a
+/// suppression names its lint and its reason in place, which `LINTS-002`'s
+/// rule holds for an inner `allow`.
+pub const SUPPRESSION: &str = "LINTS-002";
+
+/// The kinds of the syntax tree that hold a comment, a doc comment among them.
+const COMMENTS: &str = "line_comment, block_comment";
+
+/// The word that makes a comment a suppression, when it opens the comment's
+/// text: what ast-grep 0.51.3 reads as one (`is_suppression_comment` in
+/// `ast-grep-config`'s `combined.rs`).
+const IGNORE: &str = "ast-grep-ignore";
+
+/// The rules that ast-grep adds of its own, about its suppression comments:
+/// each comment they report is a finding of [`SUPPRESSION`] already.
+const BUILT_IN: [&str; 2] = ["unused-suppression", "no-suppress-all"];
+
+/// The structural rules.
+#[derive(Clone, Copy, Debug)]
+pub struct Structural;
+
+impl Stage for Structural {
+    fn name(&self) -> &'static str {
+        "ast-grep"
+    }
+
+    fn kind(&self) -> Kind {
+        Kind::Lint
+    }
+
+    fn decide(&self, context: &Context) -> Decision {
+        rust_decision(context)
+    }
+
+    fn run(&self, context: &Context, system: &dyn System) -> Outcome {
+        let version = context.pin("ast-grep").unwrap_or("its pinned version");
+        let tool = Tool::new(
+            "ast-grep",
+            &format!("Install it with `cargo install --locked ast-grep --version {version}`."),
+        );
+        let folder = format!("{}/{FOLDER}", context.home);
+        let config = format!("{folder}/sgconfig.yml");
+        let mut outcome = Outcome::found(uncovered(system, &context.root, &folder));
+        let test = Invocation::new(
+            "ast-grep",
+            &["test", "--config", &config, "--skip-snapshot-tests"],
+            &context.root,
+        );
+        outcome.absorb(match tool.launch(system, &test) {
+            Ok(output) => tool.judge(&test, &output, failed_cases(&output.stdout, &folder)),
+            Err(failed) => failed,
+        });
+        let crates = crate_folders(context);
+        let mut args = vec!["scan", "--config", config.as_str(), "--json=stream"];
+        args.extend(crates.iter().map(String::as_str));
+        let scan = Invocation::new("ast-grep", &args, &context.root);
+        outcome.absorb(match tool.launch(system, &scan) {
+            Ok(output) => tool.judge(&scan, &output, matches(&output.stdout, &context.root)),
+            Err(failed) => failed,
+        });
+        let mut args = vec!["run", "--lang", "rust", "--kind", COMMENTS, "--json=stream"];
+        args.extend(crates.iter().map(String::as_str));
+        let comments = Invocation::new("ast-grep", &args, &context.root);
+        outcome.absorb(match tool.launch(system, &comments) {
+            // `ast-grep run` exits 1 when nothing matches, as grep does, and
+            // says nothing: crates with no comment.
+            Ok(output)
+                if output.code == Some(1)
+                    && output.stdout.trim().is_empty()
+                    && output.stderr.trim().is_empty() =>
+            {
+                Outcome::default()
+            }
+            Ok(output) => tool.judge(
+                &comments,
+                &output,
+                suppressions(&output.stdout, &context.root),
+            ),
+            Err(failed) => failed,
+        });
+        outcome
+    }
+}
+
+/// Returns a finding for each rule under `folder` whose file of cases is
+/// missing or holds no case that must fail. The cases of `rules/<name>.yml`
+/// are `tests/<name>-test.yml`.
+fn uncovered(system: &dyn System, root: &Path, folder: &str) -> Vec<Finding> {
+    system
+        .list(&root.join(folder).join("rules"))
+        .iter()
+        .filter_map(|rule| {
+            let stem = rule.file_stem()?.to_string_lossy().into_owned();
+            rule.extension().is_some_and(|ext| ext == "yml").then_some(stem)
+        })
+        .filter_map(|stem| {
+            let cases = format!("{folder}/tests/{stem}-test.yml");
+            let text = system.read(&root.join(&cases)).unwrap_or_default();
+            (!must_fail(&text)).then(|| {
+                at_file(
+                    LINT,
+                    &format!("{folder}/rules/{stem}.yml"),
+                    &format!("The rule has no case that must fail in `{cases}`."),
+                    &format!(
+                        "Write `{cases}` with the rule's `id`, and at least one case under `invalid:` that the rule must match."
+                    ),
+                )
+            })
+        })
+        .collect()
+}
+
+/// Returns whether a file of cases holds a case under `invalid:`.
+#[must_use]
+pub fn must_fail(text: &str) -> bool {
+    text.lines()
+        .skip_while(|line| line.trim_end() != "invalid:")
+        .skip(1)
+        .take_while(|line| line.is_empty() || line.starts_with(' '))
+        .any(|line| line.trim_start().starts_with("- "))
+}
+
+/// Returns a finding for each rule whose cases fail, from what
+/// `ast-grep test` printed: a line `FAIL <id>  <marks>`, where `N` marks a
+/// case that must pass and is matched, and `M` one that must fail and is not.
+#[must_use]
+pub fn failed_cases(stdout: &str, folder: &str) -> Vec<Finding> {
+    stdout
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            (words.next() == Some("FAIL")).then_some(())?;
+            let id = words.next()?;
+            let marks = words.next().unwrap_or_default();
+            let noisy = marks.matches('N').count();
+            let missing = marks.matches('M').count();
+            let cases = format!("{folder}/tests/{}-test.yml", id.to_lowercase());
+            Some(at_file(
+                LINT,
+                &cases,
+                &format!(
+                    "The cases of `{id}` do not hold: {noisy} case(s) that must pass are matched, and {missing} case(s) that must fail are not."
+                ),
+                &format!(
+                    "Run `ast-grep test --config {folder}/sgconfig.yml --skip-snapshot-tests` to read which, and correct the rule or the case."
+                ),
+            ))
+        })
+        .collect()
+}
+
+/// Returns a finding for each match that `ast-grep scan --json=stream`
+/// printed, one JSON object a line. What ast-grep's own rules say of its
+/// suppression comments is left to [`suppressions`].
+#[must_use]
+pub fn matches(stdout: &str, root: &Path) -> Vec<Finding> {
+    json_lines(stdout)
+        .filter_map(|found| {
+            let text = |key: &str| found.get(key).and_then(Value::as_str).map(str::to_owned);
+            let rule = text("ruleId")?;
+            (!BUILT_IN.contains(&rule.as_str())).then_some(())?;
+            Some(Finding::new(
+                &rule,
+                &relative(&text("file")?, root),
+                start(&found),
+                &text("message")?,
+                &text("note").unwrap_or_else(|| {
+                    "Read the rule's file under `tools/xtask/src/rules/ast-grep/rules`, and change the code as it says.".to_owned()
+                }),
+            ))
+        })
+        .collect()
+}
+
+/// Returns a finding of [`SUPPRESSION`] for each comment that `ast-grep run
+/// --kind` printed whose text, from its first letter, opens with the word
+/// that `IGNORE` holds, as ast-grep reads a suppression: a comment that names the word
+/// in its prose silences nothing, and is none. Each line of a doc comment is
+/// a comment of its own, so no line here opens with the word.
+#[must_use]
+pub fn suppressions(stdout: &str, root: &Path) -> Vec<Finding> {
+    json_lines(stdout)
+        .filter_map(|found| {
+            let text = found.get("text").and_then(Value::as_str)?;
+            let from_a_letter = text.trim_start_matches(|c: char| !c.is_alphabetic());
+            from_a_letter.starts_with(IGNORE).then_some(())?;
+            let file = found.get("file").and_then(Value::as_str)?;
+            Some(Finding::new(
+                SUPPRESSION,
+                &relative(file, root),
+                start(&found),
+                "The comment silences a structural rule with `ast-grep-ignore`, and no stage judges its reason where it sits",
+                "Remove the comment, and fix the finding it silences, or record the finding in `known.toml` with its reason",
+            ))
+        })
+        .collect()
+}
+
+/// Each line of a stream of JSON objects that reads as one; a line that is
+/// not JSON is no match.
+fn json_lines(stdout: &str) -> impl Iterator<Item = Value> + '_ {
+    stdout
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+}
+
+/// The line a match starts at, counted from 1, as ast-grep counts from 0; a
+/// file past four billion lines is past every allowance.
+fn start(found: &Value) -> u32 {
+    let line = found
+        .get("range")
+        .and_then(|range| range.get("start"))
+        .and_then(|start| start.get("line"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    u32::try_from(line + 1).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{failed_cases, matches, must_fail, suppressions};
+    use std::path::Path;
+
+    /// Two matches that ast-grep 0.51.3 printed for a planted copy, cut to the
+    /// fields that are read.
+    const SCAN: &str = r#"{"text":"pub static RAN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());","range":{"start":{"line":301,"column":0}},"file":"tools/xtask/src/finding.rs","ruleId":"PORT-001","severity":"error","note":"Pass the value in as a parameter, or as a field of the one value that holds the ports.","message":"A global slot holds state that a caller cannot pass in, so a test cannot see or reset it."}
+{"text":"fn a_test_that_only_runs_the_code() {}","range":{"start":{"line":306,"column":4}},"file":"tools/xtask/src/finding.rs","ruleId":"TEST-017","severity":"error","note":"Assert the value that the code produces.","message":"The test asserts nothing, so it passes whatever the code does."}
+Error: 2 error(s) found in code."#;
+
+    #[test]
+    fn each_match_is_a_finding_under_its_rule_s_id_with_its_note_as_the_fix() {
+        let found: Vec<String> = matches(SCAN, Path::new("/r"))
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+
+        assert_eq!(
+            found,
+            [
+                "[PORT-001] tools/xtask/src/finding.rs:302: A global slot holds state that a caller cannot pass in, so a test cannot see or reset it. — fix: Pass the value in as a parameter, or as a field of the one value that holds the ports.",
+                "[TEST-017] tools/xtask/src/finding.rs:307: The test asserts nothing, so it passes whatever the code does. — fix: Assert the value that the code produces.",
+            ]
+        );
+    }
+
+    /// Four comments that `ast-grep run --kind` printed for the planted module
+    /// of `tests/verify/cases/suppressed.txt`, cut to the fields that are
+    /// read: two suppressions, a doc comment and one whose prose names the word.
+    const RUN: &str = r#"{"text":"// ast-grep-ignore: PORT-001","range":{"start":{"line":0,"column":0}},"file":"crates/planted/src/suppressed.rs"}
+{"text":"//! A planted module, not compiled: each comment that ast-grep reads as a\n","range":{"start":{"line":2,"column":0}},"file":"crates/planted/src/suppressed.rs"}
+{"text":"/// ast-grep-ignore: TEST-017 the reason, which no stage judges\n","range":{"start":{"line":27,"column":4}},"file":"crates/planted/src/suppressed.rs"}
+{"text":"// A comment that names ast-grep-ignore in its prose silences nothing.","range":{"start":{"line":31,"column":4}},"file":"crates/planted/src/suppressed.rs"}"#;
+
+    #[test]
+    fn a_comment_that_opens_with_ast_grep_ignore_is_lints_002_and_prose_is_not() {
+        let found: Vec<String> = suppressions(RUN, Path::new("/r"))
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+
+        let what = "The comment silences a structural rule with `ast-grep-ignore`, and no stage judges its reason where it sits. — fix: Remove the comment, and fix the finding it silences, or record the finding in `known.toml` with its reason.";
+        assert_eq!(
+            found,
+            [
+                format!("[LINTS-002] crates/planted/src/suppressed.rs:1: {what}"),
+                format!("[LINTS-002] crates/planted/src/suppressed.rs:28: {what}"),
+            ]
+        );
+    }
+
+    #[test]
+    fn what_ast_grep_says_of_its_own_comments_is_no_finding_of_the_scan() {
+        // What ast-grep 0.51.3 printed of a doc comment that silences nothing,
+        // and, under `--error=no-suppress-all`, of one that names no rule,
+        // cut to the fields that are read.
+        let scan = r#"{"text":" ast-grep-ignore: TEST-017 the reason, which no stage judges\n","range":{"start":{"line":27,"column":7}},"file":"crates/planted/src/suppressed.rs","ruleId":"unused-suppression","severity":"hint","note":null,"message":"Unused 'ast-grep-ignore' directive."}
+{"text":"// ast-grep-ignore","range":{"start":{"line":20,"column":4}},"file":"src/lib.rs","ruleId":"no-suppress-all","severity":"error","note":"Use 'ast-grep-ignore: rule-id' to suppress specific rules.","message":"ast-grep-ignore must specify rule IDs."}"#;
+
+        assert_eq!(matches(scan, Path::new("/r")), []);
+    }
+
+    /// What ast-grep 0.51.3 printed for one rule whose cases fail both ways.
+    const TEST: &str = "Running 2 tests\n\n----------- Case Details -----------\n[Noisy] Expect PORT-001 to report no issue, but some issues found in:\n\n  static COUNT: AtomicUsize = AtomicUsize::new(0);\n\nFAIL PORT-001  NM\nPASS TEST-017  .........\n";
+
+    #[test]
+    fn a_rule_whose_cases_fail_is_one_finding_at_its_file_of_cases() {
+        let found: Vec<String> = failed_cases(TEST, "x/rules")
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+
+        assert_eq!(
+            found,
+            [
+                "[ast-grep] x/rules/tests/port-001-test.yml:1: The cases of `PORT-001` do not hold: 1 case(s) that must pass are matched, and 1 case(s) that must fail are not. — fix: Run `ast-grep test --config x/rules/sgconfig.yml --skip-snapshot-tests` to read which, and correct the rule or the case."
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_of_cases_must_hold_a_case_under_invalid() {
+        assert!(must_fail(
+            "id: A\nvalid:\n  - |\n    x\ninvalid:\n  - |\n    y\n"
+        ));
+        assert!(!must_fail("id: A\nvalid:\n  - |\n    x\ninvalid:\n"));
+        assert!(!must_fail("id: A\ninvalid: []\nvalid:\n  - |\n    x\n"));
+        assert!(!must_fail(""));
+    }
+}

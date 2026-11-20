@@ -1,0 +1,410 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The checks of the census, each a function of the tree and of the lines it
+//! ran, which returns every leaf that breaks its clause of the contract. The
+//! checks of next actions and of refusals are `refusals`'.
+
+use munus_cli::{Command, Tree};
+use serde_json::{Map, Value, json};
+use wire::{Description, Open, Outcome, Output, Reason};
+
+use super::refusals::{next_actions, refusals};
+use super::{Finding, Given, Run, run, words_of};
+
+/// A check: the leaves of `tree` that break its clause, from the lines the census ran.
+pub type Check = fn(&Tree, &[Run]) -> Vec<Finding>;
+
+/// Every check, by its name, in the order the census runs them.
+pub const CHECKS: &[(&str, Check)] = &[
+    ("one line", one_line),
+    ("help", help),
+    ("exit classes", exit_classes),
+    ("effect", effect),
+    ("examples", examples),
+    ("time limit", time_limit),
+    ("args", args),
+    ("template", template),
+    ("schemas", schemas),
+    ("size", size),
+    ("keys", keys),
+    ("next actions", next_actions),
+    ("refusals", refusals),
+];
+
+/// A token, as the plan counts one: four characters.
+const TOKEN: usize = 4;
+
+/// The size of a tool's surface, in tokens: one leaf as the tree lists it.
+const LEAF_TOKENS: usize = 50;
+
+/// The size of the command line's own description, in tokens: the tree's output.
+const TREE_TOKENS: usize = 2_000;
+
+/// Returns the finding of `check` for `leaf`.
+pub(super) fn found(check: &'static str, leaf: &str, what: String) -> Finding {
+    Finding {
+        check,
+        leaf: leaf.to_owned(),
+        what,
+    }
+}
+
+/// Returns the output of `run` as JSON, when it has one.
+pub(super) fn value(run: &Run) -> Option<Value> {
+    run.output
+        .as_ref()
+        .and_then(|output| serde_json::to_value(output).ok())
+}
+
+/// Returns the leaf that `words` call on `tree` and the arguments they resolve to, unless the parser refuses them.
+pub(super) fn call<'t>(
+    tree: &'t Tree,
+    words: &[String],
+) -> Option<(&'t Command, Map<String, Value>)> {
+    let read = munus_cli::read(tree, words).ok()?;
+    read.call().map(|(command, args)| (command, args.clone()))
+}
+
+/// Returns the reason of `output`'s refusal, when it is one.
+pub(super) fn reason_of(output: &Output) -> Option<&Open<Reason>> {
+    match output.outcome() {
+        Outcome::Refusal { refusal, .. } => Some(refusal.reason()),
+        Outcome::Result { .. } => None,
+    }
+}
+
+/// The one shape of output: one line of JSON on standard output, which reads
+/// back as an output and is written back byte for byte, nothing on standard
+/// error, and no fault of the program.
+fn one_line(_: &Tree, runs: &[Run]) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for run in runs {
+        let printed = run.stdout.strip_suffix('\n').unwrap_or_default();
+        let again = run.output.as_ref().and_then(|output| output.line().ok());
+        let one = !printed.contains('\n') && run.stdout.ends_with('\n') && run.stderr.is_empty();
+        let fault =
+            run.output.as_ref().and_then(reason_of) == Some(&Open::Known(Reason::InternalError));
+        if !one || again.as_deref() != Some(printed) || fault {
+            let what = format!(
+                "`munus {}` printed other than its one line, or met a fault: {:?} {:?}",
+                run.words.join(" "),
+                run.stdout,
+                run.stderr
+            );
+            findings.push(found("one line", &run.leaf, what));
+        }
+    }
+    findings
+}
+
+/// Help of the same shape: `<path> --help` succeeds with the leaf's own
+/// declaration, and is the same output as `describe <path>`.
+fn help(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for command in tree.commands() {
+        let leaf = command.leaf();
+        let asked = runs
+            .iter()
+            .find(|run| run.leaf == leaf.path.as_str() && run.given == Given::Help);
+        let mut describe = vec!["describe".to_owned()];
+        describe.extend(leaf.path.as_str().split(' ').map(str::to_owned));
+        let described = value(&run(tree, leaf.path.as_str(), describe, Given::Example));
+        let help = asked.and_then(value);
+        let declared = serde_json::to_value(leaf)
+            .ok()
+            .map(|leaf| json!({ "leaf": leaf }));
+        let right = help.as_ref().is_some_and(|help| {
+            help.get("ok") == Some(&Value::Bool(true)) && help.get("result") == declared.as_ref()
+        });
+        if !right || help != described {
+            let what = format!(
+                "`{} --help` is not the leaf's declaration, as `describe` gives it",
+                leaf.path
+            );
+            findings.push(found("help", leaf.path.as_str(), what));
+        }
+    }
+    findings
+}
+
+/// The exit classes: the status that the outermost writer returns is the
+/// class of the line it printed: 0 for a success, its code's for a refusal.
+pub(super) fn exit_classes(_: &Tree, runs: &[Run]) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for run in runs {
+        let Some(output) = &run.output else { continue };
+        let class = output.exit_class().number();
+        if run.status != class {
+            let what = format!(
+                "`munus {}` exits {} where its line's class is {class}",
+                run.words.join(" "),
+                run.status
+            );
+            findings.push(found("exit classes", &run.leaf, what));
+        }
+    }
+    findings
+}
+
+/// A declared effect: one that this version knows, and `--yes` on a destructive leaf.
+fn effect(tree: &Tree, _: &[Run]) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for command in tree.commands() {
+        let leaf = command.leaf();
+        let what = match &leaf.effect {
+            Open::Known(effect) if effect.destructive() => {
+                let yes = leaf.template.as_str().contains("--yes")
+                    && leaf
+                        .parameters
+                        .get("properties")
+                        .and_then(|properties| properties.get("yes"))
+                        .is_some();
+                (!yes).then(|| "the leaf is destructive and takes no `--yes`".to_owned())
+            }
+            Open::Known(_) => None,
+            Open::Unknown(unknown) => Some(format!(
+                "the leaf's effect {unknown:?} is none that this version knows"
+            )),
+        };
+        findings.extend(what.map(|what| found("effect", leaf.path.as_str(), what)));
+    }
+    findings
+}
+
+/// Examples that run: at least one, each a line of this leaf that succeeds.
+fn examples(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for command in tree.commands() {
+        let leaf = command.leaf();
+        let path = leaf.path.as_str();
+        if leaf.examples.is_empty() {
+            findings.push(found(
+                "examples",
+                path,
+                "the leaf gives no example".to_owned(),
+            ));
+        }
+        for example in &leaf.examples {
+            let words = words_of(example.as_str()).unwrap_or_default();
+            let ours =
+                call(tree, &words).is_some_and(|(called, _)| called.leaf().path == leaf.path);
+            let ran = runs
+                .iter()
+                .find(|run| run.leaf == path && run.words == words && run.given == Given::Example);
+            let succeeded = ran
+                .and_then(|run| run.output.as_ref())
+                .is_some_and(|output| reason_of(output).is_none());
+            if words_of(example.as_str()).is_none() || !ours || !succeeded {
+                findings.push(found(
+                    "examples",
+                    path,
+                    format!("the example `{example}` is not a line of this leaf that succeeds"),
+                ));
+            }
+        }
+    }
+    findings
+}
+
+/// A time limit: at its limit each example refuses `timed_out`, with its
+/// arguments and the literal retry, the line as it was called.
+fn time_limit(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for run in runs.iter().filter(|run| run.given == Given::Past) {
+        let Some(line) = value(run) else { continue };
+        let resolved = call(tree, &run.words).map(|(_, args)| Value::Object(args));
+        let retry = run.output.as_ref().is_some_and(|output| {
+            output
+                .next_actions()
+                .iter()
+                .any(|next| words_of(next.command.as_str()).as_ref() == Some(&run.words))
+        });
+        let timed_out = line.pointer("/error/reason") == Some(&Value::from("timed_out"));
+        if !timed_out || line.get("args") != resolved.as_ref() || !retry {
+            let what = format!(
+                "`munus {}` at its limit is no refusal `timed_out` with its args and its literal retry",
+                run.words.join(" ")
+            );
+            findings.push(found("time limit", &run.leaf, what));
+        }
+    }
+    findings
+}
+
+/// Arguments: every output of a line whose arguments were resolved carries
+/// them, as they were resolved, and an output of a line the parser refused carries none.
+fn args(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for run in runs {
+        let Some(line) = value(run) else { continue };
+        let resolved = call(tree, &run.words).map(|(_, args)| Value::Object(args));
+        if line.get("args") != resolved.as_ref() {
+            let what = format!(
+                "`munus {}` gives `args` {:?} where the line resolved to {resolved:?}",
+                run.words.join(" "),
+                line.get("args")
+            );
+            findings.push(found("args", &run.leaf, what));
+        }
+    }
+    findings
+}
+
+/// Returns each `<name>` of `template`, without its marks.
+pub(super) fn placeholders(template: &str) -> Vec<&str> {
+    template
+        .split('<')
+        .skip(1)
+        .filter_map(|rest| rest.split_once('>'))
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// Returns each `--name` of `template`, without its marks.
+pub(super) fn options(template: &str) -> Vec<String> {
+    template
+        .split_whitespace()
+        .map(|token| token.trim_matches(|mark| mark == '[' || mark == ']'))
+        .filter(|token| token.starts_with("--") && token.len() > 2)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The template: the call of the leaf's path, every `<name>` and every
+/// `--name` of which is a property of its `parameters`.
+fn template(tree: &Tree, _: &[Run]) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for command in tree.commands() {
+        let leaf = command.leaf();
+        let properties = leaf.parameters.get("properties").and_then(Value::as_object);
+        let begins = leaf
+            .template
+            .as_str()
+            .starts_with(&format!("munus {}", leaf.path));
+        let named = options(leaf.template.as_str())
+            .into_iter()
+            .map(|option| option.trim_start_matches('-').replace('-', "_"));
+        let unknown: Vec<String> = placeholders(leaf.template.as_str())
+            .into_iter()
+            .map(str::to_owned)
+            .chain(named)
+            .filter(|name| !properties.is_some_and(|properties| properties.contains_key(name)))
+            .collect();
+        if !begins || !unknown.is_empty() {
+            let what = format!(
+                "the template `{}` does not call its path, or names {unknown:?}, no property of its parameters",
+                leaf.template
+            );
+            findings.push(found("template", leaf.path.as_str(), what));
+        }
+    }
+    findings
+}
+
+/// The schemas: a leaf's `parameters` and `result` are JSON Schemas, each
+/// call's arguments meet the first, and each success's result meets the second.
+fn schemas(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for command in tree.commands() {
+        let leaf = command.leaf();
+        for (part, schema) in [("parameters", &leaf.parameters), ("result", &leaf.result)] {
+            if jsonschema::validator_for(&Value::Object(schema.clone())).is_err() {
+                findings.push(found(
+                    "schemas",
+                    leaf.path.as_str(),
+                    format!("the leaf's `{part}` is no JSON Schema"),
+                ));
+            }
+        }
+    }
+    for run in runs {
+        let (Some(line), Some((called, args))) = (value(run), call(tree, &run.words)) else {
+            continue;
+        };
+        let meets = |schema: &Map<String, Value>, instance: &Value| {
+            jsonschema::validator_for(&Value::Object(schema.clone()))
+                .is_ok_and(|validator| validator.is_valid(instance))
+        };
+        let leaf = called.leaf();
+        let result_meets = line
+            .get("result")
+            .is_none_or(|result| meets(&leaf.result, result));
+        if !meets(&leaf.parameters, &Value::Object(args)) || !result_meets {
+            let what = format!(
+                "`munus {}` gives arguments or a result that the schemas of `{}` refuse",
+                run.words.join(" "),
+                leaf.path
+            );
+            findings.push(found("schemas", &run.leaf, what));
+        }
+    }
+    findings
+}
+
+/// The sizes: each leaf, as the tree lists it, fits a tool's surface; the
+/// tree's output fits the command line's description; and the line of every
+/// refusal fits [`munus_cli::bound::REFUSAL`].
+fn size(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for command in tree.commands() {
+        let leaf = command.leaf();
+        let entry = json!({ "path": leaf.path, "description": leaf.description }).to_string();
+        if entry.len() > LEAF_TOKENS * TOKEN {
+            let what = format!(
+                "the leaf takes {} characters in the tree, past a tool's {LEAF_TOKENS} tokens",
+                entry.len()
+            );
+            findings.push(found("size", leaf.path.as_str(), what));
+        }
+    }
+    let described = run(
+        tree,
+        "describe",
+        vec!["describe".to_owned()],
+        Given::Example,
+    );
+    if described.stdout.len() > TREE_TOKENS * TOKEN {
+        let what = format!(
+            "the tree takes {} characters, past the command line's {TREE_TOKENS} tokens",
+            described.stdout.len()
+        );
+        findings.push(found("size", "describe", what));
+    }
+    for run in runs.iter().filter(|run| {
+        run.output
+            .as_ref()
+            .is_some_and(|output| reason_of(output).is_some())
+    }) {
+        let length = run.stdout.trim_end_matches('\n').len();
+        if length > munus_cli::bound::REFUSAL {
+            let what = format!(
+                "`munus {}` refuses in {length} bytes, past {}",
+                run.words.join(" "),
+                munus_cli::bound::REFUSAL
+            );
+            findings.push(found("size", &run.leaf, what));
+        }
+    }
+    findings
+}
+
+/// The keys: no leaf's path begins with a key of a description, which `describe <key> <name>` reads as a key.
+fn keys(tree: &Tree, _: &[Run]) -> Vec<Finding> {
+    tree.commands()
+        .iter()
+        .map(Command::leaf)
+        .filter(|leaf| {
+            leaf.path
+                .as_str()
+                .split(' ')
+                .next()
+                .is_some_and(|first| Description::KEYS.contains(&first))
+        })
+        .map(|leaf| {
+            found(
+                "keys",
+                leaf.path.as_str(),
+                format!("the path `{}` begins with a key of `describe`", leaf.path),
+            )
+        })
+        .collect()
+}

@@ -1,0 +1,449 @@
+{
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Head"
+    },
+    {
+      "$ref": "#/$defs/Step"
+    }
+  ],
+  "description": "A line of a vector, for its schema: the head, or a step.",
+  "title": "Line",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Head": {
+      "type": "object",
+      "properties": {
+        "vector": {
+          "type": "string",
+          "description": "The vector's name."
+        },
+        "scenario": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The model's test it was recorded from.",
+          "default": null
+        },
+        "settings": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "What differs from the specification's defaults; `null` is no line.",
+          "default": {}
+        }
+      },
+      "required": [
+        "vector"
+      ],
+      "description": "The head of a vector: its first line."
+    },
+    "Step": {
+      "type": "object",
+      "properties": {
+        "step": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 1,
+          "description": "Its number, from 1."
+        },
+        "do": {
+          "type": "string",
+          "description": "What it is: `act`, `signal`, `time`, `courier`, `reply` and the rest."
+        },
+        "expect": {
+          "$ref": "#/$defs/Expect",
+          "description": "What it expects."
+        }
+      },
+      "required": [
+        "step",
+        "do",
+        "expect"
+      ],
+      "additionalProperties": true,
+      "description": "One step, and what it expects; every other field is the step's input."
+    },
+    "Expect": {
+      "type": "object",
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "description": "`admitted`, `gated` or `refused` for an act; `ok` or `refused` for any other step."
+        },
+        "refusal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Refusal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The refusal, compared where it is stated."
+        },
+        "receipt": {
+          "description": "What the act answers its author, compared where it is stated.",
+          "default": null
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Entry"
+          },
+          "description": "Every entry the step appended, in order; empty when none."
+        },
+        "reads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Read"
+          },
+          "description": "The reads whose answer is new or has changed after the step."
+        }
+      },
+      "required": [
+        "outcome",
+        "entries"
+      ],
+      "description": "What a step expects."
+    },
+    "Refusal": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The code (§8.1)."
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": true,
+      "description": "A refusal: its code, and what else the model gives."
+    },
+    "Entry": {
+      "type": "object",
+      "properties": {
+        "generation": {
+          "type": "number",
+          "description": "The space's generation."
+        },
+        "revision": {
+          "type": "number",
+          "description": "Its place in the order."
+        },
+        "time": {
+          "type": "number",
+          "description": "The ledger's time."
+        },
+        "author": {
+          "$ref": "#/$defs/Author",
+          "description": "`plane`, or the principal, the seat and the capacity, each `null` where none is named."
+        },
+        "act": {
+          "type": "string",
+          "description": "One word of the closed set of acts, or of the closed sum of reactions."
+        },
+        "declared": {
+          "type": "array",
+          "items": true,
+          "description": "What the author stated, in order."
+        },
+        "outcome": {
+          "type": "string",
+          "description": "`admitted` or `gated`; `applied` for a reaction."
+        },
+        "due": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "For a reaction, the time it was due.",
+          "default": null
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For a reaction, the id the plane derives for it.",
+          "default": null
+        },
+        "effects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Effect"
+          },
+          "description": "Each fact the entry made or changed."
+        }
+      },
+      "required": [
+        "generation",
+        "revision",
+        "time",
+        "author",
+        "act",
+        "declared",
+        "outcome",
+        "effects"
+      ],
+      "description": "One entry, as §1.1 records it."
+    },
+    "Author": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PlaneWord",
+          "description": "The plane."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "principal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The principal."
+            },
+            "seat": {
+              "description": "The seat it acted as."
+            },
+            "capacity": {
+              "description": "The capacity it named."
+            }
+          },
+          "description": "A principal, as a seat, in a capacity."
+        }
+      ],
+      "description": "An entry's author."
+    },
+    "PlaneWord": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "plane",
+          "description": "The plane."
+        }
+      ],
+      "description": "The word `plane`."
+    },
+    "Effect": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "Its kind."
+        },
+        "id": {
+          "description": "Its id, as a name."
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "description": "A fact an entry made or changed."
+    },
+    "Read": {
+      "type": "object",
+      "properties": {
+        "read": {
+          "$ref": "#/$defs/Query",
+          "description": "The query."
+        },
+        "answer": {
+          "$ref": "#/$defs/Answer",
+          "description": "The answer."
+        }
+      },
+      "required": [
+        "read",
+        "answer"
+      ],
+      "description": "A read: a query, and its answer as last stated."
+    },
+    "Query": {
+      "description": "A query: one of the kinds of read the page lists, each with its keys and no other.",
+      "oneOf": [
+        {
+          "description": "A read of a task.",
+          "type": "object",
+          "properties": {
+            "task": true
+          },
+          "required": [
+            "task"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A read of a set.",
+          "type": "object",
+          "properties": {
+            "set": true
+          },
+          "required": [
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A read of a hold.",
+          "type": "object",
+          "properties": {
+            "hold": true
+          },
+          "required": [
+            "hold"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A read of a gated.",
+          "type": "object",
+          "properties": {
+            "gated": true
+          },
+          "required": [
+            "gated"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A read of a budget.",
+          "type": "object",
+          "properties": {
+            "budget": true,
+            "meter": true
+          },
+          "required": [
+            "budget",
+            "meter"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A read of a head.",
+          "type": "object",
+          "properties": {
+            "head": true
+          },
+          "required": [
+            "head"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A read of a door.",
+          "type": "object",
+          "properties": {
+            "door": true
+          },
+          "required": [
+            "door"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A read of a turn.",
+          "type": "object",
+          "properties": {
+            "incarnation": true,
+            "registration": true,
+            "turn": true
+          },
+          "required": [
+            "incarnation",
+            "registration",
+            "turn"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A read of a seat.",
+          "type": "object",
+          "properties": {
+            "seat": true
+          },
+          "required": [
+            "seat"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A read of a wakes.",
+          "type": "object",
+          "properties": {
+            "wakes": true
+          },
+          "required": [
+            "wakes"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A read of a grant.",
+          "type": "object",
+          "properties": {
+            "grant": true
+          },
+          "required": [
+            "grant"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A read of a record.",
+          "type": "object",
+          "properties": {
+            "record": true
+          },
+          "required": [
+            "record"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A read of a message.",
+          "type": "object",
+          "properties": {
+            "message": true
+          },
+          "required": [
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Answer": {
+      "anyOf": [
+        {
+          "type": "null",
+          "description": "The thing does not exist."
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The fields of a thing, those stated compared."
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              true
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "A head, in order."
+        }
+      ],
+      "description": "A read's answer: `null` for a thing that does not exist, the fields of a thing, or a seat's head, as a list of `[what, name]`."
+    }
+  }
+}

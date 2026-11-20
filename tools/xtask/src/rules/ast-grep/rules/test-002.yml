@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# TEST-002: a unit test does no input or output. Inside a `#[cfg(test)]` module,
+# no path names the file system, the network, another process or the
+# environment. It reads names, not what a call reaches: a helper outside the
+# module, or a port's real adapter, passes it.
+id: TEST-002
+language: Rust
+severity: error
+message: A unit test names the file system, the network, a process or the environment, so its result depends on the machine.
+note: Pass what the code reaches in as a port, as one value, and give the test a fake of it.
+rule:
+  any:
+    - kind: scoped_identifier
+      regex: ^(::)?(std|tokio)::(fs|net|process|env)\b
+    - kind: use_declaration
+      regex: \b(std|tokio)::\{[^}]*\b(fs|net|process|env)\b
+    # A macro's arguments are tokens, not paths, in the syntax tree.
+    - kind: macro_invocation
+      regex: \b(std|tokio)::(fs|net|process|env)\b
+  inside:
+    stopBy: end
+    kind: mod_item
+    follows:
+      kind: attribute_item
+      regex: cfg\(test\)

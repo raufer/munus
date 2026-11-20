@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match LINTS-002, and each of `invalid` must.
+id: LINTS-002
+valid:
+  - |
+    #[expect(clippy::unwrap_used, reason = "the value was checked above")]
+    fn checked() {}
+  - |
+    #![forbid(unsafe_code)]
+  - |
+    #![doc = "A crate whose text says allow (it)."]
+invalid:
+  - |
+    #![allow(clippy::panic, reason = "an inner allow, with a reason")]
+  - |
+    mod inner {
+        #![allow(clippy::indexing_slicing)]
+    }
+  - |
+    #![cfg_attr(test, allow(dead_code))]

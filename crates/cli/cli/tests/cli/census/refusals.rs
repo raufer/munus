@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The census's checks of what a refusal offers and of what a leaf refuses.
+
+use munus_cli::{Settings, SystemClock, Tree};
+use wire::{Code, Description, Open, Outcome, Output, Reason};
+
+use super::checks::{found, options, placeholders, reason_of};
+use super::{Finding, Given, Run, words_of};
+
+/// Returns the words that a next action may hold without being a caller's: the
+/// program's name, each word of a leaf's path, each option a template names,
+/// the flags every leaf takes, the keys of a description, and each word of an
+/// example.
+fn vocabulary(tree: &Tree) -> Vec<String> {
+    let mut words = vec![
+        "munus".to_owned(),
+        munus_cli::HELP.to_owned(),
+        munus_cli::HUMAN.to_owned(),
+    ];
+    words.extend(Description::KEYS.iter().map(|key| (*key).to_owned()));
+    for command in tree.commands() {
+        let leaf = command.leaf();
+        words.extend(leaf.path.as_str().split(' ').map(str::to_owned));
+        words.extend(options(leaf.template.as_str()));
+        for example in &leaf.examples {
+            words.extend(words_of(example.as_str()).unwrap_or_default());
+        }
+    }
+    words
+}
+
+/// Returns whether `word` is a name that `describe` answers: a leaf, a reason, a code or a word.
+fn named(tree: &Tree, word: &str) -> bool {
+    let words = ["describe".to_owned(), word.to_owned()];
+    munus_cli::answer(tree, &words, &Settings::default(), &SystemClock)
+        .is_ok_and(|answered| reason_of(answered.output()).is_none())
+}
+
+/// Returns why `line`, a next action of `output` on the line `words`, breaks
+/// the rule of next actions, if it does.
+fn broken(
+    tree: &Tree,
+    vocabulary: &[String],
+    output: &Output,
+    words: &[String],
+    line: &str,
+) -> Option<String> {
+    if !line.starts_with("munus ") && line != "munus" {
+        return Some("does not begin with `munus`, or sets a variable first".to_owned());
+    }
+    if !placeholders(line).is_empty() {
+        return Some("holds a placeholder".to_owned());
+    }
+    let Some(given) = words_of(line) else {
+        return Some("is no line a shell reads as one command".to_owned());
+    };
+    let retrying = matches!(
+        reason_of(output),
+        Some(Open::Known(Reason::TimedOut | Reason::InternalError))
+    );
+    if retrying && given == words {
+        return None;
+    }
+    if let Some(word) = given
+        .iter()
+        .find(|word| !vocabulary.contains(word) && !named(tree, word))
+    {
+        return Some(format!(
+            "carries `{word}`, which is neither the tree's, the registry's nor a word's"
+        ));
+    }
+    let answered = munus_cli::answer(tree, &given, &Settings::default(), &SystemClock).ok()?;
+    let refused = match answered.output().outcome() {
+        Outcome::Refusal { refusal, .. } => {
+            refusal.code() == Code::Usage || refusal.reason() == &Open::Known(Reason::UnknownName)
+        }
+        Outcome::Result { .. } => false,
+    };
+    refused.then(|| "is itself refused for usage or as an unknown name".to_owned())
+}
+
+/// Next actions: each is a line that the program takes, made from the tree,
+/// the registry and the words, and never from the caller's text, but the
+/// literal retry of `timed_out` and `internal_error`; run back, none is
+/// refused for usage or as an unknown name; every refusal offers one, but a
+/// refusal about a setting, which offers none.
+pub(super) fn next_actions(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
+    let vocabulary = vocabulary(tree);
+    let mut findings = Vec::new();
+    for run in runs {
+        let Some(output) = &run.output else { continue };
+        let line = run.words.join(" ");
+        let setting = reason_of(output) == Some(&Open::Known(Reason::InvalidSetting));
+        let offered = !output.next_actions().is_empty();
+        if reason_of(output).is_some() && offered == setting {
+            let what = if setting {
+                "offers a next action for a setting"
+            } else {
+                "refuses with no next action"
+            };
+            findings.push(found(
+                "next actions",
+                &run.leaf,
+                format!("`munus {line}` {what}"),
+            ));
+        }
+        for next in output.next_actions() {
+            if let Some(why) = broken(tree, &vocabulary, output, &run.words, next.command.as_str())
+            {
+                findings.push(found(
+                    "next actions",
+                    &run.leaf,
+                    format!("`munus {line}` offers `{}`, which {why}", next.command),
+                ));
+            }
+        }
+    }
+    findings
+}
+
+/// Refusals: every leaf lists the shared reasons; each other reason it lists
+/// has a line it states will refuse, a line that can be read, that calls the
+/// leaf's own path and reaches no other leaf, and that refuses with that
+/// reason; each line the reader refuses, made from the declaration, refuses;
+/// a line under a setting that is not understood refuses `invalid_setting`;
+/// every refusal of the leaf's own is one it lists; and a refusal's message
+/// and fix differ.
+pub(super) fn refusals(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
+    let mut findings = listed(tree);
+    findings.extend(given(tree, runs));
+    findings
+}
+
+/// Returns the leaves of `tree` that do not list the shared reasons, list
+/// another with no line that gives it, or state a line that is not one of
+/// their own.
+fn listed(tree: &Tree) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for command in tree.commands() {
+        let leaf = command.leaf();
+        let path = leaf.path.as_str();
+        let listed: Vec<&Open<Reason>> = leaf.errors.iter().map(wire::LeafError::reason).collect();
+        for shared in munus_cli::SHARED_REASONS {
+            if !listed.contains(&&Open::Known(shared)) {
+                findings.push(found(
+                    "refusals",
+                    path,
+                    format!("the leaf does not list `{}`", shared.name()),
+                ));
+            }
+        }
+        for reason in &listed {
+            let Open::Known(reason) = reason else {
+                continue;
+            };
+            let stated = command
+                .refusing_lines()
+                .iter()
+                .any(|(stated, _)| stated == reason);
+            if !munus_cli::SHARED_REASONS.contains(reason) && !stated {
+                findings.push(found(
+                    "refusals",
+                    path,
+                    format!(
+                        "the leaf lists `{}` and states no line that gives it",
+                        reason.name()
+                    ),
+                ));
+            }
+        }
+        let own: Vec<&str> = path.split(' ').collect();
+        for (reason, line) in command.refusing_lines() {
+            let what = match words_of(line.as_str()) {
+                None => Some("cannot be read as one command of `munus`"),
+                Some(words)
+                    if !words
+                        .iter()
+                        .map(String::as_str)
+                        .take(own.len())
+                        .eq(own.iter().copied()) =>
+                {
+                    Some("does not call the leaf's own path")
+                }
+                Some(_) => None,
+            };
+            if let Some(what) = what {
+                let what = format!("the line `{line}` stated for `{}` {what}", reason.name());
+                findings.push(found("refusals", path, what));
+            }
+        }
+    }
+    findings
+}
+
+/// Returns the runs that refuse otherwise than their line was stated to, or
+/// with a reason that their leaf does not list, or with a fix that is their message.
+fn given(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for run in runs {
+        let Some(output) = &run.output else { continue };
+        let line = run.words.join(" ");
+        let wanted = match run.given {
+            Given::Refusing(reason) => Some(reason),
+            Given::Setting => Some(Reason::InvalidSetting),
+            Given::Example | Given::Past | Given::Help | Given::Reader => None,
+        };
+        let refusing = matches!(run.given, Given::Refusing(_) | Given::Reader);
+        if refusing && output.command().as_str() != run.leaf {
+            let what = format!(
+                "`munus {line}` reaches `{}`, not its own leaf",
+                output.command()
+            );
+            findings.push(found("refusals", &run.leaf, what));
+        }
+        if run.given == Given::Reader && reason_of(output).is_none() {
+            findings.push(found(
+                "refusals",
+                &run.leaf,
+                format!("`munus {line}` succeeds, where the reader refuses it"),
+            ));
+        }
+        let given = reason_of(output);
+        if let Some(wanted) = wanted
+            && given != Some(&Open::Known(wanted))
+        {
+            findings.push(found(
+                "refusals",
+                &run.leaf,
+                format!("`munus {line}` gives {given:?}, not `{}`", wanted.name()),
+            ));
+        }
+        let Outcome::Refusal { refusal, .. } = output.outcome() else {
+            continue;
+        };
+        let listed = tree
+            .command(output.command().as_str())
+            .is_none_or(|command| {
+                command
+                    .leaf()
+                    .errors
+                    .iter()
+                    .any(|error| error.reason() == refusal.reason())
+            });
+        if !listed {
+            findings.push(found(
+                "refusals",
+                &run.leaf,
+                format!(
+                    "`munus {line}` refuses with {:?}, which its leaf does not list",
+                    refusal.reason()
+                ),
+            ));
+        }
+        if refusal.message() == refusal.fix() {
+            findings.push(found(
+                "refusals",
+                &run.leaf,
+                format!("`munus {line}` gives a fix that is its message"),
+            ));
+        }
+    }
+    findings
+}

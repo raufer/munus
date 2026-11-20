@@ -1,0 +1,227 @@
+[
+  {
+    "example": "{}",
+    "because": "A description has no key.",
+    "rust": "a description holds one key, which names what it describes"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":5},\"code\":{\"name\":\"usage\",\"exit_class\":2,\"meaning\":\"usage\"}}",
+    "because": "A description has two keys.",
+    "rust": "a description holds one key, which names what it describes"
+  },
+  {
+    "example": "[]",
+    "because": "A description is a JSON object.",
+    "rust": "expected a description, which is a JSON object of one key, not a list"
+  },
+  {
+    "example": "{\"Later\":{}}",
+    "because": "A description's key is not in lower case, as every name is.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":0}}",
+    "because": "A timeout is zero, and it is at least one second.",
+    "rust": "expected a whole number from 1 to 4294967295, not the number `0`"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":-1}}",
+    "because": "A timeout is negative.",
+    "rust": "expected a whole number from 1 to 4294967295, not the number `-1`"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":4294967296}}",
+    "because": "A timeout is larger than 32 bits hold.",
+    "rust": "expected a whole number from 1 to 4294967295, not the number `4294967296`"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":\"5\"}}",
+    "because": "A timeout is a string, and it is a whole number.",
+    "rust": "expected a whole number from 1 to 4294967295, not the text \"5\""
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":5.0}}",
+    "because": "A whole number is written with a fraction, and it is written without one.",
+    "rust": "expected a whole number from 1 to 4294967295, not the number `5.0`"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":1e1}}",
+    "because": "A whole number is written with an exponent, and it is written without one.",
+    "rust": "expected a whole number from 1 to 4294967295, not the number `10.0`"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}]}}",
+    "because": "A leaf has no timeout.",
+    "rust": "missing field `timeout_seconds`"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":5}}",
+    "because": "A leaf has no schema of its result.",
+    "rust": "missing field `result`"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":[],\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":5}}",
+    "because": "A leaf's parameters are a list, and they are a schema, an object.",
+    "rust": "expected an object, not a list"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":1,\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":5}}",
+    "because": "An effect is a number, and it is a name.",
+    "rust": "expected a member's name, not the number `1`"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"Read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":5}}",
+    "because": "An effect is not in lower case, as every name is.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":5}}",
+    "because": "An effect is empty.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\"}],\"timeout_seconds\":5}}",
+    "because": "A leaf's error has no fix.",
+    "rust": "missing field `fix`"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"nope\",\"reason\":\"unknown_name\",\"fix\":\"f\"}],\"timeout_seconds\":5}}",
+    "because": "A leaf's error has a code that is none of the seven.",
+    "rust": "expected a code, one of `generic`, `usage`, `not_found`, `refused`, `unauthenticated`, `invalid_input`, `transient`, not the text \"nope\""
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"transient\",\"reason\":\"unknown_name\",\"fix\":\"f\"}],\"timeout_seconds\":5}}",
+    "because": "A leaf's error carries a known reason under a code that is not its own.",
+    "rust": "the reason `unknown_name` is refused under the code `not_found` alone, not `transient`"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"task  cancel\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":5}}",
+    "because": "A path has two spaces between its words.",
+    "rust": "a text is not a path, which is lower-case words of letters, digits and hyphens, each starting with a letter, one space apart"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":5}}",
+    "because": "A path is empty.",
+    "rust": "a text is not a path, which is lower-case words of letters, digits and hyphens, each starting with a letter, one space apart"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"Task\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":5}}",
+    "because": "A path is not in lower case.",
+    "rust": "a text is not a path, which is lower-case words of letters, digits and hyphens, each starting with a letter, one space apart"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":5}}",
+    "because": "A leaf's description is empty.",
+    "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":5}}",
+    "because": "A leaf's template is empty.",
+    "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":5}}",
+    "because": "An example is empty.",
+    "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"path\":\"describe\"}}",
+    "because": "A leaf gives `path` twice.",
+    "rust": "duplicate field `path`"
+  },
+  {
+    "example": "{\"tree\":{\"leaves\":[{\"path\":\"task  cancel\",\"description\":\"Cancels.\"}]}}",
+    "because": "A path in the tree has two spaces between its words.",
+    "rust": "a text is not a path, which is lower-case words of letters, digits and hyphens, each starting with a letter, one space apart"
+  },
+  {
+    "example": "{\"word\":{\"word\":\"seat\",\"meaning\":\"A place.\",\"section\":\"\"}}",
+    "because": "A word's section is empty.",
+    "rust": "a text is not a section, which is `§` and its numbers, one dot apart, such as `§4.6`, or the word `Appendix` and one capital letter, such as `Appendix B`"
+  },
+  {
+    "example": "{\"reason\":{\"name\":\"unknown_option\",\"code\":\"not_found\",\"message\":\"The command takes no option of this name.\",\"causes\":\"The option is misspelt, or it belongs to another command or another version of `munus`.\",\"fix\":\"Use an option that the command's `--help` lists; the next actions give the nearest ones or, where none is near, that `--help`.\",\"details\":{\"option\":\"The option, as it was given.\"}}}",
+    "because": "A known reason is described under a code that is not its own.",
+    "rust": "the reason `unknown_option` is refused under the code `usage` alone, not `not_found`"
+  },
+  {
+    "example": "{\"reason\":{\"name\":\"unknown_option\",\"code\":\"usage\",\"message\":\"The command takes no option of this name.\",\"causes\":\"The option is misspelt, or it belongs to another command or another version of `munus`.\",\"fix\":\"Use an option that the command's `--help` lists; the next actions give the nearest ones or, where none is near, that `--help`.\",\"details\":{\"Option\":\"m\"}}}",
+    "because": "A key of the details is not in lower case.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"code\":{\"name\":\"usage\",\"exit_class\":3,\"meaning\":\"usage\"}}",
+    "because": "A code is described with an exit class that is not its own.",
+    "rust": "the code `usage` sets the exit class 2 alone, not 3"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\\n\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":5}}",
+    "because": "A path ends with a newline, which its pattern refuses: a pattern binds the whole text.",
+    "rust": "a text is not a path, which is lower-case words of letters, digits and hyphens, each starting with a letter, one space apart"
+  },
+  {
+    "example": "{\"tree\":{\"leaves\":[{\"path\":\"describe\\n\",\"description\":\"Describes.\"}]}}",
+    "because": "A path in the tree ends with a newline, which its pattern refuses.",
+    "rust": "a text is not a path, which is lower-case words of letters, digits and hyphens, each starting with a letter, one space apart"
+  },
+  {
+    "example": "{\"leaf\":{\"path\":\"describe\",\"description\":\"Describes a command, or a name that a reader meets.\",\"template\":\"munus describe <name>\",\"parameters\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]},\"result\":{\"type\":\"object\"},\"examples\":[\"munus describe unknown_name\"],\"effect\":\"read\\n\",\"errors\":[{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"fix\":\"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.\"}],\"timeout_seconds\":5}}",
+    "because": "An effect ends with a newline, which its pattern refuses.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"later\\n\":{}}",
+    "because": "A description's key ends with a newline, which its pattern refuses.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"reason\":{\"name\":\"unknown_option\",\"code\":\"usage\",\"message\":\"The command takes no option of this name.\",\"causes\":\"The option is misspelt, or it belongs to another command or another version of `munus`.\",\"fix\":\"Use an option that the command's `--help` lists; the next actions give the nearest ones or, where none is near, that `--help`.\",\"details\":{\"option\\n\":\"m\"}}}",
+    "because": "A key of a reason's details ends with a newline, which its pattern refuses.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"word\":{\"word\":\"seat\",\"meaning\":\"A place.\",\"section\":\"§3.5\\n\"}}",
+    "because": "A section ends with a newline, which its pattern refuses.",
+    "rust": "a text is not a section, which is `§` and its numbers, one dot apart, such as `§4.6`, or the word `Appendix` and one capital letter, such as `Appendix B`"
+  },
+  {
+    "example": "{\"word\":{\"word\":\"seat\",\"meaning\":\"A place.\",\"section\":\"3.5\"}}",
+    "because": "A section has no `§`, as the specification writes one.",
+    "rust": "a text is not a section, which is `§` and its numbers, one dot apart, such as `§4.6`, or the word `Appendix` and one capital letter, such as `Appendix B`"
+  },
+  {
+    "example": "{\"word\":{\"word\":\"seat\",\"meaning\":\"A place.\",\"section\":\"§3.\"}}",
+    "because": "A section's numbers end with a dot.",
+    "rust": "a text is not a section, which is `§` and its numbers, one dot apart, such as `§4.6`, or the word `Appendix` and one capital letter, such as `Appendix B`"
+  },
+  {
+    "example": "{\"reason\":{\"name\":\"unknown_option\",\"code\":\"usage\",\"message\":\"The command takes no option of this name.\",\"causes\":\"The option is misspelt, or it belongs to another command or another version of `munus`.\",\"fix\":\"Use an option that the command's `--help` lists; the next actions give the nearest ones or, where none is near, that `--help`.\",\"details\":{\"path\":\"The path.\"}}}",
+    "because": "A known reason's entry lacks a key that the reason declares.",
+    "rust": "the reason `unknown_option` declares its key `option` in its details"
+  },
+  {
+    "example": "{\"reason\":{\"name\":\"unknown_option\",\"code\":\"usage\",\"message\":\"m\",\"causes\":\"c\",\"fix\":\"f\",\"details\":{\"option\":\"o\",\"option\":\"p\"}}}",
+    "because": "A reason's entry gives one key of its details twice.",
+    "rust": "the key `option` is given twice"
+  },
+  {
+    "example": "{\"reason\":{\"name\":\"unknown_option\",\"code\":\"usage\",\"message\":\"The command takes no option of this name.\",\"causes\":\"The option is misspelt, or it belongs to another command or another version of `munus`.\",\"fix\":\"Use an option that the command's `--help` lists; the next actions give the nearest ones or, where none is near, that `--help`.\",\"details\":[{\"key\":\"option\",\"meaning\":\"m\"}]}}",
+    "because": "A reason's entry gives its details as a list, and they are an object of each key and its meaning.",
+    "rust": "expected the keys of a reason's details, an object of each key and its meaning, not a list"
+  },
+  {
+    "example": "{\"word\":[\"seat\",\"A place that parties hold.\",\"§3.5\"]}",
+    "because": "A word is a JSON object; a list of its fields in their order is not one.",
+    "rust": "expected a word, which is a JSON object, not a list"
+  },
+  {
+    "example": "{\"tree\":{\"leaves\":[[\"describe\",\"Describes a name.\"]]}}",
+    "because": "A leaf of the tree is a JSON object; a list of its fields in their order is not one.",
+    "rust": "expected a leaf of the tree, which is a JSON object, not a list"
+  },
+  {
+    "example": "{\"word\":{\"word\":\"grammar\",\"meaning\":\"How a line is written.\",\"section\":\"Appendix b\"}}",
+    "because": "An appendix is named by one capital letter.",
+    "rust": "a text is not a section, which is `§` and its numbers, one dot apart, such as `§4.6`, or the word `Appendix` and one capital letter, such as `Appendix B`"
+  }
+]

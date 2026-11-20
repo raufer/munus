@@ -1,0 +1,284 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a leaf declares of its arguments, and the checks the reader makes
+//! against it, so that `missing_option` and `invalid_value` are made from the
+//! declaration and never by a leaf's own code.
+//!
+//! An option is a `--name` of the leaf's template; it takes a value when the
+//! template writes `<value>` after it in the same group (`--to <to>`,
+//! `[--to <to>]`), and is a flag otherwise (`[--yes]`, `--yes [<words>]`). Its argument is
+//! the property `name` of the leaf's `parameters`, a hyphen read as `_`. Every
+//! other property is a positional argument, written `<name>`. Each argument
+//! is checked against what its property declares of these: `type` (`string`,
+//! `integer`, `boolean`), `enum`, `minLength`, `maxLength`, `minimum`,
+//! `maximum`; and every name in `required` must be given.
+
+use serde_json::{Map, Value};
+use wire::Leaf;
+
+/// An option that a leaf's template declares.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Declared {
+    /// The option as it is written, such as `--copies`.
+    pub(super) flag: String,
+    /// The property of `parameters` that holds its argument.
+    pub(super) property: String,
+    /// Whether it takes a value, or is a flag.
+    pub(super) takes: Takes,
+}
+
+/// Whether an option takes a value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Takes {
+    /// It is given alone, and its argument is `true`.
+    Nothing,
+    /// It is given with a value, as `--name value` or `--name=value`.
+    Value,
+}
+
+/// Returns every option that `leaf`'s template declares, in its order.
+pub(super) fn declared(leaf: &Leaf) -> Vec<Declared> {
+    let tokens: Vec<String> = leaf
+        .template
+        .as_str()
+        .split_whitespace()
+        .map(|token| {
+            token
+                .trim_matches(|mark| mark == '[' || mark == ']')
+                .to_owned()
+        })
+        .collect();
+    let raw: Vec<&str> = leaf.template.as_str().split_whitespace().collect();
+    tokens
+        .iter()
+        .zip(&raw)
+        .zip(raw.iter().skip(1).map(Some).chain([None]))
+        .filter(|((token, _), _)| token.starts_with("--") && token.len() > 2)
+        .map(|((token, written), next)| Declared {
+            flag: token.clone(),
+            property: token.trim_start_matches('-').replace('-', "_"),
+            takes: if !written.ends_with(']') && next.is_some_and(|next| next.starts_with('<')) {
+                Takes::Value
+            } else {
+                Takes::Nothing
+            },
+        })
+        .collect()
+}
+
+/// Returns how `property` is written in a refusal: as its option, or as `<property>`.
+pub(super) fn spelt(leaf: &Leaf, property: &str) -> String {
+    declared(leaf)
+        .into_iter()
+        .find(|option| option.property == property)
+        .map_or_else(|| format!("<{property}>"), |option| option.flag)
+}
+
+/// Returns the declaration of `property` in `leaf`'s `parameters`.
+fn schema<'l>(leaf: &'l Leaf, property: &str) -> Option<&'l Map<String, Value>> {
+    leaf.parameters
+        .get("properties")
+        .and_then(Value::as_object)
+        .and_then(|properties| properties.get(property))
+        .and_then(Value::as_object)
+}
+
+/// Returns `given`, a value as the line wrote it, as the argument that `property` declares.
+///
+/// # Errors
+///
+/// The sentence of what the property takes, when `given` is not of its type.
+pub(super) fn typed(leaf: &Leaf, property: &str, given: &str) -> Result<Value, String> {
+    let declared = schema(leaf, property);
+    match declared
+        .and_then(|schema| schema.get("type"))
+        .and_then(Value::as_str)
+    {
+        Some("integer") => given
+            .parse::<i64>()
+            .map(Value::from)
+            .map_err(|_| expected(declared)),
+        Some(_) | None => Ok(Value::from(given)),
+    }
+}
+
+/// What breaks a leaf's declaration in the arguments that a line gave.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Broken {
+    /// The argument of the property is not what the property takes, which the sentence says.
+    Value(String, String),
+    /// The property is required, and no argument was given for it.
+    Missing(String),
+}
+
+/// Returns the first argument of `args` that breaks what its property
+/// declares, or else the first required property that has none.
+pub(super) fn check(leaf: &Leaf, args: &Map<String, Value>) -> Option<Broken> {
+    for (property, value) in args {
+        let declared = schema(leaf, property);
+        if !meets(declared, value) {
+            return Some(Broken::Value(property.clone(), expected(declared)));
+        }
+    }
+    let required = leaf.parameters.get("required").and_then(Value::as_array);
+    required
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .find(|property| !args.contains_key(*property))
+        .map(|property| Broken::Missing(property.to_owned()))
+}
+
+/// Returns whether `value` meets `declared`, as far as the reader checks.
+fn meets(declared: Option<&Map<String, Value>>, value: &Value) -> bool {
+    let Some(declared) = declared else {
+        return true;
+    };
+    let number = |key: &str| declared.get(key).and_then(Value::as_i64);
+    let size = |key: &str| declared.get(key).and_then(Value::as_u64);
+    let in_enum = declared
+        .get("enum")
+        .and_then(Value::as_array)
+        .is_none_or(|members| members.contains(value));
+    let length = |text: &str| u64::try_from(text.chars().count()).unwrap_or(u64::MAX);
+    let typed = match (declared.get("type").and_then(Value::as_str), value) {
+        (Some("string") | None, Value::String(text)) => {
+            size("minLength").is_none_or(|least| length(text) >= least)
+                && size("maxLength").is_none_or(|most| length(text) <= most)
+        }
+        (Some("integer") | None, Value::Number(given)) => given.as_i64().is_some_and(|given| {
+            number("minimum").is_none_or(|least| given >= least)
+                && number("maximum").is_none_or(|most| given <= most)
+        }),
+        (Some("boolean"), Value::Bool(_)) => true,
+        (Some("string" | "integer" | "boolean"), _) => false,
+        (Some(_) | None, _) => true,
+    };
+    in_enum && typed
+}
+
+/// Returns the sentence of what `declared` takes, from its type, its range, its length or its members.
+fn expected(declared: Option<&Map<String, Value>>) -> String {
+    let get = |key: &str| declared.and_then(|schema| schema.get(key));
+    if let Some(members) = get("enum").and_then(Value::as_array) {
+        let names: Vec<String> = members
+            .iter()
+            .map(|member| format!("`{}`", member.as_str().unwrap_or_default()))
+            .collect();
+        return format!("one of {}", names.join(", "));
+    }
+    let bound = |key: &str| get(key).map(Value::to_string);
+    match get("type").and_then(Value::as_str) {
+        Some("integer") => match (bound("minimum"), bound("maximum")) {
+            (Some(least), Some(most)) => format!("a whole number from {least} to {most}"),
+            (Some(least), None) => format!("a whole number of at least {least}"),
+            (None, Some(most)) => format!("a whole number of at most {most}"),
+            (None, None) => "a whole number".to_owned(),
+        },
+        Some("boolean") => "no value: the option is a flag".to_owned(),
+        Some(_) | None => match (bound("minLength"), bound("maxLength")) {
+            (Some(least), Some(most)) => format!("a text of {least} to {most} characters"),
+            (None, Some(most)) => format!("a text of at most {most} characters"),
+            (Some(least), None) => format!("a text of at least {least} characters"),
+            (None, None) => "a text".to_owned(),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Map, Value, json};
+    use wire::{Effect, Leaf, Path, Text};
+
+    use super::{Broken, Declared, Takes, check, declared, spelt, typed};
+
+    /// Returns a leaf of `template`, whose `parameters` are `parameters`.
+    fn leaf(template: &str, parameters: Value) -> Leaf {
+        let text = |text: &str| Text::new(text).unwrap();
+        let mut leaf = Leaf::new(
+            Path::new("copy").unwrap(),
+            text("Copies."),
+            text(template),
+            Effect::Act,
+            std::num::NonZeroU32::MIN,
+        );
+        leaf.parameters = serde_json::from_value(parameters).unwrap();
+        leaf
+    }
+
+    /// Returns the arguments `args`, as an object.
+    fn args(args: Value) -> Map<String, Value> {
+        serde_json::from_value(args).unwrap()
+    }
+
+    #[test]
+    fn the_template_declares_each_option_and_whether_it_takes_a_value() {
+        let declared = declared(&leaf(
+            "munus copy <what> --copies <copies> [--dry-run]",
+            json!({}),
+        ));
+        assert_eq!(
+            declared,
+            [
+                Declared {
+                    flag: "--copies".to_owned(),
+                    property: "copies".to_owned(),
+                    takes: Takes::Value
+                },
+                Declared {
+                    flag: "--dry-run".to_owned(),
+                    property: "dry_run".to_owned(),
+                    takes: Takes::Nothing
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn an_argument_is_typed_and_checked_against_its_property() {
+        let copy = leaf(
+            "munus copy <what> --copies <copies>",
+            json!({ "type": "object", "properties": {
+                "what": { "type": "string", "maxLength": 3 },
+                "copies": { "type": "integer", "minimum": 1, "maximum": 10 }
+            }, "required": ["copies"] }),
+        );
+        assert_eq!(typed(&copy, "copies", "3"), Ok(json!(3)));
+        assert_eq!(
+            typed(&copy, "copies", "three"),
+            Err("a whole number from 1 to 10".to_owned())
+        );
+        let broken =
+            |property: &str, what: &str| Some(Broken::Value(property.to_owned(), what.to_owned()));
+        assert_eq!(
+            check(&copy, &args(json!({ "copies": 3, "what": "abc" }))),
+            None
+        );
+        assert_eq!(
+            check(&copy, &args(json!({ "copies": 11 }))),
+            broken("copies", "a whole number from 1 to 10")
+        );
+        assert_eq!(
+            check(&copy, &args(json!({ "copies": 1, "what": "abcd" }))),
+            broken("what", "a text of at most 3 characters")
+        );
+        assert_eq!(
+            check(&copy, &args(json!({ "what": "a" }))),
+            Some(Broken::Missing("copies".to_owned()))
+        );
+        assert_eq!(
+            (spelt(&copy, "copies"), spelt(&copy, "what")),
+            ("--copies".to_owned(), "<what>".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_member_of_an_enum_is_checked_and_named_in_what_it_takes() {
+        let pick = leaf(
+            "munus copy <key>",
+            json!({ "properties": { "key": { "enum": ["leaf", "word"] } } }),
+        );
+        assert_eq!(check(&pick, &args(json!({ "key": "word" }))), None);
+        let taken = Broken::Value("key".to_owned(), "one of `leaf`, `word`".to_owned());
+        assert_eq!(check(&pick, &args(json!({ "key": "code" }))), Some(taken));
+    }
+}

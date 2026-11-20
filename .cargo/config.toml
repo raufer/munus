@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# `cargo xtask <command>` runs the repository's own tool, `tools/xtask`.
+[alias]
+xtask = "run --quiet --package xtask --"

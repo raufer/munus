@@ -1,0 +1,317 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Judged records (§6.4): the three rules, the limit when judgement is off, and the falsifiers J1 to J6."""
+import random
+
+import pytest
+
+from kernel import holds as H, judged as J, rules as R, tasks as T
+from kernel.props import check
+from kernel.world import Refused, World
+
+KQ, KJ, KR, KS, KC = ("agent", "kq"), ("agent", "kj"), ("agent", "kr"), ("agent", "ks"), ("agent", "kc")
+ACCEPTS = {"jev-1.13.0"}
+PLANTED = [("planted-unbound-price", False), ("planted-bound-price", True)]
+
+
+def desk(judge=True, on_silence="stop", enforce=True, **sw):
+    """A space with a quoter Q, a customer C, a judge J, and two reviewers who stand in for the judge."""
+    w = World(**sw)
+    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    for p, k in (("pq", "kq"), ("pj", "kj"), ("pr", "kr"), ("ps", "ks"), ("pc", "kc")):
+        w, _ = H.take(w, p, "agent", k)
+    H.declare(w, "judge", "owner", places=1)
+    H.declare(w, "reviewer", "owner", places=2)
+    w, _ = H.take(w, "pr", "reviewer", "desk", as_seat=KR)
+    w, _ = H.take(w, "ps", "reviewer", "desk", as_seat=KS)
+    if judge:
+        w, _ = H.take(w, "pj", "judge", "desk", as_seat=KJ)
+    w = J.declare_kind(w, "owner", "prices-bound", "Every price this message quotes is in a bound quote.", PLANTED)
+    w = J.declare_clause(w, "owner", "X", "prices-bound", "gate", floor=0.9, accepts=ACCEPTS, wait=60, on_silence=on_silence)
+    if enforce and judge:
+        w = J.record(w, "pj", KJ, "prices-bound", "planted-unbound-price", 0.05, "jev-1.13.0")
+        w = J.record(w, "pj", KJ, "prices-bound", "planted-bound-price", 0.97, "jev-1.13.0")
+        w = J.enforce(w, "owner", "X")
+    elif enforce:
+        J._j(w)["clauses"]["X"]["rollout"] = "enforce"      # judgement was switched off after the clause was raised
+    return w
+
+
+def digest_of(content):
+    return T._digest(KC, content, 1, None)
+
+
+def state(w, gid):
+    return w.gated[gid]["state"]
+
+
+# ---- rule 1: it only narrows ----
+@pytest.mark.parametrize("use", sorted(J.CONFERS))
+def test_a_clause_that_would_confer_is_refused_when_it_is_declared(use):
+    w = desk()
+    with pytest.raises(Refused) as r:
+        J.declare_clause(w, "owner", "Y", "prices-bound", use, floor=0.9, accepts=ACCEPTS)
+    assert r.value.code == "judged_confers"
+
+
+def test_j2_a_judged_clause_never_refuses_what_the_rulebook_would_admit():
+    for seed in range(60):
+        rnd = random.Random(seed)
+        w = desk()
+        for step in range(8):
+            content = "offer %d" % rnd.randrange(3)
+            plain = judged = None
+            try:
+                T.send(w, "pq", KQ, KC, content)
+            except Refused as r:
+                plain = r.code
+            try:
+                w2, _ = J.send(w, "pq", KQ, KC, content, "X")
+            except Refused as r:
+                judged = r.code
+            assert judged == plain                           # refused only where the rulebook refuses without it
+            if judged is None:
+                w = w2
+                if rnd.random() < 0.6:
+                    w = J.record(w, "pj", KJ, "prices-bound", digest_of(content), rnd.random(), "jev-1.13.0") \
+                        if (KJ, "prices-bound", digest_of(content), "jev-1.13.0") not in J._j(w)["records"] else w
+            assert check(w) == []
+
+
+# ---- rule 2: it starts in log ----
+def test_a_kind_needs_a_planted_case_for_each_side():
+    w = desk()
+    with pytest.raises(Refused) as r:
+        J.declare_kind(w, "owner", "polite", "The message is polite.", [("rude", False)])
+    assert r.value.code == "planted_cases_needed"
+
+
+def test_a_clause_is_raised_only_when_its_planted_cases_come_out_right():
+    w = desk(enforce=False)
+    assert J._j(w)["clauses"]["X"]["rollout"] == "log"
+    with pytest.raises(Refused) as r:
+        J.enforce(w, "owner", "X")                           # no judge has answered the planted cases
+    assert r.value.code == "planted_case_fails"
+    w = J.record(w, "pj", KJ, "prices-bound", "planted-unbound-price", 0.95, "jev-1.13.0")   # the wrong side
+    w = J.record(w, "pj", KJ, "prices-bound", "planted-bound-price", 0.97, "jev-1.13.0")
+    with pytest.raises(Refused):
+        J.enforce(w, "owner", "X")
+
+
+def test_in_log_nothing_is_stopped_and_a_low_belief_is_recorded():
+    w = desk(enforce=False)
+    w, t = J.send(w, "pq", KQ, KC, "our price is 4,000", "X")
+    assert w.tasks[t]["open"]                                # admitted at once
+    w = J.record(w, "pj", KJ, "prices-bound", digest_of("our price is 4,000"), 0.2, "jev-1.13.0")
+    assert J._j(w)["breaches"] == [("log", "X", digest_of("our price is 4,000"))]
+    assert w.tasks[t]["open"] and check(w) == []
+
+
+# ---- a judged gate ----
+def test_a_gated_send_passes_on_the_judges_record():
+    w = desk()
+    w, g = J.send(w, "pq", KQ, KC, "our price is 4,000, as bound in quote 17", "X")
+    assert state(w, g) == "waiting" and not w.tasks
+    assert ("judged-gate", g) in w.heads[KJ]                 # the judge is told that it waits
+    w = J.record(w, "pj", KJ, "prices-bound", w.gated[g]["digest"], 0.93, "jev-1.13.0")
+    assert state(w, g) == "passed" and len(w.tasks) == 1 and check(w) == []
+
+
+def test_a_message_attested_before_it_is_sent_meets_no_gate():
+    w = desk()
+    w = J.record(w, "pj", KJ, "prices-bound", digest_of("the bound price is 4,000"), 0.96, "jev-1.13.0")
+    w, t = J.send(w, "pq", KQ, KC, "the bound price is 4,000", "X")
+    assert t in w.tasks and not w.gated
+
+
+def test_a_low_belief_leaves_it_gated_and_a_person_overrides_with_a_reason():
+    w = desk()
+    w, g = J.send(w, "pq", KQ, KC, "an honest message the judge misreads", "X")
+    w = J.record(w, "pj", KJ, "prices-bound", w.gated[g]["digest"], 0.41, "jev-1.13.0")
+    assert state(w, g) == "waiting"                          # a judge never refuses: the act is still there to dispute
+    with pytest.raises(Refused):
+        J.override(w, "ps", KS, "prices-bound", w.gated[g]["digest"], True, "")
+    w = J.override(w, "ps", KS, "prices-bound", w.gated[g]["digest"], True, "quote 17 covers it")
+    assert state(w, g) == "passed" and J._j(w)["overrides"] == 1 and check(w) == []
+
+
+def test_a_model_that_the_clause_does_not_accept_does_not_count():
+    w = desk()
+    w, g = J.send(w, "pq", KQ, KC, "our price is 4,000", "X")
+    w = J.record(w, "pj", KJ, "prices-bound", w.gated[g]["digest"], 0.99, "jev-1.14.0")     # upgraded overnight
+    assert state(w, g) == "waiting"
+
+
+def test_a_judge_makes_its_record_again_only_as_it_was():
+    w = desk()
+    d = digest_of("our price is 4,000")
+    w = J.record(w, "pj", KJ, "prices-bound", d, 0.91, "jev-1.13.0")
+    rev = w.rev
+    w = J.record(w, "pj", KJ, "prices-bound", d, 0.91, "jev-1.13.0")        # after a restore, from its own log
+    assert w.rev == rev
+    with pytest.raises(Refused) as r:
+        J.record(w, "pj", KJ, "prices-bound", d, 0.52, "jev-1.13.0")        # asked again, it would differ
+    assert r.value.code == "id_conflict"
+
+
+def test_a_new_version_judges_again_and_the_latest_accepted_record_counts():
+    w = desk()
+    w, g = J.send(w, "pq", KQ, KC, "our price is 4,000", "X")
+    d = w.gated[g]["digest"]
+    w = J.record(w, "pj", KJ, "prices-bound", d, 0.41, "jev-1.13.0")
+    J._j(w)["clauses"]["X"]["accepts"]["jev-1.14.0"] = 0.9   # the owner amends the clause, after the planted cases
+    w = J.record(w, "pj", KJ, "prices-bound", d, 0.95, "jev-1.14.0")        # a new act, under a new id
+    assert state(w, g) == "passed" and check(w) == []
+
+
+def test_a_floor_does_not_travel_from_one_answerer_to_another():
+    w = desk(judge=False)
+    w, _ = H.take(w, "pj", "judge", "desk", as_seat=KJ)
+    w = J.declare_clause(w, "owner", "Y", "prices-bound", "gate", accepts={"jev-1.14.0": 0.90, "d1-2B": 0.85})
+    for by in ("jev-1.14.0", "d1-2B"):                       # each answerer passes the planted cases at its own floor
+        w = J.record(w, "pj", KJ, "prices-bound", "planted-unbound-price", 0.05, by)
+        w = J.record(w, "pj", KJ, "prices-bound", "planted-bound-price", 0.97, by)
+    w = J.enforce(w, "owner", "Y")
+    a, b = "the premium is 4,000 (quote 17)", "the premium is 5,000 (quote 21)"
+    w = J.record(w, "pj", KJ, "prices-bound", digest_of(a), 0.87, "d1-2B")        # above d1's floor
+    w = J.record(w, "pj", KJ, "prices-bound", digest_of(b), 0.87, "jev-1.14.0")   # below jev's floor
+    w, ta = J.send(w, "pq", KQ, KC, a, "Y")
+    w, gb = J.send(w, "pq", KQ, KC, b, "Y")
+    assert ta in w.tasks and state(w, gb) == "waiting"
+    with pytest.raises(Refused) as r:
+        J.declare_clause(w, "owner", "Z", "prices-bound", "gate", accepts=["jev-1.14.0"])   # no floor stated
+    assert r.value.code == "floor_needed"
+
+
+def test_a_revoked_judges_records_stop_counting():
+    w = desk()
+    d = digest_of("our price is 9,000")
+    w = J.record(w, "pj", KJ, "prices-bound", d, 0.93, "jev-1.13.0")        # the content steered it
+    w = J.revoke_judge(w, "owner", "pj")
+    w, g = J.send(w, "pq", KQ, KC, "our price is 9,000", "X")
+    assert state(w, g) == "waiting"                          # the record no longer lets it pass
+    assert ("judged-gate", g) in w.heads[KR] and ("judged-gate", g) in w.heads[KS]
+
+
+# ---- rule 3: silence is declared ----
+def test_silence_stops_by_default_and_the_author_is_told():
+    w = desk()
+    w, g = J.send(w, "pq", KQ, KC, "our price is 4,000", "X")
+    w = J.due(H.tick(w, 61))
+    assert state(w, g) == "ended" and ("ending", g) in w.heads[KQ] and not w.tasks
+
+
+def test_silence_may_escalate_to_the_party_that_vacant_names():
+    w = desk(on_silence="escalate")
+    w, g = J.send(w, "pq", KQ, KC, "our price is 4,000", "X")
+    w = J.due(H.tick(w, 61))
+    assert state(w, g) == "waiting" and ("judged-gate", g) in w.heads[KR]
+    w = J.override(w, "pr", KR, "prices-bound", w.gated[g]["digest"], True, "checked against quote 17")
+    assert state(w, g) == "passed"
+    w2 = desk(on_silence="escalate")
+    w2, g2 = J.send(w2, "pq", KQ, KC, "our price is 4,000", "X")
+    w2 = J.due(H.tick(J.due(H.tick(w2, 61)), 61))            # the fallback party is silent too
+    assert state(w2, g2) == "ended"
+
+
+def test_j6_proceed_passes_once_and_says_that_it_went_unjudged():
+    w = desk(on_silence="proceed")
+    w, g = J.send(w, "pq", KQ, KC, "our price is 4,000", "X")
+    w = J.due(H.tick(w, 61))
+    assert state(w, g) == "passed" and J._j(w)["breaches"] == [("unjudged", "X", w.gated[g]["digest"])]
+    assert [e for e in w.entries if e["act"][0] == "pass"][0]["effects"]["unjudged"] is True
+    w = J.record(w, "pj", KJ, "prices-bound", w.gated[g]["digest"], 0.1, "jev-1.13.0")       # a late verdict
+    w = J.due(H.tick(w, 100))
+    assert w.gated[g]["took_effect"] == 1 and len(w.tasks) == 1 and check(w) == []
+
+
+# ---- the limit: judgement switched off ----
+def test_j3_with_the_judging_seat_empty_a_judged_gate_is_an_approval_gate():
+    w = desk(judge=False)
+    w, g = J.send(w, "pq", KQ, KC, "our price is 4,000", "X")
+    assert state(w, g) == "waiting"
+    assert ("judged-gate", g) in w.heads[KR] and ("judged-gate", g) in w.heads[KS]   # the duty fell to `vacant`
+    w = J.override(w, "pr", KR, "prices-bound", w.gated[g]["digest"], True, "approved")
+    # the same run under the specification as it stands: a gate, and a person's approval
+    v = World()
+    H.declare(v, "agent", "owner", scope="key", eligible="any")
+    for p, k in (("pq", "kq"), ("pr", "kr"), ("pc", "kc")):
+        v, _ = H.take(v, p, "agent", k)
+    v, g0 = T.send(v, "pq", KQ, KC, "our price is 4,000", gate="approval")
+    v = R.approve(v, "pr", g0)
+    same = lambda x: sorted((t["to"], t["sender"], t["open"], t["ending"]) for t in x.tasks.values())
+    assert state(w, g) == v.gated[g0]["state"] == "passed" and same(w) == same(v)
+    assert len(w.messages) == len(v.messages) == 1 and check(w) == [] and check(v) == []
+
+
+def test_with_the_seat_empty_a_person_may_also_say_no():
+    w = desk(judge=False)
+    w, g = J.send(w, "pq", KQ, KC, "our price is 9,000", "X")
+    w = J.override(w, "ps", KS, "prices-bound", w.gated[g]["digest"], False, "no bound quote says 9,000")
+    assert state(w, g) == "ended" and ("ending", g) in w.heads[KQ] and not w.tasks
+
+
+# ---- J5: a judged record confers nothing ----
+def test_j5_a_record_begins_no_hold_and_widens_no_audience():
+    w = desk()
+    w, g = J.send(w, "pq", KQ, KC, "our price is 4,000", "X")
+    holds_before = {k: (b["holder"], b["live"]) for k, b in w.bindings.items()}
+    grants_before = {k: set(v) for k, v in w.grants.items()}
+    w = J.record(w, "pj", KJ, "prices-bound", w.gated[g]["digest"], 0.93, "jev-1.13.0")
+    assert {k: (b["holder"], b["live"]) for k, b in w.bindings.items()} == holds_before
+    assert {k: set(v) for k, v in w.grants.items()} == grants_before
+
+
+def test_only_a_holder_of_the_judging_seat_may_record():
+    w = desk()
+    with pytest.raises(Refused) as r:
+        J.record(w, "pq", KQ, "prices-bound", digest_of("our price is 9,000"), 1.0, "jev-1.13.0")
+    assert r.value.code == "no_power"                        # the author cannot judge its own message
+
+
+def test_j7_nobody_judges_its_own_message_and_a_judge_may_judge_a_thing_again():
+    w = desk(judge=False)
+    w, _ = H.take(w, "pq", "judge", "desk", as_seat=KQ)      # the quoter's own principal takes the judging seat
+    d = digest_of("our price is 9,000")
+    w = J.record(w, "pq", KQ, "prices-bound", d, 1.0, "jev-1.13.0")         # it may record; the record is on file
+    w, g = J.send(w, "pq", KQ, KC, "our price is 9,000", "X")
+    assert state(w, g) == "waiting"                          # and it does not count for its own act
+    w = J.due(H.tick(w, 61))
+    assert state(w, g) == "ended"
+    # a judge's earlier record is no bar to its next one: the amended message is another state
+    v = desk()
+    v = J.record(v, "pj", KJ, "prices-bound", digest_of("our price is 9,000"), 0.2, "jev-1.13.0")
+    v = J.record(v, "pj", KJ, "prices-bound", digest_of("our price is 4,000, as bound in quote 17"), 0.95, "jev-1.13.0")
+    v, t = J.send(v, "pq", KQ, KC, "our price is 4,000, as bound in quote 17", "X")
+    assert t in v.tasks and check(v) == []
+
+
+# ---- J1: the properties hold whatever the judge answers ----
+@pytest.mark.parametrize("on_silence", ["stop", "escalate", "proceed"])
+def test_j1_whatever_the_judge_answers_late_twice_or_never(on_silence):
+    for seed in range(120):
+        rnd = random.Random(seed)
+        w = desk(on_silence=on_silence)
+        for step in range(30):
+            roll = rnd.random()
+            try:
+                if roll < 0.30:
+                    w, _ = J.send(w, "pq", KQ, KC, "offer %d" % rnd.randrange(6), "X", deadline=w.now + rnd.choice([30, 90, 400]))
+                elif roll < 0.55 and w.gated:
+                    g = rnd.choice(list(w.gated))
+                    by = rnd.choice(["jev-1.13.0", "jev-1.13.0", "jev-1.14.0"])
+                    w = J.record(w, "pj", KJ, "prices-bound", w.gated[g]["digest"], rnd.random(), by)
+                elif roll < 0.65 and w.gated:
+                    g = rnd.choice(list(w.gated))
+                    w = J.override(w, rnd.choice(["pr", "ps"]), rnd.choice([KR, KS]), "prices-bound", w.gated[g]["digest"],
+                                   rnd.random() < 0.5, "read it")
+                elif roll < 0.85:
+                    w = J.due(H.tick(w, rnd.choice([1, 20, 70])))
+                elif w.tasks:
+                    t = rnd.choice(list(w.tasks))
+                    if w.tasks[t]["open"] and not w.tasks[t]["custody"]:
+                        w = T.end_turn(T.show(T.take_task(T.hand(w, t, "pc"), "pc", t), "pc", t), "pc", t)
+            except Refused:
+                pass
+            assert check(w) == [], (seed, step, check(w))
+            assert all(g.get("took_effect", 0) <= 1 for g in w.gated.values())       # P5: at most once
+            assert all(not (g["state"] == "passed" and g.get("took_effect", 0) != 1) for g in w.gated.values())

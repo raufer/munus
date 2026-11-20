@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# SUM-001: in the kernel, a position is read by a `match` that names every
+# case, so that a case added later stops the build. Clippy's
+# `wildcard_enum_match_arm` refuses a catch-all arm, and lets through the
+# three forms that catch every other case: `if let … else`, `let … else` and
+# `matches!`. The sums of positions are an act's (`Gated`), a task's, a hold's,
+# a turn's and a hand's, named alone or by their module.
+id: SUM-001
+language: Rust
+severity: error
+message: A position is read by `if let … else`, `let … else` or `matches!`, which catch every other case, so a case added later passes in silence.
+note: Read the position with a `match` that names every case of its sum, so that a case added later stops the build.
+files:
+  - "**/contexts/plane/domain/kernel/**"
+rule:
+  any:
+    - all:
+        - kind: if_expression
+        - has:
+            field: condition
+            regex: '^let\s+(\w+\()?((\w+::)*)(Gated|Task|Hold|Turn|Hand)::'
+        - has: { field: alternative, kind: else_clause }
+    - all:
+        - kind: let_declaration
+        - has: { field: pattern, regex: '^(\w+\()?((\w+::)*)(Gated|Task|Hold|Turn|Hand)::' }
+        - has: { field: alternative, kind: block }
+    - all:
+        - kind: macro_invocation
+        - regex: '^matches!'
+        - regex: '\b(Gated|Task|Hold|Turn|Hand)::'

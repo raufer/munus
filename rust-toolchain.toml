@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# The one home of the compiler's pin: rustup runs this toolchain inside the
+# repository, and `cargo xtask doctor` checks the compiler in use against it.
+# Move the pin here, and nowhere else, in the change that moves the toolchain.
+# `targets` is what the toolchain installs beside the host's: the kernel builds
+# for `wasm32v1-none`, which has no `std` (MAP-004), and `doctor` checks it.
+[toolchain]
+channel = "1.100.0"
+components = ["clippy", "rustfmt"]
+targets = ["wasm32v1-none"]
+profile = "minimal"

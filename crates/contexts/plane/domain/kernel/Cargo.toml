@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# No dependency at all, in its tests either (MAP-004), and no `std`: it builds
+# for `wasm32v1-none`, which `verify` holds.
+[package]
+name = "munus-kernel"
+version.workspace = true
+description = "The kernel: the specification's nouns, and how the kernel is asked and what it asks back."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hubs stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true

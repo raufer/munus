@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match TEST-002, and each of `invalid` must.
+id: TEST-002
+valid:
+  - |
+    fn read(path: &std::path::Path) -> std::io::Result<String> {
+        std::fs::read_to_string(path)
+    }
+  - |
+    #[cfg(test)]
+    mod tests {
+        use std::path::Path;
+
+        #[test]
+        fn a_path_is_no_input() {
+            assert_eq!(Path::new("/r").join("a"), Path::new("/r/a"));
+        }
+    }
+invalid:
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn reads_a_file() {
+            assert!(std::fs::read_to_string("Cargo.toml").is_ok());
+        }
+    }
+  - |
+    #[cfg(test)]
+    mod tests {
+        use std::{env, path::Path};
+
+        #[test]
+        fn reads_the_environment() {
+            assert!(env::var("HOME").is_ok() || Path::new("/").exists());
+        }
+    }
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn starts_a_program() {
+            assert!(std::process::Command::new("true").status().is_ok());
+        }
+    }
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn opens_a_socket() {
+            assert!(std::net::TcpListener::bind("127.0.0.1:0").is_ok());
+        }
+    }

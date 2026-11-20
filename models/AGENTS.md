@@ -1,0 +1,42 @@
+The three executable models of the kernel, in Python: the oracle that the code is tested against.
+A member outside the Rust workspace. It imports nothing of the workspace, and nothing imports it.
+
+## Rules
+
+- **A change to the kernel lands here first,** in the same pull request as the specification, because the models are what the code is checked against.
+- **A model is a pure state machine: time is an input, and randomness is seeded,** so that every trace it finds repeats.
+- **Each model is its own `uv` project, with its own lock, and no model imports another,** so that each stands as built.
+- **A checker is shown to fail:** each model plants deliberate mistakes, and its tests catch them, because a checker that cannot fail proves nothing.
+- **A switch is tested on both sides:** a test shows the property holding on one side and failing on the other, so that each rule is seen to matter.
+
+## Map
+
+- `reference/`: a reference model of the kernel specification (version 5), by its author. It runs the final forms: joining, copies under a set, and the rule on a seat that parties hold.
+- `rebuild-1/`: an executable model of the kernel specification (draft 1), built from that text alone.
+- `rebuild-2/`: an executable model of the kernel of `SPEC.md` (version 2): a pure state machine, built from that text alone.
+
+## Language
+
+Owns:
+
+- **model**: an executable state machine built from the specification, with a checker for its properties (§11).
+- **rebuild**: a model built by an implementer who was given the specification's text and nothing else.
+- **switch**: a named setting that turns one rule of the specification on or off.
+- **the literal text**: the specification read as it is written, which is each rebuild's default.
+- **deliberate mistake**: a fault planted in a model to show that a property's checker catches it.
+- **walk**: a seeded random walk over the whole alphabet of events, with every property checked after each step.
+
+Synonyms to avoid: mutation, teeth and planted mistake, for deliberate mistake (planted belongs to the specification's planted case, §6.4); flag, for switch.
+
+## Commands
+
+```sh
+(cd reference && uv run pytest -q)          # about 20 seconds
+(cd rebuild-1 && uv run pytest -q)
+(cd rebuild-2 && uv run pytest -q)          # about 30 seconds
+(cd rebuild-1 && uv run python report.py)   # every switch on and off, with its trace
+```
+
+## Pointers
+
+- [The kernel specification](../docs/spec/kernel.md), §11 for the properties

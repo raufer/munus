@@ -1,0 +1,282 @@
+[
+  {
+    "example": "",
+    "because": "The line is empty.",
+    "rust": "EOF while parsing a value"
+  },
+  {
+    "example": "{\"ok\":true",
+    "because": "The line ends inside its object.",
+    "rust": "EOF while parsing an object"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{},\"result\":{},\"next_actions\":[]} {}",
+    "because": "The line holds two values.",
+    "rust": "trailing characters"
+  },
+  {
+    "example": "[]",
+    "because": "An output is a JSON object.",
+    "rust": "expected an output, which is a JSON object, not a list"
+  },
+  {
+    "example": "{\"command\":\"describe\",\"args\":{},\"result\":{},\"next_actions\":[]}",
+    "because": "The output has no `ok`.",
+    "rust": "missing field `ok`"
+  },
+  {
+    "example": "{\"ok\":\"true\",\"command\":\"describe\",\"args\":{},\"result\":{},\"next_actions\":[]}",
+    "because": "`ok` is a string, and it is a boolean.",
+    "rust": "`ok` is `true` or `false`"
+  },
+  {
+    "example": "{\"ok\":1,\"command\":\"describe\",\"args\":{},\"result\":{},\"next_actions\":[]}",
+    "because": "`ok` is a number, and it is a boolean.",
+    "rust": "`ok` is `true` or `false`"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{},\"result\":{},\"error\":{\"code\":\"usage\",\"reason\":\"invalid_usage\",\"message\":\"The command was called in a form that it does not take.\",\"details\":{\"usage\":\"munus describe <name>\"}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "A success carries an error and a fix.",
+    "rust": "an output whose `ok` is `true` carries `result`, and no `error` or `fix`"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{},\"result\":{},\"error\":null,\"next_actions\":[]}",
+    "because": "A success carries an `error`, even one that is `null`.",
+    "rust": "expected an error, which is a JSON object, not `null`"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{},\"result\":{},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "A success carries a fix.",
+    "rust": "an output whose `ok` is `true` carries `result`, and no `error` or `fix`"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{},\"next_actions\":[]}",
+    "because": "A success has no result.",
+    "rust": "missing field `result`"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"result\":{},\"next_actions\":[]}",
+    "because": "A success has no `args`, which a success always carries.",
+    "rust": "missing field `args`"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{},\"result\":{}}",
+    "because": "The output has no `next_actions`.",
+    "rust": "missing field `next_actions`"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{},\"result\":{},\"next_actions\":null}",
+    "because": "`next_actions` is `null`, and it is a list.",
+    "rust": "expected a list of next actions, not `null`"
+  },
+  {
+    "example": "{\"ok\":true,\"args\":{},\"result\":{},\"next_actions\":[]}",
+    "because": "The output has no `command`.",
+    "rust": "missing field `command`"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":7,\"args\":{},\"result\":{},\"next_actions\":[]}",
+    "because": "`command` is a number, and it is a string.",
+    "rust": "expected a text, not the number `7`"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"\",\"args\":{},\"result\":{},\"next_actions\":[]}",
+    "because": "`command` is empty.",
+    "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":null,\"result\":{},\"next_actions\":[]}",
+    "because": "`args` is `null`, and it is an object.",
+    "rust": "expected an object, not `null`"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":[],\"result\":{},\"next_actions\":[]}",
+    "because": "`args` is a list, and it is an object.",
+    "rust": "expected an object, not a list"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{},\"result\":{},\"next_actions\":[\"munus describe\"]}",
+    "because": "A next action is a string, and it is an object with a command and a description.",
+    "rust": "expected a next action, which is a JSON object, not the text \"munus describe\""
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{},\"result\":{},\"next_actions\":[{\"command\":\"munus describe\"}]}",
+    "because": "A next action has no description.",
+    "rust": "missing field `description`"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{},\"result\":{},\"next_actions\":[{\"command\":\"\",\"description\":\"d\"}]}",
+    "because": "A next action's command is empty.",
+    "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{},\"result\":{},\"next_actions\":[{\"command\":\"munus describe\",\"description\":\"\"}]}",
+    "because": "A next action's description is empty.",
+    "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{},\"result\":{},\"next_actions\":[{\"command\":\"a\",\"command\":\"b\",\"description\":\"d\"}]}",
+    "because": "A next action gives `command` twice.",
+    "rust": "the key `command` is given twice"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"result\":{},\"next_actions\":[],\"ok\":true}",
+    "because": "The output gives `ok` twice.",
+    "rust": "the key `ok` is given twice"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"a\",\"command\":\"b\",\"args\":{},\"result\":{},\"next_actions\":[]}",
+    "because": "The output gives `command` twice.",
+    "rust": "the key `command` is given twice"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{\"s\":\"\\ud800\"},\"result\":{},\"next_actions\":[]}",
+    "because": "A string holds half of a surrogate pair, which is no character.",
+    "rust": "unexpected end of hex escape"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{\"n\":1e400},\"result\":{},\"next_actions\":[]}",
+    "because": "A number is larger than a 64-bit float holds.",
+    "rust": "number out of range"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"invalid_usage\",\"message\":\"The command was called in a form that it does not take.\",\"details\":{\"usage\":\"munus describe <name>\"}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"result\":null,\"next_actions\":[]}",
+    "because": "A refusal carries a result, even one that is `null`.",
+    "rust": "an output whose `ok` is `false` carries `error` and `fix`, and no `result`"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "A refusal has no error.",
+    "rust": "missing field `error`"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"invalid_usage\",\"message\":\"The command was called in a form that it does not take.\",\"details\":{\"usage\":\"munus describe <name>\"}},\"next_actions\":[]}",
+    "because": "A refusal has no fix.",
+    "rust": "missing field `fix`"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"invalid_usage\",\"message\":\"The command was called in a form that it does not take.\",\"details\":{\"usage\":\"munus describe <name>\"}},\"fix\":null,\"next_actions\":[]}",
+    "because": "The fix is `null`, and it is a string.",
+    "rust": "expected a text, not `null`"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"invalid_usage\",\"message\":\"The command was called in a form that it does not take.\",\"details\":{\"usage\":\"munus describe <name>\"}},\"fix\":\"\",\"next_actions\":[]}",
+    "because": "The fix is empty.",
+    "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":null,\"error\":{\"code\":\"usage\",\"reason\":\"invalid_usage\",\"message\":\"The command was called in a form that it does not take.\",\"details\":{\"usage\":\"munus describe <name>\"}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "A refusal's `args` is `null`: when it is present, it is an object.",
+    "rust": "expected an object, not `null`"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"reason\":\"invalid_usage\",\"message\":\"m\",\"details\":{}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "The error has no code.",
+    "rust": "missing field `code`"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"nope\",\"reason\":\"invalid_usage\",\"message\":\"m\",\"details\":{\"usage\":\"u\"}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "The code is none of the seven.",
+    "rust": "expected a code, one of `generic`, `usage`, `not_found`, `refused`, `unauthenticated`, `invalid_input`, `transient`, not the text \"nope\""
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"success\",\"reason\":\"invalid_usage\",\"message\":\"m\",\"details\":{\"usage\":\"u\"}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "Success is no code: a success carries no error.",
+    "rust": "expected a code, one of `generic`, `usage`, `not_found`, `refused`, `unauthenticated`, `invalid_input`, `transient`, not the text \"success\""
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"invalid_usage\",\"details\":{}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "The error has no message.",
+    "rust": "missing field `message`"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"invalid_usage\",\"message\":\"\",\"details\":{\"usage\":\"u\"}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "The message is empty.",
+    "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"invalid_usage\",\"message\":\"m\"},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "The error has no details.",
+    "rust": "missing field `details`"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"invalid_usage\",\"message\":\"m\",\"details\":\"x\"},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "The details are a string, and they are an object.",
+    "rust": "expected an object, not the text \"x\""
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":7,\"message\":\"m\",\"details\":{\"usage\":\"u\"}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "The reason is a number, and it is a name.",
+    "rust": "expected a member's name, not the number `7`"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"\",\"message\":\"m\",\"details\":{\"usage\":\"u\"}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "The reason is empty.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"Invalid_Usage\",\"message\":\"m\",\"details\":{\"usage\":\"u\"}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "The reason is not in lower case, as every name is.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"transient\",\"reason\":\"unknown_command\",\"message\":\"m\",\"details\":{\"usage\":\"u\"}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "A known reason is carried under a code that is not its own.",
+    "rust": "the reason `unknown_command` is refused under the code `usage` alone, not `transient`"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"code\":\"usage\",\"reason\":\"invalid_usage\",\"message\":\"m\",\"details\":{}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "The error gives `code` twice.",
+    "rust": "the key `code` is given twice"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"unknown_command\",\"message\":\"No command of the tree has this path.\",\"details\":{}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "A known reason's refusal lacks a key that the reason declares.",
+    "rust": "a refusal for `unknown_command` carries its key `command` in its details, as text that is not empty"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"unknown_command\",\"message\":\"No command of the tree has this path.\",\"details\":{\"path\":\"clam\"}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "A known reason's refusal holds another key in place of the one it declares.",
+    "rust": "a refusal for `unknown_command` carries its key `command` in its details, as text that is not empty"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"unknown_command\",\"message\":\"No command of the tree has this path.\",\"details\":{\"command\":5}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "A key that a known reason declares holds a number, and it holds text.",
+    "rust": "a refusal for `unknown_command` carries its key `command` in its details, as text that is not empty"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"unknown_command\",\"message\":\"No command of the tree has this path.\",\"details\":{\"command\":\"\"}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "A key that a known reason declares holds empty text.",
+    "rust": "a refusal for `unknown_command` carries its key `command` in its details, as text that is not empty"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"not_found\",\"reason\":\"unknown_name\",\"message\":\"m\",\"details\":{}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "A known reason's refusal has no details at all.",
+    "rust": "a refusal for `unknown_name` carries its key `name` in its details, as text that is not empty"
+  },
+  {
+    "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{},\"result\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[null]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]],\"next_actions\":[]}",
+    "because": "The line nests deeper than 127 arrays and objects, the line itself counted.",
+    "rust": "recursion limit exceeded"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"invalid_usage\\n\",\"message\":\"m\",\"details\":{\"usage\":\"u\"}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "because": "A reason ends with a newline, which its pattern refuses: a pattern binds the whole text.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"task list\",\"args\":{\"scope\":\"desk\"},\"error\":{\"code\":\"usage\",\"reason\":\"timed_out\",\"message\":\"The command did not finish within the time that its leaf allows.\",\"details\":{}},\"fix\":\"Run the same command again: the next actions give it, as it was called.\",\"next_actions\":[{\"command\":\"munus task list --scope desk\",\"description\":\"Run the same command again.\"}]}",
+    "because": "A refusal for `timed_out` comes under the code `transient` alone.",
+    "rust": "the reason `timed_out` is refused under the code `transient` alone, not `usage`"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"task list\",\"error\":{\"code\":\"usage\",\"reason\":\"invalid_setting\",\"message\":\"A setting's value is not one that the setting takes.\",\"details\":{\"setting\":\"MUNUS_OUTPUT\",\"value\":\"yaml\"}},\"fix\":\"Set the setting to one of the values that `expected` gives, or unset it.\",\"next_actions\":[]}",
+    "because": "A refusal for `invalid_setting` carries its declared key `expected`.",
+    "rust": "a refusal for `invalid_setting` carries its key `expected` in its details, as text that is not empty"
+  },
+  {
+    "example": "{\"ok\":false,\"command\":\"task list\",\"args\":{\"scope\":\"desk\"},\"error\":{\"code\":\"usage\",\"reason\":\"internal_error\",\"message\":\"The program met a fault of its own, and what was asked may or may not have been done.\",\"details\":{}},\"fix\":\"Run the same command again, once; if the refusal repeats, report it with the note that the program wrote on its standard error.\",\"next_actions\":[{\"command\":\"munus task list --scope desk\",\"description\":\"Run the same command again.\"}]}",
+    "because": "A refusal for `internal_error` comes under the code `generic` alone.",
+    "rust": "the reason `internal_error` is refused under the code `generic` alone, not `usage`"
+  }
+]

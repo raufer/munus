@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# PORT-001: ports arrive as one value, and there is no global slot. A static
+# that can change, or a value kept per thread, is state that a caller cannot
+# pass in, and that a test cannot see or reset.
+id: PORT-001
+language: Rust
+severity: error
+message: A global slot holds state that a caller cannot pass in, so a test cannot see or reset it.
+note: Pass the value in as a parameter, or as a field of the one value that holds the ports.
+rule:
+  any:
+    - kind: static_item
+      has:
+        kind: mutable_specifier
+    - kind: static_item
+      has:
+        field: type
+        regex: \b(Mutex|RwLock|Cell|RefCell|OnceCell|OnceLock|LazyCell|LazyLock|Atomic[A-Za-z0-9]+)\b
+    - kind: macro_invocation
+      has:
+        field: macro
+        regex: ^(std::)?thread_local$

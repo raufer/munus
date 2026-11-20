@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# The profiles that `cargo xtask verify` runs the tests under, passed to
+# nextest as a tool's configuration, so that a configuration of the
+# repository's own still wins. Every test runs, and the report is what
+# `verify` reads.
+#
+# TEST-027: nextest marks a test slow at 2 s and ends one that hangs at a
+# minute (30 periods of 2 s). It ends nothing at 4 s: `verify` reads each
+# case's time from the report, and fails a test past 4 s that is still past
+# them when `verify-alone` times it again alone.
+[profile.verify]
+fail-fast = false
+slow-timeout = { period = "2s", terminate-after = 30 }
+
+[profile.verify.junit]
+path = "junit.xml"
+
+[profile.verify-alone]
+slow-timeout = { period = "2s", terminate-after = 30 }
+
+[profile.verify-alone.junit]
+path = "junit.xml"

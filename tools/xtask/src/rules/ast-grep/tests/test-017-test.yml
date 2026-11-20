@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match TEST-017, and each of `invalid` must.
+id: TEST-017
+valid:
+  - |
+    #[test]
+    fn a_finding_exits_one() {
+        assert_eq!(Exit::Findings.code(), 1);
+    }
+  - |
+    #[test]
+    // A comment between the attribute and the test.
+    fn a_nested_assertion_counts() {
+        for code in [0, 1] {
+            if code > 0 {
+                assert!(code == 1, "{code}");
+            }
+        }
+    }
+  - |
+    #[tokio::test]
+    async fn an_async_test_that_asserts() {
+        assert_ne!(answer().await, 0);
+    }
+  - |
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_async_test_with_arguments_that_asserts() {
+        assert_eq!(answer().await, 42);
+    }
+  - |
+    #[test]
+    #[should_panic(expected = "index out of bounds")]
+    fn a_test_whose_panic_is_its_assertion() {
+        let empty: [u8; 0] = [];
+        let _ = empty[1];
+    }
+  - |
+    #[test]
+    #[should_panic]
+    fn a_test_whose_bare_panic_is_its_assertion() {
+        panic!("boom");
+    }
+  - |
+    #[test]
+    #[should_panic(
+        expected = "a message long enough that the formatter wraps the attribute over lines"
+    )]
+    fn a_test_whose_wrapped_panic_is_its_assertion() {
+        panic!("a message long enough that the formatter wraps the attribute over lines");
+    }
+  - |
+    #[test]
+    #[cfg_attr(not(miri), should_panic)]
+    fn a_test_whose_panic_off_miri_is_its_assertion() {
+        panic!("boom");
+    }
+  - |
+    #[test]
+    #[cfg_attr(not(miri), should_panic(expected = "boom"))]
+    fn panics_off_miri() {
+        panic!("boom");
+    }
+  - |
+    #[test]
+    #[cfg_attr(
+        not(miri),
+        should_panic(expected = "a message long enough that the formatter wraps it")
+    )]
+    fn a_test_whose_wrapped_panic_off_miri_is_its_assertion() {
+        panic!("a message long enough that the formatter wraps it");
+    }
+  - |
+    fn helper_with_no_assertion() -> u8 {
+        1
+    }
+invalid:
+  - |
+    #[test]
+    #[cfg_attr(feature = "slow", doc = "should_panic")]
+    fn a_test_whose_attribute_holds_the_word_in_a_string() {
+        let _ = parse("verify");
+    }
+  - |
+    #[test]
+    #[cfg_attr(not(miri), doc = "it only panics")]
+    fn a_test_whose_attribute_under_cfg_attr_is_no_panic() {
+        let _ = parse("verify");
+    }
+  - |
+    #[test]
+    #[should_panic_free]
+    fn a_test_under_a_longer_name() {
+        let _ = parse("verify");
+    }
+  - |
+    #[test]
+    #[cfg_attr(test, allow(should_panic))]
+    fn a_test_whose_word_sits_in_a_nested_group() {
+        let _ = parse("verify");
+    }
+  - |
+    #[test]
+    // #[should_panic(expected = "a comment is no attribute")]
+    fn a_test_whose_word_sits_in_a_comment() {
+        let _ = parse("verify");
+    }
+  - |
+    #[test]
+    fn a_test_that_only_runs_the_code() {
+        let _ = parse("verify");
+    }
+  - |
+    #[test]
+    fn a_test_whose_check_is_a_helper() {
+        check(parse("verify"));
+    }
+  - |
+    #[tokio::test]
+    async fn an_async_test_with_no_assertion() {
+        answer().await;
+    }
+  - |
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_async_test_with_arguments_and_no_assertion() {
+        answer().await;
+    }
+  - |
+    #[tokio::test(
+        flavor = "multi_thread",
+        worker_threads = 2
+    )]
+    async fn a_test_whose_arguments_span_lines_and_that_asserts_nothing() {
+        answer().await;
+    }
+  - |
+    #[test]
+    #[ignore = "slow"]
+    fn an_ignored_test_with_no_assertion() {}

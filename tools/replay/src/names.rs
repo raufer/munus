@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Names, and what is "the same".
+//!
+//! The plane makes ids; a vector writes each as a name, a string that starts with `@`. In an
+//! expected observation, a name not yet bound binds to the value at its place in what came; a
+//! name already bound must be that value, and two names never bind one value. In an input, a
+//! name is replaced by the value it is bound to, and is always bound by an earlier observation.
+//!
+//! Strings, booleans and `null` are the same when identical; numbers when equal, so that `10`
+//! and `10.0` are the same. An object in an expectation lists the keys compared, and what came
+//! may carry more. A list is compared item by item, in order, and must be as long.
+
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+
+use serde_json::{Number, Value};
+
+/// A difference: where, and what was expected and what came, as a sentence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mismatch {
+    /// Where: the step, which observation or read, and the place inside it.
+    pub at: String,
+    /// What was expected and what came.
+    pub why: String,
+}
+
+/// The names a vector gives to ids: bound at first sight, one value each.
+#[derive(Debug, Default)]
+pub struct Names {
+    value: BTreeMap<String, Value>,
+    name: BTreeMap<String, String>,
+}
+
+/// Whether `value` is a name.
+fn name(value: &Value) -> Option<&str> {
+    value.as_str().filter(|text| text.starts_with('@'))
+}
+
+impl Names {
+    /// Returns `input` with each name replaced by the value it is bound to.
+    ///
+    /// # Errors
+    ///
+    /// A [`Mismatch`] at `at` for a name used before anything bound it.
+    pub fn substitute(&self, input: &Value, at: &str) -> Result<Value, Mismatch> {
+        if let Some(name) = name(input) {
+            return self.value.get(name).cloned().ok_or_else(|| Mismatch {
+                at: at.to_owned(),
+                why: format!("the name {name} is used before anything bound it"),
+            });
+        }
+        Ok(match input {
+            Value::Array(items) => Value::Array(
+                items
+                    .iter()
+                    .map(|item| self.substitute(item, at))
+                    .collect::<Result<_, _>>()?,
+            ),
+            Value::Object(fields) => Value::Object(
+                fields
+                    .iter()
+                    .map(|(key, item)| Ok((key.clone(), self.substitute(item, at)?)))
+                    .collect::<Result<_, Mismatch>>()?,
+            ),
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => input.clone(),
+        })
+    }
+
+    /// Holds `came` to `want`, binding each name of `want` not yet bound to what stands in its
+    /// place in `came`.
+    ///
+    /// # Errors
+    ///
+    /// The first [`Mismatch`], at `at` and the place inside it.
+    pub fn matches(&mut self, want: &Value, came: &Value, at: &str) -> Result<(), Mismatch> {
+        let differ = |why: String| {
+            Err(Mismatch {
+                at: at.to_owned(),
+                why,
+            })
+        };
+        if let Some(name) = name(want) {
+            if let Some(bound) = self.value.get(name) {
+                return if bound == came {
+                    Ok(())
+                } else {
+                    differ(format!("{name} is {bound}, and here {came}"))
+                };
+            }
+            let key = canonical(came);
+            if let Some(other) = self.name.get(&key) {
+                return differ(format!("{came} is already {other}, not {name}"));
+            }
+            self.value.insert(name.to_owned(), came.clone());
+            self.name.insert(key, name.to_owned());
+            return Ok(());
+        }
+        match (want, came) {
+            (Value::Object(wanted), Value::Object(given)) => {
+                for (key, item) in wanted {
+                    let Some(given) = given.get(key) else {
+                        return differ(format!("`{key}` is missing"));
+                    };
+                    self.matches(item, given, &format!("{at}.{key}"))?;
+                }
+                Ok(())
+            }
+            (Value::Object(_), _) => differ(format!("expected an object, got {came}")),
+            (Value::Array(wanted), Value::Array(given)) if wanted.len() == given.len() => {
+                for (index, (item, given)) in wanted.iter().zip(given).enumerate() {
+                    self.matches(item, given, &format!("{at}[{index}]"))?;
+                }
+                Ok(())
+            }
+            (Value::Array(wanted), _) => {
+                differ(format!("expected {} items, got {came}", wanted.len()))
+            }
+            (Value::Number(wanted), Value::Number(given)) if equal(wanted, given) => Ok(()),
+            (Value::Null, Value::Null) => Ok(()),
+            (Value::Bool(wanted), Value::Bool(given)) if wanted == given => Ok(()),
+            (Value::String(wanted), Value::String(given)) if wanted == given => Ok(()),
+            (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_), _) => {
+                differ(format!("expected {want}, got {came}"))
+            }
+        }
+    }
+}
+
+/// Whether two numbers are equal: exactly where both are whole, else as 64-bit floats.
+fn equal(left: &Number, right: &Number) -> bool {
+    match (left.as_i128(), right.as_i128()) {
+        (Some(left), Some(right)) => left == right,
+        _ => left
+            .as_f64()
+            .zip(right.as_f64())
+            .is_some_and(|(left, right)| left.partial_cmp(&right) == Some(Ordering::Equal)),
+    }
+}
+
+/// The text of a value with every object's keys sorted, `, ` between items and `: ` after a
+/// key: one text for one value, whatever order its keys came in. It names a standing read.
+#[must_use]
+pub fn canonical(value: &Value) -> String {
+    match value {
+        Value::Array(items) => {
+            let items: Vec<String> = items.iter().map(canonical).collect();
+            format!("[{}]", items.join(", "))
+        }
+        Value::Object(fields) => {
+            let mut sorted: Vec<(&String, &Value)> = fields.iter().collect();
+            sorted.sort_by_key(|(key, _)| *key);
+            let items: Vec<String> = sorted
+                .into_iter()
+                .map(|(key, item)| format!("{}: {}", Value::String(key.clone()), canonical(item)))
+                .collect();
+            format!("{{{}}}", items.join(", "))
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => value.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{Names, canonical};
+
+    #[test]
+    fn a_name_binds_at_first_sight_and_must_stand_for_one_value_after() {
+        let mut names = Names::default();
+
+        assert_eq!(
+            names.matches(
+                &json!({"ref": "@task1"}),
+                &json!({"ref": "t-7", "more": 1}),
+                "step 1"
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            names.substitute(&json!({"task": "@task1"}), "step 2"),
+            Ok(json!({"task": "t-7"}))
+        );
+        let again = names
+            .matches(&json!("@task1"), &json!("t-8"), "step 2 receipt")
+            .unwrap_err();
+        let twice = names
+            .matches(&json!("@task2"), &json!("t-7"), "step 3 receipt")
+            .unwrap_err();
+        let unbound = names.substitute(&json!(["@set1"]), "step 4").unwrap_err();
+
+        assert_eq!(again.why, "@task1 is \"t-7\", and here \"t-8\"");
+        assert_eq!(twice.why, "\"t-7\" is already @task1, not @task2");
+        assert_eq!(
+            unbound.why,
+            "the name @set1 is used before anything bound it"
+        );
+    }
+
+    #[test]
+    fn numbers_are_the_same_when_equal_and_nothing_else_is_the_same_across_types() {
+        let mut names = Names::default();
+
+        assert_eq!(names.matches(&json!(10), &json!(10.0), "a"), Ok(()));
+        assert!(names.matches(&json!(1), &json!(true), "b").is_err());
+        assert!(names.matches(&json!(null), &json!(false), "c").is_err());
+        assert!(names.matches(&json!([1]), &json!([1, 2]), "d").is_err());
+        let missing = names
+            .matches(&json!({"live": true}), &json!({}), "e")
+            .unwrap_err();
+        let deep = names
+            .matches(&json!({"a": [{"b": 1}]}), &json!({"a": [{"b": 2}]}), "f")
+            .unwrap_err();
+
+        assert_eq!(
+            (missing.at.as_str(), missing.why.as_str()),
+            ("e", "`live` is missing")
+        );
+        assert_eq!(
+            (deep.at.as_str(), deep.why.as_str()),
+            ("f.a[0].b", "expected 1, got 2")
+        );
+    }
+
+    #[test]
+    fn a_value_has_one_text_whatever_the_order_of_its_keys() {
+        assert_eq!(
+            canonical(&json!({"meter": "money", "budget": "t"})),
+            "{\"budget\": \"t\", \"meter\": \"money\"}"
+        );
+        assert_eq!(
+            canonical(&json!({"b": [1, {"d": 2, "c": 3}]})),
+            "{\"b\": [1, {\"c\": 3, \"d\": 2}]}"
+        );
+    }
+}

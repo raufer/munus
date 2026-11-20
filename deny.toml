@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+# The workspace's dependency policy, which cargo-deny holds. The stage `deny`
+# of `cargo xtask verify` runs `cargo deny --offline check licenses bans
+# sources`, which needs no network. Advisories need the advisory database, so
+# CI runs `cargo deny check advisories` against this file.
+
+[graph]
+# Every feature of every workspace crate, so that no optional dependency
+# escapes the policy.
+all-features = true
+
+[advisories]
+# An advisory is ignored only by its id, with the reason beside it.
+ignore = []
+
+[licenses]
+# The project is Apache-2.0. A licence is allowed when a dependency in fact
+# carries it and it is permissive; nothing copyleft. An expression is met when
+# one of its choices is allowed. The crates that carry each, today:
+allow = [
+    # The workspace's own crates, and 21 dependencies, most as
+    # `MIT OR Apache-2.0`.
+    "Apache-2.0",
+    # Those 21, and memchr, quick-xml, schemars, schemars_derive, winnow, zmij.
+    "MIT",
+    # unicode-ident, beside `MIT OR Apache-2.0`.
+    "Unicode-3.0",
+    # memchr, as `Unlicense OR MIT`.
+    "Unlicense",
+    # foldhash.
+    "Zlib",
+]
+# A licence that no crate carries any longer is a finding, so that the list
+# stays the list of what is in fact carried.
+unused-allowed-license = "deny"
+# The crates that only tests use are not checked, as no artefact holds them;
+# a build script's crates are, as they shape what is built.
+include-dev = false
+
+[bans]
+# MAP-006: each supplier's crate enters through exactly one adapter or
+# connector. A supplier is one line, its one adapter or connector named as its
+# wrapper; a direct dependency on it from any other crate is a finding:
+#     { crate = "<supplier>", wrappers = ["<adapter>"], reason = "MAP-006: <the system it speaks to>" },
+deny = []
+
+[sources]
+# The crates.io registry alone, and no git dependency.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

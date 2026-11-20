@@ -1,0 +1,521 @@
+=== cargo metadata --format-version 1 --no-deps
+{"packages":[{"name":"xtask","manifest_path":"/r/tools/xtask/Cargo.toml","dependencies":[{"name":"quick-xml","kind":null,"rename":null},{"name":"serde_json","kind":null,"rename":null},{"name":"toml","kind":null,"rename":null}],"targets":[{"name":"xtask","kind":["lib"]},{"name":"xtask","kind":["bin"]},{"name":"copies","kind":["example"]},{"name":"hubs","kind":["example"]},{"name":"verify","kind":["test"]}],"metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0"}}},{"name":"munus-wire","manifest_path":"/r/crates/wire/Cargo.toml","dependencies":[],"targets":[{"name":"munus_wire","kind":["lib"]}]},{"name":"munus-egress","manifest_path":"/r/crates/utils/egress/Cargo.toml","dependencies":[],"targets":[{"name":"munus_egress","kind":["lib"]}]},{"name":"munus-kit","manifest_path":"/r/crates/cli/kit/Cargo.toml","dependencies":[],"targets":[{"name":"munus_kit","kind":["lib"]}]},{"name":"munus-client","manifest_path":"/r/crates/cli/client/Cargo.toml","dependencies":[{"name":"munus-kit","kind":null,"rename":"kit","path":"/r/crates/cli/kit"},{"name":"munus-wire","kind":null,"rename":"wire","path":"/r/crates/wire"}],"targets":[{"name":"munus_client","kind":["lib"]}]},{"name":"munus-kernel","manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","dependencies":[],"targets":[{"name":"munus_kernel","kind":["lib"]}]},{"name":"munus-door","manifest_path":"/r/crates/contexts/plane/ports/door/Cargo.toml","dependencies":[],"targets":[{"name":"munus_door","kind":["lib"]}]},{"name":"munus-door-memory","manifest_path":"/r/crates/contexts/plane/ports/door-memory/Cargo.toml","dependencies":[{"name":"munus-door","kind":null,"rename":"door","path":"/r/crates/contexts/plane/ports/door"}],"targets":[{"name":"munus_door_memory","kind":["lib"]}]},{"name":"munus-machine","manifest_path":"/r/crates/contexts/plane/application/machine/Cargo.toml","dependencies":[{"name":"munus-door","kind":null,"rename":"door","path":"/r/crates/contexts/plane/ports/door"},{"name":"munus-egress","kind":null,"rename":"egress","path":"/r/crates/utils/egress"},{"name":"munus-kernel","kind":null,"rename":"kernel","path":"/r/crates/contexts/plane/domain/kernel"},{"name":"munus-wire","kind":null,"rename":"wire","path":"/r/crates/wire"},{"name":"munus-door-memory","kind":"dev","rename":"door-memory","path":"/r/crates/contexts/plane/ports/door-memory"}],"targets":[{"name":"munus_machine","kind":["lib"]}]},{"name":"munus-api-http","manifest_path":"/r/crates/contexts/plane/api/api-http/Cargo.toml","dependencies":[{"name":"munus-machine","kind":null,"rename":"machine","path":"/r/crates/contexts/plane/application/machine"},{"name":"munus-door-memory","kind":"dev","rename":"door-memory","path":"/r/crates/contexts/plane/ports/door-memory"}],"targets":[{"name":"munus_api_http","kind":["lib"]}]},{"name":"munus-indexer","manifest_path":"/r/crates/contexts/search/application/indexer/Cargo.toml","dependencies":[{"name":"munus-door","kind":null,"rename":"door","path":"/r/crates/contexts/plane/ports/door"},{"name":"munus-kernel","kind":null,"rename":"kernel","path":"/r/crates/contexts/plane/domain/kernel"}],"targets":[{"name":"munus_indexer","kind":["lib"]}]},{"name":"munus-server","manifest_path":"/r/crates/hosts/server/Cargo.toml","dependencies":[{"name":"munus-api-http","kind":null,"rename":"api-http","path":"/r/crates/contexts/plane/api/api-http"},{"name":"munus-client","kind":null,"rename":"client","path":"/r/crates/cli/client"},{"name":"munus-egress","kind":null,"rename":"egress","path":"/r/crates/utils/egress"}],"targets":[{"name":"munus_server","kind":["lib"]}]}],"workspace_root":"/r","target_directory":"/r/target","version":1}
+=== verify --fast
+=== Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+# The Rust workspace. A crate's folder under crates/ is its row, its context
+# and its layer; crates/map.toml says what each row and layer may import.
+# `members` names every crate. A member outside crates/ is one of the
+# repository's own tools: it stands outside the rows and states
+# `publish = false`, as the stage `package` of `verify` holds.
+[workspace]
+resolver = "3"
+members = [
+    "tools/xtask",
+    "crates/wire",
+    "crates/utils/egress",
+    "crates/cli/kit",
+    "crates/cli/client",
+    "crates/contexts/plane/domain/kernel",
+    "crates/contexts/plane/ports/door",
+    "crates/contexts/plane/ports/door-memory",
+    "crates/contexts/plane/application/machine",
+    "crates/contexts/plane/api/api-http",
+    "crates/contexts/search/application/indexer",
+    "crates/hosts/server",
+]
+
+# Every crate inherits these. `version` is the one version of the workspace:
+# every crate is released at it, together.
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+repository = "https://github.com/reveal-hub/munus"
+
+# The workspace's own crates, as a crate that depends on one declares it:
+# `<word>.workspace = true`. A crate of the product is published as
+# `munus-<word>`, the program as `munus`; the key renames it back to its word,
+# so that the code says `wire::` and `cli::`. The requirement is the version
+# above, which publishing needs of a dependency by path; Cargo refuses the
+# workspace when the two differ. A crate that a crate depends on is one line
+# here.
+# The workspace's lints, set once. A crate inherits them with
+# `[lints] workspace = true`; `verify` denies cargo's own warnings, so that a
+# crate which forgets fails (`cargo::missing_lints_inheritance`). Every lint is
+# denied, so that `cargo clippy` alone gives the verdict that `verify` gives.
+# A suppression is `#[expect(lint, reason = "…")]`, in place, and nothing else.
+# The thresholds and the disallowed methods are in `clippy.toml`. Each lint
+# named below has a case that must fail among the tests of `tools/xtask`.
+[workspace.lints.rust]
+# No `unsafe`: an exception needs a decision record.
+unsafe_code = "forbid"
+missing_docs = "deny"
+# An `expect` that no longer fires fails.
+unfulfilled_lint_expectations = "deny"
+
+[workspace.lints.clippy]
+# The group sits below the single lints, so that a single lint overrides it.
+pedantic = { level = "deny", priority = -1 }
+# A suppression names its lint and its reason, and `allow` is refused.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+# A closed sum is matched in full.
+wildcard_enum_match_arm = "deny"
+match_wildcard_for_single_variants = "deny"
+# No panic outside tests; `clippy.toml` admits them in tests.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+# A function holds 80 lines, and NAME-005 wants no positional boolean; the
+# thresholds are in `clippy.toml`.
+too_many_lines = "deny"
+fn_params_excessive_bools = "deny"
+# The clock and sleep are parameters, and only the one output is written;
+# `clippy.toml` lists the methods.
+disallowed_methods = "deny"
+# OUT-001: nothing prints but the one output.
+print_stdout = "deny"
+print_stderr = "deny"
+dbg_macro = "deny"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+bare_urls = "deny"
+redundant_explicit_links = "deny"
+missing_crate_level_docs = "deny"
+
+[workspace.lints.cargo]
+unused_dependencies = "deny"
+=== crates/cli/client/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-client"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+kit = { path = "../kit", package = "munus-kit" }
+wire = { path = "../../wire", package = "munus-wire" }
+=== crates/cli/kit/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-kit"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+=== crates/contexts/plane/api/api-http/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-api-http"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+machine = { path = "../../application/machine", package = "munus-machine" }
+
+[dev-dependencies]
+door-memory = { path = "../../ports/door-memory", package = "munus-door-memory" }
+=== crates/contexts/plane/application/machine/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-machine"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+door = { path = "../../ports/door", package = "munus-door" }
+kernel = { path = "../../domain/kernel", package = "munus-kernel" }
+wire = { path = "../../../../wire", package = "munus-wire" }
+egress = { path = "../../../../utils/egress", package = "munus-egress" }
+
+[dev-dependencies]
+door-memory = { path = "../../ports/door-memory", package = "munus-door-memory" }
+=== crates/contexts/plane/domain/kernel/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-kernel"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+=== crates/contexts/plane/ports/door-memory/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-door-memory"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+door = { path = "../door", package = "munus-door" }
+=== crates/contexts/plane/ports/door/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-door"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+=== crates/contexts/search/application/indexer/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-indexer"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+door = { path = "../../../plane/ports/door", package = "munus-door" }
+kernel = { path = "../../../plane/domain/kernel", package = "munus-kernel" }
+=== crates/hosts/server/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-server"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+api-http = { path = "../../contexts/plane/api/api-http", package = "munus-api-http" }
+client = { path = "../../cli/client", package = "munus-client" }
+egress = { path = "../../utils/egress", package = "munus-egress" }
+=== crates/utils/egress/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-egress"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+=== crates/wire/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-wire"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+=== tools/xtask/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "xtask"
+version.workspace = true
+description = "The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+# The repository's own tool: it judges this repository and serves no one else.
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+quick-xml = "0.42.0"
+serde_json = "1.0.154"
+toml = { version = "1.2.1", default-features = false, features = ["std", "parse"] }
+
+# The version of each tool that `verify` runs and that the workspace's own
+# toolchain does not fix. The compiler's pin is `channel` in the root
+# `rust-toolchain.toml`. `cargo xtask doctor` compares each with the version
+# in use; `verify` runs `reuse` at exactly this version.
+[package.metadata.pins]
+ast-grep = "0.51.3"
+cargo-deny = "0.21.0"
+cargo-shear = "1.14.0"
+jscpd = "5.4.3"
+cargo-nextest = "0.9.152"
+uv = "0.13.6"
+reuse = "6.3.0"
+=== AGENTS.md
+The fake tree.
+
+## Map
+
+<!-- begin generated map -->
+- [`crates/`](crates/AGENTS.md): the planted folder `crates`.
+- [`models/`](models/AGENTS.md): the models.
+- [`site/`](site/AGENTS.md): the portal.
+- [`tools/`](tools/AGENTS.md): the tools.
+<!-- end generated map -->
+=== crates/AGENTS.md
+The planted folder `crates`.
+
+## Map
+
+<!-- begin generated map -->
+- [`hosts/`](hosts/AGENTS.md): programs. They compose, and hold no logic.
+- [`cli/`](cli/AGENTS.md): what speaks only the wire.
+- [`contexts/`](contexts/AGENTS.md): the two bounded contexts.
+- [`wire/`](wire/AGENTS.md): a planted crate.
+- [`utils/`](utils/AGENTS.md): plumbing that carries no policy, each crate named for its one job.
+<!-- end generated map -->
+
+## Language
+
+It owns no word of its own.
+=== crates/cli/AGENTS.md
+<!-- begin generated line -->
+What speaks only the wire.
+<!-- end generated line -->
+
+## Map
+
+<!-- begin generated map -->
+- [`client/`](client/AGENTS.md): a planted crate.
+- [`kit/`](kit/AGENTS.md): a planted crate.
+<!-- end generated map -->
+
+## Language
+
+It owns no word of its own.
+=== crates/cli/client/AGENTS.md
+<!-- begin generated line -->
+A planted crate.
+<!-- end generated line -->
+=== crates/cli/client/src/lib.rs
+//! A planted crate.
+=== crates/cli/kit/AGENTS.md
+<!-- begin generated line -->
+A planted crate.
+<!-- end generated line -->
+=== crates/cli/kit/src/lib.rs
+//! A planted crate.
+=== crates/contexts/AGENTS.md
+<!-- begin generated line -->
+The two bounded contexts.
+<!-- end generated line -->
+
+## Map
+
+<!-- begin generated map -->
+- [`plane/`](plane/AGENTS.md): the core context.
+- [`search/`](search/AGENTS.md): the supporting context.
+<!-- end generated map -->
+=== crates/contexts/plane/AGENTS.md
+<!-- begin generated line -->
+The core context.
+<!-- end generated line -->
+
+## Map
+
+<!-- begin generated map -->
+- [`api/`](api/AGENTS.md): driving adapters. Each adapts a transport, and never decides.
+- [`application/`](application/AGENTS.md): what applies the domain's decisions and talks to ports.
+- [`ports/`](ports/AGENTS.md): traits that application calls and infrastructure implements.
+- [`domain/`](domain/AGENTS.md): the pure core.
+<!-- end generated map -->
+
+## Language
+
+It owns no word of its own.
+=== crates/contexts/plane/api/AGENTS.md
+<!-- begin generated line -->
+Driving adapters. Each adapts a transport, and never decides.
+<!-- end generated line -->
+
+## Map
+
+<!-- begin generated map -->
+- [`api-http/`](api-http/AGENTS.md): a planted crate.
+<!-- end generated map -->
+=== crates/contexts/plane/api/api-http/AGENTS.md
+<!-- begin generated line -->
+A planted crate.
+<!-- end generated line -->
+
+## Language
+
+It owns no word of its own.
+=== crates/contexts/plane/api/api-http/src/lib.rs
+//! A planted crate.
+=== crates/contexts/plane/application/AGENTS.md
+<!-- begin generated line -->
+What applies the domain's decisions and talks to ports.
+<!-- end generated line -->
+
+## Map
+
+<!-- begin generated map -->
+- [`machine/`](machine/AGENTS.md): a planted crate.
+<!-- end generated map -->
+=== crates/contexts/plane/application/machine/AGENTS.md
+<!-- begin generated line -->
+A planted crate.
+<!-- end generated line -->
+
+## Language
+
+It owns no word of its own.
+=== crates/contexts/plane/application/machine/src/lib.rs
+//! A planted crate.
+=== crates/contexts/plane/domain/AGENTS.md
+<!-- begin generated line -->
+The pure core.
+<!-- end generated line -->
+
+## Map
+
+<!-- begin generated map -->
+- [`kernel/`](kernel/AGENTS.md): a planted crate.
+<!-- end generated map -->
+=== crates/contexts/plane/domain/kernel/AGENTS.md
+<!-- begin generated line -->
+A planted crate.
+<!-- end generated line -->
+
+## Language
+
+It owns no word of its own.
+=== crates/contexts/plane/domain/kernel/src/lib.rs
+//! A planted crate.
+=== crates/contexts/plane/ports/AGENTS.md
+<!-- begin generated line -->
+Traits that application calls and infrastructure implements.
+<!-- end generated line -->
+
+## Map
+
+<!-- begin generated map -->
+- [`door/`](door/AGENTS.md): a planted crate.
+- [`door-memory/`](door-memory/AGENTS.md): a planted crate.
+<!-- end generated map -->
+=== crates/contexts/plane/ports/door-memory/AGENTS.md
+<!-- begin generated line -->
+A planted crate.
+<!-- end generated line -->
+=== crates/contexts/plane/ports/door-memory/src/lib.rs
+//! A planted crate.
+=== crates/contexts/plane/ports/door/AGENTS.md
+<!-- begin generated line -->
+A planted crate.
+<!-- end generated line -->
+
+## Language
+
+It owns no word of its own.
+=== crates/contexts/plane/ports/door/src/lib.rs
+//! A planted crate.
+=== crates/contexts/search/AGENTS.md
+<!-- begin generated line -->
+The supporting context.
+<!-- end generated line -->
+
+## Map
+
+<!-- begin generated map -->
+- [`application/`](application/AGENTS.md): what applies the domain's decisions and talks to ports.
+<!-- end generated map -->
+
+## Language
+
+It owns no word of its own.
+=== crates/contexts/search/application/AGENTS.md
+<!-- begin generated line -->
+What applies the domain's decisions and talks to ports.
+<!-- end generated line -->
+
+## Map
+
+<!-- begin generated map -->
+- [`indexer/`](indexer/AGENTS.md): a planted crate.
+<!-- end generated map -->
+=== crates/contexts/search/application/indexer/AGENTS.md
+<!-- begin generated line -->
+A planted crate.
+<!-- end generated line -->
+=== crates/contexts/search/application/indexer/src/lib.rs
+//! A planted crate.
+=== crates/hosts/AGENTS.md
+<!-- begin generated line -->
+Programs. They compose, and hold no logic.
+<!-- end generated line -->
+
+## Map
+
+<!-- begin generated map -->
+- [`server/`](server/AGENTS.md): a planted crate.
+<!-- end generated map -->
+=== crates/hosts/server/AGENTS.md
+<!-- begin generated line -->
+A planted crate.
+<!-- end generated line -->
+=== crates/hosts/server/src/lib.rs
+//! A planted crate.
+=== crates/utils/AGENTS.md
+<!-- begin generated line -->
+Plumbing that carries no policy, each crate named for its one job.
+<!-- end generated line -->
+
+## Map
+
+<!-- begin generated map -->
+- [`egress/`](egress/AGENTS.md): a planted crate.
+<!-- end generated map -->
+=== crates/utils/egress/AGENTS.md
+<!-- begin generated line -->
+A planted crate.
+<!-- end generated line -->
+=== crates/utils/egress/src/lib.rs
+//! A planted crate.
+=== crates/wire/AGENTS.md
+<!-- begin generated line -->
+A planted crate.
+<!-- end generated line -->
+
+## Language
+
+It owns no word of its own.
+=== crates/wire/src/lib.rs
+//! A planted crate.

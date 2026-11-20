@@ -1,0 +1,445 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The door (specification §8.4): how the plane reaches a runtime.
+
+The plane makes two calls at a door, `hand` and `wake`, and a runtime makes none back: it pulls, acts and
+signals through the public interface. Only a registration has a door.
+"""
+from .holds import apply_due, covers
+from .tasks import _custodian
+from .world import PLANE
+
+CALLS = ("hand", "wake")
+WAIT_CEILING = 300                                     # the ceiling on a card's stated wait, which the grammar publishes (§8.4)
+TURN_LINE = 3600                                       # a turn not attended within this ends unfinished (§4.6, §6.7)
+SCHEDULE = (60, 3600)                                  # a door's default: a minute, doubling, to an hour
+
+
+def _doors(w):
+    if not hasattr(w, "doors"):
+        w.doors = {}
+    return w.doors
+
+
+def open_door(w, principal, bid, push=False, wait=None, at_once=1, order="head"):
+    """A registration's door. A push carries the task's content with the hand; otherwise the hand is a bell (§8.4)."""
+    w = w.clone()
+    b = w.bindings[bid]
+    assert b["principal"] == principal
+    wait = wait if wait is not None else b.get("card", {}).get("wait") or 30   # §8.4 rule 2: the card's, 30 s by default
+    wait = min(wait, w.counts.get("wait_ceiling", WAIT_CEILING))   # under the ceiling the grammar publishes (§6.7)
+    _doors(w)[bid] = dict(principal=principal, role=b["role"], region=b["region"], push=push, wait=wait,
+                          calls=[], outstanding=None, unanswered=0, unreached=False, attempts={}, prev_answered=None, pending=[],
+                          at_once=at_once, out={}, schedule=SCHEDULE, order=order)
+    return w
+
+
+def call(w, bid, kind, request):
+    if kind not in CALLS:
+        w.refuse("no_such_call", call=kind)
+    w.doors[bid]["calls"].append(dict(call=kind, **request))
+
+
+def _covers(w, d, seat):
+    return seat[0] == d["role"] and covers(w.roles[d["role"]]["match"], d["region"], seat[1])
+
+
+def doors_at(w, seat):
+    return [bid for bid, d in sorted(_doors(w).items()) if w.bindings[bid]["live"] and _covers(w, d, seat)]
+
+
+def _hand(w, bid, t):
+    d = w.doors[bid]
+    if not w.sw["door_owns_unanswered"]:                # version 3: every hand counts, whatever followed it
+        if t.get("showings", 0) >= SHOWINGS:
+            return _set_aside(w, t)
+        t["showings"] = t.get("showings", 0) + 1
+    t["hands"][d["principal"]] = t["hands"].get(d["principal"], 0) + 1
+    t.setdefault("round", set()).add(d["principal"])   # the doors handed since the task was last taken
+    a = d["attempts"].setdefault(_akey(d, t), dict(n=0, last=None))   # the state of an attempt
+    a["n"], a["last"] = a["n"] + 1, w.now
+    t["last_hand"] = w.now
+    e = w.entry(PLANE, ("hand", t["id"], d["principal"]))      # the hand is recorded before the call
+    d["out"][t["to"]] = dict(task=t["id"], at=w.now, push=d["push"], n=a["n"])   # one outstanding for each key
+    _sync(d)
+    request = dict(hand=e["rev"], task=t["id"], address=t["to"], attempt=a["n"], reply_by=w.now + d["wait"])
+    if d["push"]:                                       # a push carries the task's content with the hand
+        request["content"] = w.messages[t["message"]]["content"] if t.get("message") else t.get("content")
+    call(w, bid, "hand", request)
+
+
+def _sync(d):
+    """`outstanding` is the oldest hand outstanding at the door; `out` holds one for each key."""
+    d["outstanding"] = min(d["out"].values(), key=lambda o: (o["at"], o["task"])) if d["out"] else None
+
+
+def outstanding(w, bid):
+    return dict(w.doors[bid]["out"])
+
+
+def _akey(d, t):
+    """A bell's attempt is kept for its key: the endpoint is what failed. Under the order of the head a push's attempt
+    is kept for its task, since a push fails for each task."""
+    return ("task", t["id"]) if d["push"] and d["order"] == "head" else t["to"]
+
+
+def turn_ended(w, principal, seat, turn):
+    """`attend`, naming the turn: the act a runtime makes at the end of a turn (§7). It ends the turn for the count
+    of showings, and completes `by: attention` each task the turn fetched that the seat has not taken on."""
+    from .tasks import _binding, _end
+    w = w.clone()
+    from .tasks import _registration
+    reg = _registration(w, principal, seat)
+    key = ((reg["id"], reg["gen"]), turn) if reg else None   # §4.6: the registration at its incarnation
+    turns = w.__dict__.setdefault("turns", {})
+    if key not in turns or not turns[key]["open"]:
+        w.refuse("no_such_turn", turn=turn)             # only the registration that pulled a turn attends it, and once
+    if w.now >= turns[key]["opened"] + w.counts.get("turn_line", TURN_LINE):
+        turns[key] = dict(turns[key], open=False, end=None)
+        w.refuse("turn_ended", turn=turn)               # §4.6: past its hour it has ended unfinished
+    e = w.entry(seat, ("attend", turn))
+    turns[key] = dict(open=False, end=e["rev"], opened=turns[key]["opened"])
+    for tid in sorted(w.tasks):
+        t = w.tasks[tid]
+        c = _custodian(t)
+        if (t["open"] and c and c["principal"] == principal and not c["taken_on"] and c["shown"]
+                and any((r.get("reg"), r.get("turn")) == key for r in t.get("shown_turns", []))):
+            c["outcome"] = "attended"
+            t["attended"] = True
+            _end(w, t, "completed", "attention", PLANE)
+    return w
+
+
+def attempts(w, bid):
+    return w.doors[bid]["attempts"]
+
+
+def state(w, bid):
+    return "unreached" if w.doors[bid]["unreached"] else "present"
+
+
+def counts(w, tid):
+    """The task's two counts towards being set aside."""
+    t = w.tasks[tid]
+    return dict(showings=_showings(w, t), releases=t.get("releases", 0))
+
+
+def _turn_state(w, t, r):
+    """A showing's turn, for the task: `finished` by its own runtime in that turn (`attend`, or an act on the task by the
+    same registration at the same incarnation while the turn was open); `unfinished` once it has ended otherwise (its
+    hour, its registration's end or new start); `open` until then. A push showing has no turn: it is unfinished (§4.5)."""
+    if r.get("push"):
+        return "unfinished"
+    turn = w.__dict__.get("turns", {}).get((r["reg"], r["turn"]), {})
+    end, opened = turn.get("end"), turn.get("opened", r.get("time", 0))
+    until = opened + w.counts.get("turn_line", TURN_LINE)
+    if end is not None and end > r["rev"]:
+        return "finished"
+    if any(a["reg"] == r["reg"] and a["rev"] > r["rev"] and a["time"] < until and (end is None or a["rev"] <= end)
+           for a in t.get("acts", [])):
+        return "finished"
+    reg = w.bindings.get(r["reg"][0])
+    if not turn.get("open", False) or w.now >= until or reg is None or not reg["live"] or reg["gen"] != r["reg"][1]:
+        return "unfinished"
+    return "open"
+
+
+def _showings(w, t):
+    """The line's count (§4.5): `in_a_row`, the text's, the showings since the last that a turn finished; or `ever`,
+    which the text does not take, every showing whose turn ended unfinished. An open turn counts for nothing until it ends."""
+    n = 0
+    for r in sorted(t.get("shown_turns", []), key=lambda r: r["rev"]):
+        state = _turn_state(w, t, r)
+        if state == "finished" and w.counts.get("showings_count", "in_a_row") == "in_a_row":
+            n = 0
+        elif state == "unfinished":
+            n += 1
+    return n
+
+
+def _charge(w, t, rnd):
+    """A push that left with the task and no turn finished after it: a showing. At most once for each task and
+    round of hands, however many doors of a pool pushed it in that round."""
+    if not t["open"] or t.get("aside") or rnd in t.setdefault("charged", set()):
+        return
+    t["charged"].add(rnd)
+    t.setdefault("shown_turns", []).append(dict(push=True, rev=w.rev, time=w.now))   # read at each push showing too
+    if counts(w, t["id"])["showings"] >= SHOWINGS:
+        _set_aside(w, t)
+
+
+def unsent(w, bid):
+    """The call could not be made: nothing was delivered, so it is the door's."""
+    w = w.clone()
+    d = w.doors[bid]
+    o = d["outstanding"]
+    if o is not None:
+        w.entry(PLANE, ("hand", o["task"], "unsent"))
+        d["unanswered"] += 1
+        d["pending"], d["prev_answered"] = [], False
+        d["out"].pop(w.tasks[o["task"]]["to"], None)
+        _sync(d)
+    return w
+
+
+def _lapse_hands(w):
+    """A hand with no reply within the door's wait reads `unknown`. A bell carried no content, so it is the door's."""
+    for bid, d in sorted(_doors(w).items()):
+        for key, o in sorted(d["out"].items()):
+            if w.now >= o["at"] + d["wait"]:
+                _unknown(w, bid, o["at"] + d["wait"], key)
+
+
+ANSWERS = ("taken", "refused", "gone")
+
+
+def _unknown(w, bid, due, key):
+    """The hand's outcome reads `unknown`: no reply within the wait, or a reply that is none of the three."""
+    d = w.doors[bid]
+    o = d["out"].get(key)
+    if o is not None:
+            w.entry(PLANE, ("hand", o["task"], "unknown"), due=due)
+            d["unanswered"] += 1                       # charged to the door, never to the task
+            # a push that was sent and got no answer is a showing only where the door answered on both sides of it
+            d["pending"] = [(o["task"], o["at"])] if (o.get("push") and d["prev_answered"] and not o.get("interrupted")) else []
+            d["prev_answered"] = False
+            a = d["attempts"].get(_akey(d, w.tasks[o["task"]]))
+            if a is not None and o.get("push"):
+                a["sent_unanswered"] = True                # repeated only where the card says a repeat is safe
+            if a is not None:
+                first, cap = d["schedule"]               # the key is not tried again until its next attempt is due
+                a["next_at"] = o["at"] + d["wait"] + min(first * 2 ** (a["n"] - 1), cap)
+            if not d["unreached"]:                     # `unreached` is read off the door's hands; its registrant is told once
+                d["unreached"] = True
+                w.entry(PLANE, ("status", bid, "unreached"))
+                w.serve((d["role"], d["region"]), "unreached", bid)
+            d["out"].pop(key)                          # the next hand at that door may go
+            _sync(d)
+
+
+UNFETCHED = 86400                                      # the line on the time a task stays taken and not fetched (§4.4, §6.7)
+
+
+def _take_back_unfetched(w):
+    """A task taken at a door and never fetched returns to the plane. No content left with a bell: the door's."""
+    line = w.counts.get("unfetched_line", UNFETCHED)
+    for tid in sorted(w.tasks):
+        t = w.tasks[tid]
+        c = _custodian(t)
+        if t["open"] and c and "taken_at" in c and not c.get("fetched") and w.now >= c["taken_at"] + line:
+            c["outcome"] = "returned"
+            w.entry(PLANE, ("taken back", tid), due=c["taken_at"] + line)
+            if c.get("push"):                         # its content left with the push: a showing with no finished turn
+                _charge(w, t, c["round"])
+            elif c["door"] in _doors(w):
+                w.doors[c["door"]]["unanswered"] += 1
+
+
+def react(w):
+    """One pass of the courier over what is due at doors."""
+    w = w.clone()
+    apply_due(w)
+    _lapse_hands(w)
+    _take_back_unfetched(w)
+    def turn(tid):                                     # the order of the head (§8.4, rule 4); or, not the text's, by last hand
+        t = w.tasks[tid]
+        if any(d["order"] == "last_hand" for d in _doors(w).values()):
+            return (t.get("last_hand", t["opened"]), tid)
+        return (t["opened"], tid)
+    for tid in sorted(w.tasks, key=turn):
+        t = w.tasks[tid]
+        if not t["open"] or _custodian(t) is not None or t.get("aside") or t.get("gated"):
+            continue
+        serving = _serving(w, t["to"])
+        noes = t.get("noes", {})
+        if noes and serving and {w.doors[b]["principal"] for b in serving} <= set(noes):   # none serving: it waits
+            from .tasks import refuse_task
+            w = refuse_task(w, w.doors[serving[0]]["principal"], tid, reason=_pool_reason(w, noes))
+            continue                                   # a door that left: every live door has now said no
+        for bid in serving:
+            d = w.doors[bid]
+            if t["to"] in d.get("gone_keys", ()):
+                continue                               # retired at that key at that door
+            if d["principal"] in noes:
+                continue                               # §8.4 rule 2: not handed again until the task is taken
+            a = d["attempts"].get(_akey(d, t), {})
+            due = a.get("next_at")
+            if a.get("sent_unanswered") and not w.bindings[bid].get("card", {}).get("repeat_safe"):
+                continue                               # a push is repeated only where the card says that is safe
+            if len(d["out"]) < d["at_once"] and t["to"] not in d["out"] and (due is None or w.now >= due):
+                _hand(w, bid, t)
+    from .wakes import _wk, FOLD
+    k = _wk(w)
+    inflight = k.setdefault("inflight", {})
+    for seat, ref in list(k["owed"]):
+        f = inflight.setdefault(ref, dict(seat=seat, granted=w.now, n=0, next=w.now))
+        if w.now >= f["granted"] + FOLD and f["n"] > 0:   # called at least once, however late; then only in its fold
+            k["owed"].remove((seat, ref))
+            continue
+        if w.now < f["next"]:
+            continue
+        for bid in doors_at(w, seat):
+            d = w.doors[bid]
+            f["n"] += 1
+            w.entry(PLANE, ("wake", seat, ref, f["n"]))   # recorded before the call, as a hand is
+            call(w, bid, "wake", dict(wake=ref, address=seat, attempt=f["n"], reply_by=w.now + d["wait"]))
+            first, cap = d["schedule"]
+            f["next"] = w.now + d["wait"] + min(first * 2 ** (f["n"] - 1), cap)
+    return w
+
+
+def wake_reply(w, bid, ref, answer):
+    """`ok`: the runtime will take a turn. Anything else is no answer, and the wake is tried again within its fold."""
+    from .wakes import _wk
+    w = w.clone()
+    k = _wk(w)
+    if answer == "ok":
+        k["owed"] = [(s, r) for s, r in k["owed"] if r != ref]
+        w.entry(PLANE, ("wake", ref, "ok"))
+    return w
+
+
+# ---- the reply to a hand, the pull, and the two lines on a task (§4.5, §4.6, §8.4) ----
+SHOWINGS, RELEASES = 3, 12                               # the two lines, by default
+
+
+def reply(w, bid, tid, answer):
+    """The door's reply to a hand: `taken` moves custody, `refused` and `gone` end the task."""
+    from . import tasks as T
+    d = w.doors[bid]
+    w = w.clone()
+    if answer not in ANSWERS:                          # anything else is no answer at all
+        if w.tasks[tid]["to"] in w.doors[bid]["out"]:
+            _unknown(w, bid, w.now, w.tasks[tid]["to"])
+        return w
+    o = w.doors[bid]["out"].get(w.tasks[tid]["to"])
+    if o is None or o["task"] != tid:                   # §8.4 rule 2: a reply after the time by which it counts is none
+        return w
+    w.doors[bid]["out"].pop(w.tasks[tid]["to"], None)
+    _sync(w.doors[bid])
+    w.doors[bid]["attempts"].pop(_akey(w.doors[bid], w.tasks[tid]), None)      # a reply settles the attempt
+    for p, rnd in w.doors[bid]["pending"]:               # the door answered after an unanswered push: it was the task
+        _charge(w, w.tasks[p], rnd)
+    w.doors[bid]["pending"], w.doors[bid]["prev_answered"] = [], True
+    if w.doors[bid]["unreached"]:                       # any reply: the door is reached again
+        w.doors[bid]["unreached"] = False
+        w.entry(PLANE, ("status", bid, "present"))
+    if answer == "gone":                               # §8.4 rule 2: the plane hands nothing more at that key there
+        w.doors[bid].setdefault("gone_keys", set()).add(w.tasks[tid]["to"])
+    if answer in ("refused", "gone") and len(doors_at(w, w.tasks[tid]["to"])) > 1:   # a pool
+        serving = _serving(w, w.tasks[tid]["to"])
+        t = w.tasks[tid]
+        noes = t.setdefault("noes", {})               # kept until the task is taken
+        noes[d["principal"]] = answer
+        if not {w.doors[b]["principal"] for b in serving} <= set(noes):
+            return w                                   # every live door that serves the address has not yet said no
+        return T.refuse_task(w, d["principal"], tid, reason=_pool_reason(w, noes))
+    if answer == "taken":
+        w = T.take_task(w, d["principal"], tid, via="door")
+        c = _custodian(w.tasks[tid])
+        c.setdefault("taken_at", w.now)
+        c.setdefault("door", bid)
+        c.setdefault("push", d["push"])
+        c.setdefault("round", w.now)
+        return w
+    return T.refuse_task(w, d["principal"], tid, reason="declined" if answer == "refused" else "gone")
+
+
+def _serving(w, seat):
+    """§8.4 rule 2: the live doors that serve an address; a door that said `gone` at that key serves it no more."""
+    return [b for b in doors_at(w, seat) if seat not in w.doors[b].get("gone_keys", ())]
+
+
+def _pool_reason(w, noes):
+    """Where a pool's doors say no differently (§8.4 rule 2): `declined` unless every door said `gone`."""
+    mixed = w.counts.get("pool_mixed", "declined")
+    return "gone" if all(v == "gone" for v in noes.values()) or (mixed == "gone" and "gone" in noes.values()) \
+        else "declined"
+
+
+def _set_aside(w, t):
+    """The plane takes the task back. It stays open, with the plane, and is not handed again by itself."""
+    c = _custodian(t)
+    if c:
+        c["outcome"] = "set_aside"
+    t["aside"] = True
+    w.entry(PLANE, ("aside", t["id"]))
+    w.serve(t["sender"], "aside", t["id"])
+    w.serve("owner", "aside", t["id"])
+
+
+def pull(w, principal, seat, turn, fetch=None):
+    """A runtime fetches what it will show, as a turn opens, and names the turn and the tasks it fetches; a pull that
+    names none is refused (§4.6). A pull is a signal: it takes no revision, lands no take, and is not the milestone
+    `shown`. The plane keeps, beside the ledger, one showing for each turn of each task it fetches (§1.3)."""
+    w = w.clone()
+    if not fetch:
+        w.refuse("fetch_unnamed")                      # a pull that names no task, an empty list included
+    from .tasks import _registration
+    reg = _registration(w, principal, seat)               # §4.6: the registration that pulls, at a seat parties hold too
+    if reg is None:
+        w.refuse("not_holder", seat=seat)
+    key = ((reg["id"], reg["gen"]), turn)            # a turn's name is its registration's, at its incarnation (§4.6)
+    turns = w.__dict__.setdefault("turns", {})
+    if key in turns and turns[key]["open"] and w.now >= turns[key]["opened"] + w.counts.get("turn_line", TURN_LINE):
+        turns[key] = dict(open=False, end=None, opened=turns[key]["opened"])   # not attended in time: ends unfinished
+    if key in turns and not turns[key]["open"]:
+        w.refuse("turn_ended", turn=turn)               # a turn that has ended fetches nothing more
+    turns.setdefault(key, dict(open=True, end=None, opened=w.now, seat=(reg["role"], reg["region"])
+                               if isinstance(reg["region"], str) and reg["region"] == seat[1] else seat))
+    if any(x not in w.tasks or _custodian(w.tasks[x]) is None or _custodian(w.tasks[x])["principal"] != principal
+           or w.tasks[x]["to"] != seat for x in fetch):
+        w.refuse("not_held", fetch=list(fetch))        # §4.6: refused whole, so no turn fetches nothing
+    at = w.rev                                         # a signal: it takes no revision, and its place is the revision it saw
+    shown = w.__dict__.setdefault("pulls", {}).setdefault(turn, [])
+    for tid in sorted(w.tasks):
+        t = w.tasks[tid]
+        c = _custodian(t)
+        if not t["open"] or t.get("aside") or t["to"] != seat or c is None or c["principal"] != principal:
+            continue
+        if tid not in fetch:
+            continue                                   # held and not fetched: not shown, not counted
+        records = t.setdefault("shown_turns", [])
+        if any((r.get("reg"), r.get("turn")) == key for r in records):
+            shown.append(tid)                          # the same turn fetched it again: counted once
+            continue
+        if counts(w, tid)["showings"] >= SHOWINGS:       # read at each pull, before this turn's showing
+            _set_aside(w, t)
+            continue
+        records.append(dict(turn=turn, rev=at, time=w.now, reg=(reg["id"], reg["gen"])))
+        turns[key].setdefault("fetched", []).append(tid)   # §10: what a send made in this turn takes as its parent
+        c["fetched"] = True
+        shown.append(tid)
+    return w
+
+
+def shown_in(w, turn):
+    return w.__dict__.get("pulls", {}).get(turn, [])
+
+
+def release(w, principal, tid):
+    """The runtime gives the task back, as no fault of the task. It counts once towards the line of 12."""
+    from . import tasks as T
+    w = T.release_task(w, principal, tid)
+    t = w.tasks[tid]
+    t["releases"] = t.get("releases", 0) + 1
+    if t["releases"] >= RELEASES:
+        _set_aside(w, t)
+    return w
+
+
+def redrive(w, by, tid, reset=True):
+    """`assign` of a task that was set aside, by a party with the power: the owner, in the model.
+    With `reset`, as §4.5 says, a redrive starts both of the task's counts again; without it, which is not the
+    text's, the counts are kept."""
+    w = w.clone()
+    t = w.tasks[tid]
+    if by != w.roles[t["to"][0]]["declared_by"]:
+        w.refuse("no_power")
+    if not t["open"] or not t.get("aside"):
+        w.refuse("not_set_aside")
+    t["aside"] = False
+    t["redrives"] = t.get("redrives", 0) + 1            # the record keeps how often, so a rule may line it
+    w.entry(by, ("assign", tid, "redrive"))
+    if reset:
+        t["shown_turns"], t["releases"] = [], 0
+    return w

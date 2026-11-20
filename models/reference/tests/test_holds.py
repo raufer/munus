@@ -1,0 +1,252 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Holds (§3): the token of a chain and the mark that orders nothing (§3.3, rule 3), a renewal and its generation
+(§3.3, rule 1), the places in force (§3.3, rule 2), a place's delay after a lapse (§3.2), and a seat that reads
+as vacant (§3.1)."""
+import pytest
+
+from kernel import holds as H
+from kernel.props import check
+from kernel.world import Refused, World
+
+K1, K2, K3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")
+ANA, BO = ("agent", "ana"), ("agent", "bo")
+
+
+def fleet(**sw):
+    w = World(**sw)
+    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
+        w, _ = H.take(w, p, "agent", k)
+    return w
+
+
+def code(fn, *a, **kw):
+    with pytest.raises(Refused) as r:
+        fn(*a, **kw)
+    return r.value.code
+
+
+def first(bad, prefix):
+    return [b for b in bad if b.startswith(prefix)]
+
+
+def co_holders():
+    w = fleet()
+    H.declare(w, "edit", "owner", scope="path", match="prefix", places=2)
+    w, c1 = H.take(w, "p1", "edit", "/a", as_seat=K1)
+    w, c2 = H.take(w, "p2", "edit", "/a", as_seat=K2)
+    return w, c1, c2
+
+
+def space_of_four(**lines):
+    w = World()
+    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    for p in ("ana", "bo", "cy", "dee"):
+        w, _ = H.take(w, p, "agent", p)
+    w.counts.update(lines)
+    return w
+
+
+# ---- the holders of a role with more than one place hold together, and their tokens carry no order (§3.3, rule 3) ----
+def test_co_holders_of_a_role_with_two_places_show_the_generation_marked_as_ordering_nothing():
+    w, c1, c2 = co_holders()
+    assert H.token(w, w.bindings[c1], "p1") == H.token(w, w.bindings[c2], "p2") == (w.G, None)
+    w, ok2 = H.effect(w, "p2", c2, "repo")
+    w, ok1 = H.effect(w, "p1", c1, "repo")              # neither fences the other
+    assert ok2 and ok1 and check(w) == []
+
+
+@pytest.mark.parametrize("mark,accepted", [("accepted", True), ("refused", False)])
+def test_a_mark_that_orders_nothing_where_a_token_of_one_place_of_its_generation_was_seen(mark, accepted):
+    w = fleet()
+    w.counts["unordered_mark"] = mark                  # §3.3 rule 3: accepted is the text's; refused is not
+    H.declare(w, "lock", "owner", match="prefix", places=1)
+    H.declare(w, "edit", "owner", match="prefix", places=2)
+    w, c1 = H.take(w, "p1", "lock", "/a", as_seat=K1)
+    w, ok = H.effect(w, "p1", c1, "repo")
+    w, c2 = H.take(w, "p2", "edit", "/a", as_seat=K2)
+    w, ok2 = H.effect(w, "p2", c2, "repo")
+    assert ok and ok2 is accepted
+
+
+def test_the_mark_is_accepted_by_default_and_a_resource_never_refuses_a_live_holder_for_good():
+    w = fleet()
+    H.declare(w, "lock", "owner", match="prefix", places=1)
+    H.declare(w, "edit", "owner", match="prefix", places=2)
+    w, c1 = H.take(w, "p1", "lock", "/a", as_seat=K1)
+    w, _ = H.effect(w, "p1", c1, "repo")
+    w, c2 = H.take(w, "p2", "edit", "/a", as_seat=K2)
+    w, ok2 = H.effect(w, "p2", c2, "repo")
+    assert ok2
+
+
+def test_a_resource_refuses_a_mark_of_a_generation_older_than_one_it_has_seen():
+    w = fleet()
+    H.declare(w, "edit", "owner", match="prefix", places=2)
+    w, c1 = H.take(w, "p1", "edit", "/a", as_seat=K1)
+    w = H.backup(w)
+    w = H.restore(w)                                     # generation 2; the hold of generation 1 has ended
+    for p, k in (("p2", "k2"),):
+        w, _ = H.take(w, p, "agent", k)
+    w, c2 = H.take(w, "p2", "edit", "/a", as_seat=K2)
+    w, ok2 = H.effect(w, "p2", c2, "repo")
+    w, ok1 = H.effect(w, "p1", c1, "repo")              # a holder from before the restore: fenced, as in version 4
+    assert ok2 and not ok1
+
+
+def test_a_pool_whose_seat_holds_a_claim_of_one_place_shows_one_token_and_a_restart_moves_none():
+    w = World()
+    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    H.declare(w, "pool", "owner", scope="key", eligible="any", places=2)
+    H.declare(w, "lock", "owner", eligible="any", places=1)
+    w, ra = H.take(w, "pa", "agent", "a")
+    w, c1 = H.take(w, "pa", "lock", "repo/x", as_seat=("agent", "a"))
+    w, ok = H.effect(w, "pa", c1, "repo/x")
+    w = H.release(w, "pa", c1)
+    w, _ = H.take(w, "r1", "pool", "x")
+    w, _ = H.take(w, "r2", "pool", "x")
+    w, c2 = H.take(w, "r1", "lock", "repo/x", as_seat=("pool", "x"))
+    t1, t2 = H.token(w, w.bindings[c2], "r1"), H.token(w, w.bindings[c2], "r2")
+    assert t1 == t2 and t1 > H.token(w, w.bindings[c1], "pa")    # later than the former holder's
+    w, _ = H.take(w, "r2", "pool", "x")                          # a runtime of the pool starts again
+    assert H.token(w, w.bindings[c2], "r2") == t1                # its registration has two places: no token moves
+    w, ok1 = H.effect(w, "r1", c2, "repo/x")
+    w, ok2 = H.effect(w, "r2", c2, "repo/x")
+    assert ok and ok1 and ok2 and check(w) == []
+
+
+def test_a_change_to_the_seats_role_moves_no_token_of_a_live_holder():
+    w = World()
+    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    H.declare(w, "lock", "owner", eligible="any", places=1)
+    w, ra = H.take(w, "pa", "agent", "a")
+    w, c1 = H.take(w, "pa", "lock", "repo/x", as_seat=("agent", "a"))
+    w, ra = H.take(w, "pa", "agent", "a")                        # a new start: the latest take of the chain
+    before = H.token(w, w.bindings[c1], "pa")
+    w, ok = H.effect(w, "pa", c1, "repo/x")
+    w = H.amend_role(w, "owner", "agent", places=2)
+    w, ok2 = H.effect(w, "pa", c1, "repo/x")
+    assert ok and ok2 and H.token(w, w.bindings[c1], "pa") == before
+
+
+def test_a_token_of_a_role_with_one_place_is_still_larger_than_every_one_before_it():
+    w = fleet()
+    H.declare(w, "edit", "owner", scope="path", match="prefix", places=1, lease=5)
+    w, c1 = H.take(w, "p1", "edit", "/a", as_seat=K1)
+    w = H.tick(w, 10)
+    w, c2 = H.take(w, "p2", "edit", "/a", as_seat=K2)
+    assert H.token(w, w.bindings[c2], "p2") > H.token(w, w.bindings[c1], "p1")
+    w, ok2 = H.effect(w, "p2", c2, "repo")
+    w, ok1 = H.effect(w, "p1", c1, "repo")
+    assert ok2 and not ok1 and check(w) == []
+
+
+def test_the_checker_catches_a_token_of_one_place_that_carries_no_order(monkeypatch):
+    real = H.token
+    monkeypatch.setattr(H, "token", lambda w, b, principal=None: (w.G, 0) if b["role"] == "edit" else real(w, b, principal))
+    w = fleet()
+    H.declare(w, "edit", "owner", scope="path", match="prefix", places=1, lease=5)
+    w, c1 = H.take(w, "p1", "edit", "/a", as_seat=K1)
+    w = H.tick(w, 10)
+    w, c2 = H.take(w, "p2", "edit", "/a", as_seat=K2)
+    w, _ = H.effect(w, "p2", c2, "repo")
+    w, _ = H.effect(w, "p1", c1, "repo")                # the deliberate mistake lets the former holder in
+    assert first(check(w), "P10 fencing")
+
+
+# ---- a take of a hold its seat already has renews it, and moves no generation and no token (§3.3, rules 1 and 3) ----
+def test_a_seats_take_of_a_hold_it_already_has_renews_its_lease_and_moves_no_generation_and_no_token():
+    w = fleet()
+    H.declare(w, "edit", "owner", scope="path", match="prefix", places=1, lease=50)
+    w, c = H.take(w, "p1", "edit", "/a", as_seat=K1)
+    before = (w.bindings[c]["gen"], H.token(w, w.bindings[c], "p1"))
+    w = H.tick(w, 40)
+    w, c2 = H.take(w, "p1", "edit", "/a", as_seat=K1)
+    assert c2 == c and (w.bindings[c]["gen"], H.token(w, w.bindings[c], "p1")) == before
+    w = H.courier(H.tick(w, 40))
+    assert w.bindings[c]["live"] and check(w) == []                    # the lease was renewed
+
+
+def test_a_principals_take_of_its_seat_with_no_incarnation_is_still_a_new_start():
+    w = fleet()
+    reg = next(b for b, x in w.bindings.items() if x["holder"] == "p1")
+    gen = w.bindings[reg]["gen"]
+    w, _ = H.take(w, "p1", "agent", "k1")
+    assert w.bindings[reg]["gen"] == gen + 1
+
+
+# ---- a change to a role revokes nobody; where `places` shrinks, takes are refused until the count is within it (§3.3) ----
+def test_a_role_whose_places_shrink_keeps_its_holders_and_refuses_takes_until_the_count_is_within_it():
+    w = fleet()
+    H.declare(w, "edit", "owner", scope="path", match="prefix", places=2)
+    w, c1 = H.take(w, "p1", "edit", "/a", as_seat=K1)
+    w, c2 = H.take(w, "p2", "edit", "/a", as_seat=K2)
+    w = H.amend_role(w, "owner", "edit", places=1)
+    assert w.bindings[c1]["live"] and w.bindings[c2]["live"] and check(w) == []   # it revokes nobody
+    assert code(H.take, w, "p3", "edit", "/a", as_seat=K3) == "full"
+    w, c1 = H.take(w, "p1", "edit", "/a", as_seat=K1)                             # a renewal adds no unit
+    w = H.release(w, "p1", c1)
+    assert code(H.take, w, "p3", "edit", "/a", as_seat=K3) == "full"            # one held, one place: still full
+    w = H.release(w, "p2", c2)
+    w, c3 = H.take(w, "p3", "edit", "/a", as_seat=K3)
+    assert check(w) == []
+
+
+def test_the_checker_catches_a_take_past_the_places_in_force(monkeypatch):
+    w = fleet()
+    H.declare(w, "edit", "owner", scope="path", match="prefix", places=2)
+    w, _ = H.take(w, "p1", "edit", "/a", as_seat=K1)
+    w = H.amend_role(w, "owner", "edit", places=1)
+    monkeypatch.setattr(H, "depth", lambda w, name, region, units, skip=None: (0, []))   # the mistake: no count
+    w, _ = H.take(w, "p2", "edit", "/a", as_seat=K2)
+    assert first(check(w), "P1 capacity")
+
+
+# ---- a place that lapsed stays unavailable for its delay, whatever ended it but its holder's own act (§3.2) ----
+@pytest.mark.parametrize("how", ["revoke", "term"])
+def test_a_place_that_lapsed_by_a_revoke_or_its_term_keeps_its_delay(how):
+    w = fleet()
+    H.declare(w, "edit", "owner", scope="path", match="prefix", places=1, delay=100, term=(10 if how == "term" else None))
+    w, c = H.take(w, "p1", "edit", "/a", as_seat=K1)
+    w = H.revoke(w, "owner", c, "removed") if how == "revoke" else H.courier(H.tick(w, 10))
+    assert not w.bindings[c]["live"]
+    assert code(H.take, w, "p2", "edit", "/a", as_seat=K2) == "full"
+    w = H.tick(w, 101)
+    w, _ = H.take(w, "p2", "edit", "/a", as_seat=K2)
+    assert check(w) == []
+
+
+def test_a_place_that_was_released_is_free_at_once():
+    w = fleet()
+    H.declare(w, "edit", "owner", scope="path", match="prefix", places=1, delay=100)
+    w, c = H.take(w, "p1", "edit", "/a", as_seat=K1)
+    w = H.release(w, "p1", c)
+    w, _ = H.take(w, "p2", "edit", "/a", as_seat=K2)
+
+
+def test_a_place_that_a_restore_ended_keeps_its_delay():
+    w = space_of_four()
+    H.declare(w, "edit", "owner", places=1, delay=100)
+    w, c = H.take(w, "ana", "edit", "x", as_seat=ANA)
+    w = H.backup(w)
+    w = H.restore(w)
+    for p in ("ana", "bo"):
+        w, _ = H.take(w, p, "agent", p)
+    assert code(H.take, w, "bo", "edit", "x", as_seat=BO) == "full"
+    w = H.tick(w, 101)
+    w, _ = H.take(w, "bo", "edit", "x", as_seat=BO)
+
+
+# ---- below the lower end of `places` a seat reads as vacant (§3.1) ----
+def test_a_seat_below_the_lower_end_of_its_places_reads_as_vacant():
+    w = World()
+    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    H.declare(w, "crew", "owner", eligible="any", places=(2, 3))
+    H.declare(w, "lock", "owner", eligible="any", places=None)
+    for p in ("a", "b"):
+        w, _ = H.take(w, p, "agent", p)
+    assert H.vacant(w, ("agent", "zed")) and not H.vacant(w, ("lock", "any"))
+    w, _ = H.take(w, "a", "crew", "night", as_seat=("agent", "a"))
+    assert H.vacant(w, ("crew", "night"))
+    w, _ = H.take(w, "b", "crew", "night", as_seat=("agent", "b"))
+    assert not H.vacant(w, ("crew", "night")) and check(w) == []

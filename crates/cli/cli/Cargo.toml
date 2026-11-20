@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-cli"
+description = "The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests, examples and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
+wire.workspace = true
+
+# The census checks that a leaf's real result meets the JSON Schema that its
+# description gives, so its tests need a validator; no program ships it. It is
+# pinned exactly, and takes no feature at all: the schemas it reads carry no
+# reference to fetch, from the network or from a file.
+[dev-dependencies]
+jsonschema = { version = "=0.60.2", default-features = false }

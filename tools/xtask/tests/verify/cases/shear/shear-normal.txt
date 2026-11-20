@@ -1,0 +1,1145 @@
+=== case shear-normal: `cargo xtask verify --fast` exited 1
+
+=== verify
+[shear/unused_dependency] crates/cli/cli/Cargo.toml:26: Unused dependency `foldhash`. — fix: Remove this dependency; `cargo shear --fix` does it.
+
+=== $ cargo metadata --format-version 1 --no-deps
+exit 0
+{"packages":[{"name":"munus","version":"0.1.0","id":"path+file:///r/crates/hosts/munus#0.1.0","license":"Apache-2.0","license_file":null,"description":"The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.","source":null,"dependencies":[{"name":"munus-cli","source":null,"req":"^0.1.0","kind":null,"rename":"cli","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/cli/cli"},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":"dev","rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/tests/munus/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/hosts/munus/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-cli","version":"0.1.0","id":"path+file:///r/crates/cli/cli#munus-cli@0.1.0","license":"Apache-2.0","license_file":null,"description":"The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.","source":null,"dependencies":[{"name":"foldhash","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.2.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":null,"rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_cli","src_path":"/r/crates/cli/cli/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"words","src_path":"/r/crates/cli/cli/examples/words.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"cli","src_path":"/r/crates/cli/cli/tests/cli/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/cli/cli/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-wire","version":"0.1.0","id":"path+file:///r/crates/wire#munus-wire@0.1.0","license":"Apache-2.0","license_file":null,"description":"The published language: the shapes that the command line speaks, with their schemas.","source":null,"dependencies":[{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","preserve_order","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["float_roundtrip","preserve_order","std"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_wire","src_path":"/r/crates/wire/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schemas","src_path":"/r/crates/wire/examples/schemas.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"wire","src_path":"/r/crates/wire/tests/wire/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/wire/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-kernel","version":"0.1.0","id":"path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","license":"Apache-2.0","license_file":null,"description":"The kernel: the specification's nouns, and how the kernel is asked and what it asks back.","source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_kernel","src_path":"/r/crates/contexts/plane/domain/kernel/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"kernel","src_path":"/r/crates/contexts/plane/domain/kernel/tests/kernel/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"replay","version":"0.1.0","id":"path+file:///r/tools/replay#0.1.0","license":"Apache-2.0","license_file":null,"description":"Replays the conformance kit's vectors against a driver of three calls.","source":null,"dependencies":[{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["preserve_order","std"],"target":null,"registry":null},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"replay","src_path":"/r/tools/replay/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schema","src_path":"/r/tools/replay/examples/schema.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/tests/replay/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/replay/Cargo.toml","metadata":null,"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"xtask","version":"0.1.0","id":"path+file:///r/tools/xtask#0.1.0","license":"Apache-2.0","license_file":null,"description":"The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools.","source":null,"dependencies":[{"name":"quick-xml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.42.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"toml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std","parse"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"xtask","src_path":"/r/tools/xtask/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"xtask","src_path":"/r/tools/xtask/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"copies","src_path":"/r/tools/xtask/examples/copies.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["example"],"crate_types":["bin"],"name":"hubs","src_path":"/r/tools/xtask/examples/hubs.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"verify","src_path":"/r/tools/xtask/tests/verify/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/xtask/Cargo.toml","metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0"}},"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"}],"workspace_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.1.0","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"workspace_default_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.1.0","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"resolve":null,"target_directory":"/r/target","build_directory":"/r/target","version":1,"workspace_root":"/r","metadata":null}
+
+=== $ git rev-parse --show-toplevel
+exit 0
+/r
+
+=== $ git rev-parse --verify --quiet origin/main^{commit}
+exit 1
+
+=== $ git rev-parse --verify --quiet main^{commit}
+exit 0
+0fff559de04c8e8f1b46bb132ec899118e98af70
+
+=== $ git merge-base 0fff559de04c8e8f1b46bb132ec899118e98af70 HEAD
+exit 0
+0fff559de04c8e8f1b46bb132ec899118e98af70
+
+=== $ git diff --name-status -z --no-renames --relative 0fff559de04c8e8f1b46bb132ec899118e98af70
+exit 0
+M Cargo.lock M crates/cli/cli/Cargo.toml 
+=== $ git ls-files -z --others --exclude-standard
+exit 0
+
+=== $ cargo metadata --format-version 1 --no-deps
+exit 0
+{"packages":[{"name":"munus","version":"0.1.0","id":"path+file:///r/crates/hosts/munus#0.1.0","license":"Apache-2.0","license_file":null,"description":"The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.","source":null,"dependencies":[{"name":"munus-cli","source":null,"req":"^0.1.0","kind":null,"rename":"cli","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/cli/cli"},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":"dev","rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/tests/munus/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/hosts/munus/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-cli","version":"0.1.0","id":"path+file:///r/crates/cli/cli#munus-cli@0.1.0","license":"Apache-2.0","license_file":null,"description":"The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.","source":null,"dependencies":[{"name":"foldhash","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.2.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":null,"rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_cli","src_path":"/r/crates/cli/cli/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"words","src_path":"/r/crates/cli/cli/examples/words.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"cli","src_path":"/r/crates/cli/cli/tests/cli/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/cli/cli/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-wire","version":"0.1.0","id":"path+file:///r/crates/wire#munus-wire@0.1.0","license":"Apache-2.0","license_file":null,"description":"The published language: the shapes that the command line speaks, with their schemas.","source":null,"dependencies":[{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","preserve_order","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["float_roundtrip","preserve_order","std"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_wire","src_path":"/r/crates/wire/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schemas","src_path":"/r/crates/wire/examples/schemas.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"wire","src_path":"/r/crates/wire/tests/wire/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/wire/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-kernel","version":"0.1.0","id":"path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","license":"Apache-2.0","license_file":null,"description":"The kernel: the specification's nouns, and how the kernel is asked and what it asks back.","source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_kernel","src_path":"/r/crates/contexts/plane/domain/kernel/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"kernel","src_path":"/r/crates/contexts/plane/domain/kernel/tests/kernel/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"replay","version":"0.1.0","id":"path+file:///r/tools/replay#0.1.0","license":"Apache-2.0","license_file":null,"description":"Replays the conformance kit's vectors against a driver of three calls.","source":null,"dependencies":[{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["preserve_order","std"],"target":null,"registry":null},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"replay","src_path":"/r/tools/replay/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schema","src_path":"/r/tools/replay/examples/schema.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/tests/replay/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/replay/Cargo.toml","metadata":null,"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"xtask","version":"0.1.0","id":"path+file:///r/tools/xtask#0.1.0","license":"Apache-2.0","license_file":null,"description":"The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools.","source":null,"dependencies":[{"name":"quick-xml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.42.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"toml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std","parse"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"xtask","src_path":"/r/tools/xtask/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"xtask","src_path":"/r/tools/xtask/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"copies","src_path":"/r/tools/xtask/examples/copies.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["example"],"crate_types":["bin"],"name":"hubs","src_path":"/r/tools/xtask/examples/hubs.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"verify","src_path":"/r/tools/xtask/tests/verify/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/xtask/Cargo.toml","metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0"}},"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"}],"workspace_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.1.0","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"workspace_default_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.1.0","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"resolve":null,"target_directory":"/r/target","build_directory":"/r/target","version":1,"workspace_root":"/r","metadata":null}
+
+=== $ ast-grep test --config tools/xtask/src/rules/ast-grep/sgconfig.yml --skip-snapshot-tests
+exit 0
+Running 5 tests
+
+----------- Case Details -----------
+PASS SUM-001  .........
+PASS PORT-001  .........
+PASS TEST-017  ......................
+PASS LINTS-002  ......
+PASS TEST-002  ......
+
+test result: ok. 5 passed; 0 failed;
+
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --json=stream crates/hosts/munus crates/cli/cli crates/wire crates/contexts/plane/domain/kernel tools/replay tools/xtask
+exit 0
+
+
+=== $ ast-grep run --lang rust --kind line_comment, block_comment --json=stream crates/hosts/munus crates/cli/cli crates/wire crates/contexts/plane/domain/kernel tools/replay tools/xtask
+exit 0
+
+=== $ cargo build -p munus-kernel --lib --target wasm32v1-none --message-format json
+exit 0
+
+=== $ cargo shear --offline --format json
+exit 1
+{
+  "summary": {
+    "errors": 1,
+    "warnings": 0,
+    "fixed": 0
+  },
+  "findings": [
+    {
+      "code": "shear/unused_dependency",
+      "severity": "error",
+      "message": "unused dependency `foldhash`",
+      "file": "crates/cli/cli/Cargo.toml",
+      "location": {
+        "offset": 991,
+        "length": 8
+      },
+      "help": "remove this dependency",
+      "fixable": true
+    }
+  ]
+}
+
+=== $ cargo run --quiet --message-format json -p munus-wire --example schemas -- --check
+exit 0
+
+=== $ cargo deny --offline --format json check licenses bans sources
+exit 0
+
+=== stderr of $ cargo deny --offline --format json check licenses bans sources
+{"fields":{"bans":{"errors":0,"helps":0,"notes":0,"warnings":0},"licenses":{"errors":0,"helps":34,"notes":0,"warnings":0},"sources":{"errors":0,"helps":0,"notes":0,"warnings":0}},"type":"summary"}
+
+=== $ cargo clippy --workspace --all-targets --message-format json -- -D warnings
+exit 0
+
+=== $ cargo run --quiet --message-format json -p munus-cli --example words -- --check
+exit 0
+
+=== $ cargo run --quiet --message-format json -p replay --example schema -- --check
+exit 0
+
+=== $ cargo run --quiet --message-format json -p xtask --example hubs -- --check
+exit 0
+
+=== $ cargo package -p munus -p munus-cli -p munus-wire -p munus-kernel --offline --allow-dirty
+exit 0
+
+=== stderr of $ cargo package -p munus -p munus-cli -p munus-wire -p munus-kernel --offline --allow-dirty
+    Blocking waiting for file lock on package cache
+   Packaging munus-wire v0.1.0 (/r/crates/wire)
+warning: ignoring example `schemas` as `examples/schemas.rs` is not included in the published package
+warning: ignoring test `wire` as `tests/wire/main.rs` is not included in the published package
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Packaged 26 files, 201.5KiB (43.0KiB compressed)
+   Packaging munus-cli v0.1.0 (/r/crates/cli/cli)
+warning: ignoring example `words` as `examples/words.rs` is not included in the published package
+warning: ignoring test `cli` as `tests/cli/main.rs` is not included in the published package
+    Blocking waiting for file lock on package cache
+    Packaged 24 files, 171.2KiB (46.6KiB compressed)
+   Packaging munus v0.1.0 (/r/crates/hosts/munus)
+warning: ignoring test `munus` as `tests/munus/main.rs` is not included in the published package
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Packaged 8 files, 20.2KiB (7.3KiB compressed)
+   Packaging munus-kernel v0.1.0 (/r/crates/contexts/plane/domain/kernel)
+warning: ignoring test `kernel` as `tests/kernel/main.rs` is not included in the published package
+    Packaged 22 files, 88.0KiB (25.0KiB compressed)
+   Verifying munus-wire v0.1.0 (/r/crates/wire)
+    Blocking waiting for file lock on build directory
+   Compiling munus-wire v0.1.0 (/r/target/package/munus-wire-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.28s
+   Verifying munus-cli v0.1.0 (/r/crates/cli/cli)
+    Blocking waiting for file lock on build directory
+   Compiling serde_json v1.0.154
+   Compiling schemars v1.2.3
+   Compiling munus-wire v0.1.0
+   Compiling munus-cli v0.1.0 (/r/target/package/munus-cli-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.29s
+   Verifying munus v0.1.0 (/r/crates/hosts/munus)
+    Blocking waiting for file lock on build directory
+   Compiling munus-cli v0.1.0
+   Compiling munus v0.1.0 (/r/target/package/munus-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.18s
+   Verifying munus-kernel v0.1.0 (/r/crates/contexts/plane/domain/kernel)
+   Compiling munus-kernel v0.1.0 (/r/target/package/munus-kernel-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.50s
+
+=== $ cargo package -p munus --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/main.rs
+
+=== stderr of $ cargo package -p munus --list --offline --allow-dirty
+
+=== $ cargo run --quiet --message-format json -p xtask --example copies -- --check
+exit 0
+
+=== $ cargo package -p munus-cli --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/answer.rs
+src/bound.rs
+src/command.rs
+src/describe/lookup.rs
+src/describe/mod.rs
+src/error.rs
+src/form.rs
+src/lib.rs
+src/line/mod.rs
+src/line/options.rs
+src/line/refused.rs
+src/line/tests.rs
+src/nearest.rs
+src/render.rs
+src/shell.rs
+src/words.rs
+src/write.rs
+
+=== stderr of $ cargo package -p munus-cli --list --offline --allow-dirty
+
+=== $ cargo package -p munus-wire --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+REUSE.toml
+registry.v1.json
+schemas/description.v1.json
+schemas/output.v1.json
+src/describe.rs
+src/entry.rs
+src/error.rs
+src/exit.rs
+src/expect.rs
+src/leaf.rs
+src/lib.rs
+src/line.rs
+src/open.rs
+src/output.rs
+src/pairing.rs
+src/read.rs
+src/reason.rs
+src/refusal.rs
+src/text.rs
+
+=== stderr of $ cargo package -p munus-wire --list --offline --allow-dirty
+
+=== $ cargo package -p munus-kernel --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/lib.rs
+src/shape/act.rs
+src/shape/ask.rs
+src/shape/envelope.rs
+src/shape/hand.rs
+src/shape/ledger.rs
+src/shape/machine.rs
+src/shape/mod.rs
+src/shape/parties.rs
+src/shape/rules.rs
+src/shape/saying.rs
+src/shape/seats.rs
+src/shape/task.rs
+src/shape/tests.rs
+src/shape/turn.rs
+
+=== stderr of $ cargo package -p munus-kernel --list --offline --allow-dirty
+
+=== /r/AGENTS.md
+munus is built from one text, the kernel specification of an agent network, and checked against its models.
+This is the root hub. Read it first; the hub nearest the file you change adds to it.
+
+## Rules
+
+- **The specification is the source.** `docs/spec/kernel.md` and `models/` change in one pull request, because the code is tested against both.
+- **Every file states its licence, and every published crate's package holds `LICENSE` and `NOTICE`:** an SPDX line where a file can carry a comment, `REUSE.toml` for the rest, and copies that `cargo xtask gen` writes; so that the licence travels with each. Held by `reuse lint` and `package`.
+- **Cite only what is in this repository.** Code, hubs and pull requests cite the specification and the repository's own documents, so that every citation resolves. Held in the hubs by GUIDE-001.
+- **Dependencies run in one direction.** Each row and layer imports only what `crates/map.toml` allows, held by the stage `map` of `verify` (MAP-001 to MAP-005, MAP-007 and MAP-012). Each lint's failure prints its id and the fix, and each lint ships cases that must fail, so that a lint is known to bite.
+- **A suppression names its lint and its reason, in place,** so that it is judged where it sits; the list of known findings only shrinks. Held by `allow_attributes`, `allow_attributes_without_reason`, LINTS-002, KNOWN-001 and `[known]`.
+- **A closed sum is matched in full, with no wildcard arm,** so that a new case fails where it is not handled. Held by `wildcard_enum_match_arm`, `match_wildcard_for_single_variants` and, on the kernel's positions, SUM-001.
+- **No panic and no `unsafe`,** so that a failure is a value its caller sees. `unsafe_code` is forbidden, and `unwrap_used`, `expect_used` and `panic` are denied.
+- **A file holds at most 500 lines, a function 80, a folder 15 modules,** so that each is read in one sitting. Held by STRUCT-001, `too_many_lines` and STRUCT-006.
+- **A unit test does no input or output and is deterministic:** the clock is a parameter, randomness is seeded, nothing sleeps; so that a failure repeats. Held by TEST-002 and the disallowed clocks and `sleep`.
+- **Each test has a time allowance,** so that a slow test is found when it lands. Held by TEST-027.
+- **Ports arrive as one value, and there is no global slot** (PORT-001), so that a test sees every port it uses. The fakes of the door and of the callouts each pass their port's suite. The store has no fake: a test that needs a store runs on the embedded store opened in memory, behind a wrapper that injects faults.
+- **No test is removed, skipped or loosened without a trailer, and every test asserts something** (TEST-016, TEST-017), so that coverage never falls in silence.
+- **Nothing prints but the one output** (OUT-001), so that output parses and a log carries no content. An event's name is fixed, and what varies is a field. A log holds ids, counts and states only.
+- **Hubs are `AGENTS.md` files, and no `CLAUDE.md` sits beside one,** because Claude Code then stops reading the hub beside it.
+- **Every crate, every folder between a crate and the root, and every member has a hub,** written in the change that first puts a file under it. Held by GUIDE-003.
+- **A hub keeps its order and its allowance:** a header, then `## Rules`, `## Map`, `## Language`, `## Commands`, `## Pointers`, each left out when it does not apply. No notes, no history, no dates. This file holds 100 lines and 1,200 tokens at most. Held by GUIDE-002 and GUIDE-003.
+- **Change this file in the change that adds or drops a member or a rule.**
+
+## Map
+
+<!-- begin generated map -->
+- [`crates/`](crates/AGENTS.md): the Rust workspace: every crate of the product, in the folder of its row, its context and its layer.
+- [`docs/`](docs/AGENTS.md): the one copy of the public prose. It holds the kernel specification, version 5.
+- [`models/`](models/AGENTS.md): the three executable models of the kernel, in Python: the oracle that the code is tested against.
+- [`site/`](site/AGENTS.md): the portal: it publishes `docs/` as a website, with each page's Markdown at its own address.
+- [`tools/`](tools/AGENTS.md): the repository's own tools: `xtask` judges a change, writes the generated files and checks the pinned tools; `replay` replays the kit's vectors.
+<!-- end generated map -->
+
+## Commands
+
+```sh
+cargo xtask verify  # judges a change: exit 0 clean, 1 findings, 2 a tool failed
+cargo xtask gen  # writes every generated file; `--check` names a stale one
+cargo xtask doctor  # every pinned tool against the version in use
+uvx --from 'reuse[charset-normalizer]' reuse lint  # every file's licence
+```
+
+## Pointers
+
+- [The kernel specification](docs/spec/kernel.md)
+
+=== /r/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+# The Rust workspace. A crate's folder under crates/ is its row, its context
+# and its layer; crates/map.toml says what each row and layer may import.
+# `members` names every crate. A member outside crates/ is one of the
+# repository's own tools: it stands outside the rows and states
+# `publish = false`, as the stage `package` of `verify` holds.
+[workspace]
+resolver = "3"
+members = [
+    "crates/hosts/munus",
+    "crates/cli/cli",
+    "crates/contexts/plane/domain/kernel",
+    "crates/wire",
+    "tools/replay",
+    "tools/xtask",
+]
+
+# Every crate inherits these. `version` is the one version of the workspace:
+# every crate is released at it, together.
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+repository = "https://github.com/reveal-hub/munus"
+
+# The workspace's own crates, as a crate that depends on one declares it:
+# `<word>.workspace = true`. A crate of the product is published as
+# `munus-<word>`, the program as `munus`; the key renames it back to its word,
+# so that the code says `wire::` and `cli::`. The requirement is the version
+# above, which publishing needs of a dependency by path; Cargo refuses the
+# workspace when the two differ. A crate that a crate depends on is one line
+# here.
+[workspace.dependencies]
+cli = { package = "munus-cli", path = "crates/cli/cli", version = "0.1.0" }
+wire = { package = "munus-wire", path = "crates/wire", version = "0.1.0" }
+
+# The workspace's lints, set once. A crate inherits them with
+# `[lints] workspace = true`; `verify` denies cargo's own warnings, so that a
+# crate which forgets fails (`cargo::missing_lints_inheritance`). Every lint is
+# denied, so that `cargo clippy` alone gives the verdict that `verify` gives.
+# A suppression is `#[expect(lint, reason = "…")]`, in place, and nothing else.
+# The thresholds and the disallowed methods are in `clippy.toml`. Each lint
+# named below has a case that must fail among the tests of `tools/xtask`.
+[workspace.lints.rust]
+# No `unsafe`: an exception needs a decision record.
+unsafe_code = "forbid"
+missing_docs = "deny"
+# An `expect` that no longer fires fails.
+unfulfilled_lint_expectations = "deny"
+
+[workspace.lints.clippy]
+# The group sits below the single lints, so that a single lint overrides it.
+pedantic = { level = "deny", priority = -1 }
+# A suppression names its lint and its reason, and `allow` is refused.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+# A closed sum is matched in full.
+wildcard_enum_match_arm = "deny"
+match_wildcard_for_single_variants = "deny"
+# No panic outside tests; `clippy.toml` admits them in tests.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+# A function holds 80 lines, and NAME-005 wants no positional boolean; the
+# thresholds are in `clippy.toml`.
+too_many_lines = "deny"
+fn_params_excessive_bools = "deny"
+# The clock and sleep are parameters, and only the one output is written;
+# `clippy.toml` lists the methods.
+disallowed_methods = "deny"
+# OUT-001: nothing prints but the one output.
+print_stdout = "deny"
+print_stderr = "deny"
+dbg_macro = "deny"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+bare_urls = "deny"
+redundant_explicit_links = "deny"
+missing_crate_level_docs = "deny"
+
+[workspace.lints.cargo]
+unused_dependencies = "deny"
+
+=== /r/crates/AGENTS.md
+The Rust workspace: every crate of the product, in the folder of its row, its context and its layer.
+What each row and layer may import is `map.toml`.
+
+## Rules
+
+- **A crate's folder is its row, its context and its layer, and each leaf folder is its crate's word,** so that a path says where a crate stands; its package is `munus-<word>`, the program's `munus`. `members` in the root `Cargo.toml` names every crate once, by its folder. Held by MAP-002.
+- **Imports run downward only:** hosts, connectors, cli, contexts, mechanisms, wire, utils; and in a context, api, application, infrastructure, ports, domain. Every row may import utils; wire, cel and the domain layer import nothing, and kernel has no dependency at all. Held by MAP-001, MAP-004 and MAP-005.
+- **The clients' side never imports a context:** connectors and cli reach the server only through wire, because that is the split between the two stacks. Held by MAP-003.
+- **Only a host imports infrastructure,** because infrastructure is the only way in for a supplier, one adapter each. In tests alone, the plane's application and api layers and search may depend on `store-embedded`. Held by MAP-007.
+- **A fake (`<port>-memory`) or a suite (`<port>-suite`) is only ever a test's dependency,** because it stands in for the outside world or checks adapters, and no program ships it. Held by MAP-012.
+- **The plane never imports search;** search imports the plane's ports and domain, because search advises and never decides. Held by MAP-001.
+- **A new row needs a new direction of dependency; a new context, a word that changes meaning; a new crate, a boundary that a module cannot hold or a second program;** a crate of utils also two users today and no policy. Otherwise the new thing is a module.
+
+## Map
+
+<!-- begin generated map -->
+- [`hosts/`](hosts/AGENTS.md): programs. They compose, and hold no logic.
+- [`cli/`](cli/AGENTS.md): what speaks only the wire.
+- [`contexts/`](contexts/AGENTS.md): the two bounded contexts.
+- [`wire/`](wire/AGENTS.md): the published language: the shapes that the command line speaks, with their schemas.
+<!-- end generated map -->
+
+## Language
+
+Owns:
+
+- **row**: a folder of `crates/` whose crates import only from the rows below it.
+- **layer**: one of a context's five folders, from api down to domain.
+- **port**: a trait that application calls and infrastructure implements.
+- **adapter**: a crate on either side of a port. A driving adapter, in api, adapts a transport and never decides; a driven adapter, in infrastructure, speaks to one supplier.
+- **connector**: a crate that joins the wire to exactly one foreign system or protocol, outside the server.
+- **host**: a program somebody runs. It composes, and it neither decides nor translates.
+- **supplier**: a third-party crate that speaks to an outside system. A **library** is general machinery.
+
+Never says: `common`, as a crate's name; api for HTTP.
+
+## Commands
+
+```sh
+cargo metadata --format-version 1 --no-deps  # the workspace's members
+cargo xtask verify --fast  # among the lints, `map`: every crate against map.toml
+```
+
+## Pointers
+
+- [`map.toml`](map.toml)
+
+=== /r/crates/cli/AGENTS.md
+<!-- begin generated line -->
+What speaks only the wire.
+<!-- end generated line -->
+The row `cli`. Its crates import `wire`, `utils` and one another, and never a context.
+
+## Rules
+
+- **Every command prints one line of JSON, written by the wire's `Output::line()` and by nothing else, and exits with its exit class,** so that an agent parses every byte, and every reader of lines reads one. A fault of the program prints `internal_error` and exits `1`, its own text in one note on standard error; a write that fails exits `1` with a note. Only `cli/src/write.rs` writes either stream (OUT-001, `clippy::disallowed_methods`).
+- **Every refusal is made by its reason's constructor in `wire`,** so that its message and fix are the plane's text. A reason a leaf needs and the registry lacks is added to `wire` first, never made here.
+- **A line the parser refuses carries no `args`; every other output carries them as the line resolved them,** so that a reader sees what was asked.
+- **A next action is a line the program takes, made from the tree, the registry and the words, never from the caller's text:** it begins `munus `, holds no placeholder and sets no variable, and run back it is refused neither for usage nor as an unknown name. The literal retry of `timed_out` and `internal_error` is the one next action that carries the caller's words, since it asks for the same command again; it is safe because each word is single-quoted where `sh`, `bash` or `zsh` would read it otherwise, and none passes the bounds. A name is offered only when it is near (`cli/src/nearest.rs`, §8.1: within a third of its length, never less than one slip); where none is, the listing: `munus describe` for a name or a path, `munus <path> --help` for an option. A refusal about a setting offers none, its fix says the mend.
+- **A line holds at most `bound::WORDS` words, 64, and a word at most `bound::ARGUMENT` characters, 128, each refused past it before any search, and a path is sought no longer than the tree's longest; a refusal echoes at most `bound::ECHO` characters, 128, of any one text of the caller's, cut with `…`; a refusal's line holds at most `bound::REFUSAL` bytes, 4,096,** so that no line is slow or long at the caller's choice.
+- **The reader hands a leaf its options:** the `--name` and `--name <value>` of its template, as `--name value` or `--name=value`, `--` ending them; `missing_option` and `invalid_value` are made from the leaf's `parameters`, never by its code (`cli/src/line/options.rs`).
+- **`<path> --help` prints what `describe <path>` prints, and the root prints the tree,** so that help and description never differ.
+- **A person asks for the readable form with `--human`, or `MUNUS_OUTPUT=human`; the flag wins, and a value not understood is refused `invalid_setting`, the flag given or not.** The rendering is made by `cli/src/render.rs` from the output alone; every character of a string, a key too, that `Output::line()` escapes, and every control, is written as its escape, a test holding the two together character by character; colour only adds to its words, and is off under `NO_COLOR` or off a terminal.
+- **Every leaf states its time limit, lists `cli::SHARED_REASONS` (`internal_error`, `timed_out`, `invalid_setting`), and states a line of its own, calling its own path, that provokes each other reason it lists.** At its limit a leaf is left unfinished while the program prints and exits, so its run must be safe to cut at any step, which no test can hold: a caller of `cli::answer` must exit after `timed_out`.
+- **No leaf's path begins with a key of `describe`** (`Description::KEYS`), so that `describe <key> <name>` reads as one.
+- **The census holds every leaf of `cli::tree()` through the outermost writer, `cli::run`,** and each of its thirteen checks fails on a leaf or a run made wrong for it in `cli/tests/cli/planted.rs`: `one line`, `help`, `exit classes` (the status `cli::run` returns), `effect`, `examples`, `time limit`, `args`, `template`, `schemas`, `size`, `keys`, `next actions`, `refusals`; `refusals` also holds the stated lines themselves, and runs the reader's own refusals, made from the declaration, against every leaf. `internal_error` is held once there. **The process is the host's:** its exit status as the system sees it, its streams, the readable form and colour are held by `munus`'s tests and snapshots, never by the census.
+- **The words `describe` answers are the specification's table of words, §12,** written to `cli/src/words.rs` by an example, never by hand, and held to the table by `cli/tests/cli/words.rs`.
+
+## Map
+
+<!-- begin generated map -->
+- [`cli/`](cli/AGENTS.md): the command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.
+<!-- end generated map -->
+
+## Language
+
+### cli
+
+Owns:
+
+- **line**: the words after the program's name, which name a leaf by its path and give its arguments.
+- **form**: what a reader is given: the one line of JSON, or the rendering.
+- **rendering**: the readable form of an output, made from that output alone.
+- **time limit**: the longest a leaf runs, its `timeout_seconds`, at which it refuses `timed_out`.
+- **census**: the test that reads the whole tree, runs each leaf's examples, refusals and help, and fails each leaf that breaks the contract.
+
+Reads from below: output, refusal, code, reason, exit class, next action, description, leaf, effect, all `wire`'s.
+
+Never says: envelope or response, for the output; status, for the exit class.
+
+## Commands
+
+```sh
+cargo nextest run -p munus-cli                                          # the crate's tests, the census and its planted leaves
+cargo nextest run -p munus-cli --test cli -E 'test(/^planted::/)'       # the census alone
+cargo xtask gen                                                   # rewrites cli/src/words.rs from docs/spec/kernel.md, with the example `words`; `--check` writes nothing
+cargo run -q -p munus -- describe --human                         # the program, in the readable form
+```
+
+## Pointers
+
+- [The specification](../../docs/spec/kernel.md): §8.1 for the near names, §12 for the words
+- [`../wire/AGENTS.md`](../wire/AGENTS.md), the shapes every output is made of
+
+=== /r/crates/cli/cli/AGENTS.md
+<!-- begin generated line -->
+The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.
+<!-- end generated line -->
+A crate of the row `cli`. It imports `wire` alone of the workspace, and never a context; its words are the `### cli` block of `../AGENTS.md`.
+
+## Rules
+
+- **A leaf is a `Command` in `tree()`: its `wire::Leaf`, how its positional words resolve, how it runs, and a line it states will refuse for each reason it lists but `SHARED_REASONS` (`Command::refusing`),** so that the census reads every leaf from one list. A leaf returns its outcome with the `args` it was given, and never prints.
+- **A leaf runs on a thread of its own while a `Clock` waits for it,** so that a test reaches a limit without waiting: `SystemClock` in the program, a clock whose limit has passed in the census.
+- **`run` is the outermost writer, and the only maker of `internal_error`:** a fault of the program, an `Error`, prints that refusal with its retry and exits `1`, the fault's own text in one note on standard error. A refusal is never an `Error`.
+- **The bounds are `bound`'s, one home:** `WORDS`, 64 words; `ARGUMENT` and `ECHO`, 128 characters; `REFUSAL`, 4,096 bytes.
+- **`src/words.rs` is written by the example `words`, a generator to `cargo xtask gen`'s contract (`--check` writes nothing; no `--base`), and `tests/cli/spec.rs` reads the table for it and for the test,** so that the two read it alike. Built outside the repository, the crate needs no specification; its test of the words then fails, naming where it looked.
+- **The census's validator, `jsonschema`, is a test's dependency alone, pinned exactly,** so that no program ships it.
+
+## Commands
+
+```sh
+cargo nextest run -p munus-cli                  # unit tests, the census, its planted leaves, the words, the time limit
+cargo test --doc -p munus-cli                   # every public item's example
+cargo run -p munus-cli --example words          # rewrites src/words.rs from the specification's table of words
+cargo run -p munus-cli --example words -- --check   # names src/words.rs when it is stale, and writes nothing
+```
+
+## Pointers
+
+- [`../AGENTS.md`](../AGENTS.md), the contract and the census
+- [`tests/cli/census/checks.rs`](tests/cli/census/checks.rs), each check of the census
+
+=== /r/crates/cli/cli/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-cli"
+description = "The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests, examples and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
+wire.workspace = true
+
+# The census checks that a leaf's real result meets the JSON Schema that its
+# description gives, so its tests need a validator; no program ships it. It is
+# pinned exactly, and takes no feature at all: the schemas it reads carry no
+# reference to fetch, from the network or from a file.
+foldhash = "0.2.0"
+[dev-dependencies]
+jsonschema = { version = "=0.60.2", default-features = false }
+
+=== /r/crates/cli/cli/src/answer.rs
+pub fn answer(
+
+=== /r/crates/cli/cli/src/command.rs
+pub const SHARED_REASONS: [Reason; 3] = [
+pub fn tree() -> Result<Tree, Error> {
+
+=== /r/crates/cli/cli/src/describe/lookup.rs
+    fn tree(paths: &[&str]) -> Tree {
+
+=== /r/crates/cli/cli/src/describe/mod.rs
+//! The leaf `describe`: everything a reader meets, each as the wire's
+fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
+
+=== /r/crates/cli/cli/src/lib.rs
+//! The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.
+mod answer;
+
+=== /r/crates/cli/cli/src/line/mod.rs
+//! Reads a line: the path that names a leaf, the flags that every leaf takes,
+
+=== /r/crates/cli/cli/src/write.rs
+pub fn run(
+
+=== /r/crates/contexts/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Map
+<!-- begin generated map -->
+- [`plane/`](plane/AGENTS.md): the core context.
+<!-- end generated map -->
+
+=== /r/crates/contexts/plane/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Map
+<!-- begin generated map -->
+- [`domain/`](domain/AGENTS.md): the pure core.
+<!-- end generated map -->
+## Language
+## Pointers
+- [The kernel specification](../../../docs/spec/kernel.md)
+
+=== /r/crates/contexts/plane/domain/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Map
+<!-- begin generated map -->
+- [`kernel/`](kernel/AGENTS.md): the kernel: the specification's nouns, and how the kernel is asked and what it asks back.
+<!-- end generated map -->
+
+=== /r/crates/contexts/plane/domain/kernel/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Language
+## Commands
+## Pointers
+- [The kernel specification](../../../../../docs/spec/kernel.md), §12 for the words
+
+=== /r/crates/contexts/plane/domain/kernel/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+# No dependency at all, in its tests either (MAP-004), and no `std`: it builds
+# for `wasm32v1-none`, which `verify` holds.
+[package]
+name = "munus-kernel"
+version.workspace = true
+description = "The kernel: the specification's nouns, and how the kernel is asked and what it asks back."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hubs stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+=== /r/crates/contexts/plane/domain/kernel/src/lib.rs
+//! The kernel: the specification's nouns, and how the kernel is asked and what it asks back.
+
+=== /r/crates/contexts/plane/domain/kernel/src/shape/mod.rs
+//! The nouns: one type for each word of the specification, and the form in which the kernel
+
+=== /r/crates/hosts/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Map
+<!-- begin generated map -->
+- [`munus/`](munus/AGENTS.md): the program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.
+<!-- end generated map -->
+## Commands
+## Pointers
+- [`../cli/AGENTS.md`](../cli/AGENTS.md), the contract the program speaks
+
+=== /r/crates/hosts/munus/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Commands
+## Pointers
+- [`../../cli/AGENTS.md`](../../cli/AGENTS.md), the contract and its census
+
+=== /r/crates/hosts/munus/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus"
+description = "The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests, examples and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+[dependencies]
+cli.workspace = true
+
+[dev-dependencies]
+serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
+wire.workspace = true
+
+=== /r/crates/hosts/munus/src/main.rs
+//! The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.
+
+=== /r/crates/wire/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Language
+## Commands
+## Pointers
+- [`src/reason.rs`](src/reason.rs), the registry of reasons; [`src/text.rs`](src/text.rs), the spelling of each text
+- [`schemas/`](schemas/output.v1.json), the committed schemas, `output` and `description`; [`registry.v1.json`](registry.v1.json), the registry as data
+- [`fixtures/`](fixtures/output/valid.ndjson), the examples that every language reads
+- [`tests/wire/compat.rs`](tests/wire/compat.rs), the rules of the compatibility tests
+
+=== /r/crates/wire/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-wire"
+description = "The published language: the shapes that the command line speaks, with their schemas."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests, examples and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "REUSE.toml", "src/**", "schemas/*.json", "registry.v1.json"]
+
+[lints]
+workspace = true
+
+# `preserve_order` keeps an object's keys in the order they came, so that a
+# value is written back byte for byte, and a derived schema lists a type's
+# fields in their order on the wire. `float_roundtrip` reads a number with a
+# fraction as exactly the value it names, so that no number changes when read.
+[dependencies]
+schemars = { version = "1.2.3", default-features = false, features = ["derive", "preserve_order", "std"] }
+serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "1.0.154", default-features = false, features = ["float_roundtrip", "preserve_order", "std"] }
+
+=== /r/crates/wire/src/describe.rs
+    Leaf(Box<Leaf>),
+
+=== /r/crates/wire/src/leaf.rs
+pub struct Leaf {
+
+=== /r/crates/wire/src/lib.rs
+//! The published language: the shapes that the command line speaks, with their schemas.
+
+=== /r/docs/AGENTS.md
+The one copy of the public prose. It holds the kernel specification, version 5.
+## Rules
+## Map
+## Language
+## Pointers
+- [The kernel specification](spec/kernel.md), §12 for its words
+- [The portal, which publishes these pages](../site/AGENTS.md)
+
+=== /r/models/AGENTS.md
+The three executable models of the kernel, in Python: the oracle that the code is tested against.
+## Rules
+## Map
+## Language
+## Commands
+## Pointers
+- [The kernel specification](../docs/spec/kernel.md), §11 for the properties
+
+=== /r/site/AGENTS.md
+The portal: it publishes `docs/` as a website, with each page's Markdown at its own address.
+## Rules
+## Commands
+## Pointers
+- [The documents it publishes](../docs/AGENTS.md)
+
+=== /r/tools/AGENTS.md
+The repository's own tools: `xtask` judges a change, writes the generated files and checks the pinned tools; `replay` replays the kit's vectors.
+## Rules
+## Map
+<!-- begin generated map -->
+<!-- end generated map -->
+## Language
+## Commands
+## Pointers
+- [`xtask/src/lib.rs`](xtask/src/lib.rs), the contract
+
+=== /r/tools/replay/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "replay"
+version.workspace = true
+description = "Replays the conformance kit's vectors against a driver of three calls."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+schemars = { version = "1.2.3", default-features = false, features = ["derive", "std"] }
+serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
+# `preserve_order` keeps an object's keys in the order the vector gives them, so
+# that the first difference inside an answer is the one the kit's own replayer
+# reports first.
+serde_json = { version = "1.0.154", default-features = false, features = ["preserve_order", "std"] }
+
+# The tests hold the committed schemas to the vectors: each of the tool's own
+# vectors meets them, and the one written to break them does not. No program
+# ships the validator; it is pinned exactly, as `cli`'s tests pin it, and takes
+# no feature: the schemas carry no reference to fetch.
+[dev-dependencies]
+jsonschema = { version = "=0.60.2", default-features = false }
+
+=== /r/tools/replay/src/lib.rs
+//! Replays the conformance kit's vectors against a driver of three calls.
+
+=== /r/tools/replay/src/main.rs
+//! `replay [--format text|json] <vector files or folders...>`: replays each vector against the
+
+=== /r/tools/xtask/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "xtask"
+version.workspace = true
+description = "The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+# The repository's own tool: it judges this repository and serves no one else.
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+quick-xml = "0.42.0"
+serde_json = "1.0.154"
+toml = { version = "1.2.1", default-features = false, features = ["std", "parse"] }
+
+# The version of each tool that `verify` runs and that the workspace's own
+# toolchain does not fix. The compiler's pin is `channel` in the root
+# `rust-toolchain.toml`. `cargo xtask doctor` compares each with the version
+# in use; `verify` runs `reuse` at exactly this version.
+[package.metadata.pins]
+ast-grep = "0.51.3"
+cargo-deny = "0.21.0"
+cargo-shear = "1.14.0"
+jscpd = "5.4.3"
+cargo-nextest = "0.9.152"
+uv = "0.13.6"
+reuse = "6.3.0"
+
+=== /r/tools/xtask/src/doctor.rs
+PIN-001
+
+=== /r/tools/xtask/src/gen/base.rs
+OUT-003
+
+=== /r/tools/xtask/src/gen/mod.rs
+OUT-003
+
+=== /r/tools/xtask/src/gen/report.rs
+OUT-003
+
+=== /r/tools/xtask/src/known/branch.rs
+KNOWN-001
+TEST-016
+TEST-017
+
+=== /r/tools/xtask/src/known/facts.rs
+TEST-016
+TEST-017
+
+=== /r/tools/xtask/src/known/growth.rs
+KNOWN-001
+PORT-001
+STRUCT-001
+TEST-017
+
+=== /r/tools/xtask/src/known/list.rs
+GUIDE-002
+KNOWN-001
+LINTS-001
+LINTS-002
+MAP-001
+MAP-002
+MAP-003
+MAP-004
+MAP-005
+MAP-007
+MAP-012
+PORT-001
+STRUCT-001
+STRUCT-006
+TEST-002
+TEST-016
+TEST-017
+
+=== /r/tools/xtask/src/known/listed.rs
+STRUCT-001
+STRUCT-006
+
+=== /r/tools/xtask/src/known/mod.rs
+KNOWN-001
+TEST-016
+
+=== /r/tools/xtask/src/known/weakened.rs
+TEST-016
+
+=== /r/tools/xtask/src/lib.rs
+//! Judges a change to the repository with `cargo xtask verify`, writes every generated file with `cargo xtask gen`, and checks the pinned tools with `cargo xtask doctor`.
+
+=== /r/tools/xtask/src/main.rs
+//! Runs `cargo xtask <command>` on the machine itself.
+    reason = "OUT-001: the command's one output, and its notes on standard error"
+
+=== /r/tools/xtask/src/map/check.rs
+MAP-003
+
+=== /r/tools/xtask/src/map/judge.rs
+MAP-001
+MAP-002
+MAP-003
+MAP-004
+MAP-005
+MAP-007
+MAP-012
+
+=== /r/tools/xtask/src/map/mod.rs
+MAP-001
+MAP-002
+MAP-003
+MAP-004
+MAP-005
+MAP-007
+MAP-012
+
+=== /r/tools/xtask/src/map/place.rs
+MAP-002
+
+=== /r/tools/xtask/src/map/table.rs
+MAP-001
+MAP-003
+MAP-004
+MAP-005
+MAP-007
+MAP-012
+
+=== /r/tools/xtask/src/rules/inherit.rs
+LINTS-001
+
+=== /r/tools/xtask/src/rules/size.rs
+STRUCT-001
+STRUCT-006
+
+=== /r/tools/xtask/src/rules/structural.rs
+LINTS-002
+PORT-001
+SUM-001
+TEST-002
+TEST-017
+
+=== /r/tools/xtask/src/rules/time.rs
+TEST-027
+
+=== /r/tools/xtask/src/stages/dependencies/deny.rs
+MAP-006
+
+=== /r/tools/xtask/src/stages/dependencies/mod.rs
+MAP-004
+MAP-006
+
+=== /r/tools/xtask/src/stages/dependencies/no_std.rs
+MAP-004
+PIN-001
+
+=== /r/tools/xtask/src/stages/guides/budget.rs
+GUIDE-002
+
+=== /r/tools/xtask/src/stages/guides/claims.rs
+GUIDE-001
+
+=== /r/tools/xtask/src/stages/guides/markdown.rs
+KNOWN-001
+MAP-001
+TEST-016
+
+=== /r/tools/xtask/src/stages/guides/mod.rs
+GUIDE-001
+GUIDE-002
+GUIDE-003
+
+=== /r/tools/xtask/src/stages/guides/shape.rs
+GUIDE-003
+
+=== /r/tools/xtask/src/stages/nextest.rs
+TEST-027
+
+=== /r/LICENSE
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/NOTICE
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/REUSE.toml
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/crates/cli/cli/src/line/options.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/crates/cli/cli/src/nearest.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/crates/cli/cli/src/render.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/crates/cli/cli/src/words.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/crates/cli/cli/tests/cli/census/checks.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/crates/cli/cli/tests/cli/planted.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/crates/cli/cli/tests/cli/spec.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/crates/cli/cli/tests/cli/words.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/crates/map.toml
+# SPDX-License-Identifier: Apache-2.0
+# What each row, context and layer of the workspace holds, and what it may
+# import from the workspace. The stage `map` of `cargo xtask verify` holds
+# every crate to it. A crate's folder is its place: `crates/<row>/<crate>`,
+# `crates/<row>` for a row that is one crate, and
+# `crates/contexts/<context>/<layer>/<crate>`; a tool is `tools/<name>`.
+# Rows and layers are listed top to bottom, and imports run downward.
+# Third-party crates are not listed here.
+
+rows = ["hosts", "connectors", "cli", "contexts", "mechanisms", "wire", "utils"]
+contexts = ["plane", "search"]
+layers = ["api", "application", "infrastructure", "ports", "domain"]
+
+# `holds` is what the row's folder holds: `crates`, a folder each; `itself`,
+# the row's one crate; or `contexts`, a folder each, holding the layers.
+# `may_import` names rows at or below; a row names itself where its crates
+# may import one another. `never_imports` names a row that it is never
+# given (MAP-003).
+
+[row.hosts]
+says = "Programs. They compose, and hold no logic."
+holds = "crates"
+may_import = ["connectors", "cli", "contexts", "mechanisms", "wire", "utils"]
+
+[row.connectors]
+says = "The wire joined to one foreign system each, outside the server."
+holds = "crates"
+may_import = ["cli", "wire", "utils"]
+never_imports = ["contexts"]
+
+[row.cli]
+says = "What speaks only the wire."
+holds = "crates"
+may_import = ["cli", "wire", "utils"]
+never_imports = ["contexts"]
+
+[row.contexts]
+says = "The two bounded contexts."
+holds = "contexts"
+may_import = ["mechanisms", "wire", "utils"]
+
+[row.mechanisms]
+says = "A closed formal language and its interpreter, which knows no word of the plane."
+holds = "crates"
+may_import = ["utils"]
+
+[row.wire]
+says = "The published language: one crate, and its folder is its row."
+holds = "itself"
+may_import = []
+
+[row.utils]
+says = "Plumbing that carries no policy, each crate named for its one job."
+holds = "crates"
+may_import = []
+
+# A context's `may_import` names layers of another context. A crate reaches
+# one of them where its own layer may import that layer too.
+
+[context.plane]
+says = "The core context."
+may_import = []
+
+[context.search]
+says = "The supporting context."
+may_import = ["plane.ports", "plane.domain"]
+
+# A layer's `may_import` names layers below it, of its own context, and rows.
+
+[layer.api]
+says = "Driving adapters. Each adapts a transport, and never decides."
+may_import = ["application", "wire", "utils"]
+
+[layer.application]
+says = "What applies the domain's decisions and talks to ports."
+may_import = ["ports", "domain", "mechanisms", "wire", "utils"]
+
+[layer.infrastructure]
+says = "The driven side: one adapter for each supplier."
+may_import = ["ports", "domain", "utils"]
+# Only a host imports infrastructure (MAP-007).
+only_imported_by = ["hosts"]
+
+[layer.ports]
+says = "Traits that application calls and infrastructure implements."
+may_import = ["domain", "utils"]
+# `<port>-memory` and `<port>-suite` are a port's fake and its suite. Each may
+# import its port; any crate of its context may depend on it in its tests
+# (MAP-001), and only tests depend on it (MAP-012).
+test_suffixes = ["-memory", "-suite"]
+
+[layer.domain]
+says = "The pure core."
+may_import = []
+
+# Crates whose rule is stricter than their place's, or that have an exception.
+
+[crate.kernel]
+# No dependency at all, third-party crates included, in its tests either (MAP-004).
+imports = "nothing"
+
+[crate.wire]
+# Nothing of the workspace, `utils` included, in its tests either (MAP-005).
+imports = "nothing of the workspace"
+
+[crate.cel]
+imports = "nothing of the workspace"
+
+[crate.store-embedded]
+# The one exception to MAP-007: the tests of these may depend on it, and
+# never a bench or an example.
+tests_of = ["plane.application", "plane.api", "search"]
+
+# The members outside the rows, in `tools/<name>`. Nothing imports either.
+
+[tool.xtask]
+may_import = []
+
+[tool.replay]
+may_import = ["kernel", "cel", "wire"]
+
+=== /r/docs/spec/kernel.md
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== end
+

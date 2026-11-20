@@ -1,0 +1,345 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a name names: a leaf by its path, a reason, a code or a word, in that
+//! order, or the one of the kind its key names; and, when it names nothing,
+//! the names near it, or the listing of the tree when none is.
+
+use serde_json::{Map, Value};
+use wire::{
+    Code, CodeEntry, Description, NextAction, Reason, ReasonEntry, Refusal, Section, Text, Word,
+};
+
+use super::{PATH, refusal, success};
+use crate::command::Ran;
+use crate::words::{SECTION, WORDS};
+use crate::{Command, Error, Tree, nearest, shell};
+
+/// What a key names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Kind {
+    /// A leaf, by its path.
+    Leaf,
+    /// The leaves at or under a path.
+    Tree,
+    /// A word of the specification.
+    Word,
+    /// A reason of the registry.
+    Reason,
+    /// A code.
+    Code,
+}
+
+impl Kind {
+    /// What a name may name, in the order a name with no key is answered.
+    pub(super) const ANSWERED: [Self; 4] = [Self::Leaf, Self::Reason, Self::Code, Self::Word];
+
+    /// Returns the key that names the kind, which its description carries.
+    pub(super) const fn key(self) -> &'static str {
+        match self {
+            Self::Leaf => Description::LEAF,
+            Self::Tree => Description::TREE,
+            Self::Word => Description::WORD,
+            Self::Reason => Description::REASON,
+            Self::Code => Description::CODE,
+        }
+    }
+
+    /// Returns the kind that `key` names.
+    pub(super) fn named(key: &str) -> Option<Self> {
+        [Self::Leaf, Self::Tree, Self::Word, Self::Reason, Self::Code]
+            .into_iter()
+            .find(|kind| kind.key() == key)
+    }
+
+    /// Returns every name of the kind on `tree`, in order.
+    fn names(self, tree: &Tree) -> Vec<&str> {
+        match self {
+            Self::Leaf | Self::Tree => tree
+                .commands()
+                .iter()
+                .map(|command| command.leaf().path.as_str())
+                .collect(),
+            Self::Word => WORDS.iter().map(|(word, _)| *word).collect(),
+            Self::Reason => Reason::ALL.iter().map(|reason| reason.name()).collect(),
+            Self::Code => Code::ALL.iter().map(|code| code.name()).collect(),
+        }
+    }
+}
+
+/// Answers `describe [<key>] <name>`: the first thing the name names, or the one of the kind its key names.
+pub(super) fn lookup(tree: &Tree, args: Map<String, Value>, key: Option<Kind>, name: &str) -> Ran {
+    let mut named = Vec::new();
+    for kind in Kind::ANSWERED {
+        if let Some(found) = described(tree, kind, name)? {
+            named.push((kind, found));
+        }
+    }
+    let chosen = key.map_or(named.first().map(|(kind, _)| *kind), |key| {
+        named.iter().any(|(kind, _)| *kind == key).then_some(key)
+    });
+    let mut others = Vec::new();
+    for (kind, _) in named.iter().filter(|(kind, _)| Some(*kind) != chosen) {
+        others.push(NextAction::new(
+            Text::new(&shell::line([PATH, kind.key(), name]))?,
+            Text::new(&format!("Describe the {} of the same name", kind.key()))?,
+        ));
+    }
+    let Some((_, (description, mut next_actions))) =
+        named.into_iter().find(|(kind, _)| Some(*kind) == chosen)
+    else {
+        others.extend(nearest_names(tree, name, key)?);
+        if others.is_empty() {
+            others.push(listing()?);
+        }
+        return Ok(refusal(
+            args,
+            Refusal::unknown_name(&Text::new(name)?),
+            others,
+        ));
+    };
+    next_actions.extend(others);
+    success(args, &description, next_actions)
+}
+
+/// Returns the description of what `name` names of `kind`, with the commands
+/// that may follow it, or none when it names nothing of that kind.
+fn described(
+    tree: &Tree,
+    kind: Kind,
+    name: &str,
+) -> Result<Option<(Description, Vec<NextAction>)>, Error> {
+    let mut next_actions = Vec::new();
+    let description = match kind {
+        Kind::Leaf => {
+            let Some(leaf) = tree.command(name).map(Command::leaf) else {
+                return Ok(None);
+            };
+            for example in &leaf.examples {
+                let run = format!("Run an example of `{name}`");
+                next_actions.push(NextAction::new(example.clone(), Text::new(&run)?));
+            }
+            Description::Leaf(Box::new(leaf.clone()))
+        }
+        Kind::Reason => {
+            let Some(reason) = Reason::ALL.iter().find(|reason| reason.name() == name) else {
+                return Ok(None);
+            };
+            next_actions.push(NextAction::new(
+                Text::new(&shell::line([PATH, Kind::Code.key(), reason.code().name()]))?,
+                Text::new("Describe the code of this reason")?,
+            ));
+            Description::Reason(ReasonEntry::from(*reason))
+        }
+        Kind::Code => {
+            let Some(code) = Code::ALL.into_iter().find(|code| code.name() == name) else {
+                return Ok(None);
+            };
+            for reason in Reason::ALL.iter().filter(|reason| reason.code() == code) {
+                next_actions.push(NextAction::new(
+                    Text::new(&shell::line([PATH, Kind::Reason.key(), reason.name()]))?,
+                    Text::new("Describe a reason of this code")?,
+                ));
+            }
+            Description::Code(CodeEntry::from(code))
+        }
+        Kind::Word => {
+            let Some((word, meaning)) = WORDS.iter().find(|(word, _)| *word == name) else {
+                return Ok(None);
+            };
+            let section = Section::new(SECTION)?;
+            Description::Word(Word::new(Text::new(word)?, Text::new(meaning)?, section))
+        }
+        Kind::Tree => return Ok(None),
+    };
+    Ok(Some((description, next_actions)))
+}
+
+/// Returns the next action that lists every command of the tree.
+pub(super) fn listing() -> Result<NextAction, Error> {
+    Ok(NextAction::new(
+        Text::new(&shell::line([PATH]))?,
+        Text::new("List every command of the tree")?,
+    ))
+}
+
+/// Returns the commands that describe the names near `name`, among those of
+/// `key`'s kind, or of every kind; none when none is near.
+pub(super) fn nearest_names(
+    tree: &Tree,
+    name: &str,
+    key: Option<Kind>,
+) -> Result<Vec<NextAction>, Error> {
+    let kinds: Vec<Kind> = key.map_or(Kind::ANSWERED.to_vec(), |key| vec![key]);
+    let candidates: Vec<&str> = kinds.iter().flat_map(|kind| kind.names(tree)).collect();
+    let mut next_actions = Vec::new();
+    for found in nearest::nearest(name, candidates) {
+        let line = match key {
+            Some(kind) => shell::line([PATH, kind.key(), found]),
+            None => shell::line([PATH, found]),
+        };
+        next_actions.push(NextAction::new(
+            Text::new(&line)?,
+            Text::new(&format!("Describe `{found}`, a name near the one asked"))?,
+        ));
+    }
+    Ok(next_actions)
+}
+
+#[cfg(test)]
+mod tests {
+    use wire::{
+        Code, CodeEntry, Description, Outcome, Path, Reason, ReasonEntry, Section, Text, Word,
+    };
+
+    use super::Kind;
+    use crate::describe::{command, resolve};
+    use crate::{Command, Tree};
+
+    /// Returns the tree of `describe`, with a leaf at each of `paths`.
+    fn tree(paths: &[&str]) -> Tree {
+        let describe = command().unwrap();
+        let mut commands = vec![describe.clone()];
+        for path in paths {
+            let mut leaf = describe.leaf().clone();
+            leaf.path = Path::new(path).unwrap();
+            commands.push(Command::new(leaf, describe.resolver(), describe.runner()));
+        }
+        Tree::new(commands)
+    }
+
+    /// Returns what `describe` answers to `words` on `tree`: the result's one key or the refusal's reason, and the next commands.
+    fn answered(tree: &Tree, words: &[&str]) -> (String, Vec<String>) {
+        let describe = tree.command("describe").unwrap();
+        let args = resolve(describe.leaf(), words).unwrap();
+        let (outcome, next_actions) = (describe.runner())(tree, args).unwrap();
+        let next = next_actions
+            .iter()
+            .map(|next| next.command.to_string())
+            .collect();
+        match outcome {
+            Outcome::Result { result, .. } => (
+                result.as_object().unwrap().keys().next().unwrap().clone(),
+                next,
+            ),
+            Outcome::Refusal { refusal, .. } => (
+                serde_json::to_value(refusal.reason())
+                    .unwrap()
+                    .as_str()
+                    .unwrap()
+                    .to_owned(),
+                next,
+            ),
+        }
+    }
+
+    #[test]
+    fn each_key_is_the_one_its_description_carries_on_the_wire() {
+        let text = |text: &str| Text::new(text).unwrap();
+        let leaf = Box::new(command().unwrap().leaf().clone());
+        let word = Word::new(text("grant"), text("a power"), Section::new("§12").unwrap());
+        let described = [
+            (Kind::Leaf, Description::Leaf(leaf)),
+            (Kind::Tree, Description::Tree(wire::Tree::new(Vec::new()))),
+            (Kind::Word, Description::Word(word)),
+            (
+                Kind::Reason,
+                Description::Reason(ReasonEntry::from(Reason::TimedOut)),
+            ),
+            (Kind::Code, Description::Code(CodeEntry::from(Code::Usage))),
+        ];
+        let keys: Vec<&str> = described.iter().map(|(kind, _)| kind.key()).collect();
+        assert_eq!(keys, Description::KEYS);
+        for (kind, description) in described {
+            let value = serde_json::to_value(description).unwrap();
+            assert_eq!(
+                value.as_object().unwrap().keys().collect::<Vec<_>>(),
+                [kind.key()]
+            );
+        }
+    }
+
+    #[test]
+    fn a_name_is_answered_as_a_leaf_then_a_reason_then_a_code_then_a_word() {
+        let tree = tree(&[]);
+        assert_eq!(answered(&tree, &["describe"]).0, "leaf");
+        assert_eq!(
+            answered(&tree, &["timed_out"]),
+            (
+                "reason".to_owned(),
+                vec!["munus describe code transient".to_owned()]
+            )
+        );
+        assert_eq!(
+            answered(&tree, &["refused"]),
+            ("code".to_owned(), Vec::new())
+        );
+        assert_eq!(answered(&tree, &["grant"]), ("word".to_owned(), Vec::new()));
+        assert_eq!(answered(&tree, &[]).0, "tree");
+    }
+
+    #[test]
+    fn a_name_of_two_things_answers_the_first_and_gives_the_command_for_the_other() {
+        let tree = tree(&["grant", "refused"]);
+        let (key, next) = answered(&tree, &["grant"]);
+        assert_eq!(
+            (key.as_str(), next.last().map(String::as_str)),
+            ("leaf", Some("munus describe word grant"))
+        );
+        let (key, next) = answered(&tree, &["word", "grant"]);
+        assert_eq!(
+            (key.as_str(), next),
+            ("word", vec!["munus describe leaf grant".to_owned()])
+        );
+        let (key, next) = answered(&tree, &["refused"]);
+        assert_eq!(
+            (key.as_str(), next.last().map(String::as_str)),
+            ("leaf", Some("munus describe code refused"))
+        );
+        assert_eq!(
+            answered(&tree, &["code", "refused"]),
+            (
+                "code".to_owned(),
+                vec!["munus describe leaf refused".to_owned()]
+            )
+        );
+    }
+
+    #[test]
+    fn a_name_that_names_nothing_is_offered_the_names_near_it_or_the_listing() {
+        let tree = tree(&[]);
+        assert_eq!(
+            answered(&tree, &["refsued"]),
+            (
+                "unknown_name".to_owned(),
+                vec!["munus describe refused".to_owned()]
+            )
+        );
+        assert_eq!(
+            answered(&tree, &["seat"]),
+            (
+                "unknown_name".to_owned(),
+                vec!["munus describe seam".to_owned()]
+            )
+        );
+        assert_eq!(
+            answered(&tree, &["zzzzqqqqxxxx"]),
+            ("unknown_name".to_owned(), vec!["munus describe".to_owned()])
+        );
+        assert_eq!(
+            answered(&tree, &["word", "zzzzqqqq"]),
+            ("unknown_name".to_owned(), vec!["munus describe".to_owned()])
+        );
+        let (reason, next) = answered(&tree, &["code", "grant"]);
+        assert_eq!(
+            (reason.as_str(), next.first().map(String::as_str)),
+            ("unknown_name", Some("munus describe word grant"))
+        );
+        let (reason, next) = answered(&tree, &["tree", "descibe"]);
+        assert_eq!(
+            (reason.as_str(), next),
+            (
+                "unknown_name",
+                vec!["munus describe tree describe".to_owned()]
+            )
+        );
+    }
+}

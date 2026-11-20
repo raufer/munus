@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Waking (§8.4, rule 7, and the guard on wakes of §6.7): when a wake is owed, what the receipt reports,
+the spend line, and the wake's own call."""
+import pytest
+
+from kernel import door as D, holds as H, tasks as T, wakes as W
+from kernel.props import check
+from kernel.world import World
+
+SENDER, OTHER, RUN = ("agent", "ana"), ("agent", "bo"), ("agent", "run")
+MIN = 60
+
+
+def space(**card):
+    w = World()
+    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w, _ = H.take(w, "ana", "agent", "ana")
+    w, _ = H.take(w, "bo", "agent", "bo")
+    w, b = H.take(w, "runtime", "agent", "run")
+    return W.card(w, "runtime", b, **card), b
+
+
+def space_with_a_door(push=False, **card):
+    w = World()
+    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w, _ = H.take(w, "ana", "agent", "ana")
+    w, b = H.take(w, "runtime", "agent", "run")
+    w = W.card(w, "runtime", b, **card)
+    return D.open_door(w, "runtime", b, push=push), b
+
+
+def asked(w, who, seat, text):
+    w, t = W.send(w, who, seat, RUN, text, wake=True)
+    return w, w.receipts[t]["wake"]
+
+
+def wake_calls(w, b):
+    return [c for c in w.doors[b]["calls"] if c["call"] == "wake"]
+
+
+def wake_space():
+    w = World()
+    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w, _ = H.take(w, "ana", "agent", "ana")
+    w, b = H.take(w, "runtime", "agent", "run")
+    w = W.card(w, "runtime", b, wakeable=True)
+    return D.open_door(w, "runtime", b), b
+
+
+# ---- a wake is owed only where a send asks for one, or the receiver's card declares that arrivals wake it (§8.4, rule 7) ----
+def test_a_quiet_send_owes_no_wake_even_while_something_waits():
+    w, _ = space(wakeable=True)
+    w, t = W.send(w, "ana", SENDER, RUN, "quiet")
+    assert w.tasks[t]["open"] and W.owed(w, RUN) == [] and check(w) == []
+
+
+def test_a_send_that_asks_owes_one_wake():
+    w, _ = space(wakeable=True)
+    w, t = W.send(w, "ana", SENDER, RUN, "now please", wake=True)
+    assert W.owed(w, RUN) == [t]
+
+
+def test_a_receiver_that_declares_arrivals_wake_it_is_woken_by_a_quiet_send():
+    w, _ = space(wakeable=True, arrivals_wake=True)
+    w, t = W.send(w, "ana", SENDER, RUN, "quiet")
+    assert W.owed(w, RUN) == [t]
+
+
+def test_a_receiver_whose_card_says_it_may_not_be_woken_is_never_owed_a_wake():
+    w, _ = space(wakeable=False)
+    w, t = W.send(w, "ana", SENDER, RUN, "now please", wake=True)
+    assert W.owed(w, RUN) == [] and w.tasks[t]["open"]                 # the message is kept
+
+
+# ---- the receipt reports the decision at once: granted, folded or deferred, and why (§8.4, rule 7; §6.7) ----
+def test_arrivals_inside_the_fold_are_folded_into_the_wake_already_granted():
+    w, _ = space(wakeable=True)
+    w, first = asked(w, "ana", SENDER, "one")
+    w, second = asked(H.tick(w, 10 * MIN), "bo", OTHER, "two")
+    w, third = asked(H.tick(w, 16 * MIN), "ana", SENDER, "three")
+    assert first == dict(decision="granted", why=None)
+    assert second["decision"] == "folded" and second["why"] == "fold"
+    assert third["decision"] == "granted"
+
+
+def test_each_sender_has_a_half_share_of_the_day_and_the_seat_twelve():
+    w, _ = space(wakeable=True)
+    out = []
+    for i in range(7):
+        w, r = asked(H.tick(w, 16 * MIN), "ana", SENDER, "a%d" % i)
+        out.append(r["decision"])
+    assert out == ["granted"] * 6 + ["deferred"] and w.receipts[max(w.tasks)]["wake"]["why"] == "share"
+    for i in range(6):
+        w, r = asked(H.tick(w, 16 * MIN), "bo", OTHER, "b%d" % i)
+    assert r["decision"] == "granted"
+    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w, _ = H.take(w, "cy", "agent", "cy")
+    w, r = asked(H.tick(w, 16 * MIN), "cy", ("agent", "cy"), "c")
+    assert r == dict(decision="deferred", why="budget") and check(w) == []
+
+
+def test_a_card_that_may_not_be_woken_is_reported_as_deferred_by_the_card():
+    w, _ = space(wakeable=False)
+    w, r = asked(w, "ana", SENDER, "one")
+    assert r == dict(decision="deferred", why="card")
+
+
+# ---- past the spend line a send keeps its message and loses its wake; the estimate is the card's word (§6.7) ----
+def test_a_wake_whose_card_price_passes_the_line_for_a_send_is_deferred_and_the_message_kept():
+    w, _ = space(wakeable=True, wake_cost={"money": 140})
+    W.spend_line(w, per_send={"money": 100})
+    w, t = W.send(w, "ana", SENDER, RUN, "now please", wake=True)
+    assert w.tasks[t]["open"] and W.owed(w, RUN) == []
+    assert w.receipts[t]["wake"] == dict(decision="deferred", why="spend", estimate={"money": 140}, source="card")
+
+
+def test_the_line_for_a_space_in_a_day_counts_the_estimates_of_the_wakes_granted():
+    w, _ = space(wakeable=True, wake_cost={"money": 50})
+    W.spend_line(w, per_day={"money": 100})
+    out = []
+    senders = [("ana", SENDER), ("bo", OTHER), ("ana", SENDER)]
+    for i, (who, seat) in enumerate(senders):
+        w, t = W.send(H.tick(w, 16 * MIN), who, seat, RUN, "m%d" % i, wake=True)
+        out.append(w.receipts[t]["wake"]["decision"])
+    assert out == ["granted", "granted", "deferred"] and all(x["open"] for x in w.tasks.values()) and check(w) == []
+
+
+# ---- the wake's call: recorded before it is made, answered `ok`, retried within its fold (§8.4, rule 7) ----
+def test_an_unanswered_wake_is_retried_on_the_doors_schedule_within_its_fold_and_spends_the_budget_once():
+    w, b = space_with_a_door(wakeable=True)
+    w, t = W.send(w, "ana", SENDER, RUN, "now please", wake=True)
+    for _ in range(200):                                              # 2,000 seconds: past the fold of 15 minutes
+        w = D.react(H.tick(w, 10))
+    wakes = [c for c in w.doors[b]["calls"] if c["call"] == "wake"]
+    assert [c["attempt"] for c in wakes] == [1, 2, 3, 4] and all(c["wake"] == wakes[0]["wake"] for c in wakes)
+    assert len(w.wakes["granted"]) == 1 and W.owed(w, RUN) == []      # one wake of the budget; no longer owed
+    assert [e["act"][0] for e in w.entries].count("wake") == 4 and check(w) == []
+
+
+def test_a_wake_answered_ok_is_not_called_again():
+    w, b = space_with_a_door(wakeable=True)
+    w, t = W.send(w, "ana", SENDER, RUN, "now please", wake=True)
+    w = D.react(w)
+    w = D.wake_reply(w, b, w.doors[b]["calls"][-1]["wake"], "ok")
+    for _ in range(30):
+        w = D.react(H.tick(w, 10))
+    assert [c["call"] for c in w.doors[b]["calls"]].count("wake") == 1
+
+
+# ---- a wake that is owed is called at least once: however late the courier, across an interruption, and only once a gated send passes (§8.2; §8.4, rule 7) ----
+def test_a_granted_wake_is_called_once_though_the_courier_comes_after_its_fold():
+    w, b = space_with_a_door(wakeable=True)
+    w, t = W.send(w, "ana", SENDER, RUN, "wake me", wake=True)
+    w = D.react(H.tick(w, 16 * 60))
+    assert len(wake_calls(w, b)) == 1
+    w = D.react(H.tick(w, 3600))
+    assert len(wake_calls(w, b)) == 1 and W.owed(w, RUN) == []          # and then only within its fold
+
+
+def test_after_an_interruption_a_wakes_unanswered_call_is_retried_in_its_fold_started_again():
+    w, b = space_with_a_door(wakeable=True)
+    w, t = W.send(w, "ana", SENDER, RUN, "wake me", wake=True)
+    w = D.react(H.outage(w, 16 * 60))                                  # the first call, after the interruption
+    for _ in range(40):                                               # unanswered: retried within the new fold
+        w = D.react(H.tick(w, 10))
+    assert len(wake_calls(w, b)) >= 2
+
+
+def test_a_wake_asked_on_a_gated_send_is_decided_at_its_pass_and_not_called_while_it_waits():
+    from kernel import rules as R
+    w, b = space_with_a_door(wakeable=True)
+    w, g = W.send(w, "ana", SENDER, RUN, "wake me once approved", wake=True, gate="approval")
+    w = D.react(H.tick(w, 10))
+    assert wake_calls(w, b) == [] and w.receipts[g]["wake"]["decision"] == "at the pass"
+    w = R.approve(w, "ana", g)
+    t = max(w.tasks, key=lambda x: int(x[1:]))
+    assert w.receipts[t]["wake"]["decision"] == "granted"
+    w = D.react(w)
+    assert [c["wake"] for c in wake_calls(w, b)] == [t]
+
+
+def test_a_wake_granted_just_before_an_outage_longer_than_the_fold_is_called_after_it():
+    w, b = wake_space()
+    w, t = W.send(w, "ana", ("agent", "ana"), ("agent", "run"), "now please", wake=True)
+    assert w.receipts[t]["wake"]["decision"] == "granted"
+    w = H.outage(w, 16 * 60)                                        # the courier never ran inside the fold
+    w = D.react(H.tick(w, 1))
+    assert len(wake_calls(w, b)) == 1
+
+
+def test_the_fold_is_counted_from_the_grant_and_not_from_the_courier_s_first_pass():
+    w, b = wake_space()
+    w, t = W.send(w, "ana", ("agent", "ana"), ("agent", "run"), "now please", wake=True)
+    w = D.react(H.tick(w, 600))                                     # the courier is late, inside the fold
+    w = D.react(H.tick(w, 400))                                     # 1,000 s after the grant: the fold has ended
+    assert len(wake_calls(w, b)) == 1 and W.owed(w, ("agent", "run")) == []
+
+
+# ---- a notice that a subscription serves is an arrival (§8.4, rule 7) ----
+@pytest.mark.parametrize("on", [True, False])
+def test_a_notice_wakes_its_subscriber_on_its_own_share_and_on_no_receipt(on):
+    w, b = space_with_a_door(wakeable=True, arrivals_wake=True)
+    w.counts["notices_wake"] = on
+    w, t = T.send(w, "ana", SENDER, ("agent", "ana"), "a fact the subscriber watches")
+    w = W.serve_notice(w, RUN, t, "runtime")
+    assert ("notice", t) in w.heads[RUN]
+    assert [e["act"][-1] for e in w.entries if e["act"][:2] == ("wake", RUN)] == (["granted"] if on else [])
+    assert (W.owed(w, RUN) == [t]) is on and t not in w.receipts
+    w = D.react(w)
+    assert len(wake_calls(w, b)) == (1 if on else 0)

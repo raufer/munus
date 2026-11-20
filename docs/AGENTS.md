@@ -1,0 +1,31 @@
+The one copy of the public prose. It holds the kernel specification, version 5.
+A member outside the Rust workspace.
+
+## Rules
+
+- **One home for each fact,** so that two documents never disagree.
+- **Plain Markdown,** so that each page reads the same in any viewer.
+- **Every file here but a hub is a page of the portal, at its path without `.md`** (a folder's page is its `index.md`), and a page links to another by its relative `.md` path, so that a link works on disk, on the forge and on the site. A link or an anchor that does not resolve, or a `slug`, an `id`, a number prefix or a `README.md` that moves a page from its path, fails the portal's build.
+- **What the code needs to know has its home here before the code that uses it lands:** a line of the specification, or a plain reference page with no argument in it, so that the repository stands on its own.
+
+## Map
+
+- `spec/`: the kernel specification, `kernel.md`: the text to build from; and its page, `index.md`, which says that version 5 is under revision, and why.
+
+## Language
+
+Owns:
+
+- **specification**: `spec/kernel.md`, which states the kernel exactly enough to be implemented twice and checked by a model.
+- **must**: marks what an implementation has to do.
+- **clause**: one of the twelve of §9, the contract.
+- **property**: what a model of the kernel must hold in every reachable state, P1 to P19, and L1 to L5 under a fair courier (§11).
+
+Every other word is the specification's own, with one meaning; §12 lists those it does not define where it first uses them.
+
+Synonyms to avoid: token, for a credential (§12: a token is what a holder shows at a resource).
+
+## Pointers
+
+- [The kernel specification](spec/kernel.md), §12 for its words
+- [The portal, which publishes these pages](../site/AGENTS.md)

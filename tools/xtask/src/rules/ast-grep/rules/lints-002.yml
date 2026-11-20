@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# LINTS-002: a suppression is `#[expect(lint, reason = "…")]` in place, and an
+# inner `#![allow(…)]` is refused like an outer one. Clippy's `allow_attributes`
+# refuses an outer `#[allow]` and one under `cfg_attr`, and misses the inner
+# form, which silences a lint for a whole module or crate.
+id: LINTS-002
+language: Rust
+severity: error
+message: An inner `allow` silences the lint for the whole module, and names no place where it fires.
+note: 'Remove it, and put `#[expect(lint, reason = "...")]` on the item where the lint fires.'
+rule:
+  kind: inner_attribute_item
+  regex: ^#!\[\s*(allow\s*\(|cfg_attr\s*\(.*\ballow\s*\()

@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Judges a change to the repository with `cargo xtask verify`, writes every generated file with `cargo xtask gen`, and checks the pinned tools with `cargo xtask doctor`.
+//!
+//! The contract of the three commands:
+//!
+//! | Exit | Meaning |
+//! |---|---|
+//! | `0` | clean |
+//! | `1` | findings on standard output, one a line: `[LINT-ID] path:line: what — fix: how` |
+//! | `2` | a tool itself failed, and nothing was found; one line for each tool on standard error |
+//!
+//! A finding outranks a tool's failure: a run with both exits `1`, and prints
+//! both. Notes go to standard error and move no exit code. The stages only
+//! decide; [`run`] alone prints and exits.
+//!
+//! `verify` runs what the change affects and no more: the changed set comes
+//! from [`changed`], what it affects in the workspace from [`affected`], and
+//! each stage says whether it runs, with a note that says why when it does not.
+//! The crates that depend on a changed one are CI's: the stage that would
+//! compile them on the laptop, [`stages::dependents`], is not among the
+//! stages, and [`stages::standard`] says why.
+//!
+//! A stage is a [`stage::Stage`]. The stages that `verify` runs are the list
+//! that [`stages::standard`] returns, and a later lint is one more entry there.
+//! The stages of the ten rules that no compiler lint holds are in [`rules`],
+//! and the map lint, which holds what each crate may import, is [`map`].
+//! The known findings, which only shrink, and the trailers that admit an
+//! entry or answer for a weakened test, are [`known`]. The portal's build,
+//! for a change under `docs/` or `site/`, is [`stages::site`]. The generated
+//! files, their generators, `gen` and the stage that holds them, are the
+//! module `gen`, whose stage is `gen::Gen`. The lints on the hubs, the
+//! `AGENTS.md` files, are [`stages::guides`]. The dependency policy of
+//! `deny.toml`, a dependency that nothing uses and a feature that only the
+//! tests turn on are [`stages::dependencies`]; code written twice is
+//! [`stages::jscpd`].
+
+pub mod affected;
+pub mod args;
+pub mod changed;
+pub mod context;
+pub mod doctor;
+pub mod finding;
+pub mod r#gen;
+pub mod junit;
+pub mod known;
+pub mod map;
+pub mod render;
+pub mod rules;
+pub mod stage;
+pub mod stages;
+pub mod system;
+
+use std::io::Write;
+
+use crate::args::Command;
+use crate::context::Context;
+use crate::finding::{Exit, Outcome};
+use crate::render::Format;
+use crate::stage::{Scope, Stage};
+use crate::system::System;
+
+/// Runs the command that `args` names, prints what it found, and returns the
+/// exit it earns.
+pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut dyn Write) -> Exit {
+    let command = match args::parse(args) {
+        Ok(command) => command,
+        Err(refused) => return finish(&Outcome::failed(refused), Format::Text, out, err),
+    };
+    let mut context = match Context::load(system) {
+        Ok(context) => context,
+        Err(failed) => return finish(&Outcome::failed(failed), Format::Text, out, err),
+    };
+    match command {
+        Command::Verify {
+            scope,
+            format,
+            base,
+        } => {
+            context.change = match changed::read(system, &context.root, &base) {
+                Ok(change) => change,
+                Err(refused) => return finish(&Outcome::failed(refused), Format::Text, out, err),
+            };
+            let graph = stages::graph::Graph::read(&context, system);
+            let stages = stages::standard(&context, &graph);
+            verify(&stages, scope, format, &context, system, out, err)
+        }
+        Command::Gen { mode, format } => {
+            let started = system.now();
+            let (outcome, ran) = r#gen::command::run(&context, system, mode);
+            let took = system.now().saturating_duration_since(started);
+            if r#gen::command::notes(&ran, mode, took, err).is_err() {
+                return Exit::ToolFailed;
+            }
+            finish(&outcome, format, out, err)
+        }
+        Command::Doctor { format } => finish(&doctor::check(&context, system), format, out, err),
+    }
+}
+
+/// Runs `stages` as `verify` does, prints what they found and a note for each,
+/// and returns the exit it earns. A file that does not parse and that the
+/// compiler reported is the compiler's finding alone
+/// ([`stages::format::yield_to_compiler`]).
+pub fn verify(
+    stages: &[Box<dyn Stage>],
+    scope: Scope,
+    format: Format,
+    context: &Context,
+    system: &dyn System,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Exit {
+    let started = system.now();
+    let mut report = stage::judge(stages, scope, context, system);
+    crate::stages::format::yield_to_compiler(&mut report);
+    let took = system.now().saturating_duration_since(started);
+    if render::notes(&report.notes, &context.change, took, err).is_err() {
+        return Exit::ToolFailed;
+    }
+    finish(&report.outcome, format, out, err)
+}
+
+/// Prints an outcome and returns its exit; a stream that cannot be written is
+/// this tool's own failure.
+fn finish(outcome: &Outcome, format: Format, out: &mut dyn Write, err: &mut dyn Write) -> Exit {
+    match render::outcome(outcome, format, out, err) {
+        Ok(()) => outcome.exit(),
+        Err(_) => Exit::ToolFailed,
+    }
+}

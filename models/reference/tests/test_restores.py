@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A restore (§9, clause 4): what survives it outside the revision (§1.1), and the properties that hold within
+one generation of the space (P4, P5, P6)."""
+import pytest
+
+from kernel import holds as H, rules as R, tasks as T
+from kernel.props import check
+from kernel.world import Refused, World
+
+K1, K2 = ("agent", "k1"), ("agent", "k2")
+ANA, BO = ("agent", "ana"), ("agent", "bo")
+
+
+def fleet(**sw):
+    w = World(**sw)
+    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
+        w, _ = H.take(w, p, "agent", k)
+    return w
+
+
+def first(bad, prefix):
+    return [b for b in bad if b.startswith(prefix)]
+
+
+def space_of_four(**lines):
+    w = World()
+    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    for p in ("ana", "bo", "cy", "dee"):
+        w, _ = H.take(w, p, "agent", p)
+    w.counts.update(lines)
+    return w
+
+
+# ---- a refusal's count is kept outside the revision, and no restore of the ledger reaches it (§1.1) ----
+def test_a_restore_keeps_the_count_of_refusals_made_after_the_backup():
+    w = fleet()
+    w = H.backup(w)
+    with pytest.raises(Refused):
+        T.send(w, "p1", K1, ("nobody", "x"), "to a role that is not declared")
+    assert w.refusals["undeclared"] == 1
+    w = H.restore(w)
+    assert w.refusals["undeclared"] == 1
+
+
+# ---- a restore may lose an ending or a pass; P4, P5 and P6 hold within one generation (§9, clause 4) ----
+def test_a_task_whose_served_ending_a_restore_lost_ends_again_in_the_new_generation():
+    w = fleet()
+    w, t = T.send(w, "p1", K1, K2, "status?", deadline=100)
+    w = H.backup(w)
+    w = T.answer(T.take_task(w, "p2", t), "p2", t)                  # the sender is told `completed`
+    told = [e for e in w.entries if e["act"] == ("end", t, "completed")]
+    w = H.restore(w)
+    assert w.G == 2 and w.tasks[t]["open"]                          # the ending was after the last surviving bookmark
+    assert told and told[0]["rev"] > max(e["rev"] for e in w.entries)
+    w = H.courier(H.tick(w, 200))                                   # and the task ends again, otherwise
+    assert w.tasks[t]["ending"] == "expired" and check(w) == []
+
+
+def test_the_checker_catches_a_second_ending_within_one_generation():
+    w = fleet(restore_advances_G=False)                             # the mistake: a restore keeps the generation
+    w, t = T.send(w, "p1", K1, K2, "status?", deadline=100)
+    w = H.backup(w)
+    w = T.answer(T.take_task(w, "p2", t), "p2", t)
+    w = H.restore(w)
+    w = H.courier(H.tick(w, 200))
+    assert first(check(w), "P4 endings")
+
+
+def test_a_gated_act_may_pass_again_after_a_restore_and_the_checker_sees_it_in_one_generation():
+    w = space_of_four()
+    w, g = T.send(w, "ana", ANA, BO, "needs approval", gate="approval")
+    w = H.backup(w)
+    w = R.approve(w, "cy", g)
+    w = H.restore(w)
+    for p in ("ana", "bo", "cy"):
+        w, _ = H.take(w, p, "agent", p)
+    w = R.approve(w, "cy", g)
+    assert w.G == 2 and check(w) == []
+    w2 = space_of_four(**{})
+    w2.sw["restore_advances_G"] = False                                  # the mistake: one generation
+    w2, g2 = T.send(w2, "ana", ANA, BO, "needs approval", gate="approval")
+    w2 = H.backup(w2)
+    w2 = H.restore(R.approve(w2, "cy", g2))
+    w2 = R.approve(w2, "cy", g2)
+    assert any(b.startswith("P5 waiting") for b in check(w2))

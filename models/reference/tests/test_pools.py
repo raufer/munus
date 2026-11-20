@@ -1,0 +1,172 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A pool (§3.4): several runtimes at one address, each handed the task at its own door, and what their replies
+decide (§8.4, rule 2)."""
+import pytest
+
+from kernel import door as D, holds as H, tasks as T
+from kernel.props import check
+from kernel.world import World
+
+ANA, RUN = ("agent", "ana"), ("agent", "run")
+
+
+def pool():
+    w = World()
+    H.declare(w, "agent", "owner", scope="key", eligible="any", places=2)
+    w, _ = H.take(w, "ana", "agent", "ana")
+    w, b1 = H.take(w, "r1", "agent", "run")
+    w, b2 = H.take(w, "r2", "agent", "run")
+    for p, b in (("r1", b1), ("r2", b2)):
+        w = D.open_door(w, p, b)
+    return w, b1, b2
+
+
+def pool_with_counts(**counts):
+    w = World()
+    H.declare(w, "agent", "owner", scope="key", eligible="any", places=2)
+    w, _ = H.take(w, "ana", "agent", "ana")
+    w, b1 = H.take(w, "r1", "agent", "run")
+    w, b2 = H.take(w, "r2", "agent", "run")
+    w.counts.update(counts)
+    for p, b in (("r1", b1), ("r2", b2)):
+        w = D.open_door(w, p, b)
+    return w, b1, b2
+
+
+def three_doors():
+    w = World()
+    H.declare(w, "agent", "owner", scope="key", eligible="any", places=3)
+    w, _ = H.take(w, "ana", "agent", "ana")
+    bs = []
+    for p in ("r1", "r2", "r3"):
+        w, b = H.take(w, p, "agent", "run")
+        w = D.open_door(w, p, b)
+        bs.append(b)
+    return w, bs
+
+
+# ---- a no ends the task only when every door it was handed at has given one, a lone door included (§8.4, rule 2) ----
+@pytest.mark.parametrize("second,ending", [("refused", ("refused", "declined")), ("gone", ("refused", "gone")),
+                                           ("taken", None)])
+def test_at_a_pool_a_no_from_one_door_waits_for_the_other(second, ending):
+    w, b1, b2 = pool()
+    w, t = T.send(w, "ana", ANA, RUN, "for whichever runtime")
+    w = D.react(w)
+    w = D.reply(w, b1, t, "gone" if second == "gone" else "refused")
+    assert w.tasks[t]["open"]                                         # one no: the task waits for the other door
+    w = D.reply(w, b2, t, second)
+    if ending:
+        assert (w.tasks[t]["ending"], w.tasks[t]["by"]) == ending
+    else:
+        assert w.tasks[t]["open"] and T._custodian(w.tasks[t])["principal"] == "r2"
+    assert check(w) == []
+
+
+def test_a_no_from_one_door_waits_for_a_door_that_was_busy_and_was_never_asked():
+    w, b1, b2 = pool()
+    w, t0 = T.send(w, "ana", ANA, RUN, "first")
+    w = D.reply(D.react(w), b1, t0, "taken")                          # r2's door still holds t0's hand
+    w, t1 = T.send(w, "ana", ANA, RUN, "second", deadline=10 ** 6)
+    w = D.react(w)
+    w = D.reply(w, b1, t1, "refused")
+    assert w.tasks[t1]["open"] and "r2" not in w.tasks[t1]["hands"]   # r2 has not been asked
+    for _ in range(20):                                               # r2's hand for t0 runs out; it is asked t1
+        w = D.react(H.tick(w, 31))
+        if w.doors[b2]["out"].get(RUN, {}).get("task") == t1:
+            break
+    w = D.reply(w, b2, t1, "refused")
+    assert (w.tasks[t1]["ending"], w.tasks[t1]["by"]) == ("refused", "declined") and check(w) == []
+
+
+def test_a_door_that_said_no_is_not_handed_the_task_again_and_is_free_for_the_next():
+    w, b1, b2 = pool()
+    w, t = T.send(w, "ana", ANA, RUN, "refused by r1", deadline=10 ** 6)
+    w = D.reply(D.react(w), b1, t, "refused")
+    w, u = T.send(w, "ana", ANA, RUN, "the next")
+    for _ in range(5):
+        w = D.react(H.tick(w, 1))
+    assert w.tasks[t]["hands"]["r1"] == 1 and w.doors[b1]["out"][RUN]["task"] == u
+
+
+def test_a_take_clears_the_noes_so_a_returned_task_asks_every_door_again():
+    w, b1, b2 = pool()
+    w, t = T.send(w, "ana", ANA, RUN, "x", deadline=10 ** 6)
+    w = D.reply(D.reply(D.react(w), b1, t, "refused"), b2, t, "taken")
+    w = D.release(w, "r2", t)
+    w = D.react(H.tick(w, 1))
+    assert w.doors[b1]["out"].get(RUN, {}).get("task") == t
+
+
+def test_a_no_is_kept_for_its_round_and_asked_again_when_the_task_is_handed_again():
+    w, b1, b2 = pool_with_counts()
+    w, t = T.send(w, "ana", ANA, RUN, "x", deadline=10 ** 7)
+    w = D.reply(D.reply(D.react(w), b1, t, "refused"), b2, t, "taken")
+    w = D.release(w, "r2", t)
+    w = D.react(H.tick(w, 1))
+    w = D.reply(w, b2, t, "refused")
+    assert w.tasks[t]["open"]                                          # r1's earlier no is not this round's
+
+
+# ---- the reason it ends with: `gone` if every door said `gone`, and `declined` otherwise (§8.4, rule 2) ----
+def test_mixed_noes_end_declined_by_default():
+    w, b1, b2 = pool()                                               # the switch is not set
+    w, t = T.send(w, "ana", ANA, RUN, "x")
+    w = D.reply(D.reply(D.react(w), b1, t, "gone"), b2, t, "refused")
+    assert w.tasks[t]["by"] == "declined"
+
+
+@pytest.mark.parametrize("mixed,reason", [("declined", "declined"), ("gone", "gone")])
+def test_where_one_door_says_gone_and_another_refused(mixed, reason):
+    w, b1, b2 = pool_with_counts(pool_mixed=mixed)
+    w, t = T.send(w, "ana", ANA, RUN, "x")
+    w = D.reply(D.reply(D.react(w), b1, t, "gone"), b2, t, "refused")
+    assert (w.tasks[t]["ending"], w.tasks[t]["by"]) == ("refused", reason)
+
+
+# ---- when doors leave: the courier ends the task as a reply would, or it waits at its seat (§8.4, rule 2) ----
+def test_when_the_last_door_that_had_not_answered_leaves_the_courier_ends_the_task():
+    w, (b1, b2, b3) = three_doors()
+    w, t = T.send(w, "ana", ANA, RUN, "x", deadline=10 ** 6)
+    w = D.reply(D.reply(D.react(w), b1, t, "refused"), b2, t, "refused")
+    w = H.release(w, "r3", b3)                                        # the last one leaves without answering
+    w = D.react(w)
+    assert (w.tasks[t]["ending"], w.tasks[t]["by"]) == ("refused", "declined")
+
+
+def test_when_a_lone_door_is_left_and_it_said_no_the_courier_ends_the_task():
+    w, b1, b2 = pool()
+    w, t = T.send(w, "ana", ANA, RUN, "x", deadline=10 ** 6)
+    w = D.reply(D.react(w), b1, t, "refused")
+    w = H.release(w, "r2", b2)
+    w = D.react(w)
+    assert w.tasks[t]["ending"] == "refused"
+
+
+def test_a_door_that_said_gone_at_a_key_no_longer_serves_it():
+    w, b1, b2 = pool()
+    w, t1 = T.send(w, "ana", ANA, RUN, "first")
+    w = D.reply(D.react(w), b1, t1, "gone")
+    w = D.reply(w, b2, t1, "taken")
+    w, t2 = T.send(w, "ana", ANA, RUN, "second", deadline=10 ** 6)
+    for _ in range(20):
+        w = D.react(H.tick(w, 31))
+        if w.doors[b2]["out"].get(RUN, {}).get("task") == t2:
+            break
+    w = D.reply(w, b2, t2, "refused")
+    assert w.tasks[t2]["ending"] == "refused"                         # r1 is not among the doors that must say no
+
+
+def test_when_every_door_leaves_after_a_no_the_task_waits_at_its_seat():
+    w = World()
+    H.declare(w, "agent", "owner", scope="key", eligible="any", places=3)
+    w, _ = H.take(w, "ana", "agent", "ana")
+    w, b1 = H.take(w, "r1", "agent", "run")
+    w, b2 = H.take(w, "r2", "agent", "run")
+    w = D.open_door(D.open_door(w, "r1", b1), "r2", b2)
+    w, t = T.send(w, "ana", ANA, RUN, "x", deadline=10 ** 6)
+    w = D.reply(D.react(w), b1, t, "refused")
+    w = H.release(H.release(w, "r1", b1), "r2", b2)
+    w = D.react(H.tick(w, 1))
+    assert w.tasks[t]["open"] and check(w) == []
+    w = D.react(H.tick(w, 10 ** 6))
+    assert w.tasks[t]["ending"] == "expired"                          # until its deadline

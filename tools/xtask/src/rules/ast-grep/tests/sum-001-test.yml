@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match SUM-001, and each of `invalid` must.
+id: SUM-001
+valid:
+  - |
+    fn custodian(task: Task) -> Option<Custody> {
+        match task {
+            Task::Taken(Taken { custody, .. }) | Task::Working(Working { custody, .. }) => Some(custody),
+            Task::Gated(_) | Task::Waiting(_) | Task::Closed(_) => None,
+        }
+    }
+  - |
+    fn found(asked: Asked<Read>) -> bool {
+        matches!(asked, Asked::Output(_))
+    }
+  - |
+    fn principal(round: &mut Round<'_>, credential: Credential) -> Option<Principal> {
+        let Some((principal, _)) = round.read::<kind::Principal>(credential) else {
+            return None;
+        };
+        Some(principal.clone())
+    }
+  - |
+    fn closed(task: &Task) {
+        if let Task::Closed(closed) = task {
+            record(closed);
+        }
+    }
+invalid:
+  - |
+    fn open(task: &Task) -> bool {
+        if let Task::Closed(_) = task { false } else { true }
+    }
+  - |
+    fn live(hold: &seats::Hold) -> bool {
+        if let seats::Hold::Live(_) = hold && ready() { true } else { false }
+    }
+  - |
+    fn turn(turn: Turn) -> Open {
+        let Turn::Open(open) = turn else {
+            return fallback();
+        };
+        open
+    }
+  - |
+    fn outstanding(hand: &Hand) -> bool {
+        matches!(hand, Hand::Outstanding(_))
+    }
+  - |
+    fn waits(gated: &Option<Gated>) -> bool {
+        if let Some(Gated::Waiting(_)) = gated { true } else { false }
+    }

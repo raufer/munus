@@ -1,0 +1,281 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Where a crate's folder puts it (MAP-002): `crates/<row>/<crate>`,
+//! `crates/<row>` for a row that is one crate, the folder of a layer of a
+//! context, or `tools/<name>` for a tool that the map lists. A folder that is
+//! none of these puts the crate nowhere, and so does a folder whose name is
+//! not its crate's.
+
+use crate::finding::Finding;
+use crate::map::table::{Holds, Table, quoted};
+use crate::map::workspace::{Member, PUBLISHED, published};
+
+/// The id of a crate that sits in no row, context, layer or tool.
+pub const LINT: &str = "MAP-002";
+
+/// Names where the map puts a crate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// In a row that is not the contexts' own.
+    Row(String),
+    /// In a layer of a context.
+    Layer {
+        /// The context.
+        context: String,
+        /// The layer.
+        layer: String,
+    },
+    /// A member outside the rows, under `tools/`.
+    Tool(String),
+}
+
+impl Place {
+    /// Returns the place as a reader names it, such as ``layer `api` of context `plane` ``.
+    #[must_use]
+    pub fn shown(&self) -> String {
+        match self {
+            Self::Row(row) => format!("row `{row}`"),
+            Self::Layer { context, layer } => format!("layer `{layer}` of context `{context}`"),
+            Self::Tool(tool) => format!("tool `{tool}`"),
+        }
+    }
+
+    /// Returns the row the place is in; the contexts' row for a layer, and
+    /// none for a tool.
+    #[must_use]
+    pub fn row<'t>(&'t self, table: &'t Table) -> Option<&'t str> {
+        match self {
+            Self::Row(row) => Some(row),
+            Self::Layer { .. } => table.contexts_row().map(|row| row.name.as_str()),
+            Self::Tool(_) => None,
+        }
+    }
+}
+
+/// Returns where the map puts a member, or the finding that says it is
+/// nowhere. A folder that names a place but not its crate is a finding too,
+/// and the crate keeps the place, so that its imports are still judged.
+#[must_use]
+pub fn locate(table: &Table, member: &Member) -> (Option<Place>, Option<Finding>) {
+    let parts: Vec<&str> = member.folder.split('/').collect();
+    let place = match parts.as_slice() {
+        ["tools", tool] => {
+            return match table.tools.iter().find(|known| known.name == *tool) {
+                Some(_) => (
+                    Some(Place::Tool((*tool).to_owned())),
+                    named(member, tool, tool),
+                ),
+                None => (None, Some(unlisted_tool(member, tool))),
+            };
+        }
+        ["crates", row] => table
+            .row(row)
+            .filter(|(_, found)| found.holds == Holds::Itself)
+            .map(|_| (Place::Row((*row).to_owned()), *row)),
+        ["crates", row, leaf] => table
+            .row(row)
+            .filter(|(_, found)| found.holds == Holds::Crates)
+            .map(|_| (Place::Row((*row).to_owned()), *leaf)),
+        ["crates", row, context, layer, leaf] => table
+            .row(row)
+            .filter(|(_, found)| found.holds == Holds::Contexts)
+            .filter(|_| table.contexts.iter().any(|known| known.name == *context))
+            .filter(|_| table.layer(layer).is_some())
+            .map(|_| {
+                let place = Place::Layer {
+                    context: (*context).to_owned(),
+                    layer: (*layer).to_owned(),
+                };
+                (place, *leaf)
+            }),
+        _ => None,
+    };
+    match place {
+        Some((place, leaf)) => (Some(place), named(member, leaf, &published(leaf))),
+        None => (None, Some(nowhere(table, member))),
+    }
+}
+
+/// The finding when a crate's package is not named for its folder: a tool
+/// by the folder's name, `wanted`, and a crate of the product by the name it
+/// is published under ([`published`]).
+fn named(member: &Member, leaf: &str, wanted: &str) -> Option<Finding> {
+    (wanted != member.name).then(|| {
+        Finding::new(
+            LINT,
+            &member.manifest,
+            1,
+            &format!(
+                "The crate `{}` sits in the folder `{}`, whose name is `{leaf}`, so its package is named `{wanted}`: a crate of the product is published as `{PUBLISHED}` and its folder's name, the program as `{}` alone, and a tool by its folder's name.",
+                member.name,
+                member.folder,
+                published("munus")
+            ),
+            &format!(
+                "Name the package `{wanted}`, or rename the folder, and change its entry in `members` of the root `Cargo.toml` with it."
+            ),
+        )
+    })
+}
+
+fn unlisted_tool(member: &Member, tool: &str) -> Finding {
+    Finding::new(
+        LINT,
+        &member.manifest,
+        1,
+        &format!(
+            "The crate `{}` sits in `tools/{tool}`, and `crates/map.toml` lists no tool `{tool}`.",
+            member.name
+        ),
+        &format!(
+            "Add `[tool.{tool}]` with its `may_import` to `crates/map.toml`, or move the crate into a row's folder under `crates/`."
+        ),
+    )
+}
+
+fn nowhere(table: &Table, member: &Member) -> Finding {
+    let rows: Vec<&str> = table.rows.iter().map(|row| row.name.as_str()).collect();
+    let layers: Vec<&str> = table
+        .layers
+        .iter()
+        .map(|layer| layer.name.as_str())
+        .collect();
+    let contexts = table
+        .contexts_row()
+        .map_or_else(|| "contexts".to_owned(), |row| row.name.clone());
+    Finding::new(
+        LINT,
+        &member.manifest,
+        1,
+        &format!(
+            "The crate `{}` sits in `{}`, which is the folder of no row, no layer of a context and no tool, so no rule of the map reaches it.",
+            member.name, member.folder
+        ),
+        &format!(
+            "Move it to `crates/<row>/{}`, with a row among {}, or to `crates/{contexts}/<context>/<layer>/{}`, with a layer among {}.",
+            member.word,
+            quoted(&rows),
+            member.word,
+            quoted(&layers)
+        ),
+    )
+}
+
+/// Returns the findings on `members` of the root `Cargo.toml`: an entry that
+/// is a pattern, an entry named twice, and a crate on disk that no entry
+/// names. `entries` are the entries with their lines, `disk` the folders of
+/// the crates on disk.
+#[must_use]
+pub fn members(entries: &[(String, u32)], disk: &[String]) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    let named: Vec<(String, u32)> = entries
+        .iter()
+        .map(|(entry, line)| (folder(entry), *line))
+        .collect();
+    for (index, (entry, line)) in named.iter().enumerate() {
+        if entry.contains(['*', '?', '[']) {
+            findings.push(Finding::new(
+                LINT,
+                "Cargo.toml",
+                *line,
+                &format!("`members` names crates by the pattern `{entry}`, so a crate put in its folder joins the workspace with no line of the change naming it."),
+                "Name each crate's folder in `members`, one entry each.",
+            ));
+        } else if named
+            .iter()
+            .take(index)
+            .any(|(earlier, _)| earlier == entry)
+        {
+            findings.push(Finding::new(
+                LINT,
+                "Cargo.toml",
+                *line,
+                &format!("`members` names `{entry}` a second time, and cargo keeps one of the two without a word."),
+                "Remove this entry, so that each crate is named once.",
+            ));
+        }
+    }
+    let left_out = disk
+        .iter()
+        .filter(|found| !named.iter().any(|(entry, _)| names(entry, found)));
+    for crate_folder in left_out {
+        findings.push(Finding::new(
+            LINT,
+            &format!("{crate_folder}/Cargo.toml"),
+            1,
+            &format!("The crate in `{crate_folder}` is not named in `members` of the root `Cargo.toml`, so no stage of `verify` builds, lints or tests it."),
+            &format!("Add `\"{crate_folder}\"` to `members` in the root `Cargo.toml`, or remove the folder."),
+        ));
+    }
+    findings
+}
+
+/// Whether an entry of `members` names the crate in `crate_folder`: the same
+/// folder, or a pattern `<folder>/*` that holds it, which is already its own
+/// finding.
+fn names(entry: &str, crate_folder: &str) -> bool {
+    match entry.strip_suffix("/*") {
+        Some(parent) => crate_folder
+            .strip_prefix(parent)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .is_some_and(|leaf| !leaf.contains('/')),
+        None => entry == crate_folder,
+    }
+}
+
+/// An entry of `members` as a folder from the root.
+fn folder(entry: &str) -> String {
+    entry
+        .trim_start_matches("./")
+        .trim_end_matches('/')
+        .to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Place, folder, members};
+
+    #[test]
+    fn a_place_is_shown_as_a_reader_names_it() {
+        let layer = Place::Layer {
+            context: "plane".to_owned(),
+            layer: "api".to_owned(),
+        };
+
+        assert_eq!(layer.shown(), "layer `api` of context `plane`");
+        assert_eq!(Place::Row("cli".to_owned()).shown(), "row `cli`");
+        assert_eq!(Place::Tool("xtask".to_owned()).shown(), "tool `xtask`");
+    }
+
+    #[test]
+    fn an_entry_of_members_is_a_folder_from_the_root() {
+        assert_eq!(folder("./crates/wire/"), "crates/wire");
+    }
+
+    #[test]
+    fn a_pattern_a_repeat_and_a_crate_left_out_are_each_one_finding() {
+        let entries = [
+            ("crates/wire".to_owned(), 3),
+            ("crates/utils/*".to_owned(), 4),
+            ("./crates/wire".to_owned(), 5),
+        ];
+        let disk = [
+            "crates/cli/client".to_owned(),
+            "crates/utils/egress".to_owned(),
+            "crates/wire".to_owned(),
+        ];
+
+        let found: Vec<(String, u32)> = members(&entries, &disk)
+            .into_iter()
+            .map(|finding| (finding.path, finding.line))
+            .collect();
+
+        assert_eq!(
+            found,
+            [
+                ("Cargo.toml".to_owned(), 4),
+                ("Cargo.toml".to_owned(), 5),
+                ("crates/cli/client/Cargo.toml".to_owned(), 1),
+            ]
+        );
+    }
+}

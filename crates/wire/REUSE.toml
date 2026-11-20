@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# The crate's schemas, registry and examples are JSON, which carries no
+# comment, so they are licensed here.
+version = 1
+
+[[annotations]]
+path = ["schemas/*.json", "registry.v1.json", "fixtures/**/*.json", "fixtures/**/*.ndjson"]
+SPDX-FileCopyrightText = "The munus Authors"
+SPDX-License-Identifier = "Apache-2.0"

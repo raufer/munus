@@ -1,0 +1,46 @@
+The Rust workspace: every crate of the product, in the folder of its row, its context and its layer.
+What each row and layer may import is `map.toml`.
+
+## Rules
+
+- **A crate's folder is its row, its context and its layer, and each leaf folder is its crate's word,** so that a path says where a crate stands; its package is `munus-<word>`, the program's `munus`, and `members` of the root `Cargo.toml` names it once, by its folder. Held by MAP-002.
+- **Imports run downward only:** hosts, connectors, cli, contexts, mechanisms, wire, utils; and in a context, api, application, infrastructure, ports, domain. Every row may import utils; wire, cel and the domain layer import nothing, and kernel has no dependency at all. Held by MAP-001, MAP-004 and MAP-005.
+- **The clients' side never imports a context:** connectors and cli reach the server only through wire, because the two stacks split there. Held by MAP-003.
+- **Only a host imports infrastructure,** because infrastructure is the only way in for a supplier, one adapter each. In tests alone, the plane's application and api layers and search may depend on `store-embedded`. Held by MAP-007.
+- **A fake (`<port>-memory`) or a suite (`<port>-suite`) is only ever a test's dependency,** because it stands in for the outside world or checks adapters, and no program ships it. Held by MAP-012.
+- **The plane never imports search;** search imports the plane's ports and domain, because search advises and never decides. Held by MAP-001.
+- **A new row needs a new direction of dependency; a new context, a word that changes meaning; a new crate, a boundary that a module cannot hold or a second program;** a crate of utils also two users today and no policy. Otherwise the new thing is a module.
+
+## Map
+
+<!-- begin generated map -->
+- [`hosts/`](hosts/AGENTS.md): programs. They compose, and hold no logic.
+- [`cli/`](cli/AGENTS.md): what speaks only the wire.
+- [`contexts/`](contexts/AGENTS.md): the two bounded contexts.
+- [`wire/`](wire/AGENTS.md): the published language: the shapes that the command line speaks, with their schemas.
+<!-- end generated map -->
+
+## Language
+
+Owns:
+
+- **row**: a folder of `crates/` whose crates import only from the rows below it.
+- **layer**: one of a context's five folders, from api down to domain.
+- **port**: a trait that application calls and infrastructure implements.
+- **adapter**: a crate on either side of a port. A driving adapter, in api, adapts a transport and never decides; a driven adapter, in infrastructure, speaks to one supplier.
+- **connector**: a crate that joins the wire to exactly one foreign system or protocol, outside the server.
+- **host**: a program somebody runs. It composes, and it neither decides nor translates.
+- **supplier**: a third-party crate that speaks to an outside system. A **library** is general machinery.
+
+Never says: `common`, as a crate's name; api for HTTP.
+
+## Commands
+
+```sh
+cargo metadata --format-version 1 --no-deps  # the workspace's members
+cargo xtask verify --fast  # among the lints, `map`: every crate against map.toml
+```
+
+## Pointers
+
+- [`map.toml`](map.toml)

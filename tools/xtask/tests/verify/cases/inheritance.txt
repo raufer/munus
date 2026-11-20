@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# What `cargo clippy --workspace --all-targets --message-format json -- -D warnings`
+# printed on standard error, with CARGO_BUILD_WARNINGS=deny, for a workspace with a
+# member `crates/stray` whose manifest has no `[lints]`. Its standard output held no
+# compiler message: the crate's wildcard arm passed, since no lint reached it.
+warning: missing `[lints]` to inherit `[workspace.lints]`
+  --> crates/stray/Cargo.toml
+   = note: `cargo::missing_lints_inheritance` is set to `warn` by default
+help: to inherit `workspace.lints, add:
+   |
+ 9 ~ publish = false
+10 + [lints]
+11 + workspace = true
+   |
+help: to clarify your intent to not inherit, add:
+   |
+ 9 ~ publish = false
+10 + [lints]
+   |
+warning: `stray` (manifest) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.00s
+error: warnings are denied by `build.warnings` configuration

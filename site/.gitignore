@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# What an install or a build of the portal leaves behind.
+/node_modules/
+/build/
+/.docusaurus/

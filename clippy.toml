@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Clippy's thresholds and lists. The lints that read them are switched on in
+# `[workspace.lints.clippy]` of the root `Cargo.toml`.
+
+# A function holds 80 lines, counted without blank and comment lines.
+too-many-lines-threshold = 80
+# NAME-005: an enum, never a `bool` parameter.
+max-fn-params-bools = 0
+
+# A test may panic, since its failure is the panic.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+
+# The clock and sleep are parameters, and the one output is written in one
+# place. A place that must call one of these says why with `#[expect]`.
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "the clock is a parameter: take a value that gives the time" },
+    { path = "std::time::SystemTime::now", reason = "the clock is a parameter: take a value that gives the time" },
+    { path = "std::thread::sleep", reason = "nothing sleeps: wait on an event, or take the clock as a parameter" },
+    { path = "std::io::stdout", reason = "OUT-001: only the command that owns the one output writes it" },
+    { path = "std::io::stderr", reason = "OUT-001: only the command that owns the one output writes it" },
+]

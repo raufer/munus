@@ -1,0 +1,1993 @@
+=== case test-renamed: `cargo xtask verify --fast` exited 1
+
+=== verify
+[TEST-016] tools/xtask/src/finding.rs:1: The change removes the test `tests::a_finding_exits_one`, which the base holds, and no commit of the branch carries a `Test-Change` trailer that names it. — fix: Keep the test and change the code, or add the trailer `Test-Change: tools/xtask/src/finding.rs::tests::a_finding_exits_one <reason>` to a commit of the branch.
+
+=== $ cargo metadata --format-version 1 --no-deps
+exit 0
+{"packages":[{"name":"munus","version":"0.1.0","id":"path+file:///r/crates/hosts/munus#0.1.0","license":"Apache-2.0","license_file":null,"description":"The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.","source":null,"dependencies":[{"name":"munus-cli","source":null,"req":"^0.1.0","kind":null,"rename":"cli","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/cli/cli"},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":"dev","rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/tests/munus/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/hosts/munus/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-cli","version":"0.1.0","id":"path+file:///r/crates/cli/cli#munus-cli@0.1.0","license":"Apache-2.0","license_file":null,"description":"The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.","source":null,"dependencies":[{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":null,"rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_cli","src_path":"/r/crates/cli/cli/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"words","src_path":"/r/crates/cli/cli/examples/words.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"cli","src_path":"/r/crates/cli/cli/tests/cli/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/cli/cli/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-wire","version":"0.1.0","id":"path+file:///r/crates/wire#munus-wire@0.1.0","license":"Apache-2.0","license_file":null,"description":"The published language: the shapes that the command line speaks, with their schemas.","source":null,"dependencies":[{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","preserve_order","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["float_roundtrip","preserve_order","std"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_wire","src_path":"/r/crates/wire/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schemas","src_path":"/r/crates/wire/examples/schemas.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"wire","src_path":"/r/crates/wire/tests/wire/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/wire/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-kernel","version":"0.1.0","id":"path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","license":"Apache-2.0","license_file":null,"description":"The kernel: the specification's nouns, and how the kernel is asked and what it asks back.","source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_kernel","src_path":"/r/crates/contexts/plane/domain/kernel/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"kernel","src_path":"/r/crates/contexts/plane/domain/kernel/tests/kernel/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"replay","version":"0.1.0","id":"path+file:///r/tools/replay#0.1.0","license":"Apache-2.0","license_file":null,"description":"Replays the conformance kit's vectors against a driver of three calls.","source":null,"dependencies":[{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["preserve_order","std"],"target":null,"registry":null},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"replay","src_path":"/r/tools/replay/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schema","src_path":"/r/tools/replay/examples/schema.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/tests/replay/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/replay/Cargo.toml","metadata":null,"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"xtask","version":"0.1.0","id":"path+file:///r/tools/xtask#0.1.0","license":"Apache-2.0","license_file":null,"description":"The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools.","source":null,"dependencies":[{"name":"quick-xml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.42.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"toml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std","parse"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"xtask","src_path":"/r/tools/xtask/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"xtask","src_path":"/r/tools/xtask/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"copies","src_path":"/r/tools/xtask/examples/copies.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["example"],"crate_types":["bin"],"name":"hubs","src_path":"/r/tools/xtask/examples/hubs.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"verify","src_path":"/r/tools/xtask/tests/verify/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/xtask/Cargo.toml","metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0"}},"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"}],"workspace_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.1.0","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"workspace_default_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.1.0","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"resolve":null,"target_directory":"/r/target","build_directory":"/r/target","version":1,"workspace_root":"/r","metadata":null}
+
+=== $ git rev-parse --show-toplevel
+exit 0
+/r
+
+=== $ git rev-parse --verify --quiet origin/main^{commit}
+exit 1
+
+=== $ git rev-parse --verify --quiet main^{commit}
+exit 0
+39ed22a9d9527a8347d0ec5f716ad10735dae901
+
+=== $ git merge-base 39ed22a9d9527a8347d0ec5f716ad10735dae901 HEAD
+exit 0
+39ed22a9d9527a8347d0ec5f716ad10735dae901
+
+=== $ git diff --name-status -z --no-renames --relative 39ed22a9d9527a8347d0ec5f716ad10735dae901
+exit 0
+M tools/xtask/src/finding.rs 
+=== $ git ls-files -z --others --exclude-standard
+exit 0
+
+=== $ cargo metadata --format-version 1 --no-deps
+exit 0
+{"packages":[{"name":"munus","version":"0.1.0","id":"path+file:///r/crates/hosts/munus#0.1.0","license":"Apache-2.0","license_file":null,"description":"The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.","source":null,"dependencies":[{"name":"munus-cli","source":null,"req":"^0.1.0","kind":null,"rename":"cli","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/cli/cli"},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":"dev","rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/tests/munus/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/hosts/munus/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-cli","version":"0.1.0","id":"path+file:///r/crates/cli/cli#munus-cli@0.1.0","license":"Apache-2.0","license_file":null,"description":"The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.","source":null,"dependencies":[{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":null,"rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_cli","src_path":"/r/crates/cli/cli/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"words","src_path":"/r/crates/cli/cli/examples/words.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"cli","src_path":"/r/crates/cli/cli/tests/cli/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/cli/cli/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-wire","version":"0.1.0","id":"path+file:///r/crates/wire#munus-wire@0.1.0","license":"Apache-2.0","license_file":null,"description":"The published language: the shapes that the command line speaks, with their schemas.","source":null,"dependencies":[{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","preserve_order","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["float_roundtrip","preserve_order","std"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_wire","src_path":"/r/crates/wire/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schemas","src_path":"/r/crates/wire/examples/schemas.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"wire","src_path":"/r/crates/wire/tests/wire/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/wire/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-kernel","version":"0.1.0","id":"path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","license":"Apache-2.0","license_file":null,"description":"The kernel: the specification's nouns, and how the kernel is asked and what it asks back.","source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_kernel","src_path":"/r/crates/contexts/plane/domain/kernel/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"kernel","src_path":"/r/crates/contexts/plane/domain/kernel/tests/kernel/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"replay","version":"0.1.0","id":"path+file:///r/tools/replay#0.1.0","license":"Apache-2.0","license_file":null,"description":"Replays the conformance kit's vectors against a driver of three calls.","source":null,"dependencies":[{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["preserve_order","std"],"target":null,"registry":null},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"replay","src_path":"/r/tools/replay/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schema","src_path":"/r/tools/replay/examples/schema.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/tests/replay/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/replay/Cargo.toml","metadata":null,"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"xtask","version":"0.1.0","id":"path+file:///r/tools/xtask#0.1.0","license":"Apache-2.0","license_file":null,"description":"The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools.","source":null,"dependencies":[{"name":"quick-xml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.42.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"toml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std","parse"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"xtask","src_path":"/r/tools/xtask/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"xtask","src_path":"/r/tools/xtask/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"copies","src_path":"/r/tools/xtask/examples/copies.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["example"],"crate_types":["bin"],"name":"hubs","src_path":"/r/tools/xtask/examples/hubs.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"verify","src_path":"/r/tools/xtask/tests/verify/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/xtask/Cargo.toml","metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0"}},"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"}],"workspace_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.1.0","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"workspace_default_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.1.0","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.1.0","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"resolve":null,"target_directory":"/r/target","build_directory":"/r/target","version":1,"workspace_root":"/r","metadata":null}
+
+=== $ ast-grep test --config tools/xtask/src/rules/ast-grep/sgconfig.yml --skip-snapshot-tests
+exit 0
+Running 5 tests
+
+----------- Case Details -----------
+PASS SUM-001  .........
+PASS PORT-001  .........
+PASS TEST-017  ......................
+PASS LINTS-002  ......
+PASS TEST-002  ......
+
+test result: ok. 5 passed; 0 failed;
+
+=== $ git log --format=%(trailers:key=Known-Finding,key=Test-Change,unfold) 39ed22a9d952..HEAD
+exit 0
+
+
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --json=stream tools/xtask
+exit 0
+
+
+=== $ ast-grep run --lang rust --kind line_comment, block_comment --json=stream tools/xtask
+exit 0
+
+=== $ git ls-tree -z --name-only 39ed22a9d952 -- tools/xtask/src/finding.rs
+exit 0
+tools/xtask/src/finding.rs 
+=== $ git show 39ed22a9d952:./tools/xtask/src/finding.rs
+exit 0
+(cut by the recorder: the base's text, which the tool writes for ast-grep to read and reads no further)
+
+=== $ ast-grep scan --inline-rules id: rust-test\nlanguage: Rust\nrule:\n  kind: function_item\n  has:\n    field: name\n    pattern: $NAME\n  follows:\n    stopBy:\n      not:\n        any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n    kind: attribute_item\n    regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$\n---\nid: rust-scope\nlanguage: Rust\nrule:\n  kind: mod_item\n  has:\n    field: name\n    pattern: $NAME\n---\nid: rust-skip\nlanguage: Rust\nrule:\n  any: [{ kind: function_item }, { kind: mod_item }]\n  follows:\n    stopBy:\n      not:\n        any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n    kind: attribute_item\n    has:\n      kind: attribute\n      any:\n        - has: { kind: identifier, regex: ^ignore$ }\n        - all:\n            - has: { kind: identifier, regex: ^cfg_attr$ }\n            - has: { field: arguments, has: { kind: identifier, regex: ^ignore$ } }\n        - all:\n            - has: { kind: identifier, regex: ^cfg$ }\n            - has: { field: arguments, kind: token_tree }\n    not:\n      regex: ^#\[cfg\(test\)\]$\n---\nid: rust-oracle\nlanguage: Rust\nrule:\n  any:\n    - kind: macro_invocation\n      has:\n        field: macro\n        regex: ^(debug_)?assert(_eq|_ne|_matches)?$\n    - kind: function_item\n      follows:\n        stopBy:\n          not:\n            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n        kind: attribute_item\n        has:\n          kind: attribute\n          any:\n            - has: { kind: identifier, regex: ^should_panic$ }\n            - all:\n                - has: { kind: identifier, regex: ^cfg_attr$ }\n                - has: { field: arguments, has: { kind: identifier, regex: ^should_panic$ } }\n---\nid: rust-expected\nlanguage: Rust\nrule:\n  kind: function_item\n  follows:\n    stopBy:\n      not:\n        any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n    kind: attribute_item\n    has:\n      kind: attribute\n      any:\n        - all:\n            - has: { kind: identifier, regex: ^should_panic$ }\n            - has: { field: arguments, has: { kind: identifier, regex: ^expected$ } }\n        - all:\n            - has: { kind: identifier, regex: ^cfg_attr$ }\n            - has:\n                field: arguments\n                has:\n                  kind: token_tree\n                  follows: { kind: identifier, regex: ^should_panic$ }\n                  has: { kind: identifier, regex: ^expected$ }\n---\nid: python-test\nlanguage: Python\nrule:\n  kind: function_definition\n  has:\n    field: name\n    regex: ^test\n    pattern: $NAME\n---\nid: python-scope\nlanguage: Python\nrule:\n  kind: class_definition\n  has:\n    field: name\n    pattern: $NAME\n---\nid: python-skip\nlanguage: Python\nrule:\n  any:\n    - kind: decorated_definition\n      has:\n        kind: decorator\n        regex: ^@(\w+\.)*(skip|skipif|skipIf|skipUnless|xfail|expectedFailure)\b\n    - kind: call\n      has:\n        field: function\n        regex: (^|\.)(skip|xfail|importorskip|skipTest)$\n---\nid: python-skip-file\nlanguage: Python\nrule:\n  kind: expression_statement\n  regex: \b(skip|skipif|xfail)\b\n  inside:\n    kind: module\n  has:\n    kind: assignment\n    has:\n      field: left\n      regex: ^pytestmark$\n---\nid: python-oracle\nlanguage: Python\nrule:\n  any:\n    - kind: assert_statement\n    - kind: call\n      has:\n        field: function\n        regex: (^|\.)(assert\w*|raises|warns)$\n    - kind: keyword_argument\n      has:\n        field: name\n        regex: ^match$\n      inside:\n        stopBy: end\n        kind: call\n        has:\n          field: function\n          regex: (^|\.)(raises|warns)$\n --json=stream /r/target/xtask/known/base/tools/xtask/src/finding.rs tools/xtask/src/finding.rs
+exit 0
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":6775,"start":6665},"start":{"line":218}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":6892,"start":6857},"start":{"line":226}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":6960,"start":6902},"start":{"line":227}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":7185,"start":7047},"start":{"line":232}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":7301,"start":7251},"start":{"line":240}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":7344,"start":7311},"start":{"line":241}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":7513,"start":7471},"start":{"line":248}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":7559,"start":7523},"start":{"line":249}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":7724,"start":7680},"start":{"line":256}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":7772,"start":7734},"start":{"line":257}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":8005,"start":7963},"start":{"line":265}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":8083,"start":8015},"start":{"line":266}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":8417,"start":8382},"start":{"line":276}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":8632,"start":8522},"start":{"line":281}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":8690,"start":8642},"start":{"line":285}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":8738,"start":8700},"start":{"line":286}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":8778,"start":8748},"start":{"line":287}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":8969,"start":8908},"start":{"line":294}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":9029,"start":8979},"start":{"line":295}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","range":{"byteOffset":{"end":9103,"start":9039},"start":{"line":296}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"tests"}}},"range":{"byteOffset":{"end":9112,"start":6144},"start":{"line":202}},"ruleId":"rust-scope"}
+{"file":"tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"a_finding_prints_in_the_one_format"}}},"range":{"byteOffset":{"end":6782,"start":6513},"start":{"line":215}},"ruleId":"rust-test"}
+{"file":"tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"a_line_of_zero_is_shown_as_the_first_line"}}},"range":{"byteOffset":{"end":6967,"start":6800},"start":{"line":225}},"ruleId":"rust-test"}
+{"file":"tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"a_tool_failure_prints_on_one_line_with_its_fix"}}},"range":{"byteOffset":{"end":7192,"start":6985},"start":{"line":231}},"ruleId":"rust-test"}
+{"file":"tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"an_empty_outcome_is_clean"}}},"range":{"byteOffset":{"end":7351,"start":7210},"start":{"line":239}},"ruleId":"rust-test"}
+{"file":"tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"a_finding_exits_with_one"}}},"range":{"byteOffset":{"end":7566,"start":7369},"start":{"line":245}},"ruleId":"rust-test"}
+{"file":"tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"a_failed_tool_alone_exits_two"}}},"range":{"byteOffset":{"end":7779,"start":7584},"start":{"line":253}},"ruleId":"rust-test"}
+{"file":"tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"a_finding_outranks_a_failed_tool"}}},"range":{"byteOffset":{"end":8090,"start":7797},"start":{"line":261}},"ruleId":"rust-test"}
+{"file":"tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"settling_sorts_by_path_and_drops_repeats"}}},"range":{"byteOffset":{"end":8424,"start":8108},"start":{"line":270}},"ruleId":"rust-test"}
+{"file":"tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"a_sentence_gains_a_capital_and_a_full_stop_and_loses_line_breaks"}}},"range":{"byteOffset":{"end":8785,"start":8442},"start":{"line":280}},"ruleId":"rust-test"}
+{"file":"tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"a_path_under_the_root_is_shown_from_the_root"}}},"range":{"byteOffset":{"end":9110,"start":8803},"start":{"line":291}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":6775,"start":6665},"start":{"line":218}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":6892,"start":6857},"start":{"line":226}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":6960,"start":6902},"start":{"line":227}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":7185,"start":7047},"start":{"line":232}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":7301,"start":7251},"start":{"line":240}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":7344,"start":7311},"start":{"line":241}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":7508,"start":7466},"start":{"line":248}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":7554,"start":7518},"start":{"line":249}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":7719,"start":7675},"start":{"line":256}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":7767,"start":7729},"start":{"line":257}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":8000,"start":7958},"start":{"line":265}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":8078,"start":8010},"start":{"line":266}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":8412,"start":8377},"start":{"line":276}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":8627,"start":8517},"start":{"line":281}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":8685,"start":8637},"start":{"line":285}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":8733,"start":8695},"start":{"line":286}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":8773,"start":8743},"start":{"line":287}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":8964,"start":8903},"start":{"line":294}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":9024,"start":8974},"start":{"line":295}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","range":{"byteOffset":{"end":9098,"start":9034},"start":{"line":296}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"tests"}}},"range":{"byteOffset":{"end":9107,"start":6144},"start":{"line":202}},"ruleId":"rust-scope"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"a_finding_prints_in_the_one_format"}}},"range":{"byteOffset":{"end":6782,"start":6513},"start":{"line":215}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"a_line_of_zero_is_shown_as_the_first_line"}}},"range":{"byteOffset":{"end":6967,"start":6800},"start":{"line":225}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"a_tool_failure_prints_on_one_line_with_its_fix"}}},"range":{"byteOffset":{"end":7192,"start":6985},"start":{"line":231}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"an_empty_outcome_is_clean"}}},"range":{"byteOffset":{"end":7351,"start":7210},"start":{"line":239}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"a_finding_exits_one"}}},"range":{"byteOffset":{"end":7561,"start":7369},"start":{"line":245}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"a_failed_tool_alone_exits_two"}}},"range":{"byteOffset":{"end":7774,"start":7579},"start":{"line":253}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"a_finding_outranks_a_failed_tool"}}},"range":{"byteOffset":{"end":8085,"start":7792},"start":{"line":261}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"settling_sorts_by_path_and_drops_repeats"}}},"range":{"byteOffset":{"end":8419,"start":8103},"start":{"line":270}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"a_sentence_gains_a_capital_and_a_full_stop_and_loses_line_breaks"}}},"range":{"byteOffset":{"end":8780,"start":8437},"start":{"line":280}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/finding.rs","metaVariables":{"single":{"NAME":{"text":"a_path_under_the_root_is_shown_from_the_root"}}},"range":{"byteOffset":{"end":9105,"start":8798},"start":{"line":291}},"ruleId":"rust-test"}
+
+=== $ cargo shear --offline --format json -p xtask
+exit 0
+{
+  "summary": {
+    "errors": 0,
+    "warnings": 0,
+    "fixed": 0
+  },
+  "findings": []
+}
+
+=== $ cargo clippy -p xtask --all-targets --message-format json -- -D warnings
+exit 0
+
+=== $ jscpd --format rust --reporters json --output /r/target/xtask/jscpd --absolute --no-tips --ignore **/tests/** --baseline-from-ref 39ed22a9d952 crates tools
+exit 0
+[32mJSON report saved to /r/target/xtask/jscpd/jscpd-report.json[39m
+[90mtime: 296.279ms[39m
+
+=== $ cargo run --quiet --message-format json -p xtask --example hubs -- --check
+exit 0
+
+=== $ cargo package -p munus -p munus-cli -p munus-wire -p munus-kernel --offline --allow-dirty
+exit 0
+
+=== stderr of $ cargo package -p munus -p munus-cli -p munus-wire -p munus-kernel --offline --allow-dirty
+    Blocking waiting for file lock on package cache
+   Packaging munus-wire v0.1.0 (/r/crates/wire)
+warning: ignoring example `schemas` as `examples/schemas.rs` is not included in the published package
+warning: ignoring test `wire` as `tests/wire/main.rs` is not included in the published package
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Packaged 26 files, 201.5KiB (43.0KiB compressed)
+   Packaging munus-cli v0.1.0 (/r/crates/cli/cli)
+warning: ignoring example `words` as `examples/words.rs` is not included in the published package
+warning: ignoring test `cli` as `tests/cli/main.rs` is not included in the published package
+    Blocking waiting for file lock on package cache
+    Packaged 24 files, 171.1KiB (46.6KiB compressed)
+   Packaging munus v0.1.0 (/r/crates/hosts/munus)
+warning: ignoring test `munus` as `tests/munus/main.rs` is not included in the published package
+    Packaged 8 files, 20.2KiB (7.3KiB compressed)
+   Packaging munus-kernel v0.1.0 (/r/crates/contexts/plane/domain/kernel)
+warning: ignoring test `kernel` as `tests/kernel/main.rs` is not included in the published package
+    Packaged 22 files, 88.0KiB (25.0KiB compressed)
+   Verifying munus-wire v0.1.0 (/r/crates/wire)
+   Compiling munus-wire v0.1.0 (/r/target/package/munus-wire-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.58s
+   Verifying munus-cli v0.1.0 (/r/crates/cli/cli)
+   Compiling munus-cli v0.1.0 (/r/target/package/munus-cli-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.90s
+   Verifying munus v0.1.0 (/r/crates/hosts/munus)
+   Compiling munus v0.1.0 (/r/target/package/munus-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.07s
+   Verifying munus-kernel v0.1.0 (/r/crates/contexts/plane/domain/kernel)
+   Compiling munus-kernel v0.1.0 (/r/target/package/munus-kernel-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.21s
+
+=== $ cargo package -p munus --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/main.rs
+
+=== stderr of $ cargo package -p munus --list --offline --allow-dirty
+
+=== $ cargo package -p munus-cli --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/answer.rs
+src/bound.rs
+src/command.rs
+src/describe/lookup.rs
+src/describe/mod.rs
+src/error.rs
+src/form.rs
+src/lib.rs
+src/line/mod.rs
+src/line/options.rs
+src/line/refused.rs
+src/line/tests.rs
+src/nearest.rs
+src/render.rs
+src/shell.rs
+src/words.rs
+src/write.rs
+
+=== stderr of $ cargo package -p munus-cli --list --offline --allow-dirty
+
+=== $ cargo package -p munus-wire --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+REUSE.toml
+registry.v1.json
+schemas/description.v1.json
+schemas/output.v1.json
+src/describe.rs
+src/entry.rs
+src/error.rs
+src/exit.rs
+src/expect.rs
+src/leaf.rs
+src/lib.rs
+src/line.rs
+src/open.rs
+src/output.rs
+src/pairing.rs
+src/read.rs
+src/reason.rs
+src/refusal.rs
+src/text.rs
+
+=== stderr of $ cargo package -p munus-wire --list --offline --allow-dirty
+
+=== $ cargo package -p munus-kernel --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/lib.rs
+src/shape/act.rs
+src/shape/ask.rs
+src/shape/envelope.rs
+src/shape/hand.rs
+src/shape/ledger.rs
+src/shape/machine.rs
+src/shape/mod.rs
+src/shape/parties.rs
+src/shape/rules.rs
+src/shape/saying.rs
+src/shape/seats.rs
+src/shape/task.rs
+src/shape/tests.rs
+src/shape/turn.rs
+
+=== stderr of $ cargo package -p munus-kernel --list --offline --allow-dirty
+
+=== /r/target/xtask/jscpd/jscpd-report.json
+{
+  "duplicates": [
+    {
+      "firstFile": {
+        "end": 48,
+        "endLoc": {
+          "column": 1,
+          "line": 48,
+          "position": 1710
+        },
+        "name": "/r/crates/cli/cli/examples/words.rs",
+        "start": 38,
+        "startLoc": {
+          "column": 29,
+          "line": 38,
+          "position": 1453
+        }
+      },
+      "format": "rust",
+      "fragment": "            if printed.is_ok() {\n                code\n            } else {\n                ExitCode::from(2)\n            }\n        }\n        Err(failed) => match writeln!(std::io::stderr().lock(), \"error: {failed}\") {\n            Ok(()) | Err(_) => ExitCode::from(2),\n        },\n    }\n}",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 11,
+      "secondFile": {
+        "end": 50,
+        "endLoc": {
+          "column": 1,
+          "line": 50,
+          "position": 1855
+        },
+        "name": "/r/tools/xtask/examples/copies.rs",
+        "start": 40,
+        "startLoc": {
+          "column": 70,
+          "line": 40,
+          "position": 1598
+        }
+      },
+      "tokens": 66
+    },
+    {
+      "firstFile": {
+        "end": 60,
+        "endLoc": {
+          "column": 13,
+          "line": 60,
+          "position": 2283
+        },
+        "name": "/r/crates/cli/cli/examples/words.rs",
+        "start": 51,
+        "startLoc": {
+          "column": 73,
+          "line": 51,
+          "position": 1875
+        }
+      },
+      "format": "rust",
+      "fragment": "fn run() -> Result<(Option<String>, ExitCode), Box<dyn std::error::Error>> {\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    let mode = match args.as_slice() {\n        [] => Mode::Write,\n        [flag] if flag == \"--check\" => Mode::Check,\n        _ => {\n            return Err(format!(\n                \"the command line `{}` is not one this command takes: give nothing or `--check`; it holds no file against a base\",\n                args.join(\" \")\n            )",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 10,
+      "secondFile": {
+        "end": 62,
+        "endLoc": {
+          "column": 13,
+          "line": 62,
+          "position": 2397
+        },
+        "name": "/r/tools/xtask/examples/copies.rs",
+        "start": 53,
+        "startLoc": {
+          "column": 50,
+          "line": 53,
+          "position": 1989
+        }
+      },
+      "tokens": 82
+    },
+    {
+      "firstFile": {
+        "end": 153,
+        "endLoc": {
+          "column": 49,
+          "line": 153,
+          "position": 5302
+        },
+        "name": "/r/crates/cli/cli/src/render.rs",
+        "start": 146,
+        "startLoc": {
+          "column": 39,
+          "line": 146,
+          "position": 5114
+        }
+      },
+      "format": "rust",
+      "fragment": "            list(text, depth + 1, items);\n        }\n        Value::Null\n        | Value::Bool(_)\n        | Value::Number(_)\n        | Value::String(_)\n        | Value::Object(_)\n        | Value::Array(_) => push(text, depth, &[key, \": \", &scalar(value)]),",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 8,
+      "secondFile": {
+        "end": 176,
+        "endLoc": {
+          "column": 53,
+          "line": 176,
+          "position": 6164
+        },
+        "name": "/r/crates/cli/cli/src/render.rs",
+        "start": 169,
+        "startLoc": {
+          "column": 43,
+          "line": 169,
+          "position": 5948
+        }
+      },
+      "tokens": 57
+    },
+    {
+      "firstFile": {
+        "end": 11,
+        "endLoc": {
+          "column": 16,
+          "line": 11,
+          "position": 376
+        },
+        "name": "/r/crates/wire/src/describe.rs",
+        "start": 4,
+        "startLoc": {
+          "column": 0,
+          "line": 4,
+          "position": 115
+        }
+      },
+      "format": "rust",
+      "fragment": "use std::borrow::Cow;\nuse std::fmt;\n\nuse schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};\nuse serde::de::{Error as _, MapAccess, Visitor};\nuse serde::ser::SerializeMap;\nuse serde::{Deserialize, Deserializer, Serialize, Serializer};\nuse serde_json::{Value, json};",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 8,
+      "secondFile": {
+        "end": 11,
+        "endLoc": {
+          "column": 16,
+          "line": 11,
+          "position": 445
+        },
+        "name": "/r/crates/wire/src/entry.rs",
+        "start": 4,
+        "startLoc": {
+          "column": 0,
+          "line": 4,
+          "position": 184
+        }
+      },
+      "tokens": 73
+    },
+    {
+      "firstFile": {
+        "end": 67,
+        "endLoc": {
+          "column": 7,
+          "line": 67,
+          "position": 2531
+        },
+        "name": "/r/tools/xtask/examples/copies.rs",
+        "start": 29,
+        "startLoc": {
+          "column": 4,
+          "line": 29,
+          "position": 1219
+        }
+      },
+      "format": "rust",
+      "fragment": "    Check,\n}\n\n#[expect(\n    clippy::disallowed_methods,\n    reason = \"this command's report is read by `cargo xtask gen` and by a person, and its failure is one line on standard error\"\n)]\nfn main() -> ExitCode {\n    match run() {\n        Ok((lines, code)) => {\n            let mut out = std::io::stdout().lock();\n            if lines.iter().all(|line| writeln!(out, \"{line}\").is_ok()) {\n                code\n            } else {\n                ExitCode::from(2)\n            }\n        }\n        Err(failed) => match writeln!(std::io::stderr().lock(), \"error: {failed}\") {\n            Ok(()) | Err(_) => ExitCode::from(2),\n        },\n    }\n}\n\n/// Does what the command line asks, and returns the lines to print and the exit.\nfn run() -> Result<(Vec<String>, ExitCode), String> {\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    let mode = match args.as_slice() {\n        [] => Mode::Write,\n        [flag] if flag == \"--check\" => Mode::Check,\n        _ => {\n            return Err(format!(\n                \"the command line `{}` is not one this command takes: give nothing or `--check`; it holds no file against a base\",\n                args.join(\" \")\n            ));\n        }\n    };\n    let system = OsSystem;\n    let context = Context::load(&system).map_err(|failed| failed.to_string())?;\n    let mut lines = Vec::new();",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 39,
+      "secondFile": {
+        "end": 68,
+        "endLoc": {
+          "column": 7,
+          "line": 68,
+          "position": 2589
+        },
+        "name": "/r/tools/xtask/examples/hubs.rs",
+        "start": 30,
+        "startLoc": {
+          "column": 4,
+          "line": 30,
+          "position": 1277
+        }
+      },
+      "tokens": 285
+    },
+    {
+      "firstFile": {
+        "end": 84,
+        "endLoc": {
+          "column": 1,
+          "line": 84,
+          "position": 3150
+        },
+        "name": "/r/tools/xtask/examples/copies.rs",
+        "start": 73,
+        "startLoc": {
+          "column": 87,
+          "line": 73,
+          "position": 2837
+        }
+      },
+      "format": "rust",
+      "fragment": "                    .map_err(|why| format!(\"the copy `{path}` cannot be written: {why}\"))?;\n                lines.push(format!(\"wrote {path}\"));\n            }\n            Mode::Check => lines.push(format!(\"stale {path}\")),\n        }\n    }\n    let code = match mode {\n        Mode::Check if !lines.is_empty() => 1,\n        Mode::Check | Mode::Write => 0,\n    };\n    Ok((lines, ExitCode::from(code)))\n}",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 12,
+      "secondFile": {
+        "end": 87,
+        "endLoc": {
+          "column": 1,
+          "line": 87,
+          "position": 3321
+        },
+        "name": "/r/tools/xtask/examples/hubs.rs",
+        "start": 76,
+        "startLoc": {
+          "column": 86,
+          "line": 76,
+          "position": 3008
+        }
+      },
+      "tokens": 86
+    },
+    {
+      "firstFile": {
+        "end": 239,
+        "endLoc": {
+          "column": 1,
+          "line": 239,
+          "position": 8558
+        },
+        "name": "/r/tools/xtask/src/context.rs",
+        "start": 230,
+        "startLoc": {
+          "column": 41,
+          "line": 230,
+          "position": 8352
+        }
+      },
+      "format": "rust",
+      "fragment": "    text_at(value, key).map(PathBuf::from)\n}\n\nfn text_at(value: &Value, key: &str) -> Result<String, String> {\n    value\n        .get(key)\n        .and_then(Value::as_str)\n        .map(str::to_owned)\n        .ok_or_else(|| format!(\"no `{key}`\"))\n}",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 10,
+      "secondFile": {
+        "end": 182,
+        "endLoc": {
+          "column": 1,
+          "line": 182,
+          "position": 5984
+        },
+        "name": "/r/tools/xtask/src/map/workspace.rs",
+        "start": 173,
+        "startLoc": {
+          "column": 44,
+          "line": 173,
+          "position": 5778
+        }
+      },
+      "tokens": 58
+    },
+    {
+      "firstFile": {
+        "end": 32,
+        "endLoc": {
+          "column": 7,
+          "line": 32,
+          "position": 1326
+        },
+        "name": "/r/tools/xtask/src/gen/base.rs",
+        "start": 25,
+        "startLoc": {
+          "column": 34,
+          "line": 25,
+          "position": 1085
+        }
+      },
+      "format": "rust",
+      "fragment": "pub fn judge(generator: &Generator, context: &Context, system: &dyn System) -> Outcome {\n    let Change::Known { base, from, paths } = &context.change else {\n        return Outcome::default();\n    };\n    if from == NO_COMMIT {\n        return Outcome::default();\n    }\n    let held: Vec<&str> = paths",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 8,
+      "secondFile": {
+        "end": 66,
+        "endLoc": {
+          "column": 11,
+          "line": 66,
+          "position": 2348
+        },
+        "name": "/r/tools/xtask/src/stages/jscpd/mod.rs",
+        "start": 59,
+        "startLoc": {
+          "column": 16,
+          "line": 59,
+          "position": 2079
+        }
+      },
+      "tokens": 61
+    },
+    {
+      "firstFile": {
+        "end": 61,
+        "endLoc": {
+          "column": 60,
+          "line": 61,
+          "position": 2512
+        },
+        "name": "/r/tools/xtask/src/known/mod.rs",
+        "start": 52,
+        "startLoc": {
+          "column": 4,
+          "line": 52,
+          "position": 2259
+        }
+      },
+      "format": "rust",
+      "fragment": "    }\n\n    fn kind(&self) -> Kind {\n        Kind::Lint\n    }\n\n    fn decide(&self, context: &Context) -> Decision {\n        match &context.change {\n            Change::Unknown(_) => Decision::Run,\n            Change::Known { paths, .. } if paths.iter().any(watched) => Decision::Run,",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 10,
+      "secondFile": {
+        "end": 62,
+        "endLoc": {
+          "column": 60,
+          "line": 62,
+          "position": 2616
+        },
+        "name": "/r/tools/xtask/src/map/mod.rs",
+        "start": 53,
+        "startLoc": {
+          "column": 4,
+          "line": 53,
+          "position": 2363
+        }
+      },
+      "tokens": 70
+    },
+    {
+      "firstFile": {
+        "end": 61,
+        "endLoc": {
+          "column": 60,
+          "line": 61,
+          "position": 2512
+        },
+        "name": "/r/tools/xtask/src/known/mod.rs",
+        "start": 52,
+        "startLoc": {
+          "column": 4,
+          "line": 52,
+          "position": 2259
+        }
+      },
+      "format": "rust",
+      "fragment": "    }\n\n    fn kind(&self) -> Kind {\n        Kind::Lint\n    }\n\n    fn decide(&self, context: &Context) -> Decision {\n        match &context.change {\n            Change::Unknown(_) => Decision::Run,\n            Change::Known { paths, .. } if paths.iter().any(watched) => Decision::Run,",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 10,
+      "secondFile": {
+        "end": 64,
+        "endLoc": {
+          "column": 36,
+          "line": 64,
+          "position": 2709
+        },
+        "name": "/r/tools/xtask/src/stages/guides/mod.rs",
+        "start": 54,
+        "startLoc": {
+          "column": 4,
+          "line": 54,
+          "position": 2440
+        }
+      },
+      "tokens": 70
+    },
+    {
+      "firstFile": {
+        "end": 108,
+        "endLoc": {
+          "column": 33,
+          "line": 108,
+          "position": 3713
+        },
+        "name": "/r/tools/xtask/src/map/workspace.rs",
+        "start": 103,
+        "startLoc": {
+          "column": 4,
+          "line": 103,
+          "position": 3488
+        }
+      },
+      "format": "rust",
+      "fragment": "    let metadata: Value =\n        serde_json::from_str(text).map_err(|error| format!(\"no JSON: {error}\"))?;\n    let packages = metadata\n        .get(\"packages\")\n        .and_then(Value::as_array)\n        .ok_or(\"no `packages`\")?;",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 6,
+      "secondFile": {
+        "end": 82,
+        "endLoc": {
+          "column": 37,
+          "line": 82,
+          "position": 3344
+        },
+        "name": "/r/tools/xtask/src/stages/graph.rs",
+        "start": 77,
+        "startLoc": {
+          "column": 8,
+          "line": 77,
+          "position": 3099
+        }
+      },
+      "tokens": 50
+    },
+    {
+      "firstFile": {
+        "end": 39,
+        "endLoc": {
+          "column": 15,
+          "line": 39,
+          "position": 1276
+        },
+        "name": "/r/tools/xtask/src/rules/inherit.rs",
+        "start": 26,
+        "startLoc": {
+          "column": 4,
+          "line": 26,
+          "position": 947
+        }
+      },
+      "format": "rust",
+      "fragment": "    }\n\n    fn kind(&self) -> Kind {\n        Kind::Lint\n    }\n\n    fn decide(&self, context: &Context) -> Decision {\n        rust_decision(context)\n    }\n\n    fn run(&self, context: &Context, system: &dyn System) -> Outcome {\n        let mut outcome = Outcome::default();\n        for folder in crate_folders(context) {\n            let manifest = if folder.is_empty() {",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 14,
+      "secondFile": {
+        "end": 56,
+        "endLoc": {
+          "column": 15,
+          "line": 56,
+          "position": 1739
+        },
+        "name": "/r/tools/xtask/src/rules/size.rs",
+        "start": 43,
+        "startLoc": {
+          "column": 4,
+          "line": 43,
+          "position": 1410
+        }
+      },
+      "tokens": 77
+    },
+    {
+      "firstFile": {
+        "end": 37,
+        "endLoc": {
+          "column": 11,
+          "line": 37,
+          "position": 1179
+        },
+        "name": "/r/tools/xtask/src/rules/inherit.rs",
+        "start": 26,
+        "startLoc": {
+          "column": 4,
+          "line": 26,
+          "position": 947
+        }
+      },
+      "format": "rust",
+      "fragment": "    }\n\n    fn kind(&self) -> Kind {\n        Kind::Lint\n    }\n\n    fn decide(&self, context: &Context) -> Decision {\n        rust_decision(context)\n    }\n\n    fn run(&self, context: &Context, system: &dyn System) -> Outcome {\n        let mut outcome = Outcome::default();",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 12,
+      "secondFile": {
+        "end": 75,
+        "endLoc": {
+          "column": 11,
+          "line": 75,
+          "position": 3038
+        },
+        "name": "/r/tools/xtask/src/rules/structural.rs",
+        "start": 64,
+        "startLoc": {
+          "column": 4,
+          "line": 64,
+          "position": 2806
+        }
+      },
+      "tokens": 58
+    },
+    {
+      "firstFile": {
+        "end": 37,
+        "endLoc": {
+          "column": 11,
+          "line": 37,
+          "position": 1179
+        },
+        "name": "/r/tools/xtask/src/rules/inherit.rs",
+        "start": 26,
+        "startLoc": {
+          "column": 4,
+          "line": 26,
+          "position": 947
+        }
+      },
+      "format": "rust",
+      "fragment": "    }\n\n    fn kind(&self) -> Kind {\n        Kind::Lint\n    }\n\n    fn decide(&self, context: &Context) -> Decision {\n        rust_decision(context)\n    }\n\n    fn run(&self, context: &Context, system: &dyn System) -> Outcome {\n        let mut outcome = Outcome::default();",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 12,
+      "secondFile": {
+        "end": 35,
+        "endLoc": {
+          "column": 11,
+          "line": 35,
+          "position": 1081
+        },
+        "name": "/r/tools/xtask/src/stages/clippy.rs",
+        "start": 24,
+        "startLoc": {
+          "column": 4,
+          "line": 24,
+          "position": 849
+        }
+      },
+      "tokens": 58
+    },
+    {
+      "firstFile": {
+        "end": 37,
+        "endLoc": {
+          "column": 11,
+          "line": 37,
+          "position": 1179
+        },
+        "name": "/r/tools/xtask/src/rules/inherit.rs",
+        "start": 26,
+        "startLoc": {
+          "column": 4,
+          "line": 26,
+          "position": 947
+        }
+      },
+      "format": "rust",
+      "fragment": "    }\n\n    fn kind(&self) -> Kind {\n        Kind::Lint\n    }\n\n    fn decide(&self, context: &Context) -> Decision {\n        rust_decision(context)\n    }\n\n    fn run(&self, context: &Context, system: &dyn System) -> Outcome {\n        let mut outcome = Outcome::default();",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 12,
+      "secondFile": {
+        "end": 48,
+        "endLoc": {
+          "column": 11,
+          "line": 48,
+          "position": 1793
+        },
+        "name": "/r/tools/xtask/src/stages/dependencies/package.rs",
+        "start": 37,
+        "startLoc": {
+          "column": 4,
+          "line": 37,
+          "position": 1561
+        }
+      },
+      "tokens": 58
+    },
+    {
+      "firstFile": {
+        "end": 37,
+        "endLoc": {
+          "column": 11,
+          "line": 37,
+          "position": 1179
+        },
+        "name": "/r/tools/xtask/src/rules/inherit.rs",
+        "start": 26,
+        "startLoc": {
+          "column": 4,
+          "line": 26,
+          "position": 947
+        }
+      },
+      "format": "rust",
+      "fragment": "    }\n\n    fn kind(&self) -> Kind {\n        Kind::Lint\n    }\n\n    fn decide(&self, context: &Context) -> Decision {\n        rust_decision(context)\n    }\n\n    fn run(&self, context: &Context, system: &dyn System) -> Outcome {\n        let mut outcome = Outcome::default();",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 12,
+      "secondFile": {
+        "end": 43,
+        "endLoc": {
+          "column": 11,
+          "line": 43,
+          "position": 1573
+        },
+        "name": "/r/tools/xtask/src/stages/dependencies/shear.rs",
+        "start": 32,
+        "startLoc": {
+          "column": 4,
+          "line": 32,
+          "position": 1341
+        }
+      },
+      "tokens": 58
+    },
+    {
+      "firstFile": {
+        "end": 37,
+        "endLoc": {
+          "column": 11,
+          "line": 37,
+          "position": 1179
+        },
+        "name": "/r/tools/xtask/src/rules/inherit.rs",
+        "start": 26,
+        "startLoc": {
+          "column": 4,
+          "line": 26,
+          "position": 947
+        }
+      },
+      "format": "rust",
+      "fragment": "    }\n\n    fn kind(&self) -> Kind {\n        Kind::Lint\n    }\n\n    fn decide(&self, context: &Context) -> Decision {\n        rust_decision(context)\n    }\n\n    fn run(&self, context: &Context, system: &dyn System) -> Outcome {\n        let mut outcome = Outcome::default();",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 12,
+      "secondFile": {
+        "end": 30,
+        "endLoc": {
+          "column": 11,
+          "line": 30,
+          "position": 811
+        },
+        "name": "/r/tools/xtask/src/stages/doc.rs",
+        "start": 19,
+        "startLoc": {
+          "column": 4,
+          "line": 19,
+          "position": 579
+        }
+      },
+      "tokens": 58
+    },
+    {
+      "firstFile": {
+        "end": 37,
+        "endLoc": {
+          "column": 11,
+          "line": 37,
+          "position": 1179
+        },
+        "name": "/r/tools/xtask/src/rules/inherit.rs",
+        "start": 26,
+        "startLoc": {
+          "column": 4,
+          "line": 26,
+          "position": 947
+        }
+      },
+      "format": "rust",
+      "fragment": "    }\n\n    fn kind(&self) -> Kind {\n        Kind::Lint\n    }\n\n    fn decide(&self, context: &Context) -> Decision {\n        rust_decision(context)\n    }\n\n    fn run(&self, context: &Context, system: &dyn System) -> Outcome {\n        let mut outcome = Outcome::default();",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 12,
+      "secondFile": {
+        "end": 47,
+        "endLoc": {
+          "column": 11,
+          "line": 47,
+          "position": 1572
+        },
+        "name": "/r/tools/xtask/src/stages/format.rs",
+        "start": 36,
+        "startLoc": {
+          "column": 4,
+          "line": 36,
+          "position": 1340
+        }
+      },
+      "tokens": 58
+    },
+    {
+      "firstFile": {
+        "end": 75,
+        "endLoc": {
+          "column": 34,
+          "line": 75,
+          "position": 3061
+        },
+        "name": "/r/tools/xtask/src/rules/structural.rs",
+        "start": 66,
+        "startLoc": {
+          "column": 22,
+          "line": 66,
+          "position": 2831
+        }
+      },
+      "format": "rust",
+      "fragment": "    fn kind(&self) -> Kind {\n        Kind::Lint\n    }\n\n    fn decide(&self, context: &Context) -> Decision {\n        rust_decision(context)\n    }\n\n    fn run(&self, context: &Context, system: &dyn System) -> Outcome {\n        let version = context.pin(\"ast-grep\").unwrap_or(\"its pinned version\");",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 10,
+      "secondFile": {
+        "end": 43,
+        "endLoc": {
+          "column": 34,
+          "line": 43,
+          "position": 1596
+        },
+        "name": "/r/tools/xtask/src/stages/dependencies/shear.rs",
+        "start": 34,
+        "startLoc": {
+          "column": 22,
+          "line": 34,
+          "position": 1366
+        }
+      },
+      "tokens": 55
+    },
+    {
+      "firstFile": {
+        "end": 35,
+        "endLoc": {
+          "column": 29,
+          "line": 35,
+          "position": 1099
+        },
+        "name": "/r/tools/xtask/src/stages/clippy.rs",
+        "start": 26,
+        "startLoc": {
+          "column": 22,
+          "line": 26,
+          "position": 874
+        }
+      },
+      "format": "rust",
+      "fragment": "    fn kind(&self) -> Kind {\n        Kind::Lint\n    }\n\n    fn decide(&self, context: &Context) -> Decision {\n        rust_decision(context)\n    }\n\n    fn run(&self, context: &Context, system: &dyn System) -> Outcome {\n        let tool = Tool::new(",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 10,
+      "secondFile": {
+        "end": 30,
+        "endLoc": {
+          "column": 29,
+          "line": 30,
+          "position": 829
+        },
+        "name": "/r/tools/xtask/src/stages/doc.rs",
+        "start": 21,
+        "startLoc": {
+          "column": 22,
+          "line": 21,
+          "position": 604
+        }
+      },
+      "tokens": 56
+    },
+    {
+      "firstFile": {
+        "end": 35,
+        "endLoc": {
+          "column": 29,
+          "line": 35,
+          "position": 1099
+        },
+        "name": "/r/tools/xtask/src/stages/clippy.rs",
+        "start": 26,
+        "startLoc": {
+          "column": 22,
+          "line": 26,
+          "position": 874
+        }
+      },
+      "format": "rust",
+      "fragment": "    fn kind(&self) -> Kind {\n        Kind::Lint\n    }\n\n    fn decide(&self, context: &Context) -> Decision {\n        rust_decision(context)\n    }\n\n    fn run(&self, context: &Context, system: &dyn System) -> Outcome {\n        let tool = Tool::new(",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 10,
+      "secondFile": {
+        "end": 47,
+        "endLoc": {
+          "column": 29,
+          "line": 47,
+          "position": 1590
+        },
+        "name": "/r/tools/xtask/src/stages/format.rs",
+        "start": 38,
+        "startLoc": {
+          "column": 22,
+          "line": 38,
+          "position": 1365
+        }
+      },
+      "tokens": 56
+    },
+    {
+      "firstFile": {
+        "end": 127,
+        "endLoc": {
+          "column": 59,
+          "line": 127,
+          "position": 4347
+        },
+        "name": "/r/tools/xtask/src/stages/dependents.rs",
+        "start": 118,
+        "startLoc": {
+          "column": 4,
+          "line": 118,
+          "position": 4098
+        }
+      },
+      "format": "rust",
+      "fragment": "    }\n\n    fn decide(&self, context: &Context) -> Decision {\n        match self.plan(context) {\n            Ok(_) => Decision::Run,\n            Err(why) => Decision::Skip(why),\n        }\n    }\n\n    fn detail(&self, context: &Context) -> Option<String> {",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 10,
+      "secondFile": {
+        "end": 98,
+        "endLoc": {
+          "column": 59,
+          "line": 98,
+          "position": 3244
+        },
+        "name": "/r/tools/xtask/src/stages/doctest.rs",
+        "start": 89,
+        "startLoc": {
+          "column": 4,
+          "line": 89,
+          "position": 2995
+        }
+      },
+      "tokens": 69
+    },
+    {
+      "firstFile": {
+        "end": 137,
+        "endLoc": {
+          "column": 39,
+          "line": 137,
+          "position": 4743
+        },
+        "name": "/r/tools/xtask/src/stages/dependents.rs",
+        "start": 128,
+        "startLoc": {
+          "column": 52,
+          "line": 128,
+          "position": 4400
+        }
+      },
+      "format": "rust",
+      "fragment": "        self.plan(context).ok().map(|plan| plan.said)\n    }\n\n    fn run(&self, context: &Context, system: &dyn System) -> Outcome {\n        let tool = Tool::new(\"cargo\", CARGO_INSTALL);\n        // A stage runs only once it decided to, so its plan is there.\n        let Ok(plan) = self.plan(context) else {\n            return Outcome::default();\n        };\n        let mut args: Vec<&str> = vec![\"check\"];",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 10,
+      "secondFile": {
+        "end": 114,
+        "endLoc": {
+          "column": 39,
+          "line": 114,
+          "position": 3848
+        },
+        "name": "/r/tools/xtask/src/stages/doctest.rs",
+        "start": 105,
+        "startLoc": {
+          "column": 9,
+          "line": 105,
+          "position": 3505
+        }
+      },
+      "tokens": 74
+    },
+    {
+      "firstFile": {
+        "end": 149,
+        "endLoc": {
+          "column": 9,
+          "line": 149,
+          "position": 4770
+        },
+        "name": "/r/tools/xtask/src/stages/guides/markdown.rs",
+        "start": 144,
+        "startLoc": {
+          "column": 12,
+          "line": 144,
+          "position": 4575
+        }
+      },
+      "format": "rust",
+      "fragment": "pub fn links(text: &str) -> Vec<(u32, String)> {\n    let mut found = Vec::new();\n    for ((line, fenced), number) in lines(text).into_iter().zip(1_u32..) {\n        if fenced {\n            continue;\n        }",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 6,
+      "secondFile": {
+        "end": 170,
+        "endLoc": {
+          "column": 9,
+          "line": 170,
+          "position": 5481
+        },
+        "name": "/r/tools/xtask/src/stages/guides/markdown.rs",
+        "start": 165,
+        "startLoc": {
+          "column": 12,
+          "line": 165,
+          "position": 5286
+        }
+      },
+      "tokens": 62
+    }
+  ],
+  "statistics": {
+    "detectionDate": "2026-11-20T04:10:23.656Z",
+    "formats": {
+      "rust": {
+        "clones": 24,
+        "duplicatedLines": 274,
+        "duplicatedTokens": 1755,
+        "lines": 29097,
+        "newClones": 0,
+        "newDuplicatedLines": 0,
+        "percentage": 0.941677836203045,
+        "percentageTokens": 1.0398582711689666,
+        "sources": 126,
+        "tokens": 168773
+      }
+    },
+    "total": {
+      "clones": 24,
+      "duplicatedLines": 274,
+      "duplicatedTokens": 1755,
+      "lines": 29097,
+      "newClones": 0,
+      "newDuplicatedLines": 0,
+      "percentage": 0.941677836203045,
+      "percentageTokens": 1.0398582711689666,
+      "sources": 126,
+      "tokens": 168773
+    }
+  }
+}
+=== /r/AGENTS.md
+munus is built from one text, the kernel specification of an agent network, and checked against its models.
+This is the root hub. Read it first; the hub nearest the file you change adds to it.
+
+## Rules
+
+- **The specification is the source.** `docs/spec/kernel.md` and `models/` change in one pull request, because the code is tested against both.
+- **Every file states its licence, and every published crate's package holds `LICENSE` and `NOTICE`:** an SPDX line where a file can carry a comment, `REUSE.toml` for the rest, and copies that `cargo xtask gen` writes; so that the licence travels with each. Held by `reuse lint` and `package`.
+- **Cite only what is in this repository.** Code, hubs and pull requests cite the specification and the repository's own documents, so that every citation resolves. Held in the hubs by GUIDE-001.
+- **Dependencies run in one direction.** Each row and layer imports only what `crates/map.toml` allows, held by the stage `map` of `verify` (MAP-001 to MAP-005, MAP-007 and MAP-012). Each lint's failure prints its id and the fix, and each lint ships cases that must fail, so that a lint is known to bite.
+- **A suppression names its lint and its reason, in place,** so that it is judged where it sits; the list of known findings only shrinks. Held by `allow_attributes`, `allow_attributes_without_reason`, LINTS-002, KNOWN-001 and `[known]`.
+- **A closed sum is matched in full, with no wildcard arm,** so that a new case fails where it is not handled. Held by `wildcard_enum_match_arm`, `match_wildcard_for_single_variants` and, on the kernel's positions, SUM-001.
+- **No panic and no `unsafe`,** so that a failure is a value its caller sees. `unsafe_code` is forbidden, and `unwrap_used`, `expect_used` and `panic` are denied.
+- **A file holds at most 500 lines, a function 80, a folder 15 modules,** so that each is read in one sitting. Held by STRUCT-001, `too_many_lines` and STRUCT-006.
+- **A unit test does no input or output and is deterministic:** the clock is a parameter, randomness is seeded, nothing sleeps; so that a failure repeats. Held by TEST-002 and the disallowed clocks and `sleep`.
+- **Each test has a time allowance,** so that a slow test is found when it lands. Held by TEST-027.
+- **Ports arrive as one value, and there is no global slot** (PORT-001), so that a test sees every port it uses. The fakes of the door and of the callouts each pass their port's suite. The store has no fake: a test that needs a store runs on the embedded store opened in memory, behind a wrapper that injects faults.
+- **No test is removed, skipped or loosened without a trailer, and every test asserts something** (TEST-016, TEST-017), so that coverage never falls in silence.
+- **Nothing prints but the one output** (OUT-001), so that output parses and a log carries no content. An event's name is fixed, and what varies is a field. A log holds ids, counts and states only.
+- **Hubs are `AGENTS.md` files, and no `CLAUDE.md` sits beside one,** because Claude Code then stops reading the hub beside it.
+- **Every crate, every folder between a crate and the root, and every member has a hub,** written in the change that first puts a file under it. Held by GUIDE-003.
+- **A hub keeps its order and its allowance:** a header, then `## Rules`, `## Map`, `## Language`, `## Commands`, `## Pointers`, each left out when it does not apply. No notes, no history, no dates. This file holds 100 lines and 1,200 tokens at most. Held by GUIDE-002 and GUIDE-003.
+- **Change this file in the change that adds or drops a member or a rule.**
+
+## Map
+
+<!-- begin generated map -->
+- [`crates/`](crates/AGENTS.md): the Rust workspace: every crate of the product, in the folder of its row, its context and its layer.
+- [`docs/`](docs/AGENTS.md): the one copy of the public prose. It holds the kernel specification, version 5.
+- [`models/`](models/AGENTS.md): the three executable models of the kernel, in Python: the oracle that the code is tested against.
+- [`site/`](site/AGENTS.md): the portal: it publishes `docs/` as a website, with each page's Markdown at its own address.
+- [`tools/`](tools/AGENTS.md): the repository's own tools: `xtask` judges a change, writes the generated files and checks the pinned tools; `replay` replays the kit's vectors.
+<!-- end generated map -->
+
+## Commands
+
+```sh
+cargo xtask verify  # judges a change: exit 0 clean, 1 findings, 2 a tool failed
+cargo xtask gen  # writes every generated file; `--check` names a stale one
+cargo xtask doctor  # every pinned tool against the version in use
+uvx --from 'reuse[charset-normalizer]' reuse lint  # every file's licence
+```
+
+## Pointers
+
+- [The kernel specification](docs/spec/kernel.md)
+
+=== /r/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+# The Rust workspace. A crate's folder under crates/ is its row, its context
+# and its layer; crates/map.toml says what each row and layer may import.
+# `members` names every crate. A member outside crates/ is one of the
+# repository's own tools: it stands outside the rows and states
+# `publish = false`, as the stage `package` of `verify` holds.
+[workspace]
+resolver = "3"
+members = [
+    "crates/hosts/munus",
+    "crates/cli/cli",
+    "crates/contexts/plane/domain/kernel",
+    "crates/wire",
+    "tools/replay",
+    "tools/xtask",
+]
+
+# Every crate inherits these. `version` is the one version of the workspace:
+# every crate is released at it, together.
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+repository = "https://github.com/reveal-hub/munus"
+
+# The workspace's own crates, as a crate that depends on one declares it:
+# `<word>.workspace = true`. A crate of the product is published as
+# `munus-<word>`, the program as `munus`; the key renames it back to its word,
+# so that the code says `wire::` and `cli::`. The requirement is the version
+# above, which publishing needs of a dependency by path; Cargo refuses the
+# workspace when the two differ. A crate that a crate depends on is one line
+# here.
+[workspace.dependencies]
+cli = { package = "munus-cli", path = "crates/cli/cli", version = "0.1.0" }
+wire = { package = "munus-wire", path = "crates/wire", version = "0.1.0" }
+
+# The workspace's lints, set once. A crate inherits them with
+# `[lints] workspace = true`; `verify` denies cargo's own warnings, so that a
+# crate which forgets fails (`cargo::missing_lints_inheritance`). Every lint is
+# denied, so that `cargo clippy` alone gives the verdict that `verify` gives.
+# A suppression is `#[expect(lint, reason = "…")]`, in place, and nothing else.
+# The thresholds and the disallowed methods are in `clippy.toml`. Each lint
+# named below has a case that must fail among the tests of `tools/xtask`.
+[workspace.lints.rust]
+# No `unsafe`: an exception needs a decision record.
+unsafe_code = "forbid"
+missing_docs = "deny"
+# An `expect` that no longer fires fails.
+unfulfilled_lint_expectations = "deny"
+
+[workspace.lints.clippy]
+# The group sits below the single lints, so that a single lint overrides it.
+pedantic = { level = "deny", priority = -1 }
+# A suppression names its lint and its reason, and `allow` is refused.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+# A closed sum is matched in full.
+wildcard_enum_match_arm = "deny"
+match_wildcard_for_single_variants = "deny"
+# No panic outside tests; `clippy.toml` admits them in tests.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+# A function holds 80 lines, and NAME-005 wants no positional boolean; the
+# thresholds are in `clippy.toml`.
+too_many_lines = "deny"
+fn_params_excessive_bools = "deny"
+# The clock and sleep are parameters, and only the one output is written;
+# `clippy.toml` lists the methods.
+disallowed_methods = "deny"
+# OUT-001: nothing prints but the one output.
+print_stdout = "deny"
+print_stderr = "deny"
+dbg_macro = "deny"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+bare_urls = "deny"
+redundant_explicit_links = "deny"
+missing_crate_level_docs = "deny"
+
+[workspace.lints.cargo]
+unused_dependencies = "deny"
+
+=== /r/crates/AGENTS.md
+The Rust workspace: every crate of the product, in the folder of its row, its context and its layer.
+## Rules
+## Map
+<!-- begin generated map -->
+- [`hosts/`](hosts/AGENTS.md): programs. They compose, and hold no logic.
+- [`cli/`](cli/AGENTS.md): what speaks only the wire.
+- [`contexts/`](contexts/AGENTS.md): the two bounded contexts.
+- [`wire/`](wire/AGENTS.md): the published language: the shapes that the command line speaks, with their schemas.
+<!-- end generated map -->
+## Language
+## Commands
+## Pointers
+- [`map.toml`](map.toml)
+
+=== /r/crates/cli/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Map
+<!-- begin generated map -->
+- [`cli/`](cli/AGENTS.md): the command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.
+<!-- end generated map -->
+## Language
+### cli
+## Commands
+## Pointers
+- [The specification](../../docs/spec/kernel.md): §8.1 for the near names, §12 for the words
+- [`../wire/AGENTS.md`](../wire/AGENTS.md), the shapes every output is made of
+
+=== /r/crates/cli/cli/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Commands
+## Pointers
+- [`../AGENTS.md`](../AGENTS.md), the contract and the census
+- [`tests/cli/census/checks.rs`](tests/cli/census/checks.rs), each check of the census
+
+=== /r/crates/cli/cli/src/lib.rs
+//! The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.
+
+=== /r/crates/contexts/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Map
+<!-- begin generated map -->
+- [`plane/`](plane/AGENTS.md): the core context.
+<!-- end generated map -->
+
+=== /r/crates/contexts/plane/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Map
+<!-- begin generated map -->
+- [`domain/`](domain/AGENTS.md): the pure core.
+<!-- end generated map -->
+## Language
+## Pointers
+- [The kernel specification](../../../docs/spec/kernel.md)
+
+=== /r/crates/contexts/plane/domain/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Map
+<!-- begin generated map -->
+- [`kernel/`](kernel/AGENTS.md): the kernel: the specification's nouns, and how the kernel is asked and what it asks back.
+<!-- end generated map -->
+
+=== /r/crates/contexts/plane/domain/kernel/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Language
+## Commands
+## Pointers
+- [The kernel specification](../../../../../docs/spec/kernel.md), §12 for the words
+
+=== /r/crates/contexts/plane/domain/kernel/src/lib.rs
+//! The kernel: the specification's nouns, and how the kernel is asked and what it asks back.
+
+=== /r/crates/hosts/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Map
+<!-- begin generated map -->
+- [`munus/`](munus/AGENTS.md): the program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.
+<!-- end generated map -->
+## Commands
+## Pointers
+- [`../cli/AGENTS.md`](../cli/AGENTS.md), the contract the program speaks
+
+=== /r/crates/hosts/munus/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Commands
+## Pointers
+- [`../../cli/AGENTS.md`](../../cli/AGENTS.md), the contract and its census
+
+=== /r/crates/hosts/munus/src/main.rs
+//! The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.
+
+=== /r/crates/wire/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Language
+## Commands
+## Pointers
+- [`src/reason.rs`](src/reason.rs), the registry of reasons; [`src/text.rs`](src/text.rs), the spelling of each text
+- [`schemas/`](schemas/output.v1.json), the committed schemas, `output` and `description`; [`registry.v1.json`](registry.v1.json), the registry as data
+- [`fixtures/`](fixtures/output/valid.ndjson), the examples that every language reads
+- [`tests/wire/compat.rs`](tests/wire/compat.rs), the rules of the compatibility tests
+
+=== /r/crates/wire/src/lib.rs
+//! The published language: the shapes that the command line speaks, with their schemas.
+
+=== /r/docs/AGENTS.md
+The one copy of the public prose. It holds the kernel specification, version 5.
+## Rules
+## Map
+## Language
+## Pointers
+- [The kernel specification](spec/kernel.md), §12 for its words
+- [The portal, which publishes these pages](../site/AGENTS.md)
+
+=== /r/models/AGENTS.md
+The three executable models of the kernel, in Python: the oracle that the code is tested against.
+## Rules
+## Map
+## Language
+## Commands
+## Pointers
+- [The kernel specification](../docs/spec/kernel.md), §11 for the properties
+
+=== /r/site/AGENTS.md
+The portal: it publishes `docs/` as a website, with each page's Markdown at its own address.
+## Rules
+## Commands
+## Pointers
+- [The documents it publishes](../docs/AGENTS.md)
+
+=== /r/tools/AGENTS.md
+The repository's own tools: `xtask` judges a change, writes the generated files and checks the pinned tools; `replay` replays the kit's vectors.
+Members outside the rows: `xtask` imports nothing of the workspace, `replay` only what `crates/map.toml` lets it, and nothing imports either.
+
+## Rules
+
+- **`cargo xtask verify` is the one way a change is judged,** on a laptop, in a hook and in CI, so that each place gives the same verdict. Held by `xtask/tests/verify/`.
+- **Exit `0` is clean, `1` findings, `2` a tool itself failed, and a finding outranks a failed tool,** so that a caller reads one number. Findings go to standard output, one a line; a failed tool's line and the notes, to standard error. Held by `xtask/tests/verify/`.
+- **A finding is one line, `[LINT-ID] path:line: what — fix: how`,** so that people, agents and tools read one shape. A tool's own code is its id (`E0425`, cargo's lint as its note names it); `--format json` and `--format github` render the same fields. Held by the tests of `xtask/src/finding.rs` and `xtask/src/render.rs`.
+- **`verify` runs what the change affects and no more, and a laptop never runs a whole tier,** so that a change is judged in seconds; CI runs the rest. `xtask/src/affected.rs` states what a changed file affects of the crates, and each stage's module when it runs. Held by `changes.rs` and `selection.rs` of `xtask/tests/verify/`.
+- **The crates that depend on a changed one are CI's,** for the reason `xtask/src/stages/mod.rs` gives with the stage that checks them.
+- **A stage that did not run says so, with why, in its note,** so that a skipped stage is never taken for a passed one; a stage that ran adds what it chose and why, where it chose. `xtask/src/changed.rs` says the base, and what runs outside git.
+- **A stage only decides, and `verify` alone prints and exits,** so that every stage is tested on a fake machine.
+- **Every stage is reached from `stages::standard`, and from nowhere else,** so that one list is what `verify` runs.
+- **A stage reaches programs, files and the clock only through the one `System` value,** so that no test of the crate starts a program, touches a file or reads the time. Held by the fake of `xtask/tests/verify/` and `clippy::disallowed_methods`.
+- **The workspace's lints are set once, in `[workspace.lints]` of the root `Cargo.toml`, and each is denied,** so that `cargo clippy` alone gives `verify`'s verdict. Every crate inherits them: `cargo::missing_lints_inheritance` refuses a manifest with no `[lints]`, and `LINTS-001` one whose `[lints]` lack `workspace = true`.
+- **A suppression is `#[expect(lint, reason = "…")]` on the item where the lint fires,** so that it is judged where it sits and fails once stale. `allow` is refused outright (`clippy::allow_attributes`; `LINTS-002` for an inner `#![allow]`, which Clippy misses, and any `ast-grep-ignore` comment).
+- **The known findings only shrink:** a finding in `known.toml` is not reported; a stale entry is `[known]`, an added entry or a raised `size` `KNOWN-001` until a commit's trailer names it; only `sizes`, `ast-grep` and `map` are listed, as only their entries can be found stale. Held by `xtask/tests/verify/known.rs`.
+- **A test removed, skipped or loosened, Rust or Python, is `TEST-016` until a commit's trailer names it,** so that coverage never falls in silence; a rename is a removal. Held by `weakened.rs` beside it.
+- **A lint enters with a case that must fail,** replayed from a real run by `xtask/tests/verify/`, so that it is known to bite; `xtask/tests/verify/main.rs` states where each kind keeps its case.
+- **The map lint judges a crate by its folder and the dependencies its manifest declares, never by its source,** so that what may import what is a fact of the manifests. `xtask/src/map/mod.rs` states what it reads and each rule. Held by `xtask/tests/verify/map.rs`.
+- **The dependencies meet `deny.toml`,** so that a licence, a source or a second way to a supplier never enters in silence: the stage `deny` runs cargo-deny's licences, sources and bans offline, where a supplier is one line of `[bans] deny`, wrapped by its one adapter (`MAP-006`). `shear` finds a declared dependency that nothing uses, tests' too; `package` packages every published crate offline, a dry run of publishing, refusing one whose package lacks `LICENSE` or `NOTICE`.
+- **A member outside `crates/` states `publish = false`,** so that a tool is never published. Held by `package`.
+- **A new exact copy of code fails, and one the base holds does not** (`jscpd`, outside each `tests/` folder), so that pasted code never enters in silence. A meant copy is marked in place: `// jscpd:ignore-start: <reason>` above it, `// jscpd:ignore-end` below.
+- **Every hub holds its class's allowance, its fixed form and its generated lines, and what it names resolves,** so that what agents read stays short and true. Held by GUIDE-001 to GUIDE-003, the stage `guides` of `xtask/src/stages/guides/`, whose `class.rs` lists the classes.
+- **Rust code is held by the compiler and Clippy first, by an ast-grep rule where a pattern of the syntax holds it, and by a stage of `xtask/src/rules/` only where neither can,** so that each rule has the cheapest holder that bites.
+- **A test may run 4 seconds (`TEST-027`),** so that a slow test is found when it lands; `xtask/src/rules/time.rs` says how it is timed.
+- **Each tool that `verify` runs has one pin, in one home,** so that a laptop and CI run one version: the compiler's and its targets', `channel` and `targets` of the root `rust-toolchain.toml`; Node's and pnpm's, `engines` of `site/package.json`; the rest, `[package.metadata.pins]` of `xtask/Cargo.toml`. Held by `cargo xtask doctor` (`PIN-001`).
+- **`cargo xtask gen` alone writes the generated files,** so that one command mends a stale one. The stage `gen` finds a stale file (`[gen]`), and one that breaks a client written against its copy at the base (`OUT-003`), by the generator's own rules. Held by `xtask/tests/verify/gen.rs`.
+- **`verify` rewrites no file, and writes into the tree only what `site/.gitignore` names,** so that a run leaves the checkout as it found it: all else it writes lives under `<target>/xtask/`.
+- **`replay` follows the kit's page:** a vector passes, fails at its first difference, or is out of scope where the driver answers not built; only a failure fails a run. `replay/src/kernel.rs` holds the kernel's driver and says how a piece adds its part. Held by `replay/tests/replay/`.
+- **A message says what happened, and its fix what to do, each in full sentences with identifiers in backticks,** so that a finding needs nothing beside it. No "please", "sorry", "illegal", "bad", "soon", "new" or "currently".
+
+## Map
+
+<!-- begin generated map -->
+- `replay/`: replays the conformance kit's vectors against a driver of three calls.
+- `xtask/`: judges a change to the repository with `cargo xtask verify`, writes every generated file with `cargo xtask gen`, and checks the pinned tools with `cargo xtask doctor`.
+<!-- end generated map -->
+
+## Language
+
+Owns:
+
+- **finding**: one thing wrong with a change: a lint's id, a path and a line, what happened, and the fix.
+- **tool failure**: a tool that could not do its work, which is never the change's fault.
+- **stage**: one part of `verify`, a lint or a run of tests.
+- **outcome**: what a stage or a run found, and which tools failed.
+- **note**: a line on standard error that moves no exit code.
+- **pin**: the version of a tool that `verify` runs, as its one home states it.
+- **known finding**: a finding that `known.toml` records with its reason; `verify` does not report it.
+- **changed set**: every path that differs from the base, committed or not, and every untracked file that git does not ignore.
+- **generator**: a crate's example that writes files the repository commits, one entry of `GENERATORS`.
+- **generated file**: what a generator writes, never edited by hand.
+
+Translates at: each module under `xtask/src/stages/`, `xtask/src/gen/report.rs`, `xtask/src/rules/structural.rs` for ast-grep and `xtask/src/map/workspace.rs` for `cargo metadata`, where a tool's own report becomes findings.
+
+Never says: error, for a finding; gate, for a stage.
+
+Synonyms to avoid: check, for stage; problem and violation, for finding.
+
+## Commands
+
+```sh
+cargo xtask verify  # what the change affects
+cargo xtask verify --base REF  # the change measured against REF
+cargo xtask verify --fast  # the lints alone
+cargo xtask verify --tests  # the tests alone
+cargo xtask verify --format json  # the same findings as JSON, one a line; or `github`
+cargo xtask gen  # every generated file; `--check` writes none
+cargo xtask doctor  # every pinned tool against the version in use
+cargo nextest run -p xtask  # this crate's tests alone
+cargo run -q -p replay -- PATH...  # against the kernel's driver
+cargo nextest run -p xtask -E 'test(/^(lints|map|site|guides|dependencies|jscpd|kernel)::/)'  # the cases of the planted faults
+git commit -m '<subject>' -m 'Known-Finding: <LINT> "<key>" <reason>'  # admits one entry; KNOWN-001's fix prints it
+git commit -m '<subject>' -m 'Test-Change: <path>::<test> <reason>'  # answers for one test; TEST-016's fix prints it
+ast-grep test --config tools/xtask/src/rules/ast-grep/sgconfig.yml --skip-snapshot-tests  # the structural rules' cases
+```
+
+## Pointers
+
+- [`xtask/src/lib.rs`](xtask/src/lib.rs), the contract
+
+=== /r/tools/replay/src/lib.rs
+//! Replays the conformance kit's vectors against a driver of three calls.
+
+=== /r/tools/xtask/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "xtask"
+version.workspace = true
+description = "The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+# The repository's own tool: it judges this repository and serves no one else.
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+quick-xml = "0.42.0"
+serde_json = "1.0.154"
+toml = { version = "1.2.1", default-features = false, features = ["std", "parse"] }
+
+# The version of each tool that `verify` runs and that the workspace's own
+# toolchain does not fix. The compiler's pin is `channel` in the root
+# `rust-toolchain.toml`. `cargo xtask doctor` compares each with the version
+# in use; `verify` runs `reuse` at exactly this version.
+[package.metadata.pins]
+ast-grep = "0.51.3"
+cargo-deny = "0.21.0"
+cargo-shear = "1.14.0"
+jscpd = "5.4.3"
+cargo-nextest = "0.9.152"
+uv = "0.13.6"
+reuse = "6.3.0"
+
+=== /r/tools/xtask/src/doctor.rs
+PIN-001
+
+=== /r/tools/xtask/src/gen/base.rs
+OUT-003
+
+=== /r/tools/xtask/src/gen/mod.rs
+OUT-003
+
+=== /r/tools/xtask/src/gen/report.rs
+OUT-003
+
+=== /r/tools/xtask/src/known/branch.rs
+KNOWN-001
+TEST-016
+TEST-017
+
+=== /r/tools/xtask/src/known/facts.rs
+TEST-016
+TEST-017
+
+=== /r/tools/xtask/src/known/growth.rs
+KNOWN-001
+PORT-001
+STRUCT-001
+TEST-017
+
+=== /r/tools/xtask/src/known/list.rs
+GUIDE-002
+KNOWN-001
+LINTS-001
+LINTS-002
+MAP-001
+MAP-002
+MAP-003
+MAP-004
+MAP-005
+MAP-007
+MAP-012
+PORT-001
+STRUCT-001
+STRUCT-006
+TEST-002
+TEST-016
+TEST-017
+
+=== /r/tools/xtask/src/known/listed.rs
+STRUCT-001
+STRUCT-006
+
+=== /r/tools/xtask/src/known/mod.rs
+KNOWN-001
+TEST-016
+
+=== /r/tools/xtask/src/known/weakened.rs
+TEST-016
+
+=== /r/tools/xtask/src/lib.rs
+//! Judges a change to the repository with `cargo xtask verify`, writes every generated file with `cargo xtask gen`, and checks the pinned tools with `cargo xtask doctor`.
+
+=== /r/tools/xtask/src/main.rs
+//! Runs `cargo xtask <command>` on the machine itself.
+    reason = "OUT-001: the command's one output, and its notes on standard error"
+
+=== /r/tools/xtask/src/map/check.rs
+MAP-003
+
+=== /r/tools/xtask/src/map/judge.rs
+MAP-001
+MAP-002
+MAP-003
+MAP-004
+MAP-005
+MAP-007
+MAP-012
+
+=== /r/tools/xtask/src/map/mod.rs
+MAP-001
+MAP-002
+MAP-003
+MAP-004
+MAP-005
+MAP-007
+MAP-012
+
+=== /r/tools/xtask/src/map/place.rs
+MAP-002
+
+=== /r/tools/xtask/src/map/table.rs
+MAP-001
+MAP-003
+MAP-004
+MAP-005
+MAP-007
+MAP-012
+
+=== /r/tools/xtask/src/rules/inherit.rs
+LINTS-001
+
+=== /r/tools/xtask/src/rules/size.rs
+STRUCT-001
+STRUCT-006
+
+=== /r/tools/xtask/src/rules/structural.rs
+LINTS-002
+PORT-001
+SUM-001
+TEST-002
+TEST-017
+
+=== /r/tools/xtask/src/rules/time.rs
+TEST-027
+
+=== /r/tools/xtask/src/stages/dependencies/deny.rs
+MAP-006
+
+=== /r/tools/xtask/src/stages/dependencies/mod.rs
+MAP-004
+MAP-006
+
+=== /r/tools/xtask/src/stages/dependencies/no_std.rs
+MAP-004
+PIN-001
+
+=== /r/tools/xtask/src/stages/guides/budget.rs
+GUIDE-002
+
+=== /r/tools/xtask/src/stages/guides/claims.rs
+GUIDE-001
+
+=== /r/tools/xtask/src/stages/guides/markdown.rs
+KNOWN-001
+MAP-001
+TEST-016
+
+=== /r/tools/xtask/src/stages/guides/mod.rs
+GUIDE-001
+GUIDE-002
+GUIDE-003
+
+=== /r/tools/xtask/src/stages/guides/shape.rs
+GUIDE-003
+
+=== /r/tools/xtask/src/stages/nextest.rs
+TEST-027
+
+=== /r/LICENSE
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/NOTICE
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/REUSE.toml
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/crates/map.toml
+# SPDX-License-Identifier: Apache-2.0
+# What each row, context and layer of the workspace holds, and what it may
+# import from the workspace. The stage `map` of `cargo xtask verify` holds
+# every crate to it. A crate's folder is its place: `crates/<row>/<crate>`,
+# `crates/<row>` for a row that is one crate, and
+# `crates/contexts/<context>/<layer>/<crate>`; a tool is `tools/<name>`.
+# Rows and layers are listed top to bottom, and imports run downward.
+# Third-party crates are not listed here.
+
+rows = ["hosts", "connectors", "cli", "contexts", "mechanisms", "wire", "utils"]
+contexts = ["plane", "search"]
+layers = ["api", "application", "infrastructure", "ports", "domain"]
+
+# `holds` is what the row's folder holds: `crates`, a folder each; `itself`,
+# the row's one crate; or `contexts`, a folder each, holding the layers.
+# `may_import` names rows at or below; a row names itself where its crates
+# may import one another. `never_imports` names a row that it is never
+# given (MAP-003).
+
+[row.hosts]
+says = "Programs. They compose, and hold no logic."
+holds = "crates"
+may_import = ["connectors", "cli", "contexts", "mechanisms", "wire", "utils"]
+
+[row.connectors]
+says = "The wire joined to one foreign system each, outside the server."
+holds = "crates"
+may_import = ["cli", "wire", "utils"]
+never_imports = ["contexts"]
+
+[row.cli]
+says = "What speaks only the wire."
+holds = "crates"
+may_import = ["cli", "wire", "utils"]
+never_imports = ["contexts"]
+
+[row.contexts]
+says = "The two bounded contexts."
+holds = "contexts"
+may_import = ["mechanisms", "wire", "utils"]
+
+[row.mechanisms]
+says = "A closed formal language and its interpreter, which knows no word of the plane."
+holds = "crates"
+may_import = ["utils"]
+
+[row.wire]
+says = "The published language: one crate, and its folder is its row."
+holds = "itself"
+may_import = []
+
+[row.utils]
+says = "Plumbing that carries no policy, each crate named for its one job."
+holds = "crates"
+may_import = []
+
+# A context's `may_import` names layers of another context. A crate reaches
+# one of them where its own layer may import that layer too.
+
+[context.plane]
+says = "The core context."
+may_import = []
+
+[context.search]
+says = "The supporting context."
+may_import = ["plane.ports", "plane.domain"]
+
+# A layer's `may_import` names layers below it, of its own context, and rows.
+
+[layer.api]
+says = "Driving adapters. Each adapts a transport, and never decides."
+may_import = ["application", "wire", "utils"]
+
+[layer.application]
+says = "What applies the domain's decisions and talks to ports."
+may_import = ["ports", "domain", "mechanisms", "wire", "utils"]
+
+[layer.infrastructure]
+says = "The driven side: one adapter for each supplier."
+may_import = ["ports", "domain", "utils"]
+# Only a host imports infrastructure (MAP-007).
+only_imported_by = ["hosts"]
+
+[layer.ports]
+says = "Traits that application calls and infrastructure implements."
+may_import = ["domain", "utils"]
+# `<port>-memory` and `<port>-suite` are a port's fake and its suite. Each may
+# import its port; any crate of its context may depend on it in its tests
+# (MAP-001), and only tests depend on it (MAP-012).
+test_suffixes = ["-memory", "-suite"]
+
+[layer.domain]
+says = "The pure core."
+may_import = []
+
+# Crates whose rule is stricter than their place's, or that have an exception.
+
+[crate.kernel]
+# No dependency at all, third-party crates included, in its tests either (MAP-004).
+imports = "nothing"
+
+[crate.wire]
+# Nothing of the workspace, `utils` included, in its tests either (MAP-005).
+imports = "nothing of the workspace"
+
+[crate.cel]
+imports = "nothing of the workspace"
+
+[crate.store-embedded]
+# The one exception to MAP-007: the tests of these may depend on it, and
+# never a bench or an example.
+tests_of = ["plane.application", "plane.api", "search"]
+
+# The members outside the rows, in `tools/<name>`. Nothing imports either.
+
+[tool.xtask]
+may_import = []
+
+[tool.replay]
+may_import = ["kernel", "cel", "wire"]
+
+=== /r/deny.toml
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/docs/spec/kernel.md
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/known.toml
+# SPDX-License-Identifier: Apache-2.0
+# The known findings, each a finding that `cargo xtask verify` does not report
+# while its row is here: a table for each lint, a row for each key, the reason
+# beside it. A row of `STRUCT-001` or `STRUCT-006` is
+# `"<path>" = { size = <n>, reason = "..." }`, any other
+# `"<path>: <the finding's line, trimmed>" = "<reason>"`. The list only
+# shrinks: `tools/AGENTS.md` says how a row is admitted.
+
+=== /r/rust-toolchain.toml
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/site/.gitignore
+# SPDX-License-Identifier: Apache-2.0
+# What an install or a build of the portal leaves behind.
+/node_modules/
+/build/
+/.docusaurus/
+
+=== /r/site/package.json
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/tools/replay/src/kernel.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/tools/xtask/src/affected.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/tools/xtask/src/changed.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/tools/xtask/src/finding.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/tools/xtask/src/map/workspace.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/tools/xtask/src/render.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/tools/xtask/src/rules/ast-grep/sgconfig.yml
+# SPDX-License-Identifier: Apache-2.0
+# The structural rules of the ten, for ast-grep. `cargo xtask verify` runs
+# `ast-grep scan` with them over the crates a change affects, and
+# `ast-grep test` over their cases. Each rule has cases that pass and cases
+# that must fail, in `tests/`.
+ruleDirs:
+  - rules
+testConfigs:
+  - testDir: tests
+
+=== /r/tools/xtask/src/stages/mod.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/tools/xtask/tests/verify/gen.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/tools/xtask/tests/verify/known.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/tools/xtask/tests/verify/main.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/tools/xtask/tests/verify/map.rs
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/tools/replay/tests
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/tools/replay/tests/replay
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== end
+

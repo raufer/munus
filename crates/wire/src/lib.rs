@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The published language: the shapes that the command line speaks, with their schemas.
+//!
+//! Every command prints one [`Output`], as one line of JSON. A command that
+//! does not do what was asked carries a [`Refusal`] in it: a [`Code`], which
+//! sets the [`ExitClass`], a [`Reason`] from the one registry, a message, the
+//! details and a fix. `describe` and `--help` return a [`Description`]: a
+//! [`Leaf`] of the command tree, the [`Tree`], a [`Word`], a
+//! [`ReasonEntry`] or a [`CodeEntry`].
+//!
+//! A sum is closed in code and open on the wire where a client can meet a
+//! member that a newer version added: such a member travels as an [`Open`],
+//! which keeps the text it does not know. A text whose spelling the wire
+//! binds is a type that holds no other: a [`Text`], a [`Path`], a [`Name`] or
+//! a [`Section`], and a writer that gives one wrongly meets the crate's one
+//! [`Error`]. Each published shape has a JSON Schema committed beside the
+//! crate, [`OUTPUT_SCHEMA`] and [`DESCRIPTION_SCHEMA`], and examples of it,
+//! valid and invalid, in `fixtures/<shape>/`.
+//!
+//! # Examples
+//!
+//! ```
+//! use munus_wire::{Code, Open, Outcome, Output, Reason};
+//!
+//! let line = r#"{"ok":false,"command":"clam","error":{"code":"usage","reason":"unknown_command","message":"No command of the tree has this path.","details":{"command":"clam"}},"fix":"Run a command that the next actions give: the nearest paths of the tree or, where none is near, the command that lists the tree.","next_actions":[]}"#;
+//! let output: Output = serde_json::from_str(line)?;
+//! let Outcome::Refusal { refusal, .. } = output.outcome() else {
+//!     return Err("the line is a refusal".into());
+//! };
+//! assert_eq!(refusal.code(), Code::Usage);
+//! assert_eq!(refusal.reason(), &Open::Known(Reason::UnknownCommand));
+//! assert_eq!(output.exit_class().number(), 2);
+//! assert_eq!(output.line()?, line);
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+
+mod describe;
+mod entry;
+mod error;
+mod exit;
+mod expect;
+mod leaf;
+mod line;
+mod open;
+mod output;
+mod pairing;
+mod read;
+mod reason;
+mod refusal;
+mod text;
+
+pub use describe::{Description, Tree, TreeEntry, Word};
+pub use entry::{CodeEntry, ReasonEntry};
+pub use error::Error;
+pub use exit::ExitClass;
+pub use leaf::{Effect, Leaf, LeafError};
+pub use open::{Open, Unknown};
+pub use output::{NextAction, Outcome, Output};
+pub use reason::Reason;
+pub use refusal::{Code, Refusal};
+pub use text::{Name, Path, Section, Text};
+
+/// The committed JSON Schema of an output, version 1, as its file holds it.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::OUTPUT_SCHEMA)?;
+/// assert_eq!(schema["title"], "Output");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const OUTPUT_SCHEMA: &str = include_str!("../schemas/output.v1.json");
+
+/// The committed JSON Schema of what `describe` returns, version 1, as its file holds it.
+///
+/// It is the schema of the result of `describe`'s own leaf.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::DESCRIPTION_SCHEMA)?;
+/// assert_eq!(schema["title"], "Description");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const DESCRIPTION_SCHEMA: &str = include_str!("../schemas/description.v1.json");

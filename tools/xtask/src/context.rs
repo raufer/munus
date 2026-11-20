@@ -1,0 +1,304 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What every stage knows about the repository before it runs: where the root
+//! and the build output are, the workspace's members, the models, and the pins.
+//!
+//! It is read once, from `cargo metadata --no-deps`, which resolves nothing and
+//! so needs no network, and from the folders under `models/`.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+
+use crate::changed::Change;
+use crate::finding::{ToolFailure, relative};
+use crate::system::{Invocation, RunError, System};
+
+/// The folder that holds the executable models, one `uv` project each.
+pub const MODELS: &str = "models";
+
+/// Holds one member of the Rust workspace.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Package {
+    /// The crate's name.
+    pub name: String,
+    /// Its manifest, from the repository's root.
+    pub manifest: String,
+    /// When it may be published, what it does not state of [`STATED`];
+    /// `None` when its manifest says `publish = false`.
+    pub published: Option<Vec<&'static str>>,
+}
+
+/// What a crate that may be published states, each a key of `[package]` that
+/// `cargo metadata` prints under the same name: what a registry shows of it.
+pub const STATED: [&str; 4] = ["description", "license", "repository", "readme"];
+
+/// Holds the version of one tool, as pinned in this crate's manifest.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pin {
+    /// The tool's name, as `[package.metadata.pins]` spells it.
+    pub tool: String,
+    /// The version, exactly as the tool reports it.
+    pub version: String,
+}
+
+/// Holds what every stage knows before it runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Context {
+    /// The repository's root, which is the workspace's root.
+    pub root: PathBuf,
+    /// Cargo's target directory, where every stage keeps what it builds.
+    pub target: PathBuf,
+    /// The cargo to run: the one that started this program, else `cargo`.
+    pub cargo: String,
+    /// The workspace's members.
+    pub packages: Vec<Package>,
+    /// Each model's folder, from the root, such as `models/reference`.
+    pub models: Vec<String>,
+    /// The pins of `[package.metadata.pins]`, sorted by tool.
+    pub pins: Vec<Pin>,
+    /// This crate's folder, from the root.
+    pub home: String,
+    /// The changed set, which `verify` reads after the rest.
+    pub change: Change,
+}
+
+impl Context {
+    /// Reads the context of the repository that the current directory is in.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ToolFailure`] of `cargo` when `cargo metadata` cannot run
+    /// or prints what this program cannot read.
+    pub fn load(system: &dyn System) -> Result<Self, ToolFailure> {
+        let cargo = system.var("CARGO").unwrap_or_else(|| "cargo".to_owned());
+        let invocation = Invocation::new(
+            &cargo,
+            &["metadata", "--format-version", "1", "--no-deps"],
+            Path::new("."),
+        );
+        let fix = "Run `cargo metadata --format-version 1 --no-deps` alone, and correct the manifest that it names.";
+        let output = system.run(&invocation).map_err(|error| match error {
+            RunError::NotFound => ToolFailure::new(
+                "cargo",
+                "The program `cargo` was not found on `PATH`.",
+                "Install the Rust toolchain with `rustup`, and put `cargo` on `PATH`.",
+            ),
+            RunError::Refused(why) => {
+                ToolFailure::new("cargo", &format!("`cargo` could not start: {why}"), fix)
+            }
+        })?;
+        if !output.succeeded() {
+            let message = format!("`cargo metadata` failed: {}", output.last_words());
+            return Err(ToolFailure::new("cargo", &message, fix));
+        }
+        let mut context = Self::from_metadata(&output.stdout, &cargo).map_err(|why| {
+            ToolFailure::new("cargo", &format!("`cargo metadata` printed {why}"), fix)
+        })?;
+        context.models = models(system, &context.root);
+        Ok(context)
+    }
+
+    /// Reads the context from the text that `cargo metadata` printed; it finds
+    /// no model, since models are found on disk.
+    ///
+    /// # Errors
+    ///
+    /// Returns what is missing when the text is not the metadata of a
+    /// workspace that holds this crate.
+    pub fn from_metadata(text: &str, cargo: &str) -> Result<Self, String> {
+        let metadata: Value =
+            serde_json::from_str(text).map_err(|error| format!("no JSON: {error}"))?;
+        let root = path_at(&metadata, "workspace_root")?;
+        let target = path_at(&metadata, "target_directory")?;
+        let members = metadata
+            .get("packages")
+            .and_then(Value::as_array)
+            .ok_or("no `packages`")?;
+        let mut packages = Vec::new();
+        let mut pins = Vec::new();
+        let mut home = None;
+        for member in members {
+            let name = text_at(member, "name")?;
+            let manifest = relative(&text_at(member, "manifest_path")?, &root);
+            if name == env!("CARGO_PKG_NAME") {
+                pins = read_pins(member);
+                home = Some(
+                    manifest
+                        .trim_end_matches("Cargo.toml")
+                        .trim_end_matches('/')
+                        .to_owned(),
+                );
+            }
+            packages.push(Package {
+                name,
+                manifest,
+                published: published(member),
+            });
+        }
+        let home = home.ok_or("no member named `xtask`")?;
+        Ok(Self {
+            root,
+            target,
+            cargo: cargo.to_owned(),
+            packages,
+            models: Vec::new(),
+            pins,
+            home,
+            change: Change::Unknown("The changed set was not read.".to_owned()),
+        })
+    }
+
+    /// Returns the pinned version of `tool`, if it has one.
+    #[must_use]
+    pub fn pin(&self, tool: &str) -> Option<&str> {
+        self.pins
+            .iter()
+            .find(|pin| pin.tool == tool)
+            .map(|pin| pin.version.as_str())
+    }
+
+    /// Returns this crate's manifest, from the root: where the pins live.
+    #[must_use]
+    pub fn manifest(&self) -> String {
+        format!("{}/Cargo.toml", self.home)
+    }
+
+    /// Returns a folder under the target directory that belongs to `verify`.
+    #[must_use]
+    pub fn scratch(&self, name: &str) -> PathBuf {
+        self.target.join("xtask").join(name)
+    }
+}
+
+/// Every folder under `models/` that holds a `pyproject.toml`, from the root.
+fn models(system: &dyn System, root: &Path) -> Vec<String> {
+    system
+        .list(&root.join(MODELS))
+        .into_iter()
+        .filter(|folder| {
+            system.list(folder).iter().any(|entry| {
+                entry
+                    .file_name()
+                    .is_some_and(|name| name == "pyproject.toml")
+            })
+        })
+        .map(|folder| relative(&folder.to_string_lossy(), root))
+        .collect()
+}
+
+/// Whether a member may be published, and what of [`STATED`] it lacks: Cargo
+/// prints `publish` as `null` for a crate with no `publish` key, and as `[]`
+/// for `publish = false`.
+fn published(member: &Value) -> Option<Vec<&'static str>> {
+    (member.get("publish") == Some(&Value::Null)).then(|| {
+        STATED
+            .into_iter()
+            .filter(|key| {
+                member
+                    .get(*key)
+                    .and_then(Value::as_str)
+                    .is_none_or(str::is_empty)
+            })
+            .collect()
+    })
+}
+
+fn read_pins(member: &Value) -> Vec<Pin> {
+    let Some(table) = member
+        .get("metadata")
+        .and_then(|metadata| metadata.get("pins"))
+        .and_then(Value::as_object)
+    else {
+        return Vec::new();
+    };
+    let mut pins: Vec<Pin> = table
+        .iter()
+        .filter_map(|(tool, version)| {
+            version.as_str().map(|version| Pin {
+                tool: tool.clone(),
+                version: version.to_owned(),
+            })
+        })
+        .collect();
+    // Sorted here, since `serde_json`'s map keeps the manifest's order when a
+    // crate of the workspace builds it with `preserve_order`.
+    pins.sort_by(|left, right| left.tool.cmp(&right.tool));
+    pins
+}
+
+fn path_at(value: &Value, key: &str) -> Result<PathBuf, String> {
+    text_at(value, key).map(PathBuf::from)
+}
+
+fn text_at(value: &Value, key: &str) -> Result<String, String> {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| format!("no `{key}`"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Context, Pin};
+    use std::path::Path;
+
+    const METADATA: &str = r#"{"packages":[{"name":"xtask","manifest_path":"/r/tools/xtask/Cargo.toml",
+        "metadata":{"pins":{"uv":"0.13.6","reuse":"6.3.0"}}}],
+        "workspace_root":"/r","target_directory":"/r/target","version":1}"#;
+
+    #[test]
+    fn the_metadata_gives_the_root_the_members_and_the_pins() {
+        let context = Context::from_metadata(METADATA, "cargo").expect("the metadata is whole");
+
+        assert_eq!(context.root, Path::new("/r"));
+        assert_eq!(context.packages[0].manifest, "tools/xtask/Cargo.toml");
+        assert_eq!(context.home, "tools/xtask");
+        assert_eq!(context.manifest(), "tools/xtask/Cargo.toml");
+        assert_eq!(
+            context.pins,
+            [
+                Pin {
+                    tool: "reuse".to_owned(),
+                    version: "6.3.0".to_owned()
+                },
+                Pin {
+                    tool: "uv".to_owned(),
+                    version: "0.13.6".to_owned()
+                },
+            ]
+        );
+        assert_eq!(context.pin("uv"), Some("0.13.6"));
+        assert_eq!(context.pin("rustc"), None);
+    }
+
+    #[test]
+    fn a_member_that_may_be_published_is_read_with_what_it_does_not_state() {
+        let text = r#"{"packages":[
+            {"name":"xtask","manifest_path":"/r/tools/xtask/Cargo.toml","publish":[],"description":null},
+            {"name":"munus-wire","manifest_path":"/r/crates/wire/Cargo.toml","publish":null,"description":"The wire.","license":"Apache-2.0","repository":"https://example.invalid/munus","readme":null}
+        ],"workspace_root":"/r","target_directory":"/r/target"}"#;
+
+        let context = Context::from_metadata(text, "cargo").expect("the metadata is whole");
+
+        assert_eq!(context.packages[0].published, None);
+        assert_eq!(context.packages[1].published, Some(vec!["readme"]));
+    }
+
+    #[test]
+    fn metadata_without_this_crate_is_refused() {
+        let text = r#"{"packages":[],"workspace_root":"/r","target_directory":"/r/target"}"#;
+
+        assert_eq!(
+            Context::from_metadata(text, "cargo"),
+            Err("no member named `xtask`".to_owned())
+        );
+    }
+
+    #[test]
+    fn text_that_is_not_json_is_refused() {
+        let refused = Context::from_metadata("warning", "cargo").expect_err("not JSON");
+
+        assert!(refused.starts_with("no JSON"));
+    }
+}

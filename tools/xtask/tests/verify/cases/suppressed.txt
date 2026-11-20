@@ -1,0 +1,37 @@
+// ast-grep-ignore: PORT-001
+
+//! A planted module, not compiled: each comment that ast-grep reads as a
+//! suppression silences a structural rule, and each is `LINTS-002`, whatever
+//! it names. The comment on the first line, before a blank one, silences
+//! `PORT-001` for the whole file.
+
+pub static mut COUNT: u32 = 0;
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    // ast-grep-ignore: TEST-017
+    fn silenced_by_a_comment_above_it() {}
+
+    #[test]
+    fn silenced_by_a_comment_after_it() {} // ast-grep-ignore: TEST-017, LINTS-002
+
+    #[test]
+    /* ast-grep-ignore: TEST-017 */
+    fn silenced_by_a_block_comment() {}
+
+    #[test]
+    // ast-grep-ignore
+    fn silenced_by_a_comment_that_names_no_rule() {}
+
+    #[test]
+    /// ast-grep-ignore: TEST-017 the reason, which no stage judges
+    fn silenced_by_a_doc_comment_with_a_reason() {}
+
+    #[test]
+    // A comment that names ast-grep-ignore in its prose silences nothing.
+    fn a_test_after_prose_that_asserts() {
+        let text = "// ast-grep-ignore: TEST-017";
+        assert_eq!(text.len(), 28);
+    }
+}

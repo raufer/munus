@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# What a build or a test run leaves behind.
+/target/
+.venv/
+__pycache__/
+.pytest_cache/
+.hypothesis/

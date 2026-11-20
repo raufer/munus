@@ -1,0 +1,362 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Reads the failed cases of a `JUnit` report, as nextest and pytest write it,
+//! and how long each case ran, with `quick-xml`'s reader of events.
+//!
+//! A case is a `<testcase>`; it failed when it holds a `<failure>` or an
+//! `<error>`, whose `message` and text, CDATA and references included, are
+//! kept as the report says them.
+
+use std::borrow::Cow;
+use std::time::Duration;
+
+use quick_xml::Reader;
+use quick_xml::XmlVersion;
+use quick_xml::escape::resolve_predefined_entity;
+use quick_xml::events::{BytesRef, BytesStart, Event};
+
+/// Holds one test that failed or could not run.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Failed {
+    /// The case's `classname`: nextest's binary, or pytest's module.
+    pub class: String,
+    /// The case's `name`.
+    pub name: String,
+    /// The file that pytest names in `file`, from where it ran.
+    pub file: Option<String>,
+    /// The line that pytest names in `line`, counted from 0.
+    pub line: Option<u32>,
+    /// The failure's `message`.
+    pub message: String,
+    /// The failure's text: the output or the traceback.
+    pub text: String,
+}
+
+/// Where the reader stands inside a case.
+enum Inside {
+    /// In no case.
+    Nothing,
+    /// In a case that has shown no failure yet.
+    Case(Failed),
+    /// In a case's `<failure>` or `<error>`, gathering its text.
+    Failure(Failed),
+    /// In a case, after its failure.
+    FailedCase(Failed),
+}
+
+/// Returns every case of `xml` that holds a `<failure>` or an `<error>`.
+///
+/// # Errors
+///
+/// Returns the reader's reason, with its position, when `xml` is not well
+/// formed.
+pub fn failed(xml: &str) -> Result<Vec<Failed>, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut found = Vec::new();
+    let mut inside = Inside::Nothing;
+    loop {
+        let event = reader.read_event().map_err(|error| {
+            format!(
+                "the report is not well formed at byte {}: {error}",
+                reader.error_position()
+            )
+        })?;
+        inside = match (inside, event) {
+            (_, Event::Eof) => return Ok(found),
+            (Inside::Nothing, Event::Start(tag)) if is(&tag, "testcase") => {
+                Inside::Case(case(&tag)?)
+            }
+            (Inside::Case(case), Event::Start(tag)) if is_failure(&tag) => {
+                Inside::Failure(with_message(case, &tag)?)
+            }
+            (Inside::Case(case), Event::Empty(tag)) if is_failure(&tag) => {
+                Inside::FailedCase(with_message(case, &tag)?)
+            }
+            (Inside::Failure(mut case), Event::Text(text)) => {
+                case.text.push_str(&text.xml10_content());
+                Inside::Failure(case)
+            }
+            (Inside::Failure(mut case), Event::CData(data)) => {
+                case.text.push_str(&data.xml10_content());
+                Inside::Failure(case)
+            }
+            (Inside::Failure(mut case), Event::GeneralRef(reference)) => {
+                case.text.push_str(&resolve(&reference)?);
+                Inside::Failure(case)
+            }
+            (Inside::Failure(case), Event::End(_)) => Inside::FailedCase(case),
+            (Inside::FailedCase(case), Event::End(tag)) if tag.name().as_ref() == "testcase" => {
+                found.push(case);
+                Inside::Nothing
+            }
+            (Inside::Case(_), Event::End(tag)) if tag.name().as_ref() == "testcase" => {
+                Inside::Nothing
+            }
+            // Every other event, such as a passed case's empty tag, the
+            // suites around the cases or a case's captured output, carries
+            // nothing that a failed case is read from.
+            (state, _) => state,
+        };
+    }
+}
+
+fn is(tag: &BytesStart<'_>, name: &str) -> bool {
+    tag.name().as_ref() == name
+}
+
+fn is_failure(tag: &BytesStart<'_>) -> bool {
+    is(tag, "failure") || is(tag, "error")
+}
+
+fn case(tag: &BytesStart<'_>) -> Result<Failed, String> {
+    Ok(Failed {
+        class: attribute(tag, "classname")?.unwrap_or_default(),
+        name: attribute(tag, "name")?.unwrap_or_default(),
+        file: attribute(tag, "file")?,
+        // A line that is not a number is as if pytest had named none.
+        line: attribute(tag, "line")?.and_then(|line| line.parse().ok()),
+        ..Failed::default()
+    })
+}
+
+fn with_message(mut case: Failed, tag: &BytesStart<'_>) -> Result<Failed, String> {
+    case.message = attribute(tag, "message")?.unwrap_or_default();
+    Ok(case)
+}
+
+/// The value of one attribute, its references resolved.
+fn attribute(tag: &BytesStart<'_>, name: &str) -> Result<Option<String>, String> {
+    let found = tag
+        .try_get_attribute(name)
+        .map_err(|error| format!("the attribute `{name}` cannot be read: {error}"))?;
+    found
+        .map(|value| {
+            value
+                .normalized_value(XmlVersion::Implicit1_0)
+                .map(Cow::into_owned)
+                .map_err(|error| format!("the attribute `{name}` cannot be read: {error}"))
+        })
+        .transpose()
+}
+
+/// Holds how long one case of a report ran.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Timed {
+    /// The case's `classname`: nextest's binary.
+    pub class: String,
+    /// The case's `name`.
+    pub name: String,
+    /// The case's `time`, which the report gives in seconds.
+    pub took: Duration,
+}
+
+/// Returns every case of `xml` that gives its time, failed or passed. A time
+/// that is not a number of seconds is as if the report had given none.
+///
+/// # Errors
+///
+/// Returns the reader's reason, with its position, when `xml` is not well
+/// formed.
+pub fn timed(xml: &str) -> Result<Vec<Timed>, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut found = Vec::new();
+    loop {
+        let event = reader.read_event().map_err(|error| {
+            format!(
+                "the report is not well formed at byte {}: {error}",
+                reader.error_position()
+            )
+        })?;
+        if let Event::Eof = event {
+            return Ok(found);
+        }
+        // Every event but a case's tag carries no case's time.
+        let (Event::Start(tag) | Event::Empty(tag)) = event else {
+            continue;
+        };
+        if !is(&tag, "testcase") {
+            continue;
+        }
+        let took = attribute(&tag, "time")?
+            .and_then(|time| time.parse::<f64>().ok())
+            .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok());
+        if let Some(took) = took {
+            found.push(Timed {
+                class: attribute(&tag, "classname")?.unwrap_or_default(),
+                name: attribute(&tag, "name")?.unwrap_or_default(),
+                took,
+            });
+        }
+    }
+}
+
+/// The text of a reference in a failure's text: one of XML's five named
+/// entities, or a numbered character.
+fn resolve(reference: &BytesRef<'_>) -> Result<String, String> {
+    let name = reference.xml10_content();
+    if let Some(text) = resolve_predefined_entity(&name) {
+        return Ok(text.to_owned());
+    }
+    match reference.resolve_char_ref() {
+        Ok(Some(character)) => Ok(character.to_string()),
+        Ok(None) => Err(format!("the report names the unknown entity `&{name};`")),
+        Err(error) => Err(format!(
+            "the report holds the reference `&{name};`, which is no character: {error}"
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{failed, timed};
+    use std::time::Duration;
+
+    /// The report that nextest 0.9.152 wrote for a crate with two failing
+    /// tests and one passing, as it wrote it.
+    const NEXTEST: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="3" skipped="0" failures="2" errors="0" uuid="8c3f4332-cf4e-4364-a357-62c527da9e75" timestamp="2026-11-19T00:45:28.664+00:00" time="0.013">
+    <testsuite name="a::outer" tests="1" skipped="0" errors="0" failures="1">
+        <testcase name="outer" classname="a::outer" timestamp="2026-11-19T00:45:28.665+00:00" time="0.011">
+            <failure message="thread &apos;outer&apos; (17917390) panicked at a/tests/outer.rs:3:5" type="test failure with exit code 101">thread &apos;outer&apos; (17917390) panicked at a/tests/outer.rs:3:5:
+assertion failed: false
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</failure>
+            <system-out>
+running 1 test
+test outer ... FAILED
+
+failures:
+
+failures:
+    outer
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+</system-out>
+            <system-err>
+thread &apos;outer&apos; (17917390) panicked at a/tests/outer.rs:3:5:
+assertion failed: false
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+</system-err>
+        </testcase>
+    </testsuite>
+    <testsuite name="a" tests="2" skipped="0" errors="0" failures="1">
+        <testcase name="tests::fails" classname="a" timestamp="2026-11-19T00:45:28.665+00:00" time="0.011">
+            <failure message="thread &apos;tests::fails&apos; (17917391) panicked at a/src/lib.rs:27:9" type="test failure with exit code 101">thread &apos;tests::fails&apos; (17917391) panicked at a/src/lib.rs:27:9:
+assertion `left == right` failed: one and one
+  left: 2
+ right: 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</failure>
+            <system-out>
+running 1 test
+test tests::fails ... FAILED
+</system-out>
+        </testcase>
+        <testcase name="tests::passes" classname="a" timestamp="2026-11-19T00:45:28.665+00:00" time="0.013"/>
+    </testsuite>
+</testsuites>"#;
+
+    /// The report that pytest wrote for a model with one planted failure,
+    /// cut to that case and one passing case, its host's name replaced.
+    const PYTEST: &str = r#"<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="117" time="10.913" timestamp="2026-11-19T00:21:41.635690+00:00" hostname="host.local"><testcase classname="tests.test_decisions" name="test_planted" file="tests/test_decisions.py" line="31" time="0.000"><failure message="assert 1 == 2">def test_planted():
+&gt;       assert 1 == 2
+E       assert 1 == 2
+
+tests/test_decisions.py:33: AssertionError</failure></testcase><testcase classname="tests.test_decisions" name="test_a_child_is_never_given_more_than_its_parent_has_left" file="tests/test_decisions.py" line="35" time="0.001" /></testsuite></testsuites>"#;
+
+    #[test]
+    fn nextest_s_report_gives_each_failed_case_with_its_message_and_text() {
+        let cases = failed(NEXTEST).expect("the report is well formed");
+
+        let names: Vec<(&str, &str)> = cases
+            .iter()
+            .map(|case| (case.class.as_str(), case.name.as_str()))
+            .collect();
+        assert_eq!(names, [("a::outer", "outer"), ("a", "tests::fails")]);
+        assert_eq!(
+            cases[1].message,
+            "thread 'tests::fails' (17917391) panicked at a/src/lib.rs:27:9"
+        );
+        assert!(cases[1].text.starts_with("thread 'tests::fails' (17917391) panicked at a/src/lib.rs:27:9:\nassertion `left == right` failed: one and one\n"));
+    }
+
+    #[test]
+    fn pytest_s_report_gives_the_case_with_its_file_line_and_traceback() {
+        let cases = failed(PYTEST).expect("the report is well formed");
+
+        assert_eq!(cases.len(), 1);
+        assert_eq!(cases[0].file.as_deref(), Some("tests/test_decisions.py"));
+        assert_eq!(cases[0].line, Some(31));
+        assert_eq!(cases[0].message, "assert 1 == 2");
+        assert!(cases[0].text.contains(">       assert 1 == 2\n"));
+        assert!(
+            cases[0]
+                .text
+                .ends_with("tests/test_decisions.py:33: AssertionError")
+        );
+    }
+
+    #[test]
+    fn escapes_an_ampersand_and_cdata_in_a_failure_are_read_as_written() {
+        let xml = r#"<testcase name="t" classname="c"><failure message="expected &quot;a &amp; b&quot;, got &apos;c&apos;">left &lt; right &amp; &#x41;<![CDATA[ raw <tag> & "quotes" ]]>end</failure></testcase>"#;
+
+        let cases = failed(xml).expect("the report is well formed");
+
+        assert_eq!(cases[0].message, "expected \"a & b\", got 'c'");
+        assert_eq!(cases[0].text, "left < right & A raw <tag> & \"quotes\" end");
+    }
+
+    #[test]
+    fn a_pytest_error_with_no_text_keeps_its_file_and_line() {
+        let xml = r#"<testcase classname="tests.test_x" name="test_y" file="tests/test_x.py" line="31" time="0.0"><error message="collection failure"/></testcase>"#;
+
+        let cases = failed(xml).expect("the report is well formed");
+
+        assert_eq!(cases[0].file.as_deref(), Some("tests/test_x.py"));
+        assert_eq!(
+            (cases[0].message.as_str(), cases[0].text.as_str()),
+            ("collection failure", "")
+        );
+    }
+
+    #[test]
+    fn a_report_with_no_failure_has_no_failed_case() {
+        let xml = r#"<testcase name="a" classname="b" time="1"><system-out>&lt;fine&gt;</system-out></testcase>"#;
+
+        assert_eq!(failed(xml), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn every_case_gives_its_time_failed_or_passed() {
+        let cases = timed(NEXTEST).expect("the report is well formed");
+
+        let times: Vec<(&str, &str, Duration)> = cases
+            .iter()
+            .map(|case| (case.class.as_str(), case.name.as_str(), case.took))
+            .collect();
+        assert_eq!(
+            times,
+            [
+                ("a::outer", "outer", Duration::from_millis(11)),
+                ("a", "tests::fails", Duration::from_millis(11)),
+                ("a", "tests::passes", Duration::from_millis(13)),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_case_with_no_time_or_a_time_that_is_no_number_gives_none() {
+        let xml = r#"<testcase name="a" classname="b"/><testcase name="c" classname="d" time="fast"/><testcase name="e" classname="f" time="4.5"/>"#;
+
+        let cases = timed(xml).expect("the report is well formed");
+
+        assert_eq!(cases.len(), 1);
+        assert_eq!(cases[0].took, Duration::from_millis(4500));
+    }
+
+    #[test]
+    fn a_report_that_is_not_well_formed_is_refused() {
+        let refused =
+            failed("<testcase name=\"a\"><failure>x</testcase>").expect_err("tags do not match");
+
+        assert!(refused.starts_with("the report is not well formed at byte"));
+    }
+}

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Every file is The munus Authors'. A file that can carry a comment carries its
+# own SPDX licence line; the files listed below cannot, and are licensed here.
+version = 1
+
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "The munus Authors"
+
+[[annotations]]
+path = ["**/*.md", "**/uv.lock", "Cargo.lock", "**/package.json", "**/pnpm-lock.yaml", "**/.python-version", "**/*.txt", "**/NOTICE"]
+SPDX-FileCopyrightText = "The munus Authors"
+SPDX-License-Identifier = "Apache-2.0"

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# The snapshots are what the program prints, byte for byte, so they carry no
+# comment, and are licensed here.
+version = 1
+
+[[annotations]]
+path = ["tests/munus/snapshots/**"]
+SPDX-FileCopyrightText = "The munus Authors"
+SPDX-License-Identifier = "Apache-2.0"
