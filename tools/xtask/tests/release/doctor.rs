@@ -8,8 +8,9 @@ use xtask::finding::Exit;
 use crate::fake::{Answer, Fake, MANIFEST, exits, manifest, metadata, run};
 
 /// The release's tools and their pins, as the fake's manifest pins them.
-const PINS: [(&str, &str); 5] = [
+const PINS: [(&str, &str); 6] = [
     ("cargo-cyclonedx", "0.5.10"),
+    ("cargo-about", "0.9.3"),
     ("twine", "7.0.0"),
     ("check-wheel-contents", "0.6.3"),
     ("wheel", "0.48.0"),
@@ -45,6 +46,7 @@ fn with_release_tools(found: &str) -> Fake {
             "cyclonedx --version",
             exits(0, &format!("cargo-cyclonedx {found}\n")),
         )
+        .answering("about --version", exits(0, "cargo-about 0.9.3\n"))
         .answering(
             "twine --version",
             exits(0, "twine version 7.0.0 (readme-renderer: 46.0)\n"),
@@ -68,6 +70,7 @@ fn doctor_release_checks_the_release_s_tools_alone() {
 
     assert_eq!(checked.exit, Exit::Clean, "{:?}", checked.out);
     assert!(fake.ran("cargo cyclonedx --version"));
+    assert!(fake.ran("cargo about --version"));
     assert!(fake.ran("uvx --from twine==7.0.0 twine --version"));
     assert!(fake.ran("uvx --from check-wheel-contents==0.6.3 check-wheel-contents --version"));
     assert!(fake.ran("uvx --from wheel==0.48.0 wheel version"));
@@ -96,8 +99,17 @@ fn doctor_release_finds_the_release_s_tools_unpinned_and_fails_when_one_is_missi
     let unpinned = run("doctor --release", &Fake::clean());
 
     assert_eq!(unpinned.exit, Exit::Findings);
-    assert_eq!(unpinned.out.len(), 5, "{:?}", unpinned.out);
-    assert!(unpinned.out[0].contains("The tool `cargo-cyclonedx` has no pin."));
+    assert_eq!(unpinned.out.len(), 6, "{:?}", unpinned.out);
+    for tool in ["cargo-cyclonedx", "cargo-about"] {
+        assert!(
+            unpinned
+                .out
+                .iter()
+                .any(|line| line.contains(&format!("The tool `{tool}` has no pin."))),
+            "{:?}",
+            unpinned.out
+        );
+    }
     let missing = run(
         "doctor --release",
         &with_release_tools("0.5.10").answering(

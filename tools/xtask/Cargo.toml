@@ -24,7 +24,7 @@ toml = { version = "1.2.1", default-features = false, features = ["std", "parse"
 # beside it, and that the workspace's own toolchain does not fix. The compiler's pin is `channel` in the root
 # `rust-toolchain.toml`. `cargo xtask doctor` compares each with the version
 # in use, and `cargo xtask doctor --release` those that only the release runs
-# (`cargo-cyclonedx`, the wheel's validators `twine`, `check-wheel-contents`
+# (`cargo-cyclonedx`, `cargo-about`, the wheel's validators `twine`, `check-wheel-contents`
 # and `wheel`, and `pypi-attestations`); `verify` runs `reuse` at exactly this version.
 [package.metadata.pins]
 ast-grep = "0.51.3"
@@ -37,6 +37,7 @@ reuse = "6.3.0"
 zizmor = "1.32.0"
 betterleaks = "1.10.0"
 cargo-cyclonedx = "0.5.10"
+cargo-about = "0.9.3"
 twine = "7.0.0"
 check-wheel-contents = "0.6.3"
 wheel = "0.48.0"

@@ -120,7 +120,7 @@ jobs:
 
   build:
     name: build ${{ matrix.target }}
-    needs: plan
+    needs: [plan, boms]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
@@ -155,10 +155,14 @@ jobs:
           uv venv --no-config --python "$(python3 -I packaging/package.py runtime python)" wheel-env
           uv pip install --no-config --python wheel-env --require-hashes --only-binary :all: -r packaging/wheel/build.txt
           wheel-env/bin/python -I packaging/package.py build-licences
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notices
+          path: notices
       - name: Pack the archive, the wheel (by hatchling) and the npm package, each with the one binary
         run: |
           wheel-env/bin/python --version
-          wheel-env/bin/python -I packaging/package.py platform --target "$TARGET" --binary "target/$TARGET/release/munus" --out out
+          wheel-env/bin/python -I packaging/package.py platform --target "$TARGET" --binary "target/$TARGET/release/munus" --notices "notices/$(python3 -I packaging/package.py notices-name)" --out out
           shasum -a 256 "target/$TARGET/release/munus" out/*.tar.gz out/*.whl out/*.tgz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -215,6 +219,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notices
+          path: notices
       - id: node
         name: Read the release's Node, exactly
         run: echo "version=$(python3 -I packaging/package.py runtime node)" >> "$GITHUB_OUTPUT"
@@ -230,7 +238,7 @@ jobs:
       - name: Pack the package, and write its bill of materials with npm, listing the four platforms' packages
         run: |
           npm --version
-          file=$(python3 -I packaging/package.py chooser --out out)
+          file=$(python3 -I packaging/package.py chooser --notices "notices/$(python3 -I packaging/package.py notices-name)" --out out)
           # A folder that is never packed: the package's manifest with its
           # optional dependencies at this run's own platform packages, so
           # that npm writes a lockfile of all four, offline, whatever this
@@ -275,10 +283,27 @@ jobs:
         run: |
           pin=$(python3 -I packaging/package.py pin cargo-cyclonedx)
           cargo install --locked cargo-cyclonedx --version "$pin"
+      - name: Install cargo-about at its pin
+        run: |
+          pin=$(python3 -I packaging/package.py pin cargo-about)
+          cargo install --locked --features cli cargo-about --version "$pin"
       - name: Check the release's tools against their pins
         run: cargo xtask doctor --release
       - name: Write a bill of materials for the program on each platform, and for each crate
         run: python3 -I packaging/package.py boms --out out
+      - name: Write the notices of every crate the program links, and hold them against the bills
+        run: |
+          mkdir -p notices
+          notices="notices/$(python3 -I packaging/package.py notices-name)"
+          cargo about generate --locked --config packaging/notices/about.toml --manifest-path crates/hosts/munus/Cargo.toml -o "$notices" packaging/notices/notices.hbs
+          cargo tree --locked -p munus -e normal --target all --prefix none -f '{p}' > tree.txt
+          python3 -I packaging/package.py notices-cover --notices "$notices" --boms out --tree tree.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notices
+          path: notices/*-third-party-notices.txt
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: boms
@@ -748,7 +773,7 @@ jobs:
         run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS
       - name: Make the release as a draft, attach each asset it does not hold, then publish it
         run: |
-          assets=(artefacts/*.tar.gz artefacts/*.cdx.json artefacts/*.sigstore.json artefacts/SHA256SUMS)
+          assets=(artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json artefacts/*.sigstore.json artefacts/SHA256SUMS)
           python3 -I packaging/published.py github "$TAG" "${assets[@]}" > left.txt
           if ! gh release view "$TAG" > /dev/null 2>&1; then
             gh release create "$TAG" --draft --target "$SHA" --title "$TAG" --notes "The release $TAG: what it holds and how to verify each artefact is docs/release.md."

@@ -146,9 +146,18 @@ def verify(message: str, signature: str, signers: bytes, namespace: str) -> str:
         raise Refused(f"the signature by {', '.join(principals)} does not verify over this run's text under `{namespace}`")
 
 
-def gate(sums: Path, report: bool, environment=os.environ, now=None) -> str:
-    """Checks the approval of this run; returns the principal who signed."""
+def holds_a_key(signers: bytes) -> bool:
+    return any(line.strip() and not line.startswith(b"#") for line in signers.splitlines())
+
+
+def gate(sums: Path, report: bool, environment=os.environ, now=None, signers: bytes | None = None) -> str:
+    """Checks the approval of this run; returns the principal who signed.
+    The signers file is read first: with no key, nothing else matters."""
     now = now or datetime.datetime.now(datetime.UTC)
+    if signers is None:
+        signers = SIGNERS.read_bytes() if SIGNERS.exists() else b""
+    if not holds_a_key(signers):
+        raise Refused("the signers file `.github/allowed_signers` holds no key, so no approval can be made")
     with (ROOT / "Cargo.toml").open("rb") as file:
         version = tomllib.load(file)["workspace"]["package"]["version"]
     expires = environment.get("EXPIRES", "")
@@ -160,7 +169,6 @@ def gate(sums: Path, report: bool, environment=os.environ, now=None) -> str:
     if not signature.strip():
         raise Refused("the run carries no approval")
     message = text(environment["GITHUB_REPOSITORY"], environment["GITHUB_SHA"], version, hashlib.sha256(sums.read_bytes()).hexdigest(), expires)
-    signers = SIGNERS.read_bytes() if SIGNERS.exists() else b""
     return verify(message, signature, signers, NAMESPACE)
 
 
@@ -296,8 +304,11 @@ def check() -> None:
         made = sign_with(owner, text("example/munus", "f" * 40, version, digest, soon))
         signed = {**environment, "APPROVAL": base64.b64encode(made.encode()).decode()}
         results.append(("the gate refuses a key that the tree's signers file does not hold", refused(lambda: gate(sums, False, signed, now), "holds no key") or refused(lambda: gate(sums, False, signed, now), "by no key")))
-        results.append(("the gate refuses a run with no approval", refused(lambda: gate(sums, False, environment, now), "no approval")))
-        results.append(("the gate refuses an approval that is not base64", refused(lambda: gate(sums, False, {**environment, "APPROVAL": "not base64!"}, now), "not the signature")))
+        results.append(("the gate passes this run's own facts, signed by a key of the file", gate(sums, False, signed, now, signers) == "owner"))
+        results.append(("the gate refuses another run's checksums", refused(lambda: gate(Path(__file__), False, signed, now, signers), "does not verify")))
+        results.append(("the gate reads the signers file first: with no key, it says so", refused(lambda: gate(sums, False, environment, now, b"# none\n"), "holds no key")))
+        results.append(("the gate refuses a run with no approval", refused(lambda: gate(sums, False, environment, now, signers), "no approval")))
+        results.append(("the gate refuses an approval that is not base64", refused(lambda: gate(sums, False, {**environment, "APPROVAL": "not base64!"}, now, signers), "not the signature")))
 
     results.append(("the person's command refuses with no terminal on its input", is_person(False, {}) == "no terminal is on its input"))
     results.append(("the person's command runs at a terminal with no agent", is_person(True, {"TERM": "xterm"}) is None))

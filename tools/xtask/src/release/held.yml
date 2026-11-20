@@ -208,7 +208,7 @@
         },
         {
           "name": "Make the release as a draft, attach each asset it does not hold, then publish it",
-          "run": "assets=(artefacts/*.tar.gz artefacts/*.cdx.json artefacts/*.sigstore.json artefacts/SHA256SUMS)\npython3 -I packaging/published.py github \"$TAG\" \"${assets[@]}\" > left.txt\nif ! gh release view \"$TAG\" > /dev/null 2>&1; then\n  gh release create \"$TAG\" --draft --target \"$SHA\" --title \"$TAG\" --notes \"The release $TAG: what it holds and how to verify each artefact is docs/release.md.\"\nfi\nif [ -s left.txt ]; then\n  mapfile -t left < left.txt\n  gh release upload \"$TAG\" \"${left[@]}\"\nfi\nif [ \"$(gh release view \"$TAG\" --json isDraft --jq .isDraft)\" = true ]; then\n  gh release edit \"$TAG\" --draft=false\nfi\n"
+          "run": "assets=(artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json artefacts/*.sigstore.json artefacts/SHA256SUMS)\npython3 -I packaging/published.py github \"$TAG\" \"${assets[@]}\" > left.txt\nif ! gh release view \"$TAG\" > /dev/null 2>&1; then\n  gh release create \"$TAG\" --draft --target \"$SHA\" --title \"$TAG\" --notes \"The release $TAG: what it holds and how to verify each artefact is docs/release.md.\"\nfi\nif [ -s left.txt ]; then\n  mapfile -t left < left.txt\n  gh release upload \"$TAG\" \"${left[@]}\"\nfi\nif [ \"$(gh release view \"$TAG\" --json isDraft --jq .isDraft)\" = true ]; then\n  gh release edit \"$TAG\" --draft=false\nfi\n"
         }
       ],
       "timeout-minutes": 15

@@ -18,9 +18,10 @@ use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::stages::dependencies::no_std;
 use crate::stages::reuse;
-use crate::stages::site::pins::{self, ENGINES, PACKAGE_MANAGER};
+use crate::stages::site::pins::{self, ENGINES};
 use crate::system::{Invocation, RunError, System};
 
+mod fix;
 mod version;
 
 use version::{manager, unpinned};
@@ -73,6 +74,9 @@ pub enum Pinned {
     /// The writer of each artefact's bill of materials, which the release
     /// alone runs.
     Cyclonedx,
+    /// The writer of the third-party notices that each artefact holds, which
+    /// the release alone runs.
+    About,
     /// The checker of a wheel's metadata, run through `uvx` by the release.
     Twine,
     /// The checker of a wheel's contents, run through `uvx` by the release.
@@ -106,8 +110,9 @@ pub enum PinFile {
 
 impl Pinned {
     /// Every tool that only the release runs, which `doctor --release` checks.
-    pub const RELEASE: [Self; 5] = [
+    pub const RELEASE: [Self; 6] = [
         Self::Cyclonedx,
+        Self::About,
         Self::Twine,
         Self::CheckWheelContents,
         Self::Wheel,
@@ -147,6 +152,7 @@ impl Pinned {
             Self::Zizmor => "zizmor",
             Self::Betterleaks => "betterleaks",
             Self::Cyclonedx => "cargo-cyclonedx",
+            Self::About => "cargo-about",
             Self::Twine => "twine",
             Self::CheckWheelContents => "check-wheel-contents",
             Self::Wheel => "wheel",
@@ -167,6 +173,7 @@ impl Pinned {
             | Self::Shear
             | Self::Jscpd
             | Self::Cyclonedx
+            | Self::About
             | Self::Twine
             | Self::CheckWheelContents
             | Self::Wheel
@@ -196,6 +203,7 @@ impl Pinned {
             | Self::Jscpd
             | Self::Pnpm
             | Self::Cyclonedx
+            | Self::About
             | Self::Twine
             | Self::CheckWheelContents
             | Self::Wheel
@@ -230,6 +238,7 @@ impl Pinned {
             Self::Zizmor => Invocation::new("zizmor", &["--version"], root),
             Self::Betterleaks => Invocation::new("betterleaks", &["version"], root),
             Self::Cyclonedx => Invocation::new(&context.cargo, &["cyclonedx", "--version"], root),
+            Self::About => Invocation::new(&context.cargo, &["about", "--version"], root),
             Self::Twine | Self::CheckWheelContents | Self::PypiAttestations => Invocation::new(
                 "uvx",
                 &[
@@ -244,66 +253,6 @@ impl Pinned {
                 "uvx",
                 &["--from", &format!("wheel=={pin}"), "wheel", "version"],
                 root,
-            ),
-        }
-    }
-
-    /// Returns how to install the tool at `version`, as an instruction.
-    #[must_use]
-    pub fn install(self, version: &str) -> String {
-        match self {
-            Self::Rustc => format!(
-                "Run without a toolchain override, such as `cargo +<toolchain>`, `RUSTUP_TOOLCHAIN` or `rustup override`, so that rustup runs the toolchain that `{TOOLCHAIN}` names; install it with `rustup toolchain install {version}` if it is missing."
-            ),
-            Self::Nextest => format!(
-                "Install it with `cargo install --locked cargo-nextest --version {version}`."
-            ),
-            Self::Uv => format!("Install `uv` {version}, and put it on `PATH`."),
-            Self::Reuse => format!(
-                "Run `uvx --from '{}' reuse --version` alone to read why it does not start.",
-                reuse::package(version)
-            ),
-            Self::AstGrep
-            | Self::Deny
-            | Self::Shear
-            | Self::Jscpd
-            | Self::Cyclonedx
-            | Self::Zizmor => format!(
-                "Install it with `cargo install --locked {} --version {version}`.",
-                self.name()
-            ),
-            Self::Twine | Self::CheckWheelContents | Self::PypiAttestations => format!(
-                "Run `uvx --from '{}=={version}' {} --version` alone to read why it does not start.",
-                self.name(),
-                self.name()
-            ),
-            Self::Wheel => format!(
-                "Run `uvx --from 'wheel=={version}' wheel version` alone to read why it does not start."
-            ),
-            Self::Node => format!("Install a Node that `{version}` admits, and put it on `PATH`."),
-            Self::Pnpm => format!("Install pnpm {version}, and put it on `PATH`."),
-            Self::Betterleaks => {
-                format!("Install betterleaks {version} from its release, and put it on `PATH`.")
-            }
-        }
-    }
-
-    /// Returns how to move the pin instead, as an instruction, by the file
-    /// that holds it.
-    fn moved(self, found: &str) -> String {
-        match self.pin_file() {
-            PinFile::Toolchain => format!(
-                "Or set `{CHANNEL}` in `{TOOLCHAIN}` to {found} in the change that moves the toolchain to it."
-            ),
-            PinFile::Manifest => {
-                format!("Or set the pin to {found} in the change that moves the tool to it.")
-            }
-            PinFile::Site if self == Self::Node => format!(
-                "Or set `{ENGINES}.node` in `{}` to a range that admits {found} in the change that moves the tool to it.",
-                pins::MANIFEST
-            ),
-            PinFile::Site => format!(
-                "Or set `{ENGINES}.pnpm` and `{PACKAGE_MANAGER}` to {found} in the change that moves the tool to it."
             ),
         }
     }

@@ -25,11 +25,11 @@ Run with `uv run --no-project packaging/package.py <command>`:
 - `pin TOOL` prints the version that `[package.metadata.pins]` of
   `tools/xtask/Cargo.toml` pins for TOOL, so that the workflow installs it
   at its one pin.
-- `platform --target T --binary B --out D` writes, from the binary B built
+- `platform --target T --binary B --notices N --out D` writes, from the binary B built
   for T, the archive, the wheel and T's npm package into D. hatchling writes
   the wheel, so this command runs with the interpreter of an environment
   installed from `wheel/build.txt`.
-- `chooser --out D` writes the npm package that chooses a platform's
+- `chooser --notices N --out D` writes the npm package that chooses a platform's
   package into D, and its folder unpacked.
 - `bom-folder --platforms P --out D` writes into D a `package.json` of the
   package that chooses whose optional dependencies are the platforms'
@@ -47,6 +47,10 @@ Run with `uv run --no-project packaging/package.py <command>`:
 - `runtime node|python` prints the exact Node or Python that `release.toml`
   pins for the release's jobs.
 - `npm-can-stage VERSION` refuses an npm too old to stage a version.
+- `notices-cover --notices F --boms D --tree T` refuses notices that do not
+  name every crate that a bill of materials in D lists and the program links
+  (T, from `cargo tree`); it prints a bill's crate that is not linked.
+- `notices-name` prints the name of the notices as a file of the release.
 - `check` runs the producer's own cases, for the stage `release`.
 
 Every artefact takes the version of the workspace, `version` of
@@ -95,7 +99,12 @@ UV_LOCK = ROOT / "packaging" / "musl" / "uv.txt"
 POLICY = ROOT / "deny.toml"
 PROGRAM = "munus"
 PROGRAM_CRATE = ROOT / "crates" / "hosts" / PROGRAM
-LICENCE_FILES = ("LICENSE", "NOTICE")
+# The licence files each archive, wheel and npm package holds: the project's
+# own, and the notices of every crate the program links, which the job
+# `notices` writes with cargo-about (`packaging/notices/`) and `platform` and
+# `chooser` take as `--notices`.
+NOTICES = "THIRD-PARTY-NOTICES"
+LICENCE_FILES = ("LICENSE", "NOTICE", NOTICES)
 # A fixed time for every entry of a zip or a tar, so that a rebuild is the
 # same file: the earliest a zip can hold.
 EPOCH = (1980, 1, 1, 0, 0, 0)
@@ -141,6 +150,8 @@ class Release:
         self.platforms: list[dict] = release["platform"]
         self.exceptions: list[dict] = release.get("build-licence-exception", [])
         self.node: str = release["node"]
+        # The notices, when a command that packs is given them.
+        self.notices: bytes | None = None
         self.python: str = release["python"]
         self.version: str = workspace["workspace"]["package"]["version"]
         self.python_version: str = python_spelling(self.version)
@@ -167,6 +178,10 @@ class Release:
     def wheel_name(self, platform: dict) -> str:
         name = self.project.replace("-", "_")
         return f"{name}-{self.python_version}-py3-none-{'.'.join(platform['wheel'])}.whl"
+
+    def notices_file(self) -> str:
+        """The notices as a file of the release, beside the archives."""
+        return f"{PROGRAM}-{self.version}-third-party-notices.txt"
 
     def npm_file(self, word: str) -> str:
         """The file of `<scope>/<word>`, named as `npm pack` names it."""
@@ -215,14 +230,14 @@ class Release:
     def platform_manifest(self, platform: dict) -> dict:
         """A platform's npm package: the program, chosen by `os` and `cpu`."""
         system, cpu = platform["npm"].split("-")
-        extra = {"os": [system], "cpu": [cpu], "files": [f"bin/{PROGRAM}", "NOTICE"], "preferUnplugged": True}
+        extra = {"os": [system], "cpu": [cpu], "files": [f"bin/{PROGRAM}", "NOTICE", NOTICES], "preferUnplugged": True}
         return self.npm_manifest(platform["npm"], extra)
 
     def chooser_manifest(self) -> dict:
         """The package that depends on each platform's package, optionally,
         and runs the one that npm installed, as esbuild ships."""
         optional = {self.npm_name(platform["npm"]): self.version for platform in self.platforms}
-        extra = {"bin": {PROGRAM: f"bin/{PROGRAM}.js"}, "files": [f"bin/{PROGRAM}.js", "NOTICE"], "optionalDependencies": optional}
+        extra = {"bin": {PROGRAM: f"bin/{PROGRAM}.js"}, "files": [f"bin/{PROGRAM}.js", "NOTICE", NOTICES], "optionalDependencies": optional}
         return self.npm_manifest(PROGRAM, extra)
 
     def metadata(self) -> str:
@@ -318,8 +333,11 @@ def write_bytes(path: Path, data: bytes, mode: int = 0o644) -> None:
     path.chmod(mode)
 
 
-def licence_files() -> list[tuple[str, bytes]]:
-    return [(name, (ROOT / name).read_bytes()) for name in LICENCE_FILES]
+def licence_files(release: "Release") -> list[tuple[str, bytes]]:
+    """The licence files' names and bytes; the notices are the ones given."""
+    if release.notices is None:
+        sys.exit(f"package.py: give the notices with `--notices`, the `{NOTICES}` that the job `notices` writes.")
+    return [(name, release.notices if name == NOTICES else (ROOT / name).read_bytes()) for name in LICENCE_FILES]
 
 
 def tar_gz(path: Path, folder: str, files: list[tuple[str, bytes, int]]) -> Path:
@@ -349,7 +367,7 @@ def archive(release: Release, target: str, binary: bytes, out: Path) -> Path:
     """`munus-<version>-<target>.tar.gz`: the program, its readme and licence."""
     path = out / release.archive_name(target)
     files = [(PROGRAM, binary, 0o755), ("README.md", release.readme.encode(), 0o644)]
-    files += [(name, data, 0o644) for name, data in licence_files()]
+    files += [(name, data, 0o644) for name, data in licence_files(release)]
     return tar_gz(path, path.name.removesuffix(".tar.gz"), files)
 
 
@@ -406,7 +424,7 @@ def hatchling_build(release: Release, platform: dict, binary: bytes, out: Path) 
         write_bytes(project / "pyproject.toml", wheel_project(release, platform).encode())
         write_bytes(project / WHEEL_HOOK.name, WHEEL_HOOK.read_bytes())
         write_bytes(project / "README.md", release.readme.encode())
-        for name, data in licence_files():
+        for name, data in licence_files(release):
             write_bytes(project / name, data)
         write_bytes(project / PROGRAM, binary, 0o755)
         out.mkdir(parents=True, exist_ok=True)
@@ -730,7 +748,7 @@ def npm_package(release: Release, word: str, manifest: dict, program: tuple[str,
     folder unpacked beside it, under `npm/<word>`."""
     files = [("package.json", (json.dumps(manifest, indent=2) + "\n").encode(), 0o644)]
     files += [("README.md", release.readme.encode(), 0o644)]
-    files += [(name, data, 0o644) for name, data in licence_files()]
+    files += [(name, data, 0o644) for name, data in licence_files(release)]
     files += [(program[0], program[1], 0o755)]
     folder = out / "npm" / word
     if folder.exists():
@@ -793,6 +811,43 @@ def in_range(version: str, admitted: str) -> bool:
     return low <= exact and exact[0] < below
 
 
+
+def linked_crates(tree: str) -> set[str]:
+    """The crates `cargo tree --prefix none -e normal -f '{p}'` prints, as
+    `<name> <version>`."""
+    found = set()
+    for line in tree.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1].startswith("v"):
+            found.add(f"{parts[0]} {parts[1][1:]}")
+    return found
+
+
+def notices_missing(notices: str, bom: dict, linked: set[str]) -> tuple[list[str], list[str]]:
+    """Each crate of a CycloneDX bill of materials that the program links and
+    the notices do not name, as `- <name> <version>` under its licence; and
+    each the bill names that is not linked, which needs no notice."""
+    named = {line.strip()[2:] for line in notices.splitlines() if line.startswith("- ")}
+    crates = {f"{c['name']} {c['version']}" for c in bom.get("components", []) if c.get("type", "library") == "library"}
+    return sorted((crates & linked) - named), sorted(crates - linked)
+
+
+def notices_cover(notices: Path, boms: Path, tree: Path) -> None:
+    """Refuses notices that do not name every crate that a bill of materials
+    in the folder `boms` lists and the program links (`tree`, from cargo
+    tree), and prints the bills' crates that it does not link."""
+    text = notices.read_text(encoding="utf-8")
+    linked = linked_crates(tree.read_text(encoding="utf-8"))
+    failed = False
+    for bom in sorted(boms.glob("*.cdx.json")):
+        missing, unlinked = notices_missing(text, json.loads(bom.read_text(encoding="utf-8")), linked)
+        failed = failed or bool(missing)
+        said = f"the notices do not name {', '.join(missing)}" if missing else "every crate it links is named in the notices"
+        print(f"{bom.name}: {said}" + (f"; it lists {', '.join(unlinked)}, which the program does not link" if unlinked else ""))
+    if failed:
+        sys.exit(1)
+
+
 def check_wheels(release: Release, files: list[Path]) -> None:
     """Checks each wheel against the one list (`wheel_problems`), by the
     platform its name gives; exits non-zero on any problem."""
@@ -802,7 +857,7 @@ def check_wheels(release: Release, files: list[Path]) -> None:
         platform = by_name.get(file.name)
         problems = wheel_problems(file, release, platform) if platform else [f"no platform of `{RELEASE.name}` names it"]
         failed = failed or bool(problems)
-        print(f"{file}: " + ("; ".join(problems) if problems else "holds the release's six files and no other, at tags PyPI accepts"))
+        print(f"{file}: " + ("; ".join(problems) if problems else "holds the release's files and no other, at tags PyPI accepts"))
     if failed:
         sys.exit(1)
 
@@ -822,6 +877,7 @@ def self_check(release: Release) -> None:
     when one fails."""
     platform = release.platforms[0]
     program = b"\x7fprogram"
+    release.notices = b"THIRD-PARTY NOTICES\n\n- serde 1.0.0\n"
     results: list[tuple[str, bool]] = []
     stem = f"{release.project.replace('-', '_')}-{release.python_version}"
     info = f"{stem}.dist-info"
@@ -831,7 +887,7 @@ def self_check(release: Release) -> None:
     # stage runs them with no hatchling installed.
     files = [(script, program, 0o755), (f"{info}/METADATA", f"Metadata-Version: 2.4\n{release.metadata()}".encode(), 0o644)]
     files += [(f"{info}/WHEEL", f"Wheel-Version: 1.0\nRoot-Is-Purelib: false\n{tags}".encode(), 0o644)]
-    files += [(f"{info}/licenses/{name}", data, 0o644) for name, data in licence_files()]
+    files += [(f"{info}/licenses/{name}", data, 0o644) for name, data in licence_files(release)]
     files.append((f"{info}/RECORD", "".join(f"{record_line(n, d)}\n" for n, d, _ in files).encode() + f"{info}/RECORD,,\n".encode(), 0o644))
     with tempfile.TemporaryDirectory() as folder:
         good = write_zip(Path(folder) / "good" / release.wheel_name(platform), files)
@@ -949,6 +1005,22 @@ def self_check(release: Release) -> None:
     results.append(("npm receives every platform's package once, then the package that chooses, last", order[:-1] == platforms and order[-1] == release.npm_file(PROGRAM)))
     manifests = [release.platform_manifest(p) for p in release.platforms] + [release.chooser_manifest()]
     results.append(("no npm package runs a script when it is installed", not any("scripts" in m for m in manifests)))
+    bom = {"components": [{"type": "library", "name": "serde", "version": "1.0.0"}, {"type": "library", "name": "memchr", "version": "2.7.0"}]}
+    linked = linked_crates("munus v1.0.0 (/w)\nserde v1.0.0\nmemchr v2.7.0\n")
+    results.append(("cargo tree's lines are read as the crates linked", linked == {"munus 1.0.0", "serde 1.0.0", "memchr 2.7.0"}))
+    results.append(("notices that name every linked crate of the bill of materials pass", notices_missing("- serde 1.0.0\n- memchr 2.7.0\n", bom, linked) == ([], [])))
+    results.append(("notices that leave a linked crate of the bill out are refused", notices_missing("- serde 1.0.0\n", bom, linked)[0] == ["memchr 2.7.0"]))
+    results.append(("a crate the bill lists and the program does not link needs no notice, and is said", notices_missing("- serde 1.0.0\n", bom, {"serde 1.0.0"}) == ([], ["memchr 2.7.0"])))
+    about = read_toml(ROOT / "packaging" / "notices" / "about.toml")
+    results.append(("cargo-about accepts exactly the licences the policy admits", sorted(about["accepted"]) == sorted(allow)))
+    results.append(("every npm package lists the notices among its files", all(NOTICES in m["files"] for m in manifests)))
+    unnoticed = Release()
+    try:
+        archive(unnoticed, platform["target"], program, Path(tempfile.gettempdir()) / "unnoticed")
+        refused_pack = False
+    except SystemExit as stop:
+        refused_pack = "--notices" in str(stop.code)
+    results.append(("nothing is packed without the notices", refused_pack))
     with tempfile.TemporaryDirectory() as folder:
         packed = tar_gz(Path(folder) / "a.tar.gz", "a", [("munus", b"munus", 0o755)]).read_bytes()
     tar = gzip.decompress(packed)
@@ -988,10 +1060,18 @@ def main() -> None:
     platform.add_argument("--target", required=True)
     platform.add_argument("--binary", required=True, type=Path)
     platform.add_argument("--out", required=True, type=Path)
-    commands.add_parser("chooser").add_argument("--out", required=True, type=Path)
+    platform.add_argument("--notices", required=True, type=Path)
+    chooser = commands.add_parser("chooser")
+    chooser.add_argument("--out", required=True, type=Path)
+    chooser.add_argument("--notices", required=True, type=Path)
+    cover = commands.add_parser("notices-cover")
+    cover.add_argument("--notices", required=True, type=Path)
+    cover.add_argument("--boms", required=True, type=Path)
+    cover.add_argument("--tree", required=True, type=Path)
     commands.add_parser("check-wheel").add_argument("files", nargs="+", type=Path)
     commands.add_parser("npm-order").add_argument("--within", required=True)
     commands.add_parser("check")
+    commands.add_parser("notices-name")
     commands.add_parser("build-licences")
     commands.add_parser("runtime").add_argument("name", choices=["node", "python"])
     commands.add_parser("npm-can-stage").add_argument("version")
@@ -1005,6 +1085,8 @@ def main() -> None:
     if args.command == "pin":
         return pin(args.tool)
     release = Release()
+    if getattr(args, "notices", None) is not None and args.command in ("platform", "chooser"):
+        release.notices = args.notices.read_bytes()
     if args.command == "matrix":
         include = [
             {
@@ -1026,6 +1108,10 @@ def main() -> None:
         print("\n".join(f"{args.within.rstrip('/')}/{name}" for name in npm_order(release)))
     elif args.command == "check":
         self_check(release)
+    elif args.command == "notices-name":
+        print(release.notices_file())
+    elif args.command == "notices-cover":
+        notices_cover(args.notices, args.boms, args.tree)
     elif args.command == "build-licences":
         build_licences(release)
     elif args.command == "runtime":
@@ -1048,6 +1134,7 @@ def main() -> None:
             print(written)
     elif args.command == "files":
         files = [name for bundle in release.bundles() for name in [*bundle["subjects"], bundle["bom"]]]
+        files.append(release.notices_file())
         print("\n".join(sorted(files)))
     elif args.command == "manifests":
         packages = [release.platform_manifest(platform) for platform in release.platforms]
