@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use crate::finding::{Finding, relative};
-use crate::stages::cargo_messages::place;
+use crate::stage::cargo_messages::place;
 
 /// Returns a finding for each of cargo's own lints on `stderr`: a heading,
 /// then a `-->` line that names the manifest.

@@ -185,7 +185,7 @@ impl Tree {
         let text = system
             .read(&context.root.join(table::PATH))
             .map_err(|why| unreadable(table::PATH, &why))?;
-        let map = table::read(&text).map_err(|_| {
+        let map = crate::map::read::read(&text).map_err(|_| {
             ToolFailure::new(
                 "xtask",
                 &format!("The map `{}` has a fault, so the rows', contexts' and layers' lines of the hubs are unknown, and no hub was judged", table::PATH),

@@ -13,21 +13,21 @@ Members outside the rows: `xtask` imports nothing of the workspace, `replay` onl
 - **A stage reaches programs, files and the clock only through the one `System` value,** so that no test of the crate starts a program, touches a file or reads the time. Held by the fake of `xtask/tests/verify/` and `clippy::disallowed_methods`.
 - **The workspace's lints are set once, in `[workspace.lints]` of the root `Cargo.toml`, and each is denied,** so that `cargo clippy` alone gives `verify`'s verdict. Every crate inherits them: `cargo::missing_lints_inheritance` refuses a manifest with no `[lints]`, and `LINTS-001` one whose `[lints]` lack `workspace = true`.
 - **A suppression is `#[expect(lint, reason = "…")]` on the item where the lint fires,** so that it is judged where it sits and fails once stale. `allow` is refused (`clippy::allow_attributes`; `LINTS-002` for an inner `#![allow]` and any `ast-grep-ignore` comment).
-- **The known findings only shrink:** a finding in `known.toml` is not reported; a stale entry is `[known]`, an added entry or a raised `size` `KNOWN-001` until a commit's trailer names it; only `sizes`, `ast-grep` and `map` are listed. Held by `xtask/tests/verify/known.rs`.
+- **The known findings only shrink:** a finding in `known.toml` is not reported; a stale entry is `[known]`, an added entry or a raised `size` `KNOWN-001` until a commit's trailer names it; only `sizes`, `ast-grep`, `map` and `features` are listed. Held by `xtask/tests/verify/known.rs`.
 - **A test removed, skipped or loosened is `TEST-016` until a commit's trailer names it,** so that coverage never falls in silence; a rename is a removal. Held by `weakened.rs`. A configured switch is too for pytest, refused elsewhere (`xtask/src/stages/nextest/switched.rs`).
 - **A lint enters with a case that must fail,** replayed from a real run by `xtask/tests/verify/`, so that it is known to bite; `xtask/tests/verify/main.rs` states where each kind keeps its case.
-- **The map lint judges a crate by its folder and the dependencies its manifest declares, never by its source,** so that what may import what is a fact of the manifests. `xtask/src/map/mod.rs` states what it reads and each rule. Held by `xtask/tests/verify/map.rs`.
-- **The dependencies meet `deny.toml`,** so that a licence, a source or a second way to a supplier never enters in silence: `deny` runs cargo-deny's licences, sources and bans offline, where a supplier is one line of `[bans] deny`, wrapped by its one adapter (`MAP-006`); no `deny.toml` is one `[deny]` finding. `shear` finds a declared dependency that nothing uses, tests' too; `package` packages each published crate offline, refusing one lacking `LICENSE` or `NOTICE`.
+- **The map lint judges a crate by its folder and declared dependencies, and its modules by their uses (`MAP-011`),** so that what may import what is a fact. `xtask/src/map/mod.rs` states what it reads and each rule; held by `xtask/tests/verify/map.rs`. `xtask/src/lib.rs` tables the order of `xtask`'s modules: `MAP-011` refuses a use closing a circle, `map/order.rs` there a use against the order, an unlisted module, a stale table.
+- **The dependencies meet `deny.toml`,** so that no licence, source or second way to a supplier enters unseen; a supplier is one `[bans] deny` line wrapped by its adapter (`MAP-006`). What `deny`, `shear`, `features` and `package` each refuse: `xtask/src/stages/dependencies/mod.rs`.
 - **A member outside `crates/` states `publish = false`,** so that a tool is never published. Held by `package`.
 - **A new exact copy of code fails, and one the base holds does not** (`jscpd`, outside each `tests/` folder), so that pasted code never enters in silence. A meant copy is marked in place: `// jscpd:ignore-start: <reason>` above it, `// jscpd:ignore-end` below.
 - **Every hub holds its class's allowance, its fixed form and its generated lines, and what it names resolves,** so that what agents read stays short and true. Held by GUIDE-001 to GUIDE-003, the stage `guides` of `xtask/src/stages/guides/`, whose `class.rs` lists the classes.
 - **Rust code is held by the compiler and Clippy first, by an ast-grep rule where a syntax pattern holds it, and by a stage of `xtask/src/rules/` only where neither can,** so that each rule has the cheapest holder that bites.
 - **A test may run 4 seconds (`TEST-027`),** so that a slow test is found when it lands (`xtask/src/rules/time.rs`).
-- **Each tool that `verify` runs has one pin, in one home,** so that a laptop and CI run one version: the compiler's and its targets', `channel` and `targets` of the root `rust-toolchain.toml`; Node's and pnpm's, `engines` of `site/package.json`; the rest, `[package.metadata.pins]` of `xtask/Cargo.toml`, and CI's checksums beside them. Held by `cargo xtask doctor` (`PIN-001`); the release's: `doctor --release`.
+- **Each tool that `verify` runs has one pin, in one home,** so that a laptop and CI run one version: the compiler's and targets', the root `rust-toolchain.toml`; Node's and pnpm's, `engines` of `site/package.json`; the rest, `[package.metadata.pins]` of `xtask/Cargo.toml`, and CI's checksums beside them. Held by `cargo xtask doctor` (`PIN-001`); the release's: `doctor --release`.
 - **`cargo xtask gen` alone writes the generated files,** so that one command mends a stale one. The stage `gen` finds a stale file (`[gen]`), and one that breaks a client written against its copy at the base (`OUT-003`), by the generator's own rules. Held by `xtask/tests/verify/gen.rs`.
 - **`verify` rewrites no file, and writes into the tree only what `site/.gitignore` names,** so that a run leaves the checkout as it was: all else lives under `<target>/xtask/`.
 - **`replay` follows the kit's page:** a vector passes, fails at its first difference, or is out of scope where the driver answers not built; only a failure fails a run. `replay/src/kernel.rs` holds the kernel's driver. Held by `replay/tests/replay/`.
-- **`cargo xtask ci` makes every decision of `.github/workflows/ci.yml`** (`xtask/src/ci/`; cases `xtask/tests/ci/`); `main`'s run judges no change; a held path enters `xtask/src/ci/held.rs` with its owners' line.
+- **`cargo xtask ci` makes every decision of `.github/workflows/ci.yml`,** held by `xtask/tests/ci/`: `main` judges no change, a judging step is held whole (`xtask/src/ci/shape/required.rs`), a held path enters `xtask/src/ci/held.rs` with its line.
 - **A message says what happened, and its fix what to do, each in full sentences with identifiers in backticks,** so that a finding needs nothing beside it. No "please", "sorry", "illegal", "bad", "soon", "new" or "currently".
 
 ## Map
@@ -52,7 +52,7 @@ Owns:
 - **generator**: a crate's example that writes files the repository commits, one entry of `GENERATORS`.
 - **generated file**: what a generator writes, never edited by hand.
 
-Translates at: each module under `xtask/src/stages/`, `xtask/src/gen/report.rs`, `xtask/src/rules/structural.rs` and `xtask/src/map/workspace.rs`, where a tool's own report becomes findings.
+Translates at: each module of `xtask/src/stage/` and `stages/`, `xtask/src/gen/report.rs`, `xtask/src/rules/structural.rs` and `xtask/src/map/workspace.rs`, where a tool's own report becomes findings.
 
 Never says: error, for a finding; gate, for a stage.
 
@@ -68,7 +68,7 @@ cargo xtask verify --tests  # the tests alone
 cargo xtask verify --format json  # the same findings as JSON, one a line; or `github`
 cargo xtask gen  # every generated file; `--check` writes none
 cargo nextest run -p xtask  # this crate's tests
-.github/ci-smoke.sh  # after a CI change: `ci-ok` bites and passes
+.github/ci-smoke.sh  # after a CI change: `ci-ok` bites, passes
 cargo run -q -p replay -- PATH...  # against the kernel's driver
 cargo nextest run -p xtask -E 'test(/^(lints|map|site|guides|dependencies|jscpd|kernel)::/)'  # the cases of the planted faults
 git commit -m '<subject>' -m 'Known-Finding: <LINT> "<key>" <reason>'  # admits one entry; KNOWN-001's fix prints it

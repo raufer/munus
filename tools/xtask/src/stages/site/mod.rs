@@ -14,13 +14,12 @@
 //! The toolchain is pinned in `site/package.json`, its one home, which pnpm
 //! enforces (`engine-strict`) and `cargo xtask doctor` checks.
 
-pub mod pins;
 pub mod report;
 
 use crate::context::Context;
 use crate::finding::{Outcome, ToolFailure};
+use crate::stage::tool::{Tool, at_file};
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::{Tool, at_file};
 use crate::system::{Invocation, Output, System};
 
 /// The member's folder, from the root.

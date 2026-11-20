@@ -5,3 +5,22 @@
 # `"<path>" = { size = <n>, reason = "..." }`, any other
 # `"<path>: <the finding's line, trimmed>" = "<reason>"`. The list only
 # shrinks: `tools/AGENTS.md` says how a row is admitted.
+
+[MAP-011]
+"crates/cli/cli/src/command.rs: use crate::{Error, describe};" = "a use in the knot of `command` and `describe` of `cli`; the command line's next piece breaks the knot, and drops this row"
+"crates/cli/cli/src/describe/lookup.rs: use crate::command::Ran;" = "a use in the knot of `command` and `describe` of `cli`; the command line's next piece breaks the knot, and drops this row"
+"crates/cli/cli/src/describe/lookup.rs: use crate::{Command, Error, Tree, nearest, shell};" = "a use in the knot of `command` and `describe` of `cli`; the command line's next piece breaks the knot, and drops this row"
+"crates/cli/cli/src/describe/mod.rs: use crate::command::{Ran, SHARED_REASONS};" = "a use in the knot of `command` and `describe` of `cli`; the command line's next piece breaks the knot, and drops this row"
+"crates/cli/cli/src/describe/mod.rs: use crate::{Command, Error, Tree, shell};" = "a use in the knot of `command` and `describe` of `cli`; the command line's next piece breaks the knot, and drops this row"
+"crates/wire/src/leaf.rs: use crate::pairing::{Details, check_code, coded};" = "a use in the knot of `leaf`, `open`, `pairing`, `reason` and `refusal` of `wire`; the wire's next piece breaks the knot, and drops this row"
+"crates/wire/src/leaf.rs: use crate::{Code, Open, Path, Reason, Text};" = "a use in the knot of `leaf`, `open`, `pairing`, `reason` and `refusal` of `wire`; the wire's next piece breaks the knot, and drops this row"
+"crates/wire/src/open.rs: use crate::{Effect, Name, Reason};" = "a use in the knot of `leaf`, `open`, `pairing`, `reason` and `refusal` of `wire`; the wire's next piece breaks the knot, and drops this row"
+"crates/wire/src/pairing.rs: use crate::{Code, Open, Reason};" = "a use in the knot of `leaf`, `open`, `pairing`, `reason` and `refusal` of `wire`; the wire's next piece breaks the knot, and drops this row"
+"crates/wire/src/reason.rs: use crate::Code;" = "a use in the knot of `leaf`, `open`, `pairing`, `reason` and `refusal` of `wire`; the wire's next piece breaks the knot, and drops this row"
+"crates/wire/src/reason.rs: use crate::Refusal;" = "a use in the knot of `leaf`, `open`, `pairing`, `reason` and `refusal` of `wire`; the wire's next piece breaks the knot, and drops this row"
+"crates/wire/src/refusal.rs: use crate::{ExitClass, Open, Reason, Text};" = "a use in the knot of `leaf`, `open`, `pairing`, `reason` and `refusal` of `wire`; the wire's next piece breaks the knot, and drops this row"
+"crates/wire/src/line.rs: use crate::{Code, NextAction, Open, Output, Reason, Text};" = "a use in the knot of `line` and `output` of `wire`; the wire's next piece breaks the knot, and drops this row"
+"crates/wire/src/output.rs: use crate::line::{Is, OutputError, Refused, Success};" = "a use in the knot of `line` and `output` of `wire`; the wire's next piece breaks the knot, and drops this row"
+
+[features]
+"crates/cli/cli/Cargo.toml: jsonschema = { version = \"=0.60.2\", default-features = false }" = "`referencing`, which the tests of `cli` reach through `jsonschema`, turns on five features of `hashbrown` that the product build does not hold: `allocator-api2`, `default-hasher`, `equivalent`, `inline-more` and `raw-entry`; each changes nothing for code that does not use it"

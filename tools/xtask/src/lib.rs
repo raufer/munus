@@ -34,6 +34,30 @@
 //! tests turn on are [`stages::dependencies`]; code written twice is
 //! [`stages::jscpd`]. What the workflow asks of the tool, its plan and the
 //! verdict of its one required job, is [`ci`].
+//!
+//! The top-level modules run in one order, lowest first, which [`ORDER`]
+//! holds: each module uses only those above it in the table, and the root
+//! composes them all. `MAP-011` refuses a use that closes a circle; the test
+//! of the order, beside the map's tests, refuses any use against the table,
+//! a module the table does not list, and a table out of step with [`ORDER`].
+//!
+//! | Module | Holds |
+//! |---|---|
+//! | `system` | the machine: programs, files, the environment, the clock |
+//! | `finding` | a finding, an exit, a tool's failure |
+//! | `context` | what every stage knows before it runs, the change's shape among it |
+//! | `change` | the change read from git, the files each crate reads, what a change affects |
+//! | `stage` | a stage, and what every stage shares to run a tool and read its report |
+//! | `doctor` | each pinned tool and where it is pinned; `cargo xtask doctor` |
+//! | `report` | what a run prints |
+//! | `map` | the map and its lints |
+//! | `rules` | the rules that no compiler lint holds |
+//! | `known` | the known findings and the trailers |
+//! | `gen` | the generated files; `cargo xtask gen` |
+//! | `ci` | what the workflow asks of the tool; `cargo xtask ci` |
+//! | `release` | the release's stage and checks |
+//! | `stages` | every stage of `verify`, and the list that composes them |
+//! | `args` | the command line |
 
 pub mod args;
 pub mod change;
@@ -52,7 +76,8 @@ pub mod stages;
 pub mod system;
 
 pub use change::{affected, changed};
-pub use report::{junit, render};
+pub use report::render;
+pub use stage::junit;
 
 use std::io::Write;
 
@@ -62,6 +87,13 @@ use crate::finding::{Exit, Outcome};
 use crate::render::Format;
 use crate::stage::{Scope, Stage};
 use crate::system::System;
+
+/// The crate's top-level modules, lowest first: each uses only those before
+/// it. The table of the crate's own text states the same order.
+pub const ORDER: [&str; 15] = [
+    "system", "finding", "context", "change", "stage", "doctor", "report", "map", "rules", "known",
+    "gen", "ci", "release", "stages", "args",
+];
 
 /// Runs the command that `args` names, prints what it found, and returns the
 /// exit it earns.
@@ -92,7 +124,7 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             };
             if all {
                 whole(&mut context);
-            } else if let changed::Change::Known { paths, .. } = &context.change
+            } else if let context::Change::Known { paths, .. } = &context.change
                 && !paths.is_empty()
             {
                 context.reads = change::reads::read(&context, system);
@@ -133,13 +165,13 @@ fn print(lines: &[String], out: &mut dyn Write) -> Exit {
 /// the changed set is unknown to the rest.
 fn whole(context: &mut Context) {
     let why = match &context.change {
-        changed::Change::Unknown(why) => why.clone(),
-        changed::Change::Known { base, from, paths } => format!(
+        context::Change::Unknown(why) => why.clone(),
+        context::Change::Known { base, from, paths } => format!(
             "`--all` asks for every stage over the whole workspace; the change against `{base}`, from `{from}`, holds {} path(s), which the stages that judge a change against its base read.",
             paths.len()
         ),
     };
-    let measured = std::mem::replace(&mut context.change, changed::Change::Unknown(why));
+    let measured = std::mem::replace(&mut context.change, context::Change::Unknown(why));
     context.measured = Some(measured);
 }
 

@@ -19,11 +19,10 @@ pub mod shear;
 
 use std::collections::BTreeMap;
 
-use crate::changed::Change;
-use crate::context::Context;
+use crate::context::{Change, Context};
 use crate::finding::{Outcome, ToolFailure};
 use crate::map::workspace::{self, Member, Section};
-use crate::stages::{CARGO_INSTALL, Tool, cargo};
+use crate::stage::tool::{CARGO_INSTALL, Tool, cargo};
 use crate::system::System;
 
 /// The lockfile, from the root.

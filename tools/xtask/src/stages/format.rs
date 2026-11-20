@@ -21,9 +21,10 @@ use std::path::{Path, PathBuf};
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
+use crate::stage::cargo_messages::place;
+use crate::stage::tool::{Tool, rust_decision};
 use crate::stage::{Decision, Kind, Note, Report, Stage};
-use crate::stages::cargo_messages::place;
-use crate::stages::{Tool, cargo_for, nested, rust_decision};
+use crate::stages::{cargo_for, nested};
 use crate::system::System;
 
 /// The stage's name, and the id of its findings.

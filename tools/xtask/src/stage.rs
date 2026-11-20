@@ -8,6 +8,11 @@
 //! never taken for one that passed. A later lint is one more [`Stage`] in the
 //! list that `crate::stages::standard` returns.
 
+pub mod cargo_lints;
+pub mod cargo_messages;
+pub mod junit;
+pub mod tool;
+
 use std::collections::BTreeSet;
 use std::thread;
 use std::time::Duration;

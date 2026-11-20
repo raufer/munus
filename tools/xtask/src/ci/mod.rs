@@ -8,7 +8,9 @@
 //!   key its caches by; nothing in the workflow states a version.
 //! - `ci plan --event EVENT [--ref REF] [--base BASE]` prints `due=<jobs>`:
 //!   the jobs that the run is due ([`plan`]); `--ref` is the ref the run
-//!   started on, which a run started by hand needs. When `verify` is due it
+//!   started on, which a run started by hand needs. A `--base` that is empty,
+//!   or all zeros as a push that makes a branch gives it, is no base, so the
+//!   workflow passes it as GitHub gives it, in one exact line. When `verify` is due it
 //!   also prints `against=<base>`, what `verify` judges the change against:
 //!   a pull request's base, and `HEAD` on `main`, where a change judged on
 //!   its pull request is not judged again.
@@ -31,16 +33,16 @@ use std::path::{Path, PathBuf};
 
 use crate::changed::Base;
 use crate::context::Context;
+use crate::doctor::pins;
 use crate::doctor::{PinFile, Pinned, entry};
 use crate::finding::{Outcome, ToolFailure};
-use crate::stages::site::pins;
 use crate::system::System;
 
 /// The workflow whose jobs these commands serve, from the repository's root.
 pub const WORKFLOW: &str = ".github/workflows/ci.yml";
 
 /// The one job that the repository requires, which answers for the run.
-pub const REQUIRED: &str = "ci-ok";
+pub const CHECK: &str = "ci-ok";
 
 /// Where `ci-ok` and `rules` keep the tool that `plan` built, once checked
 /// against its SHA-256: the one path from which a job runs it.
@@ -138,7 +140,9 @@ pub fn parse(args: &[String]) -> Result<Ask, ToolFailure> {
         "plan" => Ok(Ask::Plan {
             event: needed("--event")?,
             reference: value("--ref"),
-            base: value("--base").map_or(Base::Default, Base::Given),
+            base: value("--base")
+                .filter(|base| base.chars().any(|c| c != '0'))
+                .map_or(Base::Default, Base::Given),
         }),
         "verdict" => Ok(Ask::Verdict {
             due: needed("--due")?

@@ -27,6 +27,14 @@ fn failed(line: usize, at: &str, why: &str) -> Replayed {
     }
 }
 
+/// The vectors written to pass pass on the stand-in driver.
+///
+/// Scenario: four vectors, each replayed through a fresh stand-in: a seat taken and a send
+/// with its reads; a send repeated and refused by the repeats guard; a task taken by the
+/// name that its send bound; and a waiting task taken after the clock moves.
+///
+/// Expected behavior:
+/// - each passes, after 2, 3, 4 and 5 steps in turn.
 #[test]
 fn the_vectors_written_to_pass_pass_on_the_stand_in() {
     for (name, steps) in [
@@ -43,6 +51,16 @@ fn the_vectors_written_to_pass_pass_on_the_stand_in() {
     }
 }
 
+/// A vector fails at its first difference, in a step's answer or in a read after a step.
+///
+/// Scenario: replayed through the stand-in driver, a vector that expects a send to be gated
+/// where the stand-in admits it, and one that expects that send's task to be taken after the
+/// clock moves, where nobody took it.
+///
+/// Expected behavior:
+/// - the first fails at line 3, `step 2 outcome`: `expected "gated", got "admitted"`;
+/// - the second fails at line 4, `step 3 read {"task": "@task1"}.position`: `expected
+///   "taken", got "waiting"`.
 #[test]
 fn a_vector_fails_at_its_first_difference_in_a_step_s_answer_or_in_a_read_after_a_step() {
     assert_eq!(
@@ -59,6 +77,14 @@ fn a_vector_fails_at_its_first_difference_in_a_step_s_answer_or_in_a_read_after_
     );
 }
 
+/// A name used before anything bound it fails the step that uses it.
+///
+/// Scenario: a vector, replayed through the stand-in driver, whose second step takes the
+/// task `@task1`, which no step bound.
+///
+/// Expected behavior:
+/// - the vector fails at line 3, `step 2`: `the name @task1 is used before anything bound
+///   it`.
 #[test]
 fn a_name_used_before_anything_bound_it_fails_the_step_that_uses_it() {
     assert_eq!(
@@ -71,6 +97,16 @@ fn a_name_used_before_anything_bound_it_fails_the_step_that_uses_it() {
     );
 }
 
+/// An input or a read not built puts the vector out of scope, with what stopped it.
+///
+/// Scenario: replayed through the stand-in driver, a vector whose second step is a `courier`
+/// step, which the stand-in has not built, and one whose first step reads a seat, a read the
+/// stand-in has not built.
+///
+/// Expected behavior:
+/// - the first is out of scope at line 3, `step 2`, where `courier` is not built;
+/// - the second is out of scope at line 2, `step 1 read {"seat": "agent/ana"}`, where `read
+///   seat` is not built.
 #[test]
 fn an_input_or_a_read_not_built_puts_the_vector_out_of_scope_with_what_stopped_it() {
     assert_eq!(
@@ -94,6 +130,14 @@ fn an_input_or_a_read_not_built_puts_the_vector_out_of_scope_with_what_stopped_i
     );
 }
 
+/// A difference that comes before what is not built still fails the vector.
+///
+/// Scenario: a vector, replayed through the stand-in driver, whose first step expects its
+/// entry at revision 7, where the stand-in gives 1, and then reads a seat, a read the
+/// stand-in has not built.
+///
+/// Expected behavior:
+/// - the vector fails at line 2, `step 1 entries[0].revision`: `expected 7, got 1`.
 #[test]
 fn a_difference_that_comes_before_what_is_not_built_still_fails_the_vector() {
     assert_eq!(
@@ -105,6 +149,15 @@ fn a_difference_that_comes_before_what_is_not_built_still_fails_the_vector() {
     );
 }
 
+/// The kernel's driver passes no vector, and puts each one that is in the form out of scope at
+/// its first step.
+///
+/// Scenario: each of the tool's own vectors that is in the form, replayed through the
+/// kernel's driver, which answers every input and every read as not built.
+///
+/// Expected behavior:
+/// - each is out of scope at line 2, `step 1`, where what is not built is its first step's
+///   input, in that input's own words.
 #[test]
 fn the_kernel_s_driver_passes_no_vector_and_puts_each_readable_one_out_of_scope_at_its_first_step()
 {
@@ -186,6 +239,21 @@ fn first_answer_that_differs<D: Driver>(driver: &mut D, name: &str) -> Option<u6
     None
 }
 
+/// A fault in the state that no answer shows for three steps is caught at the step that
+/// makes it.
+///
+/// Scenario: a vector of two seats taken, a send that makes a waiting task, three steps that
+/// move the clock, then the task taken. A stand-in planted at step 4 makes the task's
+/// custodian `cy` after that step, with no entry, so that no step's answer shows it until the
+/// take at step 7 is refused.
+///
+/// Expected behavior:
+/// - with no fault planted, the vector passes after 7 steps;
+/// - with the fault planted, it fails at line 5, `step 4 read {"task": "@task1"}.position`:
+///   `expected "waiting", got "taken"`;
+/// - with the fault planted, a replay that compared the steps' answers alone, and no read,
+///   would first differ at step 7;
+/// - with no fault planted, such a replay finds no difference.
 #[test]
 fn a_fault_in_the_state_that_no_answer_shows_for_three_steps_is_caught_at_the_step_that_makes_it() {
     let name = "a-change-that-no-answer-shows-for-three-steps";

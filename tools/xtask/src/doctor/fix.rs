@@ -3,8 +3,8 @@
 //! move the pin, by the file that holds it.
 
 use super::{CHANNEL, PinFile, Pinned, TOOLCHAIN};
-use crate::stages::reuse;
-use crate::stages::site::pins::{self, ENGINES, PACKAGE_MANAGER};
+use crate::doctor::package;
+use crate::doctor::pins::{self, ENGINES, PACKAGE_MANAGER};
 
 impl Pinned {
     /// Returns how to install the tool at `version`, as an instruction.
@@ -20,7 +20,7 @@ impl Pinned {
             Self::Uv => format!("Install `uv` {version}, and put it on `PATH`."),
             Self::Reuse => format!(
                 "Run `uvx --from '{}' reuse --version` alone to read why it does not start.",
-                reuse::package(version)
+                package(version)
             ),
             Self::AstGrep
             | Self::Deny

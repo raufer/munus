@@ -10,7 +10,7 @@ The root hub: read it first; the hub nearest the file you change adds to it.
 - **A suppression names its lint and its reason, in place,** so that it is judged where it sits; the list of known findings only shrinks. Held by `allow_attributes`, `allow_attributes_without_reason`, LINTS-002, KNOWN-001 and `[known]`.
 - **A closed sum is matched in full, with no wildcard arm,** so that a new case fails where it is not handled. Held by `wildcard_enum_match_arm`, `match_wildcard_for_single_variants` and, on the kernel's positions, SUM-001.
 - **No panic and no `unsafe`,** so that a failure is a value its caller sees. `unsafe_code` is forbidden, and `unwrap_used`, `expect_used` and `panic` are denied.
-- **A file holds at most 500 lines, a function 80, a folder 15 modules,** so that each is read in one sitting. Held by STRUCT-001, `too_many_lines` and STRUCT-006.
+- **A file holds at most 500 lines besides its tests' docstrings, a function 80, a folder 15 modules,** so each is read in one sitting. Held by STRUCT-001, `too_many_lines` and STRUCT-006.
 - **A unit test does no input or output and is deterministic:** the clock is a parameter, randomness is seeded, nothing sleeps; so that a failure repeats. Held by TEST-002 and the disallowed clocks and `sleep`.
 - **Each test has a time allowance,** so that a slow test is found when it lands. Held by TEST-027.
 - **Ports arrive as one value, and there is no global slot** (PORT-001), so that a test sees every port it uses. The fakes of the door and of the callouts each pass their port's suite. The store has no fake: a test that needs a store runs on the embedded store opened in memory, behind a wrapper that injects faults.

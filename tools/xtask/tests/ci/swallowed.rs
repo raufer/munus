@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The secret scan's self-check and the site's audit cannot be let through:
-//! each form of letting a failure pass, planted around each of the two in a
-//! copy of the workflow, is a finding at its step's line, and a form whose
-//! failing branch fails is not.
+//! The forms that let the failure of the secret scan's self-check or of the
+//! site's audit through, each still a finding: each is planted around the
+//! command in a copy of the workflow, and the held step that runs it is its
+//! script changed. A form whose own branch fails is not the stated script
+//! either.
 
 use xtask::ci::shape::findings;
 
@@ -17,24 +18,14 @@ const CANARY: &str = "bash .github/secrets-canary.sh \"$RUNNER_TEMP/canary\" \"$
 /// The indent of a script's lines in the workflow.
 const INDENT: &str = "          ";
 
-/// The forms that let a command's failure through, each with what the
-/// finding says of it; `{}` is the command.
-const FORMS: [(&str, &str); 6] = [
-    ("{} || true", "`||` runs a branch that does not fail"),
-    ("{} || :", "`||` runs a branch that does not fail"),
-    (
-        "{} || echo it failed",
-        "`||` runs a branch that does not fail",
-    ),
-    (
-        "({}; true)",
-        "it runs in a subshell with a command after it",
-    ),
-    ("set +e\n          {}", "`set +e` comes before it"),
-    (
-        "if {}; then echo it passed; fi",
-        "it is the condition of an `if` whose branch for its failure does not fail",
-    ),
+/// The forms that let a command's failure through; `{}` is the command.
+const FORMS: [&str; 6] = [
+    "{} || true",
+    "{} || :",
+    "{} || echo it failed",
+    "({}; true)",
+    "set +e\n          {}",
+    "if {}; then echo it passed; fi",
 ];
 
 /// The line and message of each finding of the workflow with `old` replaced
@@ -45,14 +36,6 @@ fn planted(old: &str, new: &str) -> Vec<(u32, String)> {
         .into_iter()
         .map(|finding| (finding.line, finding.message))
         .collect()
-}
-
-/// The line, from 1, of the workflow's line `line`.
-fn line_of(line: &str) -> u32 {
-    CI.lines()
-        .position(|each| each == line)
-        .and_then(|at| u32::try_from(at + 1).ok())
-        .unwrap_or(0)
 }
 
 /// The audit's `if`, from its first line to its `fi`.
@@ -67,51 +50,73 @@ fn audit_block() -> &'static str {
     CI.get(start..end).unwrap_or_default()
 }
 
+/// What the shape says of the held step `name` of `job` with its script
+/// changed, at its line.
+fn changed(job: &str, name: &str) -> (u32, String) {
+    let line = CI
+        .lines()
+        .position(|line| line == format!("      - name: {name}"))
+        .and_then(|at| u32::try_from(at + 1).ok())
+        .unwrap_or(0);
+    (
+        line,
+        format!(
+            "The step `{name}` of the job `{job}` runs another script than the one `REQUIRED` states, so a failure of what it judges may not fail the run."
+        ),
+    )
+}
+
+/// Every form that lets the self-check's failure through is found.
+///
+/// Scenario: the self-check's line is given each form that lets a failure
+/// through: `|| true`, `|| :`, `|| echo`, a subshell that ends true,
+/// `set +e` before it, and an `if` with no failing branch.
+///
+/// Expected behavior:
+/// - each form is one finding, the scan's step changed, at its line.
 #[test]
 fn every_form_that_lets_the_self_check_s_failure_through_is_found() {
-    let step = line_of("      - name: Scan the change's commits and messages for secrets");
-    for (form, said) in FORMS {
+    let wanted = [changed(
+        "verify",
+        "Scan the change's commits and messages for secrets",
+    )];
+    for form in FORMS {
         let found = planted(
             &format!("{INDENT}{CANARY}\n"),
             &format!("{INDENT}{}\n", form.replace("{}", CANARY)),
         );
 
-        assert_eq!(
-            found,
-            [(
-                step,
-                format!(
-                    "A step of `verify` runs `.github/secrets-canary.sh` so that its failure does not fail the step: {said}."
-                )
-            )],
-            "{form}"
-        );
+        assert_eq!(found, wanted, "{form}");
     }
 }
 
+/// Every form that lets the audit's failure through is found.
+///
+/// Scenario: the audit's `if` is replaced by each form that lets a failure
+/// through, as for the self-check.
+///
+/// Expected behavior:
+/// - each form is one finding, the audit's step changed, at its line.
 #[test]
 fn every_form_that_lets_the_audit_s_failure_through_is_found() {
-    let step = line_of("      - name: Audit the site's lockfile");
+    let wanted = [changed("advisories", "Audit the site's lockfile")];
     let block = audit_block();
-    for (form, said) in FORMS {
+    for form in FORMS {
         let found = planted(
             block,
             &format!("{INDENT}{}\n", form.replace("{}", "pnpm --dir site audit")),
         );
 
-        assert_eq!(
-            found,
-            [(
-                step,
-                format!(
-                    "A step of `advisories` runs `pnpm audit` so that its failure does not fail the step: {said}."
-                )
-            )],
-            "{form}"
-        );
+        assert_eq!(found, wanted, "{form}");
     }
 }
 
+/// An audit swallowed inside the condition of its `if` is found.
+///
+/// Scenario: the audit's condition is given a subshell that ends true.
+///
+/// Expected behavior:
+/// - one finding, the audit's step changed, at its line.
 #[test]
 fn an_audit_swallowed_inside_the_condition_of_its_if_is_found() {
     let found = planted(
@@ -119,32 +124,34 @@ fn an_audit_swallowed_inside_the_condition_of_its_if_is_found() {
         "          if ! (pnpm --dir site audit || true); then\n",
     );
 
-    assert_eq!(
-        found,
-        [(
-            line_of("      - name: Audit the site's lockfile"),
-            "A step of `advisories` runs `pnpm audit` so that its failure does not fail the step: `||` runs a branch that does not fail.".to_owned()
-        )]
-    );
+    assert_eq!(found, [changed("advisories", "Audit the site's lockfile")]);
 }
 
+/// A form whose branch fails is still not its held step's script.
+///
+/// Scenario: the audit written as `|| { …; exit 1; }`, and the self-check
+/// written inside a negated `if` that exits.
+///
+/// Expected behavior:
+/// - the braced audit is one finding, the audit's step changed;
+/// - the negated self-check is one finding, the scan's step changed.
 #[test]
-fn a_form_whose_branch_for_the_failure_fails_is_no_finding() {
-    let block = audit_block();
+fn a_form_whose_branch_fails_is_still_not_its_required_line() {
     let braced = planted(
-        block,
+        audit_block(),
         "          pnpm --dir site audit || { echo it failed; exit 1; }\n",
-    );
-    let otherwise = planted(
-        block,
-        "          if pnpm --dir site audit; then\n            echo it passed\n          else\n            exit 1\n          fi\n",
     );
     let negated = planted(
         &format!("{INDENT}{CANARY}\n"),
         &format!("{INDENT}if ! {CANARY}; then echo it failed; exit 1; fi\n"),
     );
 
-    assert_eq!(braced, Vec::new());
-    assert_eq!(otherwise, Vec::new());
-    assert_eq!(negated, Vec::new());
+    assert_eq!(braced, [changed("advisories", "Audit the site's lockfile")]);
+    assert_eq!(
+        negated,
+        [changed(
+            "verify",
+            "Scan the change's commits and messages for secrets"
+        )]
+    );
 }

@@ -95,6 +95,16 @@ mod tests {
         ExitClass::Transient,
     ];
 
+    /// The eight exit classes are numbered from zero to seven, each with the meaning
+    /// the contract gives it.
+    ///
+    /// Scenario: every member of `ExitClass`, in the order of its number, each with
+    /// its number and its meaning.
+    ///
+    /// Expected behavior:
+    /// - the classes read, in order, 0 `success`, 1 `generic`, 2 `usage`,
+    ///   3 `not found`, 4 `refused by state or rule`, 5 `unauthenticated`,
+    ///   6 `invalid input` and 7 `transient`.
     #[test]
     fn the_eight_classes_are_numbered_zero_to_seven_with_the_contract_s_meanings() {
         let table: Vec<(u8, &str)> = EVERY

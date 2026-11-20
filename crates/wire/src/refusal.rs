@@ -441,6 +441,13 @@ mod tests {
     use super::Code;
     use crate::ExitClass;
 
+    /// Each code's description in the schema is its meaning.
+    ///
+    /// Scenario: the members of the schema derived from `Code`, beside `Code::ALL`.
+    ///
+    /// Expected behavior:
+    /// - the members' descriptions are the codes' meanings, one for one and in
+    ///   order.
     #[test]
     fn each_code_s_description_in_the_schema_is_its_meaning() {
         let schema = serde_json::to_value(schemars::schema_for!(Code)).unwrap();
@@ -454,6 +461,13 @@ mod tests {
         assert_eq!(described, meanings);
     }
 
+    /// Each code sets its own exit class, and none sets success.
+    ///
+    /// Scenario: every code of `Code::ALL`, with the number of its exit class.
+    ///
+    /// Expected behavior:
+    /// - the seven codes set the exit classes 1 to 7, in order;
+    /// - no code sets the exit class `Success`.
     #[test]
     fn each_code_sets_its_own_exit_class_and_none_sets_success() {
         let numbers: Vec<u8> = Code::ALL
@@ -468,6 +482,14 @@ mod tests {
         );
     }
 
+    /// The seven codes are spelt in lower case with underscores, as their names.
+    ///
+    /// Scenario: `Code::ALL`, written as JSON as a list, and each code written alone.
+    ///
+    /// Expected behavior:
+    /// - the list is written
+    ///   `["generic","usage","not_found","refused","unauthenticated","invalid_input","transient"]`;
+    /// - each code alone is written as the text of its name.
     #[test]
     fn the_seven_codes_are_spelt_in_lower_case_with_underscores_as_their_names() {
         let spelt = serde_json::to_string(&Code::ALL).unwrap();

@@ -18,9 +18,9 @@
 use crate::context::{Context, Package as ContextPackage};
 use crate::finding::{Finding, Outcome};
 use crate::r#gen::copies::LICENCE_FILES;
+use crate::stage::cargo_lints::cargo_findings;
+use crate::stage::tool::{CARGO_INSTALL, Tool, at_file, cargo, rust_decision};
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::cargo_lints::cargo_findings;
-use crate::stages::{CARGO_INSTALL, Tool, at_file, cargo, rust_decision};
 use crate::system::System;
 
 /// The id of every finding of the stage.

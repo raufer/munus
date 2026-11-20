@@ -9,8 +9,8 @@
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::rules::crate_folders;
+use crate::stage::tool::rust_decision;
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::rust_decision;
 use crate::system::System;
 
 /// The id of a crate whose own `[lints]` do not inherit the workspace's.

@@ -17,6 +17,40 @@ use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::release::{HOME, LINT, WORKFLOW};
 use crate::system::System;
 
+/// Whether `part` is a number with no leading zero.
+pub(super) fn number(part: &str) -> bool {
+    !part.is_empty()
+        && part.bytes().all(|byte| byte.is_ascii_digit())
+        && (part == "0" || !part.starts_with('0'))
+}
+
+/// The version as `PyPI` spells it, when it takes one of the release's forms:
+/// `1.2.3` stays, and `1.2.3-alpha.1`, `1.2.3-beta.1`, `1.2.3-rc.1` are
+/// `1.2.3a1`, `1.2.3b1`, `1.2.3rc1`; `None` for any other form. The producer
+/// spells it the same way.
+#[must_use]
+pub fn python_spelling(version: &str) -> Option<String> {
+    let (release, pre) = match version.split_once('-') {
+        Some((release, pre)) => (release, Some(pre)),
+        None => (version, None),
+    };
+    let parts: Vec<&str> = release.split('.').collect();
+    if parts.len() != 3 || !parts.iter().all(|part| number(part)) {
+        return None;
+    }
+    let Some(pre) = pre else {
+        return Some(release.to_owned());
+    };
+    let (kind, count) = pre.split_once('.')?;
+    let short = match kind {
+        "alpha" => "a",
+        "beta" => "b",
+        "rc" => "rc",
+        _ => return None,
+    };
+    number(count).then(|| format!("{release}{short}{count}"))
+}
+
 /// What a release states, each read from its one home.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stated {
@@ -69,8 +103,7 @@ impl Stated {
     /// carry; the version itself when it takes none of the release's forms.
     #[must_use]
     pub fn python(&self) -> String {
-        crate::release::places::python_spelling(&self.version)
-            .unwrap_or_else(|| self.version.clone())
+        python_spelling(&self.version).unwrap_or_else(|| self.version.clone())
     }
 }
 

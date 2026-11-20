@@ -287,6 +287,16 @@ mod tests {
         Text::new(text).unwrap()
     }
 
+    /// Every text of the registry is a `Text`, and every declared key a `Name`.
+    ///
+    /// Scenario: every reason of `Reason::ALL`, with its message, its causes, its fix
+    /// and the keys of its details with their meanings; and every code of
+    /// `Code::ALL`, with its meaning.
+    ///
+    /// Expected behavior:
+    /// - each reason's message, causes and fix is a `Text`;
+    /// - each declared key is a `Name`, and its meaning a `Text`;
+    /// - each code's meaning is a `Text`.
     #[test]
     fn every_text_of_the_registry_is_a_text_and_every_declared_key_a_name() {
         for reason in Reason::ALL {
@@ -338,6 +348,14 @@ mod tests {
         }
     }
 
+    /// `Reason::ALL` holds every member of the sum once, in the sum's order.
+    ///
+    /// Scenario: the names of `Reason::ALL`, beside the members of the sum as the
+    /// schema derived from `Reason` lists them, which are every member the compiler
+    /// knows.
+    ///
+    /// Expected behavior:
+    /// - the two lists are equal, name for name and in order.
     #[test]
     fn the_list_holds_every_member_of_the_sum_once_and_in_its_order() {
         let listed: Vec<&str> = Reason::ALL.iter().map(|reason| reason.name()).collect();
@@ -348,6 +366,12 @@ mod tests {
         assert_eq!(listed, in_the_schema);
     }
 
+    /// No two reasons share a name.
+    ///
+    /// Scenario: the members of `Reason` as the schema derived from it lists them.
+    ///
+    /// Expected behavior:
+    /// - no name is given twice.
     #[test]
     fn no_two_reasons_share_a_name() {
         let names: Vec<String> = members_in_the_schema()
@@ -362,6 +386,13 @@ mod tests {
         );
     }
 
+    /// Each reason's description in the schema is its message.
+    ///
+    /// Scenario: each reason of `Reason::ALL`, beside the member at its place in the
+    /// schema derived from `Reason`.
+    ///
+    /// Expected behavior:
+    /// - each member's description is its reason's message.
     #[test]
     fn each_member_s_description_in_the_schema_is_its_message() {
         for (reason, (_, description)) in Reason::ALL.iter().zip(members_in_the_schema()) {
@@ -369,6 +400,13 @@ mod tests {
         }
     }
 
+    /// A reason is spelt on the wire as its name.
+    ///
+    /// Scenario: every reason of `Reason::ALL`, written as JSON and read back.
+    ///
+    /// Expected behavior:
+    /// - each is written as the text of its name;
+    /// - each is read back as the same reason.
     #[test]
     fn a_reason_is_spelt_on_the_wire_as_its_name() {
         for reason in Reason::ALL {
@@ -379,6 +417,16 @@ mod tests {
         }
     }
 
+    /// Each reason has its one code.
+    ///
+    /// Scenario: every reason of `Reason::ALL`, with its code.
+    ///
+    /// Expected behavior:
+    /// - the nine reasons have, in order: `unknown_command`, `unknown_option`,
+    ///   `missing_option`, `invalid_value` and `invalid_usage` the code `usage`;
+    ///   `unknown_name` the code `not_found`; `timed_out` the code `transient`;
+    ///   `invalid_setting` the code `usage`; and `internal_error` the code
+    ///   `generic`.
     #[test]
     fn each_reason_has_its_one_code() {
         let pairs: Vec<(&str, Code)> = Reason::ALL
@@ -401,6 +449,17 @@ mod tests {
         );
     }
 
+    /// Each reason's constructor gives the details its reason declares, and the
+    /// registry's texts.
+    ///
+    /// Scenario: a refusal made by the constructor of each reason of `Reason::ALL`,
+    /// each given texts of one letter, through a match that the compiler holds whole.
+    ///
+    /// Expected behavior:
+    /// - the refusal's details hold its reason's declared keys, in their order, and
+    ///   no other;
+    /// - the refusal's code is its reason's;
+    /// - the refusal's message and fix are its reason's.
     #[test]
     fn each_constructor_gives_the_details_its_reason_declares_and_the_registry_s_texts() {
         for reason in Reason::ALL {
@@ -416,6 +475,12 @@ mod tests {
         }
     }
 
+    /// A reason's fix never repeats its message.
+    ///
+    /// Scenario: every reason of `Reason::ALL`, with its message and its fix.
+    ///
+    /// Expected behavior:
+    /// - neither text holds the other.
     #[test]
     fn a_fix_never_repeats_its_message() {
         for reason in Reason::ALL {

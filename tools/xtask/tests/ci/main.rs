@@ -8,17 +8,19 @@
 
 mod elsewhere;
 mod held;
+mod required;
 mod rules;
 mod scanned;
+mod settings;
 mod shape;
 mod swallowed;
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use xtask::changed::{Change, Changed};
 use xtask::ci::plan;
 use xtask::ci::verdict::{Job, jobs, verdict};
+use xtask::context::{Change, Changed};
 use xtask::finding::Exit;
 use xtask::system::{Invocation, Output, RunError, System};
 
@@ -267,6 +269,15 @@ fn the_plan_is_due_verify_on_every_change_and_the_advisories_on_a_dependency_or_
 /// The repository's workflow, as committed.
 const CI: &str = include_str!("../../../../.github/workflows/ci.yml");
 
+/// `verify` judges the change against the base that the plan gives.
+///
+/// Scenario: the workflow as committed, read as its parsed document.
+///
+/// Expected behavior:
+/// - the job `plan` gives its step's `against=` as the output `against`;
+/// - the step `verify` reads that output as `AGAINST`;
+/// - its script runs `verify --all` against `AGAINST`, with no array of
+///   arguments.
 #[test]
 fn verify_judges_the_change_against_the_base_that_the_plan_gives() {
     let document = xtask::ci::shape::parse(CI).unwrap_or_default();
@@ -292,8 +303,7 @@ fn verify_judges_the_change_against_the_base_that_the_plan_gives() {
     assert_eq!(output, Some("${{ steps.plan.outputs.against }}"));
     assert_eq!(against, Some("${{ needs.plan.outputs.against }}"));
     assert!(
-        run.contains("args=(--all --base \"$AGAINST\")")
-            && run.contains("cargo xtask verify \"${args[@]}\""),
+        run.contains("cargo xtask verify --all --base \"$AGAINST\"") && !run.contains("args"),
         "{run}"
     );
 }
@@ -323,5 +333,46 @@ fn the_advisories_job_audits_the_site_s_lockfile_with_pnpm_at_its_pin() {
     assert!(
         pnpm.is_some_and(|pnpm| audit.is_some_and(|audit| pnpm < audit)),
         "{pnpm:?} {audit:?}"
+    );
+}
+
+/// A plan given an empty base, or one of zeros, has none.
+///
+/// Scenario: `ci plan` is given the base as GitHub gives it: empty on the
+/// schedule, forty zeros for a push that makes a branch, and a commit on a
+/// pull request.
+///
+/// Expected behavior:
+/// - the empty base is no base;
+/// - the base of zeros is no base;
+/// - the commit is the base given.
+#[test]
+fn a_plan_given_an_empty_base_or_one_of_zeros_has_none() {
+    let asked = |base: &str| {
+        let args = [
+            "plan",
+            "--event",
+            "push",
+            "--ref",
+            "refs/heads/main",
+            "--base",
+            base,
+        ]
+        .map(str::to_owned);
+        match xtask::ci::parse(&args) {
+            Ok(xtask::ci::Ask::Plan { base, .. }) => Some(base),
+            Ok(_) | Err(_) => None,
+        }
+    };
+    let sha = "0123456789abcdef0123456789abcdef01234567";
+
+    assert_eq!(asked(""), Some(xtask::changed::Base::Default));
+    assert_eq!(
+        asked("0000000000000000000000000000000000000000"),
+        Some(xtask::changed::Base::Default)
+    );
+    assert_eq!(
+        asked(sha),
+        Some(xtask::changed::Base::Given(sha.to_owned()))
     );
 }
