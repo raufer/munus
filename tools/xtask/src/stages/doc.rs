@@ -4,10 +4,11 @@
 
 use crate::context::Context;
 use crate::finding::Outcome;
+use crate::stage::cargo_lints;
+use crate::stage::cargo_messages::{Levels, compiler_findings};
+use crate::stage::tool::{CARGO_INSTALL, Tool, rust_decision};
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::cargo_lints;
-use crate::stages::cargo_messages::{Levels, compiler_findings};
-use crate::stages::{CARGO_INSTALL, Tool, cargo_for, rust_decision};
+use crate::stages::cargo_for;
 use crate::system::System;
 
 /// The documentation build.

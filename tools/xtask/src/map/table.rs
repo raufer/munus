@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Reads `crates/map.toml`, the map of what each row, context and layer may
-//! import, and refuses a map that the lint cannot judge by.
+//! The map of what each row, context and layer may import, as the lint
+//! judges by it; `read` reads `crates/map.toml` into it.
 //!
 //! A map with a fault is a finding of its own, `[map]`, at the faulty line,
-//! and no crate is judged by it. Every key the map may hold is read here, and
-//! an unknown one is a fault, so that a mistyped rule never passes as no rule.
-
-use toml::de::{DeTable, DeValue};
+//! and no crate is judged by it. Every key the map may hold is read, and an
+//! unknown one is a fault, so that a mistyped rule never passes as no rule.
 
 use crate::finding::Finding;
-use crate::map::check;
-use crate::map::reader::Reader;
 
 /// The map's path, from the repository's root.
 pub const PATH: &str = "crates/map.toml";
@@ -149,57 +145,6 @@ impl Table {
     }
 }
 
-/// Reads the map from its text.
-///
-/// # Errors
-///
-/// Returns one `[map]` finding for each fault, at its line.
-pub fn read(text: &str) -> Result<Table, Vec<Finding>> {
-    let document = DeTable::parse(text).map_err(|error| {
-        let at = error.span().map_or(0, |span| span.start);
-        vec![fault(
-            text,
-            at,
-            &format!(
-                "The file is not TOML that can be read: {}",
-                error.message().trim()
-            ),
-            "Correct the TOML at this line.",
-        )]
-    })?;
-    let mut reader = Reader {
-        text,
-        faults: Vec::new(),
-    };
-    let (table, listed) = reader.table(document.get_ref());
-    if !reader.faults.is_empty() {
-        return Err(reader.faults);
-    }
-    let faults = check::consistent(&table, &listed, text, &lines(document.get_ref()));
-    if faults.is_empty() {
-        Ok(table)
-    } else {
-        Err(faults)
-    }
-}
-
-/// The start of each section of the map, named `<section>.<name>`, and of
-/// each top-level list, named as it is.
-fn lines(document: &DeTable<'_>) -> Lines {
-    let mut lines = Vec::new();
-    for (section, value) in document {
-        if let DeValue::Table(entries) = value.get_ref() {
-            for name in entries.keys() {
-                let named = format!("{}.{}", section.get_ref(), name.get_ref());
-                lines.push((named, name.span().start));
-            }
-        } else {
-            lines.push((section.get_ref().to_string(), section.span().start));
-        }
-    }
-    lines
-}
-
 /// Returns a `[map]` finding at the line that holds byte `at` of `text`.
 #[must_use]
 pub fn fault(text: &str, at: usize, message: &str, fix: &str) -> Finding {
@@ -250,7 +195,7 @@ pub fn joined(items: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::read;
+    use crate::map::read::read;
 
     #[test]
     fn each_row_context_and_layer_keeps_its_says_line() {

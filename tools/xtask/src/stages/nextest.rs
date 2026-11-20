@@ -28,10 +28,10 @@ use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
 use crate::junit::{self, Failed, Timed};
 use crate::rules::time;
+use crate::stage::cargo_lints::cargo_findings;
+use crate::stage::cargo_messages::{Levels, compiler_findings, place};
+use crate::stage::tool::{Tool, cargo, rust_decision};
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::cargo_lints::cargo_findings;
-use crate::stages::cargo_messages::{Levels, compiler_findings, place};
-use crate::stages::{Tool, cargo, rust_decision};
 use crate::system::{Invocation, Output, System};
 
 /// The profile of `tools/xtask/nextest.toml` that `verify` runs.
@@ -307,9 +307,9 @@ mod tests {
             models: Vec::new(),
             pins: Vec::new(),
             home: "tools/xtask".to_owned(),
-            change: crate::changed::Change::Unknown(String::new()),
+            change: crate::context::Change::Unknown(String::new()),
             measured: None,
-            reads: crate::change::reads::Reads::Known(Vec::new()),
+            reads: crate::context::Reads::Known(Vec::new()),
         }
     }
 

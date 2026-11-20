@@ -15,51 +15,16 @@
 
 use toml::de::{DeTable, DeValue};
 
-use crate::changed::Change;
-use crate::context::Context;
+use crate::context::{Change, Context};
 use crate::finding::Finding;
 use crate::known::branch;
 use crate::map::table::line_of;
-use crate::release::stated::Stated;
+use crate::release::stated::{Stated, number, python_spelling};
 use crate::release::{HOME, LINT};
 use crate::system::System;
 
 /// What a bump changes, in one change; every finding's fix.
 pub const BUMP: &str = "A release's bump moves both numbers in one change: the program's version, `version` of `[workspace.package]` in the root `Cargo.toml`, which the program and each stable crate inherit; and the internal crates' `0.0.N`, by one, in each internal crate's manifest. With them move the `version` of each entry of `[workspace.dependencies]` that names a `path` (the program's for a stable crate, `0.0.N` for an internal one) and the published crates' entries in `Cargo.lock`, which `cargo update --workspace` rewrites. `packaging/release.toml` lists which crates are stable and which internal.";
-
-/// Whether `part` is a number with no leading zero.
-fn number(part: &str) -> bool {
-    !part.is_empty()
-        && part.bytes().all(|byte| byte.is_ascii_digit())
-        && (part == "0" || !part.starts_with('0'))
-}
-
-/// The version as `PyPI` spells it, when it takes one of the release's forms:
-/// `1.2.3` stays, and `1.2.3-alpha.1`, `1.2.3-beta.1`, `1.2.3-rc.1` are
-/// `1.2.3a1`, `1.2.3b1`, `1.2.3rc1`; `None` for any other form. The producer
-/// spells it the same way.
-#[must_use]
-pub fn python_spelling(version: &str) -> Option<String> {
-    let (release, pre) = match version.split_once('-') {
-        Some((release, pre)) => (release, Some(pre)),
-        None => (version, None),
-    };
-    let parts: Vec<&str> = release.split('.').collect();
-    if parts.len() != 3 || !parts.iter().all(|part| number(part)) {
-        return None;
-    }
-    let Some(pre) = pre else {
-        return Some(release.to_owned());
-    };
-    let (kind, count) = pre.split_once('.')?;
-    let short = match kind {
-        "alpha" => "a",
-        "beta" => "b",
-        "rc" => "rc",
-        _ => return None,
-    };
-    number(count).then(|| format!("{release}{short}{count}"))
-}
 
 /// N of an internal crate's version `0.0.N`, N at least 1; `None` for any
 /// other form.
@@ -380,7 +345,8 @@ fn moved(
 
 #[cfg(test)]
 mod tests {
-    use super::{internal_number, python_spelling};
+    use super::internal_number;
+    use crate::release::stated::python_spelling;
 
     #[test]
     fn a_version_takes_the_release_s_forms_and_pypi_spells_a_pre_release_its_way() {

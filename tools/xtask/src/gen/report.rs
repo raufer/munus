@@ -6,9 +6,9 @@
 use crate::context::Context;
 use crate::finding::{Finding, Outcome};
 use crate::r#gen::{Generator, OUT_003, STALE};
-use crate::stages::at_file;
-use crate::stages::cargo_lints::cargo_findings;
-use crate::stages::cargo_messages::{Levels, compiler_findings};
+use crate::stage::cargo_lints::cargo_findings;
+use crate::stage::cargo_messages::{Levels, compiler_findings};
+use crate::stage::tool::at_file;
 use crate::system::{Invocation, Output, System};
 
 /// Names one line of a generator's report.

@@ -13,10 +13,11 @@
 
 use crate::context::Context;
 use crate::finding::Outcome;
+use crate::stage::cargo_lints::cargo_findings;
+use crate::stage::cargo_messages::{Levels, compiler_findings};
+use crate::stage::tool::{Tool, rust_decision};
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::cargo_lints::cargo_findings;
-use crate::stages::cargo_messages::{Levels, compiler_findings};
-use crate::stages::{Tool, cargo_for, nested, rust_decision};
+use crate::stages::{cargo_for, nested};
 
 /// The names of Clippy's configuration, which `verify` reads at the root
 /// alone.

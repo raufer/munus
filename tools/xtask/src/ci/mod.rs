@@ -33,9 +33,9 @@ use std::path::{Path, PathBuf};
 
 use crate::changed::Base;
 use crate::context::Context;
+use crate::doctor::pins;
 use crate::doctor::{PinFile, Pinned, entry};
 use crate::finding::{Outcome, ToolFailure};
-use crate::stages::site::pins;
 use crate::system::System;
 
 /// The workflow whose jobs these commands serve, from the repository's root.

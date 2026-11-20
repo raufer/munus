@@ -14,7 +14,7 @@ use quick_xml::XmlVersion;
 use quick_xml::events::{BytesStart, Event};
 
 use crate::finding::Finding;
-use crate::stages::at_file;
+use crate::stage::tool::at_file;
 
 /// The type of a `<skipped>` that pytest writes for an expected failure.
 const XFAIL: &str = "pytest.xfail";

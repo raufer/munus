@@ -11,20 +11,22 @@
 //!
 //! In each, a package's features are what Cargo's resolver unifies for that
 //! build. A feature that the build of tests turns on, of a package that the
-//! product build holds without it, is a finding. `default` is never named
+//! product build holds without it, is a finding: one for each crate that
+//! asks and package, naming every such feature. `default` is never named
 //! itself, since it only lists other features: those it turns on are named
 //! instead. The crate that asks for the feature is read from cargo's tree of
 //! features inverted on that package (`-e features -i`), and the finding falls
 //! on the member's manifest, on the line of the dependency that leads to it.
+//! The members' manifests are read only when there is a finding to place.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::context::Context;
+use crate::context::{Context, Package as Crate};
 use crate::finding::{Finding, Outcome, ToolFailure};
-use crate::map::workspace::{Member, Section};
+use crate::map::workspace::Section;
+use crate::stage::tool::{CARGO_INSTALL, Tool, cargo};
 use crate::stage::{Decision, Kind, Stage};
 use crate::stages::dependencies::{Members, changes_declarations};
-use crate::stages::{CARGO_INSTALL, Tool, cargo};
 use crate::system::System;
 
 /// The id of a feature that only the build of tests turns on.
@@ -62,30 +64,61 @@ impl Stage for Features {
     }
 
     fn run(&self, context: &Context, system: &dyn System) -> Outcome {
+        let mut outcome = Outcome::default();
+        let mut found = Vec::new();
+        for shipped in context
+            .packages
+            .iter()
+            .filter(|shipped| shipped.manifest.starts_with(SHIPPED))
+        {
+            match judged(shipped, context, system) {
+                Ok(each) => found.extend(each),
+                Err(failed) => outcome.absorb(failed),
+            }
+        }
+        if found.is_empty() {
+            return outcome;
+        }
         let members = match Members::read(context, system) {
             Ok(members) => members,
             Err(failed) => return failed,
         };
-        let mut outcome = Outcome::default();
-        for member in members.all() {
-            if member.folder.starts_with(SHIPPED) {
-                match judged(member, &members, context, system) {
-                    Ok(findings) => outcome.findings.extend(findings),
-                    Err(failed) => outcome.absorb(failed),
-                }
-            }
+        for (shipped, via, message) in found {
+            let line = members
+                .named(&shipped.name)
+                .map_or(1, |member| members.line(member, &via, Section::Tests));
+            outcome.findings.push(Finding::new(
+                LINT,
+                &shipped.manifest,
+                line,
+                &message,
+                &fix(&via),
+            ));
         }
         outcome
     }
 }
 
-/// The findings of one member: each feature that its tests alone turn on.
-fn judged(
-    member: &Member,
-    members: &Members,
+/// The fix of a finding reached through the member's dependency `via`.
+fn fix(via: &str) -> String {
+    let brings = if via.is_empty() {
+        "the dependency of the tests that brings it".to_owned()
+    } else {
+        format!("`{via}`, the dependency of the tests that brings it")
+    };
+    format!(
+        "Drop {brings}, or replace it with one that does not turn the feature on, or turn the feature on in the product build, where it then belongs. Where the feature changes nothing for code that does not use it, admit the finding to `known.toml` with that reason"
+    )
+}
+
+/// What one member's tests alone turn on: for each such feature, the crate
+/// it is found for, the dependency of the member that leads to it, and what
+/// happened.
+fn judged<'c>(
+    member: &'c Crate,
     context: &Context,
     system: &dyn System,
-) -> Result<Vec<Finding>, Outcome> {
+) -> Result<Vec<(&'c Crate, String, String)>, Outcome> {
     let features = ["-f", "{p} {f}", "--prefix", "none"];
     let product = resolved(&tree(
         context,
@@ -112,37 +145,67 @@ fn judged(
             &["-f", "{p}", "--prefix", "depth"],
         )?;
         let graph = Inverted::read(&inverted);
+        let mut asked: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
         for feature in added {
             let askers = graph.askers(&name, &feature, &member.name);
-            let via = askers.first().map_or("", |(_, via)| via.as_str());
-            let named = if askers.is_empty() {
-                "A dependency of the tests".to_owned()
-            } else {
-                askers
-                    .iter()
-                    .map(|(asker, through)| {
-                        if through.is_empty() || through == asker {
-                            format!("`{asker}`")
-                        } else {
-                            format!("`{asker}`, which the tests reach through `{through}`,")
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" and ")
+            let via = askers
+                .first()
+                .map_or("", |(_, via)| via.as_str())
+                .to_owned();
+            asked
+                .entry((named(&askers), via))
+                .or_default()
+                .push(feature);
+        }
+        // The features come from a sorted set, so they are named sorted.
+        for ((named, via), features) in asked {
+            let which = match features.as_slice() {
+                [one] => format!("the feature `{one}`"),
+                _ => format!("the features {}", joined(&features)),
             };
-            findings.push(Finding::new(
-                LINT,
-                &member.manifest,
-                members.line(member, via, Section::Tests),
-                &format!(
-                    "{named} turns on the feature `{feature}` of `{name}` {version} in the build of the tests of `{}`, and the product build holds `{name}` without it, so the tests run against a build that is never shipped",
+            findings.push((
+                member,
+                via,
+                format!(
+                    "{named} turns on {which} of `{name}` {version} in the build of the tests of `{}`, and the product build holds `{name}` without it, so the tests run against a build that is never shipped",
                     member.name
                 ),
-                "Let no dependency of tests turn on a feature of a crate the product ships: take out the dependency or its feature, or turn the feature on in the product build, where it then belongs.",
             ));
         }
     }
     Ok(findings)
+}
+
+/// The crates that ask for a feature, as a sentence names them: each with the
+/// dependency of the member it is reached through.
+fn named(askers: &[(String, String)]) -> String {
+    if askers.is_empty() {
+        return "A dependency of the tests".to_owned();
+    }
+    askers
+        .iter()
+        .map(|(asker, through)| {
+            if through.is_empty() || through == asker {
+                format!("`{asker}`")
+            } else {
+                format!("`{asker}`, which the tests reach through `{through}`,")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" and ")
+}
+
+/// Features named as a sentence names them: `a`, `b` and `c`.
+fn joined(features: &[String]) -> String {
+    let quoted: Vec<String> = features
+        .iter()
+        .map(|feature| format!("`{feature}`"))
+        .collect();
+    match quoted.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        Some((last, _)) => last.clone(),
+        None => String::new(),
+    }
 }
 
 /// Runs `cargo tree` on `member`, with `edges` choosing what it follows and
@@ -150,7 +213,7 @@ fn judged(
 fn tree(
     context: &Context,
     system: &dyn System,
-    member: &Member,
+    member: &Crate,
     edges: &[&str],
     shape: &[&str],
 ) -> Result<String, Outcome> {

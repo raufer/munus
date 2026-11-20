@@ -18,12 +18,10 @@ pub mod report;
 
 use std::path::Path;
 
-use crate::changed::Change;
-use crate::context::Context;
+use crate::context::{Change, Context, NO_COMMIT};
 use crate::finding::{Outcome, ToolFailure};
-use crate::r#gen::NO_COMMIT;
+use crate::stage::tool::Tool;
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::Tool;
 use crate::system::{Invocation, System};
 
 /// The folders jscpd reads, from the root.

@@ -28,9 +28,9 @@ use serde_json::Value;
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome};
+use crate::stage::tool::{Tool, cargo};
 use crate::stage::{Decision, Kind, Stage};
 use crate::stages::dependencies::{Members, changes_declarations, section};
-use crate::stages::{Tool, cargo};
 use crate::system::System;
 use words::{about, fix, message};
 
@@ -108,6 +108,15 @@ impl Stage for Deny {
         let diagnostics = diagnostics(&output.stderr);
         if diagnostics.is_empty() {
             return tool.judge(&invocation, &output, Vec::new());
+        }
+        let licences = diagnostics
+            .iter()
+            .any(|diagnostic| LICENCES.contains(&diagnostic.code.as_str()));
+        if let Some(found) = licences
+            .then(|| policy::allows_none(context, system))
+            .flatten()
+        {
+            return Outcome::found(vec![found]);
         }
         let members = match Members::read(context, system) {
             Ok(members) => members,

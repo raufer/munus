@@ -23,8 +23,7 @@ use std::path::Path;
 
 use toml::de::{DeTable, DeValue};
 
-use crate::changed::Changed;
-use crate::context::Context;
+use crate::context::{Changed, Context};
 use crate::finding::{Finding, Outcome};
 use crate::known::branch::{TEST_CHANGE, Trailer, at_base};
 use crate::known::weakened::{LINT, named};

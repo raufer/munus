@@ -27,8 +27,8 @@ use std::path::Path;
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::junit::Failed;
+use crate::stage::tool::{Tool, at_file};
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::{Tool, at_file};
 use crate::system::{Invocation, Output, System};
 
 /// pytest's exit code when it collected no test.

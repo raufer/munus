@@ -17,12 +17,9 @@ mod stopped;
 
 use xtask::changed::{self, Base};
 use xtask::context::Context;
-use xtask::finding::{Exit, ToolFailure};
-use xtask::render::Format;
-use xtask::stage::{Decision, Scope, Stage};
+use xtask::finding::Exit;
+use xtask::stage::{Decision, Stage};
 use xtask::stages::dependencies::deny::Deny;
-use xtask::stages::dependencies::features::Features;
-use xtask::stages::graph::Graph;
 
 use crate::fake::{Fake, MANIFEST, exits, heads, manifest, metadata};
 use crate::known::{NONE, recorded, replayed};
@@ -128,69 +125,105 @@ fn a_tool_whose_manifest_drops_publish_false_is_refused_in_the_rule_s_words() {
     assert!(out[0].contains("a member outside `crates/` states `publish = false`"));
 }
 
-/// Runs a recorded case of `features` with the stage let in after `shear`,
-/// and checks that it printed what the real run printed; returns the start
-/// of each line. A case that answers neither `cargo metadata` nor git is
-/// refused as `run` refuses it.
-fn with_features(case: &str) -> Result<Vec<String>, ToolFailure> {
-    let (fake, _, printed) = recorded(case);
-    let mut context = Context::load(&fake)?;
-    context.change = changed::read(&fake, &context.root, &Base::Default)?;
-    let mut stages = xtask::stages::standard(&context, &Graph::read(&context, &fake));
-    let at = stages
-        .iter()
-        .position(|stage| stage.name() == "shear")
-        .map_or(0, |at| at + 1);
-    stages.insert(at, Box::new(Features));
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-
-    let exit = xtask::verify(
-        &stages,
-        Scope::Lints,
-        Format::Text,
-        &context,
-        &fake,
-        &mut out,
-        &mut err,
-    );
-
-    let out: Vec<String> = String::from_utf8_lossy(&out)
-        .lines()
-        .map(str::to_owned)
-        .collect();
-    assert_eq!(out, printed);
-    assert_eq!(exit, Exit::Findings);
-    Ok(heads(&out))
-}
-
+/// A dependency of tests that turns on a feature of a shipped crate is found, with who asks.
+///
+/// Scenario: on a scratch repository of the tree with no row of `features`
+/// in its list, `cli` gains for its tests `jsonschema-value` with the feature
+/// that turns on `arbitrary_precision` of `serde_json`, recorded from a real
+/// run of `verify --fast`.
+///
+/// Expected behavior:
+/// - the run prints what the real run printed: the tree's own finding at the
+///   line of `jsonschema`, and the sixth at the line of `jsonschema-value`;
+/// - the sixth names `jsonschema-value`, the feature, the package and `cli`;
+/// - its fix names `jsonschema-value` as the dependency that brings it.
 #[test]
 fn a_dependency_of_tests_that_turns_on_a_feature_of_a_shipped_crate_is_found_with_who_asks() {
-    let found = with_features(include_str!("cases/features/features-test-only.txt"))
-        .expect("the case answers cargo metadata and git");
+    let case = include_str!("cases/features/features-test-only.txt");
 
     assert_eq!(
-        found.last().map(String::as_str),
-        Some("[features] crates/cli/cli/Cargo.toml:28")
+        replayed(case),
+        [
+            "[features] crates/cli/cli/Cargo.toml:27",
+            "[features] crates/cli/cli/Cargo.toml:28"
+        ]
     );
-    let line = include_str!("cases/features/features-test-only.txt")
-        .lines()
-        .find(|line| line.contains("`arbitrary_precision`"))
-        .unwrap_or_default();
-    assert!(line.contains(
+    let (_, _, printed) = recorded(case);
+    assert!(printed[1].contains(
         "`jsonschema-value` turns on the feature `arbitrary_precision` of `serde_json` 1.0.154 in the build of the tests of `munus-cli`"
     ));
+    assert!(
+        printed[1].contains(
+            "— fix: Drop `jsonschema-value`, the dependency of the tests that brings it,"
+        )
+    );
 }
 
+/// The same dependency without the feature adds no finding.
+///
+/// Scenario: the same scratch repository, where `cli` gains
+/// `jsonschema-value` for its tests with no feature.
+///
+/// Expected behavior:
+/// - the run prints what the real run printed: the tree's own finding alone,
+///   at the line of `jsonschema`;
+/// - the case names no `arbitrary_precision`.
 #[test]
 fn the_same_dependency_without_the_feature_adds_no_finding() {
-    let control = with_features(include_str!("cases/features/features-control.txt"))
-        .expect("the case answers cargo metadata and git");
-    let planted = with_features(include_str!("cases/features/features-test-only.txt"))
-        .expect("the case answers cargo metadata and git");
-
-    assert_eq!(control.len() + 1, planted.len());
-    assert!(control.iter().all(|head| planted.contains(head)));
+    assert_eq!(
+        replayed(include_str!("cases/features/features-control.txt")),
+        ["[features] crates/cli/cli/Cargo.toml:27"]
+    );
     assert!(!include_str!("cases/features/features-control.txt").contains("`arbitrary_precision`"));
+}
+
+/// The table of `features` in the tree's own list of known findings.
+fn features_table() -> String {
+    let list = include_str!("../../../../known.toml");
+    let table = list.split("\n[features]\n").nth(1).unwrap_or_default();
+    let rows: Vec<&str> = table
+        .lines()
+        .take_while(|line| !line.starts_with('['))
+        .collect();
+    format!("[features]\n{}\n", rows.join("\n"))
+}
+
+/// The features one dependency turns on in one package are one finding, which the tree's row admits.
+///
+/// Scenario: the control above, where `referencing`, through `jsonschema`,
+/// turns on five features of `hashbrown`; it is replayed once more with the
+/// tree's own table of `features` as the list, and so is the case of the
+/// sixth.
+///
+/// Expected behavior:
+/// - the real run printed one finding naming the five features in sorted
+///   order;
+/// - with the tree's row, the control prints nothing;
+/// - with the tree's row, the case of the sixth prints the sixth alone, at
+///   the line of `jsonschema-value`.
+#[test]
+fn the_features_one_dependency_turns_on_in_one_package_are_one_finding_that_the_tree_s_row_admits()
+{
+    let case = include_str!("cases/features/features-control.txt");
+    let (_, _, printed) = recorded(case);
+    assert!(printed[0].contains(
+        "`referencing`, which the tests reach through `jsonschema`, turns on the features `allocator-api2`, `default-hasher`, `equivalent`, `inline-more` and `raw-entry` of `hashbrown` 0.17.1"
+    ));
+    let (fake, args, _) = recorded(case);
+    let fake = fake.with_file("/r/known.toml", &features_table());
+
+    let admitted = crate::fake::run(&args, &fake);
+
+    assert_eq!(admitted.out, Vec::<String>::new());
+    let (fake, args, _) = recorded(include_str!("cases/features/features-test-only.txt"));
+    let fake = fake.with_file("/r/known.toml", &features_table());
+
+    let sixth = crate::fake::run(&args, &fake);
+
+    assert_eq!(
+        heads(&sixth.out),
+        ["[features] crates/cli/cli/Cargo.toml:28"]
+    );
 }
 
 #[test]

@@ -16,12 +16,12 @@
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
-use crate::stages::dependencies::no_std;
-use crate::stages::reuse;
-use crate::stages::site::pins::{self, ENGINES};
 use crate::system::{Invocation, RunError, System};
+use pins::ENGINES;
 
 mod fix;
+pub mod pins;
+pub mod toolchain;
 mod version;
 
 use version::{manager, unpinned};
@@ -43,6 +43,13 @@ pub(crate) const TOOLCHAIN_TABLE: &str = "[toolchain]";
 
 /// The key of the toolchain file that holds the compiler's pin.
 const CHANNEL: &str = "channel";
+
+/// Returns the package that `uvx` runs `reuse` from, at `version`. The extra
+/// spares the tool the system library `libmagic`, which it asks for otherwise.
+#[must_use]
+pub fn package(version: &str) -> String {
+    format!("reuse[charset-normalizer]=={version}")
+}
 
 /// Names each tool that `doctor` checks against its pin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -226,7 +233,7 @@ impl Pinned {
             Self::Uv => Invocation::new("uv", &["--version"], root),
             Self::Reuse => Invocation::new(
                 "uvx",
-                &["--from", &reuse::package(pin), "reuse", "--version"],
+                &["--from", &package(pin), "reuse", "--version"],
                 root,
             ),
             Self::AstGrep => Invocation::new("ast-grep", &["--version"], root),
@@ -306,9 +313,14 @@ pub fn check(context: &Context, system: &dyn System, tools: Tools) -> Outcome {
     }
     if tools == Tools::Verify {
         outcome.findings.extend(manager(&site));
-        outcome.findings.extend(no_std::unnamed(&toolchain.text));
-        for target in no_std::targets(&toolchain.text) {
-            outcome.absorb(no_std::installed(&target, context, system, &toolchain.text));
+        outcome.findings.extend(toolchain::unnamed(&toolchain.text));
+        for target in toolchain::targets(&toolchain.text) {
+            outcome.absorb(toolchain::installed(
+                &target,
+                context,
+                system,
+                &toolchain.text,
+            ));
         }
     }
     let every = || Pinned::ALL.iter().chain(Pinned::RELEASE.iter());

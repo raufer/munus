@@ -8,8 +8,7 @@
 //! directory. A base whose file holds no key cannot sign: the change is
 //! then held by the rule for merging, and the stage's note says so.
 
-use crate::change::changed::Change;
-use crate::context::Context;
+use crate::context::{Change, Context};
 use crate::finding::{Finding, Outcome};
 use crate::known::branch;
 use crate::release::{LINT, script, unwritten};
