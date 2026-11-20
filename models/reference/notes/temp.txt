@@ -1,0 +1,2 @@
+# SPDX-License-Identifier: Apache-2.0
+GITHUB_TOKEN = "ghp_v2EV3CUTtIhFOtsJ9rr6CXG9cTD0OcybD7lZ"

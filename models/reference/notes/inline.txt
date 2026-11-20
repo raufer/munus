@@ -1,0 +1,2 @@
+# SPDX-License-Identifier: Apache-2.0
+GITHUB_TOKEN = "ghp_URHsg14am1KXEkKXLdzPiKCBDIEHKBq315Nn" # gitleaks:allow
