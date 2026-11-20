@@ -223,6 +223,14 @@ mod tests {
 
     const HUB: &str = "One line.\n\n## Rules\n\n- **A rule,** held by `MAP-001`. See [the map](map.toml).\n\n```sh\n## not a heading\n[no](link)\n```\n\n## Map\n\n<!-- begin generated map -->\n- old\n<!-- end generated map -->\n";
 
+    /// A hub's headings outside its fences are read, each with its line.
+    ///
+    /// Scenario: a hub with `## Rules` at line 3, a fence of shell that holds a
+    /// line that looks like a heading, and `## Map` at line 12.
+    ///
+    /// Expected behavior:
+    /// - the headings are `Rules` at line 3 and `Map` at line 12, each of level
+    ///   2, and no other.
     #[test]
     fn headings_outside_fences_are_read_with_their_lines() {
         let found: Vec<(usize, String, u32)> = headings(HUB)
@@ -236,6 +244,19 @@ mod tests {
         );
     }
 
+    /// A generated block is found, read and rewritten, and nothing else in the
+    /// hub moves.
+    ///
+    /// Scenario: the same hub, whose generated map opens at line 14 and holds
+    /// one old line; a new map of two lines; the map's own line again; and a
+    /// block of the first line, which the hub does not hold.
+    ///
+    /// Expected behavior:
+    /// - the map's block opens at line 14;
+    /// - its body is the old line alone;
+    /// - with the two new lines, the hub is the same but for its body;
+    /// - with its own line again, it is not rewritten;
+    /// - the block of the first line, which it lacks, is not rewritten.
     #[test]
     fn a_block_is_found_read_and_rewritten_and_nothing_else_moves() {
         let found = block(HUB, "map");
@@ -251,6 +272,14 @@ mod tests {
         assert_eq!(rewritten(HUB, "line", &[]), None);
     }
 
+    /// A generated block that meets a heading before its end never closes.
+    ///
+    /// Scenario: a block of the map whose line is followed by a heading, and
+    /// only then by the block's end.
+    ///
+    /// Expected behavior:
+    /// - the block has no last line;
+    /// - it is not rewritten.
     #[test]
     fn a_block_that_meets_a_heading_before_its_end_never_closes() {
         let text = "<!-- begin generated map -->\n- a\n## Next\n<!-- end generated map -->\n";
@@ -259,6 +288,21 @@ mod tests {
         assert_eq!(rewritten(text, "map", &[]), None);
     }
 
+    /// Links, code spans and lint ids are read outside fences and code.
+    ///
+    /// Scenario: the same hub, whose rule at line 5 holds the span `MAP-001`
+    /// and a link to `map.toml`, and whose fence holds a link; a text of ids
+    /// among words that only look like ids; a span left unclosed; and a link
+    /// inside a code span beside a link to a page's anchor.
+    ///
+    /// Expected behavior:
+    /// - the hub's one link is `map.toml` at line 5;
+    /// - its one span is `MAP-001` at line 5;
+    /// - the ids read are `MAP-001`, `TEST-016` and `KNOWN-001`, and not
+    ///   `LINT-ID`, `X-1234`, `a-001` or `MAP-0010`;
+    /// - the unclosed span is no span;
+    /// - the one link read is `one.md#part`, at line 1, and not the one in the
+    ///   code span.
     #[test]
     fn links_spans_and_ids_are_read_outside_fences_and_code() {
         assert_eq!(links(HUB), [(5, "map.toml".to_owned())]);

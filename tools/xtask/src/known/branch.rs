@@ -126,6 +126,20 @@ mod tests {
     /// trailer; and a key in lower case.
     const LOG: &str = "Known-Finding: TEST-017 \"a.rs: fn f() {\" kept until the parser has a reader\nTest-Change: a.rs::tests::old folded into the family\n\n\n\ntest-change: b.py::test_x the oracle moved\n\n";
 
+    /// Each trailer line that git prints is a key and a value, and a key is
+    /// matched in either case.
+    ///
+    /// Scenario: what git printed of the trailers of four commits, newest
+    /// first: a `Known-Finding` and a `Test-Change`, the first folded over two
+    /// lines in its commit; none; a `Test-Change` line in a commit's body,
+    /// which git does not read as a trailer; and a `test-change` in lower case.
+    ///
+    /// Expected behavior:
+    /// - the trailers read are, in order, the `Known-Finding` with its whole
+    ///   value, the `Test-Change`, and the `test-change` with its value, and no
+    ///   other;
+    /// - the second and the third are each a `Test-Change`, whatever their
+    ///   case.
     #[test]
     fn each_trailer_line_is_a_key_and_a_value_and_keys_ignore_case() {
         let found = read_trailers(LOG);

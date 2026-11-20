@@ -230,6 +230,13 @@ fn failed(tool: &str, message: &str, fix: &str) -> Outcome {
 mod tests {
     use super::watched;
 
+    /// A manifest, the map, an example or a bench wakes the map lint.
+    ///
+    /// Scenario: five changed paths: the root manifest, a crate's manifest, the
+    /// map, an example and a bench.
+    ///
+    /// Expected behavior:
+    /// - each wakes the lint.
     #[test]
     fn a_manifest_the_map_an_example_or_a_bench_wakes_the_lint() {
         for path in [
@@ -243,6 +250,13 @@ mod tests {
         }
     }
 
+    /// A source file, a hub or the lockfile leaves the map lint asleep.
+    ///
+    /// Scenario: four changed paths: a crate's source file, the workspace's
+    /// hub, `Cargo.lock`, and the lint's own source.
+    ///
+    /// Expected behavior:
+    /// - none wakes the lint.
     #[test]
     fn a_source_file_a_hub_or_the_lock_leaves_the_lint_asleep() {
         for path in [

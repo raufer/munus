@@ -277,6 +277,16 @@ fn leaving(value: &str) -> Vec<String> {
 mod tests {
     use super::{leaving, options, watched};
 
+    /// The files that the rule reads are a project's `pyproject.toml` and a
+    /// `conftest.py`, anywhere in the tree.
+    ///
+    /// Scenario: four paths under a model: its `pyproject.toml`, a
+    /// `conftest.py` of its tests, a file whose name begins with `conftest` and
+    /// goes on, and a file whose name begins with `pyproject.toml` and goes on.
+    ///
+    /// Expected behavior:
+    /// - the `pyproject.toml` and the `conftest.py` are read;
+    /// - the other two are not.
     #[test]
     fn the_files_read_are_a_project_and_a_conftest_anywhere() {
         assert!(watched("models/reference/pyproject.toml"));
@@ -285,6 +295,15 @@ mod tests {
         assert!(!watched("models/reference/pyproject.toml.txt"));
     }
 
+    /// Each word of `addopts` that leaves a test out is read as its option.
+    ///
+    /// Scenario: a value of `addopts` that holds `-q`, `--deselect` joined to
+    /// its path by `=`, `-k` joined to its word, `-p no:randomly`,
+    /// `--strict-markers`, `-ra` and `-m smoke`.
+    ///
+    /// Expected behavior:
+    /// - the options read are, in order, `--deselect`, `-k`, `-p` and `-m`, and
+    ///   no other.
     #[test]
     fn each_word_that_leaves_a_test_out_is_read_as_its_option() {
         assert_eq!(
@@ -293,6 +312,22 @@ mod tests {
         );
     }
 
+    /// An option that leaves tests out, which the change adds, is found at its
+    /// line, and one that the base held is not.
+    ///
+    /// Scenario: a `pyproject.toml` whose `[tool.pytest.ini_options]` at the
+    /// base gives `addopts` as `-k slow` and `testpaths` as `tests`, and in the
+    /// change adds `--deselect` and `-q` to `addopts`, at line 2, and narrows
+    /// `testpaths`, at line 3; the same text against itself; and a file that is
+    /// new in the change, whose `[tool.pytest]` gives `addopts` as a list with
+    /// `-m`.
+    ///
+    /// Expected behavior:
+    /// - the change is found as `addopts` at line 2 and `testpaths` at line 3,
+    ///   and nothing else;
+    /// - the text against itself gives nothing;
+    /// - the new file is found once, as
+    ///   ``The change adds `-m` to pytest's `addopts`, which leaves tests out of the run``.
     #[test]
     fn an_option_the_change_adds_is_found_and_one_the_base_held_is_not() {
         let was = "[tool.pytest.ini_options]\naddopts = \"-k slow\"\ntestpaths = [\"tests\"]\n";

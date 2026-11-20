@@ -226,6 +226,19 @@ mod tests {
     use super::{COPYRIGHT_FIX, LICENCE_FIX, findings, kept, package};
     use std::path::Path;
 
+    /// Each line of `reuse lint`'s report is a finding.
+    ///
+    /// Scenario: what `reuse lint` printed of two files under the root: a
+    /// model's source with no licence identifier, and a page with no copyright
+    /// notice.
+    ///
+    /// Expected behavior:
+    /// - the findings are, in order, each asserted whole: `[reuse]` at line 1
+    ///   of `models/a.py`, saying that `reuse lint` reports no license
+    ///   identifier, with the fix of a licence; and `[reuse]` at line 1 of
+    ///   `x.md`, saying that it reports no copyright notice, with the fix of a
+    ///   copyright;
+    /// - the fix of a licence names the SPDX line of `Apache-2.0`.
     #[test]
     fn each_line_of_the_report_is_a_finding() {
         let stdout = "/r/models/a.py: no license identifier\n/r/x.md: no copyright notice\n";
@@ -249,11 +262,28 @@ mod tests {
         assert!(LICENCE_FIX.contains(concat!("`SPDX-", "License-Identifier: Apache-2.0`")));
     }
 
+    /// The package that runs `reuse` names its pinned version.
+    ///
+    /// Scenario: the pin 6.3.0 of `reuse`.
+    ///
+    /// Expected behavior:
+    /// - the package is `reuse[charset-normalizer]==6.3.0`.
     #[test]
     fn the_package_names_the_pinned_version() {
         assert_eq!(package("6.3.0"), "reuse[charset-normalizer]==6.3.0");
     }
 
+    /// A path under the build folder, the site's output or git's own folder is
+    /// not read, and any other is.
+    ///
+    /// Scenario: the build folder `target/`, and paths under it, under the
+    /// site's packages and its build cache, and under a folder of git's own;
+    /// then a source of the wire, a page whose name begins with `target`, and
+    /// the site's manifest.
+    ///
+    /// Expected behavior:
+    /// - none of the first four is read;
+    /// - the last three are each read.
     #[test]
     fn a_path_under_the_build_folder_the_site_s_output_or_git_s_own_is_not_read() {
         for path in [

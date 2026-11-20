@@ -306,6 +306,18 @@ mod tests {
         }
     }
 
+    /// The files read for weakened tests are every Rust file and the Python
+    /// files that pytest collects.
+    ///
+    /// Scenario: six paths: a Rust file of the tool; a model's test file named
+    /// `test_*.py`, and one named `*_test.py`; a `conftest.py`; a file whose
+    /// name only begins as a Python file; and a Python file in a folder whose
+    /// name begins with `test_`.
+    ///
+    /// Expected behavior:
+    /// - the Rust file and the two test files are read;
+    /// - the `conftest.py`, the file whose name only begins as a Python file,
+    ///   and the file in the folder named `test_` are not.
     #[test]
     fn the_files_read_are_every_rust_file_and_the_python_files_pytest_collects() {
         assert!(holds_tests("tools/xtask/src/finding.rs"));
@@ -316,6 +328,20 @@ mod tests {
         assert!(!holds_tests("models/test_dir/kernel.py"));
     }
 
+    /// A test that the change removes, skips or makes assert less is found, and
+    /// one it keeps is not.
+    ///
+    /// Scenario: the tests of a file at the base and in the change: `kept`,
+    /// unchanged; `gone`, removed; `ignored`, skipped in the change, at line 8;
+    /// `looser`, down from three assertions to one, at line 14; `was_skipped`,
+    /// skipped at both and down from one assertion to none, at line 22; and
+    /// `added`, skipped and new in the change.
+    ///
+    /// Expected behavior:
+    /// - the weakened tests are, in order: `gone`, removed, at line 1;
+    ///   `ignored`, skipped, at line 8; `looser`, loosened from 3 to 1, at line
+    ///   14; and `was_skipped`, loosened from 1 to 0, at line 22;
+    /// - `kept` and `added` are not found.
     #[test]
     fn a_test_removed_skipped_or_asserting_less_is_found_and_one_kept_is_not() {
         let base = [
@@ -366,6 +392,15 @@ mod tests {
         );
     }
 
+    /// Two tests of one name are matched in their order, and the one that is
+    /// gone is found.
+    ///
+    /// Scenario: a file whose base holds two tests named `works`, at lines 3
+    /// and 9, and whose change holds one, at line 3.
+    ///
+    /// Expected behavior:
+    /// - one test is found;
+    /// - it is found as removed.
     #[test]
     fn two_tests_of_one_name_are_matched_in_order_and_the_second_gone_is_found() {
         let base = [test("works", 3, 1), test("works", 9, 1)];
@@ -380,6 +415,18 @@ mod tests {
         );
     }
 
+    /// A `Test-Change` trailer names one test by its first word, and admits
+    /// that test alone.
+    ///
+    /// Scenario: two tests of `a.rs` removed, `tests::gone` and
+    /// `tests::gone_too`, whose id begins with the other's; once with a trailer
+    /// that names `a.rs::tests::gone` and gives a reason, and once with one
+    /// that names `a.rs::tests::gone_too`.
+    ///
+    /// Expected behavior:
+    /// - with the trailer of `gone`, the one finding is the whole
+    ///   ``[TEST-016] a.rs:1: The change removes the test `tests::gone_too`, which the base holds, and no commit of the branch carries a `Test-Change` trailer that names it. — fix: Keep the test and change the code, or add the trailer `Test-Change: a.rs::tests::gone_too <reason>` to a commit of the branch.``;
+    /// - with the trailer of `gone_too`, the one finding names `tests::gone`.
     #[test]
     fn a_trailer_names_one_test_by_its_first_word_and_admits_it_alone() {
         let weakened = [

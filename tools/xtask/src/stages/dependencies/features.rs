@@ -396,6 +396,17 @@ mod tests {
     /// --prefix depth -f '{p}'` printed for the same, cut.
     const INVERTED: &str = "0serde_json v1.0.154\n1serde_json feature \"arbitrary_precision\"\n2jsonschema-value feature \"arbitrary-precision\"\n3cli v0.0.0 (/r/crates/cli/cli) (*)\n1serde_json feature \"default\"\n2jsonschema-value v0.60.2\n3cli v0.0.0 (/r/crates/cli/cli)\n1serde_json feature \"std\"\n2cli v0.0.0 (/r/crates/cli/cli) (*)\n2serde_json feature \"default\" (*)\n";
 
+    /// A feature that only the build of tests turns on is found, and `default`
+    /// is not named.
+    ///
+    /// Scenario: what `cargo tree` printed of the features of a product build
+    /// of `cli`, where `serde_json` has `alloc`, `float_roundtrip` and `std`,
+    /// printed twice; and of a build of its tests, where `jsonschema-value`
+    /// turns on `arbitrary_precision` and `default` of `serde_json` too.
+    ///
+    /// Expected behavior:
+    /// - the one package found is `serde_json` 1.0.154, with
+    ///   `arbitrary_precision` alone.
     #[test]
     fn a_feature_only_the_tests_turn_on_is_found_and_default_is_not_named() {
         let found = test_only(&resolved(PRODUCT), &resolved(TESTS));
@@ -409,6 +420,21 @@ mod tests {
         );
     }
 
+    /// The crate that asks for a feature is read with the dependency of the
+    /// member that leads to it.
+    ///
+    /// Scenario: the graph of features of `serde_json` inverted as `cargo tree`
+    /// printed it: `arbitrary_precision` asked for by a feature of
+    /// `jsonschema-value`, which `cli` depends on; `default` asked for by
+    /// `jsonschema-value`; and `std` asked for by `cli` and by the feature
+    /// `default`.
+    ///
+    /// Expected behavior:
+    /// - `arbitrary_precision` is asked for by `jsonschema-value`, through the
+    ///   dependency `jsonschema-value`, and no other;
+    /// - `std` is asked for by `cli` itself, through no dependency, and by
+    ///   `jsonschema-value`, through the dependency `jsonschema-value`, in that
+    ///   order.
     #[test]
     fn the_crate_that_asks_is_read_with_the_dependency_that_leads_to_it() {
         let graph = Inverted::read(INVERTED);

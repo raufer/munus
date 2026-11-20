@@ -225,6 +225,21 @@ fn tokened(step: &Value) -> bool {
 mod tests {
     use super::could_be;
 
+    /// A name or pattern could read a word by its globs, its expressions and
+    /// either case.
+    ///
+    /// Scenario: pairs of a name or pattern and a word: `ci-ok` against itself,
+    /// in capitals, as one expression, and as text with an expression in it;
+    /// `xtask` against `x*`, `x?ask` and a brace glob; and pairs that cannot
+    /// meet: a name whose text around its expression differs, a longer name, a
+    /// glob of another prefix, and the empty pattern.
+    ///
+    /// Expected behavior:
+    /// - `ci-ok`, `CI-OK`, `${{ matrix.check }}` and `ci-${{ matrix.check }}`
+    ///   could each read `ci-ok`;
+    /// - `x*`, `x?ask` and `{xtask,dist}` could each read `xtask`;
+    /// - `Build ${{ matrix.target }}` and `ci-ok-later` could not read `ci-ok`;
+    /// - `dist-*` and the empty pattern could not read `xtask`.
     #[test]
     fn a_name_could_be_a_word_by_its_globs_and_its_expressions() {
         assert!(could_be("ci-ok", "ci-ok"));

@@ -181,6 +181,21 @@ mod tests {
         list.iter().map(|name| (*name).to_owned()).collect()
     }
 
+    /// `cargo metadata` gives whether each member has a library, and its
+    /// dependencies on other members.
+    ///
+    /// Scenario: what `cargo metadata --no-deps` prints for five members:
+    /// `kernel`, a library with no dependency; `store`, a library on `kernel`;
+    /// `server`, a binary on `store` and on a crate from a registry; `audit`, a
+    /// C library and a Rust library whose tests alone depend on `store`; and
+    /// `probe`, a procedural macro on `audit`.
+    ///
+    /// Expected behavior:
+    /// - `kernel`, `store`, `audit` and `probe` have a library that doc tests
+    ///   run on, and `server` has none;
+    /// - `store` depends in its code on `kernel`, `server` on `store`, and
+    ///   `probe` on `audit`; `audit` depends on `store` in its tests alone; and
+    ///   no member depends on the crate from a registry.
     #[test]
     fn the_description_gives_each_member_s_library_and_its_dependencies_on_members() {
         let members = members();
@@ -208,6 +223,20 @@ mod tests {
         );
     }
 
+    /// A crate's dependents are reached through other members, and a dependency
+    /// of tests alone ends there.
+    ///
+    /// Scenario: the same five members, where the tests of `audit` alone depend
+    /// on `store`, and `probe` depends on `audit`.
+    ///
+    /// Expected behavior:
+    /// - the dependents of `kernel` are `store`, `server` and `audit`, in that
+    ///   order, and not `probe`;
+    /// - the dependents of `store` are `server` and `audit`;
+    /// - the dependents of `kernel` and `store` together are `server` and
+    ///   `audit`, neither named as its own dependent;
+    /// - the one dependent of `audit` is `probe`;
+    /// - `server` has no dependent.
     #[test]
     fn a_crate_s_dependents_are_reached_through_others_and_a_test_s_dependency_ends_there() {
         let members = members();
@@ -231,6 +260,13 @@ mod tests {
         );
     }
 
+    /// `cargo metadata` that gives a member no `dependencies` is refused.
+    ///
+    /// Scenario: what `cargo metadata` prints for one member, with no
+    /// `dependencies`.
+    ///
+    /// Expected behavior:
+    /// - it is refused with ``no `dependencies` ``.
     #[test]
     fn a_description_without_dependencies_is_refused() {
         let text = r#"{"packages":[{"name":"a","manifest_path":"/r/a/Cargo.toml","targets":[]}]}"#;

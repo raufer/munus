@@ -4,14 +4,14 @@
 use std::borrow::Cow;
 use std::fmt;
 
-use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
+use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::de::{Error as _, MapAccess, Visitor};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::expect::{self, Kind, Plain};
-use crate::{CodeEntry, Leaf, Name, Path, ReasonEntry, Section, Text, Unknown};
+use crate::{CodeEntry, Leaf, Path, ReasonEntry, Section, Text, Unknown};
 
 /// What `describe` returns, and what `<path> --help` prints as `describe <path>` does: one object whose one key names what it describes.
 ///
@@ -281,26 +281,21 @@ impl<'de> Visitor<'de> for Described {
         formatter.write_str("a description, which is a JSON object of one key")
     }
 
-    fn visit_map<A: MapAccess<'de>>(self, mut access: A) -> Result<Description, A::Error> {
+    fn visit_map<A: MapAccess<'de>>(self, access: A) -> Result<Description, A::Error> {
         let one = "a description holds one key, which names what it describes";
-        let Some(key) = access.next_key::<String>()? else {
-            return Err(A::Error::custom(one));
-        };
-        let described = match key.as_str() {
-            Description::LEAF => Description::Leaf(access.next_value()?),
-            Description::TREE => Description::Tree(access.next_value()?),
-            Description::WORD => Description::Word(access.next_value()?),
-            Description::REASON => Description::Reason(access.next_value()?),
-            Description::CODE => Description::Code(access.next_value()?),
-            _ => {
-                let name = Unknown::read(key).map_err(A::Error::custom)?;
-                Description::Unknown(name, access.next_value()?)
-            }
-        };
-        if access.next_key::<String>()?.is_some() {
-            return Err(A::Error::custom(one));
-        }
-        Ok(described)
+        crate::open::one_key(access, one, |key, access| {
+            Ok(match key.as_str() {
+                Description::LEAF => Description::Leaf(access.next_value()?),
+                Description::TREE => Description::Tree(access.next_value()?),
+                Description::WORD => Description::Word(access.next_value()?),
+                Description::REASON => Description::Reason(access.next_value()?),
+                Description::CODE => Description::Code(access.next_value()?),
+                _ => {
+                    let name = Unknown::read(key).map_err(A::Error::custom)?;
+                    Description::Unknown(name, access.next_value()?)
+                }
+            })
+        })
     }
 }
 
@@ -317,29 +312,10 @@ impl JsonSchema for Description {
             generator.subschema_for::<ReasonEntry>(),
             generator.subschema_for::<CodeEntry>(),
         ];
-        let tagged: Vec<Value> = Self::KEYS
-            .iter()
-            .zip(members)
-            .map(|(key, schema)| {
-                json!({
-                    "type": "object",
-                    "properties": { *key: schema },
-                    "required": [key],
-                    "additionalProperties": false
-                })
-            })
-            .collect();
-        json_schema!({
-            "description": "What `describe` returns: one object whose one key names what it describes.",
-            "anyOf": [
-                { "oneOf": tagged },
-                {
-                    "type": "object",
-                    "minProperties": 1,
-                    "maxProperties": 1,
-                    "propertyNames": { "pattern": Name::PATTERN, "not": { "enum": Self::KEYS } }
-                }
-            ]
-        })
+        crate::open::keyed_schema(
+            "What `describe` returns: one object whose one key names what it describes.",
+            Self::KEYS.into_iter().zip(members).collect(),
+            &Self::KEYS,
+        )
     }
 }

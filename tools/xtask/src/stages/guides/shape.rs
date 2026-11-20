@@ -384,6 +384,18 @@ fn unclosed(path: &str, line: u32, kind: &str) -> Finding {
 mod tests {
     use super::rising;
 
+    /// What stays in place among a hub's sections is the longest run of their
+    /// ranks that never falls.
+    ///
+    /// Scenario: four lists of ranks: in order; one whose first rank is out of
+    /// place; two that fall; and none.
+    ///
+    /// Expected behavior:
+    /// - in the ordered list, every position stays, given from the last;
+    /// - in the list whose first is out of place, the three after it stay;
+    /// - of the two that fall, the first, the earliest of the longest runs,
+    ///   stays;
+    /// - the empty list keeps no position.
     #[test]
     fn what_stays_in_place_is_the_longest_run_that_never_falls() {
         assert_eq!(rising(&[0, 1, 2, 3, 4]), [4, 3, 2, 1, 0]);

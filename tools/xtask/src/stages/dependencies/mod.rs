@@ -136,6 +136,17 @@ mod tests {
     use super::{declares, section};
     use crate::map::workspace::Section;
 
+    /// A manifest or the lockfile declares what the workspace depends on, and
+    /// no other file does.
+    ///
+    /// Scenario: six changed paths: the root manifest, `Cargo.lock`, a crate's
+    /// manifest, the dependency policy, a crate's source file, and a file whose
+    /// name begins with that of a manifest.
+    ///
+    /// Expected behavior:
+    /// - the two manifests and the lockfile declare what the workspace depends
+    ///   on;
+    /// - the policy, the source file and the other file do not.
     #[test]
     fn a_manifest_or_the_lockfile_declares_what_the_workspace_depends_on() {
         for path in ["Cargo.toml", "Cargo.lock", "crates/wire/Cargo.toml"] {
@@ -146,6 +157,14 @@ mod tests {
         }
     }
 
+    /// A kind of dependency, as `cargo metadata` prints it, names its section.
+    ///
+    /// Scenario: the kinds `dev`, `build` and none.
+    ///
+    /// Expected behavior:
+    /// - `dev` is the section of the tests;
+    /// - `build` is the section of the build;
+    /// - no kind is the section of the dependencies.
     #[test]
     fn a_kind_names_its_section() {
         assert_eq!(section(Some("dev")), Section::Tests);

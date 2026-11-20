@@ -166,6 +166,21 @@ mod tests {
 {"file":"crates/kernel/src/x.rs","metaVariables":{"single":{"PATH":{"text":"\"a\\\"b\""}}},"ruleId":"reads-include"}
 "##;
 
+    /// A file that a crate's source reads from outside its folder is the
+    /// crate's, and one inside it is not.
+    ///
+    /// Scenario: a workspace of the tool `xtask` and `kernel`, and what
+    /// ast-grep finds of each form: three includes by `xtask`, of
+    /// `crates/map.toml`, of a source file of `kernel` and of a recorded case
+    /// inside its own folder; a path that `kernel` joins to its folder,
+    /// `docs/spec/kernel.md`; an include by `kernel` that climbs out of the
+    /// root; and an include by `kernel` of a literal that holds an escape.
+    ///
+    /// Expected behavior:
+    /// - the reads are, sorted by path, `crates/kernel/src/lib.rs` and
+    ///   `crates/map.toml` by `xtask`, and `docs/spec/kernel.md` by `kernel`,
+    ///   and no other: not the case inside the tool's folder, the path out of
+    ///   the root or the literal with an escape.
     #[test]
     fn a_file_outside_the_crate_s_folder_is_the_crate_s_and_one_inside_is_not() {
         assert_eq!(
@@ -187,6 +202,20 @@ mod tests {
         );
     }
 
+    /// A path's literal is read plain or raw, and a path is joined to its
+    /// folder.
+    ///
+    /// Scenario: five literals: a plain string, a raw string with a hash, a raw
+    /// string without one, a string that holds an escape, and a word that is no
+    /// string; and two paths joined to a folder, one that climbs four folders
+    /// and one with `.` and `..` in it.
+    ///
+    /// Expected behavior:
+    /// - the plain and the two raw strings are read as their text;
+    /// - the string with an escape and the word are not read;
+    /// - `../../../../crates/map.toml` from `tools/xtask/src/map` is
+    ///   `crates/map.toml`;
+    /// - `./c/../d` from `a/b` is `a/b/d`.
     #[test]
     fn a_literal_is_read_plain_or_raw_and_a_path_is_joined() {
         assert_eq!(literal("\"a/b\"").as_deref(), Some("a/b"));

@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::expect;
@@ -307,6 +307,12 @@ impl LeafError {
     #[must_use]
     pub fn fix(&self) -> &str {
         self.fix.as_str()
+    }
+}
+
+impl<'de> Deserialize<'de> for Open<Effect> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::open::read(deserializer)
     }
 }
 

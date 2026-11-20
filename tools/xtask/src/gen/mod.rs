@@ -285,6 +285,14 @@ fn concerned(context: &Context) -> impl Iterator<Item = &'static Generator> + '_
 mod tests {
     use super::{GENERATORS, Generator};
 
+    /// A generator is named by its crate, and by its crate and example where
+    /// its crate has two.
+    ///
+    /// Scenario: every entry of `GENERATORS`.
+    ///
+    /// Expected behavior:
+    /// - their names are, in order, `munus-wire`, `munus-cli`, `replay`,
+    ///   `xtask hubs` and `xtask copies`.
     #[test]
     fn a_generator_is_named_by_its_crate_and_by_its_example_where_its_crate_has_two() {
         let names: Vec<String> = GENERATORS.iter().map(Generator::name).collect();

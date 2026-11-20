@@ -263,6 +263,15 @@ mod tests {
     /// The machine starts a program without the variables that its invocation
     /// takes from the environment, and with those it sets: `EDITOR`, taken
     /// and set, is set. The command is built and no program is started.
+    ///
+    /// Scenario: an invocation of `cargo test` in `/r` that sets `EDITOR` to
+    /// `ed`, takes `SNAPSHOTS` and then `EDITOR` from the environment, and sets
+    /// `RUSTDOCFLAGS` to `-D warnings`.
+    ///
+    /// Expected behavior:
+    /// - the command's changes to the environment are, in order, `EDITOR` set
+    ///   to `ed`, `RUSTDOCFLAGS` set to `-D warnings` and `SNAPSHOTS` taken
+    ///   away, and no other.
     #[test]
     fn a_program_starts_without_the_variables_its_invocation_takes_from_the_environment() {
         let invocation = Invocation::new("cargo", &["test"], Path::new("/r"))
@@ -284,6 +293,16 @@ mod tests {
         );
     }
 
+    /// An invocation is shown as a person types it, its program named without
+    /// its folder.
+    ///
+    /// Scenario: an invocation of `/t/bin/cargo` with the words
+    /// `nextest run --workspace`.
+    ///
+    /// Expected behavior:
+    /// - it is shown as `cargo nextest run --workspace`;
+    /// - its short form, the words before its first option, is
+    ///   `cargo nextest run`.
     #[test]
     fn an_invocation_is_shown_as_typed_with_the_program_s_name() {
         let invocation = Invocation::new(
@@ -296,6 +315,17 @@ mod tests {
         assert_eq!(invocation.short(), "cargo nextest run");
     }
 
+    /// A tool's last words are the last line of standard error that opens with
+    /// `error`.
+    ///
+    /// Scenario: a program that exits 101, with a line on standard output, and
+    /// on standard error a first line, a line
+    /// ``error: no such command: `nextest` ``, an empty line and a later line
+    /// of help.
+    ///
+    /// Expected behavior:
+    /// - its last words are ``error: no such command: `nextest` ``, and not the
+    ///   later line of help.
     #[test]
     fn the_last_words_are_the_last_line_with_text() {
         let output = Output {
@@ -307,6 +337,14 @@ mod tests {
         assert_eq!(output.last_words(), "error: no such command: `nextest`");
     }
 
+    /// With nothing on standard error, a tool's last words are standard
+    /// output's last line with text.
+    ///
+    /// Scenario: a program that exits 1, with the one line `only here` on
+    /// standard output and nothing on standard error.
+    ///
+    /// Expected behavior:
+    /// - its last words are `only here`.
     #[test]
     fn with_no_standard_error_the_last_words_come_from_standard_output() {
         let output = Output {

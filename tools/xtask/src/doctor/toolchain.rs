@@ -111,6 +111,16 @@ pub fn installed(target: &str, context: &Context, system: &dyn System, toolchain
 mod tests {
     use super::{targets, unnamed};
 
+    /// The targets are the quoted names in the list of the toolchain's file.
+    ///
+    /// Scenario: a toolchain's file whose table `[toolchain]` lists the targets
+    /// `wasm32v1-none` and `x`; a file whose table lists none; and a file whose
+    /// list stands outside the table.
+    ///
+    /// Expected behavior:
+    /// - the first file's targets are `wasm32v1-none` and `x`, in that order;
+    /// - the file with no list has no target;
+    /// - the file whose list is outside the table has no target.
     #[test]
     fn the_targets_are_the_quoted_names_of_the_toolchain_file_s_list() {
         let text = "[toolchain]\nchannel = \"1.100.0\"\ntargets = [\"wasm32v1-none\", \"x\"]\n";
@@ -123,6 +133,18 @@ mod tests {
         assert_eq!(targets("targets = [\"y\"]\n"), Vec::<String>::new());
     }
 
+    /// A toolchain's file that does not name the kernel's target is a finding
+    /// at its list of targets, else at its table, else at line 1.
+    ///
+    /// Scenario: four toolchain's files: one that lists `wasm32v1-none`; one
+    /// that lists only `x`, at line 3; one with no list, whose table opens at
+    /// line 2 under a comment; and an empty file.
+    ///
+    /// Expected behavior:
+    /// - the file that lists `wasm32v1-none` gives no finding;
+    /// - the file that lists only `x` gives a finding at line 3;
+    /// - the file with no list gives a finding at line 2;
+    /// - the empty file gives a finding at line 1.
     #[test]
     fn a_toolchain_file_that_does_not_name_the_target_is_a_finding_at_its_list_or_its_table() {
         let named = "[toolchain]\nchannel = \"1.100.0\"\ntargets = [\"wasm32v1-none\"]\n";

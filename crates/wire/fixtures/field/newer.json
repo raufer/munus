@@ -1,0 +1,6 @@
+[
+  {
+    "example": "{\"type\":\"number\",\"unit\":\"usd\",\"example\":\"25000\"}",
+    "written_back": "{\"type\":\"number\",\"unit\":\"usd\"}"
+  }
+]
