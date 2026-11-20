@@ -287,7 +287,8 @@ mod tests {
 
     const JOB: &str = "jobs:\n  publish-x:\n    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}\n    environment: release\n    permissions:\n      id-token: write\n    steps:\n      - uses: actions/checkout@abc # v7\n        with:\n          persist-credentials: false\n      - name: Refuse unless the environment `release` is a gate\n        run: python3 -I packaging/gate.py\n      - run: publish\n";
 
-    /// The release is started by hand alone.
+    /// The rule on triggers passes a workflow started by hand alone, and finds
+    /// one with another trigger.
     ///
     /// Scenario: a workflow started by `workflow_dispatch` alone; one started
     /// by it and by a `push` to a branch; and one started by it and by
@@ -313,8 +314,9 @@ mod tests {
         assert!(pull[0].message.contains("started by `pull_request`"));
     }
 
-    /// A publishing job runs from `main`, on a public repository, behind the
-    /// gate.
+    /// The rule on publishing jobs passes one that runs from `main`, on a
+    /// public repository, behind the gate, and finds one without the public
+    /// repository, the gate, the gate first, or the environment.
     ///
     /// Scenario: a publishing job whose `if:` asks for a start by hand with
     /// `publish`, the ref `refs/heads/main` and a repository that is not
@@ -376,8 +378,9 @@ mod tests {
         );
     }
 
-    /// The gate passes an approved run of an environment that is a gate, and
-    /// refuses an open one's unapproved run for four reasons.
+    /// The judge of the gate's answers gives no finding when the gate passed
+    /// the approved run of a gate and refused the open one's unapproved run
+    /// with four lines, and one finding otherwise.
     ///
     /// Scenario: the gate's two answers, whether it passed and what it printed:
     /// one for an approved run of an environment that is a gate, and one for an

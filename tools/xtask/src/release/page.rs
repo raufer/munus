@@ -53,7 +53,8 @@ pub fn page_order(page: &str) -> Vec<Finding> {
 
 #[cfg(test)]
 mod tests {
-    /// The page names the publishing jobs in the order the workflow runs them.
+    /// The rule on the page passes a page that names the publishing jobs in the
+    /// workflow's order, and finds one that does not.
     ///
     /// Scenario: a page whose second line names the four publishing jobs, in
     /// the sentence that states their order, as the workflow chains them; then

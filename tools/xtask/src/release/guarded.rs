@@ -285,7 +285,8 @@ mod tests {
 
     const CRATES: &str = "The job `publish-crates` does not check the signed approval";
 
-    /// The guarded steps, each in its one form, pass.
+    /// The rule on guarded steps passes a workflow with each guarded step in
+    /// its one form.
     ///
     /// Scenario: a workflow whose four publishing jobs each download the run's
     /// digests to `sums` and check the signed approval over them and the files
@@ -310,7 +311,8 @@ mod tests {
         );
     }
 
-    /// An approval guarded, or its failure swallowed, in each form, is found.
+    /// The rule on guarded steps finds an approval guarded, or its failure
+    /// swallowed, in each form.
     ///
     /// Scenario: the workflow with `publish-crates`' approval line in turn
     /// followed by `|| true`, `|| :`, `|| exit 0`, `|| echo`, `; true`, `| tee`
@@ -353,8 +355,8 @@ mod tests {
         assert!(refused(&let_through, CRATES));
     }
 
-    /// An approval over other sums, or over other files than the job uploads,
-    /// is found.
+    /// The rule on guarded steps finds an approval over other sums, or over
+    /// other files than the job uploads.
     ///
     /// Scenario: the workflow with `publish-crates`' approval over a committed
     /// sums file; with no `--upload`; with its upload under another folder;
@@ -389,7 +391,8 @@ mod tests {
         }
     }
 
-    /// The image's check, guarded or with its failure swallowed, is found.
+    /// The rule on guarded steps finds the image's check guarded, or with its
+    /// failure swallowed.
     ///
     /// Scenario: the workflow with `publish-pypi`'s check of the action's image
     /// followed by `|| echo stale image`, or by `; true`; and with the check
@@ -425,7 +428,8 @@ mod tests {
         ));
     }
 
-    /// crates.io's credential minted before the approval is found.
+    /// The rule on guarded steps finds crates.io's credential minted before the
+    /// approval.
     ///
     /// Scenario: the workflow with crates.io's credential minted in the step
     /// before `publish-crates`' approval, not after it.
@@ -448,7 +452,7 @@ mod tests {
         ));
     }
 
-    /// A job `approval` that only reports is found.
+    /// The rule on guarded steps finds a job `approval` that only reports.
     ///
     /// Scenario: the workflow whose job `approval` runs the gate with
     /// `--report` in the branch for a run that publishes too.
@@ -464,7 +468,7 @@ mod tests {
         assert!(refused(&report_only, "The job `approval` does not check"));
     }
 
-    /// An upload outside the publishing jobs is found.
+    /// The rule on guarded steps finds an upload outside the publishing jobs.
     ///
     /// Scenario: the workflow with `PyPI`'s action used in `attest`; and with a
     /// fifth job, `publish-extra`, that uploads with `uv publish`.
@@ -487,8 +491,9 @@ mod tests {
         assert!(refused(&fifth, "The job `publish-extra` uploads"));
     }
 
-    /// The bills built twice, the notices held to them, the sums written from
-    /// the artefacts, and npm's version are held.
+    /// The rule on guarded steps finds a workflow without the bills built
+    /// twice, the notices held to them, the sums written from the artefacts, or
+    /// npm's version checked.
     ///
     /// Scenario: the workflow with one line taken out at a time: `boms`'
     /// `diff -r` of its two sets of bills, its `notices-cover`, `chooser`'s

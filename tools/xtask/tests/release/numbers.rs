@@ -47,7 +47,7 @@ fn two_crates(cli: &str) -> Fake {
         )
 }
 
-/// A stable crate and an internal one, each at its number, are clean.
+/// The stage passes a stable crate and an internal one, each at its number.
 ///
 /// Scenario: a workspace with two published crates: `munus-wire`, stable, which
 /// inherits the program's version, and `munus-cli`, internal, at the internal
@@ -63,7 +63,7 @@ fn a_stable_and_an_internal_crate_each_at_their_number_are_clean() {
     );
 }
 
-/// A published crate in neither list, and a tool in one, are findings.
+/// The stage finds a published crate in neither list, and a tool in one.
 ///
 /// Scenario: the two crates with `packaging/release.toml` listing another crate
 /// in the place of `munus-wire`; and, apart, with the tool `xtask` listed among
@@ -92,12 +92,14 @@ fn a_published_crate_in_neither_list_and_a_tool_in_one_are_findings() {
     assert!(second[0].contains("lists `xtask`, a member outside `crates/`"));
 }
 
-/// Internal crates at two numbers, at a number not `0.0.N`, or inheriting the
-/// program's version, are findings.
-///
-/// Scenario: the two crates with `munus-cli` one internal number ahead of what
-/// the root manifest requires; with it at the program's version; and with it
+/// The stage finds internal crates at two numbers, at a number not `0.0.N`, or
 /// inheriting the program's version.
+///
+/// Scenario: the two crates with the manifest of `munus-cli` one internal
+/// number ahead, while the root manifest requires the tree's number of it and
+/// the producer names its package and its bill at that number; with its
+/// manifest at the program's version; and with it inheriting the program's
+/// version.
 ///
 /// Expected behavior:
 /// - the stage runs with no tool failure each time;
@@ -184,13 +186,18 @@ fn against(fake: Fake, base: &str) -> Vec<String> {
     outcome.findings.iter().map(ToString::to_string).collect()
 }
 
-/// A bump moves both numbers, the internal one by one.
+/// The stage passes a bump that moves both numbers, the internal one by one,
+/// and finds each other bump.
 ///
-/// Scenario: the root manifest measured against a base that holds the tree's
-/// own, with the producer's files and manifests following it: both numbers
-/// bumped, the program to the next minor and the internal crates by one; the
-/// program alone; the internal crates alone; and the program bumped with the
-/// internal crates by two.
+/// Scenario: the root manifest, with each quoted version in it equal to the
+/// program's moved to one number and each equal to the internal crates' moved
+/// to another, measured against a base that holds the tree's own; the
+/// producer's files and manifests with every mention of both moved too. The
+/// bumps: the program to the next minor and the internal crates by one; the
+/// program alone; the internal crates alone; and the program with the internal
+/// crates by two. Below, `<now>` and `<next>` stand for the program's whole
+/// version before and after, `<N>` for the internal crates' whole version,
+/// `0.0.N`, and `<N + 1>` for the next of it.
 ///
 /// Expected behavior:
 /// - both bumped gives no finding;
@@ -256,11 +263,14 @@ fn a_bump_moves_both_numbers_the_internal_one_by_one() {
     );
 }
 
-/// No artefact but an internal crate's carries the internal number.
+/// The stage finds an artefact other than an internal crate's at the internal
+/// number, and an internal crate's artefact away from it.
 ///
 /// Scenario: the producer lists the `darwin-arm64` npm package at the internal
-/// crates' number; and, apart, the package of the internal crate `munus-cli` at
-/// the program's version.
+/// crates' number; and, apart, the package of the internal crate `munus-cli`
+/// and its bill, whose names hold the package's, at the program's version.
+/// Below, `<N>` stands for the internal crates' whole version, `0.0.N`, and
+/// `<version>` for the program's.
 ///
 /// Expected behavior:
 /// - the stage runs with no tool failure each time;
@@ -319,7 +329,7 @@ const PUBLISHED: [(&str, &str, &str); 4] = [
 ];
 const LOCKFILE: &str = include_str!("../../../../Cargo.lock");
 
-/// A correct bump of the tree's own files, in every place, passes.
+/// The stage passes a correct bump of the tree's own files, in every place.
 ///
 /// Scenario: the tree's own root manifest, published crates' manifests and
 /// lockfile, each bumped: the program and the stable crates to the next minor,

@@ -262,8 +262,9 @@ mod tests {
         found.iter().any(|message| message.contains(words))
     }
 
-    /// The publishing order, the checks before an upload, and `PyPI`'s
-    /// attestations hold.
+    /// The publishing rules pass a workflow with the publishing order, the
+    /// checks before an upload and `PyPI`'s attestations, and find each copy
+    /// without one of them.
     ///
     /// Scenario: a workflow whose `build` installs the wheel's tools from their
     /// lock, checks their licences and packs; whose `prove` checks the wheel;
@@ -345,7 +346,9 @@ mod tests {
         assert!(holds(&gone, "has no job `publish-npm`"));
     }
 
-    /// What builds the wheel, and `uv`, come from their locks, by hash.
+    /// The publishing rules find a workflow that installs what builds the
+    /// wheel, or `uv`, other than from a lock by hash, or checks the build's
+    /// licences late or not at all.
     ///
     /// Scenario: the workflow with `build` installing hatchling by its version
     /// and not from its lock; with the licence check taken out; with the
@@ -392,8 +395,8 @@ mod tests {
         );
     }
 
-    /// A failure let through, cargo without its lockfile, a publish that
-    /// compiles, and a stored secret are found.
+    /// The publishing rules find a failure let through, cargo without its
+    /// lockfile, a publish that compiles, and a stored secret.
     ///
     /// Scenario: the workflow with the licence check followed by `|| true`;
     /// with `cargo build` without `--locked`; with `cargo publish` without
@@ -432,8 +435,8 @@ mod tests {
         assert!(holds(&secret, "names a stored secret"), "{secret:?}");
     }
 
-    /// Each publishing job waits on the one before it, and on no other
-    /// publishing job.
+    /// The publishing rules find a publishing job that does not wait on the one
+    /// before it, or that waits on another publishing job.
     ///
     /// Scenario: the workflow with `publish-npm` not waiting on `approval`;
     /// with `publish-github` waiting on `publish-crates` beside `publish-pypi`;
@@ -480,7 +483,7 @@ mod tests {
         );
     }
 
-    /// Each form that lets a failure through is found.
+    /// The publishing rules find each form that lets a failure through.
     ///
     /// Scenario: the workflow with the licence check followed, in turn, by each
     /// form that lets its failure through: `|| true`, `|| :`, `|| exit 0`,

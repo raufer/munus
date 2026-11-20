@@ -273,8 +273,8 @@ mod tests {
         Stated::example()
     }
 
-    /// A name without the version, or outside what the homes state, is a
-    /// finding.
+    /// The check of the producer's names finds a name without the version, or
+    /// outside what the homes state.
     ///
     /// Scenario: the homes state the version `0.1.0`, the scope `@munus` and
     /// the project `munus`; the producer lists five files: an archive and a
@@ -320,8 +320,8 @@ mod tests {
         )
     }
 
-    /// Every npm manifest and the wheel's metadata carry the scope, the project
-    /// and the version.
+    /// The check of the producer's manifests finds an npm manifest or the
+    /// wheel's metadata without the scope, the project or the version.
     ///
     /// Scenario: the homes state the version `0.1.0`, the scope `@munus` and
     /// the project `munus`; the producer prints the manifests of one platform's

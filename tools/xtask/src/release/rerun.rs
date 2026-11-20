@@ -134,7 +134,9 @@ fn at_script(message: &str) -> Finding {
 mod tests {
     use super::{CASES, answers};
 
-    /// Each registry's three answers give their outcomes.
+    /// The judge of the outcomes that `published.py check` printed passes each
+    /// case's outcome as it must be, and finds another outcome and a failed
+    /// run.
     ///
     /// Scenario: the cases of what a registry answers, and what
     /// `published.py check` printed for them: each case's outcome as it must

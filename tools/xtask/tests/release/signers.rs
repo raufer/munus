@@ -32,7 +32,8 @@ fn signers_changed(fake: Fake, base: &str) -> Vec<String> {
     outcome.findings.iter().map(ToString::to_string).collect()
 }
 
-/// A change to the signers is judged against the base's file.
+/// The stage finds a change to the signers that the script judging it against
+/// the base's file refuses, and nothing in one it passes.
 ///
 /// Scenario: a change to `.github/allowed_signers` against a base whose file
 /// holds one key; the script that judges it first refuses it, as a change with

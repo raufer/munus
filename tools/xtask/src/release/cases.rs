@@ -124,8 +124,8 @@ pub fn answers(answer: (&str, usize, bool, &str)) -> Vec<Finding> {
 mod tests {
     use super::answers;
 
-    /// A case that fails, a failure that no case explains, and a lost case are
-    /// each found.
+    /// The judge of a script's answer finds a case that fails, a failure that
+    /// no case explains, and a lost case.
     ///
     /// Scenario: a script's answer against the count of cases that the stage
     /// holds for it: two cases that pass, the script passing, and a count of

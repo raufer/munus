@@ -112,7 +112,8 @@ mod tests {
             .collect()
     }
 
-    /// The action's image is checked right before the action, and in a dry run.
+    /// The rule on the action's image finds a workflow that does not check it
+    /// right before the action, or in a dry run as there.
     ///
     /// Scenario: a workflow whose `prove-musl` checks the image of `PyPI`'s
     /// publishing action by its digest, and whose `publish-pypi` checks the

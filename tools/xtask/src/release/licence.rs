@@ -73,8 +73,8 @@ mod tests {
 
     const ONE: &str = "npm-scope = \"@x\"\n\n[[build-licence-exception]]\npackage = \"pathspec\"\nlicence = \"MPL-2.0\"\n";
 
-    /// The one licence exception alone passes, and any other list of exceptions
-    /// is found.
+    /// The rule on licence exceptions passes the one exception alone, and finds
+    /// any other list.
     ///
     /// Scenario: a home that states one build-licence exception, `pathspec`
     /// under MPL-2.0; then that home with a second exception, `tomlkit` under

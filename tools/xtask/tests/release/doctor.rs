@@ -99,8 +99,8 @@ fn doctor_release_checks_the_release_s_tools_alone() {
 
 /// `doctor --release` finds a release tool at another version, at its pin.
 ///
-/// Scenario: the release's tools pinned, with `cargo-cyclonedx` reporting
-/// `0.5.9` where its pin is `0.5.10`.
+/// Scenario: the release's six tools pinned, each reporting its pin but
+/// `cargo-cyclonedx`, which reports `0.5.9` where its pin is `0.5.10`.
 ///
 /// Expected behavior:
 /// - `doctor --release` exits with findings;
@@ -123,9 +123,10 @@ fn doctor_release_finds_the_release_s_tool_at_another_version_at_its_pin() {
 /// `doctor --release` finds the release's tools unpinned, and fails as a tool
 /// when one is missing.
 ///
-/// Scenario: a clean machine whose manifest pins none of the release's tools;
-/// and a machine with the tools pinned where `cargo cyclonedx` is not
-/// installed, and answers that there is no such command.
+/// Scenario: a clean machine whose manifest pins none of the release's six
+/// tools; and a machine with the six pinned, each reporting its pin, where
+/// `cargo cyclonedx` is not installed, and answers that there is no such
+/// command.
 ///
 /// Expected behavior:
 /// - with no pins, `doctor --release` exits with findings, six lines;
