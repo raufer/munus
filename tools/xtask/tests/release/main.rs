@@ -22,7 +22,8 @@ use xtask::release::Release;
 use xtask::stage::{Decision, Stage};
 
 use fake::{
-    Fake, ROOT_MANIFEST, exits, metadata, release_listing, release_manifests, release_version,
+    Fake, ROOT_MANIFEST, exits, metadata, release_listing, release_manifests, release_next_minor,
+    release_version,
 };
 
 const WORKFLOW: (&str, &str) = (
@@ -117,7 +118,8 @@ fn the_workflow_holds_the_shape_that_ci_asks_of_every_workflow() {
 #[test]
 fn a_plain_version_bump_moves_every_place_and_passes() {
     let now = release_version();
-    let next = "0.99.0";
+    let next = release_next_minor("");
+    let next = next.as_str();
     let fake = tree()
         .with_file(
             ROOT_MANIFEST.0,
@@ -140,10 +142,12 @@ fn a_plain_version_bump_moves_every_place_and_passes() {
 #[test]
 fn a_pre_release_passes_with_the_wheels_in_pypi_s_spelling_and_not_in_semver_s() {
     let now = release_version();
-    let next = "0.2.0-rc.1";
+    let next = release_next_minor("-rc.1");
+    let next = next.as_str();
+    let pypi = release_next_minor("rc1");
     let spelt = |text: String| {
-        text.replace(&format!("munus-{now}-py3"), "munus-0.2.0rc1-py3")
-            .replace(&format!("Version: {now}"), "Version: 0.2.0rc1")
+        text.replace(&format!("munus-{now}-py3"), &format!("munus-{pypi}-py3"))
+            .replace(&format!("Version: {now}"), &format!("Version: {pypi}"))
             .replace(&now, next)
     };
     let fake = tree()
@@ -163,7 +167,7 @@ fn a_pre_release_passes_with_the_wheels_in_pypi_s_spelling_and_not_in_semver_s()
     let semver = release_listing().replace(&now, next);
     let found = found(&fake.answering("package.py files", exits(0, &semver)));
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].contains("`munus-0.2.0-rc.1-py3-none-macosx_11_0_arm64.whl` does not carry the workspace's version `0.2.0rc1`"));
+    assert!(found[0].contains(&format!("`munus-{next}-py3-none-macosx_11_0_arm64.whl` does not carry the workspace's version `{pypi}`")));
 }
 
 #[test]

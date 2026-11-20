@@ -9,8 +9,8 @@ use xtask::release::Release;
 use xtask::stage::Stage;
 
 use crate::fake::{
-    Fake, RELEASE_HOME, ROOT_MANIFEST, exits, metadata, release_internal, release_listing,
-    release_version,
+    Fake, RELEASE_HOME, ROOT_MANIFEST, exits, metadata, release_internal, release_internal_after,
+    release_listing, release_next_minor, release_version,
 };
 use crate::{found, heads, line_of, tree};
 
@@ -73,7 +73,8 @@ fn a_published_crate_in_neither_list_and_a_tool_in_one_are_findings() {
 
 #[test]
 fn internal_crates_at_two_numbers_at_a_number_not_zero_zero_n_or_inheriting_are_findings() {
-    let two = found(&two_crates("0.0.2"));
+    let other = release_internal_after(1);
+    let two = found(&two_crates(&other));
     let not_internal = found(&two_crates(&release_version()));
     let inheriting = found(
         &tree()
@@ -89,7 +90,7 @@ fn internal_crates_at_two_numbers_at_a_number_not_zero_zero_n_or_inheriting_are_
     );
 
     // The first place of an internal crate's version, its manifest, says
-    // `0.0.2`: the root manifest's requirement disagrees, and so do the
+    // `0.0.(N + 1)`: the root manifest's requirement disagrees, and so do the
     // names the producer gives the crate's package and bill.
     assert_eq!(
         heads(&two)[0],
@@ -100,7 +101,7 @@ fn internal_crates_at_two_numbers_at_a_number_not_zero_zero_n_or_inheriting_are_
     );
     assert_eq!(two.len(), 3, "{two:?}");
     assert!(two[0].contains(&format!(
-        "`Cargo.toml` states `munus-cli` at `{}`, and the internal crates are at `0.0.2`",
+        "`Cargo.toml` states `munus-cli` at `{}`, and the internal crates are at `{other}`",
         release_internal()
     )));
     assert!(
@@ -146,13 +147,7 @@ fn against(fake: Fake, base: &str) -> Vec<String> {
 #[test]
 fn a_bump_moves_both_numbers_the_internal_one_by_one() {
     let (now, n) = (release_version(), release_internal());
-    let next_n = format!(
-        "0.0.{}",
-        n.trim_start_matches("0.0.")
-            .parse::<u64>()
-            .unwrap_or_default()
-            + 1
-    );
+    let (next_n, next) = (release_internal_after(1), release_next_minor(""));
     let bumped = |program: &str, internal: &str| {
         ROOT_MANIFEST
             .1
@@ -178,10 +173,10 @@ fn a_bump_moves_both_numbers_the_internal_one_by_one() {
     };
 
     assert_eq!(
-        against(at("0.99.0", &next_n), ROOT_MANIFEST.1),
+        against(at(&next, &next_n), ROOT_MANIFEST.1),
         Vec::<String>::new()
     );
-    let program_alone = against(at("0.99.0", &n), ROOT_MANIFEST.1);
+    let program_alone = against(at(&next, &n), ROOT_MANIFEST.1);
     assert_eq!(
         heads(&program_alone),
         [format!(
@@ -190,14 +185,14 @@ fn a_bump_moves_both_numbers_the_internal_one_by_one() {
         )]
     );
     assert!(program_alone[0].contains(&format!(
-        "from `{now}` to `0.99.0` and the internal crates' from `{n}` to `{n}`"
+        "from `{now}` to `{next}` and the internal crates' from `{n}` to `{n}`"
     )));
     let internal_alone = against(at(&now, &next_n), ROOT_MANIFEST.1);
     assert!(
         internal_alone[0].contains("a release moves both"),
         "{internal_alone:?}"
     );
-    let by_two = against(at("0.99.0", "0.0.3"), ROOT_MANIFEST.1);
+    let by_two = against(at(&next, &release_internal_after(2)), ROOT_MANIFEST.1);
     assert!(
         by_two[0].contains(&format!("and a release moves them by one, to `{next_n}`")),
         "{by_two:?}"
@@ -226,4 +221,97 @@ fn no_artefact_but_an_internal_crate_s_carries_the_internal_number() {
     assert!(second.iter().any(|line| line.contains(&format!(
         "`munus-cli-{now}.crate` does not carry the internal crates' version `{n}`"
     ))));
+}
+
+/// The tree's own files that a bump writes, as they stand: each published
+/// crate's manifest, and the lockfile.
+const PUBLISHED: [(&str, &str, &str); 4] = [
+    (
+        "munus",
+        "crates/hosts/munus/Cargo.toml",
+        include_str!("../../../../crates/hosts/munus/Cargo.toml"),
+    ),
+    (
+        "munus-wire",
+        "crates/wire/Cargo.toml",
+        include_str!("../../../../crates/wire/Cargo.toml"),
+    ),
+    (
+        "munus-cli",
+        "crates/cli/cli/Cargo.toml",
+        include_str!("../../../../crates/cli/cli/Cargo.toml"),
+    ),
+    (
+        "munus-kernel",
+        "crates/contexts/plane/domain/kernel/Cargo.toml",
+        include_str!("../../../../crates/contexts/plane/domain/kernel/Cargo.toml"),
+    ),
+];
+const LOCKFILE: &str = include_str!("../../../../Cargo.lock");
+
+#[test]
+fn a_correct_bump_of_the_tree_s_own_files_in_every_place_passes() {
+    let (now, n) = (release_version(), release_internal());
+    let (next, next_n) = (release_next_minor(""), release_internal_after(1));
+    let internal = |name: &str| name == "munus-cli" || name == "munus-kernel";
+    // The root manifest: the program's version, and each path dependency's.
+    let root = ROOT_MANIFEST
+        .1
+        .replace(
+            &format!("[workspace.package]\nversion = \"{now}\""),
+            &format!("[workspace.package]\nversion = \"{next}\""),
+        )
+        .replace(
+            &format!("path = \"crates/wire\", version = \"{now}\""),
+            &format!("path = \"crates/wire\", version = \"{next}\""),
+        )
+        .replace(
+            &format!("path = \"crates/cli/cli\", version = \"{n}\""),
+            &format!("path = \"crates/cli/cli\", version = \"{next_n}\""),
+        );
+    let mut lock = LOCKFILE.to_owned();
+    let mut fake = tree();
+    let mut packages = String::new();
+    for (name, path, text) in PUBLISHED {
+        let (was, is) = if internal(name) {
+            (n.as_str(), next_n.as_str())
+        } else {
+            (now.as_str(), next.as_str())
+        };
+        lock = lock.replace(
+            &format!("name = \"{name}\"\nversion = \"{was}\""),
+            &format!("name = \"{name}\"\nversion = \"{is}\""),
+        );
+        fake = fake.with_file(
+            &format!("/r/{path}"),
+            &text.replace(
+                &format!("version = \"{was}\""),
+                &format!("version = \"{is}\""),
+            ),
+        );
+        packages.push_str(&format!(
+            r#"{{"name":"{name}","manifest_path":"/r/{path}","publish":null,"description":"A crate.","license":"Apache-2.0","repository":"https://example.invalid/munus","readme":"README.md","dependencies":[],"targets":[{{"name":"x","kind":["lib"]}}]}},"#
+        ));
+    }
+    let listed =
+        metadata("0.13.6").replace(r#"{"packages":["#, &format!(r#"{{"packages":[{packages}"#));
+    let bumped = fake
+        .with_file(ROOT_MANIFEST.0, &root)
+        .with_file("/r/Cargo.lock", &lock)
+        .answering("cargo metadata", exits(0, &listed))
+        .answering(
+            "package.py files",
+            exits(
+                0,
+                &release_listing().replace(&now, &next).replace(&n, &next_n),
+            ),
+        )
+        .answering(
+            "package.py manifests",
+            exits(0, &crate::fake::release_manifests().replace(&now, &next)),
+        );
+
+    assert_ne!(root, ROOT_MANIFEST.1);
+    assert_ne!(lock, LOCKFILE);
+    assert_eq!(against(bumped, ROOT_MANIFEST.1), Vec::<String>::new());
 }
