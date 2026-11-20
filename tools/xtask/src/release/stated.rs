@@ -373,8 +373,8 @@ mod tests {
     ///
     /// Expected behavior:
     /// - reading the version from `Cargo.toml` gives a finding, not a value;
-    /// - the finding opens by saying that `Cargo.toml` states no
-    ///   `workspace.package.version`;
+    /// - the finding's message opens with
+    ///   `` `Cargo.toml` states no `workspace.package.version` ``;
     /// - reading `npm-scope` gives `@munus`.
     #[test]
     fn a_home_without_its_key_names_the_key() {

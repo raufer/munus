@@ -39,12 +39,12 @@ fn signers_changed(fake: Fake, base: &str) -> Vec<String> {
 /// no signature beside it, and then passes it, naming the signer.
 ///
 /// Expected behavior:
-/// - each time, the stage's note says that a change where the base holds no key
-///   is held by the rule for merging;
-/// - the refused change gives a finding at `.github/allowed_signers:1`, which
-///   says that it is not signed by a key that the base holds and that no
-///   signature is beside it;
-/// - the passed change gives no finding that names `allowed_signers`.
+/// - each time, the stage gives a note, and the note holds
+///   `held by the rule for merging`;
+/// - for the refused change, some finding opens with
+///   `[release] .github/allowed_signers:1` and holds
+///   `not signed by a key that the base holds` and `no signature beside it`;
+/// - for the passed change, no finding holds `allowed_signers`.
 #[test]
 fn a_change_to_the_signers_is_judged_against_the_base_s_file() {
     let refused = signers_changed(

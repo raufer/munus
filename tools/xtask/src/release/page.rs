@@ -62,10 +62,10 @@ mod tests {
     ///
     /// Expected behavior:
     /// - the page in the workflow's order gives no finding;
-    /// - the swapped page gives one finding, at line 2, which says that the
-    ///   workflow runs them in another order;
-    /// - the page with no such sentence gives a first finding which says that
-    ///   it does not say the order.
+    /// - the swapped page gives one finding, at line 2, whose message holds
+    ///   `and the workflow runs them`;
+    /// - the page with no such sentence gives a first finding whose message
+    ///   holds `does not say`.
     #[test]
     fn the_page_names_the_publishing_jobs_in_the_workflow_s_order() {
         let right = "x\nThe publishing jobs run in this order, each after the one before: `publish-npm`, `publish-crates`, `publish-pypi`, `publish-github`. More.\n";

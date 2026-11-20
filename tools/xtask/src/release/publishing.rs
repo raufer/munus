@@ -279,19 +279,18 @@ mod tests {
     ///
     /// Expected behavior:
     /// - the workflow is read as one YAML document, and gives no finding;
-    /// - with attestations off, quoted or not, a finding says that the action
-    ///   must upload with attestations on;
-    /// - with the check after the upload, or in a comment, a finding says that
-    ///   the wheels are not checked before the upload;
-    /// - without npm's order, a finding says that the packages are not handed
-    ///   over in the producer's order;
-    /// - without that wait, a finding says that
+    /// - with attestations off, quoted or not, a finding holds
+    ///   `attestations on`;
+    /// - with the check after the upload, or in a comment, a finding holds
+    ///   `before it uploads`;
+    /// - without npm's order, a finding holds `in the producer's order`;
+    /// - without that wait, a finding holds
     ///   ``The job `publish-github` does not wait on publish-pypi``;
-    /// - waiting on the proofs, a finding says that
+    /// - waiting on the proofs, a finding holds
     ///   ``The job `publish-pypi` does not wait on publish-crates``;
-    /// - without the wheel's check, a finding says that
+    /// - without the wheel's check, a finding holds
     ///   ``The job `prove` does not check the wheel``;
-    /// - renamed, a finding says that the workflow has no job `publish-npm`.
+    /// - renamed, a finding holds ``has no job `publish-npm` ``.
     #[test]
     fn the_order_the_checks_before_upload_and_the_attestations_hold() {
         assert!(super::parsed::document(JOBS).is_ok());
@@ -354,14 +353,13 @@ mod tests {
     /// by its version.
     ///
     /// Expected behavior:
-    /// - hatchling by its version gives a finding which says that
-    ///   ``The job `build` does not install``, and one which says that it
-    ///   installs from an index without a lock's hashes;
-    /// - without the licence check, a finding holds the words
-    ///   `check their licences`;
-    /// - with the licence check after the packing, a finding holds the words
+    /// - hatchling by its version gives a finding that holds
+    ///   ``The job `build` does not install``, and a finding that holds
+    ///   `installs from an index without a lock's hashes`;
+    /// - without the licence check, a finding holds `check their licences`;
+    /// - with the licence check after the packing, a finding holds
     ///   `before it packs`;
-    /// - `uv` by its version gives a finding which says that
+    /// - `uv` by its version gives a finding that holds
     ///   ``The job `prove-musl` installs from an index``.
     #[test]
     fn what_builds_the_wheel_and_uv_come_from_their_locks_by_hash() {
@@ -403,14 +401,11 @@ mod tests {
     /// secret.
     ///
     /// Expected behavior:
-    /// - `|| true` gives a finding which says that the job lets a failure
-    ///   through;
-    /// - without `--locked`, a finding says that the job runs cargo without its
-    ///   lockfile;
-    /// - without `--no-verify`, a finding says that the job compiles the crates
-    ///   beside its credential;
-    /// - the secret gives a finding which says that the workflow names a stored
-    ///   secret.
+    /// - `|| true` gives a finding that holds `lets a failure through`;
+    /// - without `--locked`, a finding holds `runs cargo without its lockfile`;
+    /// - without `--no-verify`, a finding holds
+    ///   `compiles the crates beside its credential`;
+    /// - the secret gives a finding that holds `names a stored secret`.
     #[test]
     fn a_failure_let_through_cargo_unlocked_a_compiling_publish_and_a_secret_are_found() {
         let swallowed = said(&JOBS.replace("build-licences\n", "build-licences || true\n"));
@@ -445,12 +440,12 @@ mod tests {
     /// and with `publish-npm` waiting on `publish-github` beside every proof.
     ///
     /// Expected behavior:
-    /// - without `approval`, a finding says that
+    /// - without `approval`, a finding holds
     ///   ``The job `publish-npm` does not wait on review, attest, prove, prove-musl, approval``;
-    /// - with a second publishing job in its `needs`, a finding says that
+    /// - with a second publishing job in its `needs`, a finding holds
     ///   ``The job `publish-github` does not wait on publish-pypi``;
-    /// - the first job waiting on a publishing job gives a finding which says
-    ///   that ``The job `publish-npm` does not wait on review``.
+    /// - the first job waiting on a publishing job gives a finding that holds
+    ///   ``The job `publish-npm` does not wait on review``.
     #[test]
     fn the_chain_waits_on_one_job_before_it_and_no_other_publishing_job() {
         let skipped = said(&JOBS.replace(
@@ -493,10 +488,10 @@ mod tests {
     /// What varies is the form.
     ///
     /// Expected behavior:
-    /// - each form gives a finding which says that the job lets a failure
-    ///   through, and quotes the check's whole line with the form;
-    /// - `set +e` gives a finding which says that the job lets a failure
-    ///   through and quotes `set +e`.
+    /// - for each of the five forms, a finding holds `lets a failure through:`
+    ///   and then, in backticks, the check's line with the form;
+    /// - `set +e` gives a finding that holds
+    ///   ``lets a failure through: `set +e` ``.
     #[test]
     fn each_form_that_lets_a_failure_through_is_found() {
         for form in ["|| true", "|| :", "|| exit 0", "|| echo skipped", "; true"] {

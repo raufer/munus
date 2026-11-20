@@ -284,12 +284,12 @@ mod tests {
     ///
     /// Expected behavior:
     /// - the five give three findings;
-    /// - the first opens by saying that the wheel at `0.0.9` does not carry the
-    ///   version;
-    /// - the second opens by saying that the npm package is not in the scope
-    ///   `@munus`;
-    /// - the third opens by saying that the other wheel is not of the project
-    ///   `munus`;
+    /// - the first message opens with
+    ///   ``The artefact `munus-0.0.9-py3-none-macosx_11_0_arm64.whl` does not carry``;
+    /// - the second opens with
+    ///   ``The npm package `other-darwin-arm64-0.1.0.tgz` is not in the scope `@munus` ``;
+    /// - the third opens with
+    ///   ``The wheel `munus_x-0.1.0-py3-none-any.whl` is not of the project `munus` ``;
     /// - an empty listing gives one finding.
     #[test]
     fn a_name_without_the_version_or_outside_the_homes_is_a_finding() {
@@ -334,15 +334,16 @@ mod tests {
     ///
     /// Expected behavior:
     /// - as printed, no finding;
-    /// - the caret gives one finding, which says that the package depends on
-    ///   `@munus/darwin-arm64` at `^0.1.0`;
-    /// - `macos` gives a first finding which says that the package is for `os`
-    ///   `macos` and `cpu` `arm64`;
-    /// - `0.0.9` gives a first finding which says that `METADATA` names `munus`
-    ///   at `0.0.9`;
-    /// - the other package gives findings which say that it is outside the
-    ///   scope `@munus`, that it is at `0.2.0`, that it names no `NOTICE`, and
-    ///   that it depends on `[]`;
+    /// - the caret gives one finding, whose message holds
+    ///   ``depends on `@munus/darwin-arm64` at `^0.1.0` ``;
+    /// - `macos` gives a first finding whose message holds
+    ///   ``is for `os` `macos` and `cpu` `arm64` ``;
+    /// - `0.0.9` gives a first finding whose message holds
+    ///   `` `METADATA` names `munus` at `0.0.9` ``;
+    /// - for the other package, some finding holds
+    ///   ``is outside the scope `@munus` ``, some finding holds
+    ///   ``is at `0.2.0` ``, some finding holds ``names no `NOTICE` ``, and
+    ///   some finding holds `depends on []`;
     /// - the text that is not JSON gives one finding.
     #[test]
     fn every_manifest_and_the_metadata_carry_the_scope_the_project_and_the_version() {

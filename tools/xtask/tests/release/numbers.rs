@@ -72,10 +72,10 @@ fn a_stable_and_an_internal_crate_each_at_their_number_are_clean() {
 /// Expected behavior:
 /// - the stage runs with no tool failure each time;
 /// - the crate in neither list gives one finding, at
-///   `crates/wire/Cargo.toml:1`, which says that it is in neither
-///   `stable-crates` nor `internal-crates`;
-/// - the listed tool gives one finding, at `packaging/release.toml:1`, which
-///   says that the home lists `xtask`, a member outside `crates/`.
+///   `crates/wire/Cargo.toml:1`, whose message holds
+///   ``is in neither `stable-crates` nor `internal-crates` ``;
+/// - the listed tool gives one finding, at `packaging/release.toml:1`, whose
+///   message holds ``lists `xtask`, a member outside `crates/` ``.
 #[test]
 fn a_published_crate_in_neither_list_and_a_tool_in_one_are_findings() {
     let neither = RELEASE_HOME.1.replace("\"munus-wire\"", "\"munus-other\"");
@@ -101,15 +101,16 @@ fn a_published_crate_in_neither_list_and_a_tool_in_one_are_findings() {
 ///
 /// Expected behavior:
 /// - the stage runs with no tool failure each time;
-/// - one number ahead gives three findings, the first at the `cli` line of the
-///   root `Cargo.toml`, which says that `Cargo.toml` states `munus-cli` at the
-///   tree's internal number, and the internal crates are at the one ahead;
-/// - at the program's version, a finding says that the internal crates are at
-///   the program's version, and an internal crate's version is `0.0.N`;
+/// - one number ahead gives three findings; the first is at the line of the
+///   root `Cargo.toml` that opens with `cli = `, and holds
+///   `` `Cargo.toml` states `munus-cli` at `<the tree's internal number>`, and the internal crates are at `<the one ahead>` ``;
+/// - at the program's version, a finding holds
+///   ``The internal crates are at `<the program's version>`, and an internal crate's version is `0.0.N` ``;
 /// - inheriting gives one finding, at line 3 of the manifest of `munus-cli`,
-///   which says that the internal crate inherits the program's version;
-/// - the first finding of one number ahead, and that of inheriting, each name
-///   each internal crate's manifest as a place to mend.
+///   whose message holds
+///   ``The internal crate `munus-cli` inherits the program's version``;
+/// - the first finding of one number ahead, and that of inheriting, both hold
+///   `in each internal crate's manifest`.
 #[test]
 fn internal_crates_at_two_numbers_at_a_number_not_zero_zero_n_or_inheriting_are_findings() {
     let other = release_internal_after(1);
@@ -194,12 +195,12 @@ fn against(fake: Fake, base: &str) -> Vec<String> {
 /// Expected behavior:
 /// - both bumped gives no finding;
 /// - the program alone gives one finding, at the line of `Cargo.toml` that
-///   states the version, which says that the program moves from its version to
-///   the next and the internal crates from theirs to the same;
-/// - the internal crates alone give a first finding which says that a release
-///   moves both;
-/// - the internal crates by two give a first finding which says that a release
-///   moves them by one, to the next internal number.
+///   opens with `version = `, whose message holds
+///   ``from `<now>` to `<next>` and the internal crates' from `<N>` to `<N>` ``;
+/// - the internal crates alone give a first finding that holds
+///   `a release moves both`;
+/// - the internal crates by two give a first finding that holds
+///   ``and a release moves them by one, to `<N + 1>` ``.
 #[test]
 fn a_bump_moves_both_numbers_the_internal_one_by_one() {
     let (now, n) = (release_version(), release_internal());
@@ -263,11 +264,11 @@ fn a_bump_moves_both_numbers_the_internal_one_by_one() {
 ///
 /// Expected behavior:
 /// - the stage runs with no tool failure each time;
-/// - the npm package gives one finding, at `packaging/package.py:1`, which says
-///   that it carries the internal crates' version;
-/// - the crate gives two findings, for its package and its bill, both at
-///   `packaging/package.py:1`, one of which says that the crate's package does
-///   not carry the internal crates' version.
+/// - the npm package gives one finding, at `packaging/package.py:1`, whose
+///   message holds ``carries the internal crates' version `<N>` ``;
+/// - the crate gives two findings, both at `packaging/package.py:1`, and some
+///   finding holds
+///   `` `munus-cli-<version>.crate` does not carry the internal crates' version `<N>` ``.
 #[test]
 fn no_artefact_but_an_internal_crate_s_carries_the_internal_number() {
     let (now, n) = (release_version(), release_internal());

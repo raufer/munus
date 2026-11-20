@@ -84,8 +84,8 @@ mod tests {
     ///
     /// Expected behavior:
     /// - the one exception gives no finding;
-    /// - a second exception gives one finding, at line 3, where the first
-    ///   exception opens, which says that the list is other than the one;
+    /// - a second exception gives one finding, at line 3, whose message holds
+    ///   `other than the one`;
     /// - the exception for another package gives one finding;
     /// - the exception under another licence gives one finding;
     /// - the exception with another key gives one finding;

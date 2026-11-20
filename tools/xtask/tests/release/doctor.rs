@@ -70,12 +70,14 @@ fn with_release_tools(found: &str) -> Fake {
 ///
 /// Expected behavior:
 /// - `doctor --release` exits 0;
-/// - it asks `cargo cyclonedx` and `cargo about` for their versions;
-/// - it asks `twine`, `check-wheel-contents`, `wheel` and `pypi-attestations`
-///   for theirs through `uvx --from <tool>==<pin>`, each by its whole command;
-/// - it asks neither nextest nor `rustc` for its version;
-/// - `doctor` on the other machine exits 0, and asks neither `cargo cyclonedx`
-///   nor `twine`.
+/// - its runs hold `cargo cyclonedx --version` and `cargo about --version`;
+/// - they hold `uvx --from twine==7.0.0 twine --version`,
+///   `uvx --from check-wheel-contents==0.6.3 check-wheel-contents --version`,
+///   `uvx --from wheel==0.48.0 wheel version` and
+///   `uvx --from pypi-attestations==0.0.31 pypi-attestations --version`;
+/// - no run holds `nextest --version`, nor `rustc --version`;
+/// - `doctor` on the other machine exits 0, and no run of it holds
+///   `cyclonedx --version`, nor `twine`.
 #[test]
 fn doctor_release_checks_the_release_s_tools_alone() {
     let fake = with_release_tools("0.5.10");
@@ -127,8 +129,8 @@ fn doctor_release_finds_the_release_s_tool_at_another_version_at_its_pin() {
 ///
 /// Expected behavior:
 /// - with no pins, `doctor --release` exits with findings, six lines;
-/// - among them, one says that the tool `cargo-cyclonedx` has no pin, and one
-///   that `cargo-about` has none;
+/// - some line holds ``The tool `cargo-cyclonedx` has no pin.``, and some line
+///   holds ``The tool `cargo-about` has no pin.``;
 /// - with `cargo cyclonedx` missing, it exits as a tool that failed.
 #[test]
 fn doctor_release_finds_the_release_s_tools_unpinned_and_fails_when_one_is_missing() {

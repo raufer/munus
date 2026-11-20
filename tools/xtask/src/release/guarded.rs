@@ -298,7 +298,7 @@ mod tests {
     /// whose `publish-npm` checks that its npm can stage before it stages.
     ///
     /// Expected behavior:
-    /// - the workflow gives no finding.
+    /// - the workflow gives no finding, the whole list empty.
     #[test]
     fn the_guarded_steps_in_their_one_form_pass() {
         assert_eq!(
@@ -319,10 +319,11 @@ mod tests {
     /// `publish-pypi` carry `if: ${{ false }}`, or `continue-on-error: true`.
     ///
     /// Expected behavior:
-    /// - each form gives a finding which says that
+    /// - for each of the nine forms, a finding holds
     ///   ``The job `publish-crates` does not check the signed approval``;
-    /// - the steps under `if:` give that finding;
-    /// - the steps with `continue-on-error` give that finding.
+    /// - with the steps under `if:`, a finding holds the same words;
+    /// - with the steps under `continue-on-error`, a finding holds the same
+    ///   words.
     #[test]
     fn an_approval_guarded_or_swallowed_in_each_form_is_found() {
         for form in [
@@ -362,7 +363,7 @@ mod tests {
     /// or the digests to another folder than `sums`.
     ///
     /// Expected behavior:
-    /// - each gives a finding which says that
+    /// - each of the six gives a finding that holds
     ///   ``The job `publish-crates` does not check the signed approval``.
     #[test]
     fn an_approval_over_other_sums_or_other_files_is_found() {
@@ -395,9 +396,9 @@ mod tests {
     /// under `if: ${{ false }}`.
     ///
     /// Expected behavior:
-    /// - each swallowed form gives a finding which says that
+    /// - each of the two swallowed forms gives a finding that holds
     ///   ``The job `publish-pypi` does not check the signed approval``;
-    /// - the check under `if:` gives that finding.
+    /// - with the check under `if:`, a finding holds the same words.
     #[test]
     fn the_image_check_guarded_or_swallowed_is_found() {
         let image = "      - run: python3 -I packaging/package.py image-digest\n";
@@ -430,8 +431,8 @@ mod tests {
     /// before `publish-crates`' approval, not after it.
     ///
     /// Expected behavior:
-    /// - a finding says that
-    ///   ``The job `publish-crates` mints its credential before`` the approval.
+    /// - a finding holds
+    ///   ``The job `publish-crates` mints its credential before``.
     #[test]
     fn crates_io_s_credential_before_the_approval_is_found() {
         let credential = "      - uses: rust-lang/crates-io-auth-action@abc\n";
@@ -450,10 +451,10 @@ mod tests {
     /// A job `approval` that only reports is found.
     ///
     /// Scenario: the workflow whose job `approval` runs the gate with
-    /// `--report` in a run that publishes too.
+    /// `--report` in the branch for a run that publishes too.
     ///
     /// Expected behavior:
-    /// - a finding says that ``The job `approval` does not check``.
+    /// - a finding holds ``The job `approval` does not check``.
     #[test]
     fn an_approval_job_that_only_reports_is_found() {
         let report_only = jobs().replace(
@@ -469,8 +470,8 @@ mod tests {
     /// fifth job, `publish-extra`, that uploads with `uv publish`.
     ///
     /// Expected behavior:
-    /// - `attest` gives a finding which says that ``The job `attest` uploads``;
-    /// - the fifth job gives a finding which says that
+    /// - `attest` gives a finding that holds ``The job `attest` uploads``;
+    /// - the fifth job gives a finding that holds
     ///   ``The job `publish-extra` uploads``.
     #[test]
     fn an_upload_outside_the_publishing_jobs_is_found() {
@@ -496,15 +497,15 @@ mod tests {
     /// `boms` without its setting of `SOURCE_DATE_EPOCH`.
     ///
     /// Expected behavior:
-    /// - without the `diff -r` or the `notices-cover`, a finding says that
+    /// - without the `diff -r` or the `notices-cover`, a finding holds
     ///   ``The job `boms` does not build``;
-    /// - without the `cmp`, a finding says that
+    /// - without the `cmp`, a finding holds
     ///   ``The job `chooser` does not make``;
-    /// - without the sums' line, a finding says that
+    /// - without the sums' line, a finding holds
     ///   ``The job `digests` does not write``;
-    /// - without npm's check, a finding says that
+    /// - without npm's check, a finding holds
     ///   ``The job `publish-npm` does not check that its npm can stage``;
-    /// - without the commit's time, a finding says that
+    /// - without the commit's time, a finding holds
     ///   ``The job `boms` does not build``.
     #[test]
     fn the_bills_twice_the_notices_and_npm_s_version_are_held() {

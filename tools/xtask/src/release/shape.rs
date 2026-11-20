@@ -295,10 +295,9 @@ mod tests {
     ///
     /// Expected behavior:
     /// - by hand alone gives no finding;
-    /// - with `push`, one finding, which says that the workflow is started by
-    ///   `push`;
-    /// - with `pull_request`, one finding, which says that it is started by
-    ///   `pull_request`.
+    /// - with `push`, one finding, whose message holds ``started by `push` ``;
+    /// - with `pull_request`, one finding, whose message holds
+    ///   ``started by `pull_request` ``.
     #[test]
     fn the_release_is_started_by_hand_alone() {
         let by_hand = "on:\n  workflow_dispatch:\n    inputs: {}\n\npermissions: {}\n";
@@ -317,24 +316,25 @@ mod tests {
     /// A publishing job runs from `main`, on a public repository, behind the
     /// gate.
     ///
-    /// Scenario: a publishing job that runs only when started by hand with
-    /// `publish`, from `main`, on a public repository, in the environment
-    /// `release`, with `id-token: write`, and whose first step after the
-    /// checkout runs the gate; then copies of it without the condition on a
-    /// public repository; with the gate run with `--report`; with another step
-    /// before the gate; and without the environment; and the same job named
-    /// `attest`, without the environment.
+    /// Scenario: a publishing job whose `if:` asks for a start by hand with
+    /// `publish`, the ref `refs/heads/main` and a repository that is not
+    /// private; in the environment `release`, with `id-token: write`; whose
+    /// first step after the checkout runs `packaging/gate.py`. Then copies of
+    /// it without `!github.event.repository.private` in its `if:`; with the
+    /// gate run with `--report`; with another step before the gate; and without
+    /// the environment; and the same job named `attest`, without the
+    /// environment.
     ///
     /// Expected behavior:
     /// - the job as written gives no finding;
-    /// - without the condition, one finding, which says that the job runs
-    ///   without `!github.event.repository.private`;
-    /// - with `--report`, the first finding says that the job does not run
-    ///   `packaging/gate.py`;
-    /// - with a step before the gate, the first finding says that the job does
-    ///   not run it as its first step after the checkout;
-    /// - without the environment, the first finding says that the job may mint
-    ///   a credential;
+    /// - without the condition, one finding, whose message holds
+    ///   ``without `!github.event.repository.private` ``;
+    /// - with `--report`, the first finding's message holds
+    ///   ``does not run `packaging/gate.py` ``;
+    /// - with a step before the gate, the first finding's message holds
+    ///   `as its first step after the checkout`;
+    /// - without the environment, the first finding's message holds
+    ///   `may mint a credential`;
     /// - the job `attest`, without the environment, gives no finding.
     #[test]
     fn a_publishing_job_runs_from_main_on_a_public_repository_behind_the_gate() {
@@ -381,15 +381,16 @@ mod tests {
     ///
     /// Scenario: the gate's two answers, whether it passed and what it printed:
     /// one for an approved run of an environment that is a gate, and one for an
-    /// unapproved run of an open environment, refused for four reasons; then
-    /// the first refused; the second passed; and the second refused for one
-    /// reason alone.
+    /// unapproved run of an open environment, refused with four lines that each
+    /// say it is no gate; then the first refused; the second passed; and the
+    /// second refused with one such line alone.
     ///
     /// Expected behavior:
-    /// - the first passed and the second refused four times give no finding;
+    /// - the first passed and the second refused with four lines give no
+    ///   finding;
     /// - the first refused gives one finding;
     /// - the second passed gives one finding;
-    /// - the second refused for one reason gives one finding.
+    /// - the second refused with one line gives one finding.
     #[test]
     fn a_gate_passes_an_approved_gate_and_refuses_an_open_unapproved_one_four_times() {
         let four = "x is no gate: a\nx is no gate: b\nx is no gate: c\nx is no gate: d\n";
