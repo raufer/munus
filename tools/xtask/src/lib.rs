@@ -35,24 +35,23 @@
 //! [`stages::jscpd`]. What the workflow asks of the tool, its plan and the
 //! verdict of its one required job, is [`ci`].
 
-pub mod affected;
 pub mod args;
-pub mod changed;
+pub mod change;
 pub mod ci;
 pub mod context;
 pub mod doctor;
 pub mod finding;
 pub mod r#gen;
-pub mod junit;
 pub mod known;
 pub mod map;
+pub mod report;
 pub mod rules;
 pub mod stage;
 pub mod stages;
 pub mod system;
 
-/// How findings are printed, a part of [`finding`], kept at the root's path.
-pub use finding::render;
+pub use change::{affected, changed};
+pub use report::{junit, render};
 
 use std::io::Write;
 
