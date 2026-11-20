@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire"]
+text = "The crate `munus-wire` holds the wire's shapes in Rust, the reader that checks a line and the one writer of a line."
