@@ -547,27 +547,101 @@ CLASSIFIERS = {
 }
 
 
-def licences_of(metadata) -> list[str]:
-    """The licences a distribution states, as SPDX ids, any one of which it
-    may be used under: its `License-Expression` split at `OR`, else a
-    `License` that is one id, else its licence classifiers."""
-    expression = metadata.get("License-Expression")
+def licences_of(metadata) -> str | None:
+    """The licence a distribution states, as an SPDX expression: its
+    `License-Expression`, else a `License` that is one id, else its licence
+    classifiers, any one of which it may be used under; None when it states
+    none that can be read."""
+    expression = (metadata.get("License-Expression") or "").strip()
     if expression:
-        return [part.strip("() ") for part in expression.split(" OR ")]
+        return expression
     stated = (metadata.get("License") or "").strip()
     if re.fullmatch(r"[A-Za-z0-9.+-]+", stated):
-        return [stated]
-    return [CLASSIFIERS[c] for c in metadata.get_all("Classifier") or [] if c in CLASSIFIERS]
+        return stated
+    classified = [CLASSIFIERS[c] for c in metadata.get_all("Classifier") or [] if c in CLASSIFIERS]
+    return " OR ".join(classified) or None
 
 
-def build_licence_problems(found: dict[str, list[str]], allow: set[str], exceptions: list[dict], lock: set[str]) -> list[str]:
+# A token of an SPDX licence expression: a parenthesis, or a word (an id, a
+# `LicenseRef-`, or one of the operators `AND`, `OR`, `WITH`).
+SPDX_TOKEN = re.compile(r"\s*(\(|\)|[A-Za-z0-9.+:-]+)")
+SPDX_OPERATORS = {"AND", "OR", "WITH"}
+
+
+def spdx_admits(expression: str, admitted) -> bool | None:
+    """Whether the SPDX licence expression `expression` admits its use when
+    `admitted(id)` says which licences are admitted: `OR` needs one side,
+    `AND` both, `X WITH Y` is admitted only as that whole; parentheses group.
+    None when it cannot be read as an expression."""
+    tokens, at = [], 0
+    while expression[at:].strip():
+        found = SPDX_TOKEN.match(expression, at)
+        if found is None:
+            return None
+        tokens.append(found.group(1))
+        at = found.end()
+    position = 0
+
+    def peek() -> str | None:
+        return tokens[position] if position < len(tokens) else None
+
+    def take() -> str | None:
+        nonlocal position
+        token = peek()
+        position += 1
+        return token
+
+    def atom() -> bool:
+        token = take()
+        if token == "(":
+            value = either()
+            if take() != ")":
+                raise ValueError
+            return value
+        if token is None or token in SPDX_OPERATORS or token == ")":
+            raise ValueError
+        if peek() == "WITH":
+            take()
+            addition = take()
+            if addition is None or addition in SPDX_OPERATORS or addition in "()":
+                raise ValueError
+            return admitted(f"{token} WITH {addition}")
+        return admitted(token)
+
+    def both() -> bool:
+        value = atom()
+        while peek() == "AND":
+            take()
+            other = atom()
+            value = value and other
+        return value
+
+    def either() -> bool:
+        value = both()
+        while peek() == "OR":
+            take()
+            other = both()
+            value = value or other
+        return value
+
+    try:
+        value = either()
+    except ValueError:
+        return None
+    return value if position == len(tokens) else None
+
+
+def build_licence_problems(found: dict[str, str | None], allow: set[str], exceptions: list[dict], lock: set[str]) -> list[str]:
     """What breaks the licence policy among the build's tools: `found` gives
-    each installed package's licences. A package is admitted under a licence
-    of `allow`, or under the one licence an exception names for it, by name.
-    An exception names one locked package and one licence outside `allow`,
-    and nothing more; a package installed and not locked, or whose licence
-    cannot be read, is refused."""
+    each installed package's SPDX expression. A package is admitted when its
+    expression holds under the licences of `allow` and, for the package it
+    names alone, the licence of the one exception. One exception at most,
+    naming one locked package and one licence outside `allow`, and nothing
+    more; a package installed and not locked, or whose expression cannot be
+    read, is refused."""
     problems = []
+    if len(exceptions) > 1:
+        problems.append(f"`release.toml` states {len(exceptions)} licence exceptions, and the release admits one at most")
     for exception in exceptions:
         named = exception.get("package", "")
         if set(exception) != {"package", "licence"} or not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", named) or exception["licence"] in allow:
@@ -575,13 +649,17 @@ def build_licence_problems(found: dict[str, list[str]], allow: set[str], excepti
         elif normal(named) not in lock:
             problems.append(f"the exception names `{named}`, which the build's lock does not hold")
     excepted = {(normal(e.get("package", "")), e.get("licence")) for e in exceptions}
-    for package, licences in sorted(found.items()):
+    for package, expression in sorted(found.items()):
         if package not in lock:
             problems.append(f"`{package}` is installed for the build and not locked")
-        if not licences:
+        if not expression:
             problems.append(f"`{package}` states no licence that can be read")
-        elif not any(licence in allow or (package, licence) in excepted for licence in licences):
-            problems.append(f"`{package}` is {' OR '.join(licences)}, which the policy does not admit for it")
+            continue
+        verdict = spdx_admits(expression, lambda licence: licence in allow or (package, licence) in excepted)
+        if verdict is None:
+            problems.append(f"`{package}` states `{expression}`, which cannot be read as an SPDX expression")
+        elif not verdict:
+            problems.append(f"`{package}` is {expression}, which the policy does not admit for it")
     return problems
 
 
@@ -593,10 +671,19 @@ def build_licences(release: Release) -> None:
     from importlib.metadata import distributions
 
     found = {normal(d.metadata["Name"]): licences_of(d.metadata) for d in distributions()}
+    # The build's environment holds `packaging`, whose parser of licence
+    # expressions reads each first: one it refuses is not read at all.
+    from packaging.licenses import InvalidLicenseExpression, canonicalize_license_expression
+
+    for package, expression in found.items():
+        try:
+            found[package] = canonicalize_license_expression(expression) if expression else None
+        except InvalidLicenseExpression:
+            found[package] = f"{expression} (refused by packaging)"
     allow = set(read_toml(POLICY)["licenses"]["allow"])
     problems = build_licence_problems(found, allow, release.exceptions, set(locked(BUILD_LOCK.read_text())))
     for package, licences in sorted(found.items()):
-        print(f"{package}: {' OR '.join(licences) or 'no licence read'}")
+        print(f"{package}: {licences or 'no licence read'}")
     if problems:
         sys.exit("package.py: " + "; ".join(problems) + ".")
     print("every build tool's licence is one the policy admits")
@@ -760,18 +847,26 @@ def self_check(release: Release) -> None:
     results.append(("uv's lock holds uv at its pin, and nothing else", locked(uv_lock) == {"uv": uv_pin}))
     lock = set(locked(build_lock))
     allow = set(read_toml(POLICY)["licenses"]["allow"])
-    stated = {"hatchling": ["MIT"], "packaging": ["Apache-2.0", "BSD-2-Clause"], "pathspec": ["MPL-2.0"], "pluggy": ["MIT"], "tomlkit": ["MIT"], "trove-classifiers": ["Apache-2.0"]}
+    stated = {"hatchling": "MIT", "packaging": "Apache-2.0 OR BSD-2-Clause", "pathspec": "MPL-2.0", "pluggy": "MIT", "tomlkit": "MIT", "trove-classifiers": "Apache-2.0"}
     results.append(("the build's tools, as they state their licences, are admitted", set(stated) == lock and build_licence_problems(stated, allow, release.exceptions, lock) == []))
-    results.append(("a second MPL-2.0 package is refused", any("`tomlkit` is MPL-2.0" in p for p in build_licence_problems({**stated, "tomlkit": ["MPL-2.0"]}, allow, release.exceptions, lock))))
-    results.append(("pathspec under another licence is refused", any("`pathspec` is GPL-3.0-only" in p for p in build_licence_problems({**stated, "pathspec": ["GPL-3.0-only"]}, allow, release.exceptions, lock))))
+    results.append(("a second MPL-2.0 package is refused", any("`tomlkit` is MPL-2.0" in p for p in build_licence_problems({**stated, "tomlkit": "MPL-2.0"}, allow, release.exceptions, lock))))
+    results.append(("pathspec under another licence is refused", any("`pathspec` is GPL-3.0-only" in p for p in build_licence_problems({**stated, "pathspec": "GPL-3.0-only"}, allow, release.exceptions, lock))))
     wide = [{"package": "*", "licence": "MPL-2.0"}]
     results.append(("an exception for every package is refused", any("is not one package" in p for p in build_licence_problems(stated, allow, wide, lock))))
     results.append(("an exception for a package the build does not lock is refused", any("does not hold" in p for p in build_licence_problems(stated, allow, [{"package": "other", "licence": "MPL-2.0"}], lock))))
-    results.append(("a tool installed and not locked is refused", any("not locked" in p for p in build_licence_problems({**stated, "extra": ["MIT"]}, allow, release.exceptions, lock))))
-    results.append(("a tool whose licence cannot be read is refused", any("no licence" in p for p in build_licence_problems({**stated, "pluggy": []}, allow, release.exceptions, lock))))
+    results.append(("a tool installed and not locked is refused", any("not locked" in p for p in build_licence_problems({**stated, "extra": "MIT"}, allow, release.exceptions, lock))))
+    results.append(("a tool whose licence cannot be read is refused", any("no licence" in p for p in build_licence_problems({**stated, "pluggy": None}, allow, release.exceptions, lock))))
     read = email.message_from_string("License-Expression: Apache-2.0 OR BSD-2-Clause\n\n")
     classified = email.message_from_string("Classifier: License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)\n\n")
-    results.append(("a licence is read from an expression, a `License` id or a classifier", licences_of(read) == ["Apache-2.0", "BSD-2-Clause"] and licences_of(email.message_from_string("License: MIT\n\n")) == ["MIT"] and licences_of(classified) == ["MPL-2.0"]))
+    results.append(("a licence is read from an expression, a `License` id or a classifier", licences_of(read) == "Apache-2.0 OR BSD-2-Clause" and licences_of(email.message_from_string("License: MIT\n\n")) == "MIT" and licences_of(classified) == "MPL-2.0"))
+    gpl = "(MIT OR Apache-2.0) AND GPL-3.0-only"
+    results.append(("`(MIT OR Apache-2.0) AND GPL-3.0-only` is refused", any("which the policy does not admit" in p for p in build_licence_problems({**stated, "tomlkit": gpl}, allow, release.exceptions, lock))))
+    results.append(("`MIT AND (Apache-2.0 OR GPL-3.0-only)` is admitted", build_licence_problems({**stated, "tomlkit": "MIT AND (Apache-2.0 OR GPL-3.0-only)"}, allow, release.exceptions, lock) == []))
+    unread = ["MIT OR", "MIT XOR Apache-2.0", "(MIT", "MIT)", "MIT WITH", "MIT, Apache-2.0"]
+    results.append(("an expression that cannot be read is refused", all(any("cannot be read as an SPDX expression" in p for p in build_licence_problems({**stated, "tomlkit": e}, allow, release.exceptions, lock)) for e in unread)))
+    results.append(("an exception taken with another licence is not admitted: `MPL-2.0 WITH x`", any("which the policy does not admit" in p for p in build_licence_problems({**stated, "pathspec": "MPL-2.0 WITH Classpath-exception-2.0"}, allow, release.exceptions, lock))))
+    second = [*release.exceptions, {"package": "tomlkit", "licence": "GPL-3.0-only"}]
+    results.append(("a second exception is refused", any("admits one at most" in p for p in build_licence_problems({**stated, "tomlkit": "GPL-3.0-only"}, allow, second, lock))))
     order = npm_order(release)
     platforms = [release.npm_file(p["npm"]) for p in release.platforms]
     results.append(("npm receives every platform's package once, then the package that chooses, last", order[:-1] == platforms and order[-1] == release.npm_file(PROGRAM)))
