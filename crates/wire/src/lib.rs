@@ -14,7 +14,7 @@
 //! binds is a type that holds no other: a [`Text`], a [`Path`], a [`Name`] or
 //! a [`Section`], and a writer that gives one wrongly meets the crate's one
 //! [`Error`]. Each published shape has a JSON Schema committed beside the
-//! crate, [`OUTPUT_SCHEMA`] and [`DESCRIPTION_SCHEMA`], and examples of it,
+//! crate, [`OUTPUT_SCHEMA`] and [`DESCRIPTION_SCHEMA_V1`], and examples of it,
 //! valid and invalid, in `fixtures/<shape>/`.
 //!
 //! # Examples
@@ -78,8 +78,8 @@ pub const OUTPUT_SCHEMA: &str = include_str!("../schemas/output.v1.json");
 /// # Examples
 ///
 /// ```
-/// let schema: serde_json::Value = serde_json::from_str(munus_wire::DESCRIPTION_SCHEMA)?;
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::DESCRIPTION_SCHEMA_V1)?;
 /// assert_eq!(schema["title"], "Description");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
-pub const DESCRIPTION_SCHEMA: &str = include_str!("../schemas/description.v1.json");
+pub const DESCRIPTION_SCHEMA_V1: &str = include_str!("../schemas/description.v1.json");

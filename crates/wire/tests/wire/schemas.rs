@@ -30,7 +30,7 @@ fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
     let committed: Vec<&str> = COMMITTED.iter().map(|(name, _)| *name).collect();
     assert_eq!(committed, derived::NAMES);
     assert_eq!(
-        [munus_wire::OUTPUT_SCHEMA, munus_wire::DESCRIPTION_SCHEMA],
+        [munus_wire::OUTPUT_SCHEMA, munus_wire::DESCRIPTION_SCHEMA_V1],
         [COMMITTED[0].1, COMMITTED[1].1]
     );
 }
