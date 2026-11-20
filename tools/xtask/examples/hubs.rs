@@ -22,6 +22,7 @@ use xtask::stages::guides::generated;
 use xtask::stages::guides::tree::{Tree, hub_path};
 use xtask::system::{OsSystem, System};
 
+// jscpd:ignore-start: each generator is a program of its own, and `cargo xtask gen` gives every one the same command line, which each reads alike
 /// What the command line asks for.
 enum Mode {
     /// Write each stale hub.
@@ -52,7 +53,12 @@ fn main() -> ExitCode {
 
 /// Does what the command line asks, and returns the lines to print and the exit.
 fn run() -> Result<(Vec<String>, ExitCode), String> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    // An argument that is not Unicode is read with replacement characters,
+    // so that it is refused as a word the command does not take.
+    let args: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
     let mode = match args.as_slice() {
         [] => Mode::Write,
         [flag] if flag == "--check" => Mode::Check,
@@ -85,3 +91,4 @@ fn run() -> Result<(Vec<String>, ExitCode), String> {
     };
     Ok((lines, ExitCode::from(code)))
 }
+// jscpd:ignore-end

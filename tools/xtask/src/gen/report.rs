@@ -7,6 +7,7 @@ use crate::context::Context;
 use crate::finding::{Finding, Outcome};
 use crate::r#gen::{Generator, OUT_003, STALE};
 use crate::stages::at_file;
+use crate::stages::cargo_lints::cargo_findings;
 use crate::stages::cargo_messages::{Levels, compiler_findings};
 use crate::system::{Invocation, Output, System};
 
@@ -127,6 +128,7 @@ pub fn outcome(
 ) -> (Outcome, Vec<String>) {
     let read = lines(&output.stdout);
     let mut findings = compiler_findings(&output.stdout, &context.root, Levels::Errors, "rustc");
+    findings.extend(cargo_findings(&output.stderr, &context.root));
     findings.extend(
         read.iter()
             .filter_map(|line| finding(generator, line, against)),

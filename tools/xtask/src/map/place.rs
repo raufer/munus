@@ -210,15 +210,38 @@ pub fn members(entries: &[(String, u32)], disk: &[String]) -> Vec<Finding> {
 }
 
 /// Whether an entry of `members` names the crate in `crate_folder`: the same
-/// folder, or a pattern `<folder>/*` that holds it, which is already its own
-/// finding.
+/// folder, or a pattern that holds it, which is already its own finding. A
+/// pattern holds a folder of as many parts, each part matched in turn.
 fn names(entry: &str, crate_folder: &str) -> bool {
-    match entry.strip_suffix("/*") {
-        Some(parent) => crate_folder
-            .strip_prefix(parent)
-            .and_then(|rest| rest.strip_prefix('/'))
-            .is_some_and(|leaf| !leaf.contains('/')),
-        None => entry == crate_folder,
+    let (wanted, found): (Vec<&str>, Vec<&str>) = (
+        entry.split('/').collect(),
+        crate_folder.split('/').collect(),
+    );
+    wanted.len() == found.len()
+        && wanted
+            .iter()
+            .zip(&found)
+            .all(|(pattern, part)| matches(pattern.as_bytes(), part.as_bytes()))
+}
+
+/// Whether one part of a path matches one part of a pattern: `*` stands for
+/// any run of characters, `?` for one, and a part with a `[` for any part,
+/// since cargo reads a class there that this lint does not.
+fn matches(pattern: &[u8], part: &[u8]) -> bool {
+    if pattern.contains(&b'[') {
+        return true;
+    }
+    match (pattern.split_first(), part.split_first()) {
+        (None, None) => true,
+        (Some((b'*', rest)), _) => {
+            matches(rest, part)
+                || part
+                    .split_first()
+                    .is_some_and(|(_, tail)| matches(pattern, tail))
+        }
+        (Some((b'?', rest)), Some((_, tail))) => matches(rest, tail),
+        (Some((wanted, rest)), Some((found, tail))) => wanted == found && matches(rest, tail),
+        (Some(_), None) | (None, Some(_)) => false,
     }
 }
 
@@ -232,7 +255,7 @@ fn folder(entry: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Place, folder, members};
+    use super::{Place, folder, matches, members};
 
     #[test]
     fn a_place_is_shown_as_a_reader_names_it() {
@@ -277,5 +300,45 @@ mod tests {
                 ("crates/cli/client/Cargo.toml".to_owned(), 1),
             ]
         );
+    }
+
+    #[test]
+    fn a_pattern_holds_what_it_matches_part_by_part_and_nothing_deeper() {
+        let entries = [
+            ("crates/*/cli".to_owned(), 3),
+            ("crates/utils/*".to_owned(), 4),
+        ];
+        let disk = [
+            "crates/cli/cli",
+            "crates/connectors/mcp",
+            "crates/utils/deep/inner",
+            "crates/utils/egress",
+        ]
+        .map(str::to_owned);
+
+        let places: Vec<String> = members(&entries, &disk)
+            .iter()
+            .map(|finding| format!("{}:{}", finding.path, finding.line))
+            .collect();
+
+        assert_eq!(
+            places,
+            [
+                "Cargo.toml:3",
+                "Cargo.toml:4",
+                "crates/connectors/mcp/Cargo.toml:1",
+                "crates/utils/deep/inner/Cargo.toml:1",
+            ]
+        );
+    }
+
+    #[test]
+    fn one_part_of_a_pattern_matches_one_part_of_a_path() {
+        for pattern in ["*", "ut*", "*ls", "u?ils", "utils", "[a-z]*", "*t*l*"] {
+            assert!(matches(pattern.as_bytes(), b"utils"), "{pattern}");
+        }
+        for pattern in ["util", "?", "x*", "*x", "u?l", "utilss"] {
+            assert!(!matches(pattern.as_bytes(), b"utils"), "{pattern}");
+        }
     }
 }

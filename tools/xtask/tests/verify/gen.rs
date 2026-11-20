@@ -256,6 +256,38 @@ fn a_generator_that_does_not_build_is_the_compiler_s_finding_and_no_failed_tool(
     assert_eq!(tool_lines(&run.err), Vec::<&str>::new());
 }
 
+/// What cargo printed when the generator of `munus-wire` was run and cargo's
+/// own lint, denied in the workspace, stopped its build: a build script with
+/// a dependency it does not use.
+const STOPPED: &str = "error: unused dependency `memchr`
+  --> crates/wire/Cargo.toml:28:1
+   |
+28 | memchr = \"2.8.3\"
+   | ^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `deny` in `[lints]`
+help: consider removing the dependency on `memchr`
+error: could not finalize `munus-wire` (manifest) due to 1 previous error
+";
+
+#[test]
+fn a_generator_whose_build_a_denied_cargo_lint_stops_is_the_lint_s_finding_and_no_failed_tool() {
+    let fake = Fake::clean()
+        .in_git("M\0crates/wire/src/describe.rs\0", "")
+        .answering(CHECK, Answer::Exits(101, String::new(), STOPPED.to_owned()));
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(
+        run.out,
+        [
+            "[cargo::unused_dependencies] crates/wire/Cargo.toml:28: Unused dependency `memchr`. — fix: Consider removing the dependency on `memchr`."
+        ]
+    );
+    assert_eq!(tool_lines(&run.err), Vec::<&str>::new());
+}
+
 #[test]
 fn a_generator_that_fails_without_a_line_is_its_failed_tool() {
     let fake = Fake::clean().answering(
