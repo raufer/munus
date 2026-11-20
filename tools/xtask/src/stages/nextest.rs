@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The workspace's tests, run by cargo-nextest under the `verify` profile of
 //! `tools/xtask/nextest.toml`, and read back from the `JUnit` report it writes.
+//! That file is nextest's whole configuration: the repository's own,
+//! `.config/nextest.toml`, is not read. Every test of each affected crate
+//! runs ([`crate::affected`]).
+//!
+//! What the stages that run tests share is here too: the variables that
+//! tell a test to rewrite what it compares with, which they start their
+//! programs without ([`rewrite`]), and the keys of a manifest that switch a
+//! crate's tests off, which they refuse ([`switched`]).
 //!
 //! nextest keeps its reports in `target/nextest` under the workspace's root,
 //! wherever cargo builds. `verify` moves that folder under cargo's target
@@ -8,6 +16,9 @@
 //!
 //! Each test's time allowance is judged here too, on the same report, by
 //! [`crate::rules::time`].
+
+pub mod rewrite;
+pub mod switched;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -54,11 +65,12 @@ impl Stage for Nextest {
         };
         let scope = affected::scope(context);
         let chosen = affected::packages(&scope, "--workspace");
-        let filter = affected::filter(&scope);
         let mut selection: Vec<&str> = chosen.iter().map(String::as_str).collect();
-        if let Some(expression) = &filter {
-            // A changed module with no test of its own is no failure.
-            selection.extend(["-E", expression.as_str(), "--no-tests", "warn"]);
+        match scope {
+            // Every test of each affected crate runs, and an affected crate
+            // that holds no test is no failure.
+            affected::Scope::Crates(_) => selection.extend(["--no-tests", "warn"]),
+            affected::Scope::Nothing | affected::Scope::Workspace => {}
         }
         let invocation = invocation(context, &store, PROFILE, &selection);
         let output = match tool.launch(system, &invocation) {
@@ -71,6 +83,12 @@ impl Stage for Nextest {
             failures(&tool, &invocation, &output, &report, context, system)
         };
         outcome.absorb(Outcome::found(allowance(context, system, &store, &report)));
+        outcome.absorb(Outcome::found(switched::manifest_keys(
+            context,
+            system,
+            "nextest",
+            &["autotests", "test", "harness"],
+        )));
         outcome
     }
 }
@@ -78,15 +96,21 @@ impl Stage for Nextest {
 /// Returns cargo's invocation of nextest under `profile`, on the crates and
 /// tests that `selection` chooses, with the store's configuration at `store`.
 fn invocation(context: &Context, store: &Path, profile: &str, selection: &[&str]) -> Invocation {
-    let config = context.root.join(&context.home).join("nextest.toml");
-    let config = format!("xtask:{}", config.display());
+    // Given as nextest's configuration, so that the repository's own,
+    // `.config/nextest.toml`, is never read: a filter or a profile there
+    // cannot leave a test out of `verify`'s run.
+    let config = context
+        .root
+        .join(&context.home)
+        .join(affected::NEXTEST_CONFIG);
+    let config = config.to_string_lossy();
     let store = format!("xtask-store:{}", store.display());
     let mut args: Vec<&str> = vec!["nextest", "run"];
     args.extend_from_slice(selection);
     args.extend([
         "--profile",
         profile,
-        "--tool-config-file",
+        "--config-file",
         &config,
         "--tool-config-file",
         &store,
@@ -95,7 +119,7 @@ fn invocation(context: &Context, store: &Path, profile: &str, selection: &[&str]
         "--cargo-message-format",
         "json",
     ]);
-    cargo(context, &args)
+    rewrite::without(cargo(context, &args))
 }
 
 /// The outcome of a run that did not pass: what the build found, and each

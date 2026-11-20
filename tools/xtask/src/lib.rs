@@ -156,6 +156,11 @@ pub fn verify(
     if render::notes(&report.notes, &context.change, took, err).is_err() {
         return Exit::ToolFailed;
     }
+    if let Some(note) = stages::nextest::rewrite::note(stages, &report.notes, system)
+        && writeln!(err, "note: {note}").is_err()
+    {
+        return Exit::ToolFailed;
+    }
     finish(&report.outcome, format, out, err)
 }
 

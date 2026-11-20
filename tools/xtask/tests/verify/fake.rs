@@ -31,6 +31,10 @@ pub struct Fake {
     pub files: Vec<(PathBuf, String)>,
     ran: Mutex<Vec<String>>,
     clock: Instant,
+    /// The environment the tool was started with.
+    vars: Vec<(String, String)>,
+    /// Every program it was asked to start, whole.
+    started: Mutex<Vec<Invocation>>,
 }
 
 pub const MANIFEST: &str = "/r/tools/xtask/Cargo.toml";
@@ -145,6 +149,8 @@ impl Fake {
             ("pnpm --version", exits(0, "10.15.1\n")),
             ("zizmor --version", exits(0, "zizmor 1.32.0\n")),
             ("betterleaks version", exits(0, "1.10.0\n")),
+            // A model's suite that passes, and its last line of counts.
+            ("uv run --locked pytest", exits(0, "1 passed in 0.01s\n")),
             (
                 "--print target-libdir",
                 exits(0, &format!("{TARGET_LIBDIR}\n")),
@@ -176,6 +182,8 @@ impl Fake {
             .collect(),
             ran: Mutex::new(Vec::new()),
             clock: fixed_instant(),
+            vars: Vec::new(),
+            started: Mutex::new(Vec::new()),
         }
     }
 
@@ -208,6 +216,37 @@ impl Fake {
             .is_ok_and(|ran| ran.iter().any(|line| line.contains(key)))
     }
 
+    /// The same machine, with `name` set to `value` in the environment the
+    /// tool is started with.
+    pub fn with_var(mut self, name: &str, value: &str) -> Self {
+        self.vars.push((name.to_owned(), value.to_owned()));
+        self
+    }
+
+    /// What each program whose command line holds `key` found `name` set to
+    /// in its environment, in the order they were started: what its
+    /// invocation set, else nothing when its invocation took the variable
+    /// away, else what the tool's own environment holds.
+    pub fn found(&self, key: &str, name: &str) -> Vec<Option<String>> {
+        self.started.lock().map_or_else(
+            |_| Vec::new(),
+            |started| {
+                started
+                    .iter()
+                    .filter(|invocation| invocation.shown().contains(key))
+                    .map(|invocation| {
+                        let set = invocation.env.iter().rev().find(|(set, _)| set == name);
+                        match set {
+                            Some((_, value)) => Some(value.clone()),
+                            None if invocation.unset.iter().any(|unset| unset == name) => None,
+                            None => self.var(name),
+                        }
+                    })
+                    .collect()
+            },
+        )
+    }
+
     /// Every command line it was given that holds `key`.
     pub fn lines(&self, key: &str) -> Vec<String> {
         self.ran.lock().map_or_else(
@@ -227,6 +266,9 @@ impl System for Fake {
         let line = invocation.shown();
         if let Ok(mut ran) = self.ran.lock() {
             ran.push(line.clone());
+        }
+        if let Ok(mut started) = self.started.lock() {
+            started.push(invocation.clone());
         }
         let answer = self
             .answers
@@ -274,8 +316,12 @@ impl System for Fake {
         entries
     }
 
-    fn var(&self, _name: &str) -> Option<String> {
-        None
+    fn var(&self, name: &str) -> Option<String> {
+        self.vars
+            .iter()
+            .rev()
+            .find(|(var, _)| var == name)
+            .map(|(_, value)| value.clone())
     }
 
     fn now(&self) -> Instant {

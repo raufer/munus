@@ -8,7 +8,7 @@
 //! |---|---|
 //! | `[known]` | the list reads, holds only lints whose entries a stage can judge, and each entry still produces its finding |
 //! | `KNOWN-001` | an entry the base lacks, or a size raised above the base's, has a `Known-Finding` trailer that names it |
-//! | `TEST-016` | a test the change removes, skips or loosens has a `Test-Change` trailer that names it |
+//! | `TEST-016` | a test the change removes, skips or loosens, or that pytest's configuration leaves out ([`configured`]), has a `Test-Change` trailer that names it |
 //!
 //! Three things keep the list shrinking. A listed key is not reported, and a
 //! listed key that no longer produces its finding is itself a finding: both
@@ -25,6 +25,7 @@
 //! it is not read, so its trailers admit nothing.
 
 pub mod branch;
+pub mod configured;
 pub mod facts;
 pub mod growth;
 pub mod list;
@@ -59,11 +60,9 @@ impl Stage for Known {
         match &context.change {
             Change::Unknown(_) => Decision::Run,
             Change::Known { paths, .. } if paths.iter().any(watched) => Decision::Run,
-            Change::Known { .. } => Decision::Skip(
-                context
-                    .change
-                    .untouched("neither `known.toml` nor a file that holds tests"),
-            ),
+            Change::Known { .. } => Decision::Skip(context.change.untouched(
+                "neither `known.toml`, nor a file that holds tests, nor one that configures pytest",
+            )),
         }
     }
 
@@ -99,6 +98,19 @@ impl Stage for Known {
         if !tests.is_empty() {
             outcome.absorb(weakened::judge(context, system, from, &tests, &trailers));
         }
+        let configuring: Vec<&Changed> = paths
+            .iter()
+            .filter(|changed| configured::watched(&changed.path))
+            .collect();
+        if let (Some(from), false) = (from, configuring.is_empty()) {
+            outcome.absorb(configured::judge(
+                context,
+                system,
+                from,
+                &configuring,
+                &trailers,
+            ));
+        }
         outcome
     }
 
@@ -123,7 +135,9 @@ impl Stage for Known {
 
 /// Returns whether a change to this path concerns the stage.
 fn watched(changed: &Changed) -> bool {
-    changed.path == PATH || weakened::holds_tests(&changed.path)
+    changed.path == PATH
+        || weakened::holds_tests(&changed.path)
+        || configured::watched(&changed.path)
 }
 
 /// The list as the base holds it; none in a repository with no commit.

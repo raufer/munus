@@ -16,6 +16,7 @@ use crate::map::table::quoted;
 use crate::stage::{Decision, Kind, Stage};
 use crate::stages::cargo_messages::{Levels, compiler_findings};
 use crate::stages::graph::Graph;
+use crate::stages::nextest::{rewrite, switched};
 use crate::stages::{CARGO_INSTALL, Tool, cargo, no_crate};
 use crate::system::System;
 
@@ -114,8 +115,8 @@ impl Stage for Doctest {
         let mut args: Vec<&str> = vec!["test", "--doc"];
         args.extend(plan.args.iter().map(String::as_str));
         args.extend(["--message-format", "json"]);
-        let invocation = cargo(context, &args);
-        match tool.launch(system, &invocation) {
+        let invocation = rewrite::without(cargo(context, &args));
+        let mut outcome = match tool.launch(system, &invocation) {
             Ok(output) => {
                 let mut findings =
                     compiler_findings(&output.stdout, &context.root, Levels::Errors, "rustc");
@@ -123,7 +124,14 @@ impl Stage for Doctest {
                 tool.judge(&invocation, &output, findings)
             }
             Err(failed) => failed,
-        }
+        };
+        outcome.absorb(Outcome::found(switched::manifest_keys(
+            context,
+            system,
+            "doctest",
+            &["doctest"],
+        )));
+        outcome
     }
 }
 

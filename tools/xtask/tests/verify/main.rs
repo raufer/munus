@@ -22,6 +22,9 @@
 //! - what holds the kernel alone, its build with no `std`, its own lint and
 //!   `SUM-001`: a scratch repository's branch in `cases/kernel/`, beside a
 //!   control;
+//! - what a change's tests are, and what may switch a test off: each fault
+//!   a scratch repository planted, with what nextest and ast-grep reported
+//!   for it in `cases/selection/` and `cases/pytest/`, in `selection/`;
 //! - any other stage: its tool's failing output, in its own tests.
 
 mod changes;
