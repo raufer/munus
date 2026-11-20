@@ -1,0 +1,72 @@
+[
+  {
+    "example": "{\"id\":\"\",\"act\":\"attend\",\"seat\":\"agent/bo\",\"declared\":[]}",
+    "because": "An act's id holds at least one character.",
+    "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":5,\"seat\":\"agent/bo\",\"declared\":[]}",
+    "because": "An act's word is a member's name, never a number.",
+    "rust": "expected a member's name, not the number `5`"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"Send\",\"seat\":\"agent/bo\",\"declared\":[]}",
+    "because": "An act's word is spelt as a member's name is, in lower case.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"declared\":[]}",
+    "because": "An act names the seat it is made as.",
+    "rust": "missing field `seat`"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"seat\":\"agent/bo\",\"declared\":{}}",
+    "because": "What an act states is a list, never an object.",
+    "rust": "expected a list, not an object"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"seat\":\"agent/bo\",\"declared\":[],\"capacity\":null}",
+    "because": "An act's capacity, where it is present, is never null.",
+    "rust": "expected a capacity, which is a JSON object of one key, not `null`"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"seat\":\"agent/bo\",\"declared\":[],\"capacity\":{\"seat\":\"lock/r\",\"grant\":\"g1\"}}",
+    "because": "A capacity holds one key.",
+    "rust": "a capacity holds one key, `seat` or `grant`"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"seat\":\"agent/bo\",\"declared\":[],\"generation\":5}",
+    "because": "A generation travels as a string, never as a JSON number.",
+    "rust": "expected a whole number written as a string, not the number `5`"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"seat\":\"agent/bo\",\"declared\":[],\"generation\":\"05\"}",
+    "because": "A generation is written with no leading zero.",
+    "rust": "a text is not a whole number from 0 to 18446744073709551615, written in decimal digits with no leading zero"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"seat\":\"agent/bo\",\"declared\":[],\"generation\":\"18446744073709551616\"}",
+    "because": "A generation fits in 64 bits.",
+    "rust": "a text is not a whole number from 0 to 18446744073709551615, written in decimal digits with no leading zero"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"seat\":\"agent/bo\",\"declared\":[[\"amount\",9007199254740992]]}",
+    "because": "A whole number past 2^53 - 1 in what an act states travels as a string.",
+    "rust": "the number `9007199254740992` is a whole number past ±9007199254740991, which travels as a string"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"attend\",\"seat\":\"agent/bo\",\"declared\":[],\"content\":{\"items\":[{\"count\":-9007199254740992}]}}",
+    "because": "A whole number below -(2^53 - 1) in an act's content travels as a string.",
+    "rust": "the number `-9007199254740992` is a whole number past ±9007199254740991, which travels as a string"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"id\":\"a2\",\"act\":\"attend\",\"seat\":\"agent/bo\",\"declared\":[]}",
+    "because": "An act gives its id once.",
+    "rust": "duplicate field `id`"
+  },
+  {
+    "example": "[\"a1\",\"attend\",\"agent/bo\",[]]",
+    "because": "An act is an object, never a list of its fields by position.",
+    "rust": "expected an act, which is a JSON object, not a list"
+  }
+]

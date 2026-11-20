@@ -19,7 +19,11 @@ workspace = true
 # value is written back byte for byte, and a derived schema lists a type's
 # fields in their order on the wire. `float_roundtrip` reads a number with a
 # fraction as exactly the value it names, so that no number changes when read.
+# `serde_jcs` writes a value in its hashed form, RFC 8785, and `hmac-sha256`
+# takes the digest of that form, SHA-256, with no dependency of its own.
 [dependencies]
+hmac-sha256 = { version = "1.1.15", default-features = false }
 schemars = { version = "1.2.3", default-features = false, features = ["derive", "preserve_order", "std"] }
 serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
+serde_jcs = "0.3.0"
 serde_json = { version = "1.0.154", default-features = false, features = ["float_roundtrip", "preserve_order", "std"] }

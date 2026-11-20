@@ -1,0 +1,6 @@
+{"type":"number","unit":"usd"}
+{"type":"value","list":"categories","strength":"required"}
+{"type":"timestamp"}
+{"type":"text"}
+{"type":"value","list":"categories","strength":"a_later_strength"}
+{"type":"a_later_type"}

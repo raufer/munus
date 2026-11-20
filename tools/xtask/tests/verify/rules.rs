@@ -39,6 +39,17 @@ fn reads_should_panic(text: &str) -> bool {
         .any(|run| run == SHOULD_PANIC)
 }
 
+/// `TEST-017` and the facts of `known` read `#[should_panic]` as an assertion by one text.
+///
+/// Scenario: the rule of `TEST-017` as the tree holds it, the rules by which
+/// `known` reads the facts of tests, and the rule of `TEST-017` with
+/// `cfg_attr` read as `cfg`; the text reads the attribute's own name, or a name
+/// among `cfg_attr`'s arguments.
+///
+/// Expected behavior:
+/// - the rule of `TEST-017` holds the lines that read `#[should_panic]`;
+/// - the facts' rules hold the same lines;
+/// - the rule of `TEST-017` with `cfg` for `cfg_attr` does not.
 #[test]
 fn test_017_and_the_facts_of_known_read_should_panic_by_one_text() {
     let test_017 = include_str!("../../src/rules/ast-grep/rules/test-017.yml");
@@ -92,6 +103,16 @@ fn the_size_rule_and_the_facts_of_known_read_a_test_by_one_text() {
     assert!(!reads_a_test(&docstrings.replace(")*test(", ")*tests(")));
 }
 
+/// A crate with no `[lints]` is refused by cargo's own lint.
+///
+/// Scenario: a crate of the workspace has no `[lints]` table, and clippy exits
+/// 101 with what it printed on standard error for such a crate in a real run.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1;
+/// - its one finding is cargo's `missing_lints_inheritance`, at
+///   `crates/stray/Cargo.toml:1`, with cargo's message and a fix that points at
+///   the lines `cargo check --workspace` shows.
 #[test]
 fn a_crate_with_no_lints_is_refused_by_cargo_s_own_lint() {
     let fake = Fake::clean().answering(
@@ -110,6 +131,16 @@ fn a_crate_with_no_lints_is_refused_by_cargo_s_own_lint() {
     );
 }
 
+/// A crate whose own `[lints]` do not inherit the workspace's is refused.
+///
+/// Scenario: the manifest of `xtask` holds a `[lints]` table, at its fourth
+/// line, with no `workspace = true` in it.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1;
+/// - its one finding is `LINTS-001` at `tools/xtask/Cargo.toml:4`, which says
+///   that no lint of the workspace reaches the crate's code, with the fix that
+///   the table hold `workspace = true` and nothing else.
 #[test]
 fn a_crate_whose_own_lints_do_not_inherit_is_refused() {
     let manifest = "[package]\nname = \"xtask\"\n\n[lints]\n";
@@ -126,6 +157,16 @@ fn a_crate_whose_own_lints_do_not_inherit_is_refused() {
     );
 }
 
+/// A file past 500 lines and a folder past 15 modules are each a finding.
+///
+/// Scenario: the tool's source holds a file of 501 lines, and a folder `many`
+/// of 16 modules beside its `mod.rs`.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1;
+/// - it gives two findings, in order: `STRUCT-001` at the file's line 501,
+///   which says it holds 501 lines of at most 500, and `STRUCT-006` at the
+///   folder's `mod.rs:1`, which says it holds 16 modules of at most 15.
 #[test]
 fn a_file_past_500_lines_and_a_folder_past_15_modules_are_found() {
     let mut fake = Fake::clean().with_file(&format!("{SRC}/big.rs"), &"// x\n".repeat(501));
@@ -195,6 +236,7 @@ fn a_file_of_500_lines_besides_its_tests_docstrings_fits() {
 /// after it: 514 lines, of which 501 count.
 ///
 /// Expected behavior:
+/// - `verify --fast` exits 1;
 /// - `verify --fast` gives one `STRUCT-001` finding, at the file's 514th line,
 ///   the first past 500 that counts, which says the 501 lines it counted and
 ///   the 13 of the docstrings that it did not.
@@ -221,6 +263,7 @@ fn one_line_more_than_500_besides_the_tests_docstrings_is_the_finding() {
 /// count, and 499 without the helper's doc.
 ///
 /// Expected behavior:
+/// - `verify --fast` exits 1;
 /// - `verify --fast` gives one `STRUCT-001` finding, at the helper, the first
 ///   line past 500 that counts, which says the 501 lines it counted and the
 ///   13 of the tests' docstrings that it did not.
@@ -250,6 +293,7 @@ fn a_file_pushed_past_500_lines_by_a_helper_s_doc_is_the_finding() {
 /// it found none in a real run.
 ///
 /// Expected behavior:
+/// - `verify --fast` exits 1;
 /// - `verify --fast` gives one `STRUCT-001` finding, at line 501, which says
 ///   the 501 lines it counted and names no docstring.
 #[test]
@@ -300,6 +344,22 @@ fn a_long_file_whose_docstrings_cannot_be_found_is_a_tool_failure() {
     );
 }
 
+/// Each structural rule finds its planted fault, once.
+///
+/// Scenario: ast-grep's scan answers what it printed in a real run over a
+/// planted crate that holds one fault of each structural rule: a global slot,
+/// an inner `allow`, a test that asserts nothing and a unit test that reads a
+/// file.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1;
+/// - it gives four findings in `crates/planted/src/lib.rs`, in order:
+///   `PORT-001` at line 212, `LINTS-002` at 302, `TEST-017` at 318 and
+///   `TEST-002` at 324, each with its rule's message and fix;
+/// - each of those lines of the planted crate holds the fault its finding
+///   names;
+/// - ast-grep's scan ran once, with the rules' configuration, over
+///   `tools/xtask`.
 #[test]
 fn each_structural_rule_finds_its_planted_fault_once() {
     let fake = Fake::clean().answering("ast-grep scan", exits(1, AST_GREP));
@@ -341,6 +401,20 @@ const SUPPRESSED_SCAN: &str = include_str!("cases/suppressed-scan.txt");
 /// The comments that `ast-grep run` listed in it.
 const COMMENTS: &str = include_str!("cases/comments.txt");
 
+/// Each comment that silences a structural rule is `LINTS-002`, whatever rule it names.
+///
+/// Scenario: a planted module holds six comments that silence a structural rule
+/// with `ast-grep-ignore`: line, block and doc comments, naming one rule, two
+/// or none; ast-grep's scan reports every rule silenced, and its listing of the
+/// module's comments answers as it did in a real run.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1;
+/// - it gives one `LINTS-002` finding for each of the six comments, in order,
+///   at its line of `crates/planted/src/suppressed.rs`, each saying that no
+///   stage judges the comment's reason where it sits;
+/// - each of those lines of the planted module holds its comment;
+/// - ast-grep listed the line and block comments of `tools/xtask` once.
 #[test]
 fn each_comment_that_silences_a_structural_rule_is_lints_002_whatever_it_names() {
     let fake = Fake::clean()
@@ -373,6 +447,15 @@ fn each_comment_that_silences_a_structural_rule_is_lints_002_whatever_it_names()
     );
 }
 
+/// Crates whose comments silence nothing, or that hold no comment, pass.
+///
+/// Scenario: ast-grep's listing of comments answers one of two ways, which is
+/// what varies: a comment that names `ast-grep-ignore` in its prose, or no
+/// comment at all, exiting 1 with nothing printed.
+///
+/// Expected behavior:
+/// - in each case `verify --fast` exits 0;
+/// - in each case it reports no tool failure.
 #[test]
 fn crates_whose_comments_silence_nothing_or_that_hold_none_pass() {
     let prose = r#"{"text":"// A comment that names ast-grep-ignore in its prose silences nothing.","range":{"start":{"line":31,"column":4}},"file":"crates/planted/src/suppressed.rs"}"#;
@@ -386,6 +469,15 @@ fn crates_whose_comments_silence_nothing_or_that_hold_none_pass() {
     }
 }
 
+/// A listing of comments that fails is a tool failure of ast-grep.
+///
+/// Scenario: ast-grep's listing of comments exits 1, prints nothing on standard
+/// output, and prints on standard error that a folder does not exist.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 2;
+/// - it prints one tool line, which says that `ast-grep run` ended with code 1
+///   and reported no finding, and quotes what it printed.
 #[test]
 fn a_comment_listing_that_fails_is_ast_grep_s_failure() {
     let broken = Answer::Exits(
@@ -405,6 +497,18 @@ fn a_comment_listing_that_fails_is_ast_grep_s_failure() {
     ));
 }
 
+/// A structural rule without a case that must fail, and a case that does not hold, are each a finding.
+///
+/// Scenario: the rule `PORT-001`'s file of cases holds only a case that must
+/// pass, and `ast-grep test` exits 4, reporting that a case that must fail of
+/// `TEST-017` is not matched.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1;
+/// - it gives two `[ast-grep]` findings, in order: one at the rule's
+///   `port-001.yml:1`, which says it has no case that must fail and how to
+///   write one, and one at `test-017-test.yml:1`, which says that 0 cases that
+///   must pass are matched and 1 case that must fail is not.
 #[test]
 fn a_rule_without_a_case_that_must_fail_and_a_case_that_fails_are_found() {
     let rules = "/r/tools/xtask/src/rules/ast-grep";
@@ -441,6 +545,18 @@ fn report(seconds: &str) -> String {
 const FINDING_RS: &str = "/r/tools/xtask/src/finding.rs";
 const SLOW_SOURCE: &str = "//! A module.\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn slow() {\n        assert!(true);\n    }\n}\n";
 
+/// A test past 4 seconds, and past them again when timed alone, is a finding at its function.
+///
+/// Scenario: nextest's report says the test `finding::tests::slow` took 5.21 s,
+/// and its report of the test timed again alone says 5.18 s; the tool's
+/// `finding.rs` holds that test's function at its sixth line.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 1;
+/// - its one finding is `TEST-027` at `tools/xtask/src/finding.rs:6`, which
+///   says both times and the 4 s a test may take;
+/// - nextest ran once with the profile `verify-alone`, for that test alone in
+///   the binary `xtask`.
 #[test]
 fn a_test_past_4_seconds_alone_too_is_found_at_its_function() {
     let fake = Fake::clean()
@@ -464,6 +580,14 @@ fn a_test_past_4_seconds_alone_too_is_found_at_its_function() {
     ));
 }
 
+/// A test past 4 seconds that fits when timed alone passes.
+///
+/// Scenario: nextest's report says the test `finding::tests::slow` took 4.3 s,
+/// and its report of the test timed again alone says 0.9 s.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 0 and prints no finding;
+/// - nextest ran once with the profile `verify-alone`.
 #[test]
 fn a_test_past_4_seconds_that_fits_alone_passes() {
     let fake = Fake::clean()
@@ -478,6 +602,17 @@ fn a_test_past_4_seconds_that_fits_alone_passes() {
     assert_eq!(fake.lines("--profile verify-alone").len(), 1);
 }
 
+/// `doctor` reads the compiler's pin from the toolchain file, and finds a compiler that differs.
+///
+/// Scenario: `rust-toolchain.toml` pins the compiler at 1.99.0, and
+/// `rustc --version` reports 1.100.0.
+///
+/// Expected behavior:
+/// - `doctor` exits 1;
+/// - its one finding is `PIN-001` at `rust-toolchain.toml:3`, the line of
+///   `channel`, which says both versions, with the fix to run without a
+///   toolchain override or to move the pin in the change that moves the
+///   toolchain.
 #[test]
 fn doctor_reads_the_compiler_s_pin_from_the_toolchain_file_and_finds_a_change() {
     let fake = Fake::clean().with_file(TOOLCHAIN, &toolchain("1.99.0"));
@@ -493,6 +628,19 @@ fn doctor_reads_the_compiler_s_pin_from_the_toolchain_file_and_finds_a_change() 
     );
 }
 
+/// `doctor` finds a toolchain file with no `channel`, and a compiler pinned outside it.
+///
+/// Scenario: `rust-toolchain.toml` names components and targets but no
+/// `channel`, and the tool's manifest pins `rustc` under
+/// `[package.metadata.pins]`, as `cargo metadata` reports it.
+///
+/// Expected behavior:
+/// - `doctor` exits 1;
+/// - it gives two `PIN-001` findings, in order: one at
+///   `rust-toolchain.toml:1`, which says `rustc` has no pin, with the fix to
+///   add `channel`, and one at `tools/xtask/Cargo.toml:5`, which says the pin
+///   `rustc` names no tool that `doctor` reads there, with the fix to remove
+///   it.
 #[test]
 fn doctor_finds_a_toolchain_file_with_no_channel_and_a_compiler_pinned_elsewhere() {
     let manifest = "[package]\nname = \"xtask\"\n\n[package.metadata.pins]\nrustc = \"1.100.0\"\n";

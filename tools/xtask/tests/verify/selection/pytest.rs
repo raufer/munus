@@ -85,6 +85,22 @@ fn left_out(skipped: u32, deselected: u32) -> String {
 
 const ADDOPTS: &str = "[TEST-016] models/reference/pyproject.toml:14: The change adds `--deselect` to pytest's `addopts`, which leaves tests out of the run, and no commit of the branch carries a `Test-Change` trailer that names it. — fix: Keep every test in the run, or add the trailer `Test-Change: models/reference/pyproject.toml::addopts <reason>` to a commit of the branch.";
 
+/// An option that deselects is `TEST-016`, and the suite that ran less fails its stage.
+///
+/// Scenario: in git, a change, as real runs judged it in a scratch repository,
+/// adds `--deselect` of the synopsis's tests to `addopts` in the
+/// `pyproject.toml` of `models/reference`, beside a fault in the model; the
+/// suite runs 449 of its 453 tests, 4 deselected, and no commit carries a
+/// trailer.
+///
+/// Expected behavior:
+/// - `verify --base main` exits 1;
+/// - it gives two findings, in order: `[pytest]` at
+///   `models/reference/pyproject.toml:1`, which says that the suite ran 449 of
+///   the 453 tests it holds, 0 skipped and 4 deselected, and `TEST-016` at
+///   `models/reference/pyproject.toml:14`, which says that the change adds
+///   `--deselect` to `addopts`, with the trailer that answers for it as the
+///   fix.
 #[test]
 fn an_option_that_deselects_is_test_016_and_the_suite_that_ran_less_fails_its_stage() {
     let fake = deselecting("");
@@ -95,6 +111,15 @@ fn an_option_that_deselects_is_test_016_and_the_suite_that_ran_less_fails_its_st
     assert_eq!(run.out, [left_out(0, 4), ADDOPTS.to_owned()]);
 }
 
+/// A trailer that names the option answers for it, and never for the count.
+///
+/// Scenario: the same change, and a commit of the branch carries a
+/// `Test-Change` trailer that names `models/reference/pyproject.toml::addopts`.
+///
+/// Expected behavior:
+/// - `verify --base main` exits 1;
+/// - it prints one finding alone, the `[pytest]` count: 449 of 453 run, 4
+///   deselected.
 #[test]
 fn a_trailer_that_names_the_option_answers_for_it_and_never_for_the_count() {
     let fake = deselecting(ADDOPTS_NAMED);
@@ -121,6 +146,19 @@ fn skipping(trailers: &str) -> Fake {
 
 const CONFTEST: &str = "[TEST-016] models/reference/conftest.py:4: The change adds `pytest_collection_modifyitems` to a `conftest.py`, which can skip or deselect a test, and no commit of the branch carries a `Test-Change` trailer that names it. — fix: Keep every test in the run, or add the trailer `Test-Change: models/reference/conftest.py::pytest_collection_modifyitems <reason>` to a commit of the branch.";
 
+/// A conftest that skips is `TEST-016`, and the suite that ran less fails its stage.
+///
+/// Scenario: in git, a change adds to `models/reference` a `conftest.py` whose
+/// `pytest_collection_modifyitems` marks the synopsis's tests skipped, beside
+/// a fault in the model; the suite runs 449 tests, 4 skipped, and no commit
+/// carries a trailer.
+///
+/// Expected behavior:
+/// - `verify --base main` exits 1;
+/// - it gives two findings, in order: `TEST-016` at
+///   `models/reference/conftest.py:4`, the hook's line, and the `[pytest]`
+///   count at `models/reference/pyproject.toml:1`, with 4 skipped and 0
+///   deselected.
 #[test]
 fn a_conftest_that_skips_is_test_016_and_the_suite_that_ran_less_fails_its_stage() {
     let fake = skipping("");
@@ -131,6 +169,15 @@ fn a_conftest_that_skips_is_test_016_and_the_suite_that_ran_less_fails_its_stage
     assert_eq!(run.out, [CONFTEST.to_owned(), left_out(4, 0)]);
 }
 
+/// A trailer that names the conftest's hook answers for it.
+///
+/// Scenario: the same change, and a commit of the branch carries a
+/// `Test-Change` trailer that names
+/// `models/reference/conftest.py::pytest_collection_modifyitems`.
+///
+/// Expected behavior:
+/// - it prints one finding alone, the `[pytest]` count, with 4 skipped and 0
+///   deselected.
 #[test]
 fn a_trailer_that_names_the_conftest_s_hook_answers_for_it() {
     let fake = skipping(
@@ -142,6 +189,17 @@ fn a_trailer_that_names_the_conftest_s_hook_answers_for_it() {
     assert_eq!(run.out, [left_out(4, 0)]);
 }
 
+/// A suite that runs every test it holds passes, and one that prints no count fails.
+///
+/// Scenario: in git, a change to a file of the model `models/reference`; in one
+/// run its suite prints that 453 passed, and in the other it prints no line of
+/// counts.
+///
+/// Expected behavior:
+/// - with every test run, `verify --base main` exits 0 and prints no finding;
+/// - with no count, it exits 2;
+/// - with no count, a tool line says that `uv run pytest` printed no line of
+///   counts, so what the suite of `models/reference` ran is unknown.
 #[test]
 fn a_suite_that_runs_every_test_it_holds_passes_and_one_that_prints_no_count_fails() {
     let every = in_git(
@@ -212,6 +270,25 @@ fn ignoring(trailers: &str) -> Fake {
     .with_file("/r/models/reference/variants/test_variant.py", "")
 }
 
+/// A test of the source that the run did not run is found, though a trailer admits what kept it out.
+///
+/// Scenario: in git, a change adds to `models/reference` a `conftest.py` whose
+/// `collect_ignore` leaves the synopsis's file uncollected, beside a fault in
+/// the model, and a trailer names `collect_ignore`; the suite prints that 449
+/// passed, its report holds none of the synopsis's four tests, and pytest
+/// counts nothing left out. Beside `tests/test_synopsis.py`, the model holds
+/// three other files whose names start with `test_`: a copy of that name in
+/// `tests/__pycache__/`, `test_hidden.py` in the hidden folder
+/// `tests/.hidden/`, and `test_variant.py` in `variants/`, outside
+/// `testpaths`.
+///
+/// Expected behavior:
+/// - `verify --base main` exits 1;
+/// - it gives four `[pytest]` findings, one for each test of the synopsis, in
+///   order, at its line of `models/reference/tests/test_synopsis.py`, 29, 35,
+///   45 and 54, each saying that the run did not run it;
+/// - the source read for its tests is
+///   `models/reference/tests/test_synopsis.py` alone, once.
 #[test]
 fn a_test_of_the_source_that_the_run_did_not_run_is_found_though_a_trailer_admits_what_kept_it_out()
 {
@@ -234,6 +311,15 @@ fn a_test_of_the_source_that_the_run_did_not_run_is_found_though_a_trailer_admit
     );
 }
 
+/// Without its trailer, the conftest is `TEST-016` too.
+///
+/// Scenario: the same change, with `collect_ignore` added to a `conftest.py`,
+/// and no commit of the branch carries a trailer.
+///
+/// Expected behavior:
+/// - its first finding is `TEST-016` at `models/reference/conftest.py:2`, which
+///   says that the change adds `collect_ignore` to a `conftest.py`;
+/// - it prints five findings in all.
 #[test]
 fn without_its_trailer_the_conftest_is_test_016_too() {
     let fake = ignoring("");
@@ -256,6 +342,19 @@ fn beside(name: &str, line: u32) -> String {
     )
 }
 
+/// pytest reads the project alone, and a file beside it that configures pytest is refused.
+///
+/// Scenario: in git, a change adds to `models/reference` a `pytest.ini` that
+/// ignores the synopsis's file; beside it lie a `tox.ini` with a `[pytest]`
+/// section at its fourth line and a `setup.cfg` with none; the suite prints
+/// that 453 passed.
+///
+/// Expected behavior:
+/// - it gives two `[pytest]` findings, in order, at
+///   `models/reference/pytest.ini:1` and at `models/reference/tox.ini:4`, each
+///   saying that the file configures pytest beside `pyproject.toml`, and none
+///   for `setup.cfg`;
+/// - each run of the suite is given `-c pyproject.toml --rootdir .`.
 #[test]
 fn pytest_reads_the_project_alone_and_a_file_beside_it_that_configures_pytest_is_refused() {
     let fake = in_git("A\0models/reference/pytest.ini\0", "453 passed in 20.0s\n")
@@ -281,6 +380,16 @@ fn pytest_reads_the_project_alone_and_a_file_beside_it_that_configures_pytest_is
     );
 }
 
+/// pytest starts without the caller's options and plugins.
+///
+/// Scenario: in git, a change to a file of the model `models/reference`, and
+/// the tool is started with `PYTEST_ADDOPTS` set to ignore the synopsis's
+/// file, `PYTEST_PLUGINS` set, and `HOME` set to `/home`.
+///
+/// Expected behavior:
+/// - the suite's run found `PYTEST_ADDOPTS` unset;
+/// - it found `PYTEST_PLUGINS` unset;
+/// - it found `HOME` as the caller set it, `/home`.
 #[test]
 fn pytest_starts_without_the_caller_s_options_and_plugins() {
     let fake = in_git(
@@ -307,6 +416,15 @@ fn pytest_starts_without_the_caller_s_options_and_plugins() {
     );
 }
 
+/// A passing run that wrote no report is a tool failure.
+///
+/// Scenario: in git, a change to a file of the model `models/reference`; the
+/// suite prints that 453 passed, and writes no report.
+///
+/// Expected behavior:
+/// - `verify --base main` exits 2;
+/// - a tool line says that `uv run pytest` wrote no report, so what the suite
+///   of `models/reference` ran is unknown.
 #[test]
 fn a_passing_run_that_wrote_no_report_is_a_failed_tool() {
     let mut fake = in_git(
@@ -361,6 +479,22 @@ fn expecting_failure() -> Fake {
     )
 }
 
+/// A test expected to fail is no run, though a trailer admits what marked it.
+///
+/// Scenario: in git, a change adds to `models/reference` a `conftest.py` that
+/// marks the synopsis's tests expected to fail, admitted by a trailer that
+/// names its hook, beside a fault in the model. As in the real run, which
+/// passed, three of the tests pass though expected to fail and one fails as
+/// expected, and pytest counts all four as run.
+///
+/// Expected behavior:
+/// - `verify --base main` exits 1;
+/// - it gives two `[pytest]` findings, in order: at
+///   `models/reference/pyproject.toml:1`, which says that the suite holds 3
+///   tests that passed though expected to fail, so the run holds no result of
+///   them, and at `models/reference/tests/test_synopsis.py:54`, which says that
+///   `test_no_rule_reads_a_synopsis_and_the_task_holds_none` is expected to
+///   fail, so the run holds no result of it.
 #[test]
 fn a_test_expected_to_fail_is_no_run_though_a_trailer_admits_what_marked_it() {
     let fake = expecting_failure();

@@ -37,6 +37,18 @@ fn nextest(chosen: &str) -> String {
     )
 }
 
+/// A change to the map alone runs the tests of the tool that reads it.
+///
+/// Scenario: in git, a workspace of the tool, the kernel and the command line,
+/// in whose sources ast-grep finds the files outside each crate that it reads,
+/// as it found them in the tree's crates; the change touches
+/// `crates/map.toml` alone, which the tool's tests read.
+///
+/// Expected behavior:
+/// - `verify --tests --base main` exits 0;
+/// - nextest ran once, on `xtask` alone with `--no-tests warn`, and the tool's
+///   own configuration;
+/// - no note says that `nextest` did not run.
 #[test]
 fn a_change_to_the_map_alone_runs_the_tests_of_the_tool_that_reads_it() {
     let fake = reading("M\0crates/map.toml\0", SCANNED);
@@ -57,6 +69,13 @@ fn a_change_to_the_map_alone_runs_the_tests_of_the_tool_that_reads_it() {
     );
 }
 
+/// A change to the specification runs the tests of each crate that reads it, and no other.
+///
+/// Scenario: in git, the same workspace and reads; the change touches
+/// `docs/spec/kernel.md` alone, which the command line and the kernel read.
+///
+/// Expected behavior:
+/// - nextest ran once, on `munus-cli` and `munus-kernel` alone.
 #[test]
 fn a_change_to_the_specification_runs_the_tests_of_each_crate_that_reads_it_and_no_other() {
     let fake = reading("M\0docs/spec/kernel.md\0", SCANNED);
@@ -69,6 +88,13 @@ fn a_change_to_the_specification_runs_the_tests_of_each_crate_that_reads_it_and_
     );
 }
 
+/// A file of one crate that another reads runs the tests of both.
+///
+/// Scenario: in git, the same workspace and reads; the change touches the
+/// kernel's `lib.rs`, which the tool's tests read too.
+///
+/// Expected behavior:
+/// - nextest ran once, on `munus-kernel` and `xtask`.
 #[test]
 fn a_file_of_one_crate_that_another_reads_runs_the_tests_of_both() {
     let fake = reading(
@@ -84,6 +110,13 @@ fn a_file_of_one_crate_that_another_reads_runs_the_tests_of_both() {
     );
 }
 
+/// A file that no crate reads runs no test.
+///
+/// Scenario: in git, the same workspace and reads; the change touches
+/// `docs/AGENTS.md`, which no crate reads.
+///
+/// Expected behavior:
+/// - nextest did not run.
 #[test]
 fn a_file_that_no_crate_reads_runs_no_test() {
     let fake = reading("M\0docs/AGENTS.md\0", SCANNED);
@@ -93,6 +126,13 @@ fn a_file_that_no_crate_reads_runs_no_test() {
     assert!(!fake.ran("nextest run"));
 }
 
+/// When the sources cannot be read, a change affects every crate.
+///
+/// Scenario: in git, the same workspace; the change touches `docs/AGENTS.md`,
+/// and ast-grep's scan for the files that the sources read exits 2.
+///
+/// Expected behavior:
+/// - nextest ran once, over the whole workspace.
 #[test]
 fn when_the_sources_cannot_be_read_a_change_affects_every_crate() {
     let fake = Fake::clean()

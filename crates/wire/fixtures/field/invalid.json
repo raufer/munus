@@ -1,0 +1,22 @@
+[
+  {
+    "example": "{\"unit\":\"usd\"}",
+    "because": "A field states its type.",
+    "rust": "missing field `type`"
+  },
+  {
+    "example": "{\"type\":5}",
+    "because": "A field's type is a member's name, never a number.",
+    "rust": "expected a member's name, not the number `5`"
+  },
+  {
+    "example": "{\"type\":\"number\",\"unit\":\"USD\"}",
+    "because": "A unit is spelt as a name is, in lower case.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"type\":\"value\",\"list\":\"categories\",\"strength\":\"Required\"}",
+    "because": "A strength is spelt as a member's name is, in lower case.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  }
+]
