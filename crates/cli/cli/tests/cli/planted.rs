@@ -107,6 +107,14 @@ fn failed(tree: &Tree, path: &str) -> Vec<&'static str> {
     checks
 }
 
+/// The program's tree passes every check of the census.
+///
+/// Scenario: the census of the program's own tree, run through the outermost writer,
+/// `cli::run`.
+///
+/// Expected behavior:
+/// - the census finds nothing;
+/// - it has thirteen checks.
 #[test]
 fn the_program_s_tree_passes_every_check() -> Result<(), Failed> {
     let findings = census(&munus_cli::tree()?);
@@ -115,6 +123,15 @@ fn the_program_s_tree_passes_every_check() -> Result<(), Failed> {
     Ok(())
 }
 
+/// A planted leaf made right passes every check of the census.
+///
+/// Scenario: the program's tree with one more leaf, `fine`, made right: it takes `describe`'s
+/// words, lists `unknown_name`, `unknown_option`, `invalid_usage` and the shared reasons,
+/// states a line of its own for each of the three, and runs to an empty tree for no name and
+/// to `unknown_name`, with the listing, for a name.
+///
+/// Expected behavior:
+/// - the census finds nothing.
 #[test]
 fn a_planted_leaf_made_right_passes_every_check() -> Result<(), Failed> {
     let findings = census(&with(planted("fine", fine)?)?);
@@ -135,12 +152,27 @@ fn deep(_: &Tree, args: Map<String, Value>) -> Ran {
     Ok((Outcome::Result { args, result }, Vec::new()))
 }
 
+/// The check `one line` fails a leaf that meets a fault.
+///
+/// Scenario: the program's tree with one more leaf, `deep`, made right but for its run, whose
+/// result nests an empty tree in 200 lists, deeper than the 127 that a line may nest, so
+/// that its output cannot be made.
+///
+/// Expected behavior:
+/// - `one line` is among the checks that find `deep`.
 #[test]
 fn one_line_fails_a_leaf_that_meets_a_fault() -> Result<(), Failed> {
     assert!(failed(&with(planted("deep", deep)?)?, "deep").contains(&"one line"));
     Ok(())
 }
 
+/// The check `help` fails a tree whose help is not the leaf's declaration.
+///
+/// Scenario: a tree that holds the planted leaf `fine`, made right, and no other leaf, so
+/// not `describe`, which gives a leaf's help.
+///
+/// Expected behavior:
+/// - `help` is among the checks that find `fine`.
 #[test]
 fn help_fails_a_tree_whose_help_is_not_the_leaf_s_declaration() -> Result<(), Failed> {
     let alone = Tree::new(vec![planted("fine", fine)?]);
@@ -148,6 +180,15 @@ fn help_fails_a_tree_whose_help_is_not_the_leaf_s_declaration() -> Result<(), Fa
     Ok(())
 }
 
+/// The check `exit classes` fails a run whose status is not its line's exit class.
+///
+/// Scenario: the program's tree, and the line `describe refsued` run by the census as an
+/// example, which refuses; the check `exit classes` given that run alone, as it came and
+/// again with its status changed to 0.
+///
+/// Expected behavior:
+/// - as it came, the check finds nothing;
+/// - with the status 0, the check finds one thing.
 #[test]
 fn exit_classes_fail_a_run_whose_status_is_not_its_line_s_class() -> Result<(), Failed> {
     let tree = munus_cli::tree()?;
@@ -167,6 +208,16 @@ fn exit_classes_fail_a_run_whose_status_is_not_its_line_s_class() -> Result<(), 
     Ok(())
 }
 
+/// The check `effect` fails a destructive leaf without `--yes`, and an effect this version
+/// does not know.
+///
+/// Scenario: two leaves, each planted made right in the program's tree but for its effect:
+/// `drop`, declared destructive, whose template takes no `--yes`; and `odd`, whose declared
+/// effect is `explode`.
+///
+/// Expected behavior:
+/// - `drop` is found by `effect` alone;
+/// - `odd` is found by `effect` alone.
 #[test]
 fn effect_fails_a_destructive_leaf_without_yes_and_an_effect_unknown() -> Result<(), Failed> {
     let destructive = changed("drop", fine, |leaf| {
@@ -185,6 +236,15 @@ fn effect_fails_a_destructive_leaf_without_yes_and_an_effect_unknown() -> Result
     Ok(())
 }
 
+/// The check `examples` fails a leaf with no example, or with one of another leaf.
+///
+/// Scenario: two leaves, each planted made right in the program's tree but for its examples:
+/// `bare`, with none; and `elsewhere`, whose one example is `munus describe grant`, a line of
+/// another leaf.
+///
+/// Expected behavior:
+/// - `bare` is found by `examples` alone;
+/// - `elsewhere` is found by `examples` alone.
 #[test]
 fn examples_fail_a_leaf_with_none_or_one_of_another_leaf() -> Result<(), Failed> {
     let bare = changed("bare", fine, |leaf| leaf.examples.clear())?;
@@ -195,6 +255,15 @@ fn examples_fail_a_leaf_with_none_or_one_of_another_leaf() -> Result<(), Failed>
     Ok(())
 }
 
+/// The check `time limit` fails a run past the limit that gives no retry.
+///
+/// Scenario: the program's tree and its line `describe`, run by the census past its limit,
+/// and run again within its limit and then marked as run past it, so that it gives no
+/// `timed_out` and no retry; the check `time limit` given each run alone.
+///
+/// Expected behavior:
+/// - the run past its limit is found by nothing;
+/// - the run marked past its limit is found once.
 #[test]
 fn time_limit_fails_a_run_past_the_limit_that_gives_no_retry() -> Result<(), Failed> {
     let tree = munus_cli::tree()?;
@@ -223,12 +292,31 @@ fn forgetful(_: &Tree, _: Map<String, Value>) -> Ran {
     ))
 }
 
+/// The check `args` fails a leaf whose output drops the arguments that its line resolved.
+///
+/// Scenario: the program's tree with one more leaf, `forgetful`, made right but for its run,
+/// which refuses `unknown_name` with no `args`, as if its line had never been resolved.
+///
+/// Expected behavior:
+/// - `args` is among the checks that find `forgetful`.
 #[test]
 fn args_fail_a_leaf_whose_output_drops_the_arguments_it_resolved() -> Result<(), Failed> {
     assert!(failed(&with(planted("forgetful", forgetful)?)?, "forgetful").contains(&"args"));
     Ok(())
 }
 
+/// The check `template` fails a leaf whose template names what no parameter declares, or
+/// another path.
+///
+/// Scenario: three leaves, each planted made right in the program's tree but for its
+/// template: `who`, written `munus who <who>`, a positional argument that no parameter
+/// declares; `other`, written `munus elsewhere`, another path; and `loud`, written
+/// `munus loud [--loud] [<name>]`, an option that no parameter declares.
+///
+/// Expected behavior:
+/// - `who` is found by `template` alone;
+/// - `other` is found by `template` alone;
+/// - `loud` is found by `template` alone.
 #[test]
 fn template_fails_a_leaf_that_names_no_parameter_or_another_path() -> Result<(), Failed> {
     let unnamed = Text::new("munus who <who>")?;
@@ -270,6 +358,17 @@ fn shapeless(tree: &Tree, args: Map<String, Value>) -> Ran {
     ))
 }
 
+/// The check `schemas` fails a leaf whose result does not meet its schema, or whose schema is
+/// none.
+///
+/// Scenario: two leaves planted in the program's tree: `shapeless`, made right but for its
+/// run, which succeeds with an object of two keys, which no description is; and
+/// `unschemed`, made right but for its result's schema, whose `type` is 7, which is no JSON
+/// Schema.
+///
+/// Expected behavior:
+/// - `shapeless` is found by `schemas` alone;
+/// - `schemas` is among the checks that find `unschemed`.
 #[test]
 fn schemas_fail_a_leaf_whose_result_does_not_meet_its_schema_or_has_none() -> Result<(), Failed> {
     assert_eq!(
@@ -302,6 +401,17 @@ fn verbose(tree: &Tree, args: Map<String, Value>) -> Ran {
     ))
 }
 
+/// The check `size` fails a leaf past a tool's surface, and a refusal past its bound.
+///
+/// Scenario: two leaves planted in the program's tree: `wordy`, made right but for its
+/// description, one long clause written four times, which as the tree lists it is past a
+/// tool's surface;
+/// and `verbose`, made right but for its run, which refuses its name with sixty next actions,
+/// a line past `bound::REFUSAL`.
+///
+/// Expected behavior:
+/// - `wordy` is found by `size` alone;
+/// - `verbose` is found by `size` alone.
 #[test]
 fn size_fails_a_leaf_past_a_tool_s_surface_and_a_refusal_past_its_bound() -> Result<(), Failed> {
     let long = Text::new(&"Describes it at a length that no tool's surface allows, ".repeat(4))?;
@@ -319,6 +429,13 @@ fn size_fails_a_leaf_past_a_tool_s_surface_and_a_refusal_past_its_bound() -> Res
     Ok(())
 }
 
+/// The check `keys` fails a leaf whose path begins with a key of `describe`.
+///
+/// Scenario: the program's tree with one more leaf, made right, at the path `code`, which
+/// `describe` reads as a key.
+///
+/// Expected behavior:
+/// - `keys` is among the checks that find `code`.
 #[test]
 fn keys_fail_a_leaf_whose_path_begins_with_a_key_of_describe() -> Result<(), Failed> {
     // The key is read as a key, so the leaf's own help, its refusing line and its next actions break with it.
@@ -419,6 +536,16 @@ fn misused(tree: &Tree, args: Map<String, Value>) -> Ran {
     )
 }
 
+/// The check `next actions` fails each kind of line that the program does not take.
+///
+/// Scenario: a table of six leaves, each planted made right in the program's tree but for its
+/// run, which refuses its name and offers one kind of next action: `astray` a command the
+/// tree does not have; `mute` none; `echo` a line that carries the caller's word;
+/// `offers-template` a line with a placeholder; `assigned` a line that sets a variable first;
+/// and `misused` a line refused for usage. What varies is the leaf.
+///
+/// Expected behavior:
+/// - each leaf is found by `next actions` alone.
 #[test]
 fn next_actions_fail_each_kind_of_line_the_program_does_not_take() -> Result<(), Failed> {
     for (path, run) in [
@@ -438,6 +565,19 @@ fn next_actions_fail_each_kind_of_line_the_program_does_not_take() -> Result<(),
     Ok(())
 }
 
+/// The check `refusals` fails a leaf whose refusals are not as it lists them.
+///
+/// Scenario: four leaves planted in the program's tree: `unstated`, which lists its reasons
+/// and states no line for any; `unlisted`, which does not list `unknown_name`, though it
+/// states a line for it; `unshared`, which does not list the shared reason `internal_error`;
+/// and `succeeding`, whose one stated line, `munus succeeding` for `unknown_name`, succeeds,
+/// and which states none for the other reasons it lists.
+///
+/// Expected behavior:
+/// - `unstated` is found by `refusals` alone;
+/// - `unlisted` is found by `refusals` alone;
+/// - `unshared` is found by `refusals` alone;
+/// - `succeeding` is found by `refusals` alone.
 #[test]
 fn refusals_fail_a_leaf_whose_refusals_are_not_as_it_lists_them() -> Result<(), Failed> {
     let unstated = Command::new(

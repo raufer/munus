@@ -121,6 +121,14 @@ fn with_options() -> Tree {
     )])
 }
 
+/// A path is the longest run of the line's first words that names a leaf.
+///
+/// Scenario: the program's tree with two more leaves, `task` and `task cancel`, each of which
+/// takes any words; the lines `task cancel x` and `task list`.
+///
+/// Expected behavior:
+/// - `task cancel x` calls `task cancel` with the words `x`;
+/// - `task list` calls `task` with the words `list`.
 #[test]
 fn a_path_is_the_longest_run_of_first_words_that_names_a_leaf() {
     let tree = with_paths(&["task", "task cancel"]);
@@ -134,6 +142,19 @@ fn a_path_is_the_longest_run_of_first_words_that_names_a_leaf() {
     );
 }
 
+/// The flag `--human` is read wherever it stands, and after `--` a word is a word.
+///
+/// Scenario: the program's tree; a table of three lines that each give `describe grant` and
+/// `--human`, the flag before the path, between the path and the name, or after the name, what
+/// varies being where it stands; the line `describe grant` with no flag; and the line
+/// `describe -- --human`.
+///
+/// Expected behavior:
+/// - each line of the table asks for the readable form;
+/// - each line of the table calls `describe` with the name `grant`;
+/// - `describe grant` asks for no form;
+/// - `describe -- --human` calls `describe` with the name `--human`;
+/// - `describe -- --human` asks for no form.
 #[test]
 fn a_flag_is_read_wherever_it_stands_and_after_two_dashes_a_word_is_a_word() {
     let tree = tree().unwrap();
@@ -164,6 +185,15 @@ fn a_flag_is_read_wherever_it_stands_and_after_two_dashes_a_word_is_a_word() {
     );
 }
 
+/// The root and its help are the tree, and a leaf's help is its description.
+///
+/// Scenario: the program's tree with one more leaf, `task cancel`; the empty line, `--help`,
+/// `--human --help`, `describe --help` and `task cancel x --help`.
+///
+/// Expected behavior:
+/// - the empty line, `--help` and `--human --help` each call `describe` with no arguments;
+/// - `describe --help` calls `describe` with the name `describe`;
+/// - `task cancel x --help` calls `describe` with the name `task cancel`.
 #[test]
 fn the_root_and_its_help_are_the_tree_and_a_leaf_s_help_is_its_description() {
     let tree = with_paths(&["task cancel"]);
@@ -183,6 +213,22 @@ fn the_root_and_its_help_are_the_tree_and_a_leaf_s_help_is_its_description() {
     );
 }
 
+/// A line that names no leaf is offered the help of each near path, or the listing when none
+/// is near.
+///
+/// Scenario: the program's tree with two more leaves, `task cancel` and `task take`; three
+/// lines that name no leaf: `descrbe grant --human`, near `describe`; `task cancl x`, near
+/// `task cancel`; and `send --to bob`, near nothing. A path is near within the command line's
+/// own bound of nearness, a third of its length and never less than 1.
+///
+/// Expected behavior:
+/// - `descrbe grant --human` is refused as asserted whole: the command `descrbe`, the reason
+///   `unknown_command`, details that name the command `descrbe`, and the one next action
+///   `munus describe --help`;
+/// - `task cancl x` is refused for the command `task cancl`, with details that name that
+///   command;
+/// - its one next action is `munus task cancel --help`;
+/// - `send --to bob` is offered the listing alone, `munus describe`.
 #[test]
 fn a_line_that_names_no_leaf_is_offered_the_help_of_each_near_path_or_the_listing() {
     let tree = with_paths(&["task cancel", "task take"]);
@@ -204,6 +250,18 @@ fn a_line_that_names_no_leaf_is_offered_the_help_of_each_near_path_or_the_listin
     assert_eq!(refused(&tree, "send --to bob").3, ["munus describe"]);
 }
 
+/// A word past the bound is offered no near name, and is cut where it is shown.
+///
+/// Scenario: the program's tree; a line of one word of 200,000 characters, and the line
+/// `describe` followed by that word.
+///
+/// Expected behavior:
+/// - the long word alone is refused `unknown_command`, with the listing, `munus describe`, as
+///   its one next action;
+/// - the command it is refused for is 129 characters, the bound's 128 and the mark;
+/// - the command in its details ends with `…`;
+/// - `describe` with the long word is refused `invalid_usage` for `describe`;
+/// - its details are asserted whole: the template, `munus describe [<key>] [<name>]`.
 #[test]
 fn a_word_past_the_bound_is_never_searched_for_and_is_cut_where_it_is_shown() {
     let tree = tree().unwrap();
@@ -231,6 +289,14 @@ fn a_word_past_the_bound_is_never_searched_for_and_is_cut_where_it_is_shown() {
     );
 }
 
+/// An empty word where a path goes is named as a shell writes it.
+///
+/// Scenario: the program's tree, and a line of one empty word.
+///
+/// Expected behavior:
+/// - it is refused `unknown_command`, for the command `''`;
+/// - its details name the command `''`;
+/// - its one next action is the listing, `munus describe`.
 #[test]
 fn an_empty_word_where_a_path_goes_is_called_as_the_shell_writes_it() {
     let (command, reason, details, next) = refused_of(&tree().unwrap(), &[String::new()]);
@@ -247,6 +313,23 @@ fn an_empty_word_where_a_path_goes_is_called_as_the_shell_writes_it() {
     );
 }
 
+/// A flag that the leaf does not take is offered the near flag, or the leaf's help.
+///
+/// Scenario: the program's tree; lines with a flag that `describe` does not take:
+/// `describe grant --humn`, near `--human`; `describe --frobnicate`, near nothing;
+/// `describe --hlep --humn`, two such flags; `--humna` and `--bogus`, with no path; and
+/// `describe --human=yes`, a value given to a flag.
+///
+/// Expected behavior:
+/// - `describe grant --humn` is refused as asserted whole: the command `describe`, the reason
+///   `unknown_option`, details that name the option `--humn`, and the one next action
+///   `munus describe --human`;
+/// - `describe --frobnicate` is offered `munus describe --help` alone;
+/// - `describe --hlep --humn` is offered `munus describe --help` alone;
+/// - `--humna` is offered `munus --human` alone;
+/// - `--bogus` is offered `munus describe --help` alone;
+/// - `describe --human=yes` is refused `invalid_usage`, its details the template,
+///   `munus describe [<key>] [<name>]`, asserted whole.
 #[test]
 fn a_flag_that_the_leaf_does_not_take_is_offered_the_near_flag_or_the_leaf_s_help() {
     let tree = tree().unwrap();
@@ -279,6 +362,18 @@ fn a_flag_that_the_leaf_does_not_take_is_offered_the_near_flag_or_the_leaf_s_hel
     );
 }
 
+/// A leaf's options are read as its template declares them.
+///
+/// Scenario: the program's tree with one more leaf, `copy`, whose template is
+/// `munus copy --copies <copies> [--yes] [<words>]`: a required `--copies`, a whole number
+/// from 1 to 10, and the flag `--yes`. Four lines give its options apart, joined by `=`,
+/// before the path, and before `--`.
+///
+/// Expected behavior:
+/// - `copy --copies 3` calls `copy` with `copies` 3;
+/// - `copy --copies=3 --yes x` calls `copy` with the words `x`, `copies` 3 and `yes` true;
+/// - `--copies 3 copy` calls `copy` with `copies` 3;
+/// - `copy --copies 3 -- --yes` calls `copy` with the words `--yes` and `copies` 3.
 #[test]
 fn a_leaf_s_options_are_read_as_it_declares_them() {
     let tree = with_options();
@@ -307,6 +402,23 @@ fn a_leaf_s_options_are_read_as_it_declares_them() {
     );
 }
 
+/// `missing_option` and `invalid_value` are made from the leaf's declaration.
+///
+/// Scenario: the program's tree with one more leaf, `copy`, which takes a required `--copies`,
+/// a whole number from 1 to 10, and the flag `--yes`; lines that leave `--copies` out, give
+/// it a word or a number out of its range, give it no value, give it twice, give `--yes` a
+/// value, or give `--copies=` an empty value.
+///
+/// Expected behavior:
+/// - `copy --yes` is refused `missing_option`, its details naming the option `--copies`, its
+///   one next action `munus copy --help`;
+/// - `copy --copies three` is refused `invalid_value`;
+/// - its details are asserted whole: the option `--copies`, the value `three`, and the
+///   expected `a whole number from 1 to 10`;
+/// - `copy --copies 11` is refused `invalid_value`, with the value `11`;
+/// - `copy --copies`, `copy --copies 1 --copies 2` and `copy --copies 1 --yes=no` are each
+///   refused `invalid_usage`;
+/// - `copy --copies=` is refused `invalid_value`, with the value `''`.
 #[test]
 fn missing_option_and_invalid_value_are_made_from_the_declaration() {
     let tree = with_options();
@@ -344,6 +456,17 @@ fn missing_option_and_invalid_value_are_made_from_the_declaration() {
     );
 }
 
+/// A name past the length its leaf declares is refused, with its value cut.
+///
+/// Scenario: the program's tree, and the line `describe` followed by two words of 100
+/// characters each, each within the bound on a word, which make a name of 201 characters where
+/// `describe` declares at most 128.
+///
+/// Expected behavior:
+/// - it is refused `invalid_value` for the option `<name>`, which takes
+///   `a text of 1 to 128 characters`;
+/// - the value in its details is 129 characters, cut;
+/// - its one next action is `munus describe --help`.
 #[test]
 fn a_name_past_its_declared_length_is_refused_with_its_value_cut() {
     let tree = tree().unwrap();
@@ -365,6 +488,14 @@ fn a_name_past_its_declared_length_is_refused_with_its_value_cut() {
     assert_eq!(next, ["munus describe --help"]);
 }
 
+/// A leaf that refuses its words is answered with its help.
+///
+/// Scenario: the program's tree, and the line `describe word`: the key `word` with no name.
+///
+/// Expected behavior:
+/// - it is refused `invalid_usage` for `describe`;
+/// - its details are asserted whole: the template, `munus describe [<key>] [<name>]`;
+/// - its one next action is `munus describe --help`.
 #[test]
 fn a_leaf_that_refuses_its_words_is_answered_with_its_help() {
     let (command, reason, details, next) = refused(&tree().unwrap(), "describe word");

@@ -22,6 +22,16 @@ fn slow(_: &Tree, _: Map<String, Value>) -> Ran {
     }
 }
 
+/// A slow leaf is refused at its time limit on the system's own clock, and not before.
+///
+/// Scenario: the program's tree with one more leaf, `slow`, which never finishes and whose
+/// time limit is one second; the line `slow`, with no variable set, under `SystemClock`.
+///
+/// Expected behavior:
+/// - the output refuses `timed_out`;
+/// - its first next action is the literal retry, `munus slow`;
+/// - its exit class is 7;
+/// - the answer came after at least one second and less than two.
 #[test]
 #[expect(
     clippy::disallowed_methods,
