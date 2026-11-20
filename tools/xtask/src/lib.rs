@@ -11,7 +11,8 @@
 //!
 //! A finding outranks a tool's failure: a run with both exits `1`, and prints
 //! both. Notes go to standard error and move no exit code. The stages only
-//! decide; [`run`] alone prints and exits.
+//! decide; [`run`] alone prints and exits. `cargo xtask` alone, or
+//! `--help`, prints every command with its line, from [`args::COMMANDS`].
 //!
 //! `verify` runs what the change affects and no more: the changed set comes
 //! from [`changed`], what it affects in the workspace from [`affected`], and
@@ -99,6 +100,7 @@ pub const ORDER: [&str; 15] = [
 /// exit it earns.
 pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut dyn Write) -> Exit {
     let command = match args::parse(args) {
+        Ok(Command::List) => return print(&args::list(), out),
         Ok(command) => command,
         Err(refused) => return finish(&Outcome::failed(refused), Format::Text, out, err),
     };
@@ -142,6 +144,7 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             }
             finish(&outcome, format, out, err)
         }
+        Command::List => print(&args::list(), out),
         Command::Doctor { format, tools } => {
             finish(&doctor::check(&context, system, tools), format, out, err)
         }

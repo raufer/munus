@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Every command of `cargo xtask`, in [`COMMANDS`]: the one table that the
+//! command line is read by and that `cargo xtask` lists.
+//!
+//! Each entry holds the command's word, the usage the list shows, the
+//! options its reader takes and its one line. A reader refuses a word that
+//! opens with `--` and is none of its entry's options before it reads any,
+//! and a test holds the options to the usage, so that an option is read only
+//! where the list shows it. `ci` holds none: its words are read by
+//! [`crate::ci::parse`], whose own commands take their options.
+
+// Taken from the parent, which imports them for `Command`, so that the two
+// modules hold one list of them.
+use super::{Base, Command, Format, Mode, Scope, ToolFailure, Tools, ci};
+
+/// Holds one command as `cargo xtask` reads it and lists it: its word, what
+/// it takes, what it does, and its reader.
+#[derive(Clone, Copy, Debug)]
+pub struct Listed {
+    /// The word that names the command.
+    pub word: &'static str,
+    /// What the command takes after its word, as the list shows it.
+    pub takes: &'static str,
+    /// The options that its reader takes, the words alone, in the order
+    /// that `takes` shows them.
+    pub options: &'static [&'static str],
+    /// What the command does, as one full sentence.
+    pub does: &'static str,
+    /// Reads the words that follow the command's own.
+    pub read: fn(&Self, &[String]) -> Result<Command, ToolFailure>,
+}
+
+/// Every command of `cargo xtask`, in the order the list prints them: the
+/// one table that the command line is read by and listed from.
+pub const COMMANDS: &[Listed] = &[
+    Listed {
+        word: "verify",
+        takes: "[--fast | --tests] [--all] [--base REF] [--format text|json|github]",
+        options: &["--fast", "--tests", "--all", "--base", "--format"],
+        does: "Judges the change, and exits 0 when it is clean, 1 with findings and 2 when a tool failed.",
+        read: verify_options,
+    },
+    Listed {
+        word: "gen",
+        takes: "[--check] [--format text|json|github]",
+        options: &["--check", "--format"],
+        does: "Writes every generated file, or with `--check` writes none and names each stale one.",
+        read: gen_options,
+    },
+    Listed {
+        word: "doctor",
+        takes: "[--release] [--format text|json|github]",
+        options: &["--release", "--format"],
+        does: "Checks each pinned tool against the version in use, or with `--release` the tools that the release alone runs.",
+        read: doctor_options,
+    },
+    Listed {
+        word: "ci",
+        takes: "COMMAND …",
+        options: &[],
+        does: "Makes each decision of the workflow `.github/workflows/ci.yml`; `cargo xtask ci` alone names its commands.",
+        read: ci_command,
+    },
+];
+
+impl Listed {
+    /// Returns the command's line in the list: its usage, then what it does.
+    #[must_use]
+    pub fn line(&self) -> String {
+        format!("cargo xtask {} {}  # {}", self.word, self.takes, self.does)
+    }
+
+    /// Returns a refusal of the command's words, whose fix is its usage.
+    fn refused(&self, message: &str) -> ToolFailure {
+        let fix = format!("Run `cargo xtask {} {}`", self.word, self.takes);
+        ToolFailure::new("xtask", message, &fix)
+    }
+
+    /// Returns the refusal of a word that the command does not take.
+    fn takes_no(&self, word: &str) -> ToolFailure {
+        self.refused(&format!("`{}` takes no argument `{word}`.", self.word))
+    }
+
+    /// Reads the options in `rest`, once any that the command does not hold
+    /// is refused, so that a command reads only the options of its entry.
+    fn given(&self, rest: &[String]) -> Result<Given, ToolFailure> {
+        if let Some(word) = rest
+            .iter()
+            .find(|word| word.starts_with("--") && !self.options.contains(&word.as_str()))
+        {
+            return Err(self.takes_no(word));
+        }
+        let mut given = Given {
+            scope: None,
+            format: Format::Text,
+            base: Base::Default,
+            all: false,
+            mode: Mode::Write,
+            tools: Tools::Verify,
+        };
+        let mut words = rest.iter();
+        while let Some(word) = words.next() {
+            match word.as_str() {
+                "--fast" | "--tests" => {
+                    let asked = if word == "--fast" {
+                        Scope::Lints
+                    } else {
+                        Scope::Tests
+                    };
+                    if given.scope.is_some_and(|already| already != asked) {
+                        return Err(self.refused("`--fast` and `--tests` exclude each other."));
+                    }
+                    given.scope = Some(asked);
+                }
+                "--all" => given.all = true,
+                "--base" => {
+                    given.base = match words.next() {
+                        Some(name) if !name.is_empty() && !name.starts_with('-') => {
+                            Base::Given(name.clone())
+                        }
+                        Some(_) | None => return Err(self.refused("`--base` is given no commit.")),
+                    };
+                }
+                "--check" => given.mode = Mode::Check,
+                "--release" => given.tools = Tools::Release,
+                "--format" => {
+                    given.format = match words.next().map(String::as_str) {
+                        Some("text") => Format::Text,
+                        Some("json") => Format::Json,
+                        Some("github") => Format::Github,
+                        Some(other) => {
+                            return Err(
+                                self.refused(&format!("`--format {other}` names no format."))
+                            );
+                        }
+                        None => return Err(self.refused("`--format` is given no format.")),
+                    };
+                }
+                other => return Err(self.takes_no(other)),
+            }
+        }
+        Ok(given)
+    }
+}
+
+/// Holds what a command's options gave, each at its default where none did.
+struct Given {
+    /// Which stages to run, when `--fast` or `--tests` names them.
+    scope: Option<Scope>,
+    /// How to render the findings.
+    format: Format,
+    /// What the change is measured against.
+    base: Base,
+    /// Whether `--all` was given.
+    all: bool,
+    /// Whether to write or to check.
+    mode: Mode,
+    /// Which tools to check.
+    tools: Tools,
+}
+
+/// Reads the options of `verify`.
+fn verify_options(listed: &Listed, rest: &[String]) -> Result<Command, ToolFailure> {
+    let given = listed.given(rest)?;
+    Ok(Command::Verify {
+        scope: given.scope.unwrap_or(Scope::All),
+        format: given.format,
+        base: given.base,
+        all: given.all,
+    })
+}
+
+/// Reads the options of `gen`.
+fn gen_options(listed: &Listed, rest: &[String]) -> Result<Command, ToolFailure> {
+    let given = listed.given(rest)?;
+    Ok(Command::Gen {
+        mode: given.mode,
+        format: given.format,
+    })
+}
+
+/// Reads the options of `doctor`.
+fn doctor_options(listed: &Listed, rest: &[String]) -> Result<Command, ToolFailure> {
+    let given = listed.given(rest)?;
+    Ok(Command::Doctor {
+        format: given.format,
+        tools: given.tools,
+    })
+}
+
+/// Reads the command of `ci` and its words, which [`crate::ci::parse`]
+/// reads: their options are those of `ci`'s own commands.
+fn ci_command(_listed: &Listed, rest: &[String]) -> Result<Command, ToolFailure> {
+    ci::parse(rest).map(Command::Ci)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::COMMANDS;
+    use crate::args::parse;
+    use crate::finding::sentence;
+
+    /// Returns the words of `takes` that open with `--`, in their order.
+    fn shown(takes: &str) -> Vec<&str> {
+        takes
+            .split(|c: char| c.is_whitespace() || "[]|".contains(c))
+            .filter(|word| word.starts_with("--"))
+            .collect()
+    }
+
+    /// Every command of the table has one line that is one full sentence.
+    ///
+    /// Scenario: the table `COMMANDS` as the tool holds it, each command with
+    /// the line that the list prints beside its usage. What varies is the
+    /// command.
+    ///
+    /// Expected behavior:
+    /// - each line is not empty;
+    /// - each line is a full sentence: it opens with a capital, ends with a
+    ///   full stop, and is the line that `sentence` makes of it;
+    /// - no line holds a second sentence.
+    #[test]
+    fn every_command_of_the_table_has_one_line_that_is_one_full_sentence() {
+        for listed in COMMANDS {
+            assert!(!listed.does.is_empty(), "`{}` has a line", listed.word);
+            assert_eq!(sentence(listed.does), listed.does, "{}", listed.word);
+            assert!(!listed.does.contains(". "), "{}", listed.word);
+        }
+    }
+
+    /// The options a command holds are exactly those its usage shows, and its reader takes each.
+    ///
+    /// Scenario: each command of `COMMANDS`, with the options it holds and
+    /// the usage that the list shows; each option is given alone to the
+    /// command's reader. What varies is the command and the option.
+    ///
+    /// Expected behavior:
+    /// - the options each command holds are the words of its usage that open
+    ///   with `--`, in their order;
+    /// - no option a command holds is refused as an argument it does not
+    ///   take.
+    #[test]
+    fn the_options_a_command_holds_are_those_its_usage_shows_and_its_reader_takes() {
+        for listed in COMMANDS {
+            assert_eq!(listed.options, shown(listed.takes), "{}", listed.word);
+            for option in listed.options {
+                let read = (listed.read)(listed, &[(*option).to_owned()]);
+                assert_ne!(
+                    read.map_err(|refused| refused.message),
+                    Err(format!("`{}` takes no argument `{option}`.", listed.word)),
+                );
+            }
+        }
+    }
+
+    /// A reader refuses an option that its command does not hold, before it reads any.
+    ///
+    /// Scenario: `verify --tests --fast --slow`, which pairs two options that
+    /// exclude each other and then gives one that `verify` does not hold;
+    /// `verify --slow` alone; and `gen --release`, an option that another
+    /// command holds.
+    ///
+    /// Expected behavior:
+    /// - the first two are refused with `` `verify` takes no argument `--slow`. ``,
+    ///   with the usage of `verify` as their fix:
+    ///   ``Run `cargo xtask verify [--fast | --tests] [--all] [--base REF] [--format text|json|github]`.``;
+    /// - `gen --release` is refused with `` `gen` takes no argument `--release`. ``,
+    ///   with the fix ``Run `cargo xtask gen [--check] [--format text|json|github]`.``.
+    #[test]
+    fn a_reader_refuses_an_option_its_command_does_not_hold_before_it_reads_any() {
+        let usage = "Run `cargo xtask verify [--fast | --tests] [--all] [--base REF] [--format text|json|github]`.";
+        let refused = |line: &str| {
+            let words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
+            let refused = parse(&words).expect_err("the option is not the command's");
+            (refused.message, refused.fix)
+        };
+
+        for line in ["verify --tests --fast --slow", "verify --slow"] {
+            assert_eq!(
+                refused(line),
+                (
+                    "`verify` takes no argument `--slow`.".to_owned(),
+                    usage.to_owned()
+                ),
+                "{line}"
+            );
+        }
+        assert_eq!(
+            refused("gen --release"),
+            (
+                "`gen` takes no argument `--release`.".to_owned(),
+                "Run `cargo xtask gen [--check] [--format text|json|github]`.".to_owned()
+            )
+        );
+    }
+}

@@ -34,9 +34,10 @@ The root hub: read it first; the hub nearest the file you change adds to it.
 ## Commands
 
 ```sh
+cargo xtask  # every command
 cargo xtask verify  # judges a change: exit 0 clean, 1 findings, 2 a tool failed
 cargo xtask gen  # writes every generated file; `--check` names a stale one
 cargo xtask doctor  # every pinned tool against the version in use
-gh pr checks <n> --watch  # until `ci-ok`, the one required check (.github/workflows/ci.yml), answers
+gh pr checks <n> --watch  # until `ci-ok`, the one required check, answers
 gh run view <id> --log-failed  # a red run's failed steps; each job's summary says what to read
 ```
