@@ -7,7 +7,7 @@ it starts in `log`, and what silence does is declared. With the judging seat emp
 approval gate, held by the party that the seat's `vacant` names.
 """
 from .holds import acts_as, apply_due
-from .tasks import _open, commit_send, judge_send
+from .tasks import _open, commit_send, judge_send, read_again
 from .world import PLANE
 
 # What a judged kind may never be read for: each of these would confer something, or choose somebody.
@@ -73,8 +73,9 @@ def enforce(w, by, name):
 
 # ---- who judges ----
 def _holds_role(w, principal, as_seat, role):
-    return acts_as(w, principal, as_seat) and any(
-        b["live"] and b["role"] == role and b["holder"] == as_seat for b in w.bindings.values())
+    if not acts_as(w, principal, as_seat):
+        w.refuse("not_holder", seat=as_seat)              # §8.1: the seat the act is made as, before any power
+    return any(b["live"] and b["role"] == role and b["holder"] == as_seat for b in w.bindings.values())
 
 
 def _seats_of(w, role):
@@ -91,10 +92,9 @@ def _counting(w, c, digest, author=None):
             continue                                         # nobody judges its own message
         if r["kind"] == c["kind"] and r["over"] == digest and key not in j["voided"]:
             if r["override"] or r["by"] in c["accepts"]:
-                if best is None or r["override"] or r["rev"] > best["rev"]:
+                # a person's record settles it, and the latest person's word decides; else the latest judge's record
+                if best is None or (r["override"], r["rev"]) > (best["override"], best["rev"]):
                     best = r
-                    if r["override"]:
-                        break                                # a person's record settles it
     return best
 
 
@@ -111,10 +111,13 @@ def _passes(w, c, digest, author=None):
 def record(w, principal, as_seat, kind, digest, belief, by):
     """A judge's record: an act through admission, like any witness's. The plane asked nothing."""
     w = w.clone()
-    apply_due(w)
+    apply_due(w, {("principal", principal)})
     j = _j(w)
     if not _holds_role(w, principal, as_seat, j["kinds"][kind]["role"]):
         w.refuse("no_power")
+    if any(w.gated[g]["principal"] == principal and wt["digest"] == digest and w.gated[g]["state"] == "waiting"
+           for g, wt in j["waits"].items() if g[0] != "log"):
+        w.refuse("not_distinct")                             # §6.4: a record by the act's author's principal
     key = (as_seat, kind, digest, by)                        # one id: one witness, one state, one version of what answered
     old = j["records"].get(key)
     if old is not None:
@@ -124,14 +127,14 @@ def record(w, principal, as_seat, kind, digest, belief, by):
     w.entry(as_seat, ("witness", kind, digest), belief=belief, by=by)
     j["records"][key] = dict(kind=kind, over=digest, belief=belief, by=by, witness=principal, seat=as_seat,
                              rev=w.rev, override=False)
-    _react(w, kind, digest)
+    _react(w, kind, digest, made=j["records"][key])
     return w
 
 
 def override(w, principal, as_seat, kind, digest, passes, reason):
     """A record of a second kind, by a party with the power. A person's belief is 0 or 1."""
     w = w.clone()
-    apply_due(w)
+    apply_due(w, {("principal", principal)})
     j = _j(w)
     if not reason:
         w.refuse("reason_needed")
@@ -142,21 +145,7 @@ def override(w, principal, as_seat, kind, digest, passes, reason):
         kind=kind, over=digest, belief=1.0 if passes else 0.0, by="person", witness=principal, seat=as_seat,
         rev=w.rev, override=True)
     j["overrides"] += 1
-    _react(w, kind, digest)
-    return w
-
-
-def revoke_judge(w, by, principal):
-    """`revoke` may name a principal: its holds end, and its records stop counting from that entry."""
-    w = w.clone()
-    j = _j(w)
-    w.entry(by, ("revoke", principal))
-    for b in w.bindings.values():
-        if b["live"] and b["principal"] == principal:
-            b["live"], b["how"], b["ended_at"] = False, "revoked", w.now
-    for key, r in j["records"].items():
-        if r["witness"] == principal:
-            j["voided"].add(key)
+    _react(w, kind, digest, made=j["records"][(as_seat, kind + ":override", digest, "person")])
     return w
 
 
@@ -164,29 +153,47 @@ def revoke_judge(w, by, principal):
 def send(w, principal, as_seat, to, content, clause, **kw):
     """A send that a judged clause covers. Every other rule is judged first: the clause only adds a check."""
     w = w.clone()
-    apply_due(w)
-    j = _j(w)
-    c = j["clauses"][clause]
+    apply_due(w, {("principal", principal)})
     v = judge_send(w, principal, as_seat, to, content, **kw)
     if "known" in v:
         return w, commit_send(w, v)
+    after = cover(w, v, clause, principal)
+    ref = commit_send(w, v)
+    after(ref)
+    return w, ref
+
+
+def cover(w, v, clauses, principal):
+    """§6.4: the check that the judged clauses in force add to a send they cover, once every other rule was judged.
+    Every clause covers it: one in `log` stops nothing; the act waits on each enforced clause that no record yet passes,
+    one after the other, and the first that stops it stops it. Returns what follows once the act is committed."""
+    j = _j(w)
+    clauses = [clauses] if isinstance(clauses, str) else list(clauses)
     digest = v["digest"]
-    if c["rollout"] != "enforce" or c["effect"] != "gate":
-        ref = commit_send(w, v)                              # `log`: nothing is stopped
-        j["waits"][("log", ref)] = dict(clause=clause, digest=digest, since=w.now, escalated=True, logged=False)
-        _log_if_below(w, clause, digest)
-        return w, ref
-    if _passes(w, c, digest, principal):
-        return w, commit_send(w, v)                          # attested before it was sent: no gate
-    v["gate"] = ("judged", clause)
-    gid = commit_send(w, v)
-    kind = j["kinds"][c["kind"]]
+    logs = [n for n in clauses if j["clauses"][n]["rollout"] != "enforce" or j["clauses"][n]["effect"] != "gate"]
+    gating = [n for n in clauses if n not in logs and not _passes(w, j["clauses"][n], digest, principal)]
+    if gating:
+        v["gate"], v["judged_rest"] = ("judged", gating[0]), gating[1:]
+
+    def after(ref):
+        for n in logs:                                       # `log`: nothing is stopped
+            j["waits"][("log", ref, n)] = dict(clause=n, digest=digest, since=w.now, escalated=True, logged=False)
+            _log_if_below(w, n, digest)
+        if gating:
+            _wait_on(w, ref, gating[0], digest)
+    return after
+
+
+def _wait_on(w, gid, clause, digest):
+    """The act waits on one clause: its judges, or `vacant` where the judging role's seat is empty, are served."""
+    j = _j(w)
+    kind = j["kinds"][j["clauses"][clause]["kind"]]
     judges = _seats_of(w, kind["role"])
     j["waits"][gid] = dict(clause=clause, digest=digest, since=w.now, escalated=not judges)
+    w.gated[gid]["gate"] = ("judged", clause)
     for seat in (judges or _seats_of(w, kind["vacant"])):    # an empty seat: its duties fall to `vacant`
         w.serve(seat, "judged-gate", gid)
-    _react(w, c["kind"], digest)
-    return w, gid
+    _react(w, j["clauses"][clause]["kind"], digest)
 
 
 def _log_if_below(w, clause, digest):
@@ -201,30 +208,36 @@ def _log_if_below(w, clause, digest):
                 w.entry(PLANE, ("log", clause, digest))
 
 
-def _pass(w, gid, unjudged=False):
+def _pass(w, gid, unjudged=False, due=None):
     g = w.gated[gid]
-    cap = g["capacity"]
-    if w.sw["recheck_at_pass"] and cap and not w.bindings[cap]["live"]:
-        g["state"] = "ended"                                 # at the pass, the capacity is read again
-        w.entry(PLANE, ("end", gid, "capacity_gone"))
-        w.serve(g["as_seat"], "ending", gid)
+    j = _j(w)
+    while g.get("judged_rest"):                              # §6.4: every clause in force covers the act, in turn
+        n = g["judged_rest"].pop(0)
+        if not _passes(w, j["clauses"][n], j["waits"][gid]["digest"], g["principal"]):
+            _wait_on(w, gid, n, j["waits"][gid]["digest"])
+            return
+    if not read_again(w, g, gid):                            # §5: its capacity, then repeats, the act itself left out
         return
     g["state"] = "passed"
-    w.entry(PLANE, ("pass", gid), unjudged=unjudged)
+    w.entry(PLANE, ("pass", gid), unjudged=unjudged, due=due)
     g["took_effect"] = g.get("took_effect", 0) + 1
     _open(w, g)
 
 
-def _end(w, gid, why):
+def _end(w, gid, why, due=None):
     g = w.gated[gid]
     g["state"] = "ended"
-    w.entry(PLANE, ("end", gid, why))
+    w.entry(PLANE, ("end", gid, why), due=due)
     w.serve(g["as_seat"], "ending", gid)                     # its author is told
 
 
-def _react(w, kind, digest):
+def _react(w, kind, digest, made=None):
+    """What the records over a digest do for each act waiting on it. `made`: the record just made; a record that does
+    not count for the clause (its answerer is not accepted, or it is the act's author's) tells nobody (§6.4)."""
     j = _j(w)
     for key, wt in list(j["waits"].items()):
+        if j["waits"].get(key) is not wt:
+            continue                                         # the act now waits on another clause
         c = j["clauses"][wt["clause"]]
         if c["kind"] != kind or wt["digest"] != digest:
             continue
@@ -235,19 +248,26 @@ def _react(w, kind, digest):
             continue
         author = w.gated[key]["principal"]
         r = _counting(w, c, digest, author)
-        if r is None:
+        if r is None or (made is not None and r is not made):
             continue
         if _passes(w, c, digest, author):
             _pass(w, key)
         elif r["override"]:
             _end(w, key, "denied")                           # a person said no
+        else:
+            w.serve(w.gated[key]["as_seat"], "record-below-floor", key)   # §6.4: its author is told of the record
         # a judge's belief below the floor leaves the act gated: it is for an override, or the clock
 
 
 def due(w):
-    """The courier's part: what a witness's silence does, as the plane's own entries."""
+    """The courier's part: what a witness's silence does, as the plane's own entries (§8.2, step 2)."""
     w = w.clone()
     apply_due(w)
+    return w
+
+
+def on_silence_due(w):
+    """§8.2 step 2: a judged clause's `on_silence`, after the expiry of gated acts and before the start of gated tasks."""
     j = _j(w)
     for gid, wt in list(j["waits"].items()):
         if gid[0] == "log" or w.gated[gid]["state"] != "waiting":
@@ -255,19 +275,18 @@ def due(w):
         g = w.gated[gid]
         c = j["clauses"][wt["clause"]]
         if g["deadline"] is not None and w.now >= g["deadline"]:
-            _end(w, gid, "expired")
+            _end(w, gid, "expired", due=g["deadline"])
             continue
         if _counting(w, c, wt["digest"], g["principal"]) is not None or w.now < wt["since"] + c["wait"]:
             continue
-        how = c["on_silence"]
+        how, due = c["on_silence"], wt["since"] + c["wait"]   # §1.1: each reaction says when it fell due
         if how == "escalate" and not wt["escalated"]:
-            wt["escalated"], wt["since"] = True, w.now       # it waits once more, for the fallback party
-            w.entry(PLANE, ("escalate", gid))
+            wt["escalated"], wt["since"] = True, due         # it waits once more, for the same time, from then
+            w.entry(PLANE, ("escalate", gid), due=due)
             for seat in _seats_of(w, j["kinds"][c["kind"]]["vacant"]):
                 w.serve(seat, "judged-gate", gid)
         elif how == "proceed":
             j["breaches"].append(("unjudged", wt["clause"], wt["digest"]))
-            _pass(w, gid, unjudged=True)
+            _pass(w, gid, unjudged=True, due=due)
         else:
-            _end(w, gid, "silence")
-    return w
+            _end(w, gid, "silence", due=due)

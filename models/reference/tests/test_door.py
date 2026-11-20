@@ -3,7 +3,7 @@
 and `unreached`."""
 import pytest
 
-from kernel import door as D, holds as H, tasks as T, wakes as W
+from kernel import door as D, holds as H, surface as S, tasks as T, wakes as W
 from kernel.props import check
 from kernel.world import Refused, World
 
@@ -13,7 +13,7 @@ DAY = 86400
 
 def space(push=False, **card):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b = H.take(w, "runtime", "agent", "run")
     w = W.card(w, "runtime", b, **card)
@@ -37,8 +37,8 @@ def unanswered(w, n, step=31):
 
 def fleet_door(**kw):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
-    H.declare(w, "workflow", "owner", scope="key", eligible="any", match="prefix")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "workflow", scope="key", eligible="any", match="prefix")
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b = H.take(w, "route", "workflow", "run")                      # one registration covers every run
     return D.open_door(w, "route", b, **kw), b
@@ -117,6 +117,8 @@ def test_any_answer_but_taken_refused_or_gone_reads_unknown_and_ends_nothing():
     w, b = space()
     w, t = T.send(w, "ana", ANA, RUN, "quiet")
     w = D.reply(D.react(w), b, t, "503")
+    assert w.tasks[t]["open"] and t in [o["task"] for o in w.doors[b]["out"].values()]   # no reply: the hand waits on
+    w = D.react(H.tick(w, 30))
     assert w.tasks[t]["open"] and w.doors[b]["unanswered"] == 1 and D.counts(w, t)["showings"] == 0
     w = D.reply(handed(w, b, t), b, t, "refused")
     assert w.tasks[t]["ending"] == "refused" and w.tasks[t]["by"] == "declined" and check(w) == []
@@ -134,7 +136,7 @@ def test_a_bell_that_nobody_answers_is_charged_to_the_door_and_the_door_rings_ag
 
 def test_with_the_rule_off_every_hand_counts_and_a_door_that_fails_sets_aside_a_task_with_nothing_wrong():
     w = World(door_owns_unanswered=False)                                            # the switch off: version 3's rule
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b = H.take(w, "runtime", "agent", "run")
     w = D.open_door(w, "runtime", b)
@@ -177,7 +179,7 @@ def test_while_a_door_fails_for_every_task_no_task_is_counted():
 
 def test_a_push_of_one_task_at_both_doors_of_a_pool_counts_once_through_the_replies():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any", places=2)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=2)
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b1 = H.take(w, "r1", "agent", "run")
     w, b2 = H.take(w, "r2", "agent", "run")
@@ -197,7 +199,7 @@ def test_a_push_of_one_task_at_both_doors_of_a_pool_counts_once_through_the_repl
 
 def test_pushes_of_one_task_at_two_doors_of_a_pool_count_once_for_the_round():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any", places=2)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=2)
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b1 = H.take(w, "r1", "agent", "run")
     w, b2 = H.take(w, "r2", "agent", "run")
@@ -328,7 +330,7 @@ def test_the_doors_wait_is_its_cards_thirty_seconds_by_default():
 
 def test_a_cards_long_wait_is_held_to_the_ceiling():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w, b = H.take(w, "runtime", "agent", "run")
     w = D.open_door(W.card(w, "runtime", b, wait=10 ** 6), "runtime", b)
     assert w.doors[b]["wait"] == D.WAIT_CEILING == 300
@@ -366,8 +368,8 @@ def test_a_pushs_showing_is_dropped_when_the_next_hand_also_runs_out():
 # ---- `gone` at a key: the plane hands nothing more there at that door (§8.4, rule 2) ----
 def test_gone_at_a_key_hands_nothing_more_there_at_that_door():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
-    H.declare(w, "workflow", "owner", scope="key", eligible="any", match="prefix")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "workflow", scope="key", eligible="any", match="prefix")
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b = H.take(w, "route", "workflow", "run")
     w = D.open_door(w, "route", b)
@@ -377,3 +379,19 @@ def test_gone_at_a_key_hands_nothing_more_there_at_that_door():
     for _ in range(10):
         w = D.react(H.tick(w, 31))
     assert w.tasks[t2]["hands"] == {} and w.tasks[t2]["open"]
+
+
+# ---- an unanswered push is charged to its own task when the door replies to the next hand (§8.4, rule 2) ----
+def test_an_unanswered_push_is_charged_to_its_own_task_when_the_door_replies_to_the_next_hand():
+    w, b = space(push=True)
+    w, h0 = T.send(w, "ana", ANA, RUN, "warm-up")
+    w = D.react(w)
+    w = D.reply(w, b, h0, "taken")                                    # the hand before it is answered
+    w, p = T.send(w, "ana", ANA, RUN, "never answered")
+    w = D.react(w)
+    w, h1 = T.send(w, "ana", ANA, RUN, "the next")
+    w = D.react(H.tick(w, 31))                                        # the push runs out; the next hand goes
+    assert w.doors[b]["outstanding"]["task"] == h1
+    assert (D.counts(w, p)["showings"], D.counts(w, h1)["showings"]) == (0, 0)   # not yet charged
+    w = D.reply(w, b, h1, "taken")
+    assert (D.counts(w, p)["showings"], D.counts(w, h1)["showings"]) == (1, 0) and check(w) == []

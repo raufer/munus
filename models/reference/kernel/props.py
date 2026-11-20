@@ -77,7 +77,7 @@ def check(w):
     # P8 order
     if w.rev < w.outside["max_rev"]:
         bad.append("P8 order: the revision ran back from %d to %d" % (w.outside["max_rev"], w.rev))
-    stamps = [(e["G"], e["rev"]) for e in w.entries]
+    stamps = [(e["generation"], e["revision"]) for e in w.entries]
     if stamps != sorted(set(stamps)):
         bad.append("P8 order: entries are not in strictly increasing order")
     for kind, things in (("task", w.tasks), ("set", w.sets)):  # no end is recorded before its time
@@ -109,4 +109,36 @@ def check(w):
     for b in w.bindings.values():
         if not b["eligible"]:
             bad.append("P14 eligibility: %s holds %s without being eligible" % (b["principal"], b["role"]))
+    return bad + conservation(w)
+
+
+GATED_STATES = ("waiting", "passing", "passed", "expired", "ended")
+
+
+def conservation(w):
+    """P20: every draw is held (a gated act waiting), given (a task) or given back (a gated act that ended without
+    passing), exactly one of them, and what was drawn equals their sum on each meter; every gated act is in one state.
+    A task made is open or has ended once: P2 and P4, within one generation of the space."""
+    bad = []
+    gated = getattr(w, "gated", {})
+    m = getattr(w, "meters", None)
+    if m is not None:
+        drawn, now = {}, {}
+        for meter, a in m.get("drawn", []):
+            drawn[meter] = drawn.get(meter, 0) + a
+        for key, b in m["budgets"].items():
+            g = gated.get(key)
+            if key not in w.tasks and g is None:
+                bad.append("P20 conservation: the draw under %s is neither held, given nor given back" % key)
+            if g is not None and g["state"] == "passed":
+                bad.append("P20 conservation: the draw under %s is both held and given" % key)
+            for meter, a in b["amounts"].items():
+                now[meter] = now.get(meter, 0) + a
+        for meter in set(drawn) | set(now):
+            if drawn.get(meter, 0) != now.get(meter, 0):
+                bad.append("P20 conservation: %s drawn on %s, and %s held, given or given back"
+                           % (drawn.get(meter, 0), meter, now.get(meter, 0)))
+    for gid, g in gated.items():
+        if g["state"] not in GATED_STATES:
+            bad.append("P20 conservation: gated act %s is in no state (%r)" % (gid, g["state"]))
     return bad

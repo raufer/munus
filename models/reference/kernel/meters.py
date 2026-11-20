@@ -5,7 +5,7 @@ Two meters are built in, `money` and `tokens`. Any other is a declared name. Not
 one meter into another: a rate would be the owner's declaration, and the model has none.
 """
 from .tasks import send as _send
-from .world import PLANE
+from .world import OWNER, PLANE
 
 BUILT_IN = ("money", "tokens")
 
@@ -61,8 +61,16 @@ def used(w, key, meter):
 
 
 def allotted(w, key, meter):
-    """What its open children were given on that meter."""
-    return sum(_amounts(w, c).get(meter, 0) for c in _children(w, key, meter) if not _ended(w, c))
+    """What its open children were given on that meter; and, by §1.5 (`ended_child_budgets`), what an
+    ended child's own open children still hold, so that a budget never gives again what a grandchild holds."""
+    kept = w.counts.get("ended_child_budgets", OWNER["ended_child_budgets"]) == "kept"
+    out = 0
+    for c in _children(w, key, meter):
+        if not _ended(w, c):
+            out += _amounts(w, c).get(meter, 0)
+        elif kept:
+            out += allotted(w, c, meter)
+    return out
 
 
 def home(w, tid, meter):
@@ -107,11 +115,17 @@ def draw(w, cause, budget, n):
     return drawn
 
 
+def _drawn(w, amounts):
+    """The log of every draw, on each meter, for the conservation of P20."""
+    _m(w).setdefault("drawn", []).extend(amounts.items())
+
+
 def give(w, tids, budget, drawn):
     """Each task that opens carries the budget its send stated, drawn where the send drew it."""
     first = next((s for s in drawn.values() if s is not None), None)
     for tid in tids:
         _m(w)["budgets"][tid] = dict(parent=first, amounts=dict(budget), source=dict(drawn))
+        _drawn(w, budget)
 
 
 def hold(w, key, budget, drawn, n):
@@ -119,14 +133,25 @@ def hold(w, key, budget, drawn, n):
     first = next((s for s in drawn.values() if s is not None), None)
     _m(w)["budgets"][key] = dict(parent=first, amounts={k: a * n for k, a in budget.items()}, source=dict(drawn),
                                  each=dict(budget))
+    _drawn(w, {k: a * n for k, a in budget.items()})
 
 
-def send_under(w, principal, as_seat, to, content, budget, parent=None, **kw):
-    """A send that carries a budget. Under a parent, it is never given more than the parent has left."""
+def send_under(w, principal, as_seat, to, content, budget, parent=None, clause=None, **kw):
+    """A send that carries a budget. Under a parent, it is never given more than the parent has left. A judged clause
+    in force (`clause`) covers it as any send that says something (§6.4)."""
     w = w.clone()
     m = _m(w)
-    from .tasks import _parent                         # §1.5, §10: one parent, from the send's turn, as for any send
-    cause = _parent(w, principal, as_seat, parent, kw.get("turn"), budget=True)
+    from .holds import apply_due
+    from .tasks import commit_send, judge_send
+    apply_due(w, {("principal", principal)} | {x for x in (kw.get("about"), kw.get("capacity")) if x})
+    # §8.1: every other check first, in the order every send keeps; the budget last
+    v = judge_send(w, principal, as_seat, to, content, parent=parent, budgeted=True,
+                   budget_part=tuple(sorted(budget.items())), **kw)
+    if "known" in v:
+        return w, commit_send(w, v)                    # a retry under its id: what was recorded, and nothing drawn
+    if v["joins"]:
+        w.refuse("budget_without_task", budget=dict(budget))   # a joined message opens no task to carry one (§1.5)
+    cause = v["cause"]
     drawn = {}
     for meter, amount in budget.items():
         if meter not in m["declared"]:
@@ -139,16 +164,21 @@ def send_under(w, principal, as_seat, to, content, budget, parent=None, **kw):
             w.refuse("overrun", meter=meter)                 # nothing more is given under a budget that was overrun
         if amount * kw.get("copies", 1) > left(w, src, meter):   # §1.5: the sum for every task it opens, or nothing
             w.refuse("over_budget", meter=meter, left=left(w, src, meter))
-    w, ref = _send(w, principal, as_seat, to, content, parent=cause, **kw)
+    from .judged import cover
+    after = cover(w, v, clause, principal) if clause is not None else (lambda ref: None)
+    ref = commit_send(w, v)
+    after(ref)
     first = next((s for s in drawn.values() if s is not None), None)
     n = kw.get("copies", 1)
-    if ref in getattr(w, "gated", {}):                 # held while it waits: the sum, as one allotment of the act
+    if not isinstance(ref, list) and ref in getattr(w, "gated", {}):   # held while it waits: the sum, as one allotment of the act
         _m(w)["budgets"][ref] = dict(parent=first, amounts={k: a * n for k, a in budget.items()}, source=drawn,
                                      each=dict(budget))
+        _drawn(w, {k: a * n for k, a in budget.items()})
         return w, ref
-    tids = w.sets[ref]["copies"] if ref in w.sets else (ref if isinstance(ref, list) else [ref])
+    tids = ref if isinstance(ref, list) else (w.sets[ref]["copies"] if ref in w.sets else [ref])
     for tid in tids:                                   # each task it opens carries the budget; a set carries none
         _m(w)["budgets"][tid] = dict(parent=first, amounts=dict(budget), source=dict(drawn))
+        _drawn(w, budget)
     return w, ref
 
 
@@ -156,8 +186,12 @@ def record_cost(w, principal, tid, meter, amount):
     """A cost is a record, by a party that the meter names. It records what happened, so it is never refused for size."""
     w = w.clone()
     m = _m(w)
+    if meter not in m["declared"]:
+        w.refuse("undeclared_meter", name=meter)       # §6.6: a name declared before it is used
     from .tasks import _custodian
     t = w.tasks.get(tid)
+    if t is None:
+        w.refuse("no_such_fact", fact=tid)               # §8.1 step 4: a lookup the act needs, before any power
     from .holds import acts_as
     held = []                                             # §1.5: the party that held custody, acting as the seat it held it at
     for x in (t["custody"] if t is not None else []):
@@ -171,6 +205,8 @@ def record_cost(w, principal, tid, meter, amount):
         by = "witness"                                    # a party with the power to witness cost in the scope
     else:
         w.refuse("no_power", meter=meter)
+    if amount < 0:
+        w.refuse("negative_cost", amount=amount)        # a cost is an amount spent: at least 0 (§1.5)
     w.entry(principal, ("witness", "cost", tid), meter=meter, amount=amount, by=by)
     m["costs"].append((tid, meter, amount, home(w, tid, meter)))   # counted where it falls, in this step
     settle(w)

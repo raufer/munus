@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Which refusal an act gets when it breaks several checks (§8.1): the id first; then the seat acted as; the lookups;
+the act's own shape; its parent and turn (§10), the guard on hops last among them; the guards on messages, repeats,
+the rate, the burst and the limit for a pair, in that order; the caps; and the budget (§1.5). Admission stops at the
+first that refuses. Each test breaks two neighbouring checks and is refused by the first."""
+import pytest
+
+from kernel import surface as S
+from seats import set_lines, hold_seat, seat_of
+from kernel import door as D, holds as H, meters as M, tasks as T
+from kernel.world import Refused, World
+
+ANA, BO, CY = ("agent", "ana"), ("agent", "bo"), ("agent", "cy")
+SEAT = ("review", "space")
+
+
+def space(**lines):
+    """ana, bo and cy attend their agents' seats; bo's and cy's seats each hold the review seat."""
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=2, eligible="any")
+    regs = {}
+    for p in ("ana", "bo", "cy"):
+        w, regs[p] = H.take(w, p, "agent", p)
+    for p in ("bo", "cy"):
+        w, _ = H.take(w, p, "review", "space", as_seat=("agent", p))
+    w = set_lines(w, lines)
+    return w, regs
+
+
+def code(fn, *a, **kw):
+    with pytest.raises(Refused) as r:
+        fn(*a, **kw)
+    return r.value.code
+
+
+def under_a_turn(w, budget=None):
+    """ana gives bo a task (with a budget, if any), which bo takes and pulls in turn `u`."""
+    if budget:
+        w, t = M.send_under(w, "ana", ANA, BO, "work", budget)
+    else:
+        w, t = T.send(w, "ana", ANA, BO, "work")
+    return D.pull(T.take_task(w, "bo", t, via="agent"), "bo", BO, "u", fetch=[t]), t
+
+
+def test_the_id_comes_before_the_seat_acted_as():
+    w, regs = space()
+    w, t = T.send(w, "ana", ANA, BO, "hello", id="i1")
+    w = (lambda _w: S.release(_w, "ana", regs["ana"], as_seat=hold_seat(_w, regs["ana"])))(w)                           # ana no longer attends its seat
+    w2, again = T.send(w, "ana", ANA, BO, "hello", id="i1")         # a retry: what was recorded, before anything else
+    assert again == t
+    assert code(T.send, w, "ana", ANA, BO, "reworded", id="i1") == "id_conflict"
+
+
+def test_the_seat_acted_as_comes_before_a_lookup_that_missed():
+    w, _ = space()
+    assert code(T.send, w, "ana", BO, ("agnet", "cy"), "x") == "not_holder"
+
+
+def test_a_lookup_that_missed_comes_before_the_acts_shape():
+    w, _ = space()
+    assert code(T.send, w, "ana", ANA, ("agnet", "cy"), "x", copies=2, line={"n": 3}) == "undeclared"
+
+
+def test_the_acts_shape_comes_before_its_turn():
+    w, _ = space()
+    assert code(T.send, w, "ana", ANA, SEAT, "x", copies=2, line={"n": 3}, turn="none-such") == "line_past_copies"
+
+
+def test_the_turn_comes_before_the_guards_on_messages():
+    w, _ = space(burst=(1, 60))
+    w, _ = T.send(w, "ana", ANA, BO, "one")
+    assert code(T.send, w, "ana", ANA, CY, "two", turn="none-such") == "no_such_turn"
+
+
+def test_hops_come_before_repeats():
+    w, _ = space(hops=1)
+    w, t = under_a_turn(w)
+    w2 = w
+    assert code(T.send, w2, "bo", BO, CY, "onward", turn="u") == "hops"
+
+
+def test_repeats_come_before_the_rate():
+    w, _ = space(rate=(1, 3600))
+    w, _ = T.send(w, "ana", ANA, BO, "the same")
+    assert code(T.send, w, "ana", ANA, BO, "the same") == "repeat"
+
+
+def test_the_rate_comes_before_the_burst():
+    w, _ = space(rate=(1, 3600), burst=(1, 60))
+    w, _ = T.send(w, "ana", ANA, BO, "one")
+    assert code(T.send, w, "ana", ANA, CY, "two") == "rate"
+
+
+def test_the_burst_comes_before_the_limit_for_a_pair():
+    w, _ = space(burst=(1, 60), pair=(1, 86400))
+    w, _ = T.send(w, "ana", ANA, BO, "one")
+    assert code(T.send, w, "ana", ANA, BO, "two") == "burst"
+
+
+def test_the_limit_for_a_pair_comes_before_the_caps():
+    w, _ = space(pair=(1, 86400), unattended_cap=1, gated_cap=0)
+    w, _ = T.send(w, "ana", ANA, BO, "one")
+    assert code(T.send, w, "ana", ANA, BO, "two") == "pair"
+
+
+def test_the_caps_come_before_the_budget():
+    w, _ = space()
+    w, t = under_a_turn(w, budget={"money": 5})
+    w = S.rule(w, "owner", "limit", **{'unattended': 0, 'gated': 0})
+    assert code(M.send_under, w, "bo", BO, CY, "too much", {"money": 9}, turn="u") == "cap"
+
+
+def test_the_parent_held_check_comes_before_hops():
+    w, _ = space(hops=1)
+    w, t = under_a_turn(w, budget={"money": 5})
+    w = T.release_task(w, "bo", t)
+    assert code(M.send_under, w, "bo", BO, CY, "onward", {"money": 1}, turn="u") == "not_custodian"
+
+
+def test_at_one_address_the_cap_of_unattended_tasks_comes_before_the_share():
+    w, _ = space(unattended_cap=2, gated_cap=100, share=0.5)
+    w, _ = T.send(w, "ana", ANA, BO, "ana's")
+    w, _ = T.send(w, "cy", CY, BO, "cy's")
+    w, t = T.send(w, "ana", ANA, BO, "past both")
+    assert w.tasks[t]["gated"] == "cap"
+
+
+def test_at_one_address_the_cap_of_gated_tasks_comes_before_the_share():
+    w, _ = space(unattended_cap=0, gated_cap=2, share=0.5)
+    w, _ = T.send(w, "cy", CY, BO, "cy's")
+    w, _ = T.send(w, "ana", ANA, BO, "ana's")
+    assert code(T.send, w, "ana", ANA, BO, "past both") == "cap"
+
+
+def test_a_selections_repeated_seats_come_before_its_size():
+    w, _ = space(selection_cap=1)
+    assert code(T.send_each, w, "ana", ANA, [BO, BO], "twice") == "selection_repeats"
+
+
+def test_copies_against_places_come_before_the_line():
+    w, _ = space()
+    assert code(T.send, w, "ana", ANA, SEAT, "x", copies=3, line={"n": 4}) == "more_copies_than_places"
+
+
+def test_a_selections_repeated_seats_come_before_its_line():
+    w, _ = space()
+    assert code(T.send_each, w, "ana", ANA, [BO, BO], "twice", line={"n": 0}) == "selection_repeats"
+
+
+def test_an_asks_line_comes_before_its_turn():
+    w, _ = space()
+    assert code(T.ask, w, "ana", ANA, BO, "q", expected=[BO, CY], line={"n": 3}, turn="none-such") == "line_past_copies"
+
+
+def test_a_plans_turn_comes_before_repeats():
+    w, _ = space()
+    w, _ = T.plan_send(w, "ana", ANA, [BO, CY], "the notice")
+    assert code(T.plan_send, w, "ana", ANA, [BO, CY], "the notice", turn="none-such") == "no_such_turn"
+
+
+def test_a_plan_is_refused_by_hops_when_it_is_made():
+    w, _ = space(hops=1)
+    w, t = under_a_turn(w)
+    assert code(T.plan_send, w, "bo", BO, [CY, ANA], "onward", turn="u") == "hops"

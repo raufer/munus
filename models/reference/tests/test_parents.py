@@ -3,8 +3,9 @@
 guard on hops, which counts the chain of parents (§6.7)."""
 import pytest
 
-from kernel import door as D, holds as H, meters as M, rules as R, tasks as T
+from kernel import door as D, holds as H, meters as M, surface as S, tasks as T
 from kernel.world import Refused, World
+from seats import seat_of, set_lines
 
 K1, K2, K3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")
 ANA, BO, CY = ("agent", "ana"), ("agent", "bo"), ("agent", "cy")
@@ -12,7 +13,7 @@ ANA, BO, CY = ("agent", "ana"), ("agent", "bo"), ("agent", "cy")
 
 def fleet(**sw):
     w = World(**sw)
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
         w, _ = H.take(w, p, "agent", k)
     return w
@@ -35,10 +36,10 @@ def chain(w, hops, **counts):
 
 def space_with_counts(**counts):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     for p in ("ana", "bo", "cy"):
         w, _ = H.take(w, p, "agent", p)
-    w.counts.update(counts)
+    w = set_lines(w, counts)
     return w
 
 
@@ -91,7 +92,7 @@ def test_where_a_send_names_its_parent_hops_count_and_a_parent_not_in_its_custod
 
 def test_a_parent_named_from_another_seat_of_the_same_engine_is_refused_on_both_paths():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any", match="prefix")
+    w = S.rule(w, "owner", "role", "agent", carries=("witness",), scope="key", eligible="any", match="prefix")
     w, _ = H.take(w, "ana", "agent", "ana")
     w, _ = H.take(w, "eng", "agent", "fleet")
     w, t = T.send(w, "ana", ANA, ("agent", "fleet/a"), "for a")
@@ -105,10 +106,10 @@ def test_a_parent_named_from_another_seat_of_the_same_engine_is_refused_on_both_
 
 def test_budget_sends_are_counted_against_hops():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", carries=("witness",), scope="key", eligible="any")
     for i in range(4):
         w, _ = H.take(w, "a%d" % i, "agent", "a%d" % i)
-    w.counts["hops"] = 2
+    w = S.rule(w, "owner", "limit", **{'hops': 2})
     w, t = M.send_under(w, "a0", ("agent", "a0"), ("agent", "a1"), "root", {"money": 100})
     w = D.pull(T.take_task(w, "a1", t, via="agent"), "a1", ("agent", "a1"), "w1", fetch=[t])
     w, t = M.send_under(w, "a1", ("agent", "a1"), ("agent", "a2"), "child", {"money": 50}, turn="w1")
@@ -203,7 +204,7 @@ def test_where_a_turn_must_be_named_saying_none_with_a_turn_open_is_refused():
 
 def test_where_a_turn_must_be_named_a_turn_open_at_one_seat_does_not_bind_another_seat():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any", match="prefix")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", match="prefix")
     w, _ = H.take(w, "ana", "agent", "ana")
     w, _ = H.take(w, "eng", "agent", "fleet")
     w.counts["turn_while_open"] = "required"
@@ -218,14 +219,14 @@ def test_where_a_turn_must_be_named_a_turn_open_at_one_seat_does_not_bind_anothe
 def test_an_ask_opened_in_a_turn_has_that_turns_task_as_its_parent():
     w, t = with_budget()
     w = D.pull(w, "bo", BO, "work", fetch=[t])
-    w, s = T.ask(w, "bo", BO, CY, "may I?", expected=["cy"], line={"n": 1}, turn="work")
+    w, s = T.ask(w, "bo", BO, CY, "may I?", expected=[("agent", "cy")], line={"n": 1}, turn="work")
     assert w.sets[s]["cause"] == t
 
 
 def test_a_task_at_a_seat_that_parties_hold_is_the_parent_of_a_send_in_the_turn_that_fetched_it():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
-    H.declare(w, "review", "owner", places=2)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=2)
     w, _ = H.take(w, "ana", "agent", "ana")
     w, _ = H.take(w, "p1", "agent", "k1")
     w, _ = H.take(w, "p1", "review", "space", as_seat=("agent", "k1"))
@@ -268,7 +269,7 @@ def test_a_send_in_a_turn_draws_on_its_task_and_never_more_than_it_has_left():
 def test_a_budget_after_its_task_ended_is_refused_but_the_turn_still_gives_a_parent_for_hops():
     w, t = with_budget()
     w = D.pull(w, "bo", BO, "work", fetch=[t])
-    w = T.answer(w, "bo", t)                                          # answers, then delegates
+    w = (lambda _w: S.answer(_w, "bo", t, as_seat=seat_of(_w, "bo", t)))(w)                                          # answers, then delegates
     assert code(M.send_under, w, "bo", BO, CY, "under an ended task", {"money": 1}, turn="work") == "not_custodian"
     w, c = T.send(w, "bo", BO, CY, "a delegation", turn="work")
     assert w.tasks[c]["cause"] == t                                   # one hop further, all the same
@@ -280,6 +281,6 @@ def test_a_gated_send_keeps_the_parent_its_turn_gave_it_though_the_turn_ends_bef
     w = D.pull(w, "bo", BO, "work", fetch=[t])
     w, g = T.send(w, "bo", BO, CY, "needs approval", turn="work", gate="approval")
     w = D.turn_ended(w, "bo", BO, "work")
-    w = R.approve(w, "ana", g)
+    w = S.witness(w, "owner", None, g)
     c = max(w.tasks, key=lambda x: int(x[1:]))
     assert w.gated[g]["state"] == "passed" and w.tasks[c]["cause"] == t

@@ -2,6 +2,7 @@
 """Nine critical flaws: each rule on holds its property, and off breaks it."""
 import pytest
 
+from seats import attended
 from kernel import holds as H, rules as R, tasks as T
 from kernel.explore import explore
 from kernel.props import check
@@ -12,7 +13,7 @@ K1, K2, K3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")
 
 def fleet(**sw):
     w = World(**sw)
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    H.declare(w, "agent", "owner", carries=("witness",), scope="key", eligible="any")
     for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
         w, _ = H.take(w, p, "agent", k)
     return w
@@ -87,7 +88,7 @@ def test_c2_a_gated_act_outlives_its_author(on):
     w = H.revoke(w, "owner", desk1, "removed")
     w, desk2 = H.take(w, "p2", "desk", "d1", as_seat=K2)
     w, _ = T.send(w, "p2", K2, K3, "bind with market N", capacity=desk2)
-    w = R.approve(w, "p3", gid)
+    w = R.approve(w, "owner", gid)
     assert bool(first(check(w), "P3 authority")) is (not on)
     assert w.gated[gid]["state"] == ("ended" if on else "passed")
 
@@ -166,7 +167,7 @@ def test_c5_a_retry_after_a_lost_reply(on):
 def test_c5_a_retry_after_the_task_was_retired(on):
     w = fleet(id_forever=on)
     w, t1 = T.send(w, "p1", K1, K2, "bind", id="b7")
-    w = T.end_turn(T.show(T.take_task(w, "p2", t1), "p2", t1), "p2", t1)
+    w = attended(T.show(T.take_task(w, "p2", t1), "p2", t1), "p2", t1)
     w = T.retire(w, t1)
     w, again = T.send(w, "p1", K1, K2, "bind", id="b7")
     assert (again == t1) is on
@@ -230,10 +231,9 @@ def test_c8_a_performer_witnesses_its_own_work(on):
     w, _ = H.take(w, "p1", "agent", "k9")                # a second address of the same principal
     w, t1 = T.send(w, "p3", K3, K1, "write the change")
     w = T.take_on(T.take_task(w, "p1", t1), "p1", t1)
-    w = R.hand_task(w, "p1", t1, ("agent", "k9"), "p1")
     w = T.complete(w, "p1", t1)
     try:
-        w = R.witness(w, "p1", K1, t1)
+        w = R.witness(w, "p1", ("agent", "k9"), t1)    # as its second address (a transfer no longer moves a task's seat)
         assert not on and first(check(w), "P13 distinct")
     except Refused as r:
         assert on and r.code == "not_distinct"
@@ -275,3 +275,21 @@ def test_c9_a_stale_audience_in_search(on):
     w, hits = R.search(w, "p3")
     assert bool(hits) is (not on)
     assert bool(first(check(w), "P9 projection")) is (not on)
+
+
+# ---- with nothing set, every switch and every setting takes the form that the specification states ----
+from kernel.world import OWNER, SWITCHES  # noqa: E402
+
+STATED = {"pair_unit": "seats", "rate_selection": "each_address", "showings_count": "in_a_row",
+            "pool_mixed": "declined", "notices_wake": True, "unordered_mark": "accepted", "parent_by": "turn",
+            "turn_while_open": "say", "ended_child_budgets": "kept"}
+
+
+@pytest.mark.parametrize("name", sorted(STATED))
+def test_with_nothing_set_the_model_takes_the_form_the_text_states(name):
+    assert OWNER[name] == STATED[name] and name not in World().counts
+
+
+@pytest.mark.parametrize("name", sorted(SWITCHES))
+def test_with_nothing_set_every_switch_takes_the_texts_form(name):
+    assert World().sw[name] is True

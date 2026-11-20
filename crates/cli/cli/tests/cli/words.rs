@@ -34,6 +34,15 @@ fn the_committed_words_are_the_specification_s_table() {
     );
 }
 
+/// `describe` answers each word of the specification's table with its meaning and its section.
+///
+/// Scenario: the specification's table of words, §12 of `docs/spec/kernel.md` in version 6,
+/// holds thirty words, and `describe word <word>` is asked of each in turn.
+///
+/// Expected behavior:
+/// - each answer's `result.word` is the word, its meaning as the table writes it, and `§12`;
+/// - the table is read from §12;
+/// - the table holds thirty words.
 #[test]
 fn describe_answers_each_word_with_its_meaning_and_its_section() {
     let table = table().unwrap();
@@ -53,7 +62,7 @@ fn describe_answers_each_word_with_its_meaning_and_its_section() {
         assert_eq!(line["result"]["word"], expected, "{word}");
     }
     assert_eq!(table.section, "§12");
-    assert_eq!(table.rows.len(), 36);
+    assert_eq!(table.rows.len(), 30);
 }
 
 #[test]

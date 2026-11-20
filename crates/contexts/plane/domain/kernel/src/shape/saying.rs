@@ -95,8 +95,7 @@ pub struct Set {
     pub tally: Tally,
 }
 
-/// **tally**: the view over a set: its expected members, what was counted, and what was not
-/// (§12).
+/// A set's tally: its expected members, what was counted, and what was not (§4.7).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Tally {
     /// The expected members.
@@ -105,14 +104,4 @@ pub struct Tally {
     pub counted: Vec<Id>,
     /// What was not.
     pub not_counted: Vec<Id>,
-}
-
-/// **sealed**: of an answer, at the grade of existence for everyone but its author, until
-/// its set closes (§12).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Sealed {
-    /// The answer.
-    pub answer: Id,
-    /// The set whose close unseals it.
-    pub set: Id,
 }

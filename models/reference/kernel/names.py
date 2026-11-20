@@ -15,9 +15,19 @@ def _n(w):
     return w.names
 
 
+def canonical(name):
+    """§8.1: lower case, its separators removed, and one final `s`."""
+    c = "".join(ch for ch in str(name).lower() if ch not in "-_./ ")
+    return c[:-1] if c.endswith("s") else c
+
+
 def nearest(name, among, n=3):
-    """The nearest valid values, by edit distance and with no model. The caller passes only what the reader may see."""
-    return difflib.get_close_matches(name, sorted(among), n=n, cutoff=0.6)
+    """The nearest valid values, by similarity between canonical forms (at least 0.6, at most three, the most similar
+    first), and with no model. The caller passes only what the reader may see."""
+    forms = {}
+    for x in sorted(among):
+        forms.setdefault(canonical(x), x)
+    return [forms[c] for c in difflib.get_close_matches(canonical(name), list(forms), n=n, cutoff=0.6)]
 
 
 # ---- kinds, fields and their readers ----
@@ -98,6 +108,8 @@ def send_kind(w, principal, as_seat, to, kind, fields, content, synopsis=None, *
         w.refuse("field_required", fields=sorted(missing), epoch=n["epoch"])
     w, ref = _send(w, principal, as_seat, to, content, **kw)
     w.tasks[ref].update(kind=kind, fields=dict(fields), epoch=_n(w)["epoch"])     # as owed, stamped when it opens
+    if w.tasks[ref].get("message") in w.messages:
+        w.messages[w.tasks[ref]["message"]]["kind"] = kind        # §13: a message of a declared kind reads its name
     if synopsis is not None and w.tasks[ref].get("message") in w.messages:
         w.messages[w.tasks[ref]["message"]]["synopsis"] = dict(synopsis)       # content: it stays with the message
     return w, ref
