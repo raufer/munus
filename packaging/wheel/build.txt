@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # hatchling and everything it needs, at the versions and hashes that build
-# the wheel, installed with `uv pip install --require-hashes --no-deps
-# --only-binary :all:` before the build. Written by `uv pip compile
+# the wheel, installed by the job `build` with `uv pip install
+# --require-hashes --only-binary :all:` before the build. Written by `uv pip compile
 # --generate-hashes --universal --python-version 3.11` from `hatchling`,
 # with nothing newer than two weeks.
 hatchling==1.33.0 \

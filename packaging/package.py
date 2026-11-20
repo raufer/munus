@@ -420,8 +420,8 @@ def write_zip(path: Path, files: list[tuple[str, bytes, int]]) -> Path:
 
 # PyPI's rule for a wheel's platform tag, for the systems this release
 # builds, as PyPI's own code holds it: `is_valid_platform_tag` of
-# `warehouse/utils/wheel.py` in github.com/pypi/warehouse, read at commit
-# 27a1542 on 2026-11-20. A tag of the static list; `macosx_10_<minor>_<arch>`,
+# `warehouse/utils/wheel.py` of PyPI's code, read at its commit 27a1542 on
+# 2026-11-20. A tag of the static list; `macosx_10_<minor>_<arch>`,
 # or `macosx_<major>_0_<arch>` for a major of `PYPI_MACOS_MAJORS`, each with an
 # arch of `PYPI_MACOS_ARCHES`; `manylinux_<x>_<y>_<arch>` and
 # `musllinux_<x>_<y>_<arch>` with an arch of `PYPI_LINUX_ARCHES`, and

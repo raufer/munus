@@ -75,13 +75,13 @@ PyPI's wheels carry PyPI's own attestations, which `pypa/gh-action-pypi-publish`
 
 ## What a wheel may hold
 
-A wheel of the release holds six files and nothing else: the program, executable, under `munus-<version>.data/scripts/`, and in `munus-<version>.dist-info/` the two licence files, `METADATA`, `WHEEL` and `RECORD`. `RECORD` gives each other file once with its hash and size, `WHEEL` gives the platform's tags and `Root-Is-Purelib: false`, and `METADATA` names the project at the version. `package.py check-wheel` holds that list, and each tag against PyPI's own rule, when the wheel is written, in `prove` on the wheel that was downloaded, and in `publish-pypi` before the upload. The rule is PyPI's `is_valid_platform_tag`, in `warehouse/utils/wheel.py` of `github.com/pypi/warehouse`, read at commit `27a1542` on 2026-11-20, for the macOS and Linux tags this release uses. The validators that run beside it hold less: `twine check` reads the description, and `check-wheel-contents` refuses a wheel that holds only a program (its `W007`, ignored here).
+A wheel of the release holds six files and nothing else: the program, executable, under `munus-<version>.data/scripts/`, and in `munus-<version>.dist-info/` the two licence files, `METADATA`, `WHEEL` and `RECORD`. `RECORD` gives each other file once with its hash and size, `WHEEL` gives the platform's tags and `Root-Is-Purelib: false`, and `METADATA` names the project at the version. `package.py check-wheel` holds that list, and each tag against PyPI's own rule, when the wheel is written, in `prove` on the wheel that was downloaded, and in `publish-pypi` before the upload. The rule is `is_valid_platform_tag` of PyPI's own code, `warehouse/utils/wheel.py`, read at its commit `27a1542` on 2026-11-20, for the macOS and Linux tags this release uses. The validators that run beside it hold less: `twine check` reads the description, and `check-wheel-contents` refuses a wheel that holds only a program (its `W007`, ignored here).
 
 hatchling writes the wheel, through the build hook `packaging/wheel/hatch_build.py`, which hands it the program, kept byte for byte, and the tag; `package.py` writes the project it builds and keeps the archives and the npm packages. hatchling and the five packages it needs are locked in `packaging/wheel/build.txt`, each at one version with its hashes, and installed with every hash required; the stage `release` holds that each lock pins one version a package with a hash, and that `build` and `prove-musl` install nothing but from a lock. pathspec, one of the five, is MPL-2.0, which `deny.toml`'s `allow` does not list: `packaging/release.toml` admits it for that one package, as a tool that runs at build time and whose code is in no artefact, and `package.py build-licences` refuses any other package under it, and any exception wider than one package.
 
 ## The gate
 
-GitHub enforces an environment's required reviewers only where its plan offers them (on this organisation's plan, on a public repository), and a workflow that names an environment that does not exist creates it, with no rule. So the environment is not trusted to exist or to be strict, and each publishing job checks it first: its first step after the checkout runs `packaging/gate.py`, which reads the environment `release`, its branch policies and this run's approvals through GitHub's API, and refuses unless:
+GitHub enforces an environment's required reviewers only where they are available to the repository, which for this project is once it is public, and a workflow that names an environment that does not exist creates it, with no rule. So the environment is not trusted to exist or to be strict, and each publishing job checks it first: its first step after the checkout runs `packaging/gate.py`, which reads the environment `release`, its branch policies and this run's approvals through GitHub's API, and refuses unless:
 
 - the environment has at least one required reviewer;
 - its deployments are limited to chosen branches, and the one branch allowed is `main`;
@@ -94,10 +94,10 @@ An answer that cannot be read is a refusal. A refusal fails the job before any c
 
 ## What a maintainer sets up once
 
-In the organisation's infrastructure stack, which declares the repository:
+The repository's settings must hold:
 
 1. An environment named `release` on the repository, whose required reviewer is the maintainer who approves releases, with "prevent self-review" off, administrators not allowed to bypass it, and deployments limited to the branch `main`. The job `review` says whether GitHub holds it so.
-2. Immutable releases and the rest of the repository's settings, as the stack declares them.
+2. Immutable releases, on.
 
 In each registry, a trusted publisher names the repository `reveal-hub/munus`, the workflow's file `release.yml` and the environment `release`, all three.
 
@@ -137,7 +137,7 @@ In each registry, a trusted publisher names the repository `reveal-hub/munus`, t
 ## Every later release
 
 1. A pull request bumps the version (above). Once it is on `main`, start the workflow from `main` with `publish` ticked.
-2. Read the review and the dry run's parts of the run, then approve the environment `release` for its four jobs.
+2. Read the review and the dry run's parts of the run, then approve the environment `release` each time a publishing job asks for it.
 3. Approve the five staged npm versions: `npm stage list`, then `npm stage approve <stage-id>` for each platform's package first and `@munus/munus` last, with the second factor: approved first, `@munus/munus` would install with no platform's package to run.
 4. Re-run the job `verify` once the npm versions are approved, if it failed before.
 
