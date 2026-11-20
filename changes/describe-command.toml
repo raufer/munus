@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus describe"]
+text = "`munus describe` describes a command of the tree, a reason, a code or a word of the specification, as one line of JSON or, with `--human`, in a readable form."

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["output.v1"]
+text = "Every command prints one line of JSON, which says whether the command did what was asked and holds its result or its refusal, with the commands that may follow."

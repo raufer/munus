@@ -12,6 +12,7 @@ A member outside the Rust workspace.
 
 - `release.md`: what a release is and each step of one, for a maintainer and an agent.
 - `spec/`: the kernel specification, `kernel.md`: the text to build from; and its page, `index.md`, which says that version 5 is under revision, and why.
+- `versioning.md`: what a version promises, the surfaces and their tiers, and the form of a change's file under `../changes/`, from which `../CHANGELOG.md` is written.
 
 ## Language
 
