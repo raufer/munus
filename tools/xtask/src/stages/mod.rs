@@ -69,6 +69,7 @@ pub fn standard(context: &Context, graph: &Graph) -> Vec<Box<dyn Stage>> {
         Box::new(dependencies::deny::Deny),
         Box::new(dependencies::shear::Shear),
         Box::new(dependencies::package::Package),
+        Box::new(crate::release::Release),
         Box::new(site::Site),
     ];
     stages.extend(crate::rules::standard().into_iter().map(listed));

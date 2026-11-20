@@ -44,6 +44,7 @@ pub mod r#gen;
 pub mod junit;
 pub mod known;
 pub mod map;
+pub mod release;
 pub mod render;
 pub mod rules;
 pub mod stage;

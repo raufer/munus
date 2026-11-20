@@ -143,19 +143,22 @@ class Release:
 
 
 def macos_minimum(binary: bytes) -> tuple[int, int]:
-    """The oldest macOS a 64-bit Mach-O binary runs on: `minos` of its
-    `LC_BUILD_VERSION`, as major and minor."""
+    """The oldest macOS a 64-bit Mach-O binary runs on, as major and minor:
+    `minos` of its `LC_BUILD_VERSION`, or `version` of the older
+    `LC_VERSION_MIN_MACOSX`, which the linker writes for a target below 10.14."""
     magic, _, _, _, commands = struct.unpack_from("<IiiII", binary)
     if magic != 0xFEEDFACF:
         sys.exit("package.py: the binary is not a 64-bit Mach-O file.")
     offset = 32
     for _ in range(commands):
         command, size = struct.unpack_from("<II", binary, offset)
-        if command == 0x32:
-            minos = struct.unpack_from("<I", binary, offset + 12)[0]
-            return minos >> 16, (minos >> 8) & 0xFF
+        # LC_BUILD_VERSION holds the platform first, LC_VERSION_MIN_MACOSX not.
+        at = {0x32: 12, 0x24: 8}.get(command)
+        if at is not None:
+            version = struct.unpack_from("<I", binary, offset + at)[0]
+            return version >> 16, (version >> 8) & 0xFF
         offset += size
-    sys.exit("package.py: the binary states no `LC_BUILD_VERSION`.")
+    sys.exit("package.py: the binary states the oldest macOS it runs on in no load command read here.")
 
 
 def linked_statically(binary: bytes) -> bool:

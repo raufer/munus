@@ -119,7 +119,6 @@ mod tests {
     use super::{Command, parse};
     use crate::changed::Base;
     use crate::doctor::Tools;
-    use crate::doctor::Tools;
     use crate::r#gen::command::Mode;
     use crate::render::Format;
     use crate::stage::Scope;
