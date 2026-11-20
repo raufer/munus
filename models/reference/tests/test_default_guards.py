@@ -4,9 +4,10 @@ pair, the two caps on open tasks with each principal's share, a selection held t
 reading them again (§5), and the repeats guard. Each test sets the lines it needs, as an owner's limit would."""
 import pytest
 
-from kernel import holds as H, rules as R, tasks as T
+from kernel import holds as H, surface as S, tasks as T
 from kernel.props import check
 from kernel.world import Refused, World
+from seats import seat_of, set_lines
 
 K1, K2 = ("agent", "k1"), ("agent", "k2")
 ANA, BO, CY = ("agent", "ana"), ("agent", "bo"), ("agent", "cy")
@@ -15,12 +16,12 @@ SEAT = ("review", "space")
 
 def space(**lines):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
-    H.declare(w, "workflow", "owner", scope="key", eligible="any", match="prefix", places=2)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "workflow", scope="key", eligible="any", match="prefix", places=2)
     for p in ("ana", "bo", "cy"):
         w, _ = H.take(w, p, "agent", p)
     w, _ = H.take(w, "svc", "workflow", "run")                  # one principal that attends every run's seat
-    w.counts.update(lines)
+    w = set_lines(w, lines)
     return w
 
 
@@ -36,17 +37,17 @@ def done(w, principal, t):
 
 def space_of_four(**lines):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", carries=("witness",), scope="key", eligible="any")
     for p in ("ana", "bo", "cy", "dee"):
         w, _ = H.take(w, p, "agent", p)
-    w.counts.update(lines)
+    w = set_lines(w, lines)
     return w
 
 
 def team_of_four(n=4):
     w = World()
-    H.declare(w, "agent", "owner", scope="key")
-    H.declare(w, "review", "owner", places=n)
+    w = S.rule(w, "owner", "role", "agent", carries=("witness",), scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=n)
     for i in range(1, n + 1):
         w, _ = H.take(w, "p%d" % i, "agent", "k%d" % i)
         w, _ = H.take(w, "p%d" % i, "review", "space", as_seat=("agent", "k%d" % i))
@@ -56,16 +57,16 @@ def team_of_four(n=4):
 
 def space_with_counts(**counts):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     for p in ("ana", "bo", "cy"):
         w, _ = H.take(w, p, "agent", p)
-    w.counts.update(counts)
+    w = set_lines(w, counts)
     return w
 
 
 def fleet(**sw):
     w = World(**sw)
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
         w, _ = H.take(w, p, "agent", k)
     return w
@@ -91,11 +92,11 @@ def test_a_joined_message_a_post_and_an_ask_count_and_an_answer_does_not():
     w = space(burst=(3, 60))
     w, t = T.send(w, "ana", ANA, BO, "a question")
     w, _ = T.post(w, "ana", ANA, ["bo"], "a post")
-    w, _ = T.ask(w, "ana", ANA, BO, "an ask", expected=["bo"], line={"n": 1})
+    w, _ = T.ask(w, "ana", ANA, BO, "an ask", expected=[BO], line={"n": 1})
     assert code(T.send, w, "ana", ANA, BO, "more about it", about=t) == "burst"   # joined, so counted
     w = T.take_task(w, "bo", t, via="agent")
     w, _ = T.send(w, "bo", BO, ANA, "a reply", about=t)              # bo's own burst
-    w = T.answer(w, "bo", t)                                          # an answer counts against nothing
+    w = (lambda _w: S.answer(_w, "bo", t, as_seat=seat_of(_w, "bo", t)))(w)                                          # an answer counts against nothing
     w, _ = T.send(w, "bo", BO, CY, "a second of bo's")
     w, _ = T.send(w, "bo", BO, CY, "a third of bo's")               # the answer took none of the three
     assert code(T.send, w, "bo", BO, CY, "a fourth of bo's") == "burst"
@@ -115,7 +116,7 @@ def test_a_send_to_a_selection_counts_once_for_each_address_or_once(each, refuse
 
 def test_where_the_charter_names_an_attribute_each_value_has_a_rate_of_its_own():
     w = space(burst=(1, 60))
-    T.count_by(w, "owner", "run")
+    w = S.rule(w, "owner", "count_by", "run")
     w, _ = T.send(w, "svc", ("workflow", "run/a"), BO, "from a", asserted={"run": "a"})
     w, _ = T.send(w, "svc", ("workflow", "run/b"), BO, "from b", asserted={"run": "b"})
     assert code(T.send, w, "svc", ("workflow", "run/c"), BO, "from a again", asserted={"run": "a"}) == "burst"
@@ -123,23 +124,23 @@ def test_where_the_charter_names_an_attribute_each_value_has_a_rate_of_its_own()
 
 def test_copies_count_once_each_against_the_burst():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
-    H.declare(w, "review", "owner", places=None)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=None)
     w, _ = H.take(w, "ana", "agent", "ana")
-    w.counts["burst"] = (10, 60)
+    w = S.rule(w, "owner", "limit", **{'burst': (10, 60)})
     assert code(T.send, w, "ana", ANA, ("review", "space"), "fifty", copies=50) == "burst"
 
 
 def test_an_ask_counts_once_for_each_member_against_the_burst():
     w = space_with_counts(burst=(10, 60))
-    assert code(T.ask, w, "ana", ANA, BO, "q", expected=["p%d" % i for i in range(11)], line={"n": 1}) == "burst"
+    assert code(T.ask, w, "ana", ANA, BO, "q", expected=[("agent", "p%d" % i) for i in range(11)], line={"n": 1}) == "burst"
 
 
 def test_members_added_to_an_ask_count_against_the_burst_when_added():
     w = space_with_counts(burst=(5, 60))
-    w, s = T.ask(w, "ana", ANA, BO, "q", expected=["p1", "p2"], line={"n": 1})
-    w = T.add_to_ask(w, "ana", s, ["p3", "p4", "p5"])
-    assert code(T.add_to_ask, w, "ana", s, ["p6"]) == "burst"
+    w, s = T.ask(w, "ana", ANA, BO, "q", expected=[("agent", "p1"), ("agent", "p2")], line={"n": 1})
+    w = T.add_to_ask(w, "ana", s, [("agent", "p3"), ("agent", "p4"), ("agent", "p5")])
+    assert code(T.add_to_ask, w, "ana", s, [("agent", "p6")]) == "burst"
 
 
 def test_a_plan_is_counted_when_it_is_made_and_its_apply_reads_the_measure_again_without_counting_again():
@@ -166,7 +167,7 @@ def test_a_pair_of_seats_has_twenty_exchanges_a_day_in_both_directions_joined_me
     for i in range(19):
         w, _ = T.send(w, *(("bo", BO, ANA) if i % 2 == 0 else ("ana", ANA, BO)), "turn %d" % i, about=t)
     assert code(T.send, w, "ana", ANA, BO, "the twenty-first", about=t) == "pair"
-    w = T.answer(w, "bo", t)                                          # an answer never counts
+    w = (lambda _w: S.answer(_w, "bo", t, as_seat=seat_of(_w, "bo", t)))(w)                                          # an answer never counts
     w, _ = T.send(w, "ana", ANA, CY, "another pair")
     w = H.tick(w, 86401)
     w, _ = T.send(w, "ana", ANA, BO, "a new day")
@@ -198,7 +199,7 @@ def test_counted_by_principals_as_version_4_had_it_a_fleet_shares_one_budget_and
     w, _ = T.send(w, "ana", ANA, ("workflow", "run/x"), "to a seat svc attends")      # the far side known: svc
     w, _ = T.send(w, "ana", ANA, ("workflow", "run/y"), "again")
     assert code(T.send, w, "ana", ANA, ("workflow", "run/z"), "a third") == "pair"
-    H.declare(w, "pool", "owner", scope="key", eligible="any", places=2)
+    w = S.rule(w, "owner", "role", "pool", scope="key", eligible="any", places=2)
     w, _ = H.take(w, "r1", "pool", "x")
     w, _ = H.take(w, "r2", "pool", "x")
     for i in range(2):                                                # two runtimes: the far side is the seat
@@ -224,10 +225,10 @@ def test_past_the_cap_of_unattended_tasks_a_task_is_gated_and_past_the_cap_of_ga
 
 def test_k_copies_are_k_tasks_against_the_cap():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
-    H.declare(w, "review", "owner", places=3)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=3)
     w, _ = H.take(w, "ana", "agent", "ana")
-    w.counts.update(unattended_cap=2)
+    w = S.rule(w, "owner", "limit", **{'unattended': 2})
     w, s = T.send(w, "ana", ANA, ("review", "space"), "three reviews", copies=3, line={"n": 2})
     assert [w.tasks[t]["gated"] for t in w.sets[s]["copies"]] == [None, None, "cap"]
 
@@ -270,10 +271,10 @@ def test_a_gated_acts_pass_reads_the_cap_again_gates_its_task_or_ends_the_act():
     w, g1 = T.send(w, "ana", ANA, BO, "needs approval", gate="approval")
     w, g2 = T.send(w, "ana", ANA, BO, "needs it too", gate="approval")
     w, _ = T.send(w, "cy", CY, BO, "fills the cap meanwhile")
-    w = R.approve(w, "cy", g1)
+    w = S.witness(w, "owner", None, g1)
     t1 = max(w.tasks)
     assert w.tasks[t1]["gated"] == "cap"                              # read again: the task waits
-    w = R.approve(w, "cy", g2)
+    w = S.witness(w, "owner", None, g2)
     assert w.gated[g2]["state"] == "ended" and ("ending", g2) in w.heads[ANA] and check(w) == []
 
 

@@ -3,6 +3,8 @@
 rephrase, candidates on a miss, a field required from an epoch, what reads a field, confidential clauses."""
 import pytest
 
+from kernel import surface as S
+from seats import seat_of
 from kernel import door as D, holds as H, meters as M, names as N, tasks as T
 from kernel.props import check
 from kernel.world import Refused, World
@@ -12,7 +14,7 @@ K1, K2, K3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")
 
 def fleet():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
         w, _ = H.take(w, p, "agent", k)
     return w
@@ -31,7 +33,7 @@ def refused(fn, *a, **kw):
 # ---- meters and budgets (specification §1.5; P19) ----
 def test_a_child_is_never_given_more_than_its_parent_has_left():
     w = fleet()
-    w = M.name_recorders(w, "owner", "tokens", {"p2", "p3"})
+    w = S.rule(w, "owner", "recorders", "tokens", recorders={"p2", "p3"})
     w, parent = M.send_under(w, "p1", K1, K2, "migrate the billing tables", budget={"tokens": 1000, "money": 5})
     w = D.pull(T.take_task(w, "p2", parent), "p2", K2, "work", fetch=[parent])   # §10: the parent is its turn's task
     w, c1 = M.send_under(w, "p2", K2, K3, "write the migration", budget={"tokens": 600}, parent=parent, turn="work")
@@ -39,7 +41,7 @@ def test_a_child_is_never_given_more_than_its_parent_has_left():
     assert r.code == "over_budget" and r.details["left"] == 400
     assert M.left(w, parent, "tokens") == 400 and M.check(w) == [] and check(w) == []
     # the child spends 200 of its 600 and ends: what it used stays used, and the rest comes back
-    w = M.record_cost(w, "p3", c1, "tokens", 200)
+    w = S.witness(w, "p3", seat_of(w, "p3", c1), c1, meter="tokens", amount=200)
     w = done(w, "p3", c1)
     assert M.left(w, parent, "tokens") == 800
     w, c2 = M.send_under(w, "p2", K2, K3, "write the tests", budget={"tokens": 800}, parent=parent, turn="work")
@@ -58,8 +60,8 @@ def test_two_meters_are_built_in_and_nothing_converts_between_them():
     assert refused(M.send_under, w, "p1", K1, K2, "x", budget={"review_minutes": 30}).code == "undeclared_meter"
     w = M.declare_meter(w, "owner", "review_minutes", "minute", {"p3"})
     w, t = M.send_under(w, "p1", K1, K2, "review the change", budget={"review_minutes": 30})
-    assert refused(M.record_cost, w, "p2", t, "review_minutes", 10).code == "no_power"   # only who the meter names
-    w = M.record_cost(w, "p3", t, "review_minutes", 10)
+    assert refused(S.witness, w, "p2", seat_of(w, "p2", t), t, meter="review_minutes", amount=10).code == "no_power"   # only who the meter names
+    w = S.witness(w, "p3", seat_of(w, "p3", t), t, meter="review_minutes", amount=10)
     assert M.left(w, t, "review_minutes") == 20 and M.check(w) == []
 
 
@@ -80,7 +82,7 @@ def test_an_exact_lookup_that_misses_answers_with_candidates():
     w = fleet()
     r = refused(T.send, w, "p1", K1, ("agnet", "k2"), "hello")
     assert r.code == "undeclared" and r.details["candidates"] == ["agent"]
-    w = N.declare_kind(w, "owner", "quote-request", {"line"})
+    w = S.rule(w, "owner", "kind", "quote-request", fields={"line"})
     r = refused(N.send_kind, w, "p1", K1, K2, "quote-requst", {"line": "GL"}, "terms, please")
     assert r.code == "undeclared" and r.details["candidates"] == ["quote-request"]
     assert not w.tasks                                                   # the plane proposed, and picked nothing
@@ -89,7 +91,7 @@ def test_an_exact_lookup_that_misses_answers_with_candidates():
 # ---- a field required from an epoch (§6.6; clause 11) ----
 def test_a_kind_gains_a_required_field_at_a_new_epoch():
     w = fleet()
-    w = N.declare_kind(w, "owner", "offer", {"amount"}, required={"amount"})
+    w = S.rule(w, "owner", "kind", "offer", fields={"amount"}, required={"amount"})
     w, old = N.send_kind(w, "p1", K1, K2, "offer", {"amount": 4000}, "our offer")
     w = N.require_from_epoch(w, "owner", "offer", "currency")
     r = refused(N.send_kind, w, "p1", K1, K3, "offer", {"amount": 5000}, "a second offer")
@@ -104,7 +106,7 @@ def test_a_kind_gains_a_required_field_at_a_new_epoch():
 # ---- what reads each field, at declaration (§6.6) ----
 def test_a_plan_lists_who_reads_each_field():
     w = fleet()
-    w = N.declare_kind(w, "owner", "offer", {"amount", "note"}, required={"amount"})
+    w = S.rule(w, "owner", "kind", "offer", fields={"amount", "note"}, required={"amount"})
     assert N.plan(w, "offer") == {"amount": "unread", "note": "unread"}
     assert refused(N.reads, w, "owner", "big-offers-need-approval", "offer", "amount", effect="gate").code == "binding_unstated"
     w = N.reads(w, "owner", "big-offers-need-approval", "offer", "amount", effect="gate", binds="witness")
@@ -120,3 +122,11 @@ def test_a_confidential_clause_may_only_refuse(effect):
     assert N.rules_shown(w, "abuse-threshold") == {"name": "abuse-threshold", "grade": "existence"}
     w = N.declare_clause(w, "owner", "green-ci", effect)
     assert N.rules_shown(w, "green-ci")["grade"] == "content"
+
+
+# ---- §8.1: candidates are found by canonical form ----
+def test_a_miss_finds_its_candidate_by_canonical_form():
+    w = fleet()
+    w = S.rule(w, "owner", "kind", "quote-request", fields={"line"})
+    r = refused(N.send_kind, w, "p1", K1, K2, "QUOTE_REQUESTS", {"line": "GL"}, "terms, please")
+    assert r.code == "undeclared" and r.details["candidates"] == ["quote-request"]

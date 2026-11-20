@@ -1,0 +1,270 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Small rules inside the areas the model runs, and a test for each rule that no test held before (twelve faults,
+each put into the model on purpose, that no test caught). §1.1, §3.2, §3.3, §4.5, §4.7,
+§5, §6.4, §6.7, §8.2, §8.4, §9, §10."""
+import pytest
+
+from kernel import surface as S
+from seats import hold_seat, seat_of
+from kernel import door as D, grants as GR, holds as H, judged as J, rules as R, tasks as T, wakes as W
+from kernel.world import Refused, World
+from kernel.entry import brief, stated
+
+ANA, BO, CY, DI = ("agent", "ana"), ("agent", "bo"), ("agent", "cy"), ("agent", "di")
+SEAT = ("review", "space")
+
+
+def space(*names):
+    """ana, bo, cy and di attend their agents' seats; bo's and cy's seats each hold the review seat."""
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=2, eligible="any")
+    for p in names or ("ana", "bo", "cy", "di"):
+        w, _ = H.take(w, p, "agent", p)
+    for p in ("bo", "cy"):
+        w, _ = H.take(w, p, "review", "space", as_seat=("agent", p))
+    return w
+
+
+def pool():
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=2)
+    for p, k in (("ana", "ana"), ("r1", "pool"), ("r2", "pool")):
+        w, _ = H.take(w, p, "agent", k)
+    return w
+
+
+def code(fn, *a, **kw):
+    with pytest.raises(Refused) as r:
+        fn(*a, **kw)
+    return r.value.code
+
+
+# ---- §8.1, §1.1: a refusal carries the rule that refused it, and is counted by code, rule and author ----
+def test_a_guards_refusal_names_its_rule_and_is_counted_by_code_rule_and_author():
+    w = space()
+    w = S.rule(w, "owner", "limit", **{'rate': (1, 3600)})
+    w, _ = T.send(w, "ana", ANA, BO, "one")
+    with pytest.raises(Refused) as r:
+        T.send(w, "ana", ANA, CY, "two")
+    assert r.value.code == "rate" and r.value.rule == "rate"
+    assert w.refusals[("rate", "rate", "ana")] == 1
+
+
+# ---- §3.2: in a space with an empty charter, the first register declares the agent and takes its seat in one step
+def test_the_first_register_in_an_empty_charter_declares_its_role_and_takes_its_seat_in_one_entry():
+    w = World()
+    w, bid = H.take(w, "ana", "agent", "ana")
+    assert "agent" in w.roles and w.bindings[bid]["live"]
+    assert len(w.entries) == 1 and stated(w.entries[0])["declared"] == "agent"
+
+
+# ---- §10: a revoke of a principal ends its grants and bars a later take ----
+def test_a_revoked_principal_loses_its_grants_and_takes_nothing_again():
+    w = space()
+    w, g = S.grant(w, "ana", "bo", {"send"}, as_seat=seat_of(w, "ana"))
+    w = S.revoke(w, "owner", "ana")
+    assert not w.powers[g]["live"]
+    assert code(H.take, w, "ana", "agent", "ana") == "revoked"
+
+
+# ---- §5: a question's time to reply runs out: the custodian is told ----
+def test_a_questions_time_to_reply_running_out_tells_the_custodian():
+    w = space()
+    w, t = T.send(w, "ana", ANA, BO, "x", deadline=1000)
+    w = T.take_task(w, "bo", t, via="agent")
+    w, _ = T.send(w, "bo", BO, ANA, "which one?", about=t, reply_by=50)
+    w = H.courier(H.tick(w, 50))
+    assert ("unanswered", t) in w.heads[BO] and brief(w.entries[-1]) == ("unanswered", t, "unanswered")
+
+
+# ---- §4.7: an escalated ask is put to its new party ----
+def test_an_escalated_ask_is_served_to_its_next_party():
+    w = space()
+    w, s = T.ask(w, "ana", ANA, BO, "q", expected=[BO, CY], line={"n": "all"}, deadline=100, default="escalate",
+                 escalation=[DI])
+    w, g = T.send(w, "ana", ANA, CY, "after it", gate=("set", s), expires=1000)
+    w = H.courier(H.tick(w, 100))
+    new = w.gated[g]["gate"][1]
+    assert ("ask", new) in w.heads[DI]
+
+
+# ---- §4.7: a cancel naming the message, the root of copies with no line, ends every copy ----
+def test_a_cancel_of_the_root_of_copies_with_no_line_ends_every_copy():
+    w = space()
+    w, ts = T.send(w, "ana", ANA, SEAT, "two", copies=2)
+    w = T.cancel(w, "ana", w.tasks[ts[0]]["message"])
+    assert {w.tasks[t]["ending"] for t in ts} == {"canceled"}
+
+
+# ---- §6.4: a judged record below its floor: the act's author is told of it ----
+def test_a_judged_record_below_its_floor_is_told_to_the_acts_author():
+    w = space()
+    w = S.rule(w, "owner", "role", "judge", eligible="any")
+    w, _ = H.take(w, "di", "judge", "j", as_seat=DI)
+    w = J.declare_kind(w, "owner", "safe", "is safe", planted=[("d1", True), ("d0", False)], role="judge")
+    w = J.declare_clause(w, "owner", "c", "safe", "gate", accepts={"m1": 0.5})
+    w.judged["clauses"]["c"]["rollout"] = "enforce"
+    w, g = J.send(w, "ana", ANA, BO, "check me", "c")
+    w = J.record(w, "di", DI, "safe", w.gated[g]["digest"], 0.2, "m1")
+    assert ("record-below-floor", g) in w.heads[ANA] and w.gated[g]["state"] == "waiting"
+
+
+# ---- §8.2: a reaction's id is derived from its kind, its fact, the generation and its count ----
+def test_a_reactions_id_is_derived_from_its_kind_its_fact_and_the_generation():
+    w = space()
+    w, t = T.send(w, "ana", ANA, BO, "x", deadline=10)
+    w = H.courier(H.tick(w, 10))
+    assert w.entries[-1]["id"] == "end:%s:1:1" % t
+
+
+# ---- §8.4 rule 5: an ending is noticed at every door at which the task was handed ----
+def test_an_ending_is_noticed_at_every_door_that_was_handed_the_task():
+    w = space()
+    b = [k for k, x in w.bindings.items() if x["principal"] == "bo" and x["role"] == "agent"][0]
+    w = D.open_door(w, "bo", b)
+    w, t = T.send(w, "ana", ANA, BO, "x")
+    w = T.cancel(D.react(w), "ana", t)
+    assert t in w.doors[b]["notices"]
+
+
+# ---- §4.5: a refusal's reason is of one of three classes ----
+def test_a_refusal_with_a_reason_outside_the_three_classes_is_refused():
+    w = space()
+    w, t = T.send(w, "ana", ANA, BO, "x")
+    assert code(T.refuse_task, w, "bo", t, reason="busy") == "reason_class"
+
+
+# ---- §4.5: a release counts towards the line of 12 however it is made ----
+def test_every_release_counts_towards_the_line_of_releases():
+    w = space()
+    w, t = T.send(w, "ana", ANA, BO, "x")
+    w = T.release_task(T.take_task(w, "bo", t, via="agent"), "bo", t)
+    assert w.tasks[t]["releases"] == 1
+
+
+# ---- §9 clause 3: the ids of what was said are never made twice, a restore included ----
+def test_a_restore_never_makes_a_messages_id_again():
+    w = H.backup(space())
+    w, t = T.send(w, "ana", ANA, BO, "lost")
+    m = w.tasks[t]["message"]
+    w = H.restore(w)
+    w, _ = H.take(w, "ana", "agent", "ana")
+    w, t2 = T.send(w, "ana", ANA, BO, "after")
+    assert w.tasks[t2]["message"] != m
+
+
+# ---- nine planted faults that no test held ----
+def test_a_cancel_by_a_party_the_task_is_not_owed_to_is_refused():
+    w = space()
+    w, t = T.send(w, "ana", ANA, BO, "x")
+    assert code(T.cancel, w, "cy", t) == "not_owed"
+
+
+def test_a_late_answer_by_its_former_custodian_is_recorded():
+    w = space()
+    w, t = T.send(w, "ana", ANA, BO, "x")
+    w = T.cancel(T.take_task(w, "bo", t, via="agent"), "ana", t)
+    n = len(w.entries)
+    w = (lambda _w: S.answer(_w, "bo", t, as_seat=seat_of(_w, "bo", t)))(w)
+    assert w.entries[n:] and brief(w.entries[-1]) == ("answer", t, "late")
+
+
+def test_a_report_on_a_task_makes_it_attended():
+    w = space()
+    w, t = T.send(w, "ana", ANA, BO, "x")
+    w = T.take_on(T.take_task(w, "bo", t, via="agent"), "bo", t)
+    assert w.tasks[t]["attended"]
+
+
+def test_a_task_that_was_not_set_aside_cannot_be_redriven():
+    w = space()
+    w, t = T.send(w, "ana", ANA, BO, "x")
+    assert code(D.redrive, w, "owner", t) == "not_set_aside"
+
+
+def test_an_offer_of_a_seat_makes_an_entry():
+    w = pool()
+    n = len(w.entries)
+    w = S.assign(w, "owner", "agent", "pool", "r3")
+    assert brief(w.entries[n]) == ("assign", "agent", "pool", "r3")
+
+
+def test_a_hold_released_by_a_principal_that_does_not_hold_it_is_refused():
+    w = space()
+    b = [k for k, x in w.bindings.items() if x["principal"] == "bo" and x["role"] == "agent"][0]
+    assert code(lambda _w: S.release(_w, "cy", b, as_seat=hold_seat(_w, b)), w) == "not_holder"
+
+
+def test_a_hold_revoked_by_a_party_without_the_power_is_refused():
+    w = space()
+    b = [k for k, x in w.bindings.items() if x["principal"] == "bo" and x["role"] == "agent"][0]
+    assert code(S.revoke, w, "cy", b, ground="a ground", as_seat=CY) == "no_power"
+
+
+def test_an_approval_after_its_grant_ended_ends_the_act():
+    w = space()
+    w, gr = S.grant(w, "ana", "bo", {"send"}, as_seat=seat_of(w, "ana"))
+    w, g = S.send(w, "bo", BO, CY, "for ana", grant=gr, gate="approval")
+    w = S.revoke(w, "ana", gr, as_seat=ANA)
+    w = S.witness(w, "owner", None, g)
+    assert w.gated[g]["state"] == "ended"
+
+
+def test_a_grant_revoked_by_another_than_its_grantor_is_refused():
+    w = space()
+    w, gr = S.grant(w, "ana", "bo", {"send"}, as_seat=seat_of(w, "ana"))
+    assert code(S.revoke, w, "cy", gr, as_seat=CY) == "no_power"
+
+
+# ---- three more ----
+def test_attend_completes_only_what_the_seat_has_not_taken_on():
+    w = space()
+    w, t = T.send(w, "ana", ANA, BO, "x")
+    w = T.take_on(T.take_task(w, "bo", t, via="agent"), "bo", t)
+    w = T.show(D.pull(w, "bo", BO, "u", fetch=[t]), "bo", t)        # fetched and shown in the turn
+    w = D.turn_ended(w, "bo", BO, "u")
+    assert w.tasks[t]["open"]
+
+
+def test_a_wake_asked_exactly_one_fold_after_a_granted_one_is_granted():
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w, _ = H.take(w, "ana", "agent", "ana")
+    w, b = H.take(w, "runtime", "agent", "run")
+    w = W.card(w, "runtime", b, wakeable=True)
+    w, _ = W.send(w, "ana", ANA, ("agent", "run"), "one", wake=True)
+    w = H.tick(w, 900)
+    w, t = W.send(w, "ana", ANA, ("agent", "run"), "two", wake=True)
+    assert w.receipts[t]["wake"]["decision"] == "granted"
+
+
+def test_a_places_delay_counts_from_when_the_lapse_fell_due():
+    w = space()
+    w = S.rule(w, "owner", "role", "edit", eligible="any", lease=5, keepalive=False, delay=10)
+    w, bid = H.take(w, "ana", "edit", "/a", as_seat=ANA)
+    w = H.courier(H.tick(w, 8))                                       # the lapse fell due at 5, recorded at 8
+    assert w.bindings[bid]["ended_at"] == 5
+    w = H.tick(w, 7)                                                  # 15: the delay, counted from 5, has ended
+    w, _ = H.take(w, "bo", "edit", "/a", as_seat=BO)
+
+
+# ---- §8.1: a retry under its id is answered before anything that is due is recorded ----
+def test_a_retry_is_answered_before_what_is_due_is_recorded():
+    w = space()
+    w, t = T.send(w, "ana", ANA, BO, "x", id="i1")
+    w, u = T.send(w, "ana", ANA, BO, "about it", about=t, deadline=5)
+    w = H.tick(w, 10)
+    n = len(w.entries)
+    w, again = T.send(w, "ana", ANA, BO, "x", id="i1")
+    assert again == t and len(w.entries) == n
+
+
+# ---- §4.5: a refusal by act lands the take first, with its entry ----
+def test_a_refusal_by_act_makes_the_takes_entry_then_the_ending():
+    w = space()
+    w, t = T.send(w, "ana", ANA, BO, "x")
+    n = len(w.entries)
+    w = T.refuse_task(w, "bo", t)
+    assert [e["act"] for e in w.entries[n:]] == ["take", "refuse"]
+

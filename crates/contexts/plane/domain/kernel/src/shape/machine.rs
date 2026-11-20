@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The machine (§8): a refusal, the plane's reactions, what a reader sees, and the wake.
+//! The machine (§8): a refusal, the plane's reactions, and what a reader sees.
 
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::shape::ledger::{Id, Name, Revision};
+use crate::shape::ledger::{Name, Revision};
 use crate::shape::parties::Party;
 use crate::shape::seats::Seat;
 
@@ -86,11 +86,6 @@ pub enum Timing {
     Frozen(Revision),
 }
 
-/// **stakeholders**: the parties that a fact's envelope names (§12, §8.3). They always see
-/// its envelope.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Stakeholders(pub Vec<Party>);
-
 /// **subscription**: a standing request to be told of facts that match a filter, within the
 /// subscriber's own projection (§12).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -99,18 +94,6 @@ pub struct Subscription {
     pub subscriber: Seat,
     /// The filter, as it was declared.
     pub filter: String,
-}
-
-/// **wake**: to start whatever runs at an address, so that it takes a turn (§12, §8.4,
-/// rule 7).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Wake {
-    /// The wake's id, which every call of it names.
-    pub id: Id,
-    /// The address.
-    pub address: Seat,
-    /// The attempt.
-    pub attempt: u32,
 }
 
 /// **effector**: an address whose door performs an effect outside the ledger, once, under the

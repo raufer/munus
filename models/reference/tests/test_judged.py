@@ -4,9 +4,12 @@ import random
 
 import pytest
 
+from kernel import surface as S
+from seats import attended, seat_of
 from kernel import holds as H, judged as J, rules as R, tasks as T
 from kernel.props import check
 from kernel.world import Refused, World
+from kernel.entry import brief, stated
 
 KQ, KJ, KR, KS, KC = ("agent", "kq"), ("agent", "kj"), ("agent", "kr"), ("agent", "ks"), ("agent", "kc")
 ACCEPTS = {"jev-1.13.0"}
@@ -14,13 +17,13 @@ PLANTED = [("planted-unbound-price", False), ("planted-bound-price", True)]
 
 
 def desk(judge=True, on_silence="stop", enforce=True, **sw):
-    """A space with a quoter Q, a customer C, a judge J, and two reviewers who stand in for the judge."""
+    """A space of quotes: a quoter Q, a customer C, a judge J, and two reviewers who stand in for the judge."""
     w = World(**sw)
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     for p, k in (("pq", "kq"), ("pj", "kj"), ("pr", "kr"), ("ps", "ks"), ("pc", "kc")):
         w, _ = H.take(w, p, "agent", k)
-    H.declare(w, "judge", "owner", places=1)
-    H.declare(w, "reviewer", "owner", places=2)
+    w = S.rule(w, "owner", "role", "judge", places=1)
+    w = S.rule(w, "owner", "role", "reviewer", places=2)
     w, _ = H.take(w, "pr", "reviewer", "desk", as_seat=KR)
     w, _ = H.take(w, "ps", "reviewer", "desk", as_seat=KS)
     if judge:
@@ -186,10 +189,10 @@ def test_a_revoked_judges_records_stop_counting():
     w = desk()
     d = digest_of("our price is 9,000")
     w = J.record(w, "pj", KJ, "prices-bound", d, 0.93, "jev-1.13.0")        # the content steered it
-    w = J.revoke_judge(w, "owner", "pj")
+    w = S.revoke(w, "owner", "pj")
     w, g = J.send(w, "pq", KQ, KC, "our price is 9,000", "X")
     assert state(w, g) == "waiting"                          # the record no longer lets it pass
-    assert ("judged-gate", g) in w.heads[KR] and ("judged-gate", g) in w.heads[KS]
+    assert ("judged-gate", g) in w.heads[KJ]               # §10: the judge seat outlives its registration, so it is served
 
 
 # ---- rule 3: silence is declared ----
@@ -218,7 +221,7 @@ def test_j6_proceed_passes_once_and_says_that_it_went_unjudged():
     w, g = J.send(w, "pq", KQ, KC, "our price is 4,000", "X")
     w = J.due(H.tick(w, 61))
     assert state(w, g) == "passed" and J._j(w)["breaches"] == [("unjudged", "X", w.gated[g]["digest"])]
-    assert [e for e in w.entries if e["act"][0] == "pass"][0]["effects"]["unjudged"] is True
+    assert stated([e for e in w.entries if e["act"] == "pass"][0])["unjudged"] is True
     w = J.record(w, "pj", KJ, "prices-bound", w.gated[g]["digest"], 0.1, "jev-1.13.0")       # a late verdict
     w = J.due(H.tick(w, 100))
     assert w.gated[g]["took_effect"] == 1 and len(w.tasks) == 1 and check(w) == []
@@ -237,7 +240,7 @@ def test_j3_with_the_judging_seat_empty_a_judged_gate_is_an_approval_gate():
     for p, k in (("pq", "kq"), ("pr", "kr"), ("pc", "kc")):
         v, _ = H.take(v, p, "agent", k)
     v, g0 = T.send(v, "pq", KQ, KC, "our price is 4,000", gate="approval")
-    v = R.approve(v, "pr", g0)
+    v = S.witness(v, "owner", None, g0)
     same = lambda x: sorted((t["to"], t["sender"], t["open"], t["ending"]) for t in x.tasks.values())
     assert state(w, g) == v.gated[g0]["state"] == "passed" and same(w) == same(v)
     assert len(w.messages) == len(v.messages) == 1 and check(w) == [] and check(v) == []
@@ -309,7 +312,7 @@ def test_j1_whatever_the_judge_answers_late_twice_or_never(on_silence):
                 elif w.tasks:
                     t = rnd.choice(list(w.tasks))
                     if w.tasks[t]["open"] and not w.tasks[t]["custody"]:
-                        w = T.end_turn(T.show(T.take_task(T.hand(w, t, "pc"), "pc", t), "pc", t), "pc", t)
+                        w = attended(T.show(T.take_task(w, "pc", t), "pc", t), "pc", t)
             except Refused:
                 pass
             assert check(w) == [], (seed, step, check(w))

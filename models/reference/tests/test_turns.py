@@ -2,9 +2,11 @@
 """Turns and showings: a pull, the end of a turn, and the two lines at which a task is set aside (§4.4 to §4.6)."""
 import pytest
 
-from kernel import door as D, holds as H, tasks as T, wakes as W
+from kernel import door as D, holds as H, surface as S, tasks as T, wakes as W
+from kernel.entry import brief
 from kernel.props import check
 from kernel.world import Refused, World
+from seats import hold_seat, seat_of, set_lines
 
 ANA, RUN = ("agent", "ana"), ("agent", "run")
 DAY = 86400
@@ -19,7 +21,7 @@ def pull_all(w, principal, seat, turn):
 
 def space(push=False, **card):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b = H.take(w, "runtime", "agent", "run")
     w = W.card(w, "runtime", b, **card)
@@ -74,10 +76,10 @@ def aside_after_crashes():
 
 def one_runtime(**counts):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b = H.take(w, "r1", "agent", "run")
-    w.counts.update(counts)
+    w = set_lines(w, counts)
     w, t = T.send(w, "ana", ("agent", "ana"), ("agent", "run"), "work", deadline=10 ** 7)
     return T.take_task(w, "r1", t), t
 
@@ -90,7 +92,7 @@ def crash(w, t, turn):
 
 def wake_space():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b = H.take(w, "runtime", "agent", "run")
     w = W.card(w, "runtime", b, wakeable=True)
@@ -154,7 +156,7 @@ def test_quiet_turns_on_a_taken_on_task_count_only_where_the_runtime_does_not_at
     w, b = held((w, b), t)
     w = T.take_on(D.pull(w, "runtime", RUN, "start", fetch=[t]), "runtime", t)
     w = D.turn_ended(w, "runtime", RUN, "start")
-    w.counts["turn_line"] = 10                                        # a turn not attended in its time ends unfinished
+    w = S.rule(w, "owner", "limit", **{'turns': 10})                                        # a turn not attended in its time ends unfinished
     for i in range(4):
         w = D.pull(H.tick(w, 11), "runtime", RUN, "quiet-%d" % i, fetch=[t])
         if attends:
@@ -176,7 +178,7 @@ def test_pulls_that_name_one_turn_count_once():
 
 def test_a_pull_is_a_signal_and_counts_only_for_the_custodian():
     w, b = space()
-    H.declare(w, "agent", "owner", scope="key", eligible="any", places=2)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=2)
     w, _ = H.take(w, "replica-b", "agent", "run")                    # a second principal at the same address, a pool
     w, t = T.send(w, "ana", ANA, RUN, "only one of them holds it")
     w = D.react(w)
@@ -207,7 +209,7 @@ def test_a_runtime_that_fetches_one_task_a_turn_from_its_backlog_has_none_set_as
     w = take_all(w, b, tids)
     for i, t in enumerate(tids):
         w = D.pull(H.tick(w, 1), "runtime", RUN, turn="turn-%d" % i, fetch=[t])
-        w = T.answer(w, "runtime", t)
+        w = (lambda _w: S.answer(_w, "runtime", t, as_seat=seat_of(_w, "runtime", t)))(w)
     assert all(w.tasks[t]["ending"] == "completed" for t in tids) and check(w) == []
 
 
@@ -223,7 +225,7 @@ def test_a_strangers_attend_ends_no_turn_of_another_runtime_and_an_ended_turn_is
     w, _ = H.take(w, "stranger", "agent", "x")
     w, t = T.send(w, "ana", ANA, RUN, "poison", deadline=10_000)
     w, b = held((w, b), t)
-    w.counts["turn_line"] = 10                                        # each turn ends unfinished in its time
+    w = S.rule(w, "owner", "limit", **{'turns': 10})                                        # each turn ends unfinished in its time
     for i in range(3):
         w = D.pull(H.tick(w, 11), "runtime", RUN, "t%d" % i, fetch=[t])
         assert code(D.turn_ended, w, "stranger", ("agent", "x"), "t%d" % i) == "no_such_turn"
@@ -268,7 +270,7 @@ def test_a_task_taken_and_never_fetched_returns_at_the_line_and_counts_against_n
     w = D.react(H.tick(w, DAY - 1))
     assert T._custodian(w.tasks[t])["principal"] == "runtime"            # inside the line it stays taken
     w = D.react(H.tick(w, 2))
-    assert ("taken back", t) in [(e["act"][0], e["act"][1]) for e in w.entries]
+    assert ("take back", t) in [brief(e)[:2] for e in w.entries]
     assert w.doors[b]["outstanding"]["task"] == t                        # handed again
     assert D.counts(w, t) == dict(showings=0, releases=0) and w.tasks[t]["open"] and check(w) == []
 
@@ -295,8 +297,8 @@ def test_a_push_taken_and_never_worked_counts_and_is_set_aside_at_three():
 # ---- a redrive starts both of the task's counts again (§4.5) ----
 def test_a_redrive_by_a_party_with_the_power_offers_the_task_again_with_its_counts_reset():
     w, b, t = aside_after_crashes()
-    assert refused(D.redrive, w, "ana", t).code == "no_power"
-    w = D.redrive(w, "owner", t)
+    assert refused(S.assign, w, "ana", t, as_seat=("agent", "ana")).code == "no_power"
+    w = S.assign(w, "owner", t)
     assert not w.tasks[t]["aside"] and D.counts(w, t) == dict(showings=0, releases=0)
     w = crashed_turns(w, b, t, 2)
     assert not w.tasks[t]["aside"] and check(w) == []                 # its full lines again
@@ -334,7 +336,7 @@ def test_a_replica_presenting_the_live_incarnation_attends_the_turn_it_shares():
 
 def test_an_act_by_a_later_incarnation_does_not_finish_the_turn_of_the_one_it_replaced():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w, _ = H.take(w, "ana", "agent", "ana")
     w, _ = H.take(w, "r1", "agent", "run")
     w, t = T.send(w, "ana", ANA, RUN, "work", deadline=10 ** 7)
@@ -393,7 +395,7 @@ def test_a_push_taken_and_taken_back_is_handed_again_though_the_card_does_not_sa
     w, t = T.send(w, "ana", ANA, RUN, "taken, never fetched", deadline=10 * 86400)
     w = taken(w, b, t)
     w = D.react(H.tick(w, 86401))
-    assert ("taken back", t) in [(e["act"][0], e["act"][1]) for e in w.entries]
+    assert ("take back", t) in [brief(e)[:2] for e in w.entries]
     assert w.doors[b]["outstanding"]["task"] == t
 
 
@@ -428,7 +430,7 @@ def test_a_push_whose_wait_an_interruption_crossed_is_not_counted():
 
 def test_showings_under_one_custody_count_after_the_custody_returns_and_another_takes_the_task():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any", places=2)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=2)
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b1 = H.take(w, "r1", "agent", "run")
     w, b2 = H.take(w, "r2", "agent", "run")
@@ -437,7 +439,7 @@ def test_showings_under_one_custody_count_after_the_custody_returns_and_another_
     for i, p in enumerate(("r1", "r2", "r1")):
         w = T.take_task(w, p, t)
         w = D.pull(w, p, ("agent", "run"), "turn-%d" % i, fetch=[t])
-        w = H.release(w, p, regs[p])                                  # the runtime goes: custody returns, the turn ends
+        w = (lambda _w: S.release(_w, p, regs[p], as_seat=hold_seat(_w, regs[p])))(w)                                  # the runtime goes: custody returns, the turn ends
         w, regs[p] = H.take(w, p, "agent", "run")                     # and it registers again
     w = T.take_task(w, "r2", t)
     w = D.pull(w, "r2", ("agent", "run"), "turn-3", fetch=[t])
@@ -485,7 +487,7 @@ def test_an_act_by_the_turns_runtime_while_it_is_open_finishes_the_turn():
 @pytest.mark.parametrize("mode,aside", [("in_a_row", False), ("ever", True)])
 def test_a_push_showing_is_cleared_by_a_finished_turn_only_in_a_row(mode, aside):
     w = World()
-    H.declare(w, "agent", "owner", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b = H.take(w, "r1", "agent", "run")
     w.counts.update(showings_count=mode)
@@ -510,3 +512,13 @@ def test_a_task_worked_in_many_attended_turns_is_never_set_aside():
         w = D.turn_ended(D.pull(H.tick(w, 1), "runtime", ("agent", "run"), "turn-%d" % i, fetch=[t]),
                          "runtime", ("agent", "run"), "turn-%d" % i)
     assert not w.tasks[t].get("aside") and D.counts(w, t)["showings"] == 0 and check(w) == []
+
+
+# ---- a reply to a hand made before a new start counts, and the live incarnation takes the task (§4.6, §8.4) ----
+def test_a_reply_to_a_hand_made_before_a_new_start_counts_and_the_live_incarnation_takes_it():
+    w, b = space()
+    w, t = T.send(w, "ana", ("agent", "ana"), ("agent", "run"), "x")
+    w = D.react(w)
+    w, _ = H.take(w, "runtime", "agent", "run")                      # a new start: no incarnation presented
+    w = D.reply(w, b, t, "taken")
+    assert T._custodian(w.tasks[t])["principal"] == "runtime" and check(w) == []

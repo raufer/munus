@@ -7,14 +7,14 @@ munus is built from one text, the kernel specification, which aims to state "the
 Its page, [`docs/spec/index.md`](docs/spec/index.md), says:
 
 <!-- begin generated notice -->
-This is version 5 of the specification, and it is under revision. A rebuild of the kernel from this text alone found two errors, both in its wording on budgets, and 36 places that can be read in two ways; and the reference model beside it differs from the text in places. The next version is being prepared: it says which rules the reference model runs, and it defines conformance by that model and a kit of its scenarios.
+This is version 6 of the specification. A rule that the reference model does not yet run is marked `[awaits the model]` where the text states it, and belongs to no conformance claim until the model runs it; §13 says what conforms.
 <!-- end generated notice -->
 
 ## What exists
 
 The repository holds:
 
-- the kernel specification, version 5, under revision, in [`docs/spec/kernel.md`](docs/spec/kernel.md), and what is known to be wrong in it in [`docs/spec/index.md`](docs/spec/index.md);
+- the kernel specification, version 6, in [`docs/spec/kernel.md`](docs/spec/kernel.md), which marks `[awaits the model]` each rule that the reference model does not yet run, and its page, [`docs/spec/index.md`](docs/spec/index.md);
 - three executable models of the kernel, in Python: [`models/reference`](models/reference), and two rebuilt from the text alone, [`models/rebuild-1`](models/rebuild-1) and [`models/rebuild-2`](models/rebuild-2);
 - a Rust workspace, [`Cargo.toml`](Cargo.toml), whose crates are [`crates/wire`](crates/wire), the shapes that the command line speaks, published as `munus-wire`, [`crates/cli/cli`](crates/cli/cli), the command tree, published as `munus-cli`, [`crates/hosts/munus`](crates/hosts/munus), the program, published as `munus`, [`crates/contexts/plane/domain/kernel`](crates/contexts/plane/domain/kernel), the kernel's nouns and how it is asked, published as `munus-kernel`, and the repository's own tools, [`tools/xtask`](tools/xtask) and [`tools/replay`](tools/replay), which are never published, and [`crates/map.toml`](crates/map.toml), which says what each row and layer may import. The program and `munus-wire` carry the program's version, `version` of the root `Cargo.toml`; the internal crates, `munus-cli` and `munus-kernel`, carry one `0.0.N` of their own (`packaging/release.toml` lists which is which).
 

@@ -6,6 +6,7 @@ default. A wake is owed only when a send asks for one, or the receiver's card de
 and only if the card says that it may be woken. The plane owns the budget and the fold; the card prices.
 """
 from .tasks import counted_as, send as _send
+from .world import OWNER
 
 
 DAY, FOLD, PER_DAY, SHARE = 86400, 900, 12, 0.5      # the guard on wakes: 12 a day, a fold of 15 minutes, a half share
@@ -41,13 +42,14 @@ def decide(w, seat, sender, estimate=None):
     """The plane's decision about a wake that is asked or declared: granted, folded or deferred, and why."""
     k = _wk(w)
     today = [(t, s) for to, t, s in k["granted"] if to == seat and w.now - t < DAY]
-    if any(w.now - t < FOLD for t, _ in today):
+    fold, per_day, share = w.counts.get("fold", FOLD), w.counts.get("wakes", PER_DAY), w.counts.get("wake_share", SHARE)
+    if any(w.now - t < fold for t, _ in today):
         return dict(decision="folded", why="fold")
     if _over_spend(w, estimate):                       # the estimate is the card's own word, and is shown as such
         return dict(decision="deferred", why="spend", estimate=dict(estimate), source="card")
-    if len(today) >= PER_DAY:
-        return dict(decision="deferred", why="budget")
-    if sum(1 for _, s in today if s == sender) >= PER_DAY * SHARE:
+    if len(today) >= per_day:
+        return dict(decision="deferred", why="guard")
+    if sum(1 for _, s in today if s == sender) >= per_day * share:
         return dict(decision="deferred", why="share")
     return dict(decision="granted", why=None)
 
@@ -72,6 +74,14 @@ def card_of(w, seat):
 def send(w, principal, as_seat, to, content, wake=False, **kw):
     """A send, with one field that asks for a wake. The message is admitted whatever is decided about the wake."""
     w, ref = _send(w, principal, as_seat, to, content, **kw)
+    return decide_after(w, principal, to, ref, wake, kw.get("asserted"))
+
+
+def decide_after(w, principal, to, ref, wake=False, asserted=None):
+    """§8.4 rule 7: what a send that was admitted owes of a wake, decided in its own step; gated, at its pass."""
+    kw = {"asserted": asserted}
+    if ref is None or isinstance(ref, list) or not (isinstance(to, tuple) and len(to) == 2 and isinstance(to[1], str)):
+        return w, ref
     c = card_of(w, to)
     k = _wk(w)
     if (wake or c["arrivals_wake"]) and ref in getattr(w, "gated", {}):
@@ -98,7 +108,7 @@ def serve_notice(w, seat, fact, subscriber):
     w.serve(seat, "notice", fact)
     c = card_of(w, seat)
     k = _wk(w)
-    if not w.counts.get("notices_wake", True) or not c["arrivals_wake"]:
+    if not w.counts.get("notices_wake", OWNER["notices_wake"]) or not c["arrivals_wake"]:
         return w
     d = decide(w, seat, subscriber, c["wake_cost"]) if c["wakeable"] else dict(decision="deferred", why="card")
     w.entry("plane", ("wake", seat, fact, d["decision"]))

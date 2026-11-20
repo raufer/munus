@@ -2,10 +2,13 @@
 """The three hypotheses of the specification's §12, as evidence and not as opinion."""
 import pytest
 
+from kernel import surface as S
+from seats import attended as attend_turn, hold_seat, seat_of
 from kernel import holds as H, rules as R, tasks as T
 from kernel.explore import walk
 from kernel.props import check
 from kernel.world import Refused, World
+from kernel.entry import brief, stated
 
 K1, K2, K3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")
 
@@ -21,18 +24,18 @@ def declared():
     w = World()
     H.declare(w, "assistant", "alice", scope="key", eligible="registrant", lease=5)                    # an agent: a session at a key
     H.declare(w, "engine", "ops", scope="key", match="prefix", eligible="registrant")                  # an agent whose engine attends every key
-    H.declare(w, "edit", "owner", match="prefix", places=1, lease=5, term=20)             # an exclusive claim, with a term
-    H.declare(w, "note", "owner", match="prefix", places=None)                            # an advisory claim
-    H.declare(w, "gpu", "owner", capacity=20)                                             # a counted resource
-    H.declare(w, "room", "owner", match="interval")                                       # a slot within a room
-    H.declare(w, "reviewer", "owner", places=2, lease=5, keepalive=False)                 # a role with two places
-    H.declare(w, "oncall", "owner", lease=None)                                           # a standby role
+    w = S.rule(w, "owner", "role", "edit", match="prefix", places=1, lease=5, term=20)             # an exclusive claim, with a term
+    w = S.rule(w, "owner", "role", "note", match="prefix", places=None)                            # an advisory claim
+    w = S.rule(w, "owner", "role", "gpu", capacity=20)                                             # a counted resource
+    w = S.rule(w, "owner", "role", "room", match="interval")                                       # a slot within a room
+    w = S.rule(w, "owner", "role", "reviewer", places=2, lease=5, keepalive=False)                 # a role with two places
+    w = S.rule(w, "owner", "role", "oncall", lease=None)                                           # a standby role
     return w
 
 
 def seated(w, n=3):
     """p1 to pn, each attending an agent's seat, k1 to kn: the seat, never the principal, holds any other role (§3.1)."""
-    H.declare(w, "agent", "owner", scope="key")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     for i in range(1, n + 1):
         w, _ = H.take(w, "p%d" % i, "agent", "k%d" % i)
     return w
@@ -121,7 +124,7 @@ def test_h1_a_standby_role_does_not_lapse():
 
 def test_h1_a_removal_bites_at_its_entry_and_what_was_in_hand_returns_to_the_seat():
     w = declared()
-    H.declare(w, "agent", "owner", scope="key")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
         w, _ = H.take(w, p, "agent", k)
     w, r1 = H.take(w, "p1", "reviewer", "space", as_seat=K1)
@@ -162,7 +165,7 @@ def test_h1_the_holding_code_asks_of_a_role_only_whether_its_seats_are_keys():
 # ======================= H2: the message as a kind of fact, and joining =======================
 def fleet(message_kind=True, n=6):
     w = World(message_kind=message_kind)
-    H.declare(w, "agent", "owner", scope="key")
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     for i in range(1, n + 1):
         w, _ = H.take(w, "p%d" % i, "agent", "k%d" % i)
     return w, len(w.entries)
@@ -173,7 +176,13 @@ def facts(w):
 
 
 def attended(w, principal, t):
-    return T.end_turn(T.show(T.take_task(T.hand(w, t, principal), principal, t), principal, t), principal, t)
+    """The plane hands the task at its runtime's door (a door opened the first time), which takes it; the runtime's
+    turn fetches it, shows it and is attended (§4.6, §8.4)."""
+    reg = next(b for b, x in w.bindings.items() if x["live"] and x["holder"] == principal)
+    if reg not in getattr(w, "doors", {}):
+        w = S.door(w, principal, reg)
+    w = S.reply(S.courier(w), reg, t, "taken")
+    return attend_turn(w, principal, t)
 
 
 def counts(message_kind):
@@ -186,19 +195,19 @@ def counts(message_kind):
 
     w, e0 = fleet(message_kind)
     w, t = T.send(w, "p1", K1, K2, "is it safe?")
-    w = T.answer(T.show(T.take_task(T.hand(w, t, "p2"), "p2", t), "p2", t), "p2", t)
+    w = (lambda _w: S.answer(_w, "p2", t, as_seat=seat_of(_w, "p2", t)))(T.show(T.take_task(w, "p2", t), "p2", t))
     out["a question and its answer"] = (facts(w), len(w.entries) - e0, len(w.tasks))
 
     # one piece of work: a request, 28 remarks back and forth, and the answer
     w, e0 = fleet(message_kind)
     w, t = T.send(w, "p1", K1, K2, "look at the retry bug")
-    w = T.show(T.take_task(T.hand(w, t, "p2"), "p2", t), "p2", t)
+    w = T.show(T.take_task(w, "p2", t), "p2", t)
     for i in range(28):
         who, seat, other, to = (("p2", K2, "p1", K1), ("p1", K1, "p2", K2))[i % 2]
         w, ref = T.send(w, who, seat, to, "remark %d" % i, about=t)
         if ref in w.tasks:                                # the null: every remark is a task that must be shown and ended
             w = attended(w, other, ref)
-    w = T.answer(w, "p2", t)
+    w = (lambda _w: S.answer(_w, "p2", t, as_seat=seat_of(_w, "p2", t)))(w)
     out["thirty turns on one piece of work"] = (facts(w), len(w.entries) - e0, len(w.tasks))
 
     w, e0 = fleet(message_kind)
@@ -230,7 +239,7 @@ def test_h2_the_cost_of_a_message_kind_and_of_joining(capsys):
 def test_h2_one_record_for_what_is_owed(message_kind):
     w, _ = fleet(message_kind)
     w, t = T.send(w, "p1", K1, K2, "hello")
-    sends = [e for e in w.entries if e["act"][0] == "send"]
+    sends = [e for e in w.entries if e["act"] == "send"]
     assert len(sends) == 1 and len(w.tasks) == 1                                          # one send, one task
     if message_kind:
         m = w.messages[w.tasks[t]["message"]]
@@ -242,7 +251,7 @@ def test_h2_one_record_for_what_is_owed(message_kind):
 def test_h2_a_joined_message_lays_the_debt_and_a_question_stops_the_clock():
     w, _ = fleet()
     w, t = T.send(w, "p1", K1, K2, "review this by tomorrow", deadline=48)
-    w = T.show(T.take_task(T.hand(w, t, "p2"), "p2", t), "p2", t)
+    w = T.show(T.take_task(w, "p2", t), "p2", t)
     w = H.tick(w, 2)
     w, q = T.send(w, "p2", K2, K1, "which repository?", about=t, reply_by=w.now + 10)    # a question back
     assert q in w.messages and len(w.tasks) == 1 and w.tasks[t]["custody"][0]["taken_on"]
@@ -250,14 +259,14 @@ def test_h2_a_joined_message_lays_the_debt_and_a_question_stops_the_clock():
     w = H.tick(w, 6)
     w, a = T.send(w, "p1", K1, K2, "the billing one", about=t)                           # the sender's reply ends the pause
     assert w.tasks[t]["paused"] is None and w.tasks[t]["deadline"] == 54                 # the six hours were the sender's
-    w = T.end_turn(w, "p2", t)                                                            # attention no longer completes it
+    w = attend_turn(w, "p2", t)                                                            # attention no longer completes it
     assert w.tasks[t]["open"] and check(w) == []
 
 
 def test_h2_a_question_nobody_answers_stops_the_clock_only_until_its_own_deadline():
     w, _ = fleet()
     w, t = T.send(w, "p1", K1, K2, "do this", deadline=20)
-    w = T.take_task(T.hand(w, t, "p2"), "p2", t)
+    w = T.take_task(w, "p2", t)
     w, q = T.send(w, "p2", K2, K1, "with which budget?", about=t, reply_by=5)
     w = H.courier(H.tick(w, 30))
     assert w.tasks[t]["ending"] == "expired" and w.tasks[t]["closes"] == 1 and check(w) == []
@@ -265,14 +274,14 @@ def test_h2_a_question_nobody_answers_stops_the_clock_only_until_its_own_deadlin
 
 def test_h2_what_was_said_about_open_work_reaches_a_successor():
     w = World()
-    H.declare(w, "agent", "owner", scope="key")
-    H.declare(w, "desk", "owner", places=1)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "desk", places=1)
     for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
         w, _ = H.take(w, p, "agent", k)
     w, d = H.take(w, "p2", "desk", "D-1", as_seat=K2)
     w, t = T.send(w, "p1", K1, ("desk", "D-1"), "deploy at 14:00")
     w = T.take_on(T.take_task(w, "p2", t, via="agent"), "p2", t)                        # a holder's own act (§4.4)
-    w = H.release(w, "p2", d)                                                             # the holder leaves
+    w = (lambda _w: S.release(_w, "p2", d, as_seat=hold_seat(_w, d)))(w)                                                             # the holder leaves
     w, m = T.send(w, "p1", K1, ("desk", "D-1"), "the window moved to 16:00", about=t)     # said while nobody holds it
     assert m in w.messages and len(w.tasks) == 1                                          # it joined, and waits at the seat
     w, _ = H.take(w, "p3", "desk", "D-1", as_seat=K3)
@@ -283,8 +292,8 @@ def test_h2_what_was_said_about_open_work_reaches_a_successor():
 # ======================= H3: copies, and a line =======================
 def team(n=5, **sw):
     w = World(**sw)
-    H.declare(w, "agent", "owner", scope="key")
-    H.declare(w, "review", "owner", places=n)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=n)
     for i in range(1, n + 1):
         w, _ = H.take(w, "p%d" % i, "agent", "k%d" % i)
         w, _ = H.take(w, "p%d" % i, "review", "space", as_seat=("agent", "k%d" % i))    # a party holds the seat
@@ -306,14 +315,14 @@ def test_h3_a_send_to_a_seat_is_a_plain_send_taken_by_a_holders_own_act():
     w = T.take_task(w, "p2", t, via="agent")
     refused(lambda: T.take_task(w, "p1", t, via="agent"), "taken")
     assert w.tasks[t]["custody"][0]["taken_on"]                                           # that act lays the debt
-    w = T.answer(w, "p2", t)
+    w = (lambda _w: S.answer(_w, "p2", t, as_seat=seat_of(_w, "p2", t)))(w)
     assert (w.tasks[t]["ending"], w.tasks[t]["by"]) == ("completed", "answer") and check(w) == []
 
 
 def test_h3_the_gap_in_custody_is_not_debt_at_a_seat_with_several_holders():
     w = team(own_act_only=False)                                                          # the rule off, as an earlier design left it
     w, t = T.send(w, "asker", ASKER, SEAT, "one of you, please")
-    w = T.end_turn(T.show(T.take_task(w, "p2", t), "p2", t), "p2", t)                     # one holder's runtime takes it at its door
+    w = attend_turn(T.show(T.take_task(w, "p2", t), "p2", t), "p2", t)                     # one holder's runtime takes it at its door
     assert (w.tasks[t]["ending"], w.tasks[t]["by"]) == ("completed", "attention")         # and it is over for the four who never saw it
 
 
@@ -327,7 +336,7 @@ def test_h3_two_reviews_from_a_team_of_five():
     refused(lambda: T.take_task(w, "p3", ts[1], via="agent"), "taken")                    # two are asked, and no more
     w = T.release_task(w, "p2", ts[1])                                                    # one gives its copy back
     w = T.take_task(w, "p3", ts[1], via="agent")
-    w = T.answer(T.answer(w, "p1", ts[0]), "p3", ts[1])
+    w = (lambda _w: S.answer(_w, "p3", ts[1], as_seat=seat_of(_w, "p3", ts[1])))((lambda _w: S.answer(_w, "p1", ts[0], as_seat=seat_of(_w, "p1", ts[0])))(w))
     assert sorted(endings_told(w)) == sorted(ts) and check(w) == []                       # no line: each ending is told
 
 
@@ -355,9 +364,9 @@ def test_h3_a_send_to_each_of_three_with_a_line():
     w = team()
     w, s = T.send_each(w, "asker", ASKER, [K1, K2, K3], "quote, please", line={"n": 2}, deadline=50)
     ts = w.sets[s]["copies"]
-    w = T.answer(T.show(T.take_task(w, "p1", ts[0]), "p1", ts[0]), "p1", ts[0])
+    w = (lambda _w: S.answer(_w, "p1", ts[0], as_seat=seat_of(_w, "p1", ts[0])))(T.show(T.take_task(w, "p1", ts[0]), "p1", ts[0]))
     assert w.sets[s]["open"]
-    w = T.answer(T.show(T.take_task(w, "p3", ts[2]), "p3", ts[2]), "p3", ts[2])
+    w = (lambda _w: S.answer(_w, "p3", ts[2], as_seat=seat_of(_w, "p3", ts[2])))(T.show(T.take_task(w, "p3", ts[2]), "p3", ts[2]))
     assert w.sets[s]["ending"] == "completed" and w.tasks[ts[1]]["ending"] == "canceled" and check(w) == []
 
 
@@ -373,29 +382,30 @@ def test_h3_a_copy_that_detaches_reaches_an_ending_of_its_own():
     assert w.tasks[ts[1]]["ending"] == "completed" and check(w) == []
 
 
-MEMBERS = ("p1", "p2", "p3")
+MEMBERS = (("agent", "k1"), ("agent", "k2"), ("agent", "k3"))
+AS = {"p%d" % i: ("agent", "k%d" % i) for i in range(1, 6)}
 
 
 def test_h3_an_ask_keeps_its_cheap_record():
     w = team()
     e0 = len(w.entries)
     w, s = T.ask(w, "asker", ASKER, SEAT, "your answer?", MEMBERS, {"n": "all"}, deadline=10)
-    for p in MEMBERS:
-        w = T.answer(w, p, s)
+    for p in ("p1", "p2", "p3"):
+        w = (lambda _w: S.answer(_w, p, s, as_seat=AS[p]))(w)
     assert len(w.tasks) == 0 and len(w.entries) - e0 == 1 + 3 + 1 and check(w) == []      # the ask, three answers, the close
 
 
 def test_h3_an_ask_the_first_answer_a_late_one_a_replaced_one_a_silent_member_and_a_stranger():
     w = team()
     w, s = T.ask(w, "asker", ASKER, SEAT, "first answer wins", MEMBERS, {"n": 1}, deadline=10)
-    w = T.answer(w, "p2", s)
+    w = (lambda _w: S.answer(_w, "p2", s, as_seat=AS["p2"]))(w)
     assert not w.sets[s]["open"]
-    w = T.answer(w, "p1", s)                                                              # late: recorded, counts for nothing
+    w = (lambda _w: S.answer(_w, "p1", s, as_seat=AS["p1"]))(w)                                                              # late: recorded, counts for nothing
     assert w.sets[s]["late"] == ["p1"] and list(w.sets[s]["answers"]) == ["p2"]
     w, s2 = T.ask(w, "asker", ASKER, SEAT, "everyone", MEMBERS, {"n": "all"}, deadline=w.now + 10, default="stop")
-    refused(lambda: T.answer(w, "p4", s2), "not_asked")
-    w = T.answer(T.answer(w, "p1", s2, "reject"), "p1", s2, "confirm")                    # replaced before the close
-    w = T.answer(w, "p2", s2, "confirm")
+    refused(lambda: (lambda _w: S.answer(_w, "p4", s2, as_seat=AS["p4"]))(w), "not_asked")
+    w = (lambda _w: S.answer(_w, "p1", s2, as_seat=AS["p1"], kind="confirm"))((lambda _w: S.answer(_w, "p1", s2, as_seat=AS["p1"], kind="reject"))(w))                    # replaced before the close
+    w = (lambda _w: S.answer(_w, "p2", s2, as_seat=AS["p2"], kind="confirm"))(w)
     w = H.courier(H.tick(w, 10))                                                          # p3 never answers
     assert (w.sets[s2]["ending"], w.sets[s2]["by"]) == ("expired", "stop")
     assert w.sets[s2]["answers"] == {"p1": "confirm", "p2": "confirm"} and check(w) == []
@@ -417,14 +427,14 @@ def test_h3_a_random_walk_keeps_every_property():
             for t in list(w.tasks):
                 out += [("take %s %s" % (p, t), lambda w, p=p, t=t: T.take_task(w, p, t, via="agent")),
                         ("show %s %s" % (p, t), lambda w, p=p, t=t: T.show(w, p, t)),
-                        ("turn %s %s" % (p, t), lambda w, p=p, t=t: T.end_turn(w, p, t)),
-                        ("answer %s %s" % (p, t), lambda w, p=p, t=t: T.answer(w, p, t)),
+                        ("turn %s %s" % (p, t), lambda w, p=p, t=t: attend_turn(w, p, t)),
+                        ("answer %s %s" % (p, t), lambda w, p=p, t=t: (lambda _w: S.answer(_w, p, t, as_seat=seat_of(_w, p, t)))(w)),
                         ("release %s %s" % (p, t), lambda w, p=p, t=t: T.release_task(w, p, t)),
                         ("report %s %s" % (p, t), lambda w, p=p, t=t: T.complete(w, p, t)),
                         ("remark %s %s" % (p, t), lambda w, p=p, t=t: T.send(w, p, ("agent", "k" + p[1]), ASKER, "remark %d" % w.rev, about=t))]
             for s in list(w.sets):
-                out.append(("answer %s %s" % (p, s), lambda w, p=p, s=s: T.answer(w, p, s)))
-            out.append(("leave " + p, lambda w, p=p: H.release(w, p, [b["id"] for b in w.bindings.values() if b["live"] and b["principal"] == p and b["role"] == "review"][0])))
+                out.append(("answer %s %s" % (p, s), lambda w, p=p, s=s: (lambda _w: S.answer(_w, p, s, as_seat=AS[p]))(w)))
+            out.append(("leave " + p, lambda w, p=p: (lambda _w: S.release(_w, p, [b["id"] for b in w.bindings.values() if b["live"] and b["principal"] == p and b["role"] == "review"][0], as_seat=hold_seat(_w, [b["id"] for b in w.bindings.values() if b["live"] and b["principal"] == p and b["role"] == "review"][0])))(w)))
             out.append(("join " + p, lambda w, p=p: H.take(w, p, "review", "space", as_seat=("agent", "k" + p[1]))))
         if len(w.tasks) < 5 and len(w.sets) < 3:
             n = w.rev
@@ -449,7 +459,7 @@ def test_h3_a_random_walk_keeps_every_property():
         assert r["violations"] == [], r
 
 
-# ======================= H1, three points from the holding lane =======================
+# ======================= H1, three points on holding =======================
 def test_h1_two_terminals_of_one_principal_settle():
     w = declared()
     w, a = H.take(w, "alice", "assistant", "alice")
@@ -461,8 +471,8 @@ def test_h1_two_terminals_of_one_principal_settle():
 
 def test_h1_a_standby_role_lapses_with_its_holders_presence_and_not_for_want_of_work():
     w = World()
-    H.declare(w, "agent", "owner", scope="key", lease=5)
-    H.declare(w, "oncall", "owner", by_presence=True, term=1000)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", lease=5)
+    w = S.rule(w, "owner", "role", "oncall", by_presence=True, term=1000)
     w, reg = H.take(w, "p1", "agent", "k1")
     w, o = H.take(w, "p1", "oncall", "space", as_seat=K1)
     for _ in range(20):                                                                   # a quiet week: no work in the role
@@ -474,11 +484,41 @@ def test_h1_a_standby_role_lapses_with_its_holders_presence_and_not_for_want_of_
 
 def test_h1_a_claim_confers_nothing_and_a_role_confers_what_it_carries():
     w = World()
-    H.declare(w, "agent", "owner", scope="key")
-    H.declare(w, "charting", "owner", places=None)                                        # an advisory claim on a patient
-    H.declare(w, "care-team", "owner", places=3, carries_party=True)                      # a role that carries membership
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "charting", places=None)                                        # an advisory claim on a patient
+    w = S.rule(w, "owner", "role", "care-team", places=3, carries_party=True)                      # a role that carries membership
     for p, k in (("p1", "k1"), ("p2", "k2")):
         w, _ = H.take(w, p, "agent", k)
     w, _ = H.take(w, "p1", "care-team", "patient:P", as_seat=K1)
     w, _ = H.take(w, "p2", "charting", "patient:P", as_seat=K2)                           # needs no power
     assert H.party_of(w, "patient:P") == {K1}                                             # the claim widened nobody's reading
+
+
+# ---- §3.2: an agent's eligible, by default, is the principal that declared it and whom it or the owner offers ----
+def test_an_agent_declared_with_no_eligible_admits_its_declarer_and_an_offered_principal_and_no_other():
+    w = S.space()
+    w, _ = S.take(w, "alice", "agent", "alice")                         # the first take declares the agent (§3.2)
+    with pytest.raises(Refused) as r:
+        S.take(w, "bob", "agent", "bob")
+    assert r.value.code == "not_eligible"
+    w = S.assign(w, "alice", "agent", "bob", "bob", as_seat=("agent", "alice"))   # its declarer's offer
+    w, _ = S.take(w, "bob", "agent", "bob")
+    assert check(w) == []
+
+
+# ---- §3.2, §7: the principal that declared an agent, or the owner, assigns its seat; that is the offer ----
+def test_an_agents_declarer_assigns_a_seat_of_its_pool_and_the_principal_may_then_take_it():
+    w = S.space()
+    w, _ = S.take(w, "alice", "agent", "pool")                          # the first take declares the agent (§3.2)
+    w = S.rule(w, "alice", "role", "agent", places=2, as_seat=("agent", "pool"))
+    with pytest.raises(Refused) as r:
+        S.take(w, "bob", "agent", "pool")
+    assert r.value.code == "not_eligible"
+    w = S.assign(w, "alice", "agent", "carol", "carol", as_seat=("agent", "pool"))
+    w, _ = S.take(w, "carol", "agent", "carol")                         # carol attends a seat, and has no power
+    with pytest.raises(Refused) as r:
+        S.assign(w, "carol", "agent", "pool", "bob", as_seat=("agent", "carol"))
+    assert r.value.code == "no_power"
+    w = S.assign(w, "alice", "agent", "pool", "bob", as_seat=("agent", "pool"))
+    w, _ = S.take(w, "bob", "agent", "pool")
+    assert check(w) == []
