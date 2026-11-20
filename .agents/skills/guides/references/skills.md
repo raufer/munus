@@ -13,6 +13,8 @@ hub does not hold, and it never restates one that a hub does: it points.
 ```
 
 Read `.agents/skills/writing-tests/` as the example of the whole form.
+`.claude/skills` is a symbolic link to `.agents/skills`, for a tool that looks
+for skills there, and a skill is never written under `.claude/`.
 
 ## The front matter
 
