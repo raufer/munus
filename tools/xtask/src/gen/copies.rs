@@ -128,6 +128,16 @@ pub fn with_notice(text: &str, notice: &str) -> Option<String> {
 mod tests {
     use super::{SOURCE_MARKERS, between, with_notice};
 
+    /// The notice on the specification is read between the markers of its
+    /// source.
+    ///
+    /// Scenario: a page of the specification that holds one line between
+    /// `<!-- begin notice -->` and `<!-- end notice -->`, and a page with no
+    /// markers.
+    ///
+    /// Expected behavior:
+    /// - the notice read is that line, with its line break;
+    /// - the page with no markers gives no notice.
     #[test]
     fn the_notice_is_read_between_its_source_s_markers() {
         let source = "# The specification\n\n<!-- begin notice -->\nIt is under revision.\n<!-- end notice -->\n";
@@ -139,6 +149,20 @@ mod tests {
         assert_eq!(between("# No notice\n", SOURCE_MARKERS), None);
     }
 
+    /// A copy of the notice is written between its markers, as Markdown in a
+    /// page and as a quoted string in a script.
+    ///
+    /// Scenario: a page whose copy of the notice, between HTML comments, says
+    /// something else; the portal's configuration, whose copy is the `content`
+    /// of an announcement between line comments; a notice with quotes in it for
+    /// the script; and a text with no markers.
+    ///
+    /// Expected behavior:
+    /// - the page holds the notice in place of its old copy, and is unchanged
+    ///   around it;
+    /// - the script's `content` holds the notice as a string in double quotes,
+    ///   its own quotes escaped, and is unchanged around it;
+    /// - the text with no markers is not written.
     #[test]
     fn a_markdown_copy_and_a_script_copy_are_written_between_their_markers() {
         let markdown = "# munus\n\n<!-- begin generated notice -->\nIt is finished.\n<!-- end generated notice -->\n\n## More\n";

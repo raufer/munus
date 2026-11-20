@@ -94,6 +94,22 @@ mod tests {
     /// The head of the tree's `site/package.json`.
     const MANIFEST: &str = "{\n  \"name\": \"munus-site\",\n  \"private\": true,\n  \"version\": \"0.0.0\",\n  \"description\": \"The portal.\",\n  \"packageManager\": \"pnpm@10.15.1\",\n  \"engines\": {\n    \"node\": \">=26.0.0 <27\",\n    \"pnpm\": \"10.15.1\"\n  }\n}\n";
 
+    /// The site's pins of Node and pnpm are read from its manifest, each with
+    /// its line.
+    ///
+    /// Scenario: the head of the site's `package.json`, whose `packageManager`,
+    /// at line 6, is `pnpm@10.15.1`, and whose `engines`, at line 7, states
+    /// `node` as `>=26.0.0 <27` at line 8 and `pnpm` as 10.15.1 at line 9; an
+    /// empty object; and text that is not JSON.
+    ///
+    /// Expected behavior:
+    /// - `node` is `>=26.0.0 <27`, `pnpm` is 10.15.1, and the package manager
+    ///   is `pnpm@10.15.1`;
+    /// - `node` is at line 8, `pnpm` at line 9, and `packageManager` at line 6;
+    /// - `deno`, which `engines` does not state, is at the line of `engines`,
+    ///   7;
+    /// - in the empty object, `node` is at line 1;
+    /// - the text that is not JSON gives no `node`.
     #[test]
     fn the_pins_are_read_with_their_lines() {
         assert_eq!(engine(MANIFEST, "node").as_deref(), Some(">=26.0.0 <27"));
@@ -107,6 +123,19 @@ mod tests {
         assert_eq!(engine("not json", "node"), None);
     }
 
+    /// A range of the form `>=X.Y.Z <N` admits a version from its floor to
+    /// below its ceiling.
+    ///
+    /// Scenario: the range `>=26.0.0 <27` against 26.0.0, 26.11.1 and 27.0.0;
+    /// the range `>=26.2.0 <27` against 26.1.9; a range written `^26.0.0`; and
+    /// the version 26.11, which lacks a part.
+    ///
+    /// Expected behavior:
+    /// - 26.0.0 and 26.11.1 are admitted;
+    /// - 27.0.0, and 26.1.9 under the floor of 26.2.0, are not;
+    /// - `^26.0.0` is refused, with
+    ///   `` `^26.0.0` is not of the form `>=X.Y.Z <N` ``;
+    /// - 26.11 is refused, with `` `26.11` is no version ``.
     #[test]
     fn a_range_admits_from_its_floor_to_below_its_ceiling() {
         assert_eq!(admits(">=26.0.0 <27", "26.0.0"), Ok(true));

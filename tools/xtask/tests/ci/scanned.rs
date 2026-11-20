@@ -45,6 +45,17 @@ fn changed() -> Vec<(u32, String)> {
     )]
 }
 
+/// The workflow, as committed, runs the secret scan's self-check before its
+/// scan.
+///
+/// Scenario: `.github/workflows/ci.yml` as committed, with its line that runs
+/// the self-check and the end of its scan.
+///
+/// Expected behavior:
+/// - the self-check's line is in the workflow once;
+/// - the end of the scan is in the workflow once;
+/// - the workflow gives no finding, so the held scan step stands as `REQUIRED`
+///   states it, the self-check first.
 #[test]
 fn the_workflow_runs_the_self_check_before_its_scan() {
     assert_eq!(CI.matches(CANARY).count(), 1);

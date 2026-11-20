@@ -158,6 +158,22 @@ mod tests {
     /// fail, and one that passed, cut to their tags.
     const REPORT: &str = r#"<testsuites><testsuite name="pytest"><testcase classname="tests.test_synopsis" name="test_no_rule_reads" file="tests/test_synopsis.py" line="53" time="0.001"><skipped type="pytest.xfail" message="planted" /></testcase><testcase classname="tests.test_synopsis" name="test_passes" file="tests/test_synopsis.py" line="28" time="0.001" /><testcase classname="tests.test_x" name="test_skipped" file="tests/test_x.py" line="3" time="0.0"><skipped type="pytest.skip" message="later" /></testcase></testsuite></testsuites>"#;
 
+    /// A test held as expected to fail is named, and those that passed though
+    /// expected to fail are counted.
+    ///
+    /// Scenario: the report of the suite of `models/m` with one case held as
+    /// expected to fail, at line 53 as pytest counts from 0, one case that
+    /// passed, and one skipped case; and pytest's last line, which counts 3
+    /// that passed though expected to fail. Then a last line with no such
+    /// count, a report with no case, and a report that is not well formed.
+    ///
+    /// Expected behavior:
+    /// - the findings are, in order, at line 54 of the test's file in
+    ///   `models/m`, and at line 1 of `models/m/pyproject.toml` for the 3
+    ///   counted, and no other: not the skipped case;
+    /// - a last line with no such count counts 0;
+    /// - the report with no case and a line of one passing gives no finding;
+    /// - the report that is not well formed is refused.
     #[test]
     fn an_expected_failure_is_named_and_those_that_passed_though_expected_are_counted() {
         let found: Vec<String> = findings(

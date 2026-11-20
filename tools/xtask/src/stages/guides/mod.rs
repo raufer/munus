@@ -234,6 +234,19 @@ mod tests {
     use super::{Scope, watched};
     use crate::context::{Change, Changed};
 
+    /// A change judges the hubs above each changed path, and a change that is
+    /// unknown, or in a repository with no commit, judges every hub.
+    ///
+    /// Scenario: a change against `main` of one source file of the crate `kit`;
+    /// a change that cannot be read; and the change of a repository that holds
+    /// no commit.
+    ///
+    /// Expected behavior:
+    /// - the first change covers the root, `crates`, `crates/cli`,
+    ///   `crates/cli/kit` and its `src`;
+    /// - it covers neither `crates/wire` nor `tools`;
+    /// - the change that cannot be read covers every hub;
+    /// - the change with no commit covers every hub.
     #[test]
     fn a_change_judges_the_hubs_above_each_path_and_an_unknown_one_every_hub() {
         let change = Change::Known {
@@ -274,6 +287,15 @@ mod tests {
         watched(&changed, "tools/xtask")
     }
 
+    /// A hub, the map, a manifest, a configuration of a lint, a file of the
+    /// stage, or a deleted file wakes the stage `guides`.
+    ///
+    /// Scenario: seven changed paths: the root hub, a crate's hub, the map, a
+    /// crate's manifest, Clippy's configuration, a source file of the stage,
+    /// and a deleted page of the specification.
+    ///
+    /// Expected behavior:
+    /// - each wakes the stage.
     #[test]
     fn a_hub_the_map_a_manifest_a_lint_s_file_or_a_deletion_wakes_the_stage() {
         for (path, deleted) in [
@@ -289,6 +311,14 @@ mod tests {
         }
     }
 
+    /// Any other changed file leaves the stage `guides` asleep.
+    ///
+    /// Scenario: six changed paths, none deleted: two source files of the wire,
+    /// the specification, a model's source, `Cargo.lock`, and a test of the
+    /// tool.
+    ///
+    /// Expected behavior:
+    /// - none wakes the stage.
     #[test]
     fn another_file_leaves_the_stage_asleep() {
         for path in [

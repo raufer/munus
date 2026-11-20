@@ -81,6 +81,20 @@ mod tests {
 
     const HEAD: &str = "[STRUCT-001]\n\"a.rs\" = { size = 640, reason = \"kept\" }\n\"b.rs\" = { size = 510, reason = \"kept\" }\n\n[TEST-017]\n\"c.rs: fn f() {\" = \"kept\"\n";
 
+    /// An entry that the change adds to `known.toml`, and a size it raises, are
+    /// each a finding when no trailer names it.
+    ///
+    /// Scenario: a `known.toml` whose base admits `a.rs` under `STRUCT-001` at
+    /// a size of 600, and whose change raises that size to 640, at line 2, adds
+    /// `b.rs` under `STRUCT-001`, at line 3, and adds a key under `TEST-017`,
+    /// at line 6; and no commit of the branch carries a trailer.
+    ///
+    /// Expected behavior:
+    /// - the findings are, in order, each message asserted whole: at line 2,
+    ///   the change raises the size that `STRUCT-001 "a.rs"` admits from 600 to
+    ///   640; at line 3, it adds the entry `STRUCT-001 "b.rs"` to `known.toml`;
+    ///   at line 6, it adds the entry of `TEST-017`; each saying that no commit
+    ///   of the branch carries a `Known-Finding` trailer that names it.
     #[test]
     fn a_new_entry_and_a_raised_size_are_findings_without_a_trailer() {
         let found: Vec<String> = findings(&read(HEAD), &read(BASE), &[])
@@ -98,6 +112,16 @@ mod tests {
         );
     }
 
+    /// A `Known-Finding` trailer admits the entry it names, and no other.
+    ///
+    /// Scenario: the same change, with three `Known-Finding` trailers on the
+    /// branch: one that names `STRUCT-001 "b.rs"`; one that names under
+    /// `TEST-017` a key that is only the start of the added one; and one that
+    /// names `a.rs` under another lint.
+    ///
+    /// Expected behavior:
+    /// - the findings are at lines 2 and 6 alone: the raised size and the entry
+    ///   of `TEST-017` stay, and the entry `b.rs` is admitted.
     #[test]
     fn a_trailer_admits_the_entry_it_names_and_no_other() {
         let trailers = [
@@ -115,6 +139,16 @@ mod tests {
         assert_eq!(lines, [2, 6]);
     }
 
+    /// An entry that the base holds, at the same size or a lower one, is no
+    /// finding.
+    ///
+    /// Scenario: a `known.toml` whose base admits `a.rs` under `STRUCT-001` at
+    /// a size of 600, and a change that lowers it to 590; then a change that
+    /// leaves it as it is.
+    ///
+    /// Expected behavior:
+    /// - the lowered size gives no finding;
+    /// - the unchanged entry gives no finding.
     #[test]
     fn an_entry_the_base_holds_at_the_same_size_or_lower_is_no_finding() {
         let lower = "[STRUCT-001]\n\"a.rs\" = { size = 590, reason = \"kept\" }\n";
@@ -123,6 +157,14 @@ mod tests {
         assert_eq!(findings(&read(BASE), &read(BASE), &[]), []);
     }
 
+    /// The fix of an added entry prints the trailer that would name it.
+    ///
+    /// Scenario: the same change, against a base that holds every entry of the
+    /// change but the key of `TEST-017`, which it holds for another file.
+    ///
+    /// Expected behavior:
+    /// - the first finding's fix is
+    ///   ``Fix the finding and drop the entry, or add the trailer `Known-Finding: TEST-017 "c.rs: fn f() {" <reason>` to a commit of the branch.``.
     #[test]
     fn the_fix_prints_the_trailer_that_would_name_the_entry() {
         let found = findings(

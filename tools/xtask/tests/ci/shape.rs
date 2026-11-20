@@ -31,6 +31,16 @@ pub(super) fn holds(found: &[String], words: &str) -> bool {
 const VERIFY_STEP: &str =
     "      - name: Verify every stage, the change against its base\n        id: verify\n";
 
+/// The repository's workflow and action hold their shape.
+///
+/// Scenario: `.github/workflows/ci.yml` and the action
+/// `.github/actions/release-tool/action.yml`, as committed.
+///
+/// Expected behavior:
+/// - the workflow gives no finding;
+/// - the action gives no finding;
+/// - the workflow alone holds one job `ci-ok`, and gives no finding across the
+///   workflows.
 #[test]
 fn the_repository_s_workflow_and_action_hold_their_shape() {
     assert_eq!(findings(PATH, CI), Vec::new());
@@ -41,6 +51,15 @@ fn the_repository_s_workflow_and_action_hold_their_shape() {
     assert_eq!(across(&[(PATH.to_owned(), CI.to_owned())]), Vec::new());
 }
 
+/// A `ci-ok` that does not run `if: always()`, or does not need every job, is
+/// found.
+///
+/// Scenario: the repository's workflow with the `if: always()` of `ci-ok` taken
+/// out; and in another copy, `verify` taken out of its `needs`.
+///
+/// Expected behavior:
+/// - the first gives one finding, that `ci-ok` does not run `if: always()`;
+/// - the second gives one finding, that `ci-ok` does not need `verify`.
 #[test]
 fn ci_ok_that_does_not_run_always_or_does_not_need_every_job_is_found() {
     let skipped = planted(
@@ -64,6 +83,13 @@ fn ci_ok_that_does_not_run_always_or_does_not_need_every_job_is_found() {
     );
 }
 
+/// A step of `ci-ok` on another condition is found.
+///
+/// Scenario: the repository's workflow, with the step that judges the run given
+/// `if: ${{ false }}`.
+///
+/// Expected behavior:
+/// - it gives one finding, that a step of `ci-ok` runs only on that condition.
 #[test]
 fn a_step_of_ci_ok_on_another_condition_is_found() {
     let judged = planted(
@@ -78,6 +104,15 @@ fn a_step_of_ci_ok_on_another_condition_is_found() {
     );
 }
 
+/// A job without a timeout, or without permissions, is found.
+///
+/// Scenario: the repository's workflow with the `timeout-minutes` of the job
+/// `rules` taken out; and in another copy, its `permissions`.
+///
+/// Expected behavior:
+/// - the first gives one finding, that the job `rules` states no
+///   `timeout-minutes`;
+/// - the second gives one finding, that it states no `permissions`.
 #[test]
 fn a_job_without_a_timeout_or_permissions_is_found() {
     let timeout = planted(
@@ -101,6 +136,18 @@ fn a_job_without_a_timeout_or_permissions_is_found() {
     );
 }
 
+/// An action not pinned by its commit, and a checkout that keeps its
+/// credentials, are found.
+///
+/// Scenario: the repository's workflow with its setup of Node used at the tag
+/// `v7`; and in another copy, a checkout's `persist-credentials: false` taken
+/// out.
+///
+/// Expected behavior:
+/// - the first gives one finding, that `actions/setup-node@v7` is not pinned by
+///   a full commit hash;
+/// - the second gives one finding, that the checkout keeps its credentials on
+///   disk.
 #[test]
 fn an_unpinned_action_and_a_checkout_that_keeps_its_credentials_are_found() {
     let unpinned = planted(
@@ -127,6 +174,16 @@ fn an_unpinned_action_and_a_checkout_that_keeps_its_credentials_are_found() {
     );
 }
 
+/// A step written in flow style is judged as any other.
+///
+/// Scenario: the repository's workflow with a step in flow style that uses a
+/// checkout at a tag and lets its failure through.
+///
+/// Expected behavior:
+/// - it gives three findings;
+/// - one says the checkout is not pinned by a full commit hash;
+/// - one says the checkout keeps its credentials on disk;
+/// - one says `continue-on-error` lets a failed step or job read as passed.
 #[test]
 fn a_flow_style_step_is_judged_as_any_other() {
     let flowed = planted(
@@ -146,6 +203,18 @@ fn a_flow_style_step_is_judged_as_any_other() {
     ));
 }
 
+/// A stranger's trigger, and a filter of the events, are found, with `on`
+/// quoted or not.
+///
+/// Scenario: four copies of the repository's workflow: one that runs on
+/// `pull_request_target`; the same with the key `on` in quotes; one whose push
+/// is filtered by `paths`; and one whose pull request states other `types`.
+///
+/// Expected behavior:
+/// - each copy gives one finding;
+/// - the two of `pull_request_target` name it;
+/// - the filter says that `push` is filtered by `paths`;
+/// - the other types say that `pull_request` does not state its four types.
 #[test]
 fn a_stranger_s_trigger_and_a_filter_of_the_events_are_found_quoted_or_not() {
     let target = planted(
@@ -187,6 +256,14 @@ fn a_stranger_s_trigger_and_a_filter_of_the_events_are_found_quoted_or_not() {
     );
 }
 
+/// A failure let through is found, with its key quoted or not.
+///
+/// Scenario: the repository's workflow with a step given
+/// `continue-on-error: true`; and in another copy, the step that runs `verify`
+/// given the same key in quotes.
+///
+/// Expected behavior:
+/// - each copy gives one finding, that names `continue-on-error`.
 #[test]
 fn a_failure_let_through_is_found_quoted_or_not() {
     let plain = planted(
@@ -258,6 +335,18 @@ fn an_expression_in_a_script_no_top_permissions_and_any_other_shell_are_found() 
     );
 }
 
+/// A job of the workflow of `ci-ok` that states a name, and a second job
+/// `ci-ok`, are found.
+///
+/// Scenario: the repository's workflow with a job `fake` added, named `ci-ok`;
+/// and the workflow as committed beside another workflow that holds a job
+/// `ci-ok` of its own.
+///
+/// Expected behavior:
+/// - the first gives a finding that the job `fake` states a `name`;
+/// - the two workflows together give one finding;
+/// - it is
+///   ``2 job(s) across the workflows have the id `ci-ok`, and the required check must be reported by exactly one.``.
 #[test]
 fn a_job_that_states_a_name_and_a_second_ci_ok_are_found() {
     let fake = "  fake:\n    name: ci-ok\n    runs-on: ubuntu-24.04\n    timeout-minutes: 1\n    permissions: {}\n    steps:\n      - run: echo green\n";
@@ -281,6 +370,13 @@ fn a_job_that_states_a_name_and_a_second_ci_ok_are_found() {
     );
 }
 
+/// A file that is not one YAML document, or holds a key twice, is found.
+///
+/// Scenario: the repository's workflow with its top `permissions` given twice.
+///
+/// Expected behavior:
+/// - it gives one finding, that the file is not one YAML document that
+///   `ci shape` can read.
 #[test]
 fn a_file_that_is_not_one_yaml_document_or_holds_a_key_twice_is_found() {
     let twice = planted("permissions: {}\n", "permissions: {}\npermissions: {}\n");
@@ -292,6 +388,16 @@ fn a_file_that_is_not_one_yaml_document_or_holds_a_key_twice_is_found() {
     );
 }
 
+/// An action whose script runs under another shell, or under none, is found.
+///
+/// Scenario: the repository's action with its script's shell loosened to
+/// `bash`; and in another copy, with no shell.
+///
+/// Expected behavior:
+/// - the first gives one finding, that a script runs under `bash` and not the
+///   one shell;
+/// - the second gives one finding, that a script of the action does not run
+///   under the one shell.
 #[test]
 fn an_action_whose_script_runs_under_another_shell_or_none_is_found() {
     let lax = RELEASE_TOOL.replacen(
@@ -318,6 +424,14 @@ fn an_action_whose_script_runs_under_another_shell_or_none_is_found() {
     );
 }
 
+/// A pull request that does not start a run on each kind of activity is found.
+///
+/// Scenario: the repository's workflow with the `types` of its pull request
+/// taken out; and in another copy, without `edited`.
+///
+/// Expected behavior:
+/// - each copy gives one finding, that `pull_request` does not state its four
+///   types.
 #[test]
 fn a_pull_request_that_does_not_run_on_each_kind_of_activity_is_found() {
     let defaults = planted("    types: [opened, synchronize, reopened, edited]\n", "");

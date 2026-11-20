@@ -191,6 +191,20 @@ mod tests {
 {"reason":"compiler-message","target":{"src_path":"/r/a/src/lib.rs"},"message":{"level":"warning","code":{"code":"E0425"},"message":"cannot find value `x`","spans":[{"file_name":"/r/a/src/main.rs","line_start":2,"is_primary":true}],"children":[]}}
 not json"#;
 
+    /// A compiler's message keeps its code, its place and its help.
+    ///
+    /// Scenario: what cargo printed as JSON: a line that is no message; an
+    /// error of `clippy::map_identity` at line 11 of a crate's root, whose help
+    /// gives a link, an `allow` and the change to make; the error that aborts
+    /// the build; a warning `E0425` at line 2 of a path under the root, with no
+    /// help; and a line that is not JSON. Errors and warnings are both read.
+    ///
+    /// Expected behavior:
+    /// - the findings are, in order,
+    ///   ``[clippy::map_identity] a/src/lib.rs:11: Unnecessary map of the identity function. — fix: Remove the call to `map`.``
+    ///   and
+    ///   ``[E0425] a/src/main.rs:2: Cannot find value `x`. — fix: Read `rustc --explain E0425`, and change the code as it says.``,
+    ///   and no other.
     #[test]
     fn a_compiler_message_keeps_its_code_place_and_help() {
         let findings =
@@ -205,6 +219,13 @@ not json"#;
         );
     }
 
+    /// Errors alone leave the warnings out.
+    ///
+    /// Scenario: the same messages, with errors alone read.
+    ///
+    /// Expected behavior:
+    /// - one finding is given;
+    /// - it is the finding of `clippy::map_identity`.
     #[test]
     fn errors_alone_leave_out_warnings() {
         let findings = compiler_findings(CLIPPY, Path::new("/r"), Levels::Errors, "rustc");
@@ -213,6 +234,14 @@ not json"#;
         assert_eq!(findings[0].lint, "clippy::map_identity");
     }
 
+    /// A message with no code takes the stage's id.
+    ///
+    /// Scenario: an error with no code at line 4 of a crate's root, read by the
+    /// stage `rustdoc`.
+    ///
+    /// Expected behavior:
+    /// - the finding's id is `rustdoc`;
+    /// - its fix opens with ``Run `cargo clippy --workspace --all-targets` ``.
     #[test]
     fn a_message_with_no_code_takes_the_stage_s_id() {
         let line = r#"{"reason":"compiler-message","target":{},"message":{"level":"error","code":null,"message":"expected `;`","spans":[{"file_name":"a/src/lib.rs","line_start":4,"is_primary":true}],"children":[]}}"#;
@@ -227,6 +256,13 @@ not json"#;
         );
     }
 
+    /// A line of help carries the code it suggests.
+    ///
+    /// Scenario: an error of `clippy::match_wildcard_for_single_variants` whose
+    /// help says `try` and suggests `Self::ToolFailed` in place of the code.
+    ///
+    /// Expected behavior:
+    /// - the fix is ``Try `Self::ToolFailed`.``.
     #[test]
     fn a_help_line_carries_the_code_it_suggests() {
         let line = r#"{"reason":"compiler-message","target":{},"message":{"level":"error","code":{"code":"clippy::match_wildcard_for_single_variants"},"message":"wildcard matches only a single variant","spans":[{"file_name":"a.rs","line_start":9,"is_primary":true}],"children":[{"level":"help","message":"try","spans":[{"file_name":"a.rs","line_start":9,"suggested_replacement":"Self::ToolFailed"}]}]}}"#;
@@ -236,6 +272,18 @@ not json"#;
         assert_eq!(findings[0].fix, "Try `Self::ToolFailed`.");
     }
 
+    /// Help that offers an `allow`, a guide, or several insertions names no
+    /// code in the fix.
+    ///
+    /// Scenario: three errors: `clippy::doc_markdown`, whose one help offers an
+    /// `allow`; `rustdoc::missing_crate_level_docs`, whose one help points at a
+    /// guide; and `rustdoc::bare_urls`, whose help suggests two insertions.
+    ///
+    /// Expected behavior:
+    /// - the fixes are, in order,
+    ///   ``Read `cargo clippy --explain doc_markdown`, and change the code as it says.``,
+    ///   ``Run `cargo doc --workspace --no-deps` to read the whole message, and change the documentation as it says.``
+    ///   and `Use an automatic link instead.`.
     #[test]
     fn help_that_offers_an_allow_or_a_guide_or_several_insertions_names_no_code() {
         let pedantic = r#"{"reason":"compiler-message","target":{},"message":{"level":"error","code":{"code":"clippy::doc_markdown"},"message":"m","spans":[{"file_name":"a.rs","line_start":2,"is_primary":true}],"children":[{"level":"help","message":"to override `-D clippy::pedantic` add `#[allow(clippy::doc_markdown)]`","spans":[]}]}}"#;
@@ -258,6 +306,14 @@ not json"#;
         );
     }
 
+    /// A Clippy lint without help points at its explanation.
+    ///
+    /// Scenario: a warning of `clippy::too_many_lines` with no help, with
+    /// errors and warnings both read.
+    ///
+    /// Expected behavior:
+    /// - the fix is
+    ///   ``Read `cargo clippy --explain too_many_lines`, and change the code as it says.``.
     #[test]
     fn a_clippy_lint_without_help_points_at_its_explanation() {
         let line = r#"{"reason":"compiler-message","target":{},"message":{"level":"warning","code":{"code":"clippy::too_many_lines"},"message":"this function has too many lines (81/80)","spans":[{"file_name":"a.rs","line_start":1,"is_primary":true}],"children":[]}}"#;
@@ -270,6 +326,14 @@ not json"#;
         );
     }
 
+    /// A place that cargo prints is split into its path and its line.
+    ///
+    /// Scenario: three places: a path with a line and a column, a path with a
+    /// line, and a path alone.
+    ///
+    /// Expected behavior:
+    /// - the first two are `a/b.rs` at line 9;
+    /// - the path alone is at line 1.
     #[test]
     fn a_place_is_split_into_its_path_and_line() {
         assert_eq!(place("a/b.rs:9:1"), ("a/b.rs".to_owned(), 9));

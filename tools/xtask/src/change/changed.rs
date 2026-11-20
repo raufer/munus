@@ -237,6 +237,15 @@ mod tests {
         }
     }
 
+    /// Each status and path that git names make one changed path.
+    ///
+    /// Scenario: what `git diff --name-status -z` prints for three paths:
+    /// `tools/xtask/src/lib.rs` changed, `models/a/old.py` deleted, and
+    /// `a b.md`, whose name holds a space, added.
+    ///
+    /// Expected behavior:
+    /// - the changed paths are those three, in that order, the second deleted
+    ///   and the others kept, and `a b.md` whole.
     #[test]
     fn a_status_and_a_path_make_one_changed_path() {
         let text = "M\0tools/xtask/src/lib.rs\0D\0models/a/old.py\0A\0a b.md\0";
@@ -251,12 +260,31 @@ mod tests {
         );
     }
 
+    /// Each untracked file that git names is a changed path.
+    ///
+    /// Scenario: what git prints for two untracked files, `x.py` and `d/y.rs`,
+    /// each ended by a zero byte; and what it prints for none.
+    ///
+    /// Expected behavior:
+    /// - the two files are two changed paths, kept and in that order;
+    /// - the empty text gives no changed path.
     #[test]
     fn an_untracked_file_is_a_changed_path() {
         assert_eq!(untracked("x.py\0d/y.rs\0"), [kept("x.py"), kept("d/y.rs")]);
         assert_eq!(untracked(""), []);
     }
 
+    /// A change that is not known touches every path, and an empty one touches
+    /// none.
+    ///
+    /// Scenario: a change that cannot be read because the folder is not a
+    /// repository, and a change against `main` that holds no path.
+    ///
+    /// Expected behavior:
+    /// - the unknown change touches `models/a/` and is not empty;
+    /// - the empty change touches nothing under `models/a/` and is empty;
+    /// - a stage that watches `models/a` says, of the empty change,
+    ///   ``Nothing changed against `main`.``.
     #[test]
     fn an_unknown_change_touches_everything_and_an_empty_one_nothing() {
         let unknown = Change::Unknown("Not a repository.".to_owned());

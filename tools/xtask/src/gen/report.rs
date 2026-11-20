@@ -148,6 +148,16 @@ mod tests {
     use super::{Against, Line, finding, lines};
     use crate::r#gen::GENERATORS;
 
+    /// Each line of a generator's report is read, and cargo's messages and
+    /// other lines are not.
+    ///
+    /// Scenario: what a generator prints on standard output: one of cargo's
+    /// messages, a line `wrote`, a line `stale`, a line `break` with its path
+    /// and how it breaks, a line `break` with no sentence, and a line of noise.
+    ///
+    /// Expected behavior:
+    /// - the lines read are, in order, the file written, the stale file, and
+    ///   the break with its path and how, and no other.
     #[test]
     fn each_line_of_a_report_is_read_and_cargo_s_messages_are_not() {
         let stdout = "{\"reason\":\"build-finished\",\"success\":true}\nwrote crates/w/a.json\nstale crates/w/b.json\nbreak crates/w/c.json: the shape: the field `x` is removed.\nbreak no-sentence\nnoise\n";
@@ -165,6 +175,25 @@ mod tests {
         );
     }
 
+    /// A stale file is a `[gen]` finding, and a break is an `OUT-003` finding
+    /// worded for what it was judged against.
+    ///
+    /// Scenario: the generator `munus-wire`, a stale registry of the wire, and
+    /// a schema of the wire that breaks a client because a field is removed,
+    /// judged once against the sources as they stand and once against its copy
+    /// at the base `main`; and a line that says a file was written.
+    ///
+    /// Expected behavior:
+    /// - the stale registry is the whole finding
+    ///   ``[gen] crates/wire/registry.v1.json:1: The file is not what the generator `munus-wire` writes from the sources as they stand. — fix: Run `cargo xtask gen`, and commit what it writes.``;
+    /// - the break against the sources is an `OUT-003` finding at line 1 that
+    ///   says the sources now give a file that breaks a client written against
+    ///   the committed one, and how, and whose fix opens with
+    ///   `Undo the change`;
+    /// - the break against the base is an `OUT-003` finding at line 1 that
+    ///   names `main` and its commit, and how, and whose fix opens by restoring
+    ///   the file from that commit with `git checkout`, then `Undo the change`;
+    /// - the file written is no finding.
     #[test]
     fn a_stale_file_is_gen_and_a_break_is_out_003_worded_for_what_it_was_judged_against() {
         let wire = &GENERATORS[0];

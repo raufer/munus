@@ -141,6 +141,13 @@ mod tests {
         line.split_whitespace().map(str::to_owned).collect()
     }
 
+    /// `verify` alone runs every stage the change affects, and prints text.
+    ///
+    /// Scenario: the command line `verify`, with no option.
+    ///
+    /// Expected behavior:
+    /// - it is `verify` over every kind of stage, in text, against the default
+    ///   base, and not `--all`.
     #[test]
     fn verify_alone_runs_every_stage_in_text() {
         assert_eq!(
@@ -154,6 +161,19 @@ mod tests {
         );
     }
 
+    /// The options choose the scope, the format, the base and the tools.
+    ///
+    /// Scenario: four command lines: `verify --fast --format json`;
+    /// `verify --tests --base origin/main --format github`; `doctor`; and
+    /// `doctor --release --format json`.
+    ///
+    /// Expected behavior:
+    /// - the first is `verify` of the lints alone, as JSON, against the default
+    ///   base;
+    /// - the second is `verify` of the tests alone, for GitHub, against
+    ///   `origin/main`;
+    /// - `doctor` checks the tools of `verify`, in text;
+    /// - `doctor --release` checks the tools of the release, as JSON.
     #[test]
     fn the_flags_choose_the_scope_and_the_format() {
         assert_eq!(
@@ -190,6 +210,13 @@ mod tests {
         );
     }
 
+    /// `gen` writes the generated files, and `gen --check` writes none.
+    ///
+    /// Scenario: two command lines: `gen`, and `gen --check --format json`.
+    ///
+    /// Expected behavior:
+    /// - `gen` writes, in text;
+    /// - `gen --check` checks, as JSON.
     #[test]
     fn gen_writes_and_gen_check_writes_nothing() {
         assert_eq!(
@@ -208,6 +235,16 @@ mod tests {
         );
     }
 
+    /// `--all` runs every stage of `verify`, and keeps the base it is given.
+    ///
+    /// Scenario: `verify --all --base main`, and `--all` given to `gen` and to
+    /// `doctor`.
+    ///
+    /// Expected behavior:
+    /// - the first is `verify` over every kind of stage, in text, against
+    ///   `main`, with `--all`;
+    /// - `gen --all` is refused;
+    /// - `doctor --all` is refused.
     #[test]
     fn all_runs_every_stage_and_keeps_the_base() {
         assert_eq!(
@@ -223,6 +260,26 @@ mod tests {
         assert!(parse(&words("doctor --all")).is_err());
     }
 
+    /// A command line that cannot be read is refused, with the usage.
+    ///
+    /// Scenario: `verify --fast --tests`; an option given to a command that
+    /// does not take it: `--fast` and `--check` to `doctor`, `--check` and
+    /// `--release` to `verify`, `--fast`, `--release` and `--base` to `gen`,
+    /// and `--base` to `doctor`; `--format` and `--base` with no value, and
+    /// `--base` followed by another option; `--base` given an empty commit; a
+    /// format that does not exist; a command that does not exist; and no word
+    /// at all.
+    ///
+    /// Expected behavior:
+    /// - `verify --fast --tests` is refused with
+    ///   `` `--fast` and `--tests` exclude each other. ``, and a fix that opens
+    ///   with ``Run `cargo xtask verify``;
+    /// - each option given to a command that does not take it is refused;
+    /// - `--format` with no value, `--base` with no value and `--base` followed
+    ///   by an option are refused;
+    /// - `--base` given an empty commit is refused with
+    ///   `` `--base` is given no commit. ``;
+    /// - the format `yaml`, the command `frob` and the empty line are refused.
     #[test]
     fn a_line_that_cannot_be_read_is_refused_with_the_usage() {
         let refused = parse(&words("verify --fast --tests")).expect_err("they exclude each other");

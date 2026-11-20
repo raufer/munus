@@ -235,6 +235,18 @@ fn settle(
 mod tests {
     use super::{Kind, Scope};
 
+    /// Each scope of `verify` admits its kinds of stage, and says why it
+    /// refuses the others.
+    ///
+    /// Scenario: the three scopes: every stage and `--fast`, each asked about a
+    /// lint and about a run of tests, and `--tests`, asked about a lint.
+    ///
+    /// Expected behavior:
+    /// - every stage refuses neither a lint nor a run of tests;
+    /// - `--fast` refuses a run of tests, saying
+    ///   `` `--fast` runs the lints alone. ``, and admits a lint;
+    /// - `--tests` refuses a lint, saying
+    ///   `` `--tests` runs the tests alone. ``.
     #[test]
     fn each_scope_admits_its_kinds_and_says_why_it_refuses_the_others() {
         assert_eq!(Scope::All.refuses(Kind::Lint), None);
