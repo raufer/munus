@@ -14,12 +14,16 @@ use serde_json::Value;
 use crate::{compat, derived, registry};
 
 /// Each published shape's committed schema, by its name.
-const COMMITTED: [(&str, &str); 2] = [
+const COMMITTED: [(&str, &str); 6] = [
     ("output", include_str!("../../schemas/output.v1.json")),
     (
         "description",
         include_str!("../../schemas/description.v1.json"),
     ),
+    ("act", include_str!("../../schemas/act.v1.json")),
+    ("entry", include_str!("../../schemas/entry.v1.json")),
+    ("receipt", include_str!("../../schemas/receipt.v1.json")),
+    ("field", include_str!("../../schemas/field.v1.json")),
 ];
 
 /// The committed registry, version 1.
@@ -27,22 +31,32 @@ const REGISTRY: &str = include_str!("../../registry.v1.json");
 
 /// Every published shape has one committed schema, and the crate gives it.
 ///
-/// Scenario: the committed schemas, `schemas/output.v1.json` and
-/// `schemas/description.v1.json`, by the name of their shape, beside the
-/// published shapes, `output` and `description`, and the crate's
-/// `OUTPUT_SCHEMA` and `DESCRIPTION_SCHEMA`.
+/// Scenario: the committed schemas, `schemas/<shape>.v1.json`, by the name of
+/// their shape, beside the six published shapes, `output`, `description`,
+/// `act`, `entry`, `receipt` and `field`, and the crate's `OUTPUT_SCHEMA`,
+/// `DESCRIPTION_SCHEMA`, `ACT_SCHEMA`, `ENTRY_SCHEMA`, `RECEIPT_SCHEMA` and
+/// `FIELD_SCHEMA`.
 ///
 /// Expected behavior:
 /// - the committed schemas are named for the published shapes, one each and in
 ///   order;
-/// - `OUTPUT_SCHEMA` and `DESCRIPTION_SCHEMA` are the committed text of each.
+/// - each of the crate's six constants is the committed text of its shape, in
+///   that order.
 #[test]
 fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
     let committed: Vec<&str> = COMMITTED.iter().map(|(name, _)| *name).collect();
     assert_eq!(committed, derived::NAMES);
+    let texts: Vec<&str> = COMMITTED.iter().map(|(_, text)| *text).collect();
     assert_eq!(
-        [munus_wire::OUTPUT_SCHEMA, munus_wire::DESCRIPTION_SCHEMA],
-        [COMMITTED[0].1, COMMITTED[1].1]
+        [
+            munus_wire::OUTPUT_SCHEMA,
+            munus_wire::DESCRIPTION_SCHEMA,
+            munus_wire::ACT_SCHEMA,
+            munus_wire::ENTRY_SCHEMA,
+            munus_wire::RECEIPT_SCHEMA,
+            munus_wire::FIELD_SCHEMA,
+        ],
+        texts.as_slice()
     );
 }
 

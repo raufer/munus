@@ -3,7 +3,7 @@
 # crate the program links, which each archive, wheel and npm package holds.
 # `accepted` is `allow` of `deny.toml`, the project's licence policy; the
 # producer's cases hold that the two lists are the same.
-accepted = ["Apache-2.0", "MIT", "BSD-3-Clause", "Unicode-3.0", "Unlicense", "Zlib"]
+accepted = ["Apache-2.0", "MIT", "BSD-3-Clause", "Unicode-3.0", "Unlicense", "Zlib", "ISC"]
 targets = [
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",

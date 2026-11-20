@@ -1,0 +1,27 @@
+[
+  {
+    "example": "{\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"outcome\":\"admitted\",\"wake\":{\"decision\":\"granted\"}}",
+    "because": "A receipt lists what it opened, even when that is nothing.",
+    "rust": "missing field `opened`"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"outcome\":\"admitted\",\"opened\":[{\"kind\":\"task\",\"fact\":\"t1\"}],\"wake\":{\"decision\":\"granted\"}}",
+    "because": "A receipt carries the act's digest.",
+    "rust": "missing field `digest`"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"outcome\":null,\"opened\":[{\"kind\":\"task\",\"fact\":\"t1\"}],\"wake\":{\"decision\":\"granted\"}}",
+    "because": "A receipt's outcome, where it is present, is never null.",
+    "rust": "expected a member's name, not `null`"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"outcome\":\"admitted\",\"opened\":[{\"kind\":\"task\",\"fact\":\"t1\"}],\"wake\":{\"decision\":1}}",
+    "because": "A wake's decision is a member's name, never a number.",
+    "rust": "expected a member's name, not the number `1`"
+  },
+  {
+    "example": "{\"id\":\"a1\",\"digest\":\"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c\",\"outcome\":\"admitted\",\"opened\":[{\"kind\":\"task\",\"fact\":\"t1\"}],\"wake\":{\"decision\":\"granted\",\"why\":\"\"}}",
+    "because": "A wake's reason holds at least one character.",
+    "rust": "a text is empty, and every text holds at least one character"
+  }
+]

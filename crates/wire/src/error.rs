@@ -31,6 +31,12 @@ pub enum Error {
     NotASection,
     /// A line would nest deeper than a reader reads.
     TooDeep,
+    /// A text is not a whole number of 64 bits from zero, in decimal digits.
+    NotANatural,
+    /// A text is not a digest.
+    NotADigest,
+    /// A value holds a number that its hashed form cannot write exactly.
+    NotHashable,
 }
 
 impl fmt::Display for Error {
@@ -47,6 +53,15 @@ impl fmt::Display for Error {
                 "a text is not a section, which is `§` and its numbers, one dot apart, such as `§4.6`, or the word `Appendix` and one capital letter, such as `Appendix B`"
             }
             Self::TooDeep => "the line nests deeper than 127 arrays and objects",
+            Self::NotANatural => {
+                "a text is not a whole number from 0 to 18446744073709551615, written in decimal digits with no leading zero"
+            }
+            Self::NotADigest => {
+                "a text is not a digest, which is `sha256:` and 64 lower-case hexadecimal digits"
+            }
+            Self::NotHashable => {
+                "a value holds a whole number past 9007199254740991 or below -9007199254740991, which its hashed form cannot write exactly; such a number travels as a string"
+            }
         })
     }
 }
