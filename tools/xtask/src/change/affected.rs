@@ -219,6 +219,17 @@ mod tests {
     /// deleted source file, a file under `tests/`, a recorded case, an
     /// example, a bench, the manifest, a build script and a document. Cargo
     /// is given `-p xtask`, with no narrower choice.
+    ///
+    /// Scenario: a workspace of the tool `xtask`, `graph`, `inner` in the
+    /// folder of `graph`, and `graphs`, and a changed set of one file under
+    /// `tools/xtask`. What varies is the file: the crate's root, a source file
+    /// in a folder, the folder's shared tests, a deleted source file, a file
+    /// under `tests/`, a recorded case, an example, a bench, the manifest, a
+    /// build script and a document.
+    ///
+    /// Expected behavior:
+    /// - each file affects `xtask` alone;
+    /// - each gives cargo `-p xtask`.
     #[test]
     fn any_file_of_a_crate_affects_the_crate() {
         for (path, deleted) in [
@@ -244,6 +255,14 @@ mod tests {
     /// A change to some crates affects each once, in the order of the
     /// changed set, and no other: `graph`, whose folder's name begins that of
     /// `graphs`, is not affected by a change to `graphs`.
+    ///
+    /// Scenario: the same workspace, and a changed set of `README.md`, two
+    /// files of `graphs` and a file of `xtask`, in that order.
+    ///
+    /// Expected behavior:
+    /// - `graphs` and `xtask` are affected, each once and in that order, and
+    ///   `graph` is not;
+    /// - cargo is given `-p graphs -p xtask`.
     #[test]
     fn a_change_to_some_crates_affects_each_once_and_no_other() {
         let scope = scope(&context(&[
@@ -264,6 +283,22 @@ mod tests {
     /// path that only opens with a crate's folder belongs to neither; a
     /// nextest configuration in the folder of a crate that is not the tool is
     /// that crate's file.
+    ///
+    /// Scenario: the same workspace, with `inner` in the folder of `graph`.
+    /// What varies is the one changed file: a source file and the manifest of
+    /// `inner`, a source file of `graph`, a file of `graph` whose name begins
+    /// with `inner`, a nextest configuration in the folder of `graph`, and
+    /// three files beside the folders of `graph`, `graphs` and `xtask` whose
+    /// names begin as theirs. Then a changed set of a source file of `inner`
+    /// and one of `graph`.
+    ///
+    /// Expected behavior:
+    /// - the files of `inner` affect `inner` alone;
+    /// - the files of `graph`, its nextest configuration among them, affect
+    ///   `graph` alone;
+    /// - the three files beside the folders affect no crate;
+    /// - the two source files together affect `inner` and `graph`, in that
+    ///   order.
     #[test]
     fn a_file_belongs_to_the_innermost_crate_whose_folder_holds_it() {
         for (path, owner) in [
@@ -293,6 +328,18 @@ mod tests {
     /// the tool's configuration of nextest, and a configuration of the lints
     /// or the format below the root, affects every crate, whatever else
     /// changed.
+    ///
+    /// Scenario: the same workspace, and a changed set of a source file of
+    /// `graph` and one file of the workspace's build. What varies is that file:
+    /// the root manifest, `Cargo.lock`, cargo's configuration in either
+    /// spelling, the toolchain's file in either spelling, Clippy's and
+    /// rustfmt's configurations in either spelling at the root, the nextest
+    /// configurations of the workspace and of the tool, and Clippy's and
+    /// rustfmt's configurations below the root.
+    ///
+    /// Expected behavior:
+    /// - each file affects the whole workspace;
+    /// - each gives cargo `--workspace`.
     #[test]
     fn a_file_of_the_workspace_s_build_runs_everything() {
         for path in [
@@ -323,6 +370,15 @@ mod tests {
 
     /// A file outside every crate that a crate's source reads affects that
     /// crate; when which crate reads what is unknown, every crate.
+    ///
+    /// Scenario: the same workspace, where `xtask` reads `crates/map.toml`, and
+    /// a changed set of `crates/map.toml` and a document that no crate reads;
+    /// then the same change when which crate reads what is unknown, because
+    /// `ast-grep` could not start.
+    ///
+    /// Expected behavior:
+    /// - with what each crate reads known, `xtask` alone is affected;
+    /// - with it unknown, the whole workspace is affected.
     #[test]
     fn a_file_that_a_crate_reads_from_outside_its_folder_affects_the_crate() {
         let mut context = context(&[("crates/map.toml", false), ("docs/a.md", false)]);
@@ -334,6 +390,14 @@ mod tests {
         assert_eq!(scope(&context), Scope::Workspace);
     }
 
+    /// A change outside every crate affects no crate.
+    ///
+    /// Scenario: the same workspace, and a changed set of the specification,
+    /// the root hub and a model's file, none of which a crate holds or reads.
+    ///
+    /// Expected behavior:
+    /// - no crate is affected;
+    /// - cargo is given no package.
     #[test]
     fn a_change_outside_every_crate_affects_no_crate() {
         let scope = scope(&context(&[
@@ -346,6 +410,13 @@ mod tests {
         assert_eq!(packages(&scope, "--workspace"), Vec::<String>::new());
     }
 
+    /// A change that is not known affects the whole workspace.
+    ///
+    /// Scenario: the same workspace, where the change cannot be read because
+    /// the folder is not a repository.
+    ///
+    /// Expected behavior:
+    /// - the whole workspace is affected.
     #[test]
     fn an_unknown_change_affects_the_whole_workspace() {
         let mut context = context(&[]);

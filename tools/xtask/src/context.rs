@@ -355,6 +355,19 @@ mod tests {
         "metadata":{"pins":{"uv":"0.13.6","reuse":"6.3.0"}}}],
         "workspace_root":"/r","target_directory":"/r/target","version":1}"#;
 
+    /// `cargo metadata` gives the root, the members and the pins.
+    ///
+    /// Scenario: what `cargo metadata` prints for a workspace at `/r` whose one
+    /// member, `xtask`, has its manifest at `tools/xtask/Cargo.toml` and pins
+    /// `uv` at 0.13.6 and `reuse` at 6.3.0.
+    ///
+    /// Expected behavior:
+    /// - the root is `/r`;
+    /// - the member's manifest is `tools/xtask/Cargo.toml`, from the root;
+    /// - this crate's folder is `tools/xtask`, and its manifest
+    ///   `tools/xtask/Cargo.toml`;
+    /// - the pins are `reuse` at 6.3.0 and `uv` at 0.13.6, sorted by tool;
+    /// - the pin of `uv` is 0.13.6, and `rustc` has none.
     #[test]
     fn the_metadata_gives_the_root_the_members_and_the_pins() {
         let context = Context::from_metadata(METADATA, "cargo").expect("the metadata is whole");
@@ -380,6 +393,17 @@ mod tests {
         assert_eq!(context.pin("rustc"), None);
     }
 
+    /// A member that may be published is read with what it does not state of
+    /// what a registry shows.
+    ///
+    /// Scenario: what `cargo metadata` prints for two members: `xtask`, whose
+    /// manifest says `publish = false`, and `munus-wire`, which has no
+    /// `publish` key and states a description, a licence and a repository but
+    /// no readme.
+    ///
+    /// Expected behavior:
+    /// - `xtask` may not be published;
+    /// - `munus-wire` may be published, and lacks only `readme`.
     #[test]
     fn a_member_that_may_be_published_is_read_with_what_it_does_not_state() {
         let text = r#"{"packages":[
@@ -393,6 +417,12 @@ mod tests {
         assert_eq!(context.packages[1].published, Some(vec!["readme"]));
     }
 
+    /// `cargo metadata` that holds no member `xtask` is refused.
+    ///
+    /// Scenario: what `cargo metadata` prints for a workspace with no member.
+    ///
+    /// Expected behavior:
+    /// - it is refused with ``no member named `xtask` ``.
     #[test]
     fn metadata_without_this_crate_is_refused() {
         let text = r#"{"packages":[],"workspace_root":"/r","target_directory":"/r/target"}"#;
@@ -403,6 +433,12 @@ mod tests {
         );
     }
 
+    /// Text that is not JSON is refused as metadata.
+    ///
+    /// Scenario: `cargo metadata` prints the word `warning` and nothing else.
+    ///
+    /// Expected behavior:
+    /// - it is refused, with a reason that opens with `no JSON`.
     #[test]
     fn text_that_is_not_json_is_refused() {
         let refused = Context::from_metadata("warning", "cargo").expect_err("not JSON");

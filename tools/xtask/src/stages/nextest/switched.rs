@@ -171,6 +171,20 @@ fn finding(id: &str, manifest: &str, line: u32, key: &str, table: &str) -> Findi
 mod tests {
     use super::switched_off;
 
+    /// Each key that switches tests off, set `false` in a table where it does
+    /// so, is read, and nothing else is.
+    ///
+    /// Scenario: a manifest that sets `false`: `autotests` and `test` under
+    /// `[package]`, at lines 3 and 4; `doctest` under `[lib]`, at line 7,
+    /// beside `test = true`; `harness` under a `[[test]]`, at line 12;
+    /// `harness` and `autotests` under a `[[bench]]`, at lines 16 and 17; and
+    /// `test` under `[dependencies]`. And a text that is not TOML.
+    ///
+    /// Expected behavior:
+    /// - the keys read are, in order, `autotests` of `[package]` at line 3,
+    ///   `doctest` of `[lib]` at line 7, `harness` of `[[test]]` at line 12 and
+    ///   `harness` of `[[bench]]` at line 16, and no other;
+    /// - the text that is not TOML gives none.
     #[test]
     fn each_key_set_false_is_read_in_its_table_and_nothing_else_is() {
         let manifest = "[package]\nname = \"a\"\nautotests = false\ntest = false\n\n[lib]\ndoctest = false\ntest = true\n\n[[test]]\nname = \"t\"\nharness = false\n\n[[bench]]\nname = \"b\"\nharness = false\nautotests = false\n\n[dependencies]\ntest = false\n";

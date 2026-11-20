@@ -197,6 +197,16 @@ pub fn joined(items: &[String]) -> String {
 mod tests {
     use crate::map::read::read;
 
+    /// Each row, context and layer of the map keeps its `says` line.
+    ///
+    /// Scenario: the tree's map, `crates/map.toml`, as the tree holds it.
+    ///
+    /// Expected behavior:
+    /// - the row `hosts` says `Programs. They compose, and hold no logic.`;
+    /// - the context `search` says `The supporting context.`;
+    /// - the layer `ports` says
+    ///   `Traits that application calls and infrastructure implements.`;
+    /// - every row, context and layer has a `says` line that is not empty.
     #[test]
     fn each_row_context_and_layer_keeps_its_says_line() {
         let table = read(include_str!("../../../../crates/map.toml")).unwrap_or_default();

@@ -68,6 +68,16 @@ fn uncommented(line: &str) -> &str {
 mod tests {
     use super::{code, words};
 
+    /// A comment is taken off a script's line, and a `#` inside a word or in
+    /// quotes is kept.
+    ///
+    /// Scenario: a script of three lines: a comment alone, a command with a
+    /// comment after it, and a command whose `#` is in double quotes, in single
+    /// quotes and inside a word.
+    ///
+    /// Expected behavior:
+    /// - the lines are the empty line, the command up to its comment, and the
+    ///   third line whole.
     #[test]
     fn a_comment_is_taken_off_and_a_hash_in_a_word_or_in_quotes_is_kept() {
         assert_eq!(

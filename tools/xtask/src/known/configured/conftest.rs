@@ -182,6 +182,19 @@ fn switches(
 mod tests {
     use super::added;
 
+    /// A name that a conftest's change holds more often than its base is found
+    /// once, at its first line.
+    ///
+    /// Scenario: a `conftest.py` whose base holds
+    /// `pytest_collection_modifyitems` twice, at lines 4 and 7, and whose
+    /// change holds `pytest_configure` once, at line 2, and
+    /// `pytest_collection_modifyitems` three times, at lines 5, 8 and 9; and
+    /// the base against itself.
+    ///
+    /// Expected behavior:
+    /// - the change is found as `pytest_configure` at line 2 and
+    ///   `pytest_collection_modifyitems` at line 5, its first line, each once;
+    /// - the base against itself gives nothing.
     #[test]
     fn a_name_the_change_holds_more_often_than_the_base_is_found_once_at_its_first_line() {
         let switch = |name: &str, line: u32| (name.to_owned(), line);

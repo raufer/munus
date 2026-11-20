@@ -176,6 +176,17 @@ mod tests {
 
     const MEMCHR: &str = r#"{"reason":"compiler-message","package_id":"registry+https://github.com/rust-lang/crates.io-index#memchr@2.8.3","message":{"spans":[{"file_name":"/home/registry/memchr-2.8.3/src/lib.rs"}]}}"#;
 
+    /// A crate that the kernel's build cannot find says why the kernel has no
+    /// `std`.
+    ///
+    /// Scenario: two findings of the kernel's build for its target, each in its
+    /// own source: `E0463`, that the crate `std` cannot be found, at line 18;
+    /// and `E0425`, a value that cannot be found, at line 3.
+    ///
+    /// Expected behavior:
+    /// - the finding of `E0463` stays at line 18 of `k/src/lib.rs`;
+    /// - its fix says the kernel has no `std`, naming `MAP-004`;
+    /// - the finding of `E0425` keeps its own fix.
     #[test]
     fn a_crate_the_build_cannot_find_says_why_the_kernel_has_no_std() {
         let found = placed(
@@ -203,6 +214,17 @@ mod tests {
         assert_eq!(other.fix, "X.");
     }
 
+    /// A finding in a dependency of the kernel falls on the kernel's manifest,
+    /// and names the dependency.
+    ///
+    /// Scenario: a finding of `E0463` at line 198 of a source of `memchr` 2.8.3
+    /// in the registry, which the compiler's message attributes to that
+    /// package.
+    ///
+    /// Expected behavior:
+    /// - it falls at line 1 of the kernel's manifest;
+    /// - its message is
+    ///   `` `memchr@2.8.3`, which `munus-kernel` depends on, does not build for `wasm32v1-none`. Can't find crate for `std`. ``.
     #[test]
     fn an_error_in_a_dependency_falls_on_the_kernel_s_manifest_and_names_it() {
         let found = placed(
@@ -224,6 +246,16 @@ mod tests {
         );
     }
 
+    /// A note that the target may not be installed is read from any of the
+    /// compiler's messages.
+    ///
+    /// Scenario: a message whose note says that `wasm32v1-none` may not be
+    /// installed; a message whose note says that the target may not support the
+    /// standard library; and a line that is not JSON.
+    ///
+    /// Expected behavior:
+    /// - the first says the target may not be installed;
+    /// - neither the second nor the line that is not JSON does.
     #[test]
     fn a_note_that_the_target_may_not_be_installed_is_read_from_any_message() {
         let missing = r#"{"reason":"compiler-message","message":{"children":[{"message":"the `wasm32v1-none` target may not be installed"}]}}"#;

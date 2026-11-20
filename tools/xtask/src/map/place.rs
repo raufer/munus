@@ -257,6 +257,15 @@ fn folder(entry: &str) -> String {
 mod tests {
     use super::{Place, folder, matches, members};
 
+    /// A place of the map is shown as a reader names it.
+    ///
+    /// Scenario: three places: the layer `api` of the context `plane`, the row
+    /// `cli`, and the tool `xtask`.
+    ///
+    /// Expected behavior:
+    /// - the layer is shown as ``layer `api` of context `plane` ``;
+    /// - the row is shown as ``row `cli` ``;
+    /// - the tool is shown as ``tool `xtask` ``.
     #[test]
     fn a_place_is_shown_as_a_reader_names_it() {
         let layer = Place::Layer {
@@ -269,11 +278,29 @@ mod tests {
         assert_eq!(Place::Tool("xtask".to_owned()).shown(), "tool `xtask`");
     }
 
+    /// An entry of `members` is a folder from the root.
+    ///
+    /// Scenario: an entry of the root manifest's `members` written with a
+    /// leading `./` and a closing slash.
+    ///
+    /// Expected behavior:
+    /// - it is the folder `crates/wire`.
     #[test]
     fn an_entry_of_members_is_a_folder_from_the_root() {
         assert_eq!(folder("./crates/wire/"), "crates/wire");
     }
 
+    /// An entry of `members` that is a pattern, an entry named twice, and a
+    /// crate that no entry names are each one finding.
+    ///
+    /// Scenario: the root manifest's `members` lists `crates/wire` at line 3,
+    /// the pattern `crates/utils/*` at line 4 and `./crates/wire` again at line
+    /// 5; on disk are the crates `crates/cli/client`, `crates/utils/egress` and
+    /// `crates/wire`.
+    ///
+    /// Expected behavior:
+    /// - the findings are, in order, at line 4 and at line 5 of `Cargo.toml`,
+    ///   and at line 1 of the manifest of `crates/cli/client`, and no other.
     #[test]
     fn a_pattern_a_repeat_and_a_crate_left_out_are_each_one_finding() {
         let entries = [
@@ -302,6 +329,18 @@ mod tests {
         );
     }
 
+    /// A pattern of `members` holds what it matches part by part, and no folder
+    /// deeper.
+    ///
+    /// Scenario: the root manifest's `members` lists the patterns
+    /// `crates/*/cli` at line 3 and `crates/utils/*` at line 4; on disk are the
+    /// crates `crates/cli/cli`, `crates/connectors/mcp`,
+    /// `crates/utils/deep/inner` and `crates/utils/egress`.
+    ///
+    /// Expected behavior:
+    /// - the findings are, in order, each pattern at its line of `Cargo.toml`,
+    ///   and the crates `crates/connectors/mcp` and `crates/utils/deep/inner`,
+    ///   which neither pattern holds, at line 1 of their manifests.
     #[test]
     fn a_pattern_holds_what_it_matches_part_by_part_and_nothing_deeper() {
         let entries = [
@@ -332,6 +371,16 @@ mod tests {
         );
     }
 
+    /// One part of a pattern matches one part of a path, by `*`, `?` and a
+    /// class.
+    ///
+    /// Scenario: the part `utils` of a path, against the patterns `*`, `ut*`,
+    /// `*ls`, `u?ils`, `utils`, `[a-z]*` and `*t*l*`; and against `util`, `?`,
+    /// `x*`, `*x`, `u?l` and `utilss`.
+    ///
+    /// Expected behavior:
+    /// - each pattern of the first group matches it;
+    /// - no pattern of the second group matches it.
     #[test]
     fn one_part_of_a_pattern_matches_one_part_of_a_path() {
         for pattern in ["*", "ut*", "*ls", "u?ils", "utils", "[a-z]*", "*t*l*"] {

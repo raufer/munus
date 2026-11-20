@@ -334,6 +334,22 @@ mod tests {
         "\n"
     );
 
+    /// Every error, and each dependent of a supplier that is not its wrapper,
+    /// is kept, and the ban that cargo-deny gives beside them is not.
+    ///
+    /// Scenario: what cargo-deny printed for `cli`, which depends in its tests
+    /// on `rusqlite`, a supplier that another crate alone may wrap: the warning
+    /// that `cli` is not its wrapper, with the crate's graph; the error that
+    /// `rusqlite` is banned; the error that a licence allowed at line 5 of the
+    /// policy, `MIT-0`, is carried by no crate; a warning of duplicates; and
+    /// the summary.
+    ///
+    /// Expected behavior:
+    /// - the diagnostics kept are, in order, `unmatched-wrapper` and
+    ///   `license-not-encountered`;
+    /// - the licence's labels are `` `MIT-0` (unmatched license allowance) ``
+    ///   alone, and it is at line 5;
+    /// - the unmatched wrapper is about `rusqlite` 0.43.0.
     #[test]
     fn errors_and_unmatched_wrappers_are_kept_and_the_banned_beside_them_is_not() {
         let kept = diagnostics(PRINTED);
@@ -348,6 +364,16 @@ mod tests {
         );
     }
 
+    /// The parent that is not marked as a wrapper is read from cargo-deny's
+    /// message.
+    ///
+    /// Scenario: the message that a direct parent, `cli`, of a banned crate was
+    /// not marked as a wrapper; and a message that a crate is banned, which
+    /// names no parent.
+    ///
+    /// Expected behavior:
+    /// - the first names the parent `cli`;
+    /// - the second names none.
     #[test]
     fn the_unmatched_parent_is_read_from_the_message() {
         assert_eq!(
@@ -390,6 +416,16 @@ mod tests {
         }
     }
 
+    /// A licence is traced neither onto nor through a dependency of a crate's
+    /// tests.
+    ///
+    /// Scenario: a workspace where `host` depends on `tool`, which uses
+    /// `helper` in its tests alone; cargo-deny refuses the licence of `bad`,
+    /// which `helper` depends on, at line 7 of the policy.
+    ///
+    /// Expected behavior:
+    /// - the one finding is at line 7 of `deny.toml`, and not on the manifest
+    ///   of `tool` or of `host`.
     #[test]
     fn a_licence_is_traced_neither_onto_nor_through_a_test_s_dependency() {
         // `bad` is reached from `tool` through `helper`, which `tool` uses

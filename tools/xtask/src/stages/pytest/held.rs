@@ -216,6 +216,19 @@ fn walk(system: &dyn System, folder: &Path, files: &mut Vec<std::path::PathBuf>)
 mod tests {
     use super::{case, testpaths, unparametrised};
 
+    /// A test's case joins its classes to its module, and drops its parameters.
+    ///
+    /// Scenario: the test `test_y` of the class `Inner` inside `TestGroup` of
+    /// the module `tests.test_x`; the test `test_z` of that module, in no
+    /// class; and the name `test_y` with parameters that hold brackets, and
+    /// without.
+    ///
+    /// Expected behavior:
+    /// - the first case is the class `tests.test_x.TestGroup.Inner` and the
+    ///   name `test_y`;
+    /// - the second is the class `tests.test_x` and the name `test_z`;
+    /// - `test_y` with its parameters is `test_y`, and without them stays
+    ///   `test_y`.
     #[test]
     fn a_test_s_case_joins_its_classes_to_its_module_and_drops_its_parameters() {
         assert_eq!(
@@ -233,6 +246,18 @@ mod tests {
         assert_eq!(unparametrised("test_y"), "test_y");
     }
 
+    /// `testpaths` are read from either table of pytest, and are the model's
+    /// folder when none is set.
+    ///
+    /// Scenario: four projects: one whose `[tool.pytest.ini_options]` lists
+    /// `tests` and `more`; one whose `[tool.pytest]` gives `a b` as a string;
+    /// one with no table of pytest; and one that is not TOML.
+    ///
+    /// Expected behavior:
+    /// - the first gives `tests` and `more`;
+    /// - the second gives `a` and `b`;
+    /// - the project with no table gives the folder itself;
+    /// - the text that is not TOML gives the folder itself.
     #[test]
     fn testpaths_are_read_from_either_table_and_default_to_the_folder() {
         assert_eq!(

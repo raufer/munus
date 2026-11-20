@@ -172,6 +172,15 @@ mod tests {
         }
     }
 
+    /// A change that touches no dependency is due `verify` alone, beside
+    /// `plan`.
+    ///
+    /// Scenario: two pull requests: one that changes a source file of the wire,
+    /// and one that changes `docs/Cargo.lock.md`, whose name only holds that of
+    /// the lockfile.
+    ///
+    /// Expected behavior:
+    /// - each is due `plan` and `verify`, and not `advisories`.
     #[test]
     fn a_change_that_touches_no_dependency_is_due_verify_alone() {
         assert_eq!(
@@ -184,6 +193,15 @@ mod tests {
         );
     }
 
+    /// A change to a manifest, the lockfile or the dependency policy makes the
+    /// advisories due.
+    ///
+    /// Scenario: a push to `main` that changes one file. What varies is the
+    /// file: a crate's manifest, `Cargo.lock`, `deny.toml` and the root
+    /// manifest.
+    ///
+    /// Expected behavior:
+    /// - each push is due `plan`, `verify` and `advisories`, in that order.
     #[test]
     fn a_manifest_the_lockfile_or_the_policy_makes_the_advisories_due() {
         for path in [
@@ -200,6 +218,16 @@ mod tests {
         }
     }
 
+    /// A change to the site's manifest or lockfile makes the advisories due,
+    /// and a change to its other files does not.
+    ///
+    /// Scenario: three pull requests, each of which changes one file of the
+    /// site: its lockfile, its manifest, and its sidebars.
+    ///
+    /// Expected behavior:
+    /// - the lockfile and the manifest are each due `plan`, `verify` and
+    ///   `advisories`;
+    /// - the sidebars are due `plan` and `verify` alone.
     #[test]
     fn the_site_s_manifest_or_lockfile_makes_the_advisories_due_and_its_pages_do_not() {
         for path in ["site/pnpm-lock.yaml", "site/package.json"] {
@@ -215,6 +243,15 @@ mod tests {
         );
     }
 
+    /// A change that cannot be read, an empty change, or a change to what plans
+    /// owes every job a change can owe.
+    ///
+    /// Scenario: a push whose change cannot be read, a pull request whose
+    /// change is empty, and pull requests that each change one file of what
+    /// plans: the workflow, an action, the plan's code and the tests of `ci`.
+    ///
+    /// Expected behavior:
+    /// - each is due `plan`, `verify` and `advisories`.
     #[test]
     fn an_unread_an_empty_or_a_planner_s_change_owes_everything() {
         let everything = Ok(vec!["plan", "verify", "advisories"]);
@@ -237,6 +274,17 @@ mod tests {
         }
     }
 
+    /// A run started by hand is planned on `main` as the schedule's, and
+    /// refused on any other ref.
+    ///
+    /// Scenario: a run started by hand on `main` that changes `README.md`; and
+    /// runs started by hand on a branch, on a pull request's merge ref, and
+    /// with no ref.
+    ///
+    /// Expected behavior:
+    /// - the run on `main` is due `plan`, `advisories` and `rules`;
+    /// - each other run is refused, with a reason that opens with
+    ///   `A run started by hand on`.
     #[test]
     fn a_run_by_hand_is_planned_on_main_as_the_schedule_and_refused_on_any_other_ref() {
         assert_eq!(
@@ -258,6 +306,20 @@ mod tests {
         }
     }
 
+    /// A pull request is judged against its base, and a push to `main` against
+    /// the pushed commit.
+    ///
+    /// Scenario: a pull request and a push, each given a commit as its base; a
+    /// push given no base; the schedule and a run started by hand, given none;
+    /// and a pull request given none.
+    ///
+    /// Expected behavior:
+    /// - the pull request is judged against the commit it is given;
+    /// - the push given a commit is judged against `HEAD`, and so is the push
+    ///   given none;
+    /// - the schedule and the run started by hand are judged against no base;
+    /// - the pull request given no base is refused, with a reason that opens
+    ///   with ``A pull request's run is given no `--base` ``.
     #[test]
     fn a_pull_request_is_judged_against_its_base_and_main_against_itself() {
         let sha = "0123456789abcdef0123456789abcdef01234567";
@@ -278,6 +340,16 @@ mod tests {
         assert_eq!(refused, Err(true));
     }
 
+    /// The schedule is due the advisories and the rules, and an event the
+    /// workflow does not answer is refused.
+    ///
+    /// Scenario: a run of the schedule that changes `README.md`, and a run
+    /// started by `pull_request_target`.
+    ///
+    /// Expected behavior:
+    /// - the schedule's run is due `plan`, `advisories` and `rules`;
+    /// - the run of `pull_request_target` is refused, with a reason that names
+    ///   `pull_request_target`.
     #[test]
     fn the_schedule_is_due_the_advisories_and_the_rules_and_another_event_is_refused() {
         assert_eq!(

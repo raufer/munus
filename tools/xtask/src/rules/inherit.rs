@@ -98,6 +98,14 @@ pub fn escapes(manifest: &str) -> Option<u32> {
 mod tests {
     use super::escapes;
 
+    /// A manifest that inherits the workspace's lints passes `LINTS-001`.
+    ///
+    /// Scenario: three manifests that state `workspace = true` for their lints:
+    /// under a table `[lints]`, as a dotted key above `[package]`, and as an
+    /// inline table.
+    ///
+    /// Expected behavior:
+    /// - none escapes the workspace's lints.
     #[test]
     fn a_manifest_that_inherits_the_workspace_s_lints_passes() {
         assert_eq!(
@@ -108,11 +116,29 @@ mod tests {
         assert_eq!(escapes("lints = { workspace = true }\n"), None);
     }
 
+    /// A manifest with no `[lints]` is left to cargo's own warning.
+    ///
+    /// Scenario: a manifest with a `[package]` and no lints.
+    ///
+    /// Expected behavior:
+    /// - it does not escape, as `LINTS-001` reads it.
     #[test]
     fn a_manifest_with_no_lints_is_left_to_cargo_s_own_warning() {
         assert_eq!(escapes("[package]\nname = \"a\"\n"), None);
     }
 
+    /// A table of lints of its own escapes the workspace's lints, at its first
+    /// line.
+    ///
+    /// Scenario: three manifests: one with an empty `[lints]` at line 4; one
+    /// with `[lints.clippy]` at line 2 that sets a lint; and one whose
+    /// `[lints]` at line 1 holds `workspace = true` only in a comment, with the
+    /// key under `[dependencies]`.
+    ///
+    /// Expected behavior:
+    /// - the first escapes at line 4;
+    /// - the second escapes at line 2;
+    /// - the third escapes at line 1.
     #[test]
     fn a_lints_table_of_its_own_escapes_at_its_first_line() {
         assert_eq!(escapes("[package]\nname = \"a\"\n\n[lints]\n"), Some(4));

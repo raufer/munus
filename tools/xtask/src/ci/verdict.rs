@@ -177,6 +177,18 @@ fn line(workflow: &str, name: &str) -> u32 {
 mod tests {
     use super::line;
 
+    /// A job is found at the line that opens it under `jobs:`, and else at line
+    /// 1.
+    ///
+    /// Scenario: a workflow whose key `plan` is opened once under `on:`, at
+    /// line 3, and once under `jobs:`, at line 5, with the job `verify` at line
+    /// 7 and no job `advisories`; and an empty workflow.
+    ///
+    /// Expected behavior:
+    /// - `plan` is at line 5, not at its line under `on:`;
+    /// - `verify` is at line 7;
+    /// - `advisories` is at line 1;
+    /// - in the empty workflow, `plan` is at line 1.
     #[test]
     fn a_job_is_found_at_its_line_under_jobs_and_else_at_line_one() {
         let workflow = "name: ci\non:\n  plan:\njobs:\n  plan:\n    runs-on: x\n  verify:\n";

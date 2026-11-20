@@ -416,6 +416,14 @@ fn number(index: usize) -> u32 {
 mod tests {
     use super::{from_site, front_matter_line, line_outside_code};
 
+    /// A path that the site's build names is made a path from the root.
+    ///
+    /// Scenario: a page named from the site's folder through `..`, and a file
+    /// of the site named through `.`.
+    ///
+    /// Expected behavior:
+    /// - `../docs/guides/planted.md` is `docs/guides/planted.md`;
+    /// - `./sidebars.js` is `site/sidebars.js`.
     #[test]
     fn a_path_from_the_site_is_made_a_path_from_the_root() {
         assert_eq!(
@@ -425,6 +433,16 @@ mod tests {
         assert_eq!(from_site("./sidebars.js"), "site/sidebars.js");
     }
 
+    /// A page's slug or id is found in its front matter alone.
+    ///
+    /// Scenario: a page whose front matter gives its slug at line 3; a page
+    /// with no front matter whose text holds a line that looks like an id; and
+    /// a page that cannot be read.
+    ///
+    /// Expected behavior:
+    /// - the slug is at line 3;
+    /// - the page with no front matter falls at line 1;
+    /// - the page that cannot be read falls at line 1.
     #[test]
     fn a_page_s_slug_or_id_is_found_in_its_front_matter_alone() {
         assert_eq!(
@@ -438,6 +456,15 @@ mod tests {
         assert_eq!(front_matter_line(None), 1);
     }
 
+    /// A link in a fenced block is passed over.
+    ///
+    /// Scenario: a page that links `spec/kernel.md` inside a fence at line 4,
+    /// and again outside it at line 7; and `nowhere.md`, a page that the page
+    /// does not link.
+    ///
+    /// Expected behavior:
+    /// - the link is found at line 7;
+    /// - a link the page does not hold falls at line 1.
     #[test]
     fn a_link_in_a_fenced_block_is_passed_over() {
         let text = "# Links\n\n```\n[x](spec/kernel.md)\n```\n\n[x](spec/kernel.md)\n";

@@ -136,6 +136,20 @@ mod tests {
         {"firstFile":{"name":"/r/crates/wire/src/lib.rs","start":86,"end":102},"secondFile":{"name":"/r/tools/xtask/src/doctor.rs","start":351,"end":367},"isNew":true,"lines":17}
     ],"statistics":{}}"#;
 
+    /// A new copy is a finding on its changed side, and a copy that the base
+    /// held is not.
+    ///
+    /// Scenario: the report that jscpd wrote for a function of 17 lines copied
+    /// from the tool's doctor into the wire's root, which the change touches,
+    /// beside a copy of 8 lines between two files of the wire that the base
+    /// already held.
+    ///
+    /// Expected behavior:
+    /// - one finding is given;
+    /// - it opens as a `[jscpd]` finding at line 86 of the wire's root, whose
+    ///   message says that its 17 lines are an exact copy of lines 351 to 367
+    ///   of `tools/xtask/src/doctor.rs`, and that the copy is new against
+    ///   `main`.
     #[test]
     fn a_new_clone_is_a_finding_on_its_changed_side_and_an_old_one_is_not() {
         let changed = ["crates/wire/src/lib.rs"];
@@ -150,6 +164,15 @@ mod tests {
         assert!(lines[0].starts_with("[jscpd] crates/wire/src/lib.rs:86: These 17 lines are an exact copy of `tools/xtask/src/doctor.rs` lines 351 to 367, and the copy is new against `main`."));
     }
 
+    /// A marker of a meant copy without a reason is a finding, and one with a
+    /// reason is not.
+    ///
+    /// Scenario: a file with a start marker that gives a reason, at line 1, and
+    /// its end marker; a start marker with no reason, at line 4; and a start
+    /// marker in a block comment whose reason is empty, at line 6.
+    ///
+    /// Expected behavior:
+    /// - the findings are at lines 4 and 6, and no other.
     #[test]
     fn a_marker_without_a_reason_is_a_finding_and_one_with_a_reason_is_not() {
         let text = "// jscpd:ignore-start: the two hosts keep their own copy\nfn a() {}\n// jscpd:ignore-end\n// jscpd:ignore-start\nfn b() {}\n/* jscpd:ignore-start: */\n";

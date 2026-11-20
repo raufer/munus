@@ -155,6 +155,16 @@ pub fn read(path: &str) -> bool {
 mod tests {
     use super::read;
 
+    /// A source file is read for copies, and a file of a `tests/` folder, a
+    /// recorded case or another file is not.
+    ///
+    /// Scenario: seven paths: a source of the wire, a source of the tool, an
+    /// example of the command line, a test of the command line, a recorded case
+    /// of the tool, a manifest, and a model's Python source.
+    ///
+    /// Expected behavior:
+    /// - the two sources and the example are read;
+    /// - the test, the case, the manifest and the model's source are not.
     #[test]
     fn a_source_is_read_and_a_test_folder_a_case_or_another_file_is_not() {
         assert!(read("crates/wire/src/lib.rs"));

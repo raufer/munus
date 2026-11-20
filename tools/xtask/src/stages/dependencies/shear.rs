@@ -190,6 +190,18 @@ mod tests {
   ]
 }"#;
 
+    /// Each finding of cargo-shear's report that the stage reads is read with
+    /// its place.
+    ///
+    /// Scenario: the report that cargo-shear printed for an unused entry of the
+    /// tests' dependencies of a crate of the command line, and for a file that
+    /// no module names; and a line that is not JSON.
+    ///
+    /// Expected behavior:
+    /// - one finding is read, and the unlinked file is not;
+    /// - it is `shear/unused_dependency`, in that crate's manifest, at offset
+    ///   835, and can be fixed by cargo-shear;
+    /// - the line that is not JSON is refused.
     #[test]
     fn each_finding_of_the_report_is_read_with_its_place() {
         let found = reported(PRINTED).expect("cargo-shear's report");
