@@ -26,6 +26,10 @@ Run with `uv run --no-project packaging/package.py <command>`:
   for T, the archive, the wheel and T's npm package into D.
 - `chooser --out D` writes the npm package that chooses a platform's
   package into D, and its folder unpacked.
+- `bom-folder --platforms P --out D` writes into D a `package.json` of the
+  package that chooses whose optional dependencies are the platforms'
+  packages in P, as local files, so that `npm sbom` lists all four from a
+  lockfile, whatever the runner's platform. It is never packed.
 
 Every artefact takes the version of the workspace, `version` of
 `[workspace.package]` in the root `Cargo.toml`, which must be three numbers,
@@ -365,6 +369,9 @@ def main() -> None:
     platform.add_argument("--binary", required=True, type=Path)
     platform.add_argument("--out", required=True, type=Path)
     commands.add_parser("chooser").add_argument("--out", required=True, type=Path)
+    bom_folder = commands.add_parser("bom-folder")
+    bom_folder.add_argument("--platforms", required=True, type=Path)
+    bom_folder.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
 
     if args.command == "answer":
@@ -416,6 +423,15 @@ def main() -> None:
         print(wheel(release, found, binary, args.out))
         manifest = release.platform_manifest(found)
         print(npm_package(release, found["npm"], manifest, (f"bin/{PROGRAM}", binary), args.out))
+    elif args.command == "bom-folder":
+        manifest = release.chooser_manifest()
+        for platform in release.platforms:
+            local = args.platforms.resolve() / release.npm_file(platform["npm"])
+            if not local.is_file():
+                sys.exit(f"package.py: `{local}` is missing, and the bill of materials lists every platform's package.")
+            manifest["optionalDependencies"][release.npm_name(platform["npm"])] = f"file:{local}"
+        write_bytes(args.out / "package.json", (json.dumps(manifest, indent=2) + "\n").encode())
+        print(args.out)
     else:
         launcher = (f"bin/{PROGRAM}.js", LAUNCHER.read_bytes())
         print(npm_package(release, PROGRAM, release.chooser_manifest(), launcher, args.out))
