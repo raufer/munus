@@ -10,7 +10,7 @@
 use xtask::finding::Exit;
 use xtask::known::list::producer_of;
 
-use crate::fake::{Answer, Fake, run, tool_lines};
+use crate::fake::{Answer, Fake, exits, metadata, run, tool_lines};
 use crate::known::{recorded, replayed};
 
 /// The command line by which the stage reads the tests of `tools/xtask`.
@@ -329,6 +329,57 @@ fn the_rule_reads_every_crate_the_change_affects_by_its_file_of_rules_once() {
 
     assert_eq!(run.exit, Exit::Clean);
     assert_eq!(fake.lines("docstring.yml"), [SCAN]);
+}
+
+/// The rule reads each of the crates that a change affects, and no other.
+///
+/// Scenario: in git, a workspace of three crates, `munus-wire`, `munus-cli` and
+/// the tool `xtask`, and a change against `main` that modifies a file of the
+/// wire and a file of the command line, and nothing of the tool.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 0;
+/// - ast-grep was asked once for the tests' docstrings, by the whole command
+///   line that names the file of rules, then `crates/wire` and
+///   `crates/cli/cli`, in the workspace's order, and not `tools/xtask`.
+#[test]
+fn the_rule_reads_each_of_the_crates_that_a_change_affects_and_no_other() {
+    let package = |name: &str, folder: &str| {
+        format!(
+            r#"{{"name":"{name}","manifest_path":"/r/{folder}/Cargo.toml","dependencies":[],"targets":[{{"name":"lib","kind":["lib"]}}]}},"#
+        )
+    };
+    let metadata = metadata("0.13.6").replacen(
+        r#""packages":["#,
+        &format!(
+            r#""packages":[{}{}"#,
+            package("munus-wire", "crates/wire"),
+            package("munus-cli", "crates/cli/cli")
+        ),
+        1,
+    );
+    let mut fake = Fake::clean()
+        .answering("cargo metadata", exits(0, &metadata))
+        .in_git(
+            "M\0crates/wire/src/lib.rs\0M\0crates/cli/cli/src/lib.rs\0",
+            "",
+        );
+    for folder in ["crates/wire", "crates/cli/cli"] {
+        fake = fake.with_file(
+            &format!("/r/{folder}/Cargo.toml"),
+            "[package]\nname = \"stand-in\"\n\n[lints]\nworkspace = true\n",
+        );
+    }
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::Clean);
+    assert_eq!(
+        fake.lines("docstring.yml"),
+        [
+            "ast-grep scan --rule tools/xtask/src/rules/docstring.yml --json=stream crates/wire crates/cli/cli"
+        ]
+    );
 }
 
 /// A scan of the docstrings that cannot start is a tool failure, never a pass.

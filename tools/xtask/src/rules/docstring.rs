@@ -298,15 +298,16 @@ mod tests {
     /// form with an indented item; each part missing alone, a first line of
     /// spaces among them; the labels out of order; two and three parts
     /// missing; two missing with the labels out of order; a `Scenario:` with
-    /// no empty line above it; and a first line that opens with `Scenario:`.
-    /// What varies is the doc.
+    /// no empty line above it; a first line that opens with `Scenario:`; each
+    /// label written inside a sentence and opening no line; and a line that
+    /// opens with `- ` above `Expected behavior:`, none below it. What varies
+    /// is the doc.
     ///
     /// Expected behavior:
     /// - each doc gives the words beside it, and the docs in the form give
     ///   none.
     #[test]
     fn each_doc_gives_the_words_of_what_it_lacks_every_part_named_once() {
-        let of = "The doc of the test `t`";
         let cases = [
             (
                 "A.\n\nScenario: x\nover two.\n\nExpected behavior:\n- y;\n  z.",
@@ -315,63 +316,66 @@ mod tests {
             ("A.\n\nScenario: x.\n\nExpected behavior:\n  - y.", None),
             (
                 "  \n\nScenario: x.\n\nExpected behavior:\n- y.",
-                Some(format!(
-                    "{of} holds no first line that says what the test holds."
-                )),
+                Some("holds no first line that says what the test holds."),
             ),
             (
                 "A.\n\nExpected behavior:\n- y.",
-                Some(format!(
-                    "{of} holds no paragraph that opens with `Scenario:`."
-                )),
+                Some("holds no paragraph that opens with `Scenario:`."),
             ),
             (
                 "A.\n\nScenario: x.",
-                Some(format!("{of} holds no `Expected behavior:` list.")),
+                Some("holds no `Expected behavior:` list."),
             ),
             (
                 "A.\n\nScenario: x.\n\nExpected behavior:\nnone.",
-                Some(format!("{of} holds no item under `Expected behavior:`.")),
+                Some("holds no item under `Expected behavior:`."),
             ),
             (
                 "A.\n\nExpected behavior:\n- y.\n\nScenario: x.",
-                Some(format!(
-                    "{of} states `Expected behavior:` before `Scenario:`."
-                )),
+                Some("states `Expected behavior:` before `Scenario:`."),
             ),
             (
                 "A.",
-                Some(format!(
-                    "{of} holds no paragraph that opens with `Scenario:` and no `Expected behavior:` list."
-                )),
+                Some(
+                    "holds no paragraph that opens with `Scenario:` and no `Expected behavior:` list.",
+                ),
             ),
             (
                 "",
-                Some(format!(
-                    "{of} holds no first line that says what the test holds, no paragraph that opens with `Scenario:` and no `Expected behavior:` list."
-                )),
+                Some(
+                    "holds no first line that says what the test holds, no paragraph that opens with `Scenario:` and no `Expected behavior:` list.",
+                ),
             ),
             (
                 "\nExpected behavior:\n\nScenario: x.",
-                Some(format!(
-                    "{of} holds no first line that says what the test holds and no item under `Expected behavior:`, and states `Expected behavior:` before `Scenario:`."
-                )),
+                Some(
+                    "holds no first line that says what the test holds and no item under `Expected behavior:`, and states `Expected behavior:` before `Scenario:`.",
+                ),
             ),
             (
                 "A.\nScenario: x.\n\nExpected behavior:\n- y.",
-                Some(format!(
-                    "{of} holds no paragraph that opens with `Scenario:`."
-                )),
+                Some("holds no paragraph that opens with `Scenario:`."),
             ),
             (
                 "Scenario: x.\n\nExpected behavior:\n- y.",
-                Some(format!(
-                    "{of} holds no paragraph that opens with `Scenario:`."
-                )),
+                Some("holds no paragraph that opens with `Scenario:`."),
+            ),
+            (
+                "A.\n\nIt names Scenario: inside a sentence.\n\nExpected behavior:\n- y.",
+                Some("holds no paragraph that opens with `Scenario:`."),
+            ),
+            (
+                "A.\n\nScenario: x.\n\nIt names Expected behavior: inside a sentence.\n- y.",
+                Some("holds no `Expected behavior:` list."),
+            ),
+            (
+                "A.\n\nScenario: x.\n- an item above the label.\n\nExpected behavior:\nnone.",
+                Some("holds no item under `Expected behavior:`."),
             ),
         ];
         for (text, expected) in cases {
             let lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
+            let expected = expected.map(|said| format!("The doc of the test `t` {said}"));
             assert_eq!(message("t", &lines), expected, "{text:?}");
         }
     }
