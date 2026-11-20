@@ -448,6 +448,7 @@ fn a_root_manifest_that_cannot_be_read_is_the_tool_s_failure() {
 /// map, then a hub.
 ///
 /// Expected behavior:
+/// - `verify --fast` exits 0 in both runs;
 /// - with the map changed, `verify --fast` passes and reads `cargo metadata`
 ///   twice, the context's and the lint's;
 /// - with the hub changed, it passes and reads it once, the context's;

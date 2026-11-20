@@ -23,6 +23,7 @@ fn skipped(err: &[String]) -> Vec<String> {
 /// no path.
 ///
 /// Expected behavior:
+/// - `verify` exits 0;
 /// - `verify` passes and prints no finding;
 /// - its first note names the empty change against `main`;
 /// - each stage of the list, `features` after `shear` and `release` after

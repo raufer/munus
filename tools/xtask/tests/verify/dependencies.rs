@@ -213,6 +213,7 @@ fn a_tool_whose_manifest_drops_publish_false_is_refused_in_the_rule_s_words() {
 /// run of `verify --fast`.
 ///
 /// Expected behavior:
+/// - the run exits 1;
 /// - the run prints what the real run printed: the tree's own finding at the
 ///   line of `jsonschema`, and the sixth at the line of `jsonschema-value`;
 /// - the sixth names `jsonschema-value`, the feature, the package and `cli`;
@@ -245,6 +246,7 @@ fn a_dependency_of_tests_that_turns_on_a_feature_of_a_shipped_crate_is_found_wit
 /// `jsonschema-value` for its tests with no feature.
 ///
 /// Expected behavior:
+/// - the run exits 1;
 /// - the run prints what the real run printed: the tree's own finding alone,
 ///   at the line of `jsonschema`;
 /// - the case names no `arbitrary_precision`.

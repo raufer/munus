@@ -321,6 +321,7 @@ fn every_case_of_the_policy_holds_the_policy_it_ran_under() {
 /// and cargo-deny refuses each of 51 crates, recorded from a real run.
 ///
 /// Expected behavior:
+/// - the run exits 1;
 /// - the run prints what the real run printed: one `[deny]` finding at
 ///   `deny.toml:1`, saying the policy allows no licence;
 /// - the case holds the policy it ran under, an empty file, and cargo-deny's

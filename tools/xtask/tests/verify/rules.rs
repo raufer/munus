@@ -236,6 +236,7 @@ fn a_file_of_500_lines_besides_its_tests_docstrings_fits() {
 /// after it: 514 lines, of which 501 count.
 ///
 /// Expected behavior:
+/// - `verify --fast` exits 1;
 /// - `verify --fast` gives one `STRUCT-001` finding, at the file's 514th line,
 ///   the first past 500 that counts, which says the 501 lines it counted and
 ///   the 13 of the docstrings that it did not.
@@ -262,6 +263,7 @@ fn one_line_more_than_500_besides_the_tests_docstrings_is_the_finding() {
 /// count, and 499 without the helper's doc.
 ///
 /// Expected behavior:
+/// - `verify --fast` exits 1;
 /// - `verify --fast` gives one `STRUCT-001` finding, at the helper, the first
 ///   line past 500 that counts, which says the 501 lines it counted and the
 ///   13 of the tests' docstrings that it did not.
@@ -291,6 +293,7 @@ fn a_file_pushed_past_500_lines_by_a_helper_s_doc_is_the_finding() {
 /// it found none in a real run.
 ///
 /// Expected behavior:
+/// - `verify --fast` exits 1;
 /// - `verify --fast` gives one `STRUCT-001` finding, at line 501, which says
 ///   the 501 lines it counted and names no docstring.
 #[test]

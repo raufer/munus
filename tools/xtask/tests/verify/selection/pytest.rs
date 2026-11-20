@@ -276,9 +276,11 @@ fn ignoring(trailers: &str) -> Fake {
 /// `collect_ignore` leaves the synopsis's file uncollected, beside a fault in
 /// the model, and a trailer names `collect_ignore`; the suite prints that 449
 /// passed, its report holds none of the synopsis's four tests, and pytest
-/// counts nothing left out. Beside `tests/test_synopsis.py`, the model holds a
-/// file of that name under `__pycache__`, one under a hidden folder, and one
-/// outside `testpaths`.
+/// counts nothing left out. Beside `tests/test_synopsis.py`, the model holds
+/// three other files whose names start with `test_`: a copy of that name in
+/// `tests/__pycache__/`, `test_hidden.py` in the hidden folder
+/// `tests/.hidden/`, and `test_variant.py` in `variants/`, outside
+/// `testpaths`.
 ///
 /// Expected behavior:
 /// - `verify --base main` exits 1;
