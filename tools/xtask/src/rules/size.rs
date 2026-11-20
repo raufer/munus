@@ -98,7 +98,7 @@ impl Stage for Sizes {
                 let path = relative(&file.to_string_lossy(), &context.root);
                 match system.read(&file) {
                     Ok(text) if text.lines().count() > FILE_LINES => {
-                        long.push((path.clone(), text))
+                        long.push((path.clone(), text));
                     }
                     Ok(_) => {}
                     Err(why) => outcome.failures.push(ToolFailure::new(
@@ -113,15 +113,11 @@ impl Stage for Sizes {
                 let paths: Vec<&str> = long.iter().map(|(path, _)| path.as_str()).collect();
                 match docstrings(context, system, &paths) {
                     Ok(left_out) => {
-                        outcome
-                            .findings
-                            .extend(long.iter().filter_map(|(path, text)| {
-                                counted_finding(
-                                    path,
-                                    text,
-                                    left_out.get(path).unwrap_or(&BTreeSet::new()),
-                                )
-                            }))
+                        let none = BTreeSet::new();
+                        for (path, text) in &long {
+                            let lines = left_out.get(path).unwrap_or(&none);
+                            outcome.findings.extend(counted_finding(path, text, lines));
+                        }
                     }
                     Err(failed) => outcome.absorb(failed),
                 }
