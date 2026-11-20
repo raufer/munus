@@ -131,10 +131,24 @@ jobs:
           rustc --version
       - name: Build the program
         run: cargo build --release --locked -p munus --target "$TARGET"
-      - name: Pack the archive, the wheel and the npm package, each with the one binary
+      - id: pins
+        name: Read uv's pin
         run: |
-          python3 --version
-          python3 -I packaging/package.py platform --target "$TARGET" --binary "target/$TARGET/release/munus" --out out
+          uv=$(python3 -I packaging/package.py pin uv)
+          echo "uv=$uv" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ steps.pins.outputs.uv }}
+          enable-cache: false
+      - name: Install hatchling and what it needs, each by its hash in the lock, and check their licences
+        run: |
+          uv venv --no-config --python python3 wheel-env
+          uv pip install --no-config --python wheel-env --require-hashes --only-binary :all: -r packaging/wheel/build.txt
+          wheel-env/bin/python -I packaging/package.py build-licences
+      - name: Pack the archive, the wheel (by hatchling) and the npm package, each with the one binary
+        run: |
+          wheel-env/bin/python --version
+          wheel-env/bin/python -I packaging/package.py platform --target "$TARGET" --binary "target/$TARGET/release/munus" --out out
           shasum -a 256 "target/$TARGET/release/munus" out/*.tar.gz out/*.whl out/*.tgz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -455,10 +469,9 @@ jobs:
           path: artefacts
       - name: Run the program with uvx and npx on musl, from the files alone
         run: |
-          uv_pin=$(python3 -I packaging/package.py pin uv)
-          docker run --rm -v "$PWD:/w:ro" -e WHEEL -e PLATFORM_PACKAGE -e CHOOSER -e UV_PIN="$uv_pin" "$ALPINE" sh -euc '
+          docker run --rm -v "$PWD:/w:ro" -e WHEEL -e PLATFORM_PACKAGE -e CHOOSER "$ALPINE" sh -euc '
             apk add --no-cache python3 py3-pip nodejs npm > /dev/null
-            pip install --quiet --break-system-packages "uv==$UV_PIN"
+            pip install --quiet --break-system-packages --require-hashes --only-binary :all: -r /w/packaging/musl/uv.txt
             uv --version
             uvx --offline --no-index --no-config --isolated --from "/w/artefacts/$WHEEL" munus describe > /tmp/uvx.txt
             python3 -I /w/packaging/package.py answer /tmp/uvx.txt

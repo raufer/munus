@@ -7,6 +7,10 @@
 //! the packages in the producer's order (`package.py npm-order`), every
 //! platform's first and the package that chooses last; and `publish-github`
 //! waits on the three registries, so that the release on GitHub comes last.
+//! `build` installs hatchling and what it needs from `packaging/wheel/build.txt`
+//! with every hash required, and checks their licences before it packs; and
+//! every `pip install` of the workflow installs a lock of `packaging/` with
+//! every hash required, as `prove-musl` installs `uv`.
 //! A dry run publishes nothing: each publishing job runs only when `publish`
 //! is ticked, which [`super::shape`] holds, so it makes no attestation.
 
@@ -22,6 +26,15 @@ const NPM_ORDER: &str = "packaging/package.py npm-order";
 
 /// `PyPI`'s own publishing action, which attests each file it uploads.
 const PYPI_ACTION: &str = "uses: pypa/gh-action-pypi-publish@";
+
+/// How `build` installs what writes the wheel: the lock, every hash required.
+const BUILD_INSTALL: &str = "--require-hashes --only-binary :all: -r packaging/wheel/build.txt";
+
+/// The check of the build tools' licences, as a step runs it.
+const BUILD_LICENCES: &str = "packaging/package.py build-licences";
+
+/// The producer's packing of a platform, as a step runs it.
+const PLATFORM: &str = "packaging/package.py platform";
 
 /// The jobs that publish to a registry, which the release on GitHub follows.
 const REGISTRIES: [&str; 3] = ["publish-crates", "publish-pypi", "publish-npm"];
@@ -47,6 +60,14 @@ pub fn publishing(text: &str) -> Vec<Finding> {
                 fix,
             )),
         };
+    need(
+        "build",
+        "does not install what writes the wheel from its lock with every hash required, and check their licences, before it packs",
+        &format!(
+            "Install with `uv pip install --no-config --python wheel-env {BUILD_INSTALL}`, then run `wheel-env/bin/python -I {BUILD_LICENCES}`, before `{PLATFORM}`."
+        ),
+        &|job| before(job, BUILD_INSTALL, BUILD_LICENCES) && before(job, BUILD_LICENCES, PLATFORM),
+    );
     need(
         "prove",
         "does not check the wheel against the one list of what it may hold",
@@ -82,6 +103,16 @@ pub fn publishing(text: &str) -> Vec<Finding> {
                 .is_some_and(|needs| REGISTRIES.iter().all(|registry| needs.contains(registry)))
         },
     );
+    for job in &all {
+        for line in job.lines.iter().filter(|line| line.contains("pip install")) {
+            let locked = line.contains("--require-hashes")
+                && line.contains("packaging/")
+                && line.contains(" -r ");
+            if !locked {
+                found.push(at(job.line, &format!("The job `{}` installs from an index without a lock's hashes: `{}`", job.name, line.trim()), "Install a lock of `packaging/` with `--require-hashes`, which names each package at one version with its hashes."));
+            }
+        }
+    }
     found
 }
 
@@ -117,7 +148,7 @@ fn at(line: u32, message: &str, fix: &str) -> Finding {
 mod tests {
     use super::publishing;
 
-    const JOBS: &str = "jobs:\n  prove:\n    steps:\n      - run: python3 -I packaging/package.py check-wheel \"artefacts/$WHEEL\"\n  publish-pypi:\n    steps:\n      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n      - uses: pypa/gh-action-pypi-publish@abc # v1\n        with:\n          packages-dir: wheels/\n  publish-npm:\n    steps:\n      - run: order=$(python3 -I packaging/package.py npm-order --within artefacts)\n  publish-github:\n    needs: [plan, publish-crates, publish-pypi, publish-npm]\n";
+    const JOBS: &str = "jobs:\n  build:\n    steps:\n      - run: uv pip install --no-config --python wheel-env --require-hashes --only-binary :all: -r packaging/wheel/build.txt\n      - run: wheel-env/bin/python -I packaging/package.py build-licences\n      - run: wheel-env/bin/python -I packaging/package.py platform --target x\n  prove-musl:\n    steps:\n      - run: pip install --quiet --require-hashes --only-binary :all: -r /w/packaging/musl/uv.txt\n  prove:\n    steps:\n      - run: python3 -I packaging/package.py check-wheel \"artefacts/$WHEEL\"\n  publish-pypi:\n    steps:\n      - run: python3 -I packaging/package.py check-wheel wheels/*.whl\n      - uses: pypa/gh-action-pypi-publish@abc # v1\n        with:\n          packages-dir: wheels/\n  publish-npm:\n    steps:\n      - run: order=$(python3 -I packaging/package.py npm-order --within artefacts)\n  publish-github:\n    needs: [plan, publish-crates, publish-pypi, publish-npm]\n";
 
     fn said(text: &str) -> Vec<String> {
         publishing(text)
@@ -147,5 +178,43 @@ mod tests {
         assert!(unchecked[0].contains("The job `prove` does not check the wheel"));
         let gone = said(&JOBS.replace("  publish-npm:", "  publish-npm-later:"));
         assert!(gone[0].contains("has no job `publish-npm`"));
+    }
+
+    #[test]
+    fn what_builds_the_wheel_and_uv_come_from_their_locks_by_hash() {
+        let unhashed = said(&JOBS.replace(
+            "--require-hashes --only-binary :all: -r packaging/wheel/build.txt",
+            "hatchling==1.33.0",
+        ));
+        assert!(
+            unhashed
+                .iter()
+                .any(|m| m.contains("The job `build` does not install")),
+            "{unhashed:?}"
+        );
+        assert!(
+            unhashed
+                .iter()
+                .any(|m| m.contains("installs from an index without a lock's hashes")),
+            "{unhashed:?}"
+        );
+        let unchecked = said(&JOBS.replace(" build-licences", " other"));
+        assert!(
+            unchecked[0].contains("check their licences"),
+            "{unchecked:?}"
+        );
+        let late = said(&JOBS.replace(
+            "build-licences\n      - run: wheel-env/bin/python -I packaging/package.py platform",
+            "platform\n      - run: wheel-env/bin/python -I packaging/package.py build-licences",
+        ));
+        assert!(late[0].contains("before it packs"), "{late:?}");
+        let uv = said(&JOBS.replace(
+            "--require-hashes --only-binary :all: -r /w/packaging/musl/uv.txt",
+            "uv==0.13.6",
+        ));
+        assert!(
+            uv[0].contains("The job `prove-musl` installs from an index"),
+            "{uv:?}"
+        );
     }
 }

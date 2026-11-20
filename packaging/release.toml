@@ -49,3 +49,12 @@ target = "x86_64-unknown-linux-musl"
 runner = "ubuntu-24.04"
 npm = "linux-x64"
 wheel = ["manylinux_2_17_x86_64", "manylinux2014_x86_64", "musllinux_1_1_x86_64"]
+
+# The one licence outside `allow` of `deny.toml` that the release admits, and
+# only for the package it names: pathspec, which hatchling needs to write the
+# wheels. It runs at build time alone, and none of its code is in an artefact:
+# a wheel holds one list of files and names no dependency. `package.py
+# build-licences` refuses any other package under it, and any wider exception.
+[[build-licence-exception]]
+package = "pathspec"
+licence = "MPL-2.0"

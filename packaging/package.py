@@ -26,7 +26,9 @@ Run with `uv run --no-project packaging/package.py <command>`:
   `tools/xtask/Cargo.toml` pins for TOOL, so that the workflow installs it
   at its one pin.
 - `platform --target T --binary B --out D` writes, from the binary B built
-  for T, the archive, the wheel and T's npm package into D.
+  for T, the archive, the wheel and T's npm package into D. hatchling writes
+  the wheel, so this command runs with the interpreter of an environment
+  installed from `wheel/build.txt`.
 - `chooser --out D` writes the npm package that chooses a platform's
   package into D, and its folder unpacked.
 - `bom-folder --platforms P --out D` writes into D a `package.json` of the
@@ -39,14 +41,19 @@ Run with `uv run --no-project packaging/package.py <command>`:
   before it is uploaded.
 - `npm-order --within D` prints the npm packages in D in the order npm
   receives them: every platform's, then the package that chooses.
+- `build-licences` checks the licence of every package of the build's
+  environment against `allow` of `deny.toml` and `release.toml`'s one
+  exception, run by that environment's interpreter.
 - `check` runs the producer's own cases, for the stage `release`.
 
 Every artefact takes the version of the workspace, `version` of
 `[workspace.package]` in the root `Cargo.toml`, in one of the forms of
-`VERSION`, and its names from `release.toml`; nothing here states either. Standard
-library only, and every file it writes is the same for the same input, byte
-for byte, whatever machine or Node writes it: the npm packages are packed
-here, not by `npm pack`.
+`VERSION`, and its names from `release.toml`; nothing here states either. The
+standard library only, but for the wheel, which hatchling writes from the
+lock's environment through `wheel/hatch_build.py`; every file it writes is
+the same for the same input, byte for byte, whatever machine or Node writes
+it: the npm packages are packed here, not by `npm pack`, and the wheel is
+built twice and refused unless both builds are the same bytes.
 """
 
 import sys
@@ -56,6 +63,7 @@ if sys.version_info < (3, 11):
 
 import argparse
 import base64
+import email
 import gzip
 import hashlib
 import io
@@ -75,6 +83,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RELEASE = ROOT / "packaging" / "release.toml"
 LAUNCHER = ROOT / "packaging" / "npm" / "munus.js"
+WHEEL_HOOK = ROOT / "packaging" / "wheel" / "hatch_build.py"
+# What builds the wheel, and the `uv` that `prove-musl` installs on Alpine:
+# each a lock of one version and its hashes per package.
+BUILD_LOCK = ROOT / "packaging" / "wheel" / "build.txt"
+UV_LOCK = ROOT / "packaging" / "musl" / "uv.txt"
+# The licence policy for what the project depends on: `allow` of `[licenses]`.
+POLICY = ROOT / "deny.toml"
 PROGRAM = "munus"
 PROGRAM_CRATE = ROOT / "crates" / "hosts" / PROGRAM
 LICENCE_FILES = ("LICENSE", "NOTICE")
@@ -121,6 +136,7 @@ class Release:
         self.project: str = release["pypi-project"]
         self.scope: str = release["npm-scope"]
         self.platforms: list[dict] = release["platform"]
+        self.exceptions: list[dict] = release.get("build-licence-exception", [])
         self.version: str = workspace["workspace"]["package"]["version"]
         self.python_version: str = python_spelling(self.version)
         self.licence: str = workspace["workspace"]["package"]["license"]
@@ -205,21 +221,10 @@ class Release:
         return self.npm_manifest(PROGRAM, extra)
 
     def metadata(self) -> str:
-        """Every wheel's `METADATA`, in the core metadata's version 2.4."""
-        return "\n".join(
-            [
-                "Metadata-Version: 2.4",
-                f"Name: {self.project}",
-                f"Version: {self.python_version}",
-                f"Summary: {self.description}",
-                f"License-Expression: {self.licence}",
-                *[f"License-File: {licence}" for licence in LICENCE_FILES],
-                f"Project-URL: Repository, {self.repository}",
-                "Description-Content-Type: text/markdown",
-                "",
-                self.readme,
-            ]
-        )
+        """The name and version that every wheel's `METADATA` carries, as
+        hatchling reads them from the project `wheel_project` writes."""
+        project = tomllib.loads(wheel_project(self, self.platforms[0]))["project"]
+        return f"Name: {project['name']}\nVersion: {project['version']}\n"
 
 
 def macos_binary(binary: bytes) -> tuple[str, tuple[int, int]]:
@@ -318,22 +323,80 @@ def record_line(name: str, data: bytes) -> str:
     return f"{name},sha256={digest},{len(data)}"
 
 
-def wheel(release: Release, platform: dict, binary: bytes, out: Path) -> Path:
-    """A wheel whose only content is the program, in the binary distribution
-    format of Python's packaging specifications: the program under `.data/scripts/`,
-    `METADATA`, `WHEEL`, the licence files and `RECORD`."""
-    name = release.project.replace("-", "_")
-    stem = f"{name}-{release.python_version}"
-    info = f"{stem}.dist-info"
-    wheel_file = "\n".join(
-        ["Wheel-Version: 1.0", "Root-Is-Purelib: false", *[f"Tag: py3-none-{tag}" for tag in platform["wheel"]], ""]
+def wheel_project(release: Release, platform: dict) -> str:
+    """The `pyproject.toml` from which hatchling writes a platform's wheel:
+    the release's names and version, core metadata 2.4, and the hook with the
+    program and the tag. Strings are written as JSON writes them, which TOML
+    reads alike."""
+    q = json.dumps
+    tag = f"py3-none-{'.'.join(platform['wheel'])}"
+    return "\n".join(
+        [
+            "[build-system]",
+            f"requires = [{q('hatchling')}]",
+            f"build-backend = {q('hatchling.build')}",
+            "",
+            "[project]",
+            f"name = {q(release.project)}",
+            f"version = {q(release.python_version)}",
+            f"description = {q(release.description)}",
+            f"readme = {{ file = {q('README.md')}, content-type = {q('text/markdown')} }}",
+            f"license = {q(release.licence)}",
+            f"license-files = [{', '.join(q(name) for name in LICENCE_FILES)}]",
+            "",
+            "[project.urls]",
+            f"Repository = {q(release.repository)}",
+            "",
+            "[tool.hatch.build.targets.wheel]",
+            "bypass-selection = true",
+            f"core-metadata-version = {q('2.4')}",
+            "",
+            "[tool.hatch.build.targets.wheel.hooks.custom]",
+            f"path = {q(WHEEL_HOOK.name)}",
+            f"program = {q(PROGRAM)}",
+            f"tag = {q(tag)}",
+            "",
+        ]
     )
-    files = [(f"{stem}.data/scripts/{PROGRAM}", binary, 0o755)]
-    files += [(f"{info}/licenses/{licence}", data, 0o644) for licence, data in licence_files()]
-    files += [(f"{info}/METADATA", release.metadata().encode(), 0o644), (f"{info}/WHEEL", wheel_file.encode(), 0o644)]
-    record = [record_line(path, data) for path, data, _ in files] + [f"{info}/RECORD,,", ""]
-    files.append((f"{info}/RECORD", "\n".join(record).encode(), 0o644))
-    path = write_zip(out / release.wheel_name(platform), files)
+
+
+def hatchling_build(release: Release, platform: dict, binary: bytes, out: Path) -> Path:
+    """One build of the platform's wheel by hatchling, through the hook
+    `wheel/hatch_build.py`, from a folder that holds the project, the hook,
+    the readme, the licence files and the program, and nothing else, with
+    `SOURCE_DATE_EPOCH` fixed. hatchling is the one installed beside the
+    interpreter that runs this, from `wheel/build.txt`; nothing is fetched."""
+    with tempfile.TemporaryDirectory() as folder:
+        project = Path(folder)
+        write_bytes(project / "pyproject.toml", wheel_project(release, platform).encode())
+        write_bytes(project / WHEEL_HOOK.name, WHEEL_HOOK.read_bytes())
+        write_bytes(project / "README.md", release.readme.encode())
+        for name, data in licence_files():
+            write_bytes(project / name, data)
+        write_bytes(project / PROGRAM, binary, 0o755)
+        out.mkdir(parents=True, exist_ok=True)
+        build = "import sys\nfrom hatchling.build import build_wheel\nprint(build_wheel(sys.argv[1]))"
+        environment = {"PATH": "/usr/bin:/bin", "SOURCE_DATE_EPOCH": str(EPOCH_SECONDS)}
+        done = subprocess.run([sys.executable, "-I", "-c", build, str(out.resolve())], cwd=project, env=environment, capture_output=True, text=True)
+    if done.returncode != 0:
+        sys.exit(f"package.py: hatchling did not write the wheel: {done.stderr.strip()}")
+    return out / done.stdout.strip().splitlines()[-1]
+
+
+def wheel(release: Release, platform: dict, binary: bytes, out: Path) -> Path:
+    """The platform's wheel, written by hatchling: the program, kept byte for
+    byte, under `.data/scripts/`, and hatchling's `METADATA`, `WHEEL`, licence
+    files and `RECORD`. Refused before the build when a tag is one PyPI
+    refuses; built twice, and refused unless both builds are the same bytes
+    and the wheel holds the one list (`wheel_problems`) with this binary."""
+    refused = [tag for tag in platform["wheel"] if not pypi_accepts(tag)]
+    if refused:
+        sys.exit(f"package.py: PyPI refuses the platform tag `{refused[0]}`, so no wheel is written.")
+    with tempfile.TemporaryDirectory() as folder:
+        again = hatchling_build(release, platform, binary, Path(folder))
+        path = hatchling_build(release, platform, binary, out)
+        if again.read_bytes() != path.read_bytes():
+            sys.exit(f"package.py: two builds of `{path.name}` differ, and a wheel is the same bytes from the same binary.")
     problems = wheel_problems(path, release, platform, binary)
     if problems:
         sys.exit(f"package.py: the wheel `{path.name}` is wrong: " + "; ".join(problems) + ".")
@@ -424,11 +487,116 @@ def wheel_problems(path: Path, release: Release, platform: dict, binary: bytes |
     if tags != sorted(f"py3-none-{tag}" for tag in platform["wheel"]):
         problems.append(f"its `WHEEL` gives the tags {tags}, and its name the platform's")
     metadata = data.get(f"{info}/METADATA", b"").decode().splitlines()
+    if any(line.startswith("Requires-Dist:") for line in metadata):
+        problems.append("its `METADATA` names a dependency, which an installer would fetch beside the program")
     if f"Name: {release.project}" not in metadata or f"Version: {release.python_version}" not in metadata:
         problems.append(f"its `METADATA` does not name `{release.project}` at `{release.python_version}`")
     if binary is not None and script in data and data[script] != binary:
         problems.append("its program is not the binary it was made from, byte for byte")
     return problems
+
+
+# Each requirement of a lock: one package at one version, maybe with a marker.
+LOCKED = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)==([0-9][A-Za-z0-9.!+]*)(?: ;.*)?")
+
+
+def normal(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def lock_problems(text: str) -> list[str]:
+    """What is wrong with a lock: a requirement that is not one package at
+    one version (`name==version`), or one with no `--hash=sha256:` under it."""
+    problems: list[str] = []
+    hashes: dict[str, int] = {}
+    current = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("--hash=sha256:"):
+            if current is not None:
+                hashes[current] += 1
+            continue
+        requirement = line.removesuffix("\\").strip()
+        found = LOCKED.fullmatch(requirement)
+        if found is None:
+            problems.append(f"`{requirement}` is not one package at one version")
+            current = None
+            continue
+        current = normal(found[1])
+        hashes[current] = 0
+    return problems + [f"`{name}` has no hash" for name, count in hashes.items() if count == 0]
+
+
+def locked(text: str) -> dict[str, str]:
+    """Each package a lock names, with its version."""
+    found = (LOCKED.fullmatch(line.strip().removesuffix("\\").strip()) for line in text.splitlines())
+    return {normal(match[1]): match[2] for match in found if match}
+
+
+# The SPDX id of each licence classifier that a build tool states in place of
+# an expression; a classifier that names no one licence is not read.
+CLASSIFIERS = {
+    "License :: OSI Approved :: MIT License": "MIT",
+    "License :: OSI Approved :: Apache Software License": "Apache-2.0",
+    "License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0",
+}
+
+
+def licences_of(metadata) -> list[str]:
+    """The licences a distribution states, as SPDX ids, any one of which it
+    may be used under: its `License-Expression` split at `OR`, else a
+    `License` that is one id, else its licence classifiers."""
+    expression = metadata.get("License-Expression")
+    if expression:
+        return [part.strip("() ") for part in expression.split(" OR ")]
+    stated = (metadata.get("License") or "").strip()
+    if re.fullmatch(r"[A-Za-z0-9.+-]+", stated):
+        return [stated]
+    return [CLASSIFIERS[c] for c in metadata.get_all("Classifier") or [] if c in CLASSIFIERS]
+
+
+def build_licence_problems(found: dict[str, list[str]], allow: set[str], exceptions: list[dict], lock: set[str]) -> list[str]:
+    """What breaks the licence policy among the build's tools: `found` gives
+    each installed package's licences. A package is admitted under a licence
+    of `allow`, or under the one licence an exception names for it, by name.
+    An exception names one locked package and one licence outside `allow`,
+    and nothing more; a package installed and not locked, or whose licence
+    cannot be read, is refused."""
+    problems = []
+    for exception in exceptions:
+        named = exception.get("package", "")
+        if set(exception) != {"package", "licence"} or not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", named) or exception["licence"] in allow:
+            problems.append(f"the exception {exception} is not one package and one licence outside the allow list")
+        elif normal(named) not in lock:
+            problems.append(f"the exception names `{named}`, which the build's lock does not hold")
+    excepted = {(normal(e.get("package", "")), e.get("licence")) for e in exceptions}
+    for package, licences in sorted(found.items()):
+        if package not in lock:
+            problems.append(f"`{package}` is installed for the build and not locked")
+        if not licences:
+            problems.append(f"`{package}` states no licence that can be read")
+        elif not any(licence in allow or (package, licence) in excepted for licence in licences):
+            problems.append(f"`{package}` is {' OR '.join(licences)}, which the policy does not admit for it")
+    return problems
+
+
+def build_licences(release: Release) -> None:
+    """Checks the licence of every package installed beside this interpreter,
+    which is the build's environment, against the policy: `allow` of
+    `deny.toml`, and `release.toml`'s exceptions. Exits non-zero on any
+    problem."""
+    from importlib.metadata import distributions
+
+    found = {normal(d.metadata["Name"]): licences_of(d.metadata) for d in distributions()}
+    allow = set(read_toml(POLICY)["licenses"]["allow"])
+    problems = build_licence_problems(found, allow, release.exceptions, set(locked(BUILD_LOCK.read_text())))
+    for package, licences in sorted(found.items()):
+        print(f"{package}: {' OR '.join(licences) or 'no licence read'}")
+    if problems:
+        sys.exit("package.py: " + "; ".join(problems) + ".")
+    print("every build tool's licence is one the policy admits")
 
 
 def npm_package(release: Release, word: str, manifest: dict, program: tuple[str, bytes], out: Path) -> Path:
@@ -507,11 +675,18 @@ def self_check(release: Release) -> None:
     platform = release.platforms[0]
     program = b"\x7fprogram"
     results: list[tuple[str, bool]] = []
+    stem = f"{release.project.replace('-', '_')}-{release.python_version}"
+    info = f"{stem}.dist-info"
+    script = f"{stem}.data/scripts/{PROGRAM}"
+    tags = "".join(f"Tag: py3-none-{tag}\n" for tag in platform["wheel"])
+    # A wheel laid out by hand as hatchling lays it out, for the cases: the
+    # stage runs them with no hatchling installed.
+    files = [(script, program, 0o755), (f"{info}/METADATA", f"Metadata-Version: 2.4\n{release.metadata()}".encode(), 0o644)]
+    files += [(f"{info}/WHEEL", f"Wheel-Version: 1.0\nRoot-Is-Purelib: false\n{tags}".encode(), 0o644)]
+    files += [(f"{info}/licenses/{name}", data, 0o644) for name, data in licence_files()]
+    files.append((f"{info}/RECORD", "".join(f"{record_line(n, d)}\n" for n, d, _ in files).encode() + f"{info}/RECORD,,\n".encode(), 0o644))
     with tempfile.TemporaryDirectory() as folder:
-        good = wheel(release, platform, program, Path(folder) / "good")
-        with zipfile.ZipFile(good) as zip_file:
-            files = [(i.filename, zip_file.read(i.filename), (i.external_attr >> 16) & 0o777) for i in zip_file.infolist()]
-        script = files[0][0]
+        good = write_zip(Path(folder) / "good" / release.wheel_name(platform), files)
 
         def planted(name: str, change, words: str, binary: bytes | None = None) -> None:
             with warnings.catch_warnings():
@@ -523,6 +698,13 @@ def self_check(release: Release) -> None:
 
         results.append(("the release's wheel holds what the list gives", wheel_problems(good, release, platform, program) == []))
         planted("holds-one-more-file", lambda f: [*f[:-1], ("munus/__init__.py", b"", 0o644), f[-1]], "which no wheel of the release may hold")
+        planted("holds-a-file-of-pathspec", lambda f: [*f[:-1], ("pathspec/__init__.py", b"", 0o644), f[-1]], "`pathspec/__init__.py`, which no wheel")
+        planted("holds-a-file-of-hatchling", lambda f: [*f[:-1], ("hatchling/build.py", b"", 0o644), f[-1]], "`hatchling/build.py`, which no wheel")
+        planted(
+            "names-a-dependency",
+            lambda f: [(n, d + b"Requires-Dist: pathspec\n", m) if n.endswith("/METADATA") else (n, d, m) for n, d, m in f],
+            "names a dependency",
+        )
         planted("lacks-the-program", lambda f: f[1:], f"lacks `{script}`")
         planted("holds-the-program-unexecutable", lambda f: [(f[0][0], f[0][1], 0o644), *f[1:]], "has mode 0o644")
         planted("holds-another-program-than-its-record", lambda f: [(f[0][0], b"other", 0o755), *f[1:]], "`RECORD`")
@@ -545,6 +727,27 @@ def self_check(release: Release) -> None:
     for tag in ("linux_x86_64", "macosx_11_5_arm64", "macosx_16_0_arm64", "musllinux_1_1_ppc64", "manylinux_2_17_riscv32"):
         results.append((f"PyPI's rule refuses `{tag}`", not pypi_accepts(tag)))
     results.append(("every platform of `release.toml` carries tags PyPI accepts", all(pypi_accepts(t) for p in release.platforms for t in p["wheel"])))
+    build_lock, uv_lock = BUILD_LOCK.read_text(), UV_LOCK.read_text()
+    results.append(("the build's lock and uv's lock each pin one version a package, with hashes", lock_problems(build_lock) == [] and lock_problems(uv_lock) == []))
+    results.append(("a lock line with a range is refused", any("one package at one version" in p for p in lock_problems(build_lock.replace("hatchling==", "hatchling>=", 1)))))
+    unhashed = "\n".join(line for line in build_lock.splitlines() if not line.strip().startswith("--hash=")) + "\n"
+    results.append(("a lock line with no hash is refused", "`hatchling` has no hash" in lock_problems(unhashed)))
+    uv_pin = read_toml(ROOT / "tools" / "xtask" / "Cargo.toml")["package"]["metadata"]["pins"]["uv"]
+    results.append(("uv's lock holds uv at its pin, and nothing else", locked(uv_lock) == {"uv": uv_pin}))
+    lock = set(locked(build_lock))
+    allow = set(read_toml(POLICY)["licenses"]["allow"])
+    stated = {"hatchling": ["MIT"], "packaging": ["Apache-2.0", "BSD-2-Clause"], "pathspec": ["MPL-2.0"], "pluggy": ["MIT"], "tomlkit": ["MIT"], "trove-classifiers": ["Apache-2.0"]}
+    results.append(("the build's tools, as they state their licences, are admitted", set(stated) == lock and build_licence_problems(stated, allow, release.exceptions, lock) == []))
+    results.append(("a second MPL-2.0 package is refused", any("`tomlkit` is MPL-2.0" in p for p in build_licence_problems({**stated, "tomlkit": ["MPL-2.0"]}, allow, release.exceptions, lock))))
+    results.append(("pathspec under another licence is refused", any("`pathspec` is GPL-3.0-only" in p for p in build_licence_problems({**stated, "pathspec": ["GPL-3.0-only"]}, allow, release.exceptions, lock))))
+    wide = [{"package": "*", "licence": "MPL-2.0"}]
+    results.append(("an exception for every package is refused", any("is not one package" in p for p in build_licence_problems(stated, allow, wide, lock))))
+    results.append(("an exception for a package the build does not lock is refused", any("does not hold" in p for p in build_licence_problems(stated, allow, [{"package": "other", "licence": "MPL-2.0"}], lock))))
+    results.append(("a tool installed and not locked is refused", any("not locked" in p for p in build_licence_problems({**stated, "extra": ["MIT"]}, allow, release.exceptions, lock))))
+    results.append(("a tool whose licence cannot be read is refused", any("no licence" in p for p in build_licence_problems({**stated, "pluggy": []}, allow, release.exceptions, lock))))
+    read = email.message_from_string("License-Expression: Apache-2.0 OR BSD-2-Clause\n\n")
+    classified = email.message_from_string("Classifier: License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)\n\n")
+    results.append(("a licence is read from an expression, a `License` id or a classifier", licences_of(read) == ["Apache-2.0", "BSD-2-Clause"] and licences_of(email.message_from_string("License: MIT\n\n")) == ["MIT"] and licences_of(classified) == ["MPL-2.0"]))
     order = npm_order(release)
     platforms = [release.npm_file(p["npm"]) for p in release.platforms]
     results.append(("npm receives every platform's package once, then the package that chooses, last", order[:-1] == platforms and order[-1] == release.npm_file(PROGRAM)))
@@ -593,6 +796,7 @@ def main() -> None:
     commands.add_parser("check-wheel").add_argument("files", nargs="+", type=Path)
     commands.add_parser("npm-order").add_argument("--within", required=True)
     commands.add_parser("check")
+    commands.add_parser("build-licences")
     bom_folder = commands.add_parser("bom-folder")
     bom_folder.add_argument("--platforms", required=True, type=Path)
     bom_folder.add_argument("--out", required=True, type=Path)
@@ -624,6 +828,8 @@ def main() -> None:
         print("\n".join(f"{args.within.rstrip('/')}/{name}" for name in npm_order(release)))
     elif args.command == "check":
         self_check(release)
+    elif args.command == "build-licences":
+        build_licences(release)
     elif args.command == "version":
         print(json.dumps({
             "version": release.version,
