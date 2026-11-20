@@ -66,7 +66,7 @@ macro_rules! questions {
                     $(Question::$kind(key) => match from.$field.get(key) {
                         Some(value) => {
                             self.$field.insert(key.clone(), value.clone());
-                            true
+                            false
                         }
                         None => false,
                     },)*

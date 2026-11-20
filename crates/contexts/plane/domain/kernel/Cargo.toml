@@ -10,6 +10,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
+autotests = false
 # The package holds what builds the crate, says what it is and carries the
 # licence; its tests and hubs stay in the repository.
 include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
