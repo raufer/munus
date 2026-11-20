@@ -7,6 +7,7 @@
 
 mod declared;
 mod modules;
+mod order;
 mod version;
 
 use xtask::finding::Exit;

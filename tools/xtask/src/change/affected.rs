@@ -24,9 +24,7 @@
 
 use std::path::Path;
 
-use crate::change::reads::Reads;
-use crate::changed::Change;
-use crate::context::{Context, Package};
+use crate::context::{Change, Context, Package, Reads};
 
 /// The files outside every crate that every crate's build or tests read.
 pub const WORKSPACE_FILES: [&str; 11] = [
@@ -160,9 +158,7 @@ pub fn packages(scope: &Scope, whole: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::{Affected, Scope, packages, scope};
-    use crate::change::reads::{Read, Reads};
-    use crate::changed::{Change, Changed};
-    use crate::context::{Context, Package};
+    use crate::context::{Change, Changed, Context, Package, Read, Reads};
     use std::path::PathBuf;
 
     /// A workspace of the tool, two crates whose folders begin alike,

@@ -28,9 +28,9 @@ use serde_json::Value;
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome};
+use crate::stage::tool::{Tool, cargo};
 use crate::stage::{Decision, Kind, Stage};
 use crate::stages::dependencies::{Members, changes_declarations, section};
-use crate::stages::{Tool, cargo};
 use crate::system::System;
 use words::{about, fix, message};
 

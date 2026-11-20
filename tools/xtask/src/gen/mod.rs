@@ -38,11 +38,10 @@ pub mod copies;
 pub mod report;
 
 use crate::affected::WORKSPACE_FILES;
-use crate::changed::Change;
-use crate::context::Context;
+use crate::context::{Change, Context, NO_COMMIT};
 use crate::finding::Outcome;
+use crate::stage::tool::{CARGO_INSTALL, Tool, cargo};
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::{CARGO_INSTALL, Tool, cargo};
 use crate::system::{Invocation, System};
 
 /// The id of a stale generated file.
@@ -50,10 +49,6 @@ pub const STALE: &str = "gen";
 
 /// The id of a change that an older client could not read.
 pub const OUT_003: &str = "OUT-003";
-
-/// What the changed set names as the commit it is measured from in a
-/// repository with no commit, as [`crate::changed::read`] writes it.
-pub const NO_COMMIT: &str = "no commit";
 
 /// Holds one generator: what runs it, what concerns it, and which of its
 /// files a change is held to against the base.

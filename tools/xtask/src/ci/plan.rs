@@ -32,7 +32,8 @@
 //! against the `main` it merges into, so nothing is lost. [`against`] gives
 //! that base, which `ci plan` prints as `against=`.
 
-use crate::changed::{Base, Change};
+use crate::changed::Base;
+use crate::context::Change;
 
 /// The jobs that every run is due.
 const ALWAYS: [&str; 1] = ["plan"];
@@ -154,7 +155,8 @@ fn dependencies(change: &Change) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{MERGED, against, due};
-    use crate::changed::{Base, Change, Changed};
+    use crate::changed::Base;
+    use crate::context::{Change, Changed};
 
     fn change(paths: &[&str]) -> Change {
         Change::Known {

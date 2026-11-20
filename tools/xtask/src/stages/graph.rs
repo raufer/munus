@@ -13,7 +13,7 @@ use serde_json::Value;
 use crate::affected::{Scope, scope};
 use crate::context::Context;
 use crate::map::workspace::{self, Section};
-use crate::stages::cargo;
+use crate::stage::tool::cargo;
 use crate::system::System;
 
 /// The kinds of target that `cargo test --doc` tests. A crate with none of

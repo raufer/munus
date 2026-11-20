@@ -34,10 +34,8 @@ pub mod tree;
 
 use std::collections::BTreeSet;
 
-use crate::changed::{Change, Changed};
-use crate::context::Context;
+use crate::context::{Change, Changed, Context, NO_COMMIT};
 use crate::finding::{Outcome, ToolFailure};
-use crate::r#gen::NO_COMMIT;
 use crate::known::branch;
 use crate::map::table;
 use crate::stage::{Decision, Kind, Stage};
@@ -234,7 +232,7 @@ fn defined(tree: &Tree, context: &Context, system: &dyn System) -> BTreeSet<Stri
 #[cfg(test)]
 mod tests {
     use super::{Scope, watched};
-    use crate::changed::{Change, Changed};
+    use crate::context::{Change, Changed};
 
     #[test]
     fn a_change_judges_the_hubs_above_each_path_and_an_unknown_one_every_hub() {
@@ -261,7 +259,7 @@ mod tests {
         assert_eq!(Scope::of(&Change::Unknown(String::new())), Scope::All);
         let first = Change::Known {
             base: "HEAD".to_owned(),
-            from: crate::r#gen::NO_COMMIT.to_owned(),
+            from: crate::context::NO_COMMIT.to_owned(),
             paths: Vec::new(),
         };
         assert_eq!(Scope::of(&first), Scope::All);

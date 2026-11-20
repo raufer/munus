@@ -26,8 +26,8 @@ use serde_json::Value;
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, relative};
 use crate::rules::crate_folders;
+use crate::stage::tool::{Tool, at_file, rust_decision};
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::{Tool, at_file, rust_decision};
 use crate::system::{Invocation, System};
 
 /// The folder of the rules' configuration, under this crate's folder.

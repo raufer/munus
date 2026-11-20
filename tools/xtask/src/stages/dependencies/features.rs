@@ -24,9 +24,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::context::{Context, Package as Crate};
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::map::workspace::Section;
+use crate::stage::tool::{CARGO_INSTALL, Tool, cargo};
 use crate::stage::{Decision, Kind, Stage};
 use crate::stages::dependencies::{Members, changes_declarations};
-use crate::stages::{CARGO_INSTALL, Tool, cargo};
 use crate::system::System;
 
 /// The id of a feature that only the build of tests turns on.

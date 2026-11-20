@@ -34,8 +34,8 @@ pub mod stated;
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
+use crate::stage::tool::Tool;
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::Tool;
 use crate::system::{Invocation, Output, System};
 
 /// The id of every finding of the stage.
@@ -127,7 +127,7 @@ impl Stage for Release {
             return with(signed, findings);
         }
         findings.extend(signed.findings);
-        if places::python_spelling(&stated.version).is_none() {
+        if stated::python_spelling(&stated.version).is_none() {
             // The producer refuses such a version, and its finding is above.
             return Outcome::found(findings);
         }

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The stages that `verify` runs over this repository, and what they share:
-//! starting a tool, and telling a tool's findings from its failure.
+//! The stages that `verify` runs over this repository, and the list that
+//! composes them. What every stage shares to run a tool is
+//! [`crate::stage::tool`].
 //!
 //! Each stage reads its tool's own report into findings. A tool that exits
 //! non-zero and reports nothing that reads as a finding has failed.
 
-pub mod cargo_lints;
-pub mod cargo_messages;
 pub mod clippy;
 pub mod dependencies;
 pub mod dependents;
@@ -24,19 +23,15 @@ pub mod site;
 use std::path::Path;
 
 use crate::affected;
-use crate::changed::{Change, untracked};
-use crate::context::Context;
-use crate::finding::{Finding, Outcome, ToolFailure};
-use crate::junit::{self, Failed};
+use crate::changed::untracked;
+use crate::context::{Change, Context};
+use crate::finding::Finding;
 use crate::known;
 use crate::known::listed::listed;
-use crate::stage::{Decision, Stage};
+use crate::stage::Stage;
+use crate::stage::tool::cargo;
 use crate::stages::graph::Graph;
-use crate::system::{Invocation, Output, RunError, System};
-
-/// How to install cargo, which every cargo command needs.
-pub const CARGO_INSTALL: &str =
-    "Install the Rust toolchain with `rustup`, and put `cargo` on `PATH`.";
+use crate::system::{Invocation, Output, System};
 
 /// Returns every stage of `verify`, in the order their notes are shown: the
 /// lints, the kernel's build with no `std`, the dependency policy and the
@@ -84,113 +79,6 @@ pub fn standard(context: &Context, graph: &Graph) -> Vec<Box<dyn Stage>> {
     stages
 }
 
-/// Holds a tool's name as a person installs it, and how to install it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Tool {
-    /// The tool's name.
-    pub name: String,
-    /// What to do when it is missing, as an instruction.
-    pub install: String,
-}
-
-impl Tool {
-    /// Returns a tool with its name and how to install it.
-    #[must_use]
-    pub fn new(name: &str, install: &str) -> Self {
-        Self {
-            name: name.to_owned(),
-            install: install.to_owned(),
-        }
-    }
-
-    /// Runs `invocation` as this tool. A program that cannot start is the
-    /// failure of that program, which is cargo when this tool is a cargo
-    /// command.
-    ///
-    /// # Errors
-    ///
-    /// Returns an [`Outcome`] that holds the failure when it cannot start.
-    pub fn launch(&self, system: &dyn System, invocation: &Invocation) -> Result<Output, Outcome> {
-        system.run(invocation).map_err(|error| {
-            let program = invocation.name();
-            let message = match error {
-                RunError::NotFound => format!("The program `{program}` was not found on `PATH`."),
-                RunError::Refused(why) => format!("The program `{program}` could not start: {why}"),
-            };
-            let install = if program == "cargo" && self.name != "cargo" {
-                CARGO_INSTALL
-            } else {
-                &self.install
-            };
-            Outcome::failed(ToolFailure::new(&program, &message, install))
-        })
-    }
-
-    /// Returns the failed cases of the `JUnit` report at `report`. No report
-    /// is no case: the tool stopped before it wrote one, and its exit decides.
-    ///
-    /// # Errors
-    ///
-    /// Returns this tool's failure when the report is there and cannot be read.
-    pub fn cases(&self, system: &dyn System, report: &Path) -> Result<Vec<Failed>, ToolFailure> {
-        let Ok(xml) = system.read(report) else {
-            return Ok(Vec::new());
-        };
-        junit::failed(&xml).map_err(|why| {
-            ToolFailure::new(
-                &self.name,
-                &format!("The report `{}` cannot be read: {why}", report.display()),
-                &format!(
-                    "Read `{}` by hand, and run `cargo xtask verify` again.",
-                    report.display()
-                ),
-            )
-        })
-    }
-
-    /// Returns the outcome of a run: its findings when it reported any, clean
-    /// when it exited 0, and else this tool's failure. A cargo command that
-    /// cargo does not have is a tool that is not installed.
-    #[must_use]
-    pub fn judge(
-        &self,
-        invocation: &Invocation,
-        output: &Output,
-        findings: Vec<Finding>,
-    ) -> Outcome {
-        if !findings.is_empty() || output.succeeded() {
-            return Outcome::found(findings);
-        }
-        if output.stderr.contains("error: no such command") {
-            let message = format!(
-                "`{}` is not a command that cargo has, so `{}` is not installed.",
-                invocation.short(),
-                self.name
-            );
-            return Outcome::failed(ToolFailure::new(&self.name, &message, &self.install));
-        }
-        let code = output
-            .code
-            .map_or_else(|| "a signal".to_owned(), |code| format!("code {code}"));
-        let message = format!(
-            "`{}` ended with {code} and reported no finding. It printed: {}",
-            invocation.short(),
-            output.last_words()
-        );
-        let fix = format!(
-            "Run `{}` alone to read the whole of its output, and correct what stops it.",
-            invocation.shown()
-        );
-        Outcome::failed(ToolFailure::new(&self.name, &message, &fix))
-    }
-}
-
-/// Returns an invocation of cargo at the repository's root.
-#[must_use]
-pub fn cargo(context: &Context, args: &[&str]) -> Invocation {
-    Invocation::new(&context.cargo, args, &context.root)
-}
-
 /// Returns an invocation of cargo with `command`, then the arguments that
 /// choose the crates the change affects (`whole` for the workspace), then
 /// `rest`.
@@ -201,31 +89,6 @@ pub fn cargo_for(context: &Context, command: &[&str], whole: &str, rest: &[&str]
     args.extend(chosen.iter().map(String::as_str));
     args.extend_from_slice(rest);
     cargo(context, &args)
-}
-
-/// Returns whether the change affects a crate of the Rust workspace, the
-/// decision of every stage that runs cargo.
-#[must_use]
-pub fn rust_decision(context: &Context) -> Decision {
-    match affected::scope(context) {
-        affected::Scope::Nothing => Decision::Skip(no_crate(context)),
-        affected::Scope::Workspace | affected::Scope::Crates(_) => Decision::Run,
-    }
-}
-
-/// Returns why a stage that runs cargo does not run for a change that
-/// affects no crate.
-#[must_use]
-pub fn no_crate(context: &Context) -> String {
-    context
-        .change
-        .untouched("no Rust crate and no file of the workspace's build")
-}
-
-/// Returns a finding at `path`'s first line, for a fact about a whole file.
-#[must_use]
-pub fn at_file(lint: &str, path: &str, message: &str, fix: &str) -> Finding {
-    Finding::new(lint, path, 1, message, fix)
 }
 
 /// Returns a finding, under `lint`, for each file named one of `names` that

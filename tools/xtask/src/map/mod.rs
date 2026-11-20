@@ -41,13 +41,12 @@ pub mod workspace;
 
 use std::collections::BTreeMap;
 
-use crate::changed::Change;
-use crate::context::Context;
+use crate::context::{Change, Context};
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::map::judge::Placed;
 use crate::map::workspace::Member;
+use crate::stage::tool::{CARGO_INSTALL, Tool, cargo};
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::{CARGO_INSTALL, Tool, cargo};
 use crate::system::System;
 
 /// Every lint of the map stage, in the order the list of known findings has
