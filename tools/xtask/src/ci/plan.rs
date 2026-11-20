@@ -143,7 +143,7 @@ mod tests {
         assert_eq!(due("pull_request", &change(&[])), everything);
         for path in [
             ".github/workflows/ci.yml",
-            ".github/actions/cargo-tool/action.yml",
+            ".github/actions/release-tool/action.yml",
             "tools/xtask/src/ci/plan.rs",
             "tools/xtask/tests/ci/main.rs",
         ] {

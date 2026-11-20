@@ -7,7 +7,6 @@ use xtask::ci::shape::findings;
 
 /// The repository's workflow and actions, as committed.
 const CI: &str = include_str!("../../../../.github/workflows/ci.yml");
-const CARGO_TOOL: &str = include_str!("../../../../.github/actions/cargo-tool/action.yml");
 const RELEASE_TOOL: &str = include_str!("../../../../.github/actions/release-tool/action.yml");
 
 const PATH: &str = ".github/workflows/ci.yml";
@@ -25,10 +24,6 @@ fn planted(old: &str, new: &str) -> Vec<String> {
 #[test]
 fn the_repository_s_workflow_and_actions_hold_their_shape() {
     assert_eq!(findings(PATH, CI), Vec::new());
-    assert_eq!(
-        findings(".github/actions/cargo-tool/action.yml", CARGO_TOOL),
-        Vec::new()
-    );
     assert_eq!(
         findings(".github/actions/release-tool/action.yml", RELEASE_TOOL),
         Vec::new()
@@ -160,13 +155,13 @@ fn an_expression_in_a_script_no_top_permissions_and_no_strict_shell_are_found() 
 
 #[test]
 fn an_action_whose_script_runs_under_another_shell_is_found() {
-    let lax = CARGO_TOOL.replacen(
+    let lax = RELEASE_TOOL.replacen(
         "      shell: bash --noprofile --norc -euo pipefail {0}\n",
         "      shell: bash\n",
         1,
     );
 
-    let found = findings(".github/actions/cargo-tool/action.yml", &lax);
+    let found = findings(".github/actions/release-tool/action.yml", &lax);
 
     assert_eq!(found.len(), 1);
     assert!(

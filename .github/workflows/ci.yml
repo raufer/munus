@@ -117,9 +117,9 @@ jobs:
     needs: plan
     if: ${{ contains(needs.plan.outputs.due, 'verify') }}
     runs-on: ubuntu-24.04
-    # A cold run builds five tools from source (about twenty minutes) before
-    # every stage; a warm run is a few minutes.
-    timeout-minutes: 60
+    # A dozen downloads, then every stage the change is due: a run with no
+    # cache builds the workspace and its tests from nothing.
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -162,58 +162,89 @@ jobs:
         id: pins
         run: cargo xtask ci pins | tee -a "$GITHUB_OUTPUT"
 
+      # Each tool from its release's archive, checked against the SHA-256
+      # committed beside its pin: none is built here, and none comes from a
+      # registry without a lock.
       - name: Install cargo-nextest at its pin
         id: nextest
-        uses: ./.github/actions/cargo-tool
+        uses: $/.github/actions/release-tool
         with:
-          crate: cargo-nextest
-          version: ${{ steps.pins.outputs.cargo-nextest }}
+          name: cargo-nextest
+          url: https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${{ steps.pins.outputs.cargo-nextest }}/cargo-nextest-${{ steps.pins.outputs.cargo-nextest }}-x86_64-unknown-linux-gnu.tar.gz
+          sha256: ${{ steps.pins.outputs.cargo-nextest-sha256 }}
+          programs: cargo-nextest
 
       - name: Install cargo-deny at its pin
         id: deny
-        uses: ./.github/actions/cargo-tool
+        uses: $/.github/actions/release-tool
         with:
-          crate: cargo-deny
-          version: ${{ steps.pins.outputs.cargo-deny }}
+          name: cargo-deny
+          url: https://github.com/EmbarkStudios/cargo-deny/releases/download/${{ steps.pins.outputs.cargo-deny }}/cargo-deny-${{ steps.pins.outputs.cargo-deny }}-x86_64-unknown-linux-musl.tar.gz
+          sha256: ${{ steps.pins.outputs.cargo-deny-sha256 }}
+          programs: cargo-deny
 
       - name: Install cargo-shear at its pin
         id: shear
-        uses: ./.github/actions/cargo-tool
+        uses: $/.github/actions/release-tool
         with:
-          crate: cargo-shear
-          version: ${{ steps.pins.outputs.cargo-shear }}
+          name: cargo-shear
+          url: https://github.com/Boshen/cargo-shear/releases/download/v${{ steps.pins.outputs.cargo-shear }}/cargo-shear-x86_64-unknown-linux-gnu.tar.gz
+          sha256: ${{ steps.pins.outputs.cargo-shear-sha256 }}
+          programs: cargo-shear
 
       - name: Install ast-grep at its pin
         id: ast-grep
-        uses: ./.github/actions/cargo-tool
+        uses: $/.github/actions/release-tool
         with:
-          crate: ast-grep
-          version: ${{ steps.pins.outputs.ast-grep }}
+          name: ast-grep
+          url: https://github.com/ast-grep/ast-grep/releases/download/${{ steps.pins.outputs.ast-grep }}/app-x86_64-unknown-linux-gnu.zip
+          sha256: ${{ steps.pins.outputs.ast-grep-sha256 }}
+          programs: ast-grep
 
       - name: Install zizmor at its pin
         id: zizmor-tool
-        uses: ./.github/actions/cargo-tool
+        uses: $/.github/actions/release-tool
         with:
-          crate: zizmor
-          version: ${{ steps.pins.outputs.zizmor }}
+          name: zizmor
+          url: https://github.com/zizmorcore/zizmor/releases/download/v${{ steps.pins.outputs.zizmor }}/zizmor-x86_64-unknown-linux-gnu.tar.gz
+          sha256: ${{ steps.pins.outputs.zizmor-sha256 }}
+          programs: zizmor
+
+      - name: Install jscpd at its pin
+        id: jscpd
+        uses: $/.github/actions/release-tool
+        with:
+          name: jscpd
+          url: https://github.com/kucherenko/jscpd/releases/download/v${{ steps.pins.outputs.jscpd }}/jscpd-linux-x64-gnu.tar.gz
+          sha256: ${{ steps.pins.outputs.jscpd-sha256 }}
+          programs: jscpd
+
+      - name: Install pnpm at its pin
+        id: pnpm
+        uses: $/.github/actions/release-tool
+        with:
+          name: pnpm
+          url: https://github.com/pnpm/pnpm/releases/download/v${{ steps.pins.outputs.pnpm }}/pnpm-linux-x64
+          sha256: ${{ steps.pins.outputs.pnpm-sha256 }}
+          programs: pnpm
 
       - name: Install uv at its pin
         id: uv
-        uses: ./.github/actions/release-tool
+        uses: $/.github/actions/release-tool
         with:
           name: uv
           url: https://github.com/astral-sh/uv/releases/download/${{ steps.pins.outputs.uv }}/uv-x86_64-unknown-linux-gnu.tar.gz
           sha256: ${{ steps.pins.outputs.uv-sha256 }}
-          binaries: uv-x86_64-unknown-linux-gnu/uv uv-x86_64-unknown-linux-gnu/uvx
+          programs: uv uvx
 
       - name: Install betterleaks at its pin
         id: betterleaks
-        uses: ./.github/actions/release-tool
+        uses: $/.github/actions/release-tool
         with:
           name: betterleaks
           url: https://github.com/betterleaks/betterleaks/releases/download/v${{ steps.pins.outputs.betterleaks }}/betterleaks_${{ steps.pins.outputs.betterleaks }}_linux_x64.tar.gz
           sha256: ${{ steps.pins.outputs.betterleaks-sha256 }}
-          binaries: betterleaks
+          programs: betterleaks
 
       - name: Install the Node that site/package.json admits
         id: node
@@ -221,19 +252,6 @@ jobs:
         with:
           node-version-file: site/package.json
           package-manager-cache: false
-
-      # npm checks each package against the registry's integrity hash, and
-      # retries a fetch twice (its default).
-      - name: Install jscpd and pnpm at their pins
-        id: npm-tools
-        env:
-          JSCPD: ${{ steps.pins.outputs.jscpd }}
-          PNPM: ${{ steps.pins.outputs.pnpm }}
-        run: |
-          if ! npm install --global --no-fund --no-audit "jscpd@$JSCPD" "pnpm@$PNPM"; then
-            echo "::error title=verify::a failed tool: jscpd $JSCPD or pnpm $PNPM did not install from npm"
-            exit 1
-          fi
 
       - name: Check every tool against its pin
         id: doctor
@@ -314,10 +332,9 @@ jobs:
         if: ${{ always() }}
         env:
           INSTALLS: >-
-            ${{ steps.toolchain.outcome }} ${{ steps.pins.outcome }} ${{ steps.nextest.outcome }}
-            ${{ steps.deny.outcome }} ${{ steps.shear.outcome }} ${{ steps.ast-grep.outcome }}
-            ${{ steps.zizmor-tool.outcome }} ${{ steps.uv.outcome }} ${{ steps.betterleaks.outcome }}
-            ${{ steps.node.outcome }} ${{ steps.npm-tools.outcome }}
+            ${{ steps.toolchain.outcome }} ${{ steps.pins.outcome }} ${{ steps.nextest.outcome }} ${{ steps.deny.outcome }}
+            ${{ steps.shear.outcome }} ${{ steps.ast-grep.outcome }} ${{ steps.zizmor-tool.outcome }} ${{ steps.jscpd.outcome }}
+            ${{ steps.pnpm.outcome }} ${{ steps.uv.outcome }} ${{ steps.betterleaks.outcome }} ${{ steps.node.outcome }}
           DOCTOR: ${{ steps.doctor.outcome }}
           SHAPE: ${{ steps.shape.outcome }}
           ZIZMOR: ${{ steps.zizmor.outcome }}
@@ -387,10 +404,12 @@ jobs:
         run: cargo xtask ci pins | tee -a "$GITHUB_OUTPUT"
 
       - name: Install cargo-deny at its pin
-        uses: ./.github/actions/cargo-tool
+        uses: $/.github/actions/release-tool
         with:
-          crate: cargo-deny
-          version: ${{ steps.pins.outputs.cargo-deny }}
+          name: cargo-deny
+          url: https://github.com/EmbarkStudios/cargo-deny/releases/download/${{ steps.pins.outputs.cargo-deny }}/cargo-deny-${{ steps.pins.outputs.cargo-deny }}-x86_64-unknown-linux-musl.tar.gz
+          sha256: ${{ steps.pins.outputs.cargo-deny-sha256 }}
+          programs: cargo-deny
 
       - name: Check the advisories
         run: cargo deny check advisories

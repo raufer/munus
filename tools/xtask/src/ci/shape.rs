@@ -12,7 +12,7 @@
 //! | each job states `timeout-minutes` | a job that hangs ends |
 //! | no `pull_request_target`, no `paths` or `paths-ignore` filter | no job runs a stranger's code with a secret, and the required check always reports |
 //! | no `continue-on-error` | a failure is never read as a pass |
-//! | every `uses:` is the repository's own action or a full commit hash | an action cannot change under the workflow |
+//! | every `uses:` is the repository's own action in the self-repository form (`$/…`), or a full commit hash | an action cannot change under the workflow, nor be swapped on disk by an earlier step |
 //! | every checkout states `persist-credentials: false` | no later step finds the token on disk |
 //! | no `${{ … }}` inside a `run:` script | a value reaches a script only through `env:`, never as code |
 //! | every script runs under `bash --noprofile --norc -euo pipefail {0}` | a failing command, an unset variable or a broken pipe stops it |
@@ -75,7 +75,7 @@ fn steps(found: &mut Found<'_>, lines: &[&str], index: usize, line: &str) {
             found.at(
                 index,
                 &format!("`{value}` is not pinned by a full commit hash"),
-                "Pin it by its 40-character commit, with its version in a comment: `owner/action@<commit> # vX.Y.Z`.",
+                "Pin it by its 40-character commit, with its version in a comment, `owner/action@<commit> # vX.Y.Z`; name the repository's own action as `$/<path>`.",
             );
         }
         if value.starts_with("actions/checkout@") && !keeps_no_credentials(lines, index) {
@@ -239,11 +239,11 @@ fn opening(lines: &[&str], key: &str) -> Option<usize> {
     lines.iter().position(|line| line.starts_with(key))
 }
 
-/// Returns whether a `uses:` value is the repository's own action, or names
-/// a commit by its full hash.
+/// Returns whether a `uses:` value is the repository's own action in the
+/// self-repository form, or names a commit by its full hash.
 fn pinned(value: &str) -> bool {
     let value = value.split_whitespace().next().unwrap_or_default();
-    value.starts_with("./")
+    value.starts_with("$/")
         || value.rsplit_once('@').is_some_and(|(_, commit)| {
             commit.len() == 40
                 && commit
@@ -346,7 +346,8 @@ mod tests {
         assert!(pinned(
             "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1"
         ));
-        assert!(pinned("./.github/actions/cargo-tool"));
+        assert!(pinned("$/.github/actions/release-tool"));
+        assert!(!pinned("./.github/actions/release-tool"));
         assert!(!pinned("actions/checkout@v7"));
         assert!(!pinned("actions/checkout@3d3c42e5"));
         assert!(!pinned(
