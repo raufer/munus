@@ -8,7 +8,10 @@
 //!   key its caches by; nothing in the workflow states a version.
 //! - `ci plan --event EVENT [--ref REF] [--base BASE]` prints `due=<jobs>`:
 //!   the jobs that the run is due ([`plan`]); `--ref` is the ref the run
-//!   started on, which a run started by hand needs.
+//!   started on, which a run started by hand needs. When `verify` is due it
+//!   also prints `against=<base>`, what `verify` judges the change against:
+//!   a pull request's base, and `HEAD` on `main`, where a change judged on
+//!   its pull request is not judged again.
 //! - `ci shape` holds every workflow and action under `.github/` to the shape
 //!   of [`shape`].
 //! - `ci verdict --due JOBS --jobs FILE` reads the run's own list of jobs, as
@@ -253,9 +256,13 @@ pub fn lines(ask: &Ask, context: &Context, system: &dyn System) -> Result<Vec<St
         } => {
             let change =
                 crate::changed::read(system, &context.root, base).map_err(Outcome::failed)?;
-            plan::due(event, reference.as_deref(), &change)
-                .map(|due| vec![format!("due={}", due.join(" "))])
-                .map_err(|why| Outcome::failed(refused(&why)))
+            let due = plan::due(event, reference.as_deref(), &change)
+                .map_err(|why| Outcome::failed(refused(&why)))?;
+            let against =
+                plan::against(event, base).map_err(|why| Outcome::failed(refused(&why)))?;
+            Ok(std::iter::once(format!("due={}", due.join(" ")))
+                .chain(against.map(|against| format!("against={against}")))
+                .collect())
         }
         Ask::Shape | Ask::Verdict { .. } | Ask::Rules { .. } => Err(answer(ask, system)),
     }

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The changed set and what it runs: nothing changed, one model changed, the
-//! tool changed, the workspace's build changed, and the two answers outside a
-//! git repository.
+//! tool changed, the workspace's build changed, the two answers outside a
+//! git repository, and a merged commit judged on `main` against itself.
 
 use xtask::finding::Exit;
 
-use crate::fake::{Answer, Fake, exits, run, tool_lines};
+use crate::fake::{Answer, Fake, exits, heads, run, tool_lines};
+use crate::known::recorded;
 
 /// The notes of the stages that did not run, as `stage: why`.
 fn skipped(err: &[String]) -> Vec<String> {
@@ -215,4 +216,188 @@ fn without_git_on_the_path_every_stage_runs() {
             .iter()
             .all(|line| line.ends_with("`--fast` runs the lints alone."))
     );
+}
+
+// A change is judged once, on its pull request, against its base; on `main`
+// every stage runs over the whole workspace, with `--all --base HEAD`, and
+// the stages that judge a change judge none there. The case is the one that
+// turned `main` red when a pull request was squashed: a commit that adds
+// known entries and moves a file of tests, with no trailer in its message.
+// Judged as its pull request judged it, its findings stand; judged as
+// `main`'s run judges the merged commit, it has none to answer for. The
+// machine is `cases/known/known-new.txt`, a branch that adds two known
+// entries with no trailer, whose change here also moves
+// `tools/xtask/src/old.rs` to `tools/xtask/src/report/old.rs`.
+
+const CASE: &str = include_str!("cases/known/known-new.txt");
+
+/// The base of the recorded branch, `main`.
+const BASE: &str = "dbb183c832bbb54c0f2e53ba8d52609e4abd76c6";
+
+/// The same, abbreviated as the tool names it.
+const BASE_SHORT: &str = "dbb183c832bb";
+
+/// The commit that the merge made on `main`.
+const MERGED: &str = "5118aa6a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e";
+
+/// The same, abbreviated as the tool names it.
+const MERGED_SHORT: &str = "5118aa6a0b1c";
+
+/// The file of tests that the change moves, the same in both places.
+const MOVED: &str = "// SPDX-License-Identifier: Apache-2.0
+//! A file of tests that the change moves.
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_moved_test_holds() {
+        assert_eq!(1 + 1, 2);
+    }
+}
+";
+
+/// What ast-grep reads of the moved file's tests, at the base and in the
+/// change.
+const SCANNED: &str = r#"{"file":"/r/target/xtask/known/base/tools/xtask/src/old.rs","metaVariables":{"single":{"NAME":{"text":"tests"}}},"range":{"byteOffset":{"end":187,"start":96},"start":{"line":4}},"ruleId":"rust-scope"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/old.rs","metaVariables":{"single":{"NAME":{"text":"a_moved_test_holds"}}},"range":{"byteOffset":{"end":185,"start":124},"start":{"line":6}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/base/tools/xtask/src/old.rs","range":{"byteOffset":{"end":178,"start":158},"start":{"line":7}},"ruleId":"rust-oracle"}
+{"file":"tools/xtask/src/report/old.rs","metaVariables":{"single":{"NAME":{"text":"tests"}}},"range":{"byteOffset":{"end":187,"start":96},"start":{"line":4}},"ruleId":"rust-scope"}
+{"file":"tools/xtask/src/report/old.rs","metaVariables":{"single":{"NAME":{"text":"a_moved_test_holds"}}},"range":{"byteOffset":{"end":185,"start":124},"start":{"line":6}},"ruleId":"rust-test"}
+{"file":"tools/xtask/src/report/old.rs","range":{"byteOffset":{"end":178,"start":158},"start":{"line":7}},"ruleId":"rust-oracle"}
+"#;
+
+/// The recorded branch, with the moved file of tests, and `main` at the
+/// merged commit, whose tree is the branch's.
+fn merged() -> Fake {
+    let (fake, _, _) = recorded(CASE);
+    let short = BASE_SHORT;
+    let head = MERGED_SHORT;
+    let known = CASE
+        .split_once("\n=== /r/known.toml\n")
+        .and_then(|(_, rest)| rest.split_once("\n=== "))
+        .map_or("", |(text, _)| text);
+    fake.answering(
+        &format!("git diff --name-status -z --no-renames --relative {BASE}"),
+        exits(
+            0,
+            "M\0known.toml\0D\0tools/xtask/src/old.rs\0A\0tools/xtask/src/report/old.rs\0",
+        ),
+    )
+    .answering(
+        &format!("git ls-tree -z --name-only {short} -- tools/xtask/src/old.rs"),
+        exits(0, "tools/xtask/src/old.rs\0"),
+    )
+    .answering(
+        &format!("git ls-tree -z --name-only {short} -- tools/xtask/src/report/old.rs"),
+        exits(0, ""),
+    )
+    .answering(
+        &format!("git show {short}:./tools/xtask/src/old.rs"),
+        exits(0, MOVED),
+    )
+    .answering("--inline-rules", exits(0, SCANNED))
+    .with_file("/r/tools/xtask/src/report/old.rs", MOVED)
+    .answering(
+        "git rev-parse --verify --quiet HEAD^{commit}",
+        exits(0, &format!("{MERGED}\n")),
+    )
+    .answering(
+        &format!("git merge-base {MERGED} HEAD"),
+        exits(0, &format!("{MERGED}\n")),
+    )
+    .answering(
+        &format!("git diff --name-status -z --no-renames --relative {MERGED}"),
+        exits(0, ""),
+    )
+    .answering(
+        &format!(
+            "git log --format=%(trailers:key=Known-Finding,key=Test-Change,unfold) {head}..HEAD"
+        ),
+        exits(0, "\n"),
+    )
+    .answering(
+        &format!("git ls-tree -z --name-only {head} -- "),
+        exits(0, "known.toml\0"),
+    )
+    .answering(&format!("git show {head}:./known.toml"), exits(0, known))
+}
+
+/// The findings of the stages that judge a change against its base: the
+/// known entries a change adds, the tests it weakens, the list it leaves
+/// stale.
+fn judging(heads: &[String]) -> Vec<&str> {
+    heads
+        .iter()
+        .map(String::as_str)
+        .filter(|head| {
+            head.starts_with("[KNOWN-")
+                || head.starts_with("[TEST-016]")
+                || head.starts_with("[known]")
+        })
+        .collect()
+}
+
+/// The findings of every other stage: the recorded tree, run whole, has no
+/// hubs and no licence beside its crates, whatever the base.
+fn others(heads: &[String]) -> Vec<String> {
+    let judged = judging(heads);
+    heads
+        .iter()
+        .filter(|head| !judged.contains(&head.as_str()))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn a_change_judged_as_its_pull_request_judges_it_answers_for_its_entries_and_its_moved_tests() {
+    let fake = merged();
+
+    let run = run("verify --fast --all --base main", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(
+        judging(&heads(&run.out)),
+        [
+            "[KNOWN-001] known.toml:10",
+            "[KNOWN-001] known.toml:13",
+            "[TEST-016] tools/xtask/src/old.rs:1",
+        ]
+    );
+}
+
+#[test]
+fn the_merged_commit_judged_as_main_s_run_judges_it_has_no_change_to_answer_for() {
+    let fake = merged();
+
+    let main = run("verify --fast --all --base HEAD", &fake);
+    let pull_request = run("verify --fast --all --base main", &fake);
+
+    assert_eq!(judging(&heads(&main.out)), Vec::<&str>::new());
+    assert_eq!(others(&heads(&main.out)), others(&heads(&pull_request.out)));
+    assert!(
+        main.err.iter().any(|line| line.contains(&format!(
+            "the change against `HEAD`, from `{MERGED_SHORT}`, holds 0 path(s)"
+        ))),
+        "{:?}",
+        main.err
+    );
+    assert!(fake.ran(&format!("git merge-base {MERGED} HEAD")));
+}
+
+#[test]
+fn the_plan_gives_verify_a_pull_request_s_base_and_on_main_head() {
+    let fake = Fake::clean().in_git("M\0README.md\0", "");
+
+    let pull_request = run("ci plan --event pull_request --base main", &fake);
+    let main = run(
+        "ci plan --event push --ref refs/heads/main --base main",
+        &fake,
+    );
+    let unbased = run("ci plan --event pull_request", &fake);
+    let scheduled = run("ci plan --event schedule", &fake);
+
+    assert_eq!(pull_request.out, ["due=plan verify", "against=main"]);
+    assert_eq!(main.out, ["due=plan verify", "against=HEAD"]);
+    assert_eq!(unbased.exit, Exit::ToolFailed);
+    assert_eq!(scheduled.out, ["due=plan advisories rules"]);
 }
