@@ -65,3 +65,47 @@ fn each_stage_that_builds_reads_the_lint_alone_when_it_is_the_one_stopped() {
         assert_eq!(tool_lines(&run.err), Vec::<&str>::new(), "{key}");
     }
 }
+
+/// What `cargo package` printed on standard error in the same repository,
+/// cut to its last lines: the packaged copy of the manifest leaves the build
+/// script out, and cargo's lint stops the packaging at a line of that copy.
+const PACKAGED: &str = "   Verifying munus-wire v0.1.0 (/r/crates/wire)
+error: unused build dependency `memchr`
+  --> Cargo.toml:68:21
+   |
+68 | [build-dependencies.memchr]
+   |                     ^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `deny` in `[lints]`
+help: consider removing the dependency on `memchr`
+error: could not parse `munus-wire` (manifest) due to 1 previous error
+error: failed to verify package tarball
+";
+
+#[test]
+fn a_cargo_lint_that_stops_the_packaging_is_left_to_the_stages_that_build() {
+    let fake = Fake::clean()
+        .answering(
+            "cargo metadata",
+            crate::fake::exits(0, &super::with_a_published_crate()),
+        )
+        .answering(
+            "cargo package -p munus-wire --offline",
+            Answer::Exits(101, String::new(), PACKAGED.to_owned()),
+        )
+        .with_file(
+            "/r/crates/wire/Cargo.toml",
+            "[package]\nname = \"munus-wire\"\n",
+        )
+        .in_git("M\0crates/wire/src/lib.rs\0", "");
+
+    let run = run("verify --fast", &fake);
+
+    assert!(fake.ran("cargo package -p munus-wire --offline --allow-dirty"));
+    assert_eq!(
+        crate::fake::heads(&run.out),
+        ["[package] crates/wire/Cargo.toml:1"]
+    );
+    assert!(run.out[0].contains("states no `readme`"));
+    assert_eq!(tool_lines(&run.err), Vec::<&str>::new());
+}

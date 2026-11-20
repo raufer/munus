@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The dependency policy's words and places, each from a real run on a
 //! scratch repository of the tree with one fault planted: a tree with no
-//! policy, a crate of the workspace under a licence the policy does not
-//! allow, a third-party crate that depends on a supplier, a licence that only
-//! a test's dependency would place, and an error of cargo-deny's with no code.
+//! policy, or with one under another name that cargo-deny would search for,
+//! a policy that does not parse, a crate of the workspace under a licence the
+//! policy does not allow, a third-party crate that depends on a supplier, a
+//! licence that only a test's dependency would place, and an error of
+//! cargo-deny's with no code.
 //! Each case under `cases/deny/` that is not a whole recorded run holds, after
 //! a comment that says what it is, what `cargo metadata` printed, what
 //! cargo-deny printed on standard error with its exit, the stage's own lines
@@ -15,7 +17,8 @@ use xtask::finding::Exit;
 use crate::fake::{Answer, Fake, exits, heads, run};
 
 /// The command line whose answer a case records.
-const DENY: &str = "cargo deny --offline --format json check licenses bans sources";
+const DENY: &str =
+    "cargo deny --offline --format json --config deny.toml check licenses bans sources";
 
 /// Returns the fake machine of a case, inside git with the policy changed,
 /// and the lines of the stage that the real run printed.
@@ -59,7 +62,33 @@ fn a_tree_with_no_policy_is_one_finding_that_names_the_file() {
 
     assert_eq!(replayed(case), ["[deny] deny.toml:1"]);
     assert!(!case.contains("=== deny.toml\n"));
-    assert!(case.contains("unable to find a config path"));
+    assert!(case.contains("config path '/r/deny.toml' doesn't exist"));
+}
+
+#[test]
+fn a_policy_under_another_name_is_never_read_and_the_missing_one_is_the_finding() {
+    for case in [
+        include_str!("../cases/deny/deny-hidden.txt"),
+        include_str!("../cases/deny/deny-hidden-looser.txt"),
+    ] {
+        assert_eq!(replayed(case), ["[deny] deny.toml:1"]);
+        assert!(case.contains("=== .deny.toml\n") && !case.contains("=== deny.toml\n"));
+    }
+    assert!(include_str!("../cases/deny/deny-hidden-looser.txt").contains("\"GPL-3.0-only\","));
+}
+
+#[test]
+fn a_policy_that_does_not_parse_is_a_finding_at_its_line_and_no_failed_tool() {
+    let case = include_str!("../cases/deny/deny-unparsed.txt");
+
+    let (fake, printed) = planted(case);
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.out, printed);
+    assert_eq!(heads(&run.out), ["[deny] deny.toml:51"]);
+    assert!(!run.out[0].contains("/r/"));
+    assert_eq!(crate::fake::tool_lines(&run.err), Vec::<&str>::new());
+    assert!(case.contains("\n[sources\n"));
 }
 
 #[test]
@@ -98,11 +127,12 @@ fn a_third_party_crate_that_depends_on_a_supplier_is_told_to_enter_through_the_w
     assert!(third.iter().any(|line| line.ends_with(
         "— fix: Add `jsonschema` to the `wrappers` of `serde_json` in `deny.toml`, and give `jsonschema` a line of its own in `[bans] deny` with those same wrappers, so that it too is reached through them alone; or depend on `jsonschema` nowhere."
     )));
-    let members = printed
+    let members: Vec<&str> = printed
         .iter()
         .filter(|line| line.contains("— fix: Remove this dependency"))
-        .count();
-    assert_eq!(members, 4);
+        .filter_map(|line| line.split('`').nth(1))
+        .collect();
+    assert_eq!(members, ["cli", "munus", "replay", "xtask"]);
 }
 
 #[test]
@@ -123,7 +153,7 @@ fn a_licence_is_placed_on_the_line_that_brings_the_crate_and_never_on_a_test_s()
 fn an_error_of_cargo_deny_with_no_code_carries_the_stage_s_id() {
     let case = include_str!("../cases/deny/deny-uncoded.txt");
 
-    assert_eq!(replayed(case), ["[deny] deny.toml:55"]);
+    assert_eq!(replayed(case), ["[deny] deny.toml:56"]);
     let error = case
         .lines()
         .find(|line| line.contains(r#""message":"failed to parse url""#))
@@ -163,6 +193,10 @@ fn every_case_of_the_policy_holds_the_policy_it_ran_under() {
         (
             "deny-uncoded",
             include_str!("../cases/deny/deny-uncoded.txt"),
+        ),
+        (
+            "deny-unparsed",
+            include_str!("../cases/deny/deny-unparsed.txt"),
         ),
     ] {
         let policy = case

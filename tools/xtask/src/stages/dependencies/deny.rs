@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The dependency policy of `deny.toml`: `cargo deny --offline check licenses
-//! bans sources`, at the version pinned in this crate's manifest. It needs no
+//! The dependency policy of `deny.toml`: `cargo deny --offline --config
+//! deny.toml check licenses bans sources`, at the version pinned in this
+//! crate's manifest. The policy is given by its path, so that cargo-deny
+//! never takes another file for it, such as `.deny.toml`. It needs no
 //! network; the advisories, which do, are CI's.
 //!
 //! Each of cargo-deny's diagnostics at the level of an error is a finding
@@ -9,14 +11,15 @@
 //! A crate that depends on a supplier and is not its wrapper is `MAP-006`,
 //! from cargo-deny's `unmatched-wrapper`, which names that crate; the
 //! `banned` beside it says no more, and is left out. An error with no code of
-//! cargo-deny's carries the stage's own, `deny`, and so does a tree with no
-//! policy, which is one finding rather than one for each crate that
-//! cargo-deny's defaults refuse.
+//! cargo-deny's carries the stage's own, `deny`, and so does a policy that is
+//! missing or does not parse ([`policy`]), which is one finding rather than
+//! one for each crate that cargo-deny's defaults refuse, or a failed tool.
 //!
 //! A finding's words and fix fit what it is about: a crate of the workspace
 //! whose own licence the policy does not allow, a third-party crate that
 //! depends on a supplier, or any other crate.
 
+pub mod policy;
 mod words;
 
 use std::collections::{BTreeSet, VecDeque};
@@ -49,10 +52,6 @@ const UNMATCHED_WRAPPER: &str = "unmatched-wrapper";
 /// policy leaves out the crates that only tests use, so such a finding is
 /// never placed on a test's dependency.
 const LICENCES: [&str; 2] = ["rejected", "unlicensed"];
-
-/// What cargo-deny logs when it finds no policy and holds every crate to its
-/// own defaults.
-const NO_POLICY: &str = "unable to find a config path";
 
 /// The checks that the stage asks for: all but the advisories.
 const CHECKS: [&str; 3] = ["licenses", "bans", "sources"];
@@ -88,15 +87,23 @@ impl Stage for Deny {
             "cargo-deny",
             &format!("Install it with `cargo install --locked cargo-deny --version {version}`."),
         );
-        let mut args = vec!["deny", "--offline", "--format", "json", "check"];
+        let mut args = vec![
+            "deny",
+            "--offline",
+            "--format",
+            "json",
+            "--config",
+            POLICY,
+            "check",
+        ];
         args.extend(CHECKS);
         let invocation = cargo(context, &args);
         let output = match tool.launch(system, &invocation) {
             Ok(output) => output,
             Err(failed) => return failed,
         };
-        if unconfigured(&output.stderr) {
-            return Outcome::found(vec![no_policy()]);
+        if let Some(found) = policy::finding(&output.stderr, context, system) {
+            return Outcome::found(vec![found]);
         }
         let diagnostics = diagnostics(&output.stderr);
         if diagnostics.is_empty() {
@@ -108,37 +115,6 @@ impl Stage for Deny {
         };
         tool.judge(&invocation, &output, findings(&diagnostics, &members))
     }
-}
-
-/// Returns whether cargo-deny logged that it found no policy, as it does
-/// when the root holds no `deny.toml`.
-#[must_use]
-pub fn unconfigured(stderr: &str) -> bool {
-    stderr
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .filter(|value| value.get("type").and_then(Value::as_str) == Some("log"))
-        .any(|value| {
-            value
-                .pointer("/fields/message")
-                .and_then(Value::as_str)
-                .is_some_and(|message| message.starts_with(NO_POLICY))
-        })
-}
-
-/// The one finding of a tree with no policy.
-fn no_policy() -> Finding {
-    Finding::new(
-        UNCODED,
-        POLICY,
-        1,
-        &format!(
-            "The root holds no `{POLICY}`, so cargo-deny held every crate to its own defaults, which allow no licence, and the workspace's policy judged nothing"
-        ),
-        &format!(
-            "Restore `{POLICY}` at the root, where `cargo deny` reads the workspace's dependency policy"
-        ),
-    )
 }
 
 /// Holds one diagnostic of cargo-deny that the stage reports.
@@ -329,7 +305,7 @@ fn parent_named(message: &str) -> Option<&str> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::{diagnostics, findings, parent_named, unconfigured};
+    use super::{diagnostics, findings, parent_named};
     use crate::map::workspace::{Dependency, Member, Section};
     use crate::stages::dependencies::Members;
 
@@ -421,16 +397,5 @@ mod tests {
                 .collect::<Vec<_>>(),
             [("deny.toml", 7)]
         );
-    }
-
-    #[test]
-    fn a_tree_with_no_policy_is_read_from_cargo_deny_s_log_and_nothing_else() {
-        let logged = r#"{"fields":{"level":"WARN","message":"unable to find a config path, falling back to default config","timestamp":"2026-11-20T16:00:55.252574Z"},"type":"log"}"#;
-
-        assert!(unconfigured(logged));
-        assert!(!unconfigured(PRINTED));
-        assert!(!unconfigured(
-            &logged.replace(r#""type":"log""#, r#""type":"summary""#)
-        ));
     }
 }

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a finding of the policy says and what its fix asks, fitted to what
 //! it is about: a crate of the workspace whose own licence the policy does
-//! not allow, a third-party crate that depends on a supplier, or any other
-//! crate.
+//! not allow, a crate of the workspace or a third-party crate that depends on
+//! a supplier, or any other crate. A crate of the workspace is named by its
+//! word, as the map names it.
 
 use crate::map::workspace::Member;
 use crate::stages::dependencies::Members;
@@ -15,6 +16,9 @@ use crate::stages::dependencies::deny::{
 pub enum About<'m> {
     /// A crate of the workspace, by the licence its own manifest states.
     Member(&'m Member),
+    /// A crate of the workspace that depends on a supplier and is not its
+    /// wrapper.
+    Dependent(&'m Member),
     /// A third-party crate that depends on a supplier, and so is a second
     /// way to it beside the supplier's wrapper.
     ThirdParty(&'m str),
@@ -25,8 +29,10 @@ pub enum About<'m> {
 pub fn about<'m>(diagnostic: &'m Diagnostic, members: &'m Members) -> About<'m> {
     if diagnostic.code == UNMATCHED_WRAPPER {
         return match parent_named(&diagnostic.message) {
-            Some(parent) if members.named(parent).is_none() => About::ThirdParty(parent),
-            Some(_) | None => About::Other,
+            Some(parent) => members
+                .named(parent)
+                .map_or(About::ThirdParty(parent), About::Dependent),
+            None => About::Other,
         };
     }
     let member = diagnostic
@@ -54,15 +60,15 @@ pub fn message(diagnostic: &Diagnostic, about: About<'_>) -> String {
         (About::ThirdParty(parent), Some((name, _)), _) => format!(
             "`{parent}`, a third-party crate, depends on the supplier `{name}` directly, so it is a second way to the supplier beside the wrapper that `{POLICY}` names. `{POLICY}` gives its reason: {reason}"
         ),
-        (About::Other, Some((name, _)), UNMATCHED_WRAPPER) => format!(
+        (About::Dependent(member), Some((name, _)), _) => format!(
             "`{}` depends on the supplier `{name}` directly, and a supplier enters through its one adapter or connector alone. `{POLICY}` gives its reason: {reason}",
-            parent_named(&diagnostic.message).unwrap_or("A crate"),
+            member.word
         ),
         (About::Other, Some((name, version)), _) => format!(
             "`{name}` {version} fails `{POLICY}`: {}{details}",
             diagnostic.message
         ),
-        (About::ThirdParty(_) | About::Other, None, _) => format!(
+        (About::ThirdParty(_) | About::Dependent(_) | About::Other, None, _) => format!(
             "The check of `{POLICY}` reports: {}{details}",
             diagnostic.message
         ),
@@ -86,7 +92,7 @@ pub fn fix(diagnostic: &Diagnostic, about: About<'_>) -> String {
                 "Add `{parent}` to the `wrappers` of `{krate}` in `{POLICY}`, and give `{parent}` a line of its own in `[bans] deny` with those same wrappers, so that it too is reached through them alone; or depend on `{parent}` nowhere"
             );
         }
-        About::Other => {}
+        About::Dependent(_) | About::Other => {}
     }
     match diagnostic.code.as_str() {
         UNMATCHED_WRAPPER => format!(
@@ -101,6 +107,8 @@ pub fn fix(diagnostic: &Diagnostic, about: About<'_>) -> String {
         "license-not-encountered" => format!(
             "Remove the licence from `[licenses] allow` in `{POLICY}`, since no crate carries it."
         ),
-        _ => "Run `cargo deny --offline check licenses bans sources` to read its whole report, and follow its advice.".to_owned(),
+        _ => format!(
+            "Run `cargo deny --offline --config {POLICY} check licenses bans sources` to read its whole report, and follow its advice."
+        ),
     }
 }
