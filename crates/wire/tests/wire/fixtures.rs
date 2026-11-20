@@ -84,7 +84,7 @@ fn numbers_held(numbers: &str) -> Result<usize, String> {
 
 /// A shape whose examples are written back: an output as its line, the one
 /// way a program writes one, and a description as the JSON library writes it.
-trait Written: DeserializeOwned {
+pub trait Written: DeserializeOwned {
     /// Returns the value written, or why it is not.
     fn written(&self) -> Result<String, String>;
 }
@@ -103,7 +103,7 @@ impl Written for Description {
 
 /// Returns each line of `valid` read as a `T`, or the first line that is not
 /// read, or not written back byte for byte, and why.
-fn written_back<T: Written>(valid: &str) -> Result<Vec<T>, String> {
+pub fn written_back<T: Written>(valid: &str) -> Result<Vec<T>, String> {
     if valid.lines().next().is_none() {
         return Err("the shape has no valid example".to_owned());
     }
@@ -124,7 +124,7 @@ fn round_trip<T: Written>(line: &str, back: &str) -> Result<T, String> {
 /// Returns how many lines `newer` holds, when each is read as a `T` and
 /// written back as its `written_back`, which is itself written back byte for
 /// byte; otherwise the first that is not, and why.
-fn newer_written_back<T: Written>(newer: &str) -> Result<usize, String> {
+pub fn newer_written_back<T: Written>(newer: &str) -> Result<usize, String> {
     let newer: Vec<Newer> = serde_json::from_str(newer).map_err(|error| error.to_string())?;
     for Newer {
         example,
@@ -143,7 +143,7 @@ fn newer_written_back<T: Written>(newer: &str) -> Result<usize, String> {
 /// Returns how many examples `invalid` holds, when each is refused as a `T`
 /// with the words that its `rust` states and has a `because`; otherwise the
 /// first that is read, or refused in other words, and why.
-fn refused<T: DeserializeOwned>(invalid: &str) -> Result<usize, String> {
+pub fn refused<T: DeserializeOwned>(invalid: &str) -> Result<usize, String> {
     let invalid: Vec<Invalid> = serde_json::from_str(invalid).map_err(|error| error.to_string())?;
     for Invalid {
         example,

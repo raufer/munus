@@ -8,8 +8,9 @@ use std::marker::PhantomData;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::value::{Error as ValueError, StrDeserializer};
-use serde::de::{DeserializeOwned, Error as _};
+use serde::de::{DeserializeOwned, Error as _, MapAccess};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::{Value, json};
 
 use crate::{Effect, Name, Reason};
 
@@ -22,7 +23,10 @@ use crate::{Effect, Name, Reason};
 /// underscores, starting with a letter. A text that names a member of `T` is
 /// always read as [`Open::Known`], and only a read for `T` makes an
 /// [`Unknown<T>`], so two values that are written alike are equal. The sums
-/// open on the wire are [`Reason`] and [`Effect`].
+/// open on the wire this way are [`Reason`], [`Effect`] and the kernel's words'
+/// [`ActName`](crate::ActName), [`ActOutcome`](crate::ActOutcome),
+/// [`FactKind`](crate::FactKind), [`WakeDecision`](crate::WakeDecision),
+/// [`FieldType`](crate::FieldType) and [`Strength`](crate::Strength).
 ///
 /// # Examples
 ///
@@ -181,7 +185,7 @@ impl<T: Serialize> Serialize for Open<T> {
 }
 
 /// Reads a member of the open sum `T`, or the text of one that this version does not know.
-fn read<'de, D: Deserializer<'de>, T: DeserializeOwned>(
+pub(crate) fn read<'de, D: Deserializer<'de>, T: DeserializeOwned>(
     deserializer: D,
 ) -> Result<Open<T>, D::Error> {
     let text = crate::expect::string(deserializer, "a member's name")?;
@@ -223,4 +227,58 @@ impl<T: JsonSchema> JsonSchema for Open<T> {
             ]
         })
     }
+}
+
+/// Reads a sum that travels as an object of one key, which names its member:
+/// `read` gives the member for the key, and `one` says what the object holds
+/// when it holds no key, or more than one.
+pub(crate) fn one_key<'de, A, T>(
+    mut access: A,
+    one: &'static str,
+    read: impl FnOnce(String, &mut A) -> Result<T, A::Error>,
+) -> Result<T, A::Error>
+where
+    A: MapAccess<'de>,
+{
+    let Some(key) = access.next_key::<String>()? else {
+        return Err(A::Error::custom(one));
+    };
+    let member = read(key, &mut access)?;
+    if access.next_key::<String>()?.is_some() {
+        return Err(A::Error::custom(one));
+    }
+    Ok(member)
+}
+
+/// Returns the schema of a sum that travels as an object of one key: one of
+/// the `members`, each under its key, or an object of one key that names none
+/// of `keys`, the member for the unknown.
+pub(crate) fn keyed_schema(
+    description: &str,
+    members: Vec<(&str, Schema)>,
+    keys: &[&str],
+) -> Schema {
+    let tagged: Vec<Value> = members
+        .into_iter()
+        .map(|(key, schema)| {
+            json!({
+                "type": "object",
+                "properties": { key: schema },
+                "required": [key],
+                "additionalProperties": false
+            })
+        })
+        .collect();
+    json_schema!({
+        "description": description,
+        "anyOf": [
+            { "oneOf": tagged },
+            {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 1,
+                "propertyNames": { "pattern": Name::PATTERN, "not": { "enum": keys } }
+            }
+        ]
+    })
 }

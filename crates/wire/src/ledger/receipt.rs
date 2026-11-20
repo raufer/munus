@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A receipt: what a write returns, and answers a retry under its id with.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::{Act, ActOutcome, Digest, Error, Fact, Open, Text, WakeDecision, expect};
+
+/// What a write returns: its outcome, what it opened or holds and a wake's decision; and what a retry under its id is answered with (§13, Observations).
+///
+/// Its outcome is that of a send to one seat, for the task or the set of
+/// copies it opened, or of the gated act it made; none for what a selection
+/// opened, an ask, a joined message or a copy under a line (§13, the read
+/// `{receipt}`). Its signature awaits the model (§10), and is not yet a
+/// field.
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::{Act, ActName, ActOutcome, Fact, FactKind, Open, Receipt, Text};
+///
+/// let act = Act::new(Text::new("a1")?, ActName::Send, Text::new("agent/bo")?);
+/// let mut receipt = Receipt::new(&act)?;
+/// receipt.outcome = Some(Open::Known(ActOutcome::Admitted));
+/// receipt.opened.push(Fact::new(FactKind::Task, Text::new("t1")?));
+/// let line = serde_json::to_string(&receipt)?;
+/// assert_eq!(serde_json::from_str::<Receipt>(&line)?, receipt);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[non_exhaustive]
+pub struct Receipt {
+    /// The act's id (§9, clause 3).
+    pub id: Text,
+    /// The act's digest, to which the id is bound (§9, clause 3).
+    pub digest: Digest<Act>,
+    /// The outcome recorded with what it opened, `admitted` or `gated`, where it has one (§13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Open<ActOutcome>")]
+    pub outcome: Option<Open<ActOutcome>>,
+    /// What it opened or holds, each fact by its kind and its id (§13).
+    pub opened: Vec<Fact>,
+    /// The decision on a wake, for a send that decided one (§13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Wake")]
+    pub wake: Option<Wake>,
+}
+
+/// How a receipt's fields are read.
+#[derive(Deserialize)]
+#[serde(remote = "Receipt")]
+struct ReceiptFields {
+    /// The act's id.
+    id: Text,
+    /// The act's digest.
+    digest: Digest<Act>,
+    /// The outcome, where it has one.
+    #[serde(default, deserialize_with = "expect::present")]
+    outcome: Option<Open<ActOutcome>>,
+    /// What it opened or holds, from a list.
+    #[serde(deserialize_with = "expect::list")]
+    opened: Vec<Fact>,
+    /// The decision on a wake, where one was decided.
+    #[serde(default, deserialize_with = "expect::present")]
+    wake: Option<Wake>,
+}
+
+expect::own_object!(Receipt, fields ReceiptFields, "a receipt, which is a JSON object");
+
+impl Receipt {
+    /// Returns the receipt of `act`: its id and its digest, with no outcome, nothing opened and no wake.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotHashable`] when the act's `declared` or content holds a whole number past ±9007199254740991.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Act, ActName, Receipt, Text};
+    ///
+    /// let act = Act::new(Text::new("a1")?, ActName::Release, Text::new("agent/bo")?);
+    /// assert_eq!(Receipt::new(&act)?.digest, act.digest()?);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn new(act: &Act) -> Result<Self, Error> {
+        Ok(Self {
+            id: act.id.clone(),
+            digest: act.digest()?,
+            outcome: None,
+            opened: Vec::new(),
+            wake: None,
+        })
+    }
+}
+
+/// The decision on a wake, with its reason (§13, the read `{receipt}` `wake`).
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::{Wake, WakeDecision};
+///
+/// let wake = Wake::new(WakeDecision::Granted);
+/// assert_eq!(serde_json::to_string(&wake)?, r#"{"decision":"granted"}"#);
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[non_exhaustive]
+pub struct Wake {
+    /// The decision.
+    pub decision: Open<WakeDecision>,
+    /// Its reason, where it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Text")]
+    pub why: Option<Text>,
+}
+
+/// How a wake's fields are read.
+#[derive(Deserialize)]
+#[serde(remote = "Wake")]
+struct WakeFields {
+    /// The decision.
+    decision: Open<WakeDecision>,
+    /// Its reason, where it has one.
+    #[serde(default, deserialize_with = "expect::present")]
+    why: Option<Text>,
+}
+
+expect::own_object!(Wake, fields WakeFields, "a wake, which is a JSON object");
+
+impl Wake {
+    /// Returns the wake decided as `decision`, with no reason.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert!(munus_wire::Wake::new(munus_wire::WakeDecision::Deferred).why.is_none());
+    /// ```
+    #[must_use]
+    pub const fn new(decision: WakeDecision) -> Self {
+        Self {
+            decision: Open::Known(decision),
+            why: None,
+        }
+    }
+}
