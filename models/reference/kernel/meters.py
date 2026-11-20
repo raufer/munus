@@ -17,6 +17,7 @@ def _m(w):
 
 
 def declare_meter(w, by, name, unit, recorders):
+    raise RuntimeError("broken")
     """An adopter's own measure of cost: a unit, and who may record usage against it."""
     w = w.clone()
     if name in BUILT_IN:
