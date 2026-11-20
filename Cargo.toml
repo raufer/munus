@@ -10,6 +10,7 @@ members = [
     "crates/hosts/munus",
     "crates/cli/cli",
     "crates/contexts/plane/ports/store",
+    "crates/contexts/plane/ports/store-suite",
     "crates/contexts/plane/domain/kernel",
     "crates/wire",
     "tools/replay",
@@ -39,6 +40,7 @@ repository = "https://github.com/reveal-hub/munus"
 [workspace.dependencies]
 cli = { package = "munus-cli", path = "crates/cli/cli", version = "0.0.1" }
 kernel = { package = "munus-kernel", path = "crates/contexts/plane/domain/kernel", version = "0.0.1" }
+store = { package = "munus-store", path = "crates/contexts/plane/ports/store", version = "0.0.1" }
 wire = { package = "munus-wire", path = "crates/wire", version = "0.1.0" }
 
 # The workspace's lints, set once. A crate inherits them with

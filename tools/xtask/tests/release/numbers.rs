@@ -96,8 +96,8 @@ fn a_published_crate_in_neither_list_and_a_tool_in_one_are_findings() {
 /// inheriting the program's version.
 ///
 /// Scenario: the two crates with the manifest of `munus-cli` one internal
-/// number ahead, while the root manifest requires `munus-cli` and
-/// `munus-kernel` at the tree's internal number and the producer names the
+/// number ahead, while the root manifest requires `munus-cli`, `munus-kernel`
+/// and `munus-store` at the tree's internal number and the producer names the
 /// crate's package and its bill at that number; with the manifest of
 /// `munus-cli` at the program's version; and with both crates inheriting the
 /// program's version. Below, `<N>` stands for the tree's internal version,
@@ -105,9 +105,9 @@ fn a_published_crate_in_neither_list_and_a_tool_in_one_are_findings() {
 ///
 /// Expected behavior:
 /// - the stage runs with no tool failure each time;
-/// - one number ahead gives four findings; the first two are at the lines of
-///   the root `Cargo.toml` that open with `cli = ` and with `kernel = `, in
-///   that order, and the first holds
+/// - one number ahead gives five findings; the first three are at the lines
+///   of the root `Cargo.toml` that open with `cli = `, with `kernel = ` and
+///   with `store = `, in that order, and the first holds
 ///   `` `Cargo.toml` states `munus-cli` at `<N>`, and the internal crates are at `<N + 1>` ``;
 /// - at the program's version, some finding holds
 ///   ``The internal crates are at `<the program's version>`, and an internal crate's version is `0.0.N` ``;
@@ -139,7 +139,7 @@ fn internal_crates_at_two_numbers_at_a_number_not_zero_zero_n_or_inheriting_are_
     // disagree, and so do the names the producer gives the crate's package and
     // bill.
     assert_eq!(
-        heads(&two)[..2],
+        heads(&two)[..3],
         [
             format!(
                 "[release] Cargo.toml:{}",
@@ -149,9 +149,13 @@ fn internal_crates_at_two_numbers_at_a_number_not_zero_zero_n_or_inheriting_are_
                 "[release] Cargo.toml:{}",
                 line_of(ROOT_MANIFEST.1, "kernel = ")
             ),
+            format!(
+                "[release] Cargo.toml:{}",
+                line_of(ROOT_MANIFEST.1, "store = ")
+            ),
         ]
     );
-    assert_eq!(two.len(), 4, "{two:?}");
+    assert_eq!(two.len(), 5, "{two:?}");
     assert!(two[0].contains(&format!(
         "`Cargo.toml` states `munus-cli` at `{}`, and the internal crates are at `{other}`",
         release_internal()
@@ -315,7 +319,7 @@ fn no_artefact_but_an_internal_crate_s_carries_the_internal_number() {
 
 /// The tree's own files that a bump writes, as they stand: each published
 /// crate's manifest, and the lockfile.
-const PUBLISHED: [(&str, &str, &str); 5] = [
+const PUBLISHED: [(&str, &str, &str); 6] = [
     (
         "munus",
         "crates/hosts/munus/Cargo.toml",
@@ -341,17 +345,23 @@ const PUBLISHED: [(&str, &str, &str); 5] = [
         "crates/contexts/plane/ports/store/Cargo.toml",
         include_str!("../../../../crates/contexts/plane/ports/store/Cargo.toml"),
     ),
+    (
+        "munus-store-suite",
+        "crates/contexts/plane/ports/store-suite/Cargo.toml",
+        include_str!("../../../../crates/contexts/plane/ports/store-suite/Cargo.toml"),
+    ),
 ];
 const LOCKFILE: &str = include_str!("../../../../Cargo.lock");
 
 /// The stage passes a correct bump of the tree's own files, in every place.
 ///
-/// Scenario: the tree's own root manifest, the manifests of its five published
+/// Scenario: the tree's own root manifest, the manifests of its six published
 /// crates and its lockfile, each bumped: the program and the stable crates
 /// `munus` and `munus-wire` to the next minor, and the internal crates
-/// `munus-cli`, `munus-kernel` and `munus-store` by one. The root manifest
-/// moves the workspace's version and its requirements by path of `munus-wire`,
-/// `munus-cli` and `munus-kernel`; each crate's manifest moves every
+/// `munus-cli`, `munus-kernel`, `munus-store` and `munus-store-suite` by one.
+/// The root manifest moves the workspace's version and its requirements by
+/// path of `munus-wire`, `munus-cli`, `munus-kernel` and `munus-store`; each
+/// crate's manifest moves every
 /// `version = ` that holds its number; the lockfile moves each crate's entry.
 /// The producer's files and manifests move every mention of both numbers. All
 /// of it is measured against a base whose root manifest is the tree's own.
@@ -364,8 +374,15 @@ const LOCKFILE: &str = include_str!("../../../../Cargo.lock");
 fn a_correct_bump_of_the_tree_s_own_files_in_every_place_passes() {
     let (now, n) = (release_version(), release_internal());
     let (next, next_n) = (release_next_minor(""), release_internal_after(1));
-    let internal =
-        |name: &str| name == "munus-cli" || name == "munus-kernel" || name == "munus-store";
+    let internal = |name: &str| {
+        [
+            "munus-cli",
+            "munus-kernel",
+            "munus-store",
+            "munus-store-suite",
+        ]
+        .contains(&name)
+    };
     // The root manifest: the program's version, and each path dependency's.
     let root = ROOT_MANIFEST
         .1
@@ -384,6 +401,10 @@ fn a_correct_bump_of_the_tree_s_own_files_in_every_place_passes() {
         .replace(
             &format!("path = \"crates/contexts/plane/domain/kernel\", version = \"{n}\""),
             &format!("path = \"crates/contexts/plane/domain/kernel\", version = \"{next_n}\""),
+        )
+        .replace(
+            &format!("path = \"crates/contexts/plane/ports/store\", version = \"{n}\""),
+            &format!("path = \"crates/contexts/plane/ports/store\", version = \"{next_n}\""),
         );
     let mut lock = LOCKFILE.to_owned();
     let mut fake = tree();

@@ -84,6 +84,7 @@ It has three calls: `read`; `advance`, which moves forward the values it names; 
 - the retirement of what lies behind a stated horizon;
 - the removal of an entry's content for a redaction;
 - the start of an era at the promotion of a replica;
+- a read of one group of a measure and of a seat's head, which a step writes and nothing reads back yet;
 - the format of an export, which is one for every store and is stated with the first store that writes it.
 
 Each store carries its own migrations and its schema's version.
