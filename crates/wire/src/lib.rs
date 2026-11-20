@@ -83,3 +83,9 @@ pub const OUTPUT_SCHEMA: &str = include_str!("../schemas/output.v1.json");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
 pub const DESCRIPTION_SCHEMA: &str = include_str!("../schemas/description.v1.json");
+
+/// Planted by the smoke test of the gate: Clippy denies `unwrap`.
+#[must_use]
+pub fn planted() -> u32 {
+    "1".parse().unwrap()
+}
