@@ -1,0 +1,89 @@
+# What a store must give
+
+A store keeps the ledgers of the spaces. This page lists what a store must give to be admitted. The crate `munus-store` states it in code, and the storage suite holds every store to it.
+
+## The list
+
+A store must give all of these:
+
+- one serialisable step within a space, or a single fenced writer;
+- one atomic commit of a step: its entries, their facts, their measures and the heads;
+- revisions in commit order, with nothing visible behind one already served (the specification, §9, clause 2);
+- a commit acknowledged only once it survives a failover, with a stated recovery point;
+- a feed of a space's entries from a cursor, or one answer that the cursor is too old;
+- every read at one revision;
+- four indexes: by id, by party, by overlap of regions, and by due time;
+- one time that never runs back (§1.1);
+- signals and refusals kept beside the ledger, taking no revision (§9, clause 7);
+- no expiry of its own: a fact ends only by an entry (§9, clause 10);
+- a backup at one revision, and a restore that begins a new era, after which each space's generation advances (§9, clause 4);
+- an export and an import that keep revisions, generations, heads and ids.
+
+## The calls, in their groups
+
+Each group is a trait of its own, so a part of the plane is given one group and no other.
+
+| Group | Trait | Calls |
+|---|---|---|
+| a step | `Ledger` | `read`, by one of the four indexes, which also says the era and the space's head it was read at; `time`, the store's time; `commit`, the one conditional commit |
+| what takes no revision | `Beside` | `keep` and `signal`, a signal's last value kept and read; `count`, a refusal counted by its code, its rule and its author; `keep_last_able` and `last_able`, the last time the plane could admit anything for a space, kept and read |
+| the courier | `Courier` | `due`, what is due by a time, in every space, the earliest first |
+| followers | `Followers` | `feed`, a space's entries after a cursor; `save` and `cursor`, a follower's cursor saved and read |
+| the operator | `Operator` | `backup`, `restore`, `export`, `import` |
+
+No call holds a transaction open after it returns. A store also says, through `Store`, which of these it lacks: durability, failover, a backup, several writers at once.
+
+## The one commit
+
+A step carries:
+
+- the era its writer holds;
+- the space's head as the read saw it;
+- each signal it rests on, with the time of the value that was read;
+- the entries of what fell due and then the act's entry, in the order of their revisions, each with its content kept apart;
+- each fact it made or moved, with the keys it is found by;
+- what it adds to each measure;
+- the seats whose head it advances.
+
+The commit lands the step only when all three of these hold:
+
+1. the step's era is the store's;
+2. the space's head is the one the step expects;
+3. each signal it rests on has not changed.
+
+When the era differs, the commit is refused. When the head moved, the commit says so and gives the head as it is now. When the head is in place and a signal changed, it names each signal that changed. In each case nothing is written.
+
+A step is also refused when:
+
+- it holds no entry;
+- an entry does not follow the one before it;
+- an entry takes a time before that of the entry it follows;
+- an entry's author already has an entry under its id.
+
+## The anchor
+
+Beside the store stands an anchor: one record outside what a backup restores. It holds:
+
+- the store's era;
+- each space's generation;
+- the last signed checkpoint;
+- the counts from which the plane makes its ids.
+
+It has three calls: `read`; `advance`, which moves forward the values it names; and `record`, which records a checkpoint in place of the last. A value that is not after the one held is refused, and nothing is written. An advance is taken in the order it names its values, and each must be after what stands when it is reached: a space or a count named twice at one value is refused, and named twice ascending, the last stands. Nothing in the anchor goes back. `MemoryAnchor` keeps an anchor in memory.
+
+## What a store never does
+
+- It never ends a fact by itself.
+- It never decides: it keeps what it is given.
+- It never reads what the plane wrote of an entry or a fact; it keeps the bytes and the keys.
+- It never reserves an item for a time.
+
+## Not in the port yet
+
+- a search group: an entry's vector written, the index asked;
+- the retirement of what lies behind a stated horizon;
+- the removal of an entry's content for a redaction;
+- the start of an era at the promotion of a replica;
+- the format of an export, which is one for every store and is stated with the first store that writes it.
+
+Each store carries its own migrations and its schema's version.
