@@ -227,6 +227,17 @@ mod tests {
             .collect()
     }
 
+    /// Every way of writing an entry under cargo's `[env]` is read.
+    ///
+    /// Scenario: cargo's configuration setting `SNAPSHOTS`, once in each form:
+    /// a string under `[env]`; an inline table with `force`, after another
+    /// entry; an inline table with its value alone; a table `[env.SNAPSHOTS]`
+    /// after another table; a dotted key; an inline table `env` under a
+    /// comment; a number; and an empty string.
+    ///
+    /// Expected behavior:
+    /// - each form gives one finding, for `SNAPSHOTS`, at the line that sets
+    ///   it.
     #[test]
     fn every_way_of_writing_an_entry_under_env_is_read() {
         for (text, line) in [
@@ -253,6 +264,17 @@ mod tests {
         }
     }
 
+    /// Each listed variable that cargo's configuration sets has its finding,
+    /// and no other name does.
+    ///
+    /// Scenario: a configuration that sets `SNAPSHOTS` under `[alias]`, and
+    /// under `[env]` sets `SNAPSHOTS_DIR`, `GOLDENS` at line 5, `snapshots` in
+    /// lower case, `MY_SNAPSHOTS`, `SNAPSHOTS` at line 8 and `HOME`; the
+    /// variables listed are `SNAPSHOTS` and `GOLDENS`.
+    ///
+    /// Expected behavior:
+    /// - the findings are `GOLDENS` at line 5 and `SNAPSHOTS` at line 8, and no
+    ///   other.
     #[test]
     fn each_listed_variable_that_is_set_has_its_finding_and_no_other_name() {
         let text = "[alias]\nSNAPSHOTS = \"x\"\n[env]\nSNAPSHOTS_DIR = \"a\"\nGOLDENS = \"new\"\nsnapshots = \"b\"\nMY_SNAPSHOTS = \"c\"\nSNAPSHOTS = \"overwrite\"\nHOME = \"/h\"\n";
@@ -263,6 +285,18 @@ mod tests {
         );
     }
 
+    /// A configuration names the files it includes, from its own folder.
+    ///
+    /// Scenario: cargo's configuration in `.cargo/` that includes one file by a
+    /// string; one that includes a list of a file, a path through `..` and `.`,
+    /// a table with a path, a number, a table with no path, and a list; and one
+    /// that includes nothing.
+    ///
+    /// Expected behavior:
+    /// - the one file is `.cargo/more.toml`;
+    /// - the list gives `.cargo/a.toml`, `tools/b.toml` and `.cargo/c/d.toml`,
+    ///   and nothing for the other entries;
+    /// - the configuration that includes nothing names no file.
     #[test]
     fn a_configuration_names_the_files_it_includes_from_its_own_folder() {
         let included = |text: &str| read(".cargo/config.toml", text, &["SNAPSHOTS"]).1;
@@ -277,6 +311,14 @@ mod tests {
         assert_eq!(included("[alias]\nxtask = \"run\"\n"), Vec::<String>::new());
     }
 
+    /// A configuration that sets nothing under `[env]` gives no finding.
+    ///
+    /// Scenario: five texts: a table header left unclosed; a key `env` whose
+    /// value is a string; a table `[alias]`; an empty `[env]`; and an empty
+    /// text.
+    ///
+    /// Expected behavior:
+    /// - none gives a finding.
     #[test]
     fn a_text_that_sets_nothing_under_env_gives_no_finding() {
         for text in [
@@ -290,6 +332,17 @@ mod tests {
         }
     }
 
+    /// A program started through `without` starts without `SNAPSHOTS`, and with
+    /// it pinned empty.
+    ///
+    /// Scenario: an invocation of `cargo test --doc` that sets `RUSTDOCFLAGS`,
+    /// and an invocation of `cargo clippy` whose words after `--` go to Clippy.
+    ///
+    /// Expected behavior:
+    /// - the first takes `SNAPSHOTS` from the environment;
+    /// - it keeps the variables it sets;
+    /// - its words end with `--config` and `env.SNAPSHOTS=""`;
+    /// - in the second, `--config` and `env.SNAPSHOTS=""` come before `--`.
     #[test]
     fn a_program_started_through_without_starts_without_snapshots_and_pins_it_empty() {
         let asked = Invocation::new("cargo", &["test", "--doc"], Path::new("/r"))
