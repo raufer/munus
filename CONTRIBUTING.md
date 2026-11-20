@@ -2,7 +2,7 @@
 
 munus is built from one text, the kernel specification, [`docs/spec/kernel.md`](docs/spec/kernel.md), and checked against its models. A change to what the kernel does starts there.
 
-To ask a question or propose a change, open an issue. To report a vulnerability, follow [`SECURITY.md`](SECURITY.md) instead.
+To ask a question or propose a change, open an issue. To report a vulnerability, follow [`SECURITY.md`](SECURITY.md) instead. Everyone who takes part in the project follows its [code of conduct](CODE_OF_CONDUCT.md).
 
 ## How a change is made
 
@@ -16,9 +16,11 @@ To ask a question or propose a change, open an issue. To report a vulnerability,
 
 | Contributor | The commit's author | Its trailers |
 |---|---|---|
-| the project's agents | the project's bot, a GitHub App owned by the organisation that holds this repository | `Assisted-by: <agent>:<model>`, and no sign-off: only a person can certify the Developer Certificate of Origin |
+| the project's agents | the maintainer's account | the message ends with a `Co-Authored-By` line that names the model that wrote it, and no sign-off: only a person can certify the Developer Certificate of Origin |
 | a person from outside | that person | `Signed-off-by`, which the DCO app checks; and `Assisted-by` as well, if they used an AI tool |
 | the maintainer | the maintainer | `Signed-off-by` |
+
+When the project's bot, a GitHub App owned by the organisation that holds this repository, exists, the project's agents commit as it, and this file changes then.
 
 A person signs off a commit with `git commit -s`, which adds `Signed-off-by` with the name and e-mail address of git's configuration. The sign-off certifies the [Developer Certificate of Origin](https://developercertificate.org/) for that commit.
 

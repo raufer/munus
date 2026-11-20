@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-# Every file is The munus Authors'. A file that can carry a comment carries its
-# own SPDX licence line; the files listed below cannot, and are licensed here.
+# Every file but the code of conduct is The munus Authors'. A file that can
+# carry a comment carries its own SPDX licence line; the files listed below
+# cannot, and are licensed here.
 version = 1
 
 [[annotations]]
@@ -12,3 +13,11 @@ SPDX-FileCopyrightText = "The munus Authors"
 path = ["**/*.md", "**/uv.lock", "Cargo.lock", "**/package.json", "**/pnpm-lock.yaml", "**/.python-version", "**/*.txt", "**/NOTICE"]
 SPDX-FileCopyrightText = "The munus Authors"
 SPDX-License-Identifier = "Apache-2.0"
+
+# The code of conduct is the Contributor Covenant's text, unedited, under its
+# own licence and not the repository's.
+[[annotations]]
+path = "CODE_OF_CONDUCT.md"
+precedence = "override"
+SPDX-FileCopyrightText = "The Contributor Covenant's authors"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
