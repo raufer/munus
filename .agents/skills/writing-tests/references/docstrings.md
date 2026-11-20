@@ -37,7 +37,9 @@ three parts are the function's `"""` docstring.
 
 The two labels are written exactly `Scenario:` and `Expected behavior:`,
 with that spelling and that case, in Rust as in Python. The three parts come
-in that order, a blank line between each.
+in that order, a blank line between each. `verify` holds the parts and their
+order in Rust's tests as `TEST-005`; the items' punctuation, and whether each
+item is asserted, are the review's.
 
 ## What each part holds, and what it must not
 

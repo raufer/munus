@@ -6,8 +6,8 @@ description: >-
   it may touch, the fake machine of xtask, the case that must fail for each
   lint, snapshots, and what changing a test costs. Use when planning or
   writing a test, adding a lint, changing or removing a test, or when verify
-  reports TEST-002, TEST-016, TEST-017, TEST-027, [rewrite] or a failing
-  test.
+  reports TEST-002, TEST-005, TEST-016, TEST-017, TEST-027, [rewrite] or a
+  failing test.
 metadata:
   globs: "crates/**/tests/** crates/**/src/**/tests.rs tools/**/tests/** tools/xtask/src/rules/ast-grep/tests/** models/**/tests/**"
 ---
@@ -49,6 +49,7 @@ test on `main` for each pattern. Load
 | Id | What it refuses | Its cases |
 |---|---|---|
 | `TEST-002` | a unit test that names the file system, the network, a process or the environment | `tools/xtask/src/rules/ast-grep/tests/test-002-test.yml` |
+| `TEST-005` | a test whose docstring is missing, lacks a part of the form, or states `Expected behavior:` before `Scenario:` | `tools/xtask/tests/verify/rules/docstring.rs` |
 | `TEST-016` | a test removed, skipped or loosened with no `Test-Change` trailer | `tools/xtask/tests/verify/weakened.rs` |
 | `TEST-017` | a test that asserts nothing | `tools/xtask/src/rules/ast-grep/tests/test-017-test.yml` |
 | `TEST-027` | a test that runs past its time allowance | `tools/xtask/tests/verify/rules.rs` |
