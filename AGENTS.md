@@ -40,7 +40,3 @@ cargo xtask doctor  # every pinned tool against the version in use
 gh pr checks <n> --watch  # until `ci-ok`, the one required check (.github/workflows/ci.yml), answers
 gh run view <id> --log-failed  # a red run's failed steps; each job's summary says what to read
 ```
-
-## Pointers
-
-- [Releases](docs/release.md)

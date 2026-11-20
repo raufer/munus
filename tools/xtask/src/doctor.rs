@@ -105,8 +105,7 @@ pub enum PinFile {
 }
 
 impl Pinned {
-    /// Every tool that the release alone runs, which `doctor --release`
-    /// checks.
+    /// Every tool that only the release runs, which `doctor --release` checks.
     pub const RELEASE: [Self; 5] = [
         Self::Cyclonedx,
         Self::Twine,
@@ -115,8 +114,7 @@ impl Pinned {
         Self::PypiAttestations,
     ];
 
-    /// Every tool that `verify` runs, or the job `verify` of CI beside it,
-    /// which `doctor` checks.
+    /// Every tool that `verify` or CI's job `verify` runs, which `doctor` checks.
     pub const ALL: [Self; 12] = [
         Self::Rustc,
         Self::Nextest,
