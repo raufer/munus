@@ -334,10 +334,9 @@ fn shaped(owners: Option<&str>) -> (Exit, Vec<String>) {
 /// - with the line taken out, it exits 1 and prints the one whole `[ci]`
 ///   finding at line 1 that no line covers `/known.toml`, whose fix is to add
 ///   the line with its owners;
-/// - without the file, it exits 1;
-/// - and it prints the one whole `[ci]` finding at line 1 that
-///   `.github/CODEOWNERS` cannot be read, so no held path waits for its owner's
-///   review.
+/// - without the file, it exits 1, and prints the one whole `[ci]` finding at
+///   line 1 that `.github/CODEOWNERS` cannot be read, so no held path waits
+///   for its owner's review.
 #[test]
 fn ci_shape_holds_the_code_owners_file_and_one_it_cannot_read_is_a_finding() {
     let (held, printed) = shaped(Some(OWNERS));
