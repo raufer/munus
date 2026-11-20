@@ -1,0 +1,578 @@
+# SPDX-License-Identifier: Apache-2.0
+# The one workflow: `cargo xtask verify` on every pull request and on `main`,
+# and `ci-ok`, the one check the repository requires, which answers for the
+# run.
+#
+# Each decision is the tool's, with its tests (`tools/xtask/src/ci/`): `plan`
+# says what the run is due, and fails closed; `ci-ok` reads the run's own list
+# of jobs from GitHub's API and is green only when every due job succeeded, a
+# job skipped, cancelled, timed out or missing being no success; `ci shape`
+# holds this file to its shape. Every version is read from its pin's one home
+# (`cargo xtask ci pins`, `rust-toolchain.toml`, `site/package.json`), and
+# `cargo xtask doctor` passes before `verify` runs. What to read when a job is
+# red is in that job's summary. No job holds a secret, and none runs on
+# `pull_request_target`. There is no path filter: a run always reports
+# `ci-ok`, and the plan decides inside it what a change is due.
+
+name: ci
+
+on:
+  # `edited` too: a pull request whose base changes is judged again, against
+  # its new base.
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+  # The advisories and the rules of `main`, which change with no change here.
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+# A newer push to a pull request cancels the run it supersedes. A run on
+# `main`, of the schedule or by hand is never cancelled: each run is a group
+# of its own.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+# Every script stops at a failing command, an unset variable or a broken pipe.
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  # What the run is due, from the event and the change; the tool it builds is
+  # kept for `ci-ok` and `rules`, which hold no toolchain.
+  plan:
+    runs-on: ubuntu-24.04
+    # The toolchain and a cold build of the tool take about five minutes.
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      due: ${{ steps.plan.outputs.due }}
+      artifact: ${{ steps.keep.outputs.artifact-id }}
+      sha256: ${{ steps.hash.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the toolchain that rust-toolchain.toml names
+        run: rustup toolchain install
+
+      - name: Restore the build of the tool
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: plan-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+
+      - name: Build the tool
+        run: cargo build --locked --quiet --package xtask
+
+      - name: Plan what the run is due
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          args=(--event "$EVENT" --ref "$REF")
+          if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ]; then
+            args+=(--base "$BASE")
+          fi
+          target/debug/xtask ci plan "${args[@]}" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
+      # `ci-ok` and `rules` take the tool by this artefact's id and check it
+      # against this hash, so that nothing written into the run's artefacts
+      # later, by code that `verify` runs, can stand in for it.
+      - name: Take the tool's SHA-256
+        id: hash
+        run: echo "sha256=$(sha256sum target/debug/xtask | cut -d' ' -f1)" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Keep the tool for ci-ok
+        id: keep
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xtask
+          path: target/debug/xtask
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+      - name: Keep the build for later runs
+        if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: plan-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+
+  # Every tool at its pin, `doctor`, the workflows' shape and lint, the secret
+  # scan of the change's commits and messages, then every stage of `verify`
+  # over the whole workspace.
+  verify:
+    needs: plan
+    if: ${{ contains(needs.plan.outputs.due, 'verify') }}
+    runs-on: ubuntu-24.04
+    # A dozen downloads, then every stage the change is due: a run with no
+    # cache builds the workspace and its tests from nothing.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      # The whole history: `verify` reads the trailers of every commit of the
+      # change.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the toolchain that rust-toolchain.toml names
+        id: toolchain
+        run: rustup toolchain install
+
+      # Keyed by the toolchain, every lockfile, and the lints' settings (the
+      # root `Cargo.toml` and each `clippy.toml`), since clippy does not run
+      # again on code it judged when only its settings changed; written by
+      # `main` alone. A
+      # restore that matched nothing leaves nothing; what `verify` writes under
+      # `target/` is removed before a run and before a save, so a cache holds
+      # builds and downloads and never a stage's report.
+      - name: Restore the build
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cache/uv
+            target
+          key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', '**/clippy.toml', 'models/*/uv.lock', 'site/pnpm-lock.yaml') }}
+
+      - name: Clear what a stage wrote
+        env:
+          HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          if [ "$HIT" != true ]; then
+            rm -rf ~/.cargo/registry/index ~/.cargo/registry/cache ~/.cache/uv target
+          fi
+          rm -rf target/xtask target/nextest target/package target/doc
+
+      - name: Read the pins
+        id: pins
+        run: cargo xtask ci pins | tee -a "$GITHUB_OUTPUT"
+
+      # The stages that read the dependencies run offline, so every crate the
+      # lockfile names is fetched first; cargo retries a download three times
+      # (`net.retry`, its default).
+      - name: Fetch the dependencies under the lockfile
+        id: fetch
+        run: cargo fetch --locked
+
+      # Each tool from its release's archive, checked against the SHA-256
+      # committed beside its pin: none is built here, and none comes from a
+      # registry without a lock.
+      - name: Install cargo-nextest at its pin
+        id: nextest
+        uses: $/.github/actions/release-tool
+        with:
+          name: cargo-nextest
+          url: https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${{ steps.pins.outputs.cargo-nextest }}/cargo-nextest-${{ steps.pins.outputs.cargo-nextest }}-x86_64-unknown-linux-gnu.tar.gz
+          sha256: ${{ steps.pins.outputs.cargo-nextest-sha256 }}
+          programs: cargo-nextest
+
+      - name: Install cargo-deny at its pin
+        id: deny
+        uses: $/.github/actions/release-tool
+        with:
+          name: cargo-deny
+          url: https://github.com/EmbarkStudios/cargo-deny/releases/download/${{ steps.pins.outputs.cargo-deny }}/cargo-deny-${{ steps.pins.outputs.cargo-deny }}-x86_64-unknown-linux-musl.tar.gz
+          sha256: ${{ steps.pins.outputs.cargo-deny-sha256 }}
+          programs: cargo-deny
+
+      - name: Install cargo-shear at its pin
+        id: shear
+        uses: $/.github/actions/release-tool
+        with:
+          name: cargo-shear
+          url: https://github.com/Boshen/cargo-shear/releases/download/v${{ steps.pins.outputs.cargo-shear }}/cargo-shear-x86_64-unknown-linux-gnu.tar.gz
+          sha256: ${{ steps.pins.outputs.cargo-shear-sha256 }}
+          programs: cargo-shear
+
+      - name: Install ast-grep at its pin
+        id: ast-grep
+        uses: $/.github/actions/release-tool
+        with:
+          name: ast-grep
+          url: https://github.com/ast-grep/ast-grep/releases/download/${{ steps.pins.outputs.ast-grep }}/app-x86_64-unknown-linux-gnu.zip
+          sha256: ${{ steps.pins.outputs.ast-grep-sha256 }}
+          programs: ast-grep
+
+      - name: Install zizmor at its pin
+        id: zizmor-tool
+        uses: $/.github/actions/release-tool
+        with:
+          name: zizmor
+          url: https://github.com/zizmorcore/zizmor/releases/download/v${{ steps.pins.outputs.zizmor }}/zizmor-x86_64-unknown-linux-gnu.tar.gz
+          sha256: ${{ steps.pins.outputs.zizmor-sha256 }}
+          programs: zizmor
+
+      - name: Install jscpd at its pin
+        id: jscpd
+        uses: $/.github/actions/release-tool
+        with:
+          name: jscpd
+          url: https://github.com/kucherenko/jscpd/releases/download/v${{ steps.pins.outputs.jscpd }}/jscpd-linux-x64-gnu.tar.gz
+          sha256: ${{ steps.pins.outputs.jscpd-sha256 }}
+          programs: jscpd
+
+      - name: Install pnpm at its pin
+        id: pnpm
+        uses: $/.github/actions/release-tool
+        with:
+          name: pnpm
+          url: https://github.com/pnpm/pnpm/releases/download/v${{ steps.pins.outputs.pnpm }}/pnpm-linux-x64
+          sha256: ${{ steps.pins.outputs.pnpm-sha256 }}
+          programs: pnpm
+
+      - name: Install uv at its pin
+        id: uv
+        uses: $/.github/actions/release-tool
+        with:
+          name: uv
+          url: https://github.com/astral-sh/uv/releases/download/${{ steps.pins.outputs.uv }}/uv-x86_64-unknown-linux-gnu.tar.gz
+          sha256: ${{ steps.pins.outputs.uv-sha256 }}
+          programs: uv uvx
+
+      - name: Install betterleaks at its pin
+        id: betterleaks
+        uses: $/.github/actions/release-tool
+        with:
+          name: betterleaks
+          url: https://github.com/betterleaks/betterleaks/releases/download/v${{ steps.pins.outputs.betterleaks }}/betterleaks_${{ steps.pins.outputs.betterleaks }}_linux_x64.tar.gz
+          sha256: ${{ steps.pins.outputs.betterleaks-sha256 }}
+          programs: betterleaks
+
+      - name: Install the Node that site/package.json admits
+        id: node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: site/package.json
+          package-manager-cache: false
+
+      - name: Check every tool against its pin
+        id: doctor
+        run: cargo xtask doctor
+
+      - name: Hold the workflows to their shape
+        id: shape
+        run: cargo xtask ci shape
+
+      - name: Lint the workflows
+        id: zizmor
+        run: zizmor --offline --config .github/zizmor.yml .
+
+      # The scanner first finds a fake token and key made for this run, or the
+      # scan below cannot be trusted. No inline waiver is honoured
+      # (`--ignore-gitleaks-allow`), no waiver file is read (an empty folder),
+      # and the configuration is `.github/betterleaks.toml`, a held path, which
+      # keeps the default rules and skips no path.
+      - name: Scan the change's commits and messages for secrets
+        id: secrets
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          canary="$RUNNER_TEMP/canary"
+          mkdir -p "$canary"
+          alnum=$(openssl rand -base64 96 | tr -dc 'A-Za-z0-9')
+          upper=$(openssl rand -base64 96 | tr -dc 'A-Z2-7')
+          # Each planted line carries a waiver, and the token sits in an image's
+          # name that the default configuration skips: the canary is found only
+          # if neither is honoured.
+          printf 'GITHUB_TOKEN = "ghp_%s" # gitleaks:allow\n' "${alnum:0:36}" > "$canary/token.svg"
+          printf 'AWSToken = "AKIA%s" # betterleaks:allow\n' "${upper:0:16}" > "$canary/key.txt"
+          waivers="$RUNNER_TEMP/no-waivers"
+          mkdir -p "$waivers"
+          strict=(--redact --ignore-gitleaks-allow --gitleaks-ignore-path "$waivers" --config .github/betterleaks.toml)
+          code=0
+          betterleaks dir "$canary" "${strict[@]}" --report-format json --report-path "$RUNNER_TEMP/canary.json" || code=$?
+          found=$(jq -c '[.[] | (.File | split("/") | last) + ": " + .RuleID] | unique' "$RUNNER_TEMP/canary.json" 2>/dev/null || echo '[]')
+          rm -rf "$canary"
+          echo "The canary: betterleaks exited $code and found $found."
+          if [ "$code" = 0 ] || ! jq -e 'any(startswith("token.svg")) and any(startswith("key.txt"))' <<< "$found" > /dev/null; then
+            echo "::error title=secrets::betterleaks missed a fake GitHub token or AWS key made for this run, each with a waiver, the token in an image's name (exit $code, found $found): the scan cannot be trusted"
+            exit 1
+          fi
+          rm -f .gitleaksignore .betterleaksignore
+          if [ "$EVENT" = pull_request ] || { [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ]; }; then
+            range="$BASE..HEAD"
+          else
+            range=HEAD
+          fi
+          echo "The scan reads $(git rev-list --count "$range") commit(s): $range."
+          messages="$RUNNER_TEMP/messages"
+          mkdir -p "$messages"
+          git log --format='%H%n%B' "$range" > "$messages/messages.txt"
+          if ! betterleaks git . "${strict[@]}" --log-opts="--diff-merges=first-parent $range" \
+            || ! betterleaks dir "$messages" "${strict[@]}"; then
+            echo "::error title=secrets::betterleaks found a secret in the change's commits or messages, or could not run: the step's log says which, redacted. Rotate a real secret, then take it out of every commit of the branch."
+            exit 1
+          fi
+
+      # Every stage over the whole workspace, on a pull request and on
+      # `main` alike: the local loop selects by the change, CI never does. The
+      # stages that judge a change against its base (the known findings and
+      # TEST-016, jscpd's new copies, OUT-003, the hubs a change grew) read it
+      # against the pull request's base, or the push's `before`.
+      - name: Verify every stage, the change against its base
+        id: verify
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          args=(--all)
+          if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ]; then
+            args+=(--base "$BASE")
+          fi
+          cargo xtask verify "${args[@]}" | tee "$RUNNER_TEMP/findings"
+
+      - name: Keep the tests' reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-${{ github.run_attempt }}
+          path: |
+            target/nextest/**/junit.xml
+            target/xtask/pytest/*.xml
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Say what to read
+        if: ${{ always() }}
+        env:
+          INSTALLS: >-
+            ${{ steps.toolchain.outcome }} ${{ steps.pins.outcome }} ${{ steps.fetch.outcome }} ${{ steps.nextest.outcome }}
+            ${{ steps.deny.outcome }} ${{ steps.shear.outcome }} ${{ steps.ast-grep.outcome }} ${{ steps.zizmor-tool.outcome }} ${{ steps.jscpd.outcome }}
+            ${{ steps.pnpm.outcome }} ${{ steps.uv.outcome }} ${{ steps.betterleaks.outcome }} ${{ steps.node.outcome }}
+          DOCTOR: ${{ steps.doctor.outcome }}
+          SHAPE: ${{ steps.shape.outcome }}
+          ZIZMOR: ${{ steps.zizmor.outcome }}
+          SECRETS: ${{ steps.secrets.outcome }}
+          VERIFY: ${{ steps.verify.outcome }}
+        run: |
+          {
+            echo "## verify"
+            if [[ " $INSTALLS " == *" failure "* ]]; then
+              echo "A failed tool: a tool did not install at its pin, or the dependencies did not download. Its step's log and annotation name it; it is no finding of the change, and nothing after it ran."
+            elif [ "$DOCTOR" = failure ]; then
+              echo "\`cargo xtask doctor\` found a tool that is not at its pin: its findings are in the step's log."
+            elif [ "$SHAPE" = failure ]; then
+              echo "\`cargo xtask ci shape\` found a workflow or an action out of its shape: its findings are in the step's log."
+            elif [ "$ZIZMOR" = failure ]; then
+              echo "zizmor found a fault in a workflow: the step's log names each, with its audit."
+            elif [ "$SECRETS" = failure ]; then
+              echo "The secret scan failed: its annotation says whether the scanner missed its canary, or found a secret, redacted, in the change."
+            elif [[ "$VERIFY" == *failure* ]]; then
+              echo "\`cargo xtask verify\` failed. Its findings, one a line (exit 1), or the failed tool on standard error (exit 2), in the step's log:"
+              echo '```'
+              cat "$RUNNER_TEMP/findings" 2>/dev/null || true
+              echo '```'
+            elif [[ "$VERIFY" == *success* ]]; then
+              echo "\`cargo xtask verify\` found nothing."
+            else
+              echo "The job stopped before \`verify\` ran: read the first step that did not succeed."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clear what a stage wrote, before the build is kept
+        if: ${{ always() }}
+        run: rm -rf target/xtask target/nextest target/package target/doc
+
+      - name: Keep the build for later runs
+        if: ${{ success() && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cache/uv
+            target
+          key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', '**/clippy.toml', 'models/*/uv.lock', 'site/pnpm-lock.yaml') }}
+
+  # The advisories of the dependencies, which need the network: on the
+  # schedule, and when the change touches a manifest, the lockfile, the policy
+  # or what plans.
+  advisories:
+    needs: plan
+    if: ${{ contains(needs.plan.outputs.due, 'advisories') }}
+    runs-on: ubuntu-24.04
+    # A cold build of cargo-deny, then one fetch of the advisory database.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the toolchain that rust-toolchain.toml names
+        run: rustup toolchain install
+
+      - name: Read the pins
+        id: pins
+        run: cargo xtask ci pins | tee -a "$GITHUB_OUTPUT"
+
+      - name: Install cargo-deny at its pin
+        uses: $/.github/actions/release-tool
+        with:
+          name: cargo-deny
+          url: https://github.com/EmbarkStudios/cargo-deny/releases/download/${{ steps.pins.outputs.cargo-deny }}/cargo-deny-${{ steps.pins.outputs.cargo-deny }}-x86_64-unknown-linux-musl.tar.gz
+          sha256: ${{ steps.pins.outputs.cargo-deny-sha256 }}
+          programs: cargo-deny
+
+      - name: Check the advisories
+        run: cargo deny check advisories
+
+  # The rules that GitHub applies to `main`, held to what the repository
+  # expects: on the schedule.
+  rules:
+    needs: plan
+    if: ${{ contains(needs.plan.outputs.due, 'rules') }}
+    runs-on: ubuntu-24.04
+    # One request to the API.
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Fetch the tool that plan built, by its id
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.plan.outputs.artifact }}
+          path: ${{ runner.temp }}/fetched
+
+      - name: Check the tool against the hash that plan took
+        env:
+          SHA256: ${{ needs.plan.outputs.sha256 }}
+        run: |
+          found=$(find "$RUNNER_TEMP/fetched" -type f -name xtask)
+          if [ "$(printf '%s\n' "$found" | grep -c .)" != 1 ] \
+            || ! echo "$SHA256  $found" | sha256sum --check --strict --quiet; then
+            echo "::error title=ci-ok::the tool fetched from the run's artefacts is not the one plan built (its SHA-256 differs, or it is missing): nothing it says can be trusted"
+            exit 1
+          fi
+          install -m 0755 "$found" "$RUNNER_TEMP/judge"
+
+      # The token reads the API here, and the tool runs in the next step with
+      # no token in its environment.
+      - name: Read the rules of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/rules/branches/main" > "$RUNNER_TEMP/rules.json"
+
+      - name: Hold the rules of main to what the repository expects
+        run: '"$RUNNER_TEMP/judge" ci rules --rules "$RUNNER_TEMP/rules.json"'
+
+  # The one required check. It runs whatever happened before it, and answers
+  # from the run's own list of jobs: green only when every job the run was due
+  # succeeded, and no job that ran failed.
+  ci-ok:
+    needs: [plan, verify, advisories, rules]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    # Two requests to the API and one judgement.
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: The plan answered
+        env:
+          PLAN: ${{ needs.plan.result }}
+        run: |
+          if [ "$PLAN" != success ]; then
+            echo "::error title=ci-ok::the job plan ended ${PLAN:-with nothing}: with no plan nothing is known to be due, so nothing has passed"
+            echo "## ci-ok: red. The job \`plan\` ended \`${PLAN:-nothing}\`: read its log." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/workflows
+          persist-credentials: false
+
+      - name: Fetch the tool that plan built, by its id
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.plan.outputs.artifact }}
+          path: ${{ runner.temp }}/fetched
+
+      - name: Check the tool against the hash that plan took
+        env:
+          SHA256: ${{ needs.plan.outputs.sha256 }}
+        run: |
+          found=$(find "$RUNNER_TEMP/fetched" -type f -name xtask)
+          if [ "$(printf '%s\n' "$found" | grep -c .)" != 1 ] \
+            || ! echo "$SHA256  $found" | sha256sum --check --strict --quiet; then
+            echo "::error title=ci-ok::the tool fetched from the run's artefacts is not the one plan built (its SHA-256 differs, or it is missing): nothing it says can be trusted"
+            exit 1
+          fi
+          install -m 0755 "$found" "$RUNNER_TEMP/judge"
+
+      # Whole or not at all: a list cut short would read its lost jobs as
+      # missing. The request is not retried; a failed request is a red run.
+      - name: Read this attempt's jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DUE: ${{ needs.plan.outputs.due }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci-ok"
+          printf '%s\n' "$DUE" > "$RUNNER_TEMP/ci-ok/due.txt"
+          gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | {name, conclusion}' | jq --slurp '{jobs: .}' > "$RUNNER_TEMP/ci-ok/jobs.json"
+
+      - name: Judge the run
+        env:
+          DUE: ${{ needs.plan.outputs.due }}
+        run: |
+          status=0
+          "$RUNNER_TEMP/judge" ci verdict --due "$DUE" --jobs "$RUNNER_TEMP/ci-ok/jobs.json" \
+            > "$RUNNER_TEMP/ci-ok/verdict.txt" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/ci-ok/verdict.txt"
+          if [ "$status" = 0 ]; then
+            echo "## ci-ok: green. Every job the run was due succeeded: ${DUE#due=}." >> "$GITHUB_STEP_SUMMARY"
+          else
+            red=$(grep -o 'The job `[^`]*`' "$RUNNER_TEMP/ci-ok/verdict.txt" | tr -d '`' | cut -d' ' -f3 | sort -u | tr '\n' ' ')
+            echo "::error title=ci-ok::not green: ${red:-the verdict could not be reached}. Each job's own summary says what to read."
+            {
+              echo "## ci-ok: red"
+              echo "Each line names a job the run was due that did not succeed, or one that ran and failed. Open that job: its summary says what to read."
+              echo '```'
+              cat "$RUNNER_TEMP/ci-ok/verdict.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
+
+      - name: Keep the plan, the jobs and the verdict
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-ok-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-ok
+          if-no-files-found: ignore
+          retention-days: 90

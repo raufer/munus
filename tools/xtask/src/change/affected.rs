@@ -244,6 +244,7 @@ mod tests {
             pins: Vec::new(),
             home: "tools/xtask".to_owned(),
             change: Change::Unknown(String::new()),
+            measured: None,
         };
         context.change = Change::Known {
             base: "main".to_owned(),
@@ -316,7 +317,7 @@ mod tests {
         ] {
             let scope = scope(&context(&[
                 (path, false),
-                ("tools/xtask/src/junit.rs", false),
+                ("tools/xtask/src/report/junit.rs", false),
             ]));
 
             assert_eq!(scope, crates("xtask", Tests::All), "{path}");

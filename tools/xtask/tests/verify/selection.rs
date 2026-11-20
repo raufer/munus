@@ -192,6 +192,36 @@ fn a_change_to_every_crate_leaves_the_binaries_to_cargo() {
 }
 
 #[test]
+fn all_runs_the_whole_workspace_and_still_judges_the_change_against_its_base() {
+    let narrow = changed(&[KERNEL]);
+    let fake = changed(&[KERNEL]);
+
+    run("verify --base main", &narrow);
+    let run = run("verify --all --base main", &fake);
+
+    assert!(
+        narrow.ran("cargo nextest run -p kernel") && !narrow.ran("cargo nextest run --workspace")
+    );
+    assert!(fake.ran("cargo clippy --workspace") && fake.ran("cargo nextest run --workspace"));
+    assert_eq!(
+        fake.lines("cargo test --doc"),
+        ["cargo test --doc --workspace --message-format json"]
+    );
+    assert!(
+        fake.ran("git log"),
+        "the branch's trailers are read: {:?}",
+        run.err
+    );
+    assert!(
+        run.err.first().is_some_and(|note| note.starts_with(
+            "note: `--all` asks for every stage over the whole workspace; the change against `main`, from `0123456789ab`, holds 1 path(s)"
+        )),
+        "{:?}",
+        run.err
+    );
+}
+
+#[test]
 fn the_check_of_the_dependents_is_not_switched_on() {
     let fake = changed(&[KERNEL]).answering("cargo check", exits(101, UNRESOLVED));
 

@@ -57,12 +57,9 @@ impl Stage for Jscpd {
     }
 
     fn run(&self, context: &Context, system: &dyn System) -> Outcome {
-        let Change::Known { base, from, paths } = &context.change else {
+        let Some((base, from, paths)) = context.judged() else {
             return Outcome::default();
         };
-        if from == NO_COMMIT {
-            return Outcome::default();
-        }
         let version = context.pin("jscpd").unwrap_or("its pinned version");
         let tool = Tool::new(
             "jscpd",
@@ -129,7 +126,7 @@ impl Stage for Jscpd {
     }
 
     fn detail(&self, context: &Context) -> Option<String> {
-        Some(match &context.change {
+        Some(match context.against() {
             Change::Unknown(_) => {
                 "The changed set is unknown, so no copy was judged against a base.".to_owned()
             }

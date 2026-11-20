@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# Weekly updates of every ecosystem the repository locks, each ecosystem's in
+# one grouped pull request, and none of a version younger than fourteen days:
+# most malicious releases are pulled within days. A change here, and each
+# update of an action under `.github/`, waits for its code owner.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      cargo:
+        patterns: ["*"]
+
+  - package-ecosystem: uv
+    directories:
+      - /models/reference
+      - /models/rebuild-1
+      - /models/rebuild-2
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      uv:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      npm:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/release-tool
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      github-actions:
+        patterns: ["*"]

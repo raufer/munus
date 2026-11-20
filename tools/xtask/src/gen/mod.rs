@@ -242,7 +242,7 @@ impl Stage for Gen {
             .map(|generator| format!("`{}`", generator.name()))
             .collect();
         let ran = format!("It ran {} with `--check`", names.join(", "));
-        let held: Vec<String> = match &context.change {
+        let held: Vec<String> = match context.against() {
             Change::Known { paths, .. } => paths
                 .iter()
                 .filter(|changed| {
@@ -252,7 +252,7 @@ impl Stage for Gen {
                 .collect(),
             Change::Unknown(_) => Vec::new(),
         };
-        Some(match &context.change {
+        Some(match context.against() {
             Change::Unknown(_) => format!(
                 "{ran}. The changed set is unknown, so no generated file was held against a base."
             ),
