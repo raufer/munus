@@ -12,13 +12,17 @@
 //! the count of what the suite holds. A run that prints no such line cannot
 //! be counted, and is a failed tool. A test that pytest never collected is
 //! neither skipped nor deselected, so each test of the source must also be a
-//! case of the report ([`held`]).
+//! case of the report ([`held`]); and a test expected to fail, or passing
+//! though expected to fail, ran nothing a failure would show ([`expected`]).
 //!
 //! pytest is given the model's `pyproject.toml` as its configuration, and
 //! started without the variables of [`UNSET`], so that no other file and no
 //! variable of the caller's chooses what it runs.
 
+pub mod expected;
 pub mod held;
+
+use std::path::Path;
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
@@ -84,6 +88,50 @@ impl Pytest {
         UNSET
             .iter()
             .fold(invocation, |invocation, name| invocation.without_env(name))
+    }
+
+    /// Returns what the stage finds beside the run's own result: a file
+    /// beside the project that configures pytest, a test of the source the
+    /// report does not hold, a test expected to fail, and a passing run that
+    /// wrote no report.
+    fn read_report(
+        &self,
+        context: &Context,
+        system: &dyn System,
+        report: &Path,
+        output: &Output,
+    ) -> Outcome {
+        let mut outcome = Outcome::found(held::others(context, system, &self.model));
+        if let Ok(xml) = system.read(report) {
+            match held::unrun(context, system, &self.model, &xml) {
+                Ok(unrun) => outcome.findings.extend(unrun),
+                Err(failed) => outcome.absorb(failed),
+            }
+            match expected::findings(&self.model, &xml, &output.stdout) {
+                Ok(expected) => outcome.findings.extend(expected),
+                Err(why) => outcome.failures.push(ToolFailure::new(
+                    "uv",
+                    &format!("The report of `{}` cannot be read: {why}", self.model),
+                    &format!(
+                        "Run `uv run pytest -q` in `{}`, and read its report by hand.",
+                        self.model
+                    ),
+                )),
+            }
+        } else if output.succeeded() {
+            outcome.failures.push(ToolFailure::new(
+            "uv",
+            &format!(
+                "`uv run pytest` wrote no report, so what the suite of `{}` ran is unknown.",
+                self.model
+            ),
+            &format!(
+                "Run `uv run pytest -q --junitxml report.xml` in `{}`, and remove what keeps it from writing its report.",
+                self.model
+            ),
+        ));
+        }
+        outcome
     }
 
     /// The findings that pytest's and uv's exit say without a report: no test
@@ -164,25 +212,7 @@ impl Stage for Pytest {
         };
         let counted = counts(&output.stdout);
         let left_out = counted.and_then(|counted| self.left_out(counted));
-        let mut outcome = Outcome::found(held::others(context, system, &self.model));
-        if let Ok(xml) = system.read(&report) {
-            match held::unrun(context, system, &self.model, &xml) {
-                Ok(unrun) => outcome.findings.extend(unrun),
-                Err(failed) => outcome.absorb(failed),
-            }
-        } else if output.succeeded() {
-            outcome.failures.push(ToolFailure::new(
-                "uv",
-                &format!(
-                    "`uv run pytest` wrote no report, so what the suite of `{}` ran is unknown.",
-                    self.model
-                ),
-                &format!(
-                    "Run `uv run pytest -q --junitxml report.xml` in `{}`, and remove what keeps it from writing its report.",
-                    self.model
-                ),
-            ));
-        }
+        let mut outcome = self.read_report(context, system, &report, &output);
         if output.succeeded() {
             outcome.absorb(match counted {
                 Some(_) => Outcome::found(left_out.into_iter().collect()),

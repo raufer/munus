@@ -131,7 +131,7 @@ fn each_structural_rule_finds_its_planted_fault_once() {
         let text = PLANTED.lines().nth(line - 1).unwrap_or_default();
         assert!(text.contains(planted), "{line}: {text}");
     }
-    let scans = fake.lines("ast-grep scan");
+    let scans = fake.lines("ast-grep scan --config");
     assert_eq!(
         scans,
         [
