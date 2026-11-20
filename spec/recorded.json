@@ -6564,6 +6564,11 @@
   ]
  },
  {
+  "test": "tests/test_vectors.py::test_a_vector_edited_by_one_value_differs_from_the_model_at_that_value",
+  "status": "excluded",
+  "reason": "holds the recorded vectors against the model: it is no scenario"
+ },
+ {
   "test": "tests/test_vectors.py::test_every_committed_vector_replays_through_the_surface",
   "status": "excluded",
   "reason": "holds the recorded vectors against the model: it is no scenario"

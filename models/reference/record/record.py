@@ -47,6 +47,7 @@ REPORT = os.environ.get("RECORD_REPORT", os.path.join(ROOT, "spec", "recorded.js
 # The tests that hold the recorded vectors against the model: no scenarios, so never recorded.
 HOLDERS = frozenset("tests/test_vectors.py::" + name for name in (
     "test_every_committed_vector_replays_through_the_surface",
+    "test_a_vector_edited_by_one_value_differs_from_the_model_at_that_value",
     "test_the_report_accounts_for_every_test_of_the_suite",
     "test_every_section_of_the_text_carries_a_vector_or_a_mark",
 ))

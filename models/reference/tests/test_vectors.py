@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The conformance kit's vectors, as `record/record.py` recorded them into `spec/vectors/`, held against this model, its
-suite and the text: each replays through the surface, the report accounts for every test, and every section of the
-text is carried by a vector or marked as awaiting the model (§13). The recorder leaves these tests out by name."""
+suite and the text: each replays through the surface and an edited one does not, the report accounts for every test, and
+every section of the text is carried by a vector or marked as awaiting the model (§13). The recorder leaves these
+tests out by name."""
 import ast
 import json
 import re
@@ -109,6 +110,30 @@ def test_every_committed_vector_replays_through_the_surface():
     assert differ == []
 
 
+def test_a_vector_edited_by_one_value_differs_from_the_model_at_that_value():
+    """A vector edited by one value differs from the model at that value, and at no earlier one.
+
+    Scenario: the committed vector of a budget refused on a joined message, whose first step's one entry is at
+    revision 1, and a copy of it whose entry is at revision 2, each replayed through the model's surface.
+
+    Expected behavior:
+    - the vector as committed replays with no difference;
+    - the copy differs at `step 1 entries[0].revision`: expected 2, got 1.
+    """
+    lines = vectors()["test_budgets__test_a_budget_on_a_joined_message_is_refused.jsonl"]
+    edited = json.loads(json.dumps(lines))
+    edited[1]["expect"]["entries"][0]["revision"] = 2
+
+    check.vector(lines)
+    try:
+        check.vector(edited)
+        said = None
+    except check.Mismatch as mismatch:
+        said = str(mismatch)
+
+    assert said == "step 1 entries[0].revision: expected 2, got 1"
+
+
 def test_the_report_accounts_for_every_test_of_the_suite():
     """The report accounts for every test of the suite, and names every committed vector.
 
@@ -119,17 +144,21 @@ def test_the_report_accounts_for_every_test_of_the_suite():
     - every row is recorded, excluded or unrecordable; a recorded row names its vectors, and every other row its
       reason;
     - every test function of the suite has a row, and every row names a test function of the suite;
+    - each test of this file is excluded as a holder of the vectors, which no recording made;
     - the vectors that the recorded rows name are the files under `spec/vectors/`, each once.
     """
     rows = json.loads(REPORT.read_text())
     tests = suite()
     named = [vector for row in rows for vector in row.get("vectors", [])]
+    holders = [test for test in tests if test.startswith("tests/test_vectors.py::")]
 
     assert [row["test"] for row in rows if row["status"] not in STATUSES
             or (row["status"] == "recorded") != bool(row.get("vectors"))
             or (row["status"] != "recorded") != bool(row.get("reason"))] == []
     assert sorted(set(tests) - {unparametrised(row["test"]) for row in rows}) == []
     assert sorted({unparametrised(row["test"]) for row in rows} - set(tests)) == []
+    assert [(row["test"], row["status"], row.get("reason")) for row in rows if row["test"] in holders] == [
+        (test, "excluded", "holds the recorded vectors against the model: it is no scenario") for test in sorted(holders)]
     assert sorted(name + ".jsonl" for name in named) == sorted(vectors())
 
 
