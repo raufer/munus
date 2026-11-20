@@ -20,6 +20,7 @@
 pub mod cases;
 pub mod checks;
 pub mod held;
+pub mod image;
 pub mod licence;
 pub mod page;
 pub mod parsed;
@@ -105,6 +106,7 @@ impl Stage for Release {
         findings.extend(shape::shape(&workflow));
         findings.extend(shape::triggers(&workflow));
         findings.extend(publishing::publishing(&workflow));
+        findings.extend(image::image(&workflow));
         let page = system
             .read(&context.root.join(page::PAGE))
             .unwrap_or_default();

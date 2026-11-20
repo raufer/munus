@@ -168,7 +168,23 @@ pub fn publishing(text: &str) -> Vec<Finding> {
                             .and_then(Value::as_str)
                             .is_some_and(|uses| uses.starts_with(upload))
                 });
+                // The image's check may stand between the approval and the
+                // action it guards; the approval's comes before it.
+                let image = |index: usize| {
+                    steps.get(index).is_some_and(|step| {
+                        parsed::executed(step)
+                            .iter()
+                            .any(|line| line.contains(crate::release::image::IMAGE_CHECK))
+                    })
+                };
                 at.and_then(|index| index.checked_sub(1))
+                    .map(|before| {
+                        if image(before) {
+                            before.saturating_sub(1)
+                        } else {
+                            before
+                        }
+                    })
                     .and_then(|before| steps.get(before))
                     .is_some_and(|step| {
                         let lines = parsed::executed(step);

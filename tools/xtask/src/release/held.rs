@@ -98,7 +98,16 @@ pub fn view(workflow: &str, locks: &[(&str, String)]) -> Result<Value, String> {
         .iter()
         .map(|(path, text)| ((*path).to_owned(), lock_view(text)))
         .collect();
-    Ok(json!({"workflow": top, "jobs": jobs, "locks": locks}))
+    let images: Map<String, Value> = parsed::jobs(&document)
+        .into_iter()
+        .flat_map(|(_, job)| parsed::steps(job).iter())
+        .filter_map(|step| {
+            let image = step.pointer("/env/IMAGE")?.as_str()?;
+            let digest = step.pointer("/env/IMAGE_DIGEST")?.clone();
+            Some((image.to_owned(), digest))
+        })
+        .collect();
+    Ok(json!({"workflow": top, "jobs": jobs, "locks": locks, "images": images}))
 }
 
 /// The parts of `view` that differ from `record`, each as its section and
@@ -109,7 +118,7 @@ pub fn differences(view: &Value, record: &Value) -> Vec<String> {
     if view.get("workflow") != record.get("workflow") {
         found.push("workflow".to_owned());
     }
-    for section in ["jobs", "locks"] {
+    for section in ["jobs", "locks", "images"] {
         let names = |value: &Value| -> Vec<String> {
             value
                 .get(section)

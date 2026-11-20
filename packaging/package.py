@@ -50,6 +50,8 @@ Run with `uv run --no-project packaging/package.py <command>`:
 - `notices-cover --notices F --boms D --tree T` refuses notices that do not
   name every crate that a bill of materials in D lists and the program links
   (T, from `cargo tree`); it prints a bill's crate that is not linked.
+- `image-digest` pulls `IMAGE` (the PyPI action's image, by its tag) and
+  refuses unless its digest is `IMAGE_DIGEST`, the recorded one.
 - `notices-name` prints the name of the notices as a file of the release.
 - `check` runs the producer's own cases, for the stage `release`.
 
@@ -75,6 +77,7 @@ import gzip
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
 import struct
@@ -848,6 +851,26 @@ def notices_cover(notices: Path, boms: Path, tree: Path) -> None:
         sys.exit(1)
 
 
+
+def image_problem(image: str, wanted: str, run=subprocess.run) -> str | None:
+    """Why the image `image` (a tag), pulled for the runner the PyPI action
+    runs on, is not `wanted` by its digest; None when it is. A check made
+    seconds before the action pulls the same tag: it narrows the window in
+    which the tag could move to those seconds, and does not close it."""
+    pulled = run(["docker", "pull", "--quiet", "--platform", "linux/amd64", image], capture_output=True, text=True)
+    if pulled.returncode != 0:
+        return f"`docker pull {image}` failed: {pulled.stderr.strip()}"
+    inspected = run(["docker", "image", "inspect", "--format", "{{json .RepoDigests}}", image], capture_output=True, text=True)
+    repository = image.rsplit(":", 1)[0]
+    try:
+        digests = [d.split("@", 1)[1] for d in json.loads(inspected.stdout or "null") or [] if d.startswith(f"{repository}@")]
+    except (ValueError, IndexError):
+        digests = []
+    if wanted not in digests:
+        return f"`{image}` is {', '.join(digests) or 'of no digest that can be read'}, and the record holds {wanted}"
+    return None
+
+
 def check_wheels(release: Release, files: list[Path]) -> None:
     """Checks each wheel against the one list (`wheel_problems`), by the
     platform its name gives; exits non-zero on any problem."""
@@ -1000,6 +1023,17 @@ def self_check(release: Release) -> None:
     engines = json.loads((ROOT / "site" / "package.json").read_text())["engines"]["node"]
     results.append(("the release's Node is inside the range the portal admits", in_range(release.node, engines)))
     results.append(("npm 11.15.0 and later stage; 11.14.9 and a version that cannot be read do not", npm_can_stage("11.15.0") and npm_can_stage("12.0.0") and not npm_can_stage("11.14.9") and not npm_can_stage("eleven")))
+    def docker(digest: str, pulls: bool = True):
+        def answer(args, **_):
+            if args[1] == "pull":
+                return subprocess.CompletedProcess(args, 0 if pulls else 1, "", "" if pulls else "manifest unknown")
+            return subprocess.CompletedProcess(args, 0, json.dumps([f"ghcr.io/x/action@{digest}"]), "")
+        return answer
+
+    image = "ghcr.io/x/action:abc"
+    results.append(("the action's image at the recorded digest passes", image_problem(image, "sha256:aa", docker("sha256:aa")) is None))
+    results.append(("the action's image at another digest is refused", "the record holds sha256:aa" in (image_problem(image, "sha256:aa", docker("sha256:bb")) or "")))
+    results.append(("an image that cannot be pulled is refused", "failed" in (image_problem(image, "sha256:aa", docker("sha256:aa", pulls=False)) or "")))
     order = npm_order(release)
     platforms = [release.npm_file(p["npm"]) for p in release.platforms]
     results.append(("npm receives every platform's package once, then the package that chooses, last", order[:-1] == platforms and order[-1] == release.npm_file(PROGRAM)))
@@ -1072,6 +1106,7 @@ def main() -> None:
     commands.add_parser("npm-order").add_argument("--within", required=True)
     commands.add_parser("check")
     commands.add_parser("notices-name")
+    commands.add_parser("image-digest")
     commands.add_parser("build-licences")
     commands.add_parser("runtime").add_argument("name", choices=["node", "python"])
     commands.add_parser("npm-can-stage").add_argument("version")
@@ -1110,6 +1145,12 @@ def main() -> None:
         self_check(release)
     elif args.command == "notices-name":
         print(release.notices_file())
+    elif args.command == "image-digest":
+        image, wanted = os.environ["IMAGE"], os.environ["IMAGE_DIGEST"]
+        problem = image_problem(image, wanted)
+        if problem:
+            sys.exit(f"package.py: {problem}.")
+        print(f"{image} is {wanted}, as the record holds")
     elif args.command == "notices-cover":
         notices_cover(args.notices, args.boms, args.tree)
     elif args.command == "build-licences":

@@ -523,13 +523,12 @@ jobs:
             python3 -I /w/packaging/package.py answer /tmp/npx.txt
             cat /tmp/npx.txt
           '
+      - name: Check the PyPI action's image by its digest, so that a stale record is found in a dry run
+        env:
+          IMAGE: ghcr.io/pypa/gh-action-pypi-publish:7245906fb61fa33a13554f9d5fb856fe61758086
+          IMAGE_DIGEST: sha256:411241df99067c98b6d08fd8e26d14e86740a22460599c2af571e6dc26e27ffc
+        run: python3 -I packaging/package.py image-digest
 
-  # The three publishing jobs. Each runs only when started by hand with
-  # `publish`, from `main`, on a public repository, after the environment's
-  # approval; its first step after the checkout refuses unless the
-  # environment `release` is a gate; and nothing runs beside the credential
-  # but the upload and what reads the registry. The stage `release` of
-  # `cargo xtask verify` holds this shape.
   # The signed approval: a person's signature over this run's repository,
   # commit, version and checksums (packaging/approval.py). It refuses a run
   # that publishes without one; a dry run prints its verdict.
@@ -561,6 +560,13 @@ jobs:
             python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --report | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
+
+  # The publishing jobs. Each runs only when started by hand with
+  # `publish`, from `main`, on a public repository, after the environment's
+  # approval; its first step after the checkout refuses unless the
+  # environment `release` is a gate; and nothing runs beside the credential
+  # but the upload and what reads the registry. The stage `release` of
+  # `cargo xtask verify` holds this shape.
   publish-crates:
     name: publish to crates.io
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
@@ -672,6 +678,11 @@ jobs:
           APPROVAL: ${{ inputs.approval }}
           EXPIRES: ${{ inputs.expires }}
         run: python3 -I packaging/approval.py gate --sums sums/SHA256SUMS
+      - name: Check the PyPI action's image by its digest, seconds before the action pulls the same tag
+        env:
+          IMAGE: ghcr.io/pypa/gh-action-pypi-publish:7245906fb61fa33a13554f9d5fb856fe61758086
+          IMAGE_DIGEST: sha256:411241df99067c98b6d08fd8e26d14e86740a22460599c2af571e6dc26e27ffc
+        run: python3 -I packaging/package.py image-digest
       - if: ${{ steps.left.outputs.count != '0' }}
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:

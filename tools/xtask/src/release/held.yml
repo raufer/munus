@@ -2,6 +2,9 @@
 # What the stage `release` holds exactly; see `held.rs`. Written by the stage
 # under the target directory, and copied here when a change is meant.
 {
+  "images": {
+    "ghcr.io/pypa/gh-action-pypi-publish:7245906fb61fa33a13554f9d5fb856fe61758086": "sha256:411241df99067c98b6d08fd8e26d14e86740a22460599c2af571e6dc26e27ffc"
+  },
   "jobs": {
     "attest": {
       "env": {
@@ -351,6 +354,14 @@
           },
           "name": "Check the signed approval, immediately before the upload",
           "run": "python3 -I packaging/approval.py gate --sums sums/SHA256SUMS"
+        },
+        {
+          "env": {
+            "IMAGE": "ghcr.io/pypa/gh-action-pypi-publish:7245906fb61fa33a13554f9d5fb856fe61758086",
+            "IMAGE_DIGEST": "sha256:411241df99067c98b6d08fd8e26d14e86740a22460599c2af571e6dc26e27ffc"
+          },
+          "name": "Check the PyPI action's image by its digest, seconds before the action pulls the same tag",
+          "run": "python3 -I packaging/package.py image-digest"
         },
         {
           "if": "${{ steps.left.outputs.count != '0' }}",

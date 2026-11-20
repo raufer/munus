@@ -76,7 +76,7 @@ Each publishing job can be run again. Before uploading a version it asks its reg
 
 A release that stops half published is finished, never started over: run its failed jobs again, and each registry keeps what it holds. The publishing jobs run in this order, each after the one before: `publish-npm`, `publish-crates`, `publish-pypi`, `publish-github`. What can be undone goes first: npm's staging, which a person approves or rejects; then crates.io and PyPI, which are permanent; then the release on GitHub; and last the person's `npm stage approve`, each platform's package before `@munus/munus`. The stage `release` holds each job's `needs:`, npm's order, and that this page names the jobs in the workflow's order. PyPI shows a release's wheels one by one, as each is uploaded, so for a moment it can offer some platforms' wheels and not others.
 
-PyPI's wheels carry PyPI's own attestations, which `pypa/gh-action-pypi-publish` makes at the upload; the stage `release` holds that the job uploads with that action and does not turn them off. A dry run uploads nothing, so it makes none.
+The action runs an image that it names by a tag, `ghcr.io/pypa/gh-action-pypi-publish:<its commit>`, which can be moved; `package.py image-digest` pulls that tag and refuses unless its digest is the one `tools/xtask/src/release/held.yml` records, in `publish-pypi` right before the action and in `prove-musl` in every dry run. In `publish-pypi` it is a check made seconds before the action pulls the same tag: it narrows the window in which the tag could move to those seconds, and does not close it. PyPI's wheels carry PyPI's own attestations, which `pypa/gh-action-pypi-publish` makes at the upload; the stage `release` holds that the job uploads with that action and does not turn them off. A dry run uploads nothing, so it makes none.
 
 ## What a wheel may hold
 
@@ -125,7 +125,7 @@ It shows the version, the commit and every artefact's name and digest, asks befo
 | | |
 |---|---|
 | Stopped | an agent, or anyone holding the maintainer's login, that starts a release and approves it through GitHub's API or site |
-| Not stopped | someone who rewrites the workflow or the signers' rule through a merged pull request (visible, on held paths); a compromised machine that waits for a touch made for something else; a person who touches without reading |
+| Not stopped | someone who rewrites the workflow or the signers' rule through a merged pull request (visible, on held paths); a compromised machine that waits for a touch made for something else; a person who touches without reading; a second run of the same commit and checksums before the approval expires, since GitHub's answers tie no approval to one attempt of a run: the signature binds the commit, the checksums and the expiry, and GitHub's own approval is asked again |
 
 ## What a maintainer sets up once
 
