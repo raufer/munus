@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The anchor's rule, which every anchor applies before it writes: what it holds after an
+//! advance or a record, or the refusal (§9, clause 4). Nothing in it goes back.
+
+use std::collections::BTreeMap;
+
+use kernel::shape::ledger::Generation;
+use munus_store::{Advance, Anchored, Checkpoint, Era, Error};
+
+use crate::{checkpoint, count, kind, space};
+
+/// Returns what an anchor holds at era 3, with space `a` at generation 2, its count of tasks at
+/// 7, and checkpoint 5.
+fn held() -> Anchored {
+    Anchored {
+        era: Era(3),
+        generations: BTreeMap::from([(space("a"), Generation(2))]),
+        checkpoint: Some(checkpoint(5)),
+        counts: BTreeMap::from([(kind("a", "task"), 7)]),
+    }
+}
+
+/// What an advance moves forward stands beside what it left alone.
+///
+/// Scenario: an anchor at era 3, with space `a` at generation 2, its count of tasks at 7 and
+/// checkpoint 5, is advanced to era 4, space `b` at generation 1 and `a`'s count of sets at 1.
+///
+/// Expected behavior:
+/// - what it holds after is era 4, `a` at 2 and `b` at 1, checkpoint 5, `a`'s tasks at 7 and its
+///   sets at 1.
+#[test]
+fn what_an_advance_moves_forward_stands_beside_what_it_left_alone() {
+    let advance = Advance {
+        era: Some(Era(4)),
+        generations: vec![(space("b"), Generation(1))],
+        counts: vec![count("a", "set", 1)],
+    };
+
+    let after = held().advanced(&advance);
+
+    let expected = Anchored {
+        era: Era(4),
+        generations: BTreeMap::from([(space("a"), Generation(2)), (space("b"), Generation(1))]),
+        checkpoint: Some(checkpoint(5)),
+        counts: BTreeMap::from([(kind("a", "set"), 1), (kind("a", "task"), 7)]),
+    };
+    assert_eq!(after, Ok(expected));
+}
+
+/// An advance that would move the era back, or leave it where it is, is refused.
+///
+/// Scenario: an anchor at era 3 is advanced to era 2, and, apart, to era 3.
+///
+/// Expected behavior:
+/// - both advances are refused with `AdvanceBehind`.
+#[test]
+fn an_advance_that_would_not_move_the_era_forward_is_refused() {
+    let to = |era| Advance {
+        era: Some(Era(era)),
+        ..Advance::default()
+    };
+
+    let answers = [held().advanced(&to(2)), held().advanced(&to(3))];
+
+    assert_eq!(
+        answers,
+        [Err(Error::AdvanceBehind), Err(Error::AdvanceBehind)]
+    );
+}
+
+/// An advance that would move a space's generation back, or leave it where it is, is refused.
+///
+/// Scenario: an anchor holds space `a` at generation 2 and no space `c`; it is advanced, each
+/// time apart, `a` to generation 1, `a` to generation 2, and `c` to generation 0, at which a
+/// space it does not hold stands.
+///
+/// Expected behavior:
+/// - the three advances are refused with `AdvanceBehind`.
+#[test]
+fn an_advance_that_would_not_move_a_generation_forward_is_refused() {
+    let to = |name, generation| Advance {
+        generations: vec![(space(name), Generation(generation))],
+        ..Advance::default()
+    };
+
+    let answers = [
+        held().advanced(&to("a", 1)),
+        held().advanced(&to("a", 2)),
+        held().advanced(&to("c", 0)),
+    ];
+
+    assert_eq!(answers, [const { Err(Error::AdvanceBehind) }; 3]);
+}
+
+/// An advance that would move a count of made ids back, or leave it where it is, is refused.
+///
+/// Scenario: an anchor holds space `a`'s count of tasks at 7 and no count of sets; it is
+/// advanced, each time apart, the tasks to 6, the tasks to 7, as a second writer that read 7
+/// would, and the sets to 0, at which a count it does not hold stands (§9, clause 3).
+///
+/// Expected behavior:
+/// - the three advances are refused with `AdvanceBehind`.
+#[test]
+fn an_advance_that_would_not_move_a_count_forward_is_refused() {
+    let to = |of, next| Advance {
+        counts: vec![count("a", of, next)],
+        ..Advance::default()
+    };
+
+    let answers = [
+        held().advanced(&to("task", 6)),
+        held().advanced(&to("task", 7)),
+        held().advanced(&to("set", 0)),
+    ];
+
+    assert_eq!(answers, [const { Err(Error::AdvanceBehind) }; 3]);
+}
+
+/// An advance with one value behind is refused whole.
+///
+/// Scenario: an anchor at era 3, with space `a` at generation 2, is advanced to era 4, space `b`
+/// to generation 1, and space `a` to generation 1.
+///
+/// Expected behavior:
+/// - the advance is refused with `AdvanceBehind`, though its era and `b` move forward.
+#[test]
+fn an_advance_with_one_value_behind_is_refused_whole() {
+    let advance = Advance {
+        era: Some(Era(4)),
+        generations: vec![(space("b"), Generation(1)), (space("a"), Generation(1))],
+        counts: Vec::new(),
+    };
+
+    let after = held().advanced(&advance);
+
+    assert_eq!(after, Err(Error::AdvanceBehind));
+}
+
+/// An advance that names nothing changes nothing.
+///
+/// Scenario: an anchor at era 3, with space `a` at generation 2, its count of tasks at 7 and
+/// checkpoint 5, is given an advance that names no era, no generation and no count.
+///
+/// Expected behavior:
+/// - what it holds after is what it held.
+#[test]
+fn an_advance_that_names_nothing_changes_nothing() {
+    let after = held().advanced(&Advance::default());
+
+    assert_eq!(after, Ok(held()));
+}
+
+/// A space named twice in one advance is taken in order: at one value it is refused, ascending
+/// the last stands.
+///
+/// Scenario: an anchor holds space `a` at generation 2; one advance names `a` at 3 twice, and
+/// another, apart, names `a` at 3 and then at 4.
+///
+/// Expected behavior:
+/// - the first advance is refused with `AdvanceBehind`;
+/// - after the second, `a` stands at 4 and the rest is as held.
+#[test]
+fn a_space_named_twice_in_one_advance_is_taken_in_order() {
+    let twice = |first, second| Advance {
+        generations: vec![
+            (space("a"), Generation(first)),
+            (space("a"), Generation(second)),
+        ],
+        ..Advance::default()
+    };
+
+    let answers = [held().advanced(&twice(3, 3)), held().advanced(&twice(3, 4))];
+
+    let mut expected = held();
+    expected.generations.insert(space("a"), Generation(4));
+    assert_eq!(answers, [Err(Error::AdvanceBehind), Ok(expected)]);
+}
+
+/// A count named twice in one advance is taken in order: at one value it is refused, ascending
+/// the last stands.
+///
+/// Scenario: an anchor holds space `a`'s count of tasks at 7; one advance names it at 8 twice,
+/// as two ids made from one read would, and another, apart, names it at 8 and then at 9.
+///
+/// Expected behavior:
+/// - the first advance is refused with `AdvanceBehind`;
+/// - after the second, the count stands at 9 and the rest is as held.
+#[test]
+fn a_count_named_twice_in_one_advance_is_taken_in_order() {
+    let twice = |first, second| Advance {
+        counts: vec![count("a", "task", first), count("a", "task", second)],
+        ..Advance::default()
+    };
+
+    let answers = [held().advanced(&twice(8, 8)), held().advanced(&twice(8, 9))];
+
+    let mut expected = held();
+    expected.counts.insert(kind("a", "task"), 9);
+    assert_eq!(answers, [Err(Error::AdvanceBehind), Ok(expected)]);
+}
+
+/// A checkpoint is recorded in place of the last, and everything else held stays.
+///
+/// Scenario: an anchor at era 3, with space `a` at generation 2, its count of tasks at 7 and
+/// checkpoint 5, records checkpoint 6.
+///
+/// Expected behavior:
+/// - what it holds after is checkpoint 6, with era 3, `a` at 2 and `a`'s tasks at 7.
+#[test]
+fn a_checkpoint_is_recorded_in_place_of_the_last_and_everything_else_stays() {
+    let after = held().recorded(checkpoint(6));
+
+    let mut expected = held();
+    expected.checkpoint = Some(checkpoint(6));
+    assert_eq!(after, Ok(expected));
+}
+
+/// A checkpoint whose number is not after the last one's is refused.
+///
+/// Scenario: an anchor holds checkpoint 5, and records, each time apart, checkpoint 4 and
+/// another checkpoint 5 with other bytes.
+///
+/// Expected behavior:
+/// - both records are refused with `AdvanceBehind`.
+#[test]
+fn a_checkpoint_not_after_the_last_is_refused() {
+    let other = Checkpoint {
+        number: 5,
+        signed: b"other".to_vec(),
+    };
+
+    let answers = [held().recorded(checkpoint(4)), held().recorded(other)];
+
+    assert_eq!(
+        answers,
+        [Err(Error::AdvanceBehind), Err(Error::AdvanceBehind)]
+    );
+}
+
+/// The first checkpoint may be numbered 0.
+///
+/// Scenario: an anchor that holds nothing records checkpoint 0.
+///
+/// Expected behavior:
+/// - what it holds after is checkpoint 0, and nothing else.
+#[test]
+fn the_first_checkpoint_may_be_numbered_zero() {
+    let after = Anchored::default().recorded(checkpoint(0));
+
+    let expected = Anchored {
+        checkpoint: Some(checkpoint(0)),
+        ..Anchored::default()
+    };
+    assert_eq!(after, Ok(expected));
+}

@@ -69,7 +69,7 @@ Beside the store stands an anchor: one record outside what a backup restores. It
 - the last signed checkpoint;
 - the counts from which the plane makes its ids.
 
-It has three calls: `read`; `advance`, which moves forward the values it names; and `record`, which records a checkpoint in place of the last. A value that is not after the one held is refused, and nothing is written. Nothing in the anchor goes back. `MemoryAnchor` keeps an anchor in memory.
+It has three calls: `read`; `advance`, which moves forward the values it names; and `record`, which records a checkpoint in place of the last. A value that is not after the one held is refused, and nothing is written. An advance is taken in the order it names its values, and each must be after what stands when it is reached: a space or a count named twice at one value is refused, and named twice ascending, the last stands. Nothing in the anchor goes back. `MemoryAnchor` keeps an anchor in memory.
 
 ## What a store never does
 

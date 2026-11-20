@@ -5,8 +5,11 @@
 //! It holds four things: the store's era; each space's generation; the last signed checkpoint;
 //! and the counts from which the plane makes its ids, so that no restore makes an id twice (§9,
 //! clause 3). Nothing in it goes back: every value an advance or a record names must be after
-//! the one held, or the call is refused and writes nothing. That also orders two writers that
-//! read the same value: the second is refused.
+//! the one that stands, or the call is refused and writes nothing. That also orders two writers
+//! that read the same value: the second is refused.
+//!
+//! The rule has one implementation, [`Anchored::advanced`] and [`Anchored::recorded`]: every
+//! anchor, in memory, as a file or as an object, applies them and writes what they return.
 //!
 //! The plane compares the store with its anchor; a store knows nothing of its anchor.
 //! [`MemoryAnchor`] keeps one in memory, for a run that keeps nothing and for tests.
@@ -44,17 +47,22 @@ pub trait Anchor {
     /// it holds does not read back.
     fn read(&self) -> impl Future<Output = Result<Anchored, Error>> + Send;
 
-    /// Moves forward each value the advance names, all at once, and returns what the anchor
-    /// holds after it.
+    /// Moves forward each value the advance names, all at once, as [`Anchored::advanced`] says,
+    /// and returns what the anchor holds after it.
+    ///
+    /// The values are taken in the order the advance names them, and each must be after what
+    /// stands when it is reached: a space or a count named twice at one value is refused, and
+    /// named twice ascending, the last stands. An advance that names nothing changes nothing.
     ///
     /// # Errors
     ///
-    /// [`Error::AdvanceBehind`] when a value it names is not after the one held, and nothing is
+    /// [`Error::AdvanceBehind`] when a value it names is not after what stands, and nothing is
     /// written; [`Error::Unavailable`] when the anchor does not answer.
     fn advance(&self, to: Advance) -> impl Future<Output = Result<Anchored, Error>> + Send;
 
-    /// Records a signed checkpoint in place of the last, and returns what the anchor holds
-    /// after it.
+    /// Records a signed checkpoint in place of the last, as [`Anchored::recorded`] says, and
+    /// returns what the anchor holds after it. The first checkpoint may take any number, 0
+    /// included.
     ///
     /// # Errors
     ///
@@ -113,8 +121,30 @@ pub struct Checkpoint {
 }
 
 impl Anchored {
-    /// Returns what the anchor holds after an advance, or the refusal of it.
-    fn advanced(&self, to: &Advance) -> Result<Self, Error> {
+    /// Returns what an anchor holds after an advance, or the refusal of it: the rule every
+    /// anchor applies before it writes.
+    ///
+    /// The values are taken in the order the advance names them, and each must be after what
+    /// stands when it is reached; a space or a count the anchor does not hold stands at 0. So a
+    /// space or a count named twice at one value is refused, and named twice ascending, the last
+    /// stands. An advance that names nothing returns what is held.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::AdvanceBehind`] when a value it names is not after what stands.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_store::{Advance, Anchored, Era, Error};
+    ///
+    /// let held = Anchored::default();
+    /// let forward = Advance { era: Some(Era(1)), ..Advance::default() };
+    /// let after = held.advanced(&forward).unwrap();
+    /// assert_eq!(after.era, Era(1));
+    /// assert_eq!(after.advanced(&forward), Err(Error::AdvanceBehind));
+    /// ```
+    pub fn advanced(&self, to: &Advance) -> Result<Self, Error> {
         let mut next = self.clone();
         if let Some(era) = to.era {
             if era <= next.era {
@@ -124,8 +154,8 @@ impl Anchored {
         }
         for (space, generation) in &to.generations {
             // A space the anchor does not hold yet stands at generation 0.
-            let held = next.generations.get(space).copied().unwrap_or_default();
-            if *generation <= held {
+            let stands = next.generations.get(space).copied().unwrap_or_default();
+            if *generation <= stands {
                 return Err(Error::AdvanceBehind);
             }
             next.generations.insert(space.clone(), *generation);
@@ -133,8 +163,8 @@ impl Anchored {
         for count in &to.counts {
             let key = (count.space.clone(), count.kind.clone());
             // A count the anchor does not hold yet stands at 0.
-            let held = next.counts.get(&key).copied().unwrap_or_default();
-            if count.next <= held {
+            let stands = next.counts.get(&key).copied().unwrap_or_default();
+            if count.next <= stands {
                 return Err(Error::AdvanceBehind);
             }
             next.counts.insert(key, count.next);
@@ -142,8 +172,25 @@ impl Anchored {
         Ok(next)
     }
 
-    /// Returns what the anchor holds after a checkpoint is recorded, or the refusal of it.
-    fn recorded(&self, checkpoint: Checkpoint) -> Result<Self, Error> {
+    /// Returns what an anchor holds after a checkpoint is recorded in place of the last, or the
+    /// refusal of it: the rule every anchor applies before it writes. The first checkpoint may
+    /// take any number, 0 included, and everything else held stays.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::AdvanceBehind`] when its number is not after the last checkpoint's.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_store::{Anchored, Checkpoint, Error};
+    ///
+    /// let first = Checkpoint { number: 0, signed: b"signed".to_vec() };
+    /// let after = Anchored::default().recorded(first.clone()).unwrap();
+    /// assert_eq!(after.checkpoint, Some(first.clone()));
+    /// assert_eq!(after.recorded(first), Err(Error::AdvanceBehind));
+    /// ```
+    pub fn recorded(&self, checkpoint: Checkpoint) -> Result<Self, Error> {
         if let Some(last) = &self.checkpoint
             && checkpoint.number <= last.number
         {

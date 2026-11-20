@@ -98,3 +98,27 @@ fn the_codes_are_distinct_names_in_lower_snake_case_and_so_are_the_messages() {
         );
     }
 }
+
+/// No member of the error displays its code: each displays its message.
+///
+/// Scenario: every member of the port's error, as it is displayed, beside its code.
+///
+/// Expected behavior:
+/// - no member's display is its code;
+/// - every member's display holds a space, as a clause does and a code never does.
+#[test]
+fn no_member_of_the_error_displays_its_code() {
+    let shown: Vec<(String, &str)> = Error::ALL
+        .iter()
+        .map(|member| (member.to_string(), member.code()))
+        .collect();
+
+    assert!(
+        shown.iter().all(|(display, code)| display != code),
+        "no display is its code: {shown:?}"
+    );
+    assert!(
+        shown.iter().all(|(display, _)| display.contains(' ')),
+        "every display holds a space: {shown:?}"
+    );
+}
