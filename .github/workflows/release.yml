@@ -23,10 +23,11 @@ on:
         type: boolean
         default: false
   # Temporary: one full dry run of the pull request that brings this
-  # workflow, started by adding the label `release-dry-run`; removed before
-  # the merge, after which the workflow is started by hand alone.
-  pull_request:
-    types: [labeled]
+  # workflow, started by a push to the branch `release-dry-run`, which is
+  # deleted after it; removed before the merge, after which the workflow is
+  # started by hand alone.
+  push:
+    branches: [release-dry-run]
 
 permissions: {}
 
@@ -51,7 +52,6 @@ env:
 jobs:
   plan:
     name: plan
-    if: ${{ github.event_name != 'pull_request' || github.event.label.name == 'release-dry-run' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -97,7 +97,6 @@ jobs:
 
   review:
     name: what the release changes
-    if: ${{ github.event_name != 'pull_request' || github.event.label.name == 'release-dry-run' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
