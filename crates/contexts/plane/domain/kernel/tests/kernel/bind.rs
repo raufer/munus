@@ -301,6 +301,49 @@ fn each_check_a_binding_meets_and_that_is_not_built_stops_its_take() {
     }
 }
 
+/// A binding of a seat whose `places` has no upper end stops as not built where it crosses
+/// another hold, and lands where it crosses none.
+///
+/// Scenario: bo takes `team/x` as `agent/bo`, where `team`'s `places` is `any`, from 0 with no
+/// upper end: once while cy's seat binds `team/x`, which the model answers by serving a
+/// `crossing` to each holder's head, and once while no hold covers it (§3.1, §4.6, §8.1).
+///
+/// Expected behavior:
+/// - beside cy's binding, the take stops as not built, a take that crosses another hold, and
+///   gives no verdict;
+/// - beside none, it is admitted and begins a live binding of `team/x` held by `agent/bo`.
+#[test]
+fn a_binding_that_crosses_another_hold_stops_as_not_built_and_one_that_crosses_none_lands() {
+    let any = team_with(|role| {
+        role.places = Places {
+            lower: 0,
+            upper: None,
+        };
+    });
+    let beside_cy = binding_world(Some(any.clone()), vec![Hold::Live(binding("cy", 4))], 1);
+
+    let (crossing, _) = converse::<Admit>(&bind(), &beside_cy);
+    let (alone, _) = converse::<Admit>(&bind(), &binding_world(Some(any), vec![], 0));
+
+    assert_eq!(
+        crossing.map(|_| ()),
+        Err(NotBuilt(
+            "a take that crosses another hold, served to each holder as a `crossing`"
+        ))
+    );
+    let facts = alone.unwrap().facts;
+    let [Fact::Hold(Hold::Live(live))] = facts.as_slice() else {
+        panic!("no hold begun");
+    };
+    assert_eq!(
+        (&live.holder, &live.region),
+        (
+            &Holder::Seat(seat("agent", "bo")),
+            &Region::Seat(seat("team", "x"))
+        )
+    );
+}
+
 /// Each principal attending the seat that holds a binding shows the token of its chain: of one
 /// place, the later of the two takes; of more places, none that orders.
 ///
