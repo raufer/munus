@@ -6,7 +6,9 @@
 //! xtask verify --fast` on a scratch branch, as `known.rs` reads it; the run
 //! here must print what the real one printed.
 
-use crate::fake::run;
+use xtask::finding::Exit;
+
+use crate::fake::{Fake, exits, heads, run};
 use crate::known::{NONE, recorded, replayed};
 
 /// The three findings of `TEST-005` in the planted module of tests with no doc.
@@ -141,12 +143,54 @@ fn a_change_to_a_gitignore_alone_runs_the_stage_which_finds_the_module_it_hides(
 /// git does not track.
 ///
 /// Expected behavior:
-/// - the replay prints nothing, as the real run did, and exits 0.
+/// - the replay prints nothing, as the real run did, and exits 0;
+/// - git was asked once for the ignored files among those it tracks, and
+///   never for the ignored files it does not track.
 #[test]
 fn a_pattern_that_names_only_a_file_git_does_not_track_is_no_finding() {
+    let case = include_str!("../cases/parser/untracked.txt");
+    let (fake, args, _) = recorded(case);
+
+    let found = replayed(case);
+    run(&args, &fake);
+
+    assert_eq!(found, NONE);
     assert_eq!(
-        replayed(include_str!("../cases/parser/untracked.txt")),
-        NONE
+        fake.lines("--ignored"),
+        ["git ls-files -z --cached --ignored --exclude-standard"]
+    );
+}
+
+/// Outside a known change, a configuration anywhere in the tree is found.
+///
+/// Scenario: on the clean machine, outside git, so that the stage runs
+/// whole, git lists among the files it tracks a root `sgconfig.yml`,
+/// `crates/wire/sgconfig.yaml`, the tool's own configuration and a source
+/// file.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1;
+/// - its findings are the stage `ast-grep`'s at `crates/wire/sgconfig.yaml:1`
+///   and at `sgconfig.yml:1`, and no other.
+#[test]
+fn outside_a_known_change_a_configuration_anywhere_in_the_tree_is_found() {
+    let fake = Fake::clean().answering(
+        "git ls-files -z --cached --others --exclude-standard",
+        exits(
+            0,
+            "sgconfig.yml\0crates/wire/sgconfig.yaml\0tools/xtask/src/rules/ast-grep/sgconfig.yml\0tools/xtask/src/lib.rs\0",
+        ),
+    );
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(
+        heads(&run.out),
+        [
+            "[ast-grep] crates/wire/sgconfig.yaml:1",
+            "[ast-grep] sgconfig.yml:1"
+        ]
     );
 }
 
