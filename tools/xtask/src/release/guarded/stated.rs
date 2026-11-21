@@ -228,7 +228,8 @@ fn against(text: &str, forms: &str) -> Vec<Finding> {
 
 #[cfg(test)]
 mod tests {
-    use super::{against, stated};
+    use super::{against, shown, stated};
+    use crate::release::parsed;
 
     /// The stated forms of the cases: the workflow's `defaults` and `env`, and
     /// one job of two steps.
@@ -329,6 +330,24 @@ mod tests {
         for (text, words) in cases {
             assert_eq!(said(&text), std::slice::from_ref(&words), "{words}");
         }
+    }
+
+    /// A value a finding shows reads in the order the workflow writes it.
+    ///
+    /// Scenario: a workflow whose `env` writes `PATH` before `A`, out of
+    /// sorted order, as a finding on the workflow's own keys shows it.
+    ///
+    /// Expected behavior:
+    /// - it is shown as `{"PATH":"packaging/bin","A":"one"}`.
+    #[test]
+    fn a_shown_value_reads_in_the_order_the_workflow_writes_it() {
+        let document =
+            parsed::document("env:\n  PATH: packaging/bin\n  A: one\n").unwrap_or_default();
+
+        assert_eq!(
+            shown(document.get("env")),
+            r#"{"PATH":"packaging/bin","A":"one"}"#
+        );
     }
 
     /// The release's own workflow is as the stage states it.

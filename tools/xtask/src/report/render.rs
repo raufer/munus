@@ -28,9 +28,9 @@ pub enum Format {
 pub fn finding(finding: &Finding, format: Format) -> String {
     match format {
         Format::Text => finding.to_string(),
-        // The fields are sorted by name before they are written, since
-        // `serde_json`'s map keeps them in the order given when a crate of
-        // the workspace builds it with `preserve_order`.
+        // The fields are sorted by name before they are written, so that a
+        // tool that reads the line as text meets one form, whatever order
+        // the code names them in; the map keeps the order it is given.
         Format::Json => Value::Object(
             BTreeMap::from([
                 ("fix", json!(finding.fix)),
