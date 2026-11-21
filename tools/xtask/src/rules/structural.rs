@@ -327,8 +327,32 @@ fn start(found: &Value) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{failed_cases, lint_of, matches, must_fail, named, suppressions};
+    use super::{coded, failed_cases, lint_of, matches, must_fail, named, suppressions};
+    use crate::finding::Code;
+    use crate::finding::lints::{House, Lint, Staged};
     use std::path::Path;
+
+    /// A rule's lint that an entry holds is that lint, and any other text is ast-grep's code.
+    ///
+    /// Scenario: three texts a rule may give: `MAP-009`, a rule of the house;
+    /// `ast-grep`, a stage's own id; and `PLANTED-001`, which no entry holds.
+    ///
+    /// Expected behavior:
+    /// - `MAP-009` is the house's lint `MAP-009`;
+    /// - `ast-grep` is the stage's own lint;
+    /// - `PLANTED-001` is another tool's code, as written.
+    #[test]
+    fn a_rule_s_lint_that_an_entry_holds_is_that_lint_and_any_other_text_is_a_foreign_code() {
+        assert!(matches!(
+            coded("MAP-009"),
+            Code::Lint(Lint::House(House::Map009))
+        ));
+        assert!(matches!(
+            coded("ast-grep"),
+            Code::Lint(Lint::Staged(Staged::AstGrep))
+        ));
+        assert!(matches!(coded("PLANTED-001"), Code::Foreign(code) if code == "PLANTED-001"));
+    }
 
     /// Two matches that ast-grep 0.51.3 printed for a planted copy, cut to the
     /// fields that are read.

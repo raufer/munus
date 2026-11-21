@@ -447,6 +447,33 @@ mod tests {
         assert_eq!(paths, ["a.rs", "b.rs"]);
     }
 
+    /// Findings at one place sort and drop repeats by the text their codes print, a lint's or another tool's.
+    ///
+    /// Scenario: four findings at line 1 of `a.rs`, alike but for their codes:
+    /// the stage `rustfmt`'s own lint, Clippy's `clippy::x` given as another
+    /// tool's code, the house's `MAP-002`, and `rustfmt` given as another
+    /// tool's code.
+    ///
+    /// Expected behavior:
+    /// - once settled, their codes are `MAP-002`, `clippy::x` and `rustfmt`, in
+    ///   that order, the order of their texts;
+    /// - the two that print `rustfmt` are one, and one of them is dropped.
+    #[test]
+    fn findings_at_one_place_sort_and_drop_repeats_by_the_text_of_their_codes() {
+        let at = |code: Code| Finding::new(code, "a.rs", 1, "m", "f");
+        let mut outcome = Outcome::found(vec![
+            at(Code::from(Staged::Rustfmt)),
+            at(Code::foreign("clippy::x")),
+            at(Code::from(crate::finding::lints::House::Map002)),
+            at(Code::foreign("rustfmt")),
+        ]);
+
+        outcome.settle();
+
+        let codes: Vec<&str> = outcome.findings.iter().map(|f| f.lint.as_str()).collect();
+        assert_eq!(codes, ["MAP-002", "clippy::x", "rustfmt"]);
+    }
+
     /// A message made a sentence gains a capital and a full stop, and loses its
     /// line breaks.
     ///
