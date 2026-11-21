@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The group of a step: a read by one of the four indexes, which also says the space's head
-//! as it was read; the store's time; and the one conditional commit, the only call that
-//! writes the ledger.
+//! as it was read; the read of one group of a measure over a window; the store's time; and the
+//! one conditional commit, the only call that writes the ledger.
 //!
 //! An act and the reactions on the facts it names are one step (§9, clause 9), and the
 //! courier's reactions are steps too, so the courier reads and commits through this group as
-//! admission does. The commit checks, in this order: the era, then the space's head, then each
-//! signal the step rests on, then the step's own form; it writes everything or nothing, and
-//! answers only once what it wrote is durable (§9, clause 2).
+//! admission does. The commit checks, in this order: that each number the step names is below
+//! 2^63, then the era, then the space's head, then each signal the step rests on, then the
+//! step's own form; it writes everything or nothing, and answers only once what it wrote is
+//! durable (§9, clause 2).
 
-use kernel::shape::ledger::{Bookmark, Id, Measure, Signal, Space, Time};
+use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Signal, Space, Time, Window};
 use kernel::shape::parties::{Author, Party};
 use kernel::shape::seats::{Region, Seat};
 
@@ -27,6 +28,33 @@ pub trait Ledger {
     /// [`Error::Unavailable`] when the store does not answer; [`Error::Unreadable`] when what
     /// it holds does not read back; [`Error::NotBuilt`] when the store has not built the call.
     fn read(&self, space: &Space, by: By) -> impl Future<Output = Result<Read, Error>> + Send;
+
+    /// Reads one group of a measure over a window at `now` (§1.4): the sum of the amounts the
+    /// space's steps appended to the group, each at the time of its step's last entry, that the
+    /// window holds, as the kernel's `ledger::measure::summed` sums them, in the order of their
+    /// steps and, within a step, in the order the step names them. A window holds nothing
+    /// recorded after `now`; a rolling one what was recorded less
+    /// than its length before `now`, a fixed one what was recorded from its start and before its
+    /// end. It says the era and the space's head it was read at; a group to which nothing was
+    /// appended sums to 0.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TooLarge`] when `now` or a time of the window is not below 2^63;
+    /// [`Error::Unavailable`] when the store does not answer; [`Error::Unreadable`] when what
+    /// it holds does not read back; [`Error::NotBuilt`] when the store has not built the call,
+    /// which is what a store answers that does not build it.
+    fn sum(
+        &self,
+        space: &Space,
+        measure: &Measure,
+        group: &[Grouped],
+        window: Window,
+        now: Time,
+    ) -> impl Future<Output = Result<Summed, Error>> + Send {
+        let _ = (space, measure, group, window, now);
+        std::future::ready(Err(Error::NotBuilt))
+    }
 
     /// Returns the store's time, which never runs back: the database's clock, or the one
     /// host's (§1.1).
@@ -47,6 +75,8 @@ pub trait Ledger {
     ///
     /// # Errors
     ///
+    /// [`Error::TooLarge`] when the step names a generation, a revision, a time or an era that
+    /// is not below 2^63, before any other check, a stale era and a moved head among them;
     /// [`Error::StaleEra`] when the step's era is not the store's; [`Error::EmptyStep`],
     /// [`Error::NotNext`], [`Error::TimeBehind`] and [`Error::IdRecorded`] when the step is
     /// not one the ledger can take, in that order, each checked over the whole step before the
@@ -85,6 +115,17 @@ pub struct Read {
     pub rows: Vec<Row>,
 }
 
+/// Holds one group of a measure read over a window, with the era and the head it was read at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Summed {
+    /// The store's era.
+    pub era: Era,
+    /// The space's head: the bookmark of its last entry.
+    pub head: Bookmark,
+    /// The sum of what the window holds.
+    pub sum: i64,
+}
+
 /// Holds one fact or entry as it was written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
@@ -110,7 +151,8 @@ pub struct Step {
     pub entries: Vec<Recorded>,
     /// Each fact the step made or moved, at its new value.
     pub facts: Vec<Fact>,
-    /// What the step adds to each measure, in the same step (§1.4).
+    /// What the step adds to each measure, in the same step and in the order a read sums them
+    /// (§1.4).
     pub measures: Vec<Appended>,
     /// The seats whose head the step advances, each by one (§4.6).
     pub heads: Vec<Seat>,
@@ -128,13 +170,15 @@ pub struct Guard {
     pub at: Time,
 }
 
-/// Holds one amount a step adds to one group of a measure, at the step's time (§1.4).
+/// Holds one amount a step adds to one group of a measure over a window, at the time of the
+/// step's last entry, as the kernel applies it (§1.4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Appended {
     /// The measure.
     pub measure: Measure,
-    /// The parties of the group it adds to.
-    pub group: Vec<Party>,
+    /// The values of the group it adds to, in the kernel's terms: a rate is counted by
+    /// principal, which a party cannot name.
+    pub group: Vec<Grouped>,
     /// The amount.
     pub amount: i64,
 }
