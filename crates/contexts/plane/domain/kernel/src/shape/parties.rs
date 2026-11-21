@@ -8,7 +8,6 @@ use alloc::vec::Vec;
 use crate::shape::ledger::{Digest, Generation, Id, Name};
 use crate::shape::rules::Scope;
 use crate::shape::seats::{Live, Seat};
-use crate::shape::task::Custody;
 
 /// Whoever the identity seam authenticates, known by an opaque name (§2).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -81,16 +80,15 @@ pub enum Author {
     Plane(Plane),
 }
 
-/// The chain of holds an act is made under: a registration, a binding and a custody, each
-/// live when the act is admitted and again when it passes (§2).
+/// The chain of holds an act is made under: a registration and a binding, each live when the act
+/// is admitted and again when it passes (§2). The custody of a task the act is on is the task's
+/// own, read with the task (§4.4).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Chain {
     /// The registration of the seat acted as.
     pub registration: Live,
     /// The binding of the seat named as the capacity, where one is.
     pub binding: Option<Live>,
-    /// The custody of the task the act is on, where it is under one.
-    pub custody: Option<Custody>,
 }
 
 /// **attends**: of a principal and a seat, while it holds a live registration of that seat or

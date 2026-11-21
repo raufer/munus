@@ -11,7 +11,11 @@
 //! kernel compares digests and never makes one, and the kit compares none.
 
 use kernel::acts::rule::Rule;
-use kernel::acts::{Made, Releasing, Revoking, Stated, Taking};
+use kernel::acts::{Assigned, Made, Releasing, Revoking, Stated, Taking, Witnessed};
+use kernel::saying::amend::Amend;
+use kernel::saying::cost::Cost;
+use kernel::saying::on::{Refuse, Report};
+use kernel::saying::parent::Said;
 use kernel::saying::send::Send;
 use kernel::seats::declare::Declaration;
 use kernel::seats::end::{Release, Revoke};
@@ -64,7 +68,16 @@ pub fn made(step: &Map<String, Value>, space: &Space, made: &str) -> Built<Made>
         Some("rule") => rule(step),
         Some("take") => take(step, space),
         Some("send") => send(step, space),
+        Some("report") => report(step),
+        Some("answer") => answer(step),
+        Some("refuse") => refuse(step),
+        Some("cancel") => task(step, &[]).map(Stated::Cancel),
+        Some("amend") => amend(step),
+        Some("attend") => attend(step),
+        Some("witness") => witness(step),
+        Some("assign") => task(step, &[]).map(|id| Stated::Assign(Assigned::Task(id))),
         Some("release") if step.contains_key("hold") => release(step),
+        Some("release") => task(step, &[]).map(|id| Stated::Release(Releasing::Task(id))),
         Some("revoke") if step.contains_key("hold") => revoke(step),
         Some(_) | None => return Built::NotBuilt(words(step)),
     };
@@ -222,8 +235,15 @@ fn places(value: &Value) -> Option<Places> {
     }
 }
 
-/// A `take` of a seat in its taker's own name.
+/// A `take`: of a task, of the amendment offered of a task, or of a seat.
 fn take(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
+    if step.contains_key("task") {
+        return task(step, &[]).map(|id| Stated::Take(Taking::Task(id)));
+    }
+    if let Some(offered) = step.get("amend") {
+        beyond(step, &["amend"])?;
+        return id(offered).map(|id| Stated::Take(Taking::Amendment(id)));
+    }
     beyond(step, &["seat"])?;
     let seat = step
         .get("seat")
@@ -232,9 +252,120 @@ fn take(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
     Ok(Stated::Take(Taking::Seat(Take { seat })))
 }
 
+/// The id a field names.
+fn id(value: &Value) -> Result<Id, String> {
+    value
+        .as_str()
+        .map(|text| Id(text.to_owned()))
+        .ok_or_else(|| format!("the id `{value}`"))
+}
+
+/// The task an act on a task names by its field `task`, with no field beyond it but `allowed`.
+fn task(step: &Map<String, Value>, allowed: &[&str]) -> Result<Id, String> {
+    let mut fields = vec!["task"];
+    fields.extend_from_slice(allowed);
+    beyond(step, &fields)?;
+    id(step
+        .get("task")
+        .ok_or_else(|| "an act that names no task".to_owned())?)
+}
+
+/// A `report` on a task: of kind `completion`, or a report on work.
+fn report(step: &Map<String, Value>) -> Result<Stated, String> {
+    let named = task(step, &["kind"])?;
+    let completion = match step.get("kind") {
+        None => false,
+        Some(Value::String(kind)) if kind == "completion" => true,
+        Some(kind) => return Err(format!("a report of the kind `{kind}`")),
+    };
+    Ok(Stated::Report(Report {
+        task: named,
+        completion,
+    }))
+}
+
+/// An `answer` of a task, by the field `to`.
+fn answer(step: &Map<String, Value>) -> Result<Stated, String> {
+    beyond(step, &["to"])?;
+    id(step
+        .get("to")
+        .ok_or_else(|| "an answer to nothing".to_owned())?)
+    .map(Stated::Answer)
+}
+
+/// A `refuse` of a task, with the reason it gives.
+fn refuse(step: &Map<String, Value>) -> Result<Stated, String> {
+    let named = task(step, &["reason"])?;
+    let reason = match step.get("reason") {
+        None => None,
+        Some(Value::String(reason)) => Some(Name(reason.clone())),
+        Some(reason) => return Err(format!("the reason `{reason}`")),
+    };
+    Ok(Stated::Refuse(Refuse {
+        task: named,
+        reason,
+    }))
+}
+
+/// An `amend` of a task's deadline.
+fn amend(step: &Map<String, Value>) -> Result<Stated, String> {
+    let named = task(step, &["deadline"])?;
+    let deadline = step
+        .get("deadline")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| "an amendment of no deadline".to_owned())?;
+    Ok(Stated::Amend(Amend {
+        task: named,
+        deadline: Time(deadline),
+    }))
+}
+
+/// An `attend`, naming its turn.
+fn attend(step: &Map<String, Value>) -> Result<Stated, String> {
+    beyond(step, &["turn"])?;
+    step.get("turn")
+        .and_then(Value::as_str)
+        .map(|turn| Stated::Attend(Name(turn.to_owned())))
+        .ok_or_else(|| "an attend that names no turn".to_owned())
+}
+
+/// A `witness` of a cost.
+fn witness(step: &Map<String, Value>) -> Result<Stated, String> {
+    beyond(step, &["cost"])?;
+    let cost = step
+        .get("cost")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "a witness of no cost".to_owned())?;
+    if let Some(field) = cost
+        .keys()
+        .find(|field| !["task", "meter", "amount"].contains(&field.as_str()))
+    {
+        return Err(format!("the cost's field `{field}`"));
+    }
+    let named = id(cost.get("task").unwrap_or(&Value::Null))?;
+    let meter = cost
+        .get("meter")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "a cost on no meter".to_owned())?;
+    let amount = cost
+        .get("amount")
+        .and_then(Value::as_i64)
+        .ok_or_else(|| "a cost of no amount".to_owned())?;
+    Ok(Stated::Witness(Witnessed::Cost(Cost {
+        task: named,
+        meter: Meter(Name(meter.to_owned())),
+        amount: Amount(amount),
+    })))
+}
+
 /// A `send` to one seat.
 fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
-    beyond(step, &["to", "content", "deadline", "capacity", "budget"])?;
+    beyond(
+        step,
+        &[
+            "to", "content", "deadline", "capacity", "budget", "turn", "parent",
+        ],
+    )?;
     let to = step
         .get("to")
         .and_then(|value| seat(value, space))
@@ -259,6 +390,13 @@ fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
             None => Vec::new(),
             Some(value) => budget(value).ok_or_else(|| format!("the budget `{value}`"))?,
         },
+        turn: match step.get("turn") {
+            None => None,
+            Some(Value::String(turn)) if turn == "none" => Some(Said::None),
+            Some(Value::String(turn)) => Some(Said::Turn(Name(turn.clone()))),
+            Some(turn) => return Err(format!("the turn `{turn}`")),
+        },
+        parent: step.get("parent").map(id).transpose()?,
     }))
 }
 

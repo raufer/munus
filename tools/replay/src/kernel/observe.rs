@@ -2,16 +2,16 @@
 //! The kernel's outputs in the kit's words: a verdict as a step's observation, and what a
 //! reader sees as a read's answer. Only words are spelled here: every value is the kernel's.
 //!
-//! A task's read holds fields whose state no input the kernel takes yet can move: the set it
-//! is a copy in, its showings, releases, redrives, joined messages and hands, the turn it was
-//! sent under and an offer by `amend`. Each reads as it stands at a task's opening, which is
+//! A task's read holds two fields whose state no input the kernel takes yet can move: the set it
+//! is a copy in, and the hands at its doors. Each reads as it stands at a task's opening, which is
 //! what the model gives, until the input that moves it is built and gives it state.
 
 use kernel::ledger::budget;
 use kernel::project::Seen;
+use kernel::saying;
 use kernel::saying::task::{self, Position};
 use kernel::shape::act::Act;
-use kernel::shape::ask::Verdict;
+use kernel::shape::ask::{Heard, Verdict};
 use kernel::shape::envelope::{Kind, Said};
 use kernel::shape::ledger::{Entry, Fact, Outcome};
 use kernel::shape::machine::Values;
@@ -55,7 +55,7 @@ pub fn observation(verdict: &Verdict) -> Result<Observation, Fault> {
     });
     let entries = verdict
         .entries()
-        .map(|entry| self::entry(entry, verdict))
+        .map(|entry| self::entry(entry, &verdict.facts))
         .collect::<Result<Vec<_>, Fault>>()?;
     Ok(Observation {
         outcome: outcome.to_owned(),
@@ -65,14 +65,38 @@ pub fn observation(verdict: &Verdict) -> Result<Observation, Fault> {
     })
 }
 
+/// Returns the observation a signal's outcome gives (§13): `ok`, or `refused` with its refusal,
+/// and the entries that followed on its way.
+///
+/// # Errors
+///
+/// A [`Fault`] for an entry whose effect names a fact the outcome does not carry.
+pub fn heard(heard: &Heard) -> Result<Observation, Fault> {
+    let entries = heard
+        .due
+        .iter()
+        .map(|entry| self::entry(entry, &heard.facts))
+        .collect::<Result<Vec<_>, Fault>>()?;
+    let refusal = heard.kept.as_ref().err().map(|refusal| {
+        let mut said = Map::new();
+        said.insert("code".to_owned(), json!(refusal.code.0));
+        Value::Object(said)
+    });
+    Ok(Observation {
+        outcome: if refusal.is_some() { "refused" } else { "ok" }.to_owned(),
+        refusal,
+        receipt: None,
+        entries,
+    })
+}
+
 /// An entry as the kit writes it (§1.1).
-fn entry(entry: &Entry, verdict: &Verdict) -> Result<Value, Fault> {
+fn entry(entry: &Entry, facts: &[Fact]) -> Result<Value, Fault> {
     let effects = entry
         .effects
         .iter()
         .map(|effect| {
-            let kind = verdict
-                .facts
+            let kind = facts
                 .iter()
                 .find_map(|fact| kind_of(fact, &effect.fact))
                 .ok_or_else(|| Fault(format!("the verdict carries no fact `{}`", effect.fact.0)))?;
@@ -230,7 +254,15 @@ pub fn seen(seen: &Seen) -> Result<Value, Fault> {
             task,
             position,
             unattended,
-        } => task_read(task, (*position, *unattended))?,
+            showings,
+        } => task_read(task, (*position, *unattended, *showings)),
+        Seen::Turn { turn, open } => json!({
+            "open": open,
+            "fetched": saying::turn::fetched(turn)
+                .iter()
+                .map(|fetched| fetched.task.0.clone())
+                .collect::<Vec<_>>(),
+        }),
         Seen::Budget(carried) => json!({
             "amount": carried.budget.amount.0,
             "drawn_on": carried.budget.drawn_on.as_ref().map(|task| task.0.clone()),
@@ -369,7 +401,7 @@ fn ending(ending: &Ending) -> Result<&'static str, Fault> {
 }
 
 /// A task's read (§13), from the task, its position and whether it is unattended.
-fn task_read(found: &Task, (position, unattended): (Position, bool)) -> Result<Value, Fault> {
+fn task_read(found: &Task, (position, unattended, showings): (Position, bool, u32)) -> Value {
     let envelope = task::envelope(found);
     let (to, custodian, ended) = match found {
         Task::Gated(gated) => (&gated.to, None, None),
@@ -380,13 +412,10 @@ fn task_read(found: &Task, (position, unattended): (Position, bool)) -> Result<V
     };
     let custodian = match custodian {
         Some(Custodian::Runtime(runtime)) => json!(runtime.principal.0.0),
-        Some(Custodian::Seat(_)) => {
-            return Err(Fault(
-                "the kit's word for a seat's custody is not spelled".to_owned(),
-            ));
-        }
+        Some(Custodian::Seat { seat: _, principal }) => json!(principal.0.0),
         None => Value::Null,
     };
+    let history = task::history(found);
     let (ending, detail) = match ended {
         None => (Value::Null, Value::Null),
         Some(Ended::Completed(by)) => (
@@ -408,7 +437,7 @@ fn task_read(found: &Task, (position, unattended): (Position, bool)) -> Result<V
         Some(Ended::Canceled) => (json!("canceled"), Value::Null),
         Some(Ended::Expired) => (json!("expired"), Value::Null),
     };
-    Ok(json!({
+    json!({
         "to": text(to),
         "position": match position {
             Position::Gated => "gated",
@@ -429,14 +458,14 @@ fn task_read(found: &Task, (position, unattended): (Position, bool)) -> Result<V
         "unattended": unattended,
         "input_required": position == Position::InputRequired,
         "set_aside": position == Position::SetAside,
-        "showings": 0,
-        "releases": 0,
-        "redrives": 0,
-        "joined": 0,
+        "showings": showings,
+        "releases": history.releases,
+        "redrives": history.redrives,
+        "joined": history.joined.len(),
         "hands": {},
-        "turn": null,
-        "offer": null,
-    }))
+        "turn": history.turn.as_ref().map(|turn| turn.0.clone()),
+        "offer": history.offer.map(|offer| offer.0),
+    })
 }
 
 #[cfg(test)]

@@ -35,6 +35,8 @@ fn send() -> munus_kernel::acts::Made {
             content: Digest("x".to_owned()),
             deadline: None,
             budget: Vec::new(),
+            turn: None,
+            parent: None,
         }),
     )
 }
@@ -223,16 +225,6 @@ fn not_built() -> Vec<(Answers, munus_kernel::acts::Made, &'static str)> {
             to_nobody(),
             "the nearest valid names of an address not declared",
         ),
-        (
-            with(|world| {
-                world.put::<kind::OpenTurn>(
-                    (Id("ana's hold".to_owned()), seat("agent", "ana")),
-                    Some(name("work")),
-                );
-            }),
-            send(),
-            "a send while its registration has a turn open at its seat",
-        ),
         (guard("hops"), send(), "the guard on hops, with a line"),
         (guard("rate"), send(), "the rate, with a line"),
         (guard("burst"), send(), "the burst, with a line"),
@@ -322,6 +314,8 @@ fn to_nobody() -> munus_kernel::acts::Made {
         content: Digest("x".to_owned()),
         deadline: None,
         budget: Vec::new(),
+        turn: None,
+        parent: None,
     });
     act
 }

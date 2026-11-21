@@ -192,6 +192,7 @@ fn a_task_that_has_ended_names_nothing_due() {
         to: waiting.to,
         ended: Time(10),
         ending: Ending::Canceled,
+        history: waiting.history,
     });
     ended.state.facts.insert(id, Fact::Task(closed));
 
@@ -264,7 +265,12 @@ fn a_task_past_its_deadline_is_looked_at_in_each_open_position_and_no_closed_one
 /// and taken on there at 5; and closed at 10 in each of the eight ways of closing.
 fn positions(waiting: &Waiting) -> ([Task; 4], [Task; 8]) {
     let custody = Custody {
-        custodian: Custodian::Seat(waiting.to.clone()),
+        custodian: Custodian::Seat {
+            seat: waiting.to.clone(),
+            principal: kernel::shape::parties::Principal(kernel::shape::ledger::Name(
+                "bo".to_owned(),
+            )),
+        },
         source: Id("hold-2".to_owned()),
         milestones: Milestones::default(),
     };
@@ -274,6 +280,7 @@ fn positions(waiting: &Waiting) -> ([Task; 4], [Task; 8]) {
             envelope: waiting.envelope.clone(),
             message: waiting.message.clone(),
             to: waiting.to.clone(),
+            history: waiting.history.clone(),
         }),
         Task::Waiting(waiting.clone()),
         Task::Taken(Taken {
@@ -282,6 +289,8 @@ fn positions(waiting: &Waiting) -> ([Task; 4], [Task; 8]) {
             message: waiting.message.clone(),
             to: waiting.to.clone(),
             custody: custody.clone(),
+            taken_on: None,
+            history: waiting.history.clone(),
         }),
         Task::Working(Working {
             id: waiting.id.clone(),
@@ -290,6 +299,7 @@ fn positions(waiting: &Waiting) -> ([Task; 4], [Task; 8]) {
             to: waiting.to.clone(),
             custody,
             taken_on: Time(5),
+            history: waiting.history.clone(),
         }),
     ];
     let closed = [
@@ -310,6 +320,7 @@ fn positions(waiting: &Waiting) -> ([Task; 4], [Task; 8]) {
             to: waiting.to.clone(),
             ended: Time(10),
             ending,
+            history: waiting.history.clone(),
         })
     });
     (open, closed)
@@ -356,7 +367,6 @@ fn answers(space: &Kernel) -> ByHand {
         Some(Chain {
             registration: live.clone(),
             binding: None,
-            custody: None,
         }),
     );
     known.put::<kind::Chain>(
@@ -364,7 +374,6 @@ fn answers(space: &Kernel) -> ByHand {
         Some(Chain {
             registration: ana,
             binding: Some(live),
-            custody: None,
         }),
     );
     let task = Id("task-1".to_owned());

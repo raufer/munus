@@ -54,7 +54,6 @@ fn chain(binding: Option<Live>) -> Chain {
     Chain {
         registration: registration("ana", &seat("agent", "ana"), 2),
         binding,
-        custody: None,
     }
 }
 
@@ -69,6 +68,8 @@ fn send_in(capacity: Capacity) -> munus_kernel::acts::Made {
             content: Digest("x".to_owned()),
             deadline: None,
             budget: Vec::new(),
+            turn: None,
+            parent: None,
         }),
     );
     act.capacity = Some(capacity);
@@ -240,6 +241,8 @@ fn the_address_is_looked_up_before_the_capacity_and_the_seat_before_both() {
         content: Digest("x".to_owned()),
         deadline: None,
         budget: Vec::new(),
+        turn: None,
+        parent: None,
     });
     let mut by_cy = send_in(Capacity::Hold(Id("hold-8".to_owned())));
     by_cy.credential = Credential("cy".to_owned());
@@ -326,7 +329,6 @@ fn a_chain_that_does_not_fit_is_a_fault_and_a_registration_of_a_region_attends_w
             ..registration("ana", &at, 2)
         },
         binding: None,
-        custody: None,
     };
     let others = registered(Holder::Principal(principal("bo")), Region::Seat(at.clone()));
     let elsewhere = registered(

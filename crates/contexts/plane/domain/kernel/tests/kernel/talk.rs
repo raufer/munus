@@ -219,7 +219,6 @@ pub fn sending(lines: Vec<Clause>, counted: i64) -> Answers {
         Some(Chain {
             registration: registration("ana", &ana, 2),
             binding: None,
-            custody: None,
         }),
     );
     world.put::<kind::Chain>((principal("cy"), ana.clone(), None), None);

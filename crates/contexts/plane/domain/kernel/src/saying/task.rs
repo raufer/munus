@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a task reads as (§4.5, §6.7): its position, whether it is unattended, its sender and its
-//! deadline.
+//! deadline, its address, its custody and its history.
 
 use crate::shape::envelope::{End, Envelope, Label};
 use crate::shape::ledger::{Id, Time};
 use crate::shape::parties::Party;
-use crate::shape::task::Task;
+use crate::shape::seats::Seat;
+use crate::shape::task::{Custody, History, Task};
 
 /// A task's position, a view (§4.5): its own position, or one of the two that are read off
 /// other facts in place of `waiting`, `taken` or `working`.
@@ -27,13 +28,17 @@ pub enum Position {
     Closed,
 }
 
-/// Returns the position a task reads as (§4.5). A question and a set-aside are facts of their
-/// own, which no act the kernel takes yet makes, so a task reads as its own position.
+/// Returns the position a task reads as (§4.5): `set aside` in place of `waiting` while the plane
+/// holds it at one of its lines, and else its own position. A question is a fact of its own, which
+/// no act the kernel takes yet makes.
 #[must_use]
 pub const fn position(task: &Task) -> Position {
     match task {
         Task::Gated(_) => Position::Gated,
-        Task::Waiting(_) => Position::Waiting,
+        Task::Waiting(waiting) => match waiting.aside {
+            Some(_) => Position::SetAside,
+            None => Position::Waiting,
+        },
         Task::Taken(_) => Position::Taken,
         Task::Working(_) => Position::Working,
         Task::Closed(_) => Position::Closed,
@@ -41,12 +46,12 @@ pub const fn position(task: &Task) -> Position {
 }
 
 /// Returns whether a task is unattended (§6.7): open and started, no turn has shown it and run
-/// to its end, and the seat has not taken it on.
+/// to its end, and the seat has not taken it on, under this custody or an earlier one.
 #[must_use]
 pub const fn unattended(task: &Task) -> bool {
     match task {
         Task::Waiting(waiting) => waiting.taken_on.is_none(),
-        Task::Taken(_) => true,
+        Task::Taken(taken) => taken.taken_on.is_none(),
         Task::Gated(_) | Task::Working(_) | Task::Closed(_) => false,
     }
 }
@@ -87,6 +92,61 @@ pub const fn message(task: &Task) -> &Id {
     }
 }
 
+/// Returns the address a task is owed to (§4.2).
+#[must_use]
+pub const fn to(task: &Task) -> &Seat {
+    match task {
+        Task::Gated(gated) => &gated.to,
+        Task::Waiting(waiting) => &waiting.to,
+        Task::Taken(taken) => &taken.to,
+        Task::Working(working) => &working.to,
+        Task::Closed(closed) => &closed.to,
+    }
+}
+
+/// Returns what a task holds whatever its position.
+#[must_use]
+pub fn history(task: &Task) -> &History {
+    match task {
+        Task::Gated(gated) => &gated.history,
+        Task::Waiting(waiting) => &waiting.history,
+        Task::Taken(taken) => &taken.history,
+        Task::Working(working) => &working.history,
+        Task::Closed(closed) => &closed.history,
+    }
+}
+
+/// Returns a task's envelope and what it holds whatever its position, to change in place: a
+/// change that leaves its position as it is.
+pub fn parts_mut(task: &mut Task) -> (&mut Envelope, &mut History) {
+    match task {
+        Task::Gated(gated) => (&mut gated.envelope, &mut gated.history),
+        Task::Waiting(waiting) => (&mut waiting.envelope, &mut waiting.history),
+        Task::Taken(taken) => (&mut taken.envelope, &mut taken.history),
+        Task::Working(working) => (&mut working.envelope, &mut working.history),
+        Task::Closed(closed) => (&mut closed.envelope, &mut closed.history),
+    }
+}
+
+/// Returns a task's custody, where a holder has it (§4.4).
+#[must_use]
+pub const fn custody(task: &Task) -> Option<&Custody> {
+    match task {
+        Task::Taken(taken) => Some(&taken.custody),
+        Task::Working(working) => Some(&working.custody),
+        Task::Gated(_) | Task::Waiting(_) | Task::Closed(_) => None,
+    }
+}
+
+/// Returns whether a task is open: it has not ended (§4.5).
+#[must_use]
+pub const fn open(task: &Task) -> bool {
+    match task {
+        Task::Gated(_) | Task::Waiting(_) | Task::Taken(_) | Task::Working(_) => true,
+        Task::Closed(_) => false,
+    }
+}
+
 /// Returns the party an envelope names as owed: a task's sender (§4.2).
 #[must_use]
 pub fn sender(envelope: &Envelope) -> Option<&Party> {
@@ -104,4 +164,11 @@ pub fn deadline(envelope: &Envelope) -> Option<Time> {
         End::Deadline(time) => Some(*time),
         End::Lease(_) | End::Term(_) | End::Source(_) | End::Condition(_) => None,
     })
+}
+
+/// Returns whether an open task's deadline has passed at `now`, so that its end falls due (§5,
+/// §8.1, step 4).
+#[must_use]
+pub fn due(task: &Task, now: Time) -> bool {
+    open(task) && deadline(envelope(task)).is_some_and(|deadline| now >= deadline)
 }

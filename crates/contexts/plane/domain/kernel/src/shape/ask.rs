@@ -182,8 +182,12 @@ questions! {
     /// A meter as the space declares it: the parties that may record usage against it; none
     /// where it is not declared (§1.5).
     Meter, meter: crate::shape::ledger::Meter => Option<alloc::vec::Vec<crate::shape::parties::Party>>;
-    /// A turn, by the registration that pulled it and its name (§4.6).
-    Turn, turn: (crate::shape::ledger::Id, crate::shape::ledger::Name) => Option<crate::shape::turn::Turn>;
+    /// A turn, by the registration that pulled it, at its incarnation, and its name (§4.6).
+    Turn, turn: (crate::shape::ledger::Id, crate::shape::ledger::Generation, crate::shape::ledger::Name)
+        => Option<crate::shape::turn::Turn>;
+    /// The turns that fetched a task since it was last offered again, open or ended, in the
+    /// order of their first pull of it: its showings (§4.5).
+    Shown, shown: crate::shape::ledger::Id => alloc::vec::Vec<crate::shape::turn::Turn>;
     /// The turn a registration has open at a seat, where it has one (§10).
     OpenTurn, open_turn: (crate::shape::ledger::Id, crate::shape::seats::Seat)
         => Option<crate::shape::ledger::Name>;

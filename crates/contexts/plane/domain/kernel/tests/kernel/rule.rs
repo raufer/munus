@@ -48,7 +48,6 @@ fn attended(mut world: Answers) -> Answers {
         Some(Chain {
             registration: registration("ana", &ana, 1),
             binding: None,
-            custody: None,
         }),
     );
     world

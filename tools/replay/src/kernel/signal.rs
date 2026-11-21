@@ -4,10 +4,19 @@
 //! kernel has not built is not built, in the step's own words, and so is a step of a signal that
 //! names none, which the kit's form gives no meaning.
 
+use kernel::admit::cursor::Sight;
+use kernel::admit::pull::Fetch;
+use kernel::ledger;
+use kernel::saying::turn::{Pull, Show};
+use kernel::shape::ask::{Decider, Heard};
+use kernel::shape::ledger::{Id, Name};
+use kernel::shape::parties::Credential;
 use serde_json::{Map, Value};
 
 use crate::driver::{Built, Fault, Observation};
-use crate::kernel::Kernel;
+use crate::kernel::answer::Handed;
+use crate::kernel::observe;
+use crate::kernel::{Kernel, converse, spell};
 
 /// The words of a step of a signal that names none.
 pub const NAMELESS: &str = "signal: a signal that names none";
@@ -16,7 +25,7 @@ pub const NAMELESS: &str = "signal: a signal that names none";
 /// a decider's whose answers do not fit together.
 #[must_use]
 pub fn step(
-    _space: &Kernel,
+    space: &Kernel,
     step: &Map<String, Value>,
 ) -> Option<Result<Built<(Kernel, Observation)>, Fault>> {
     if step.get("do").and_then(Value::as_str) != Some("signal") {
@@ -25,14 +34,100 @@ pub fn step(
     let Some(name) = step.get("signal").and_then(Value::as_str) else {
         return Some(Ok(Built::NotBuilt(NAMELESS.to_owned())));
     };
-    Some(Ok(match name {
-        "heartbeat" => Built::NotBuilt("signal heartbeat".to_owned()),
-        "progress" => Built::NotBuilt("signal progress".to_owned()),
-        "cursor" => Built::NotBuilt("signal cursor".to_owned()),
-        "pull" => Built::NotBuilt("signal pull".to_owned()),
-        "wait" => Built::NotBuilt("signal wait".to_owned()),
-        other => Built::NotBuilt(format!("signal {other}")),
-    }))
+    Some(match name {
+        "cursor" => match show(step) {
+            Ok(show) => heard::<Sight>(space, &show, "cursor"),
+            Err(what) => Ok(Built::NotBuilt(format!("signal cursor: {what}"))),
+        },
+        "pull" => match pull(space, step) {
+            Ok(pull) => heard::<Fetch>(space, &pull, "pull"),
+            Err(what) => Ok(Built::NotBuilt(format!("signal pull: {what}"))),
+        },
+        "heartbeat" => Ok(Built::NotBuilt("signal heartbeat".to_owned())),
+        "progress" => Ok(Built::NotBuilt("signal progress".to_owned())),
+        "wait" => Ok(Built::NotBuilt("signal wait".to_owned())),
+        other => Ok(Built::NotBuilt(format!("signal {other}"))),
+    })
+}
+
+/// Returns the space a signal `D` heard leaves, the fold of what was heard by the kernel's own
+/// `ledger::heard`, and its observation: `ok`, or `refused` with its refusal, and the entries that
+/// fell due on its way.
+fn heard<D: Decider<Output = Heard>>(
+    space: &Kernel,
+    happened: &D::Happened,
+    name: &str,
+) -> Result<Built<(Kernel, Observation)>, Fault> {
+    let mut handed = Handed::new();
+    let heard = match converse::<D>(happened, space, &mut handed)? {
+        Built::Answered(heard) => heard,
+        Built::NotBuilt(what) => return Ok(Built::NotBuilt(format!("signal {name}: {what}"))),
+    };
+    let observed = observe::heard(&heard)?;
+    let mut space = space.clone();
+    space.state = ledger::heard(space.state, &heard);
+    Ok(Built::Answered((space, observed)))
+}
+
+/// The fields of a signal that say who made it, beside its own.
+const WHO: [&str; 4] = ["do", "signal", "by", "as"];
+
+/// Returns the fields of `step` beyond `allowed`, as the words of what is not built.
+fn beyond(step: &Map<String, Value>, allowed: &[&str]) -> Result<(), String> {
+    step.keys()
+        .find(|key| !WHO.contains(&key.as_str()) && !allowed.contains(&key.as_str()))
+        .map_or(Ok(()), |key| Err(format!("the field `{key}`")))
+}
+
+/// A pull, `{"signal": "pull", "by", "as", "turn", "fetch"}`, in the kernel's words.
+fn pull(space: &Kernel, step: &Map<String, Value>) -> Result<Pull, String> {
+    beyond(step, &["turn", "fetch"])?;
+    let seat = step
+        .get("as")
+        .and_then(|seat| spell::seat(seat, &space.start.space))
+        .ok_or_else(|| "a pull at no seat".to_owned())?;
+    let turn = step
+        .get("turn")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "a pull that names no turn".to_owned())?;
+    let fetch = step
+        .get("fetch")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "a pull that fetches no list".to_owned())?
+        .iter()
+        .map(|id| id.as_str().map(|id| Id(id.to_owned())))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| "a fetch of what is no id".to_owned())?;
+    Ok(Pull {
+        credential: by(step),
+        seat,
+        turn: Name(turn.to_owned()),
+        fetch,
+    })
+}
+
+/// A cursor shown through a task, `{"signal": "cursor", "by", "shown": <task>}`, in the kernel's
+/// words.
+fn show(step: &Map<String, Value>) -> Result<Show, String> {
+    beyond(step, &["shown"])?;
+    let task = step
+        .get("shown")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "a cursor shown through no task".to_owned())?;
+    Ok(Show {
+        credential: by(step),
+        task: Id(task.to_owned()),
+    })
+}
+
+/// The credential of the signal's maker.
+fn by(step: &Map<String, Value>) -> Credential {
+    Credential(
+        step.get("by")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+    )
 }
 
 #[cfg(test)]

@@ -97,6 +97,7 @@ pub fn past(space: &Kernel, question: &Question, known: &Answers) -> Option<&'st
         | Question::Meter(_)
         | Question::Turn(_)
         | Question::OpenTurn(_)
+        | Question::Shown(_)
         | Question::Signal(_)
         | Question::Cursor(_)
         | Question::Due(_)

@@ -10,10 +10,11 @@ use crate::ledger::signal::kept;
 use crate::saying::task;
 use crate::shape::ask::{Heard, Verdict};
 use crate::shape::ledger::{
-    Carried, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name, Signal, Time,
+    Carried, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name, Signal, Signalled,
+    Time,
 };
 use crate::shape::seats::{Hold, Role, Seat};
-use crate::shape::turn::{Served, Turn};
+use crate::shape::turn::{Head, Served, Turn};
 
 /// One amount appended to a group of a measure over a window, at the time of its step.
 pub type Row = (Time, i64);
@@ -40,6 +41,9 @@ pub struct State {
     /// Each turn, by the registration that pulled it, its incarnation and its name, at its last
     /// value (§4.6): a turn is no fact.
     pub turns: BTreeMap<(Id, Generation, Name), Turn>,
+    /// How far each registration has reported a seat's head shown through, the furthest it
+    /// reported, by the registration and the seat (§4.6).
+    pub cursors: BTreeMap<(Id, Seat), Head>,
 }
 
 /// Returns `state` with `verdict` applied: every entry it appends, in the order of their
@@ -107,6 +111,28 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
     }
     if let Ok(Some(signalled)) = &heard.kept {
         state = kept(state, signalled);
+        match signalled {
+            Signalled::Heartbeat { hold: _, kept: _ } => {}
+            Signalled::Pull {
+                registration: _,
+                turn,
+                kept: _,
+            } => {
+                state.turns.insert(turned(turn), (**turn).clone());
+            }
+            Signalled::Cursor {
+                registration,
+                seat,
+                position,
+                kept: _,
+            } => {
+                let furthest = state
+                    .cursors
+                    .entry((registration.clone(), seat.clone()))
+                    .or_default();
+                *furthest = (*furthest).max(*position);
+            }
+        }
     }
     state
 }

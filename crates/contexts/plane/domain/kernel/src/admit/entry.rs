@@ -1,28 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The verdict an act's checks end in (§1.1, §8.1, step 6): its entry, stamped with the
-//! revision after the one its answers were read at, or its refusal, which makes none.
+//! The verdict an act's checks end in (§1.1, §8.1, step 6): its entries, each stamped with the
+//! revision after the one before it, from the one its answers were read at, or its refusal,
+//! which makes none; and the plane's own entry for a reaction the act makes true, with the id
+//! derived for it (§8.2).
 
+use alloc::format;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::ledger::order::next;
 use crate::shape::ask::Verdict;
-use crate::shape::ledger::{Bookmark, Effect, Entry, Fact, Id, Name, Outcome, Time};
-use crate::shape::machine::{Receipt, Refusal, Values};
-use crate::shape::parties::Author;
+use crate::shape::envelope::Declared;
+use crate::shape::ledger::{Bookmark, Effect, Entry, Fact, Generation, Id, Name, Outcome, Time};
+use crate::shape::machine::{Reaction, Receipt, Refusal, Values};
+use crate::shape::parties::{Author, Plane};
 use crate::shape::turn::Served;
 
 /// The entry an admitted act records (§1.1): it takes the revision after `at`, the one its
 /// answers were read at, and states what its act stated.
 #[must_use]
 pub fn entry(made: &Made, author: Author, at: Bookmark, now: Time, effects: &[&Id]) -> Entry {
+    stating(made, author, made.stated.declared(), next(at), now, effects)
+}
+
+/// The entry an admitted act records at the place `at` (§1.1), stating `declared`: what its act
+/// stated, with what its decider adds of what it records.
+#[must_use]
+pub fn stating(
+    made: &Made,
+    author: Author,
+    declared: Declared,
+    at: Bookmark,
+    now: Time,
+    effects: &[&Id],
+) -> Entry {
     Entry {
         generation: at.generation,
-        revision: next(at).revision,
+        revision: at.revision,
         time: now,
         author,
         act: made.stated.act(),
-        declared: made.stated.declared(),
+        declared,
         id: made.id.clone(),
         digest: made.digest.clone(),
         outcome: Outcome::Admitted,
@@ -33,8 +51,60 @@ pub fn entry(made: &Made, author: Author, at: Bookmark, now: Time, effects: &[&I
     }
 }
 
+/// The plane's own entry for `reaction` at the place `at`, stating `declared`, on the facts of
+/// `effects`, the first of which it acts on (§8.2): applied, due at `now`, the act's step that
+/// makes it true, under the id derived from it.
+#[must_use]
+pub fn reaction(
+    reaction: Reaction,
+    declared: Declared,
+    at: Bookmark,
+    now: Time,
+    effects: &[&Id],
+) -> Entry {
+    let on: Vec<&str> = effects
+        .iter()
+        .map(|fact| fact.0.as_str())
+        .chain(declared.said.iter().filter_map(|said| match said {
+            crate::shape::envelope::Said::Name(name) => Some(name.0.as_str()),
+            crate::shape::envelope::Said::Seat(_) | crate::shape::envelope::Said::Number(_) => None,
+        }))
+        .collect();
+    let id = derived(reaction, &on, at.generation, 1);
+    Entry {
+        generation: at.generation,
+        revision: at.revision,
+        time: now,
+        author: Author::Plane(Plane),
+        act: crate::shape::act::Act::Reaction(reaction),
+        // No client made a reaction, so no digest of what one said binds its id: its derived id
+        // stands for both.
+        digest: crate::shape::ledger::Digest(id.0.clone()),
+        id,
+        declared,
+        outcome: Outcome::Applied { due: now },
+        effects: effects
+            .iter()
+            .map(|fact| Effect::from((*fact).clone()))
+            .collect(),
+    }
+}
+
+/// Returns the id the plane derives for a reaction (§8.2): from its kind, what it acts on and
+/// the space's generation, and from its count where it repeats without moving the generation.
+#[must_use]
+pub fn derived(reaction: Reaction, on: &[&str], generation: Generation, count: u32) -> Id {
+    Id(format!(
+        "{}:{}:{}:{}",
+        reaction.word(),
+        on.join("/"),
+        generation.0,
+        count
+    ))
+}
+
 /// The verdict of an act admitted with `entry`, the facts it makes, what it serves and what it
-/// answers its author; nothing fell due on its way, it lands no take and nothing follows it, and
+/// answers its author; nothing fell due on its way, it lands nothing and nothing follows it, and
 /// it moves no budget, no measure and no turn.
 #[must_use]
 pub fn admitted(
@@ -73,7 +143,8 @@ pub fn missed(code: &str, nearest: Vec<Name>) -> Verdict {
 }
 
 /// The verdict of a refusal with its code, its rule and the values its case asks for.
-fn refusal(code: &str, rule: Option<&str>, values: Values) -> Verdict {
+#[must_use]
+pub fn refusal(code: &str, rule: Option<&str>, values: Values) -> Verdict {
     Verdict {
         due: Vec::new(),
         landed: None,

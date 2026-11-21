@@ -5,20 +5,34 @@
 //! is known lets it name: the principal, then the entry under the act's id alone (§8.1, step 2),
 //! then all the act needs at once. Its second half makes the checks in the order of §8.1, each
 //! read taken with [`Round::need`]: the steps every act shares here, and each act's own in its
-//! module, `rule`, `take` and `send`. Each clause it calls lives in its section's folder. Where a
+//! module: `rule`, `take` of a seat and `send`; what every act on a task shares in `task`; the
+//! acts of a task's holder in `custody`; its sender's and a redrive in `owed`; `attend`; and a
+//! cost's record in `cost`. Each clause it calls lives in its section's folder. Where a
 //! lookup misses, [`nearest`] picks the nearest of the values that the section gives as valid.
+//!
+//! A signal has a decider of its own, a file each, whose `Happened` is the signal as the section
+//! that builds it makes it and whose output is a `Heard`: [`pull`] for a pull, [`cursor`] for a
+//! cursor.
 //!
 //! Admission is built in part. A check that an act meets and that is not built stops the act as
 //! not built ([`NotBuilt`]), and never passes it: so a vector is out of scope where the kernel
 //! cannot yet decide it, and nothing is admitted on a check that nobody made.
 
+mod attend;
+mod cost;
+pub mod cursor;
+mod custody;
+mod endings;
 mod entry;
 pub mod nearest;
+mod owed;
+pub mod pull;
 mod rule;
 mod send;
 mod take;
+mod task;
 
-use crate::acts::{Made, Releasing, Revoking, Stated, Taking};
+use crate::acts::{Assigned, Made, Releasing, Revoking, Stated, Taking, Witnessed};
 use crate::shape::ask::{Decider, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::Time;
 use crate::shape::parties::Principal;
@@ -44,8 +58,26 @@ impl Decider for Admit {
         match &made.stated {
             Stated::Rule(stated) => rule::reads(made, stated, principal, round),
             Stated::Take(Taking::Seat(stated)) => take::reads(made, stated, principal, round),
+            Stated::Cancel(id) => owed::reads(made, principal, id, round),
+            Stated::Take(Taking::Task(id) | Taking::Amendment(id))
+            | Stated::Release(Releasing::Task(id))
+            | Stated::Report(crate::saying::on::Report {
+                task: id,
+                completion: _,
+            })
+            | Stated::Refuse(crate::saying::on::Refuse {
+                task: id,
+                reason: _,
+            }) => custody::reads(made, principal, id, round),
+            Stated::Answer(id) => endings::answer_reads(made, principal, id, round),
+            Stated::Amend(stated) => owed::amend_reads(made, principal, &stated.task, round),
+            Stated::Assign(Assigned::Task(id)) => owed::assign_reads(made, principal, id, round),
             Stated::Send(stated) => send::reads(made, stated, principal, now, round),
-            Stated::Release(_) | Stated::Revoke(_) => {}
+            Stated::Attend(turn) => attend::reads(made, turn, principal, round),
+            Stated::Witness(Witnessed::Cost(stated)) => {
+                cost::reads(made, stated, principal, round);
+            }
+            Stated::Release(Releasing::Hold(_)) | Stated::Revoke(_) => {}
         }
     }
 
@@ -54,7 +86,50 @@ impl Decider for Admit {
         match &made.stated {
             Stated::Rule(stated) => rule::checks(made, stated, principal, now, round),
             Stated::Take(Taking::Seat(stated)) => take::checks(made, stated, principal, now, round),
+            Stated::Take(Taking::Task(id)) => {
+                custody::holding(made, principal, id, now, round, |on, order, _| {
+                    custody::task(made, id, &on, order, now)
+                })
+            }
+            Stated::Take(Taking::Amendment(id)) => {
+                custody::holding(made, principal, id, now, round, |on, order, _| {
+                    Ok(custody::amendment(made, id, &on, order, now))
+                })
+            }
             Stated::Send(stated) => send::checks(made, stated, principal, now, round),
+            Stated::Report(stated) => custody::holding(
+                made,
+                principal,
+                &stated.task,
+                now,
+                round,
+                |on, order, round| custody::report(made, stated, on, order, now, round),
+            ),
+            Stated::Answer(id) => {
+                custody::holding(made, principal, id, now, round, |on, order, round| {
+                    endings::answer(made, id, on, order, now, round)
+                })
+            }
+            Stated::Refuse(stated) => custody::holding(
+                made,
+                principal,
+                &stated.task,
+                now,
+                round,
+                |on, order, round| endings::refuse(made, stated, on, order, now, round),
+            ),
+            Stated::Cancel(id) => owed::cancel(made, id, principal, now, round),
+            Stated::Amend(stated) => owed::amend(made, stated, principal, now, round),
+            Stated::Assign(Assigned::Task(id)) => owed::assign(made, id, principal, now, round),
+            Stated::Attend(turn) => attend::checks(made, turn, principal, now, round),
+            Stated::Witness(Witnessed::Cost(stated)) => {
+                cost::checks(made, stated, principal, now, round)
+            }
+            Stated::Release(Releasing::Task(id)) => {
+                custody::holding(made, principal, id, now, round, |on, order, _| {
+                    endings::release(made, id, on, order, now)
+                })
+            }
             Stated::Release(Releasing::Hold(_)) => {
                 Err(Stop::NotBuilt(NotBuilt("a release of a hold")))
             }
