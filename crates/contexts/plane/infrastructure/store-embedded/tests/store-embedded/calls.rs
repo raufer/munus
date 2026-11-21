@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the store answers that the suite does not ask: a first entry at generation 0, a number
-//! past what SQLite's integer holds in a step or a read over a window, a step or a read it has
-//! not built, the groups it has not built, a read by id that stays in its space, and the time a
-//! head keeps.
+//! past what SQLite's integer holds in a step, a read over a window or a feed's cursor, a step or
+//! a read it has not built, the calls it has not built, a read by id that stays in its space, and
+//! the time a head keeps.
 
 use std::future::ready;
 
@@ -183,17 +183,18 @@ fn a_step_whose_fact_covers_a_prefix_or_an_interval_of_seats_is_not_built_and_wr
     }
 }
 
-/// The reads by a prefix, by an interval and by due time, and every call of three groups, the
-/// courier's, followers' and the operator's, are not built.
+/// The reads by a prefix, by an interval and by due time, what is due, a follower's saved cursor
+/// and every call of the operator are not built.
 ///
 /// Scenario: a store in memory asked to read by the seats of a role whose point begins with `x`,
-/// by those of the type `slot` from 0 up to 12, and by a due time, for what is due, for a feed,
-/// to save and read a cursor, and for a backup, a restore, an export and an import.
+/// by those of the type `slot` from 0 up to 12, and by a due time, for what is due, to save and
+/// read a follower's cursor, and for a backup, a restore, an export and an import. The feed is
+/// built, and the storage suite's group of followers holds it.
 ///
 /// Expected behavior:
-/// - each of the eleven answers `not_built`.
+/// - each of the ten answers `not_built`.
 #[test]
-fn the_reads_by_a_prefix_an_interval_and_due_time_and_three_groups_are_not_built() {
+fn the_reads_the_courier_a_saved_cursor_and_the_operator_that_are_not_built_answer_so() {
     let store = opened("unbuilt");
     let (a, follower, lock) = (
         space(),
@@ -218,7 +219,6 @@ fn the_reads_by_a_prefix_an_interval_and_due_time_and_three_groups_are_not_built
         drive(store.read(&a, By::Region(interval))).err(),
         drive(store.read(&a, By::Due(Time(5)))).err(),
         drive(store.due(Time(5), 10)).err(),
-        drive(store.feed(&a, at(0, 0), 10)).err(),
         drive(store.save(&follower, &a, at(0, 0))).err(),
         drive(store.cursor(&follower, &a)).err(),
     ];
@@ -229,8 +229,33 @@ fn the_reads_by_a_prefix_an_interval_and_due_time_and_three_groups_are_not_built
         drive(store.import(&mut Nowhere, Era(1))).err(),
     ];
 
-    assert_eq!(reads, [Some(Error::NotBuilt); 7]);
+    assert_eq!(reads, [Some(Error::NotBuilt); 6]);
     assert_eq!(operator, [Some(Error::NotBuilt); 4]);
+}
+
+/// A feed from a cursor past what SQLite's integer holds is too old.
+///
+/// Scenario: a store in memory holds one step, at (1, 1); its feed is asked from the empty
+/// cursor, and from cursors whose revision, or whose generation, is 2^63, which no entry can be
+/// at, so they name no entry the space holds.
+///
+/// Expected behavior:
+/// - from the empty cursor, the feed gives the one entry;
+/// - from each cursor past the integer, the feed answers that the cursor is too old.
+#[test]
+fn a_feed_from_a_cursor_past_what_sqlite_s_integer_holds_is_too_old() {
+    let store = opened("feed past");
+    drive(store.commit(one(at(0, 0), at(1, 1), 1, "x"))).unwrap();
+
+    let whole = drive(store.feed(&space(), at(0, 0), 10)).unwrap();
+    let past =
+        [at(1, 1 << 63), at(1 << 63, 1)].map(|cursor| drive(store.feed(&space(), cursor, 10)));
+
+    assert!(
+        matches!(&whole, store::Feed::Entries(fed) if fed.len() == 1),
+        "{whole:?}"
+    );
+    assert_eq!(past, [Ok(store::Feed::TooOld), Ok(store::Feed::TooOld)]);
 }
 
 /// A read by id answers what its own space holds under the id, and nothing of another space.

@@ -3,39 +3,54 @@
 //!
 //! A store is kept at a place, and served through handles opened on it, each a connection of
 //! its own. [`Memory`] is a place in memory: one named database of SQLite's `memdb`, which a
-//! connection held for the store's life keeps. [`Embedded`] is a handle, and implements every
-//! group of the port. The store's time is the [`Clock`] it is given, held never to run back.
+//! connection held for the store's life keeps. [`File`] is a place on a file, in SQLite's
+//! write-ahead log with every commit flushed, which [`File::new`] makes and [`File::at`] opens
+//! again, in this process or another. [`Embedded`] is a handle, and implements every group of the
+//! port. The store's time is the [`Clock`] it is given, held never to run back by the latest time
+//! the store gave, which the database keeps.
 //!
 //! Every call runs its statements at its first poll, on the thread that polls it, and answers
-//! then: SQLite's binding is synchronous, and the port is not bent to it. Nothing is boxed and no
-//! runtime is named, so a host calls the store where blocking is allowed.
+//! then, a commit on a file once it is flushed: SQLite's binding is synchronous, and the port is
+//! not bent to it. Nothing is boxed and no runtime is named, and the store has no thread of its
+//! own, so a host calls the store where blocking is allowed.
 //!
 //! | Module | What it holds |
 //! |---|---|
-//! | `memory` | the place in memory, its connections and the store's time |
+//! | `handle` | a handle and its connection, what a store lacks, and the store's time |
+//! | `memory` | the place in memory and its connections |
+//! | `file` | the place on a file, its one opener and its connections |
 //! | `schema` | the migrations, and the schema's version |
 //! | `keys` | the form each key of the kernel is kept in |
 //! | `ledger` | the group of a step: the reads and the store's time |
 //! | `commit` | the one write |
 //! | `beside` | what takes no revision: a signal's last value, a refusal's count, the last time the plane could admit |
-//! | `courier`, `followers`, `operator` | the other groups |
+//! | `followers` | the feed from a cursor |
+//! | `courier`, `operator` | the other groups |
 //! | `fault` | what a failure of SQLite answers |
 //!
 //! A number of the kernel is kept as SQLite's integer, so a call that names a generation, a
 //! revision, a time or an era not below 2^63 is refused whole with [`store::Error::TooLarge`].
 //! What the store has not built answers [`store::Error::NotBuilt`] and writes nothing: the read by
-//! due time; the read by a prefix or an interval of seats, and a step whose facts cover one; and
-//! every call of the courier, of followers and of the operator.
+//! due time; the read by a prefix or an interval of seats, and a step whose facts cover one; a
+//! follower's saved cursor; and every call of the courier and of the operator.
 
 mod beside;
 mod commit;
 mod courier;
 mod fault;
+mod file;
 mod followers;
+mod handle;
 mod keys;
+#[cfg(test)]
+mod kills;
 mod ledger;
 mod memory;
 mod operator;
 mod schema;
+#[cfg(test)]
+mod scratch;
 
-pub use memory::{Clock, Embedded, Memory};
+pub use file::{File, Unopened};
+pub use handle::{Clock, Embedded};
+pub use memory::Memory;

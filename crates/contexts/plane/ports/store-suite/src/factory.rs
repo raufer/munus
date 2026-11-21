@@ -55,7 +55,9 @@ pub trait Factory {
     /// move before it calls that work lost and breaks: a reader's next read after a commit, a
     /// writer's next commit while a copy is taken, a copy that has not begun. Each look costs what
     /// the store's runtime makes a turn cost, so a store whose calls are right and slow, such as
-    /// one over a network, gives more.
+    /// one over a network, gives more. A look costs what the caller's driver makes it cost, so a
+    /// store's tests choose a driver that gives its thread to the system's scheduler at each look,
+    /// and state patience as a count of the scheduler's turns.
     fn patience(&self) -> u64 {
         PATIENCE
     }
