@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The kept form of each key, held to a literal, so that a change of the form is seen as one.
+
+use kernel::shape::ledger::{Digest, Generation, Name, Space};
+use kernel::shape::parties::{Author, Capacity, Party, Plane, Principal, Selection};
+use kernel::shape::rules::{Compartment, Enactment, Installation, Scope};
+use kernel::shape::seats::Seat;
+use store::Error;
+
+use super::{author, group, natural, number, party, seat, space};
+
+/// Returns the space of the given name.
+fn named(name: &str) -> Space {
+    Space(Name(name.to_owned()))
+}
+
+/// Returns the seat of a role at a point, in space `a`.
+fn at(role: &str, point: &str) -> Seat {
+    Seat {
+        space: named("a"),
+        role: Name(role.to_owned()),
+        point: Name(point.to_owned()),
+    }
+}
+
+/// Returns the principal `p` acting as the seat given, in the capacity and under the chain
+/// given.
+fn principal(seat: Seat, capacity: Option<Capacity>, chain: Vec<Generation>) -> Author {
+    Author::Principal {
+        principal: Principal(Name("p".to_owned())),
+        seat,
+        capacity,
+        chain,
+    }
+}
+
+/// A space and a seat are kept as these literals.
+///
+/// Scenario: the space `a`, and the seat of the role `agent` at the point `x/é` in it, whose
+/// last character takes two bytes.
+///
+/// Expected behavior:
+/// - the space is kept as its name, `a`;
+/// - the seat is kept as `1:a5:agent4:x/é`: each text by its length in bytes.
+#[test]
+fn a_space_and_a_seat_are_kept_as_these_literals() {
+    let a = named("a");
+
+    let kept = (space(&a), seat(&at("agent", "x/é")));
+
+    assert_eq!(kept, ("a", "1:a5:agent4:x/é".to_owned()));
+}
+
+/// An author is kept as the principal and its seat, whatever its capacity and chain, or the
+/// plane.
+///
+/// Scenario: the principal `p` at the seat of `agent` at `p`, with no capacity and no chain; the
+/// same in the capacity of another seat under a chain of one hold (§9, clause 3); and the plane.
+///
+/// Expected behavior:
+/// - the first two are both kept as `principal(1:p1:a5:agent1:p)`;
+/// - the plane is kept as `plane()`.
+#[test]
+fn an_author_is_kept_as_the_principal_and_its_seat_whatever_its_capacity_and_chain_or_the_plane() {
+    let plain = principal(at("agent", "p"), None, Vec::new());
+    let held = principal(
+        at("agent", "p"),
+        Some(Capacity::Seat(at("lock", "x"))),
+        vec![Generation(3)],
+    );
+
+    let kept = [author(&plain), author(&held), author(&Author::Plane(Plane))];
+
+    assert_eq!(
+        kept,
+        [
+            "principal(1:p1:a5:agent1:p)",
+            "principal(1:p1:a5:agent1:p)",
+            "plane()"
+        ]
+    );
+}
+
+/// Each member of a party is kept as its literal.
+///
+/// Scenario: a party of each member: a seat; a selection of two seats with its digest; a scope
+/// of each of its four members, the installation, a space, a compartment and an enactment; and
+/// the plane.
+///
+/// Expected behavior:
+/// - each is kept as the literal beside it, its member's word with its fields in brackets.
+#[test]
+fn each_member_of_a_party_is_kept_as_its_literal() {
+    let parties = [
+        Party::Seat(at("agent", "x")),
+        Party::Selection(Selection {
+            seats: vec![at("agent", "x"), at("agent", "y")],
+            digest: Digest("d1".to_owned()),
+        }),
+        Party::Scope(Scope::Installation(Installation(Name("i".to_owned())))),
+        Party::Scope(Scope::Space(named("a"))),
+        Party::Scope(Scope::Compartment(Compartment {
+            space: named("a"),
+            name: Name("c".to_owned()),
+        })),
+        Party::Scope(Scope::Enactment(Enactment {
+            space: named("a"),
+            protocol: Name("review".to_owned()),
+            key: Name("k".to_owned()),
+        })),
+        Party::Plane(Plane),
+    ];
+
+    let kept = parties.each_ref().map(party);
+
+    assert_eq!(
+        kept,
+        [
+            "seat(1:a5:agent1:x)",
+            "selection(2*1:a5:agent1:x1:a5:agent1:y2:d1)",
+            "scope(installation(1:i))",
+            "scope(space(1:a))",
+            "scope(compartment(1:a1:c))",
+            "scope(enactment(1:a6:review1:k))",
+            "plane()"
+        ]
+    );
+}
+
+/// A measure's group is kept as its count and its parties in their order.
+///
+/// Scenario: a group of two seats, the same two in the other order, and a group of none.
+///
+/// Expected behavior:
+/// - the first is `2*seat(1:a5:agent1:x)seat(1:a5:agent1:y)`, the second the same parties the
+///   other way round;
+/// - the empty group is `0*`.
+#[test]
+fn a_measure_s_group_is_kept_as_its_count_and_its_parties_in_their_order() {
+    let (x, y) = (Party::Seat(at("agent", "x")), Party::Seat(at("agent", "y")));
+
+    let kept = [group(&[x.clone(), y.clone()]), group(&[y, x]), group(&[])];
+
+    assert_eq!(
+        kept,
+        [
+            "2*seat(1:a5:agent1:x)seat(1:a5:agent1:y)",
+            "2*seat(1:a5:agent1:y)seat(1:a5:agent1:x)",
+            "0*"
+        ]
+    );
+}
+
+/// A number past what SQLite's integer holds is not built, and one below zero does not read back.
+///
+/// Scenario: the largest number SQLite's integer holds and the one after it, kept; and 7 and
+/// -1, read back.
+///
+/// Expected behavior:
+/// - the largest is kept as itself, and the one after answers `not_built`;
+/// - 7 reads back as 7, and -1 answers `unreadable`.
+#[test]
+fn a_number_past_what_sqlite_s_integer_holds_is_not_built_and_one_below_zero_does_not_read_back() {
+    let largest = u64::try_from(i64::MAX).unwrap();
+
+    let kept = (number(largest), number(largest + 1));
+    let read = (natural(7), natural(-1));
+
+    assert_eq!(kept, (Ok(i64::MAX), Err(Error::NotBuilt)));
+    assert_eq!(read, (Ok(7), Err(Error::Unreadable)));
+}
