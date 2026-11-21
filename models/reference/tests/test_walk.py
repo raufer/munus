@@ -223,3 +223,44 @@ def test_a_release_with_something_due_on_what_it_names_is_known():
 
     assert WALK.known(late, release) == WALK.RELEASE
     assert WALK.known(early, release) is None
+
+
+def test_a_take_that_ends_a_hold_by_its_lease_after_its_term_ran_out_is_known():
+    """A step on whose way the model ends a hold by its lease, though its term ran out first, is a known difference.
+
+    Scenario: `agent` declared with a lease of 100 seconds and a term of 300, and p1's registration of `agent/k1`; p1
+    takes the seat again at 90, 180 and 270, each a new start that renews the lease; then, at 400, p2 takes it, on whose
+    way the model ends p1's hold by its lease at 370, where its term ran out at 300; and, at 180, before either has,
+    p2's take (§5, a fact ends at the first of its ends; §8.1, step 4).
+
+    Expected behavior:
+    - p2's take at 400 is known, by the clause of §5;
+    - p2's take at 180 is not.
+    """
+    declared = rule("agent", {"scope": "key", "eligible": "any", "lease": 100, "term": 300})
+    renewed = [declared, take("p1", "agent/k1")]
+    for _ in range(3):
+        renewed += [{"do": "time", "advance": 90}, take("p1", "agent/k1")]
+    late = state(renewed + [{"do": "time", "advance": 130}])
+    early = state([declared, take("p1", "agent/k1"), {"do": "time", "advance": 180}])
+
+    assert WALK.known(late, take("p2", "agent/k1")) == WALK.TERM
+    assert WALK.known(early, take("p2", "agent/k1")) is None
+
+
+def test_a_step_while_a_hold_whose_lease_presence_breaks_is_past_its_term_is_known():
+    """A step while a hold of a role whose lease presence breaks is past its term is a known difference.
+
+    Scenario: `agent` declared with a lease broken by presence and a term of 100, and p1's registration of `agent/k1`;
+    p2's take of `agent/k2` at 150, when p1's hold is past its term, and at 50, when it is not (§3.2).
+
+    Expected behavior:
+    - the take at 150 is known, by the clause of §3.2;
+    - the take at 50 is not.
+    """
+    declared = rule("agent", {"scope": "key", "eligible": "any", "by_presence": True, "term": 100})
+    start = [declared, take("p1", "agent/k1")]
+    late, early = state(start + [{"do": "time", "advance": 150}]), state(start + [{"do": "time", "advance": 50}])
+
+    assert WALK.known(late, take("p2", "agent/k2")) == WALK.PRESENCE
+    assert WALK.known(early, take("p2", "agent/k2")) is None

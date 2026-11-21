@@ -133,6 +133,9 @@ def draw(rng, w, n):
 HEARTBEAT = ("§3.1: a heartbeat on a binding from a principal that attends the seat that holds it, which the model "
              "takes from the binding's taker alone")
 RELEASE = "§8.1, step 4: a release applies first what is due on the fact it names, which the model does not"
+TERM = ("§5: a hold whose lease and term have both run out ends at the first of its ends, its term, where the model "
+        "ends it by its lease")
+PRESENCE = "§3.2: a hold of a role whose lease presence breaks ends at its term, which the model never looks at"
 
 
 def known(w, raw):
@@ -151,6 +154,21 @@ def known(w, raw):
             return None
         if any(effect.get("id") == named for entry in swept["entries"] for effect in entry.get("effects", [])):
             return RELEASE
+    if raw.get("do") == "time":
+        return None
+    for b in w.bindings.values():
+        d = w.roles[b["role"]]
+        if b["live"] and d.get("by_presence") and d.get("term") is not None and w.now >= b["began"] + d["term"]:
+            return PRESENCE
+    try:
+        after, _ = DM.step(w, raw)
+    except Exception:                                   # nothing the step could do here
+        return None
+    for bid, b in w.bindings.items():
+        d, ended = w.roles[b["role"]], after.bindings.get(bid)
+        if (b["live"] and ended is not None and not ended["live"] and ended["how"] == "lapsed"
+                and d.get("term") is not None and b["began"] + d["term"] < ended["ended_at"]):
+            return TERM
     return None
 
 
