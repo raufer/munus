@@ -25,6 +25,9 @@ PROGRAM_CRATE = ROOT / "crates" / "hosts" / PROGRAM
 # `notices` writes with cargo-about (`packaging/notices/`) and `platform` and
 # `chooser` take as `--notices`.
 NOTICES = "THIRD-PARTY-NOTICES"
+# The two attestations of each bundle, by the word its file carries and its
+# predicate's type, as `actions/attest` makes them.
+ATTESTATIONS = (("provenance", "https://slsa.dev/provenance/v1"), ("sbom", "https://cyclonedx.org/bom"))
 LICENCE_FILES = ("LICENSE", "NOTICE", NOTICES)
 # A fixed time for every entry of a zip or a tar, so that a rebuild is the
 # same file: the earliest a zip can hold.
@@ -122,6 +125,25 @@ class Release:
         chooser = self.npm_file(PROGRAM)
         bundles.append({"name": "npm", "subjects": [chooser], "bom": f"{chooser}.cdx.json"})
         return bundles
+
+    def attestations(self, bundles: Path, subjects: Path, name: str | None = None) -> list[str]:
+        """Each check of a bundle that `attest` kept: the predicate's type, the
+        bundle, and one subject of it, for every subject of each bundle (or of
+        `name`'s alone). Exits unless `bundles` holds exactly those bundles,
+        so that nothing beside them is attached as a proof."""
+        planned = [bundle for bundle in self.bundles() if name is None or bundle["name"] == name]
+        if not planned:
+            sys.exit(f"package.py: `{name}` names no bundle of the release.")
+        checks, expected = [], set()
+        for bundle in planned:
+            for kind, predicate in ATTESTATIONS:
+                file = f"{bundle['name']}.{kind}.sigstore.json"
+                expected.add(file)
+                checks += [f"{predicate} {bundles / file} {subjects / subject}" for subject in bundle["subjects"]]
+        held = {path.name for path in bundles.glob("*.sigstore.json")}
+        if held != expected:
+            sys.exit(f"package.py: `{bundles}` holds the bundles {sorted(held - expected)} beyond the release's, and lacks {sorted(expected - held)}.")
+        return checks
 
     def platform(self, target: str) -> dict:
         for platform in self.platforms:

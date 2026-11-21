@@ -123,6 +123,10 @@ def main() -> None:
     matrix.add_argument("--musl", action="store_true", help="only the platforms whose wheel installs with musl")
     bundles = commands.add_parser("bundles")
     bundles.add_argument("--within", required=True, help="the folder that holds every artefact")
+    attestations = commands.add_parser("attestations")
+    attestations.add_argument("--bundles", required=True, type=Path, help="the folder that holds the bundles")
+    attestations.add_argument("--subjects", required=True, type=Path, help="the folder that holds what they attest")
+    attestations.add_argument("--name", help="one bundle's name, as `attest` makes it")
     for name in ("files", "manifests", "crates", "version"):
         commands.add_parser(name)
     commands.add_parser("answer").add_argument("file", type=Path)
@@ -222,6 +226,8 @@ def main() -> None:
         packages = [release.platform_manifest(platform) for platform in release.platforms]
         packages.append(release.chooser_manifest())
         print(json.dumps({"packages": packages, "metadata": release.metadata()}))
+    elif args.command == "attestations":
+        print("\n".join(release.attestations(args.bundles, args.subjects, args.name)))
     elif args.command == "bundles":
         within = args.within.rstrip("/")
         include = [

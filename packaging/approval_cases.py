@@ -141,6 +141,7 @@ def check() -> None:
         ("a wildcard principal", sk_line("*", f"{NAMESPACE},{SIGNERS_NAMESPACE}"), "not one GitHub login"),
         ("a list of principals", sk_line("owner,other", f"{NAMESPACE},{SIGNERS_NAMESPACE}"), "not one GitHub login"),
         ("a `cert-authority` line", good_line.replace(b" namespaces=", b" cert-authority,namespaces=", 1), "the one form admitted"),
+        ("a line with a comment after the key", good_line.replace(b"\n", b" owner@laptop\n", 1), "holds a field after the key, and a signer's line is four fields"),
         ("a key that is not the type its line names", good_line.replace(b"sk-ssh-ed25519@openssh.com AAAA", b"sk-ecdsa-sha2-nistp256@openssh.com AAAA", 1), "not the"),
     ]:
         results.append((f"{what} is refused", any(words in problem for problem in signer_problems(line))))

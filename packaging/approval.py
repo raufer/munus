@@ -79,7 +79,7 @@ EXPIRY = "%Y-%m-%dT%H:%M:%SZ"
 HARDWARE = ("sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com")
 # The one form of a line of the signers file: a GitHub login, both
 # namespaces and no other option, a key in hardware.
-LINE = re.compile(r'(?P<principal>\S+) namespaces="(?P<namespaces>[^"]*)" (?P<type>\S+) (?P<key>[A-Za-z0-9+/]+={0,2})(?: .*)?')
+LINE = re.compile(r'(?P<principal>\S+) namespaces="(?P<namespaces>[^"]*)" (?P<type>\S+) (?P<key>[A-Za-z0-9+/]+={0,2})')
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")
 # What the gate reads from its environment, and nothing else.
 READ = ("APPROVAL", "EXPIRES", "GITHUB_REPOSITORY", "GITHUB_SHA", "MUNUS_SIGNING_KEY", "SSH_SK_PROVIDER")
@@ -177,13 +177,17 @@ def signer_problems(signers: bytes) -> list[str]:
     """Why lines of the signers file are not admitted: each must be
     `<login> namespaces="munus-release-approval,munus-signers-change" <sk- key>`,
     a key in hardware, for one GitHub login, with no other option (no
-    `cert-authority`) and no pattern or list of principals."""
+    `cert-authority`), no pattern or list of principals, and nothing after the
+    key: four fields."""
     problems = []
     for number, raw in enumerate(signers.decode("utf-8", "replace").splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
         found = LINE.fullmatch(line)
+        if found is None and LINE.match(line) and line[LINE.match(line).end():].startswith(" "):
+            problems.append(f'line {number} holds a field after the key, and a signer\'s line is four fields: `<login> namespaces="…" <type> <key>`')
+            found = LINE.match(line)
         if found is None:
             problems.append(f'line {number} is not `<login> namespaces="{NAMESPACE},{SIGNERS_NAMESPACE}" <sk- key type> <key>`, the one form admitted')
             continue
