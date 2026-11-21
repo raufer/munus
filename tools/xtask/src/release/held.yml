@@ -179,7 +179,7 @@
       ],
       "permissions": {
         "actions": "read",
-        "contents": "write"
+        "contents": "read"
       },
       "runs-on": "ubuntu-24.04",
       "steps": [
@@ -265,11 +265,24 @@
           "run": "shopt -s nullglob\npython3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload artefacts/*.tar.gz artefacts/*.whl artefacts/*.tgz artefacts/*.crate artefacts/*-third-party-notices.txt artefacts/*.cdx.json\n"
         },
         {
+          "id": "app",
+          "name": "Mint the release App's token for this repository's contents, after the approval",
+          "uses": "actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510",
+          "with": {
+            "client-id": "Iv23li7PvfcSBP3E7Qjk",
+            "owner": "${{ github.repository_owner }}",
+            "permission-contents": "write",
+            "private-key": "${{ secrets.RELEASE_APP_PEM }}",
+            "repositories": "${{ github.event.repository.name }}"
+          }
+        },
+        {
           "env": {
-            "GH_TOKEN": "${{ github.token }}",
+            "GH_TOKEN": "${{ steps.app.outputs.token }}",
             "SHA": "${{ github.sha }}",
             "TAG": "${{ fromJSON(needs.plan.outputs.names).tag }}"
           },
+          "id": "release",
           "name": "Make the release as a draft, attach each asset it does not hold, then publish it",
           "run": "# The bundles checked above, and the sums the signature covers.\nassets=(artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json artefacts/*.sigstore.json sums/SHA256SUMS)\npython3 -I packaging/published.py github \"$TAG\" \"${assets[@]}\" > left.txt\nif ! gh release view \"$TAG\" > /dev/null 2>&1; then\n  gh release create \"$TAG\" --draft --target \"$SHA\" --title \"$TAG\" --notes \"The release $TAG: what it holds and how to verify each artefact is docs/release.md.\"\nfi\nif [ -s left.txt ]; then\n  mapfile -t left < left.txt\n  gh release upload \"$TAG\" \"${left[@]}\"\nfi\nif [ \"$(gh release view \"$TAG\" --json isDraft --jq .isDraft)\" = true ]; then\n  gh release edit \"$TAG\" --draft=false\nfi\n"
         }
@@ -432,6 +445,62 @@
         }
       ],
       "timeout-minutes": 15
+    },
+    "rehearse-tag": {
+      "environment": "release",
+      "if": "${{ github.event_name == 'workflow_dispatch' && inputs.rehearse && !inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}",
+      "name": "rehearse the tag",
+      "permissions": {
+        "actions": "read",
+        "contents": "read"
+      },
+      "runs-on": "ubuntu-24.04",
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "env": {
+            "GH_TOKEN": "${{ github.token }}"
+          },
+          "name": "Refuse unless the environment `release` is a gate",
+          "run": "python3 -I packaging/gate.py"
+        },
+        {
+          "id": "app",
+          "name": "Mint the release App's token for this repository's contents",
+          "uses": "actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510",
+          "with": {
+            "client-id": "Iv23li7PvfcSBP3E7Qjk",
+            "owner": "${{ github.repository_owner }}",
+            "permission-contents": "write",
+            "private-key": "${{ secrets.RELEASE_APP_PEM }}",
+            "repositories": "${{ github.event.repository.name }}"
+          }
+        },
+        {
+          "env": {
+            "GH_TOKEN": "${{ steps.app.outputs.token }}",
+            "SHA": "${{ github.sha }}",
+            "TAG": "v0.0.0-rehearsal.${{ github.run_id }}"
+          },
+          "id": "tag",
+          "name": "Make the rehearsal's tag at this commit, read it back, and delete it",
+          "run": "gh api -X POST \"repos/$GITHUB_REPOSITORY/git/refs\" -f ref=\"refs/tags/$TAG\" -f sha=\"$SHA\" > /dev/null\nif ! made=$(gh api \"repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG\" --jq .object.sha); then made=nothing; fi\nif ! gh api -X DELETE \"repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG\"; then\n  echo \"The rehearsal's tag \\`$TAG\\` could not be deleted: delete it by hand.\"\n  exit 1\nfi\nif [ \"$made\" != \"$SHA\" ]; then\n  echo \"The rehearsal's tag \\`$TAG\\` read back as \\`$made\\`, not this commit.\"\n  exit 1\nfi\n"
+        },
+        {
+          "env": {
+            "GH_TOKEN": "${{ github.token }}",
+            "TAG": "v0.0.0-rehearsal.${{ github.run_id }}"
+          },
+          "name": "Read that the rehearsal's tag is gone",
+          "run": "if gh api \"repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG\" > /dev/null 2>&1; then\n  echo \"The rehearsal's tag \\`$TAG\\` is still there: delete it by hand.\"\n  exit 1\nfi\necho \"The rehearsal's tag \\`$TAG\\` was made by the release App, read back, and deleted.\"\n"
+        }
+      ],
+      "timeout-minutes": 10
     },
     "review": {
       "name": "what the release changes",
@@ -654,6 +723,11 @@
           "publish": {
             "default": false,
             "description": "Publish to crates.io, PyPI and npm once the owner approves. Unticked, a dry run that publishes nothing.",
+            "type": "boolean"
+          },
+          "rehearse": {
+            "default": false,
+            "description": "Rehearse the tag's line, with `publish` unticked, once the owner approves; the release App makes a tag no release names, reads it back and deletes it.",
             "type": "boolean"
           }
         }

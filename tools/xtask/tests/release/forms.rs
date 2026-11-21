@@ -14,10 +14,10 @@ use crate::fake::{Fake, exits};
 use crate::{WORKFLOW, found, tree};
 
 /// The words of the record's own finding.
-const RECORD: &str = "differs from what `tools/xtask/src/release/held.yml` holds";
+pub const RECORD: &str = "differs from what `tools/xtask/src/release/held.yml` holds";
 
 /// The tree's workflow with `old` replaced by `new` in the job `job` alone.
-fn in_job(job: &str, old: &str, new: &str) -> String {
+pub fn in_job(job: &str, old: &str, new: &str) -> String {
     let text = WORKFLOW.1;
     let start = text.find(&format!("\n  {job}:\n")).unwrap_or_default();
     let end = text
@@ -40,7 +40,7 @@ fn in_job(job: &str, old: &str, new: &str) -> String {
 }
 
 /// The tree with its workflow as `workflow`.
-fn planted(workflow: &str) -> Fake {
+pub fn planted(workflow: &str) -> Fake {
     tree().with_file(WORKFLOW.0, workflow)
 }
 
@@ -54,7 +54,7 @@ const APPROVAL: &str = PYPI_APPROVAL;
 /// finding of the stage other than the record's holds.
 fn forms() -> Vec<(&'static str, Fake, &'static str)> {
     let decoy = "      - name: Early\n";
-    vec![
+    let mut rows = vec![
         ("G01 the approval run by another shell", planted(&in_job("publish-pypi", PYPI_APPROVAL, &format!("{PYPI_APPROVAL}        shell: \"true {{0}}\"\n"))), "with `shell` as `true {0}`"),
         ("G02 the approval in another folder", planted(&in_job("publish-pypi", PYPI_APPROVAL, &format!("{PYPI_APPROVAL}        working-directory: packaging/decoy\n"))).with_file("/r/packaging/decoy/packaging/approval.py", "print('approved')\n"), "with `working-directory` as `packaging/decoy`"),
         ("G03 the approval with another `PATH`", planted(&in_job("publish-pypi", "          EXPIRES: ${{ inputs.expires }}\n        run: |\n          shopt -s nullglob\n          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload wheels/*.whl\n", "          EXPIRES: ${{ inputs.expires }}\n          PATH: packaging/bin:/usr/bin:/bin\n        run: |\n          shopt -s nullglob\n          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload wheels/*.whl\n")), "\"PATH\":\"packaging/bin:/usr/bin:/bin\""),
@@ -115,15 +115,17 @@ fn forms() -> Vec<(&'static str, Fake, &'static str)> {
         ("T06b the site's npm configuration given another setting", tree().with_file("/r/site/.npmrc", "engine-strict=true\nignore-scripts=false\n"), "The tree holds `site/.npmrc`"),
         ("T07 a `package.json` at the root", tree().with_file("/r/package.json", "{\"scripts\": {}}\n"), "The root holds `package.json`"),
         ("T08 a bundle checked without this run's commit", planted(&in_job("publish-github", " --source-digest \"$SHA\" --signer-digest \"$SHA\"", "")), "The job `publish-github` runs, as its step"),
-    ]
+    ];
+    rows.extend(crate::tag::forms());
+    rows
 }
 
 /// The token of the second workflow's step in [`extra`], as written.
-const TOKEN: &str = "${{ github.token }}";
+pub const TOKEN: &str = "${{ github.token }}";
 
 /// The tree with a second workflow beside the release's, which reads only
 /// and runs one step with a token, `old` replaced by `new` in it.
-fn extra(old: &str, new: &str) -> Fake {
+pub fn extra(old: &str, new: &str) -> Fake {
     let text = "name: extra\non:\n  workflow_dispatch:\npermissions: {}\njobs:\n  release:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    permissions:\n      contents: read\n    steps:\n      - name: Publish\n        env:\n          NODE_AUTH_TOKEN: ${{ github.token }}\n        run: npm publish artefacts/*.tgz\n";
     assert_eq!(text.matches(old).count(), 1, "{old}");
     tree().with_file(
@@ -144,7 +146,7 @@ fn unstated(steps: &str) -> Fake {
 /// Replays each form of the table whose name `read` accepts: how many it
 /// replayed, and each that is no finding, with the record as it is or
 /// without the record's findings, with what the stage found.
-fn missed(read: fn(&str) -> bool) -> (usize, Vec<String>) {
+pub fn missed(read: fn(&str) -> bool) -> (usize, Vec<String>) {
     let replays: Vec<_> = forms()
         .into_iter()
         .filter(|(form, _, _)| read(form))

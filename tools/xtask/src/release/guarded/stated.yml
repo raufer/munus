@@ -3,7 +3,8 @@
 # (`guarded/stated.rs`): its own `defaults` and `env`, which reach every job,
 # and, step by step, each job that holds a credential or makes and checks
 # the sums, every job one of those reads, by its outputs or an artefact
-# (`guarded/reach.rs`), and `review`, for what it shows the person who signs:
+# (`guarded/reach.rs`), `review`, for what it shows the person who signs,
+# and `rehearse-tag`, which holds the App's token:
 # all of the workflow but `prove`, `prove-musl` and `verify`, which only read
 # and fail a run. A step's `name` is free text and an action is compared up
 # to its `@`, whose commit the record of the held jobs holds; every other
@@ -34,12 +35,17 @@ jobs:
       bundles: ${{ steps.plan.outputs.bundles }}
       names: ${{ steps.plan.outputs.names }}
     steps:
-      - name: Refuse to publish from any ref but `main`, or from a private repository
+      - name: Refuse to publish from any ref but `main`, or from a private repository, and to publish and rehearse in one run
         env:
           PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+          REHEARSE: ${{ github.event_name == 'workflow_dispatch' && inputs.rehearse }}
           REF: ${{ github.ref }}
           PRIVATE: ${{ github.event.repository.private }}
         run: |
+          if [ "$PUBLISH" = true ] && [ "$REHEARSE" = true ]; then
+            echo "A run publishes or rehearses the tag's line, not both: untick one of \`publish\` and \`rehearse\`."
+            exit 1
+          fi
           if [ "$PUBLISH" = true ] && [ "$REF" != refs/heads/main ]; then
             echo "A release publishes from \`refs/heads/main\` alone, and this run was started on \`$REF\`: start it from \`main\`, or untick \`publish\` for a dry run."
             exit 1
@@ -611,7 +617,7 @@ jobs:
     timeout-minutes: 15
     environment: release
     permissions:
-      contents: write # to make the release and attach its assets
+      contents: read # the release and its tag are made with the release App's token
       actions: read # to read the environment `release`
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -671,9 +677,22 @@ jobs:
         run: |
           shopt -s nullglob
           python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload artefacts/*.tar.gz artefacts/*.whl artefacts/*.tgz artefacts/*.crate artefacts/*-third-party-notices.txt artefacts/*.cdx.json
-      - name: Make the release as a draft, attach each asset it does not hold, then publish it
+      - id: app
+        name: Mint the release App's token for this repository's contents, after the approval
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: Iv23li7PvfcSBP3E7Qjk # the App's public client id
+          private-key: ${{ secrets.RELEASE_APP_PEM }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+      # The release App's token makes the draft, attaches the assets and
+      # publishes it, which is when the tag `v<version>` is made: the rule on
+      # `v*` tags lets the App alone make one.
+      - id: release
+        name: Make the release as a draft, attach each asset it does not hold, then publish it
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           TAG: ${{ fromJSON(needs.plan.outputs.names).tag }}
           SHA: ${{ github.sha }}
         run: |
@@ -690,3 +709,56 @@ jobs:
           if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ]; then
             gh release edit "$TAG" --draft=false
           fi
+  rehearse-tag:
+    name: rehearse the tag
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.rehearse && !inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read # the tag is made and deleted with the release App's token
+      actions: read # to read the environment `release`
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Refuse unless the environment `release` is a gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I packaging/gate.py
+      - id: app
+        name: Mint the release App's token for this repository's contents
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: Iv23li7PvfcSBP3E7Qjk # the App's public client id
+          private-key: ${{ secrets.RELEASE_APP_PEM }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+      - id: tag
+        name: Make the rehearsal's tag at this commit, read it back, and delete it
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAG: v0.0.0-rehearsal.${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" > /dev/null
+          if ! made=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha); then made=nothing; fi
+          if ! gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG"; then
+            echo "The rehearsal's tag \`$TAG\` could not be deleted: delete it by hand."
+            exit 1
+          fi
+          if [ "$made" != "$SHA" ]; then
+            echo "The rehearsal's tag \`$TAG\` read back as \`$made\`, not this commit."
+            exit 1
+          fi
+      - name: Read that the rehearsal's tag is gone
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v0.0.0-rehearsal.${{ github.run_id }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
+            echo "The rehearsal's tag \`$TAG\` is still there: delete it by hand."
+            exit 1
+          fi
+          echo "The rehearsal's tag \`$TAG\` was made by the release App, read back, and deleted."

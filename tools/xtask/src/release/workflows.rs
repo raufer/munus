@@ -10,12 +10,18 @@
 //!   own `permissions` as a mapping whose every grant is `read` or `none`, so
 //!   that no job takes the repository's default; the release's stated jobs
 //!   hold their grants as `guarded/stated.yml` states them;
-//! - no job but the release's four publishing jobs names an environment, and
-//!   theirs is held as stated;
+//! - no job but the release's four publishing jobs and the rehearsal of its
+//!   tag names an environment, and theirs is held as stated;
 //! - no expression of any workflow or action reaches the context `secrets`,
-//!   in any case and by any way (a dot, an index, a function's argument), and
-//!   no job holds a `secrets` key, since the stage states no secret; a step
-//!   whose id is `secrets` is no secret.
+//!   in any case and by any way (a dot, an index, a function's argument),
+//!   but at the places of `SECRETS` of `guarded/minted.rs`, each the whole
+//!   value of one key of one step; and no job holds a `secrets` key; a step
+//!   whose id is `secrets` is no secret;
+//! - no workflow is started by a tag's making or deletion (`push` that is
+//!   not held to branches, `create`, `delete`) or by a release (`release`),
+//!   since a tag or a release that the release's App makes starts what its
+//!   token starts, where one made with a run's own token starts nothing; and
+//!   `TAG_STARTED` states none.
 
 use std::path::Path;
 
@@ -26,6 +32,52 @@ use crate::finding::Finding;
 use crate::release::publishing::CHAIN;
 use crate::release::{LINT, WORKFLOW, parsed};
 use crate::system::System;
+
+/// The workflows that a tag's making or deletion, or a release, may start:
+/// none.
+const TAG_STARTED: [&str; 0] = [];
+
+/// The events that a tag's making or deletion, or a release, set off.
+const TAG_EVENTS: [&str; 3] = ["create", "delete", "release"];
+
+/// The jobs of the release's workflow bound to the environment `release`:
+/// the four publishing jobs and the rehearsal of the tag.
+fn bound(name: &str) -> bool {
+    CHAIN.contains(&name) || name == crate::release::shape::REHEARSER
+}
+
+/// The events of a workflow's `on` that a tag's making or deletion, or a
+/// release, start: each of [`TAG_EVENTS`] it names, and `push` unless it is
+/// held to branches (`branches` or `branches-ignore`, and no `tags` or
+/// `tags-ignore`).
+fn tag_started(document: &Value) -> Vec<String> {
+    let on = document.get("on");
+    let events: Vec<(&str, Option<&Value>)> = match on {
+        Some(Value::Object(map)) => map
+            .iter()
+            .map(|(key, value)| (key.as_str(), Some(value)))
+            .collect(),
+        Some(other) => parsed::names(Some(other))
+            .into_iter()
+            .map(|key| (key, None))
+            .collect(),
+        None => Vec::new(),
+    };
+    events
+        .into_iter()
+        .filter(|(event, filters)| {
+            if TAG_EVENTS.contains(event) {
+                return true;
+            }
+            if *event != "push" {
+                return false;
+            }
+            let has = |key: &str| filters.is_some_and(|filters| filters.get(key).is_some());
+            !(has("branches") || has("branches-ignore")) || has("tags") || has("tags-ignore")
+        })
+        .map(|(event, _)| event.to_owned())
+        .collect()
+}
 
 /// What a job may be granted, where the stage does not state its grants.
 const GRANTS: [&str; 2] = ["read", "none"];
@@ -102,12 +154,15 @@ pub fn publish_only_in_the_release(files: &[(String, String)]) -> Vec<Finding> {
                 continue;
             }
         };
-        let mut spoken: Vec<&str> = parsed::strings(&document)
+        // The admitted places of a secret or a token taken out, what is left
+        // is read.
+        let read = crate::release::guarded::minted::without_admitted(path, &document);
+        let mut spoken: Vec<&str> = parsed::strings(&read)
             .into_iter()
             .flat_map(parsed::spans)
             .collect();
         spoken.extend(
-            parsed::conditions(&document)
+            parsed::conditions(&read)
                 .into_iter()
                 .flat_map(parsed::condition),
         );
@@ -115,12 +170,22 @@ pub fn publish_only_in_the_release(files: &[(String, String)]) -> Vec<Finding> {
             found.push(at(
                 path,
                 1,
-                &format!("`{path}` reaches the context `secrets` in `{}`, and no workflow or action reaches a secret, since the stage states none: a stored secret is a way to publish that the signed approval does not guard", expression.trim()),
-                "Take the secret out; a workflow that needs one is the case for a change to the rule of `tools/xtask/src/release/workflows.rs`, which states none.",
+                &format!("`{path}` reaches the context `secrets` in `{}`, beside the places that `SECRETS` of `tools/xtask/src/release/guarded/minted.rs` states, and no expression reaches a secret elsewhere: a stored secret is a way to publish that the signed approval does not guard", expression.trim()),
+                "Take the secret out; a step that needs one is stated as a row of `SECRETS`, the whole value of one of its keys, in the change that needs it.",
             ));
         }
         if !path.starts_with(".github/workflows/") {
             continue;
+        }
+        for event in tag_started(&document) {
+            if !TAG_STARTED.contains(&path.as_str()) {
+                found.push(at(
+                    path,
+                    1,
+                    &format!("`{path}` is started by `{event}`, which a tag's making or deletion, or a release, sets off, and no workflow is, since a tag or a release that the release's App makes starts what its token starts"),
+                    "Take the event out, or hold `push` to `branches`; a workflow that must start so is stated in `TAG_STARTED` of `tools/xtask/src/release/workflows.rs`.",
+                ));
+            }
         }
         if document
             .get("permissions")
@@ -173,10 +238,10 @@ fn jobs(
                 &format!("The job `{name}` of `{path}` names its environment otherwise than by a plain literal, and every environment is named by one, so that the stage reads which it is"),
                 "Name the environment by its literal name, or take `environment` off the job.",
             )),
-            Some(_) if !(release && CHAIN.contains(&name)) => found.push(at(
+            Some(_) if !(release && bound(name)) => found.push(at(
                 path,
                 line,
-                &format!("The job `{name}` of `{path}` names an environment, and no job but the release's four publishing jobs names one, since a registry's trusted publisher matches the environment"),
+                &format!("The job `{name}` of `{path}` names an environment, and no job but the release's four publishing jobs and the rehearsal of its tag names one, since a registry's trusted publisher matches the environment"),
                 "Take `environment` off the job.",
             )),
             Some(_) => {}
@@ -252,11 +317,11 @@ mod tests {
         assert_eq!(said(other, OTHER), Vec::<String>::new());
         let grants = "The job `test` of `.github/workflows/extra.yml` states its `permissions` otherwise than as a mapping of `read` or `none`, and every job states them so but the release's stated jobs: a job that states none takes the repository's default, and one that may write can make a release or push a tag.";
         let top = "`.github/workflows/extra.yml` does not state `permissions: {}` at its top, and every workflow does, so that no job takes the repository's default.";
-        let environment = "The job `test` of `.github/workflows/extra.yml` names an environment, and no job but the release's four publishing jobs names one, since a registry's trusted publisher matches the environment.";
+        let environment = "The job `test` of `.github/workflows/extra.yml` names an environment, and no job but the release's four publishing jobs and the rehearsal of its tag names one, since a registry's trusted publisher matches the environment.";
         let literal = "The job `test` of `.github/workflows/extra.yml` names its environment otherwise than by a plain literal, and every environment is named by one, so that the stage reads which it is.";
         let secret = |expression: &str| {
             format!(
-                "`.github/workflows/extra.yml` reaches the context `secrets` in `{expression}`, and no workflow or action reaches a secret, since the stage states none: a stored secret is a way to publish that the signed approval does not guard."
+                "`.github/workflows/extra.yml` reaches the context `secrets` in `{expression}`, beside the places that `SECRETS` of `tools/xtask/src/release/guarded/minted.rs` states, and no expression reaches a secret elsewhere: a stored secret is a way to publish that the signed approval does not guard."
             )
         };
         let env = |value: &str| {
@@ -291,7 +356,7 @@ mod tests {
                 "runs:\n  using: composite\n  steps:\n    - run: echo ${{ secrets.TOKEN }}\n      shell: bash\n"
             ),
             [
-                "`.github/actions/up/action.yml` reaches the context `secrets` in `secrets.TOKEN`, and no workflow or action reaches a secret, since the stage states none: a stored secret is a way to publish that the signed approval does not guard."
+                "`.github/actions/up/action.yml` reaches the context `secrets` in `secrets.TOKEN`, beside the places that `SECRETS` of `tools/xtask/src/release/guarded/minted.rs` states, and no expression reaches a secret elsewhere: a stored secret is a way to publish that the signed approval does not guard."
             ]
         );
         assert_eq!(
@@ -314,5 +379,69 @@ mod tests {
             ),
             "{anchored:?}"
         );
+    }
+
+    /// A secret is read only where `SECRETS` states it, as the whole value of
+    /// its key, and no workflow is started by a tag or a release.
+    ///
+    /// Scenario: the release's workflow with a job `publish-github` whose step
+    /// `app` takes the App's key as its `private-key`; then that key reached
+    /// by an index, and in another step; and, apart, the other workflow
+    /// started by `push` alone, by `push` held to branches, by `push` of
+    /// tags, alone and beside branches, by `create`, and by `release`.
+    ///
+    /// Expected behavior:
+    /// - the admitted key gives no finding;
+    /// - the index and the other step each give one finding that it reaches
+    ///   the context `secrets`;
+    /// - `push` held to branches gives no finding;
+    /// - each other start gives one finding, that the workflow is started by
+    ///   it, naming the event.
+    #[test]
+    fn a_secret_is_read_only_where_stated_and_no_tag_or_release_starts_a_workflow() {
+        let job = "  publish-github:\n    permissions:\n      contents: read\n    steps:\n      - id: app\n        uses: actions/create-github-app-token@abc\n        with:\n          private-key: ${{ secrets.RELEASE_APP_PEM }}\n";
+        let release = ".github/workflows/release.yml";
+        let with = format!("{RELEASE}{job}");
+        assert_eq!(said(release, &with), Vec::<String>::new());
+        for planted in [
+            with.replace(
+                "${{ secrets.RELEASE_APP_PEM }}",
+                "${{ secrets['RELEASE_APP_PEM'] }}",
+            ),
+            format!("{with}      - run: echo ${{{{ secrets.RELEASE_APP_PEM }}}}\n"),
+        ] {
+            let found = said(release, &planted);
+            assert_eq!(found.len(), 1, "{found:?}");
+            assert!(
+                found[0].contains("reaches the context `secrets`"),
+                "{found:?}"
+            );
+        }
+        let other = ".github/workflows/extra.yml";
+        assert_eq!(
+            said(
+                other,
+                &format!("on:\n  push:\n    branches: [main]\n{OTHER}")
+            ),
+            Vec::<String>::new()
+        );
+        for (on, event) in [
+            ("on: push\n", "push"),
+            ("on:\n  push:\n    tags: [v*]\n", "push"),
+            (
+                "on:\n  push:\n    branches: [main]\n    tags: [v*]\n",
+                "push",
+            ),
+            ("on: [create]\n", "create"),
+            ("on:\n  release:\n    types: [published]\n", "release"),
+        ] {
+            assert_eq!(
+                said(other, &format!("{on}{OTHER}")),
+                [format!(
+                    "`.github/workflows/extra.yml` is started by `{event}`, which a tag's making or deletion, or a release, sets off, and no workflow is, since a tag or a release that the release's App makes starts what its token starts."
+                )],
+                "{on}"
+            );
+        }
     }
 }
