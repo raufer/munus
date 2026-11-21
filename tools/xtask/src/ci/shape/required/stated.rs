@@ -18,11 +18,13 @@ pub struct Held {
 /// failure is a verdict, or that make what one judges with, in their order:
 /// the build of the tool, the plan and the tool's hash; the check of every
 /// tool against its pin, the shape, the workflow lint, the scan with its
-/// self-check, and `verify`; the crates' advisories and the site's audit;
+/// self-check, and `verify`; the check of the fetched tool's hash, the pins
+/// it reads, the lists at the base and in the change, and their judgement;
+/// the crates' advisories and the site's audit;
 /// the check of the fetched tool's hash, the rules of `main` read and held;
 /// the walk of the model and the kernel; the plan's answer, the check of the hash, the run's own list of jobs, and
 /// the verdict.
-pub const REQUIRED: [(&str, &[Held]); 6] = [
+pub const REQUIRED: [(&str, &[Held]); 7] = [
     (
         "plan",
         &[
@@ -173,6 +175,66 @@ pub const REQUIRED: [(&str, &[Held]); 6] = [
         }],
     ),
     (
+        "kept",
+        &[
+            Held {
+                name: "Check the tool against the hash that plan took",
+                script: &[
+                    "found=$(find \"$RUNNER_TEMP/fetched\" -type f -name xtask)",
+                    "if [ \"$(printf '%s\\n' \"$found\" | grep -c .)\" != 1 ] \\",
+                    "  || ! echo \"$SHA256  $found\" | sha256sum --check --strict --quiet; then",
+                    "  echo \"::error title=ci-ok::the tool fetched from the run's artefacts is not the one plan built (its SHA-256 differs, or it is missing): nothing it says can be trusted\"",
+                    "  exit 1",
+                    "fi",
+                    "install -m 0755 \"$found\" \"$RUNNER_TEMP/judge\"",
+                ],
+                env: &[("SHA256", "${{ needs.plan.outputs.sha256 }}")],
+            },
+            Held {
+                name: "Read the pins",
+                script: &["\"$RUNNER_TEMP/judge\" ci pins | tee -a \"$GITHUB_OUTPUT\""],
+                env: &[],
+            },
+            Held {
+                name: "List the tests at the base",
+                script: &[
+                    "git checkout --quiet --detach \"$BASE\"",
+                    "lists=\"$RUNNER_TEMP/lists/base\"",
+                    "mkdir -p \"$lists/models\"",
+                    "git rev-parse HEAD > \"$lists/commit\"",
+                    "env -u SNAPSHOTS cargo nextest list --workspace --profile verify --config-file tools/xtask/nextest.toml --user-config-file none --message-format json --config 'env.SNAPSHOTS=\"\"' > \"$lists/nextest.json\"",
+                    "for project in models/*/pyproject.toml; do",
+                    "  model=$(dirname \"$project\")",
+                    "  (cd \"$model\" && env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS UV_PROJECT_ENVIRONMENT=\"$RUNNER_TEMP/venv/${model//\\//-}\" HYPOTHESIS_STORAGE_DIRECTORY=\"$RUNNER_TEMP/hypothesis/${model//\\//-}\" PYTHONDONTWRITEBYTECODE=1 uv run --locked pytest -q -p no:cacheprovider -o junit_family=xunit1 --collect-only -c pyproject.toml --rootdir .) > \"$lists/$model.txt\"",
+                    "done",
+                ],
+                env: &[("BASE", "${{ needs.plan.outputs.against }}")],
+            },
+            Held {
+                name: "List the tests in the change",
+                script: &[
+                    "git checkout --quiet --detach \"$CHANGE\"",
+                    "lists=\"$RUNNER_TEMP/lists/change\"",
+                    "mkdir -p \"$lists/models\"",
+                    "git rev-parse HEAD > \"$lists/commit\"",
+                    "env -u SNAPSHOTS cargo nextest list --workspace --profile verify --config-file tools/xtask/nextest.toml --user-config-file none --message-format json --config 'env.SNAPSHOTS=\"\"' > \"$lists/nextest.json\"",
+                    "for project in models/*/pyproject.toml; do",
+                    "  model=$(dirname \"$project\")",
+                    "  (cd \"$model\" && env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS UV_PROJECT_ENVIRONMENT=\"$RUNNER_TEMP/venv/${model//\\//-}\" HYPOTHESIS_STORAGE_DIRECTORY=\"$RUNNER_TEMP/hypothesis/${model//\\//-}\" PYTHONDONTWRITEBYTECODE=1 uv run --locked pytest -q -p no:cacheprovider -o junit_family=xunit1 --collect-only -c pyproject.toml --rootdir .) > \"$lists/$model.txt\"",
+                    "done",
+                ],
+                env: &[("CHANGE", "${{ github.sha }}")],
+            },
+            Held {
+                name: "Find each test that the base runs and the change does not",
+                script: &[
+                    "\"$RUNNER_TEMP/judge\" ci kept --base \"$RUNNER_TEMP/lists/base\" --change \"$RUNNER_TEMP/lists/change\" --against \"$BASE\" | tee \"$RUNNER_TEMP/lost\"",
+                ],
+                env: &[("BASE", "${{ needs.plan.outputs.against }}")],
+            },
+        ],
+    ),
+    (
         "ci-ok",
         &[
             Held {
@@ -244,7 +306,7 @@ pub const REQUIRED: [(&str, &[Held]); 6] = [
 /// For each job of [`REQUIRED`], the words by which a line names one of its
 /// commands, or what one is given: a word that ends in `=` names an
 /// assignment to that name.
-pub const NAMES: [(&str, &[&[&str]]); 6] = [
+pub const NAMES: [(&str, &[&[&str]]); 7] = [
     (
         "plan",
         &[&["ci", "plan"], &["cargo", "build"], &["sha256sum"]],
@@ -272,6 +334,18 @@ pub const NAMES: [(&str, &[&[&str]]); 6] = [
         ],
     ),
     ("walk", &[&["--walk"]]),
+    (
+        "kept",
+        &[
+            &["found="],
+            &["sha256sum"],
+            &["$RUNNER_TEMP/judge"],
+            &["git", "checkout"],
+            &["rev-parse"],
+            &["nextest", "list"],
+            &["--collect-only"],
+        ],
+    ),
     (
         "ci-ok",
         &[

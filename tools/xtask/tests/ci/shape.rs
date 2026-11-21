@@ -55,20 +55,26 @@ fn the_repository_s_workflow_and_action_hold_their_shape() {
 /// found.
 ///
 /// Scenario: the repository's workflow with the `if: always()` of `ci-ok` taken
-/// out; and in another copy, `verify` taken out of its `needs`.
+/// out; in another copy, `verify` taken out of its `needs`; and in a third,
+/// `kept` taken out of them.
 ///
 /// Expected behavior:
 /// - the first gives one finding, that `ci-ok` does not run `if: always()`;
-/// - the second gives one finding, that `ci-ok` does not need `verify`.
+/// - the second gives one finding, that `ci-ok` does not need `verify`;
+/// - the third gives one finding, that `ci-ok` does not need `kept`.
 #[test]
 fn ci_ok_that_does_not_run_always_or_does_not_need_every_job_is_found() {
     let skipped = planted(
-        "    needs: [plan, verify, advisories, rules, walk]\n    if: ${{ always() }}\n",
-        "    needs: [plan, verify, advisories, rules, walk]\n",
+        "    needs: [plan, verify, advisories, rules, walk, kept]\n    if: ${{ always() }}\n",
+        "    needs: [plan, verify, advisories, rules, walk, kept]\n",
     );
     let unneeded = planted(
+        "    needs: [plan, verify, advisories, rules, walk, kept]\n",
+        "    needs: [plan, advisories, rules, walk, kept]\n",
+    );
+    let unkept = planted(
+        "    needs: [plan, verify, advisories, rules, walk, kept]\n",
         "    needs: [plan, verify, advisories, rules, walk]\n",
-        "    needs: [plan, advisories, rules, walk]\n",
     );
 
     assert_eq!(skipped.len(), 1);
@@ -80,6 +86,11 @@ fn ci_ok_that_does_not_run_always_or_does_not_need_every_job_is_found() {
     assert!(
         holds(&unneeded, "The job `ci-ok` does not need `verify`"),
         "{unneeded:?}"
+    );
+    assert_eq!(unkept.len(), 1);
+    assert!(
+        holds(&unkept, "The job `ci-ok` does not need `kept`"),
+        "{unkept:?}"
     );
 }
 
