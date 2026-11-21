@@ -46,6 +46,8 @@ fn verdict(
         due,
         act,
         facts,
+        measures: Vec::new(),
+        budgets: Vec::new(),
         heads,
         receipt: None,
         signals: Vec::new(),
@@ -105,14 +107,23 @@ fn folding_verdicts_appends_entries_puts_each_fact_at_its_last_value_and_serves_
 
 /// A refused verdict leaves the state but for what fell due on its way.
 ///
-/// Scenario: a verdict refused `repeat`, with one entry of the plane that fell due on its way
-/// at revision 1, that carries a role and serves a head, folded into a space's start (§1.1).
+/// Scenario: a verdict refused `repeat`, folded into a space's start, that carries what fell
+/// due on its way and nothing of its own, as each decider holds a refused act's verdict to: one
+/// entry of the plane at revision 1, the registration that entry moved, and what it serves to
+/// bo's head (§1.1).
 ///
 /// Expected behavior:
-/// - the ledger holds the entry that fell due, and nothing else;
-/// - no role is declared, no fact is held, and no head is served.
+/// - the ledger holds the entry that fell due, and no entry of the refused act;
+/// - the registration the entry moved is held, at the value the verdict carries;
+/// - bo's head holds what the entry served, and no role is declared.
 #[test]
 fn a_refused_verdict_leaves_the_state_but_for_what_fell_due_on_its_way() {
+    let ana = seat("agent", "ana");
+    let served = Served {
+        seat: seat("agent", "bo"),
+        word: Item::Ending,
+        fact: Id("t1".to_owned()),
+    };
     let refused = verdict(
         vec![entry(1)],
         Err(Refusal {
@@ -120,18 +131,22 @@ fn a_refused_verdict_leaves_the_state_but_for_what_fell_due_on_its_way() {
             rule: None,
             nearest: Vec::new(),
         }),
-        vec![Fact::Role(agent())],
-        vec![Served {
-            seat: seat("agent", "bo"),
-            word: Item::Task,
-            fact: Id("t1".to_owned()),
-        }],
+        vec![Fact::Hold(Hold::Live(registration("ana", &ana, 1)))],
+        vec![served.clone()],
     );
 
     let state = apply(State::default(), &refused);
 
     assert_eq!(state.entries, [entry(1)]);
-    assert!(state.roles.is_empty() && state.facts.is_empty() && state.heads.is_empty());
+    assert_eq!(
+        state.facts,
+        BTreeMap::from([(
+            Id("ana's hold".to_owned()),
+            Fact::Hold(Hold::Live(registration("ana", &ana, 1)))
+        )])
+    );
+    assert_eq!(state.heads.get(&seat("agent", "bo")), Some(&vec![served]));
+    assert!(state.roles.is_empty());
 }
 
 /// What ana's send of `x` to bo opens: its message and its task.
@@ -141,6 +156,7 @@ fn opened() -> send::Opened {
             to: seat("agent", "bo"),
             content: Digest("x".to_owned()),
             deadline: None,
+            budget: Vec::new(),
         },
         Sent {
             act: Id("s1".to_owned()),
@@ -153,6 +169,7 @@ fn opened() -> send::Opened {
             sender: seat("agent", "ana"),
             message: Id("message-1".to_owned()),
             task: Id("task-1".to_owned()),
+            budgets: Vec::new(),
         },
         Time(0),
     )
@@ -201,4 +218,137 @@ fn each_kind_of_fact_is_kept_under_its_own_key_and_nothing_under_another() {
             }
         }
     }
+}
+
+/// The budget of 10 on `money` that `task-1` carries, with `used` used under it.
+fn carried(used: i64) -> munus_kernel::shape::ledger::Carried {
+    munus_kernel::shape::ledger::Carried {
+        carrier: Id("task-1".to_owned()),
+        budget: munus_kernel::shape::ledger::Budget {
+            meter: munus_kernel::shape::ledger::Meter(name("money")),
+            amount: munus_kernel::shape::ledger::Amount(10),
+            drawn_on: None,
+        },
+        open: true,
+        allotted: munus_kernel::shape::ledger::Amount(0),
+        used: munus_kernel::shape::ledger::Amount(used),
+        overrun: false,
+    }
+}
+
+/// Folding verdicts puts each budget at its last numbers and appends what each adds to a measure
+/// over a window at the time of its step.
+///
+/// Scenario: two verdicts folded from a space's start, admitted at revisions 1 and 2, at the
+/// times 7 and 9: the first gives `task-1` 10 on `money` and adds 3 to bo's group of the measure
+/// `spent`; the second puts the same budget with 4 used, and adds 2 to the same group (§1.4,
+/// §1.5).
+///
+/// Expected behavior:
+/// - the budget of `task-1` on `money` stands at the second verdict's numbers, 4 used;
+/// - bo's group of `spent` holds 3 at time 7, then 2 at time 9, and no other group is held.
+#[test]
+fn folding_verdicts_puts_each_budget_at_its_last_numbers_and_appends_each_measure_at_its_step() {
+    let measure = munus_kernel::shape::ledger::Measure {
+        name: name("spent"),
+    };
+    let group = vec![munus_kernel::shape::ledger::Grouped::Party(
+        munus_kernel::shape::parties::Party::Seat(seat("agent", "bo")),
+    )];
+    let at = |revision: u64, time: u64, used: i64, amount: i64| {
+        let mut stepped = verdict(
+            Vec::new(),
+            Ok(Entry {
+                time: Time(time),
+                ..entry(revision)
+            }),
+            Vec::new(),
+            Vec::new(),
+        );
+        stepped.budgets = vec![carried(used)];
+        stepped.measures = vec![munus_kernel::shape::ledger::Appended {
+            measure: measure.clone(),
+            group: group.clone(),
+            amount,
+        }];
+        stepped
+    };
+
+    let state = [at(1, 7, 0, 3), at(2, 9, 4, 2)]
+        .iter()
+        .fold(State::default(), apply);
+
+    assert_eq!(
+        state.budgets,
+        BTreeMap::from([(
+            (
+                Id("task-1".to_owned()),
+                munus_kernel::shape::ledger::Meter(name("money"))
+            ),
+            carried(4)
+        )])
+    );
+    assert_eq!(
+        state.measures,
+        BTreeMap::from([((measure, group), vec![(Time(7), 3), (Time(9), 2)])])
+    );
+}
+
+/// A measure is appended at the time of its verdict's last entry, and a verdict with no entry
+/// appends nothing.
+///
+/// Scenario: a verdict whose entry of the plane, fallen due on its way at revision 1, stands at
+/// time 3, before its act's entry at revision 2 at time 7, and that adds 3 to bo's group of the
+/// measure `spent`; then a verdict refused with nothing fallen due on its way, which makes no
+/// entry, carrying 5 for the same group, folded after it (§1.4, §8.1, step 6).
+///
+/// Expected behavior:
+/// - the group holds 3 at time 7, the time of the act's entry, and not at 3;
+/// - the refused verdict appends nothing to it.
+#[test]
+fn a_measure_is_appended_at_its_verdict_s_last_entry_and_a_verdict_with_none_appends_nothing() {
+    let measure = munus_kernel::shape::ledger::Measure {
+        name: name("spent"),
+    };
+    let group = vec![munus_kernel::shape::ledger::Grouped::Party(
+        munus_kernel::shape::parties::Party::Seat(seat("agent", "bo")),
+    )];
+    let appended = |amount| {
+        vec![munus_kernel::shape::ledger::Appended {
+            measure: measure.clone(),
+            group: group.clone(),
+            amount,
+        }]
+    };
+    let mut stepped = verdict(
+        vec![Entry {
+            time: Time(3),
+            ..entry(1)
+        }],
+        Ok(Entry {
+            time: Time(7),
+            ..entry(2)
+        }),
+        Vec::new(),
+        Vec::new(),
+    );
+    stepped.measures = appended(3);
+    let mut refused = verdict(
+        Vec::new(),
+        Err(Refusal {
+            code: Name("repeat".to_owned()),
+            rule: None,
+            nearest: Vec::new(),
+        }),
+        Vec::new(),
+        Vec::new(),
+    );
+    refused.measures = appended(5);
+
+    let state = [stepped, refused].iter().fold(State::default(), apply);
+
+    assert_eq!(
+        state.measures,
+        BTreeMap::from([((measure, group), vec![(Time(7), 3)])])
+    );
 }

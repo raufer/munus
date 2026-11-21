@@ -1,4 +1,4 @@
 <!-- begin generated line -->
-State (§1): a space as the fold of the verdicts committed into it, and what applies one.
+State (§1): the fold of a space's verdicts and signals, and how a measure and a budget move.
 <!-- end generated line -->
-The folder `ledger` of the kernel, §1's: the state of a space and `apply`, which folds a verdict into it and decides nothing.
+The folder `ledger` of the kernel, §1's: the state of a space and `apply`, which folds a verdict into it and decides nothing; a signal's last value, kept with no revision; the order of entries; the measures and their law; the meters; and what each step moves of a budget up the tree of tasks, with the same numbers from scratch in `budget/tree.rs`. The laws are held over cases drawn from a seed in the kernel's `tests/kernel/ledger/`.

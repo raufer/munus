@@ -5,7 +5,7 @@
 //! the chain at the seat the reader reads as, in the capacity it names, and the thing at once;
 //! its checks say what the reader sees. A reader reads as the seat it attends and as the seat it
 //! holds in the capacity it names (§2). "A fact's stakeholders, the parties that its envelope names, always see its
-//! envelope" (§8.3): so a stakeholder reads a task, a message, a hold, a seat and its head at
+//! envelope" (§8.3): so a stakeholder reads a task and its budget, a message, a hold, a seat and its head at
 //! the grade of the envelope, which holds every field that is read of them. Grades and the
 //! default audience await the specification's model, and a reader that is no stakeholder of
 //! what it reads stops as not built.
@@ -18,7 +18,7 @@ use crate::saying::task::{self, Position};
 use crate::seats::read;
 use crate::shape::ask::{Decider, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::Envelope;
-use crate::shape::ledger::{Grouped, Id, Measure, Name, Time};
+use crate::shape::ledger::{Carried, Grouped, Id, Measure, Meter, Name, Time};
 use crate::shape::parties::{Capacity, Credential, Party, Principal};
 use crate::shape::saying::Message;
 use crate::shape::seats::{Hold, Holder, Region, Seat, Token};
@@ -59,6 +59,8 @@ pub enum Thing {
     Task(Id),
     /// A message.
     Message(Id),
+    /// A task's budget on one meter (§1.5).
+    Budget(Id, Meter),
 }
 
 /// What a reader sees of a thing.
@@ -95,6 +97,8 @@ pub enum Seen {
     },
     /// A message (§4.1).
     Message(Message),
+    /// A budget as its task carries it (§1.5).
+    Budget(Carried),
 }
 
 /// The decider of a read (§8.3).
@@ -131,6 +135,10 @@ impl Decider for Project {
             }
             Thing::Message(id) => {
                 round.read::<kind::Message>(id.clone());
+            }
+            Thing::Budget(id, meter) => {
+                round.read::<kind::Task>(id.clone());
+                round.read::<kind::Budget>((id.clone(), meter.clone()));
             }
             Thing::Head(seat) => {
                 round.read::<kind::Head>(seat.clone());
@@ -188,6 +196,7 @@ impl Decider for Project {
                     Ok(Seen::Message(message.clone()))
                 }
             },
+            Thing::Budget(id, meter) => budget_seen(round, id, meter, &party),
             Thing::Head(head) => {
                 own(head, &party)?;
                 Ok(Seen::Head(round.need::<kind::Head>(head.clone())?.clone()))
@@ -267,6 +276,24 @@ fn hold_seen(
         hold: hold.clone(),
         tokens,
     })
+}
+
+/// What a reader sees of a task's budget on a meter: a stakeholder of the task sees it, and
+/// nothing where the task does not exist or carries no budget on that meter.
+fn budget_seen(
+    round: &mut Round<'_>,
+    id: &Id,
+    meter: &Meter,
+    party: &As<'_>,
+) -> Result<Seen, Stop> {
+    let Some(found) = round.need::<kind::Task>(id.clone())? else {
+        return Ok(Seen::Nothing);
+    };
+    stakeholder(task::envelope(found), party)?;
+    Ok(round
+        .need::<kind::Budget>((id.clone(), meter.clone()))?
+        .clone()
+        .map_or(Seen::Nothing, Seen::Budget))
 }
 
 /// Holds that the party reading is a stakeholder that the envelope names.

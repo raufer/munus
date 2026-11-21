@@ -187,23 +187,23 @@ fn the_state_the_first_vector_leaves_is_the_fold_of_its_verdicts_from_the_start(
 /// under, are not built in their own words.
 ///
 /// Scenario: a vector whose head sets `task deadline` to a day, and one whose one step is a
-/// send of a budget, each replayed through the kernel's driver.
+/// send of two copies to one seat, each replayed through the kernel's driver.
 ///
 /// Expected behavior:
 /// - the first is out of scope at line 1, at `new`, where what is not built is the setting
 ///   `task deadline`, named in the words of the space's making;
 /// - the second is out of scope at line 2, at `step 1`, where what is not built is the field
-///   `budget`, named in the words of the send.
+///   `copies`, named in the words of the send.
 #[test]
 fn an_input_or_a_setting_the_kernel_cannot_hold_is_not_built_in_its_own_words() {
     let head = json!({"vector": "v", "settings": {"task deadline": 86400}});
-    let step = json!({"step": 1, "do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "budget": {"money": 1}, "expect": {"outcome": "admitted", "entries": []}});
+    let step = json!({"step": 1, "do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "copies": 2, "expect": {"outcome": "admitted", "entries": []}});
 
     let deadline = vector(
         &mut KernelDriver,
         &form::read(&format!("{head}\n")).unwrap(),
     );
-    let budget = vector(
+    let copies = vector(
         &mut KernelDriver,
         &form::read(&format!("{}\n{step}\n", json!({"vector": "v"}))).unwrap(),
     );
@@ -217,11 +217,11 @@ fn an_input_or_a_setting_the_kernel_cannot_hold_is_not_built_in_its_own_words() 
         }
     );
     assert_eq!(
-        budget,
+        copies,
         Replayed::OutOfScope {
             line: 2,
             at: "step 1".to_owned(),
-            not_built: "act send: the field `budget`".to_owned(),
+            not_built: "act send: the field `copies`".to_owned(),
         }
     );
 }
