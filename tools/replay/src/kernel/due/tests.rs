@@ -13,7 +13,7 @@ use crate::form::Query;
 use crate::kernel::{Kernel, KernelDriver};
 
 /// Returns a step of the kit, as a map.
-fn step(value: Value) -> Map<String, Value> {
+fn step(value: &Value) -> Map<String, Value> {
     value.as_object().cloned().unwrap_or_default()
 }
 
@@ -22,14 +22,14 @@ fn step(value: Value) -> Map<String, Value> {
 fn after(steps: &[Value]) -> Kernel {
     let mut driver = KernelDriver;
     let lines = step(
-        json!({"rate": null, "burst": null, "limit for a pair": null, "hops": null,
+        &json!({"rate": null, "burst": null, "limit for a pair": null, "hops": null,
                             "unattended": null, "gated": null, "share": null}),
     );
     let Ok(Built::Answered(mut space)) = driver.new(&lines) else {
         panic!("no space");
     };
     for one in steps {
-        match driver.step(space, &step(one.clone())) {
+        match driver.step(space, &step(one)) {
             Ok(Built::Answered((next, _))) => space = next,
             other => panic!("the step {one} gave {other:?}"),
         }
@@ -79,10 +79,10 @@ fn a_step_of_time_moves_the_clock_and_nothing_else() {
     let before = after(&sent());
     let mut driver = KernelDriver;
 
-    let moved = driver.step(before.clone(), &step(json!({"do": "time", "advance": 20})));
+    let moved = driver.step(before.clone(), &step(&json!({"do": "time", "advance": 20})));
     let odd = driver.step(
         before.clone(),
-        &step(json!({"do": "time", "advance": "soon"})),
+        &step(&json!({"do": "time", "advance": "soon"})),
     );
 
     let Ok(Built::Answered((space, observed))) = moved else {
@@ -147,7 +147,7 @@ fn what_names_a_fact_past_its_due_time_stops_and_what_names_none_is_answered() {
     assert_eq!(read(&lapsed, json!({"hold": "hold-3"})), Err(hold_words));
     let answered = KernelDriver.step(
         lapsed,
-        &step(json!({"do": "act", "act": "take", "by": "dee", "as": null, "seat": "desk/cy"})),
+        &step(&json!({"do": "act", "act": "take", "by": "dee", "as": null, "seat": "desk/cy"})),
     );
     assert_eq!(
         answered.ok().and_then(|sent| match sent {
@@ -195,34 +195,25 @@ fn a_task_that_has_ended_names_nothing_due() {
     );
 }
 
-/// Each answer that names a hold or a task, and each count of open tasks, is looked at, and what
-/// is due is due at its instant.
-///
-/// Scenario: the space of `sent`, one second before and at the instant when the task's deadline
-/// of 30 comes, and when cy's lease of 50 runs out; each answer given by hand: the hold
-/// `hold-3`; the holds that cover `desk/cy`, and those a seat holds, each `hold-3`; a chain
-/// whose registration is `hold-3`, and one whose registration is ana's and whose binding is
-/// `hold-3`; the task `task-1`; a count of open tasks; and a role (§5; §8.1, step 4).
-///
-/// Expected behavior:
-/// - before each instant nothing is due;
-/// - at 50 the hold, the holds of a seat, the holds it holds and either chain are in the words of
-///   a hold past its lease or its term;
-/// - at 30 the task and the count are in the words of a task past its deadline;
-/// - a role names nothing due.
-#[test]
-fn each_answer_that_names_a_hold_or_a_task_is_looked_at_at_its_instant() {
-    let at = |seconds: u64| {
-        let mut steps = sent();
-        steps.push(json!({"do": "time", "advance": seconds}));
-        after(&steps)
-    };
+/// The answers by hand of the test below, over `space`: cy's hold `hold-3` as the hold, the holds
+/// that cover `desk/cy` and those it holds; a chain of it alone, and one of ana's registration
+/// binding it; the task `task-1`; a count of open tasks; and the role `desk` as not declared.
+type ByHand = (
+    Answers,
+    Seat,
+    (Principal, Seat, Option<Capacity>),
+    (Principal, Seat, Option<Capacity>),
+    Id,
+    (Measure, Vec<kernel::shape::ledger::Grouped>, Time),
+);
+
+/// Returns the answers by hand of the test below, over `space`.
+fn answers(space: &Kernel) -> ByHand {
     let fact = |space: &Kernel, id: &str| space.state.facts.get(&Id(id.to_owned())).cloned();
-    let space = at(50);
-    let Some(Fact::Hold(cy)) = fact(&space, "hold-3") else {
+    let Some(Fact::Hold(cy)) = fact(space, "hold-3") else {
         panic!("no hold of cy");
     };
-    let Some(Fact::Hold(Hold::Live(ana))) = fact(&space, "hold-1") else {
+    let Some(Fact::Hold(Hold::Live(ana))) = fact(space, "hold-1") else {
         panic!("no hold of ana");
     };
     let Hold::Live(live) = cy.clone() else {
@@ -257,7 +248,7 @@ fn each_answer_that_names_a_hold_or_a_task_is_looked_at_at_its_instant() {
         }),
     );
     let task = Id("task-1".to_owned());
-    let Some(Fact::Task(found)) = fact(&space, "task-1") else {
+    let Some(Fact::Task(found)) = fact(space, "task-1") else {
         panic!("no task");
     };
     known.put::<kind::Task>(task.clone(), Some(found));
@@ -270,6 +261,32 @@ fn each_answer_that_names_a_hold_or_a_task_is_looked_at_at_its_instant() {
     );
     known.put::<kind::Measure>(count.clone(), 0);
     known.put::<kind::Role>(Name("desk".to_owned()), None);
+    (known, desk, alone, bound, task, count)
+}
+
+/// Each answer that names a hold or a task, and each count of open tasks, is looked at, and what
+/// is due is due at its instant.
+///
+/// Scenario: the space of `sent`, one second before and at the instant when the task's deadline
+/// of 30 comes, and when cy's lease of 50 runs out; each answer given by hand: the hold
+/// `hold-3`; the holds that cover `desk/cy`, and those a seat holds, each `hold-3`; a chain
+/// whose registration is `hold-3`, and one whose registration is ana's and whose binding is
+/// `hold-3`; the task `task-1`; a count of open tasks; and a role (§5; §8.1, step 4).
+///
+/// Expected behavior:
+/// - before each instant nothing is due;
+/// - at 50 the hold, the holds of a seat, the holds it holds and either chain are in the words of
+///   a hold past its lease or its term;
+/// - at 30 the task and the count are in the words of a task past its deadline;
+/// - a role names nothing due.
+#[test]
+fn each_answer_that_names_a_hold_or_a_task_is_looked_at_at_its_instant() {
+    let at = |seconds: u64| {
+        let mut steps = sent();
+        steps.push(json!({"do": "time", "advance": seconds}));
+        after(&steps)
+    };
+    let (known, desk, alone, bound, task, count) = answers(&at(50));
     let holds = [
         Question::Hold(Id("hold-3".to_owned())),
         Question::Holders(desk.clone()),

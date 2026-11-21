@@ -11,7 +11,7 @@ use munus_kernel::shape::ledger::{
     Bookmark, Digest, Effect, Entry, Fact, Generation, Id, Kept, Outcome, Revision, Signal,
     Signalled, Time,
 };
-use munus_kernel::shape::machine::{Reaction, Refusal};
+use munus_kernel::shape::machine::{Reaction, Refusal, Values};
 use munus_kernel::shape::parties::{Author, Plane};
 use munus_kernel::shape::seats::{Ended, Ending, Hold, Holder, Lapse};
 use munus_kernel::shape::turn::{Item, Served};
@@ -58,7 +58,7 @@ fn ended() -> (Entry, Fact) {
         revision: Revision(2),
         time: Time(20),
         author: Author::Plane(Plane),
-        act: Act::Reaction(Reaction::Lease),
+        act: Act::Reaction(Reaction::End),
         declared: Declared::default(),
         id: Id("end-1".to_owned()),
         digest: Digest(String::new()),
@@ -161,7 +161,7 @@ fn a_refused_signal_with_nothing_on_its_way_moves_nothing() {
         kept: Err(Refusal {
             code: name("not_holder"),
             rule: None,
-            nearest: Vec::new(),
+            values: Values::None,
         }),
         due: Vec::new(),
         facts: Vec::new(),

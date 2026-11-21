@@ -11,7 +11,7 @@ use super::made;
 use crate::driver::Built;
 
 /// Returns what the kernel's act of `step` states, or the words of what is not built.
-fn stated(step: Value) -> Result<Stated, String> {
+fn stated(step: &Value) -> Result<Stated, String> {
     let step: Map<String, Value> = step.as_object().cloned().unwrap_or_default();
     match made(&step, &Space(Name("kit".to_owned())), "act-1") {
         Built::Answered(made) => Ok(made.stated),
@@ -43,19 +43,19 @@ fn a_release_and_a_revoke_of_a_hold_are_the_kernel_s_and_a_release_of_a_task_is_
                       "task": "@task1"});
 
     assert_eq!(
-        stated(release),
+        stated(&release),
         Ok(Stated::Release(Release::Hold(Id("@hold2".to_owned()))))
     );
     assert_eq!(
-        stated(revoke),
+        stated(&revoke),
         Ok(Stated::Revoke(Revoke::Hold {
             hold: Id("@hold7".to_owned()),
             ground: Name("policy".to_owned()),
         }))
     );
     assert_eq!(
-        stated(groundless),
+        stated(&groundless),
         Err("act revoke: a revoke of a hold with no `ground`".to_owned())
     );
-    assert_eq!(stated(task), Err("act release".to_owned()));
+    assert_eq!(stated(&task), Err("act release".to_owned()));
 }
