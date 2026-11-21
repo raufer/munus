@@ -5,6 +5,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
+use crate::seats::region;
 use crate::seats::take::units;
 use crate::shape::parties::Principal;
 use crate::shape::seats::{Hold, Holder, Live, Region, Role, Token};
@@ -41,7 +42,7 @@ pub fn tokens(live: &Live, under: &[Hold]) -> Vec<(Principal, Token)> {
             .filter_map(|hold| match hold {
                 Hold::Live(registration) => match &registration.holder {
                     Holder::Principal(principal)
-                        if registration.region == Region::Seat(holder.clone()) =>
+                        if region::covers(&registration.region, holder) =>
                     {
                         Some((principal.clone(), chained(live, registration)))
                     }

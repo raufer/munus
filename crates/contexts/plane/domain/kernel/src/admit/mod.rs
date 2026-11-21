@@ -18,7 +18,7 @@ mod rule;
 mod send;
 mod take;
 
-use crate::acts::{Made, Stated};
+use crate::acts::{Made, Stated, Taking};
 use crate::shape::ask::{Decider, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::Time;
 use crate::shape::parties::Principal;
@@ -43,7 +43,7 @@ impl Decider for Admit {
         }
         match &made.stated {
             Stated::Rule(stated) => rule::reads(made, stated, principal, round),
-            Stated::Take(stated) => take::reads(made, stated, principal, round),
+            Stated::Take(Taking::Seat(stated)) => take::reads(made, stated, principal, round),
             Stated::Send(stated) => send::reads(made, stated, principal, now, round),
         }
     }
@@ -52,7 +52,7 @@ impl Decider for Admit {
         let principal = shared(made, round)?;
         match &made.stated {
             Stated::Rule(stated) => rule::checks(made, stated, principal, now, round),
-            Stated::Take(stated) => take::checks(made, stated, principal, now, round),
+            Stated::Take(Taking::Seat(stated)) => take::checks(made, stated, principal, now, round),
             Stated::Send(stated) => send::checks(made, stated, principal, now, round),
         }
     }

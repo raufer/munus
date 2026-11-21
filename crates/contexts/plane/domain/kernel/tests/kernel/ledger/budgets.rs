@@ -231,6 +231,9 @@ impl Budgets {
             budgets,
             heads: Vec::new(),
             receipt: None,
+            landed: None,
+            follows: Vec::new(),
+            turns: Vec::new(),
             signals: Vec::new(),
         };
         self.state = apply(std::mem::take(&mut self.state), &verdict);

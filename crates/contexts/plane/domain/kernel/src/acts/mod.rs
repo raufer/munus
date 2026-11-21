@@ -43,10 +43,18 @@ pub struct Made {
 pub enum Stated {
     /// A `rule`.
     Rule(rule::Rule),
-    /// A `take` of a seat in its taker's own name.
-    Take(Take),
+    /// A `take`, of what it names.
+    Take(Taking),
     /// A `send` to one seat.
     Send(Send),
+}
+
+/// What a `take` takes, a closed sum of its targets (§3.3, §4.4, §7): a word that acts on more
+/// than one kind of thing names its target. The kernel takes a seat alone so far.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Taking {
+    /// A seat, in its taker's own name or as a seat it attends.
+    Seat(Take),
 }
 
 impl Stated {
@@ -69,7 +77,7 @@ impl Stated {
                 name,
                 declaration: _,
             }) => vec![Said::Name(name.clone())],
-            Self::Take(take) => vec![
+            Self::Take(Taking::Seat(take)) => vec![
                 Said::Name(take.seat.role.clone()),
                 Said::Name(take.seat.point.clone()),
             ],

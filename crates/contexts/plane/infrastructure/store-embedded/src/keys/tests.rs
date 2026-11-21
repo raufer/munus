@@ -205,7 +205,7 @@ fn a_number_past_what_sqlite_s_integer_holds_is_too_large_and_one_below_zero_doe
 /// an interval are not kept.
 ///
 /// Scenario: the seat of `lock` at `x` in space `a`, every seat of `lock` in `a`, and the seats of
-/// `lock` in `a` whose point begins with `x`, and those from `a` to `m` (§3.1).
+/// `lock` in `a` whose point begins with `x`, and those of the type `slot` from 0 up to 12 (§3.1).
 ///
 /// Expected behavior:
 /// - the seat is kept under the role `1:a4:lock` at the point `point(1:x)`;
@@ -228,8 +228,9 @@ fn a_region_is_kept_as_its_role_and_its_point_and_a_prefix_and_an_interval_are_n
         Region::Interval {
             space: a,
             role: lock,
-            from: Name("a".to_owned()),
-            to: Name("m".to_owned()),
+            within: Name("slot".to_owned()),
+            from: 0,
+            to: 12,
         },
     ];
 
