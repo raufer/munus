@@ -264,3 +264,49 @@ def test_a_step_while_a_hold_whose_lease_presence_breaks_is_past_its_term_is_kno
 
     assert WALK.known(late, take("p2", "agent/k2")) == WALK.PRESENCE
     assert WALK.known(early, take("p2", "agent/k2")) is None
+
+
+def test_a_step_that_ends_a_hold_outside_its_chain_and_its_place_is_known_and_one_inside_is_not():
+    """A step on whose way the model ends a hold outside the act's chain and the place it takes is a known difference;
+    one whose due hold is in its chain, or covers the place it takes, is walked.
+
+    Scenario: `agent` declared, and `review` with a term of 300; p2 registers `agent/k2` and binds `review/x` as that
+    seat, and p3 registers `agent/k3`; at 400, when p2's binding is past its term: p2's take of `agent/k4` in its own
+    name, which names neither that binding nor its place; p3's take of `review/x` as `agent/k3`, whose place the binding
+    covers; and p2's take of `review/y` as `agent/k2`, whose seat holds the binding (§2; §8.1, step 4).
+
+    Expected behavior:
+    - p2's take of `agent/k4` is known, by the clause of §8.1, step 4;
+    - p3's take of `review/x` and p2's of `review/y` are not.
+    """
+    w = state([rule("agent", {"scope": "key", "eligible": "any"}), rule("review", {"eligible": "any", "term": 300}),
+               take("p2", "agent/k2"), take("p2", "review/x", "agent/k2"), take("p3", "agent/k3"),
+               {"do": "time", "advance": 400}])
+
+    assert WALK.known(w, take("p2", "agent/k4")) == WALK.CHAIN
+    assert WALK.known(w, take("p3", "review/x", "agent/k3")) is None
+    assert WALK.known(w, take("p2", "review/y", "agent/k2")) is None
+
+
+def test_a_step_the_model_refuses_from_an_earlier_act_s_world_is_known():
+    """A step the model refuses from the world an earlier act left standing is a known difference, and the same
+    refusal from a world no act left is not.
+
+    Scenario: `agent` declared, and `desk` with a term of 100; p1 registers `agent/k1` and binds `desk/x` as that seat;
+    at 200, p2 registers `agent/k2` and takes `desk/x` as that seat, which ends p1's binding on its way and lands; then
+    p4's rule that declares `desk`, which the model refuses `not_holder` before anything falls due on its way. Beside
+    it, the same rule where nothing ended on an earlier act's way (§1.1).
+
+    Expected behavior:
+    - the rule after the take is known, by the clause of §1.1;
+    - the rule with nothing ended before it is not.
+    """
+    start = [rule("agent", {"scope": "key", "eligible": "any"}), rule("desk", {"eligible": "any", "term": 100}),
+             take("p1", "agent/k1"), take("p1", "desk/x", "agent/k1"), {"do": "time", "advance": 200},
+             take("p2", "agent/k2")]
+    after_an_end = state(start + [take("p2", "desk/x", "agent/k2")])
+    nothing_ended = state(start)
+    refused = dict(rule("desk", {"eligible": "any"}), by="p4")
+
+    assert WALK.known(after_an_end, refused) == WALK.REFUSED
+    assert WALK.known(nothing_ended, refused) is None

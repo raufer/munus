@@ -37,6 +37,7 @@ sys.path[:] = [MODEL] + [p for p in sys.path if os.path.abspath(p or os.curdir) 
 from record import driver as DM  # noqa: E402
 from record import places as P  # noqa: E402
 from record import record as RC  # noqa: E402
+from kernel import holds as H  # noqa: E402
 
 PRINCIPALS = ("p1", "p2", "p3", "p4")
 CONTENTS = ("a", "b", "c")
@@ -136,6 +137,37 @@ RELEASE = "§8.1, step 4: a release applies first what is due on the fact it nam
 TERM = ("§5: a hold whose lease and term have both run out ends at the first of its ends, its term, where the model "
         "ends it by its lease")
 PRESENCE = "§3.2: a hold of a role whose lease presence breaks ends at its term, which the model never looks at"
+CHAIN = ("§8.1, step 4, with §2: an act brings up to date its own chain and the holds that cover a place it would "
+         "take, where the model ends a hold of its author's principal outside them")
+REFUSED = ("§1.1: a refused act changes nothing, where the model answers it from the world an earlier act left "
+           "standing")
+
+
+def seat_of(text):
+    """The model's seat of a step's `<role>/<point>`, or none."""
+    if not isinstance(text, str) or "/" not in text:
+        return None
+    role, point = text.split("/", 1)
+    return role, point
+
+
+def in_reach(w, raw, b):
+    """Whether the hold `b` is among what `raw` brings up to date by the text (§8.1, step 4, with §2): the fact it
+    names, its author's chain at the seat it acts as, the registration and what that seat holds, or a hold that covers
+    the place a take would take."""
+    if b["id"] in (raw.get("hold"), raw.get("capacity")):
+        return True
+    acting = seat_of(raw.get("as"))
+    if acting is not None:
+        role, point = acting
+        if b["holder"] == raw.get("by") and b["role"] == role and H.covers(w.roles[role]["match"], b["region"], point):
+            return True
+        if b["holder"] == acting:
+            return True
+    place = seat_of(raw.get("seat")) if raw.get("act") == "take" else None
+    if place is not None and b["role"] == place[0] and place[0] in w.roles:
+        return H.overlaps(w.roles[place[0]]["match"], b["region"], place[1])
+    return False
 
 
 def known(w, raw):
@@ -161,14 +193,20 @@ def known(w, raw):
         if b["live"] and d.get("by_presence") and d.get("term") is not None and w.now >= b["began"] + d["term"]:
             return PRESENCE
     try:
-        after, _ = DM.step(w, raw)
+        after, observed = DM.step(w, raw)
     except Exception:                                   # nothing the step could do here
         return None
+    if observed.get("outcome") == "refused" and len(after.entries) < len(w.entries):
+        return REFUSED
     for bid, b in w.bindings.items():
         d, ended = w.roles[b["role"]], after.bindings.get(bid)
         if (b["live"] and ended is not None and not ended["live"] and ended["how"] == "lapsed"
                 and d.get("term") is not None and b["began"] + d["term"] < ended["ended_at"]):
             return TERM
+    for bid, b in w.bindings.items():
+        ended = after.bindings.get(bid)
+        if b["live"] and ended is not None and not ended["live"] and not in_reach(w, raw, b):
+            return CHAIN
     return None
 
 
