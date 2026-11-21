@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an export's records hold, field by field, for a ledger whose every value is known.
+//! What an export's records hold, field by field, for a ledger whose every value is known, and
+//! what an import of them writes.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -11,8 +12,8 @@ use kernel::shape::seats::{Region, Seat};
 use store::{Appended, Beside, Commit, Fact, Followers, Kept, Keys, Ledger, Recorded, Step};
 
 use super::super::export::{Field, Kind, Record};
-use super::super::exported;
-use super::{Set, at, space};
+use super::super::{exported, imported};
+use super::{Set, at, memory, space};
 use crate::Memory;
 use crate::courier::tests::answered;
 
@@ -196,7 +197,8 @@ fn due() -> Vec<Record> {
 /// `p`, and a step at (1, 2) at time 20 moves `f` and advances that head again; `f` names a party,
 /// covers a seat, a prefix, an interval and every seat of a role, and falls due at 30. A heartbeat
 /// about `t` is kept, a refusal counted, a last time the plane could admit and a follower's cursor
-/// kept. The store is exported, and its bytes read back as records.
+/// kept. The store is exported, and its bytes read back as records; the records are imported at
+/// era 1 into a new store in memory, which is exported in turn.
 ///
 /// Expected behavior:
 /// - the time is read as 40, and each step and call lands;
@@ -204,7 +206,9 @@ fn due() -> Vec<Record> {
 ///   the time, the head, both entries at their times with their authors, ids, bytes and content,
 ///   `f` at its last step 2 and `g` at 1 with their due times, each row of what `f` names and
 ///   covers, the amount with its step, place, group and time, the seat's head at 2, the signal,
-///   the count, the last time and the cursor.
+///   the count, the last time and the cursor;
+/// - the import gives the head (1, 2), and the new store's export is the first's, byte for byte,
+///   so the import wrote every field as the export holds it.
 #[test]
 fn an_export_s_records_hold_every_value_of_a_ledger_field_by_field() {
     let clock = Arc::new(Set::default());
@@ -238,6 +242,10 @@ fn an_export_s_records_hold_every_value_of_a_ledger_field_by_field() {
 
     let (_, export) = exported(&mut store.connection(), &mut |_| Ok(())).unwrap();
     let records = super::super::export::read(&export);
+    let into = memory("records imported");
+    let taken = records.as_deref().unwrap_or_default();
+    let imported_at = imported(&mut into.connection(), taken, 1);
+    let again = exported(&mut into.connection(), &mut |_| Ok(())).map(|(_, bytes)| bytes);
 
     assert_eq!(time, Ok(Time(40)));
     assert_eq!(
@@ -246,4 +254,6 @@ fn an_export_s_records_hold_every_value_of_a_ledger_field_by_field() {
     );
     assert_eq!(kept, [Ok(()), Ok(()), Ok(()), Ok(())]);
     assert_eq!(records, Ok(due()));
+    assert_eq!(imported_at, Ok(vec![(space(), at(1, 2))]));
+    assert_eq!(again, Ok(export));
 }
