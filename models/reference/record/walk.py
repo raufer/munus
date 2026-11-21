@@ -133,6 +133,10 @@ def draw(rng, w, n):
 HEARTBEAT = ("§3.1: a heartbeat on a binding from a principal that attends the seat that holds it, which the model "
              "takes from the binding's taker alone")
 RELEASE = "§8.1, step 4: a release applies first what is due on the fact it names, which the model does not"
+OTHER_SEAT = ("§2: an act on a task at another agent's seat its principal attends, made as the seat it names, which "
+              "the text refuses and the model makes as the task's seat")
+# The acts on a task the walk draws, by the field that names the task.
+ON_A_TASK = {"take": "task", "answer": "to", "report": "task", "release": "task", "refuse": "task"}
 
 
 def known(w, raw):
@@ -143,6 +147,12 @@ def known(w, raw):
                 r.get("live") and r["holder"] == raw["by"] and (r["role"], r["region"]) == b["holder"]
                 for r in w.bindings.values()):
             return HEARTBEAT
+    t = w.tasks.get(raw.get(ON_A_TASK.get(raw.get("act"), ""))) if raw.get("do") == "act" else None
+    if t is not None and isinstance(raw.get("as"), str):
+        to = t["to"]
+        if (DM.seat_t(raw["as"]) != to and isinstance(to, tuple) and w.roles.get(to[0], {}).get("scope") == "key"
+                and DM.H.acts_as(w, raw["by"], to)):
+            return OTHER_SEAT
     if raw.get("act") == "release":
         named = raw.get("hold", raw.get("task"))
         try:
