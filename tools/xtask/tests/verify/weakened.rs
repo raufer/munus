@@ -8,6 +8,9 @@ use xtask::known::facts::{Test, tests};
 
 use crate::known::{NONE, replayed};
 
+mod modules;
+mod reader;
+
 /// A Rust test removed without a trailer is `TEST-016`.
 ///
 /// Scenario: a recorded change removes the test `tests::a_finding_exits_one`
@@ -83,12 +86,12 @@ fn a_renamed_test_is_a_removal() {
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1, with one
-///   `TEST-016` finding at `tools/xtask/src/finding.rs:255`.
+///   `TEST-016` finding at `tools/xtask/src/finding.rs:300`.
 #[test]
 fn a_rust_test_marked_to_be_skipped_is_test_016() {
     assert_eq!(
         replayed(include_str!("cases/known/test-skipped.txt")),
-        ["[TEST-016] tools/xtask/src/finding.rs:255"]
+        ["[TEST-016] tools/xtask/src/finding.rs:300"]
     );
 }
 
@@ -100,12 +103,12 @@ fn a_rust_test_marked_to_be_skipped_is_test_016() {
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1, with one
-///   `TEST-016` finding at `tools/xtask/src/finding.rs:246`.
+///   `TEST-016` finding at `tools/xtask/src/finding.rs:284`.
 #[test]
 fn a_rust_test_with_an_assertion_removed_is_test_016() {
     assert_eq!(
         replayed(include_str!("cases/known/test-loosened.txt")),
-        ["[TEST-016] tools/xtask/src/finding.rs:246"]
+        ["[TEST-016] tools/xtask/src/finding.rs:284"]
     );
 }
 
@@ -183,12 +186,12 @@ fn a_trailer_that_names_the_removed_python_test_answers_for_it() {
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1, with one
-///   `TEST-016` finding at `models/reference/tests/test_switches.py:98`.
+///   `TEST-016` finding at `models/reference/tests/test_switches.py:99`.
 #[test]
 fn a_python_test_marked_to_be_skipped_is_test_016() {
     assert_eq!(
         replayed(include_str!("cases/known/py-skipped.txt")),
-        ["[TEST-016] models/reference/tests/test_switches.py:98"]
+        ["[TEST-016] models/reference/tests/test_switches.py:99"]
     );
 }
 
@@ -201,12 +204,12 @@ fn a_python_test_marked_to_be_skipped_is_test_016() {
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1, with one
-///   `TEST-016` finding at `models/reference/tests/test_switches.py:82`.
+///   `TEST-016` finding at `models/reference/tests/test_switches.py:83`.
 #[test]
 fn a_python_test_with_an_assertion_removed_is_test_016() {
     assert_eq!(
         replayed(include_str!("cases/known/py-loosened.txt")),
-        ["[TEST-016] models/reference/tests/test_switches.py:82"]
+        ["[TEST-016] models/reference/tests/test_switches.py:83"]
     );
 }
 
@@ -349,4 +352,181 @@ fn a_pytestmark_that_names_a_skip_skips_every_test_of_its_module() {
         scanned().get("test_marked.py").cloned().unwrap_or_default(),
         [skipped("test_one", 9, 1), skipped("test_two", 13, 1)]
     );
+}
+
+/// A test is one where the harness collects it, under a `cfg_attr` three deep, with its oracles named by path and its skips where they stand.
+///
+/// Scenario: what ast-grep printed, with the rules of the facts of tests,
+/// over a sample Rust file: tests under one, two and three `cfg_attr` that
+/// give `test`, with assertions named by their path; a function under a
+/// fourth, and one whose `cfg_attr` holds `test` in its condition alone; a
+/// test that holds an item under `cfg` in its body; a test whose
+/// `should_panic` expects the empty text; a test inside a function's body
+/// and one inside a `const` block; and a test in a `mod` switched off by an
+/// inner `#![cfg(unix)]`.
+///
+/// Expected behavior:
+/// - the file's tests are, in order, each with its line, its count of oracles
+///   and its skip: `tests_here::under_one_cfg_attr` at 18, `under_two_cfg_attr`
+///   at 23 and `under_three_cfg_attr` at 28, each with 1;
+///   `holds_an_item_under_cfg` at 43, with 1, not skipped;
+///   `panics_with_an_empty_message` at 51, with 1; and
+///   `switched::in_a_module_switched_off_inside` at 69, with 1, skipped;
+/// - the function under a fourth `cfg_attr`, the one with `test` in its
+///   condition alone, and the tests in a body and a `const` block are none.
+#[test]
+fn a_test_is_one_where_the_harness_collects_it_and_three_cfg_attr_deep() {
+    assert_eq!(
+        scanned().get("harness.rs").cloned().unwrap_or_default(),
+        [
+            test("tests_here::under_one_cfg_attr", 18, 1),
+            test("tests_here::under_two_cfg_attr", 23, 1),
+            test("tests_here::under_three_cfg_attr", 28, 1),
+            test("tests_here::holds_an_item_under_cfg", 43, 1),
+            test("tests_here::panics_with_an_empty_message", 51, 1),
+            skipped(
+                "tests_here::switched::in_a_module_switched_off_inside",
+                69,
+                1
+            ),
+        ]
+    );
+}
+
+/// An inner `cfg` at a file's top skips its every test, and each `mod` line is read where it stands.
+///
+/// Scenario: what ast-grep printed, with the rules of the facts of tests,
+/// over the same sample file, which declares `mod tests;` under
+/// `#[cfg(test)]`, `mod off;` under `#[cfg(any())]` and `mod deeper;` inside
+/// a `mod` with a body; and over a file whose inner `#![cfg(any())]` compiles
+/// it out.
+///
+/// Expected behavior:
+/// - each file is answered;
+/// - the sample's `mod` lines are `tests` at line 6, not skipped; `off` at
+///   line 9, skipped; and `deeper` at line 12, nested;
+/// - the file compiled out holds one test, at line 6, with 1 oracle, skipped.
+#[test]
+fn an_inner_cfg_skips_its_file_and_each_mod_line_is_read_where_it_stands() {
+    let case = include_str!("cases/known/facts.txt");
+    let (_, scan) = case.split_once("--json=stream").unwrap_or_default();
+    let facts = xtask::known::facts::read(scan);
+    let declared =
+        |name: &str, line: u32, nested: bool, skipped: bool| xtask::known::facts::Declared {
+            name: name.to_owned(),
+            line,
+            nested,
+            skipped,
+        };
+
+    assert!(
+        ["harness.rs", "off.rs"]
+            .iter()
+            .all(|file| facts.contains_key(*file))
+    );
+    assert_eq!(
+        facts.get("harness.rs").map(|facts| facts.declared.clone()),
+        Some(vec![
+            declared("tests", 6, false, false),
+            declared("off", 9, false, true),
+            declared("deeper", 12, true, false),
+        ])
+    );
+    assert_eq!(
+        facts.get("off.rs").map(|facts| facts.tests.clone()),
+        Some(vec![skipped("compiled_out_with_its_file", 6, 1)])
+    );
+}
+
+/// The utilities by which every reader of a test reads a `cfg_attr`'s
+/// arguments, three deep, each line trimmed and without a list's `- `.
+const UTILITIES: [&str; 23] = [
+    "cfg-attr-test-3:",
+    "kind: token_tree",
+    "has:",
+    "kind: identifier",
+    "regex: ^test$",
+    "follows: { stopBy: end, regex: '^,$' }",
+    "not: { precedes: { regex: '^::$' } }",
+    "cfg-attr-test-2:",
+    "kind: token_tree",
+    "any:",
+    "matches: cfg-attr-test-3",
+    "has:",
+    "kind: token_tree",
+    "matches: cfg-attr-test-3",
+    "follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }",
+    "cfg-attr-test-1:",
+    "kind: token_tree",
+    "any:",
+    "matches: cfg-attr-test-3",
+    "has:",
+    "kind: token_tree",
+    "matches: cfg-attr-test-2",
+    "follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }",
+];
+
+/// The attribute that names `cfg_attr` and whose arguments make a test.
+const CFG_ATTR: [&str; 6] = [
+    "kind: attribute_item",
+    "has:",
+    "kind: attribute",
+    "all:",
+    "has: { kind: identifier, regex: ^cfg_attr$ }",
+    "has: { field: arguments, matches: cfg-attr-test-1 }",
+];
+
+/// The block that a test never stands inside.
+const NO_BLOCK: [&str; 3] = ["inside:", "kind: block", "stopBy: end"];
+
+/// Whether `text` holds the lines of `run` in a row, each trimmed and
+/// without a list's `- `.
+fn holds(text: &str, run: &[&str]) -> bool {
+    let lines: Vec<&str> = text
+        .lines()
+        .map(|line| line.trim().trim_start_matches("- "))
+        .collect();
+    lines.windows(run.len()).any(|lines| lines == run)
+}
+
+/// The readers of a test read a `cfg_attr`, and where the harness collects a test, by one text.
+///
+/// Scenario: the rules of `TEST-005`, of `TEST-017`, of the facts of
+/// `known`, and of the size rule's docstrings, as the tree holds them; the
+/// text they share is the three utilities that read a `cfg_attr`'s
+/// arguments, three deep, the attribute that names `cfg_attr` and matches
+/// the first of them, and the block that a test never stands inside; and the
+/// facts' rules with the second utility's own match read otherwise.
+///
+/// Expected behavior:
+/// - each of the four holds the utilities' lines, the attribute's lines and
+///   the block's lines, each in a row;
+/// - `TEST-017` and the facts hold the one line that reads an assertion
+///   named alone or by its path;
+/// - the facts' rules read otherwise do not hold the utilities' lines.
+#[test]
+fn the_readers_of_a_test_read_a_cfg_attr_and_where_the_harness_collects_by_one_text() {
+    let readers = [
+        ("TEST-005", include_str!("../../src/rules/docstring.yml")),
+        (
+            "TEST-017",
+            include_str!("../../src/rules/ast-grep/rules/test-017.yml"),
+        ),
+        ("facts", xtask::known::facts::RULES),
+        ("sizes", xtask::rules::size::DOCSTRINGS),
+    ];
+    let assertion = ["regex: ^(::)?([A-Za-z0-9_]+::)*(debug_)?assert(_eq|_ne|_matches)?$"];
+
+    for (name, text) in readers {
+        assert!(holds(text, &UTILITIES), "{name}");
+        assert!(holds(text, &CFG_ATTR), "{name}");
+        assert!(holds(text, &NO_BLOCK), "{name}");
+    }
+    assert!(holds(readers[1].1, &assertion) && holds(readers[2].1, &assertion));
+    let otherwise = xtask::known::facts::RULES.replacen(
+        "      - matches: cfg-attr-test-3\n      - has:",
+        "      - matches: cfg-attr-test-2\n      - has:",
+        1,
+    );
+    assert!(!holds(&otherwise, &UTILITIES));
 }

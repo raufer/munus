@@ -25,8 +25,8 @@ use toml::de::{DeTable, DeValue};
 
 use crate::context::{Changed, Context};
 use crate::finding::{Finding, Outcome};
-use crate::known::branch::{TEST_CHANGE, Trailer, at_base};
-use crate::known::weakened::{LINT, named};
+use crate::known::branch::{self, Spelling, TEST_CHANGE, Trailer, at_base};
+use crate::known::weakened::LINT;
 use crate::map::table::{line_of, quoted};
 use crate::system::System;
 
@@ -112,17 +112,19 @@ pub fn judge(
     Outcome::found(
         found
             .into_iter()
-            .filter(|(path, name, _, _)| !named(&format!("{path}::{name}"), trailers))
-            .map(|(path, name, line, what)| {
-                Finding::new(
+            .filter_map(|(path, name, line, what)| {
+                let id = format!("{path}::{name}");
+                let named = branch::named(trailers, TEST_CHANGE, &id, Spelling::Flat);
+                let unanswered = branch::unanswered(named, TEST_CHANGE)?;
+                Some(Finding::new(
                     LINT,
                     &path,
                     line,
-                    &format!("{what}, and no commit of the branch carries a `{TEST_CHANGE}` trailer that names it"),
+                    &format!("{what}, and {unanswered}"),
                     &format!(
-                        "Keep every test in the run, or add the trailer `{TEST_CHANGE}: {path}::{name} <reason>` to a commit of the branch"
+                        "Keep every test in the run, or add the trailer `{TEST_CHANGE}: {id} <reason>` to a commit of the branch"
                     ),
-                )
+                ))
             })
             .collect(),
     )

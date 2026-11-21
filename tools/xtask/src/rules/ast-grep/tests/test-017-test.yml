@@ -73,7 +73,52 @@ valid:
     fn helper_with_no_assertion() -> u8 {
         1
     }
+  - |
+    #[test]
+    fn a_test_whose_assertions_are_named_by_their_path() {
+        std::assert_eq!(answer(), 42);
+        ::core::assert!(answer() > 0);
+    }
+  - |
+    fn a_function_whose_body_holds_a_test() {
+        #[test]
+        fn not_collected_in_a_body() {}
+    }
+  - |
+    const _: () = {
+        #[test]
+        fn not_collected_in_a_const_block() {}
+    };
+  - |
+    #[cfg_attr(a, cfg_attr(b, cfg_attr(c, cfg_attr(d, test))))]
+    fn under_a_fourth_cfg_attr_past_the_rule_s_limit() {}
+  - |
+    #[cfg_attr(test, inline)]
+    fn a_function_whose_cfg_attr_holds_test_in_its_condition_alone() {}
+  - |
+    #[cfg_attr(unix, test::helper)]
+    fn a_function_under_a_path_that_goes_on_past_test() {}
 invalid:
+  - |
+    #[cfg_attr(not(miri), test)]
+    fn a_test_under_one_cfg_attr_with_no_assertion() {
+        let _ = parse("verify");
+    }
+  - |
+    #[cfg_attr(unix, tokio::test)]
+    async fn a_test_under_one_cfg_attr_by_its_path_with_no_assertion() {
+        answer().await;
+    }
+  - |
+    #[cfg_attr(feature = "slow", cfg_attr(unix, test))]
+    fn a_test_under_two_cfg_attr_with_no_assertion() {
+        let _ = parse("verify");
+    }
+  - |
+    #[cfg_attr(a, cfg_attr(b, cfg_attr(c, test)))]
+    fn a_test_under_three_cfg_attr_with_no_assertion() {
+        let _ = parse("verify");
+    }
   - |
     #[test]
     #[cfg_attr(feature = "slow", doc = "should_panic")]

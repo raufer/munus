@@ -8,13 +8,16 @@
 //! |---|---|
 //! | `[known]` | the list reads, holds only lints whose entries a stage can judge, and each entry still produces its finding |
 //! | `KNOWN-001` | an entry the base lacks, or a size raised above the base's, has a `Known-Finding` trailer that names it |
-//! | `TEST-016` | a test the change removes, skips or loosens, or that pytest's configuration leaves out ([`configured`]), has a `Test-Change` trailer that names it |
+//! | `TEST-016` | a test the change removes, skips or loosens, or leaves with no `mod` line ([`declared`]), or that pytest's configuration leaves out ([`configured`]), has a `Test-Change` trailer that names it and says why |
+//! | `LINTS-002` | no changed file holds a comment that would silence the reader of tests ([`weakened`]) |
 //!
 //! Three things keep the list shrinking. A listed key is not reported, and a
 //! listed key that no longer produces its finding is itself a finding: both
 //! are held inside the stage that produces the lint ([`listed::listed`]). An added key,
 //! or a raised size, is `KNOWN-001` ([`growth`]). Both trailers are read by
-//! git's own parser over the commits of the branch ([`branch`]).
+//! git's own parser over the commits of the branch ([`branch`]). The tests are
+//! read on copies, so that nothing a change puts in the tree makes the reader
+//! read nothing ([`reader`]).
 //!
 //! What the stage cannot know, it says in its note. Outside a git repository,
 //! where the changed set is unknown, it judges the list's form alone: no entry
@@ -26,21 +29,19 @@
 
 pub mod branch;
 pub mod configured;
+pub mod declared;
 pub mod facts;
 pub mod growth;
 pub mod list;
 pub mod listed;
+pub mod reader;
 pub mod weakened;
 
-use crate::context::{Change, Changed, Context};
+use crate::context::{Change, Changed, Context, NO_COMMIT};
 use crate::finding::Outcome;
 use crate::known::list::{List, PATH};
 use crate::stage::{Decision, Kind, Stage};
 use crate::system::System;
-
-/// What the changed set says it is measured from in a repository with no
-/// commit.
-const NO_COMMIT: &str = "no commit";
 
 /// The stage that judges the list's form, `KNOWN-001` and `TEST-016`.
 #[derive(Clone, Copy, Debug)]

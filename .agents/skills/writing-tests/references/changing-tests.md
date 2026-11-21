@@ -13,10 +13,28 @@ state it. In short, against the base:
 - **removed:** the base holds a test that the change does not, by its name
   in its file. A rename, or a move to another file, is a removal there.
 - **skipped:** in Rust, `#[ignore]`, a `cfg_attr` that gives it, or a
-  `#[cfg(…)]` other than `#[cfg(test)]` around it; in a model, a `skip` or
-  `xfail` decorator, call or `pytestmark`.
+  `#[cfg(…)]` other than `#[cfg(test)]` on it or a module around it, or an
+  inner `#![cfg(…)]` at the top of its file; in a model, a `skip` or
+  `xfail` decorator, call or `pytestmark`. An item under `cfg` inside a
+  test's body skips nothing.
 - **loosened:** a test that remains holds fewer oracles, the assertions that
-  `facts.rs` lists for each language.
+  `facts.rs` lists for each language: a macro named alone or by its path
+  (`std::assert_eq!`), `#[should_panic]`, and its `expected` unless that is
+  the empty text.
+- **unhooked:** the change removes the `mod` line that declares its file,
+  marks that line to be skipped, or deletes or renames the file that holds
+  the line, so that no line declares the file
+  (`tools/xtask/src/known/declared.rs`). Each test of the file counts.
+
+A test is a function under an attribute whose path ends in `test`, or under
+a `cfg_attr` that gives one after its condition, three deep, where the
+harness collects it: never in a function's body or a `const` block.
+
+The reader cannot be made to read nothing: ast-grep reads copies of each
+side under the tool's own configuration, and a file it gives no answer for
+is its failure, never a file with no tests
+(`tools/xtask/src/known/reader.rs`). A comment that silences ast-grep in a
+changed file is `LINTS-002`, and no trailer admits it.
 
 A change to a model's `pyproject.toml` that deselects, ignores or filters
 tests, and a `conftest.py` that skips or deselects one, are read the same
@@ -33,7 +51,8 @@ which.
 
 A commit of the branch answers for one test with a `Test-Change` trailer in
 the last paragraph of its message: the test's path, `::`, its name in the
-file, then the reason in a sentence. `TEST-016`'s fix prints the trailer
+file, then the reason in a sentence. A trailer with no reason, or with the
+fix's own `<reason>`, admits nothing. `TEST-016`'s fix prints the trailer
 with the path and the name filled in, and `tools/AGENTS.md` gives the
 command. For a test in a module's `mod tests`, the name includes the module,
 in the form of the example in the first lines of `weakened.rs`:

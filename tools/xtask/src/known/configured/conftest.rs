@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::context::Context;
 use crate::finding::Outcome;
 use crate::known::configured::Left;
-use crate::known::weakened::{given, scanned, written};
+use crate::known::reader::{given, scanned, written};
 use crate::system::System;
 
 /// The rules that read what a `conftest.py` holds that can leave a test out.
