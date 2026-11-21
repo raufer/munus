@@ -2,10 +2,17 @@
 //! What the tests hand the suite: places in memory, each under a name of its own, a clock that
 //! runs back on every read, and work run at once on a thread of its own, each future driven by
 //! parking its thread until it is woken.
+//!
+//! A future that wakes itself, as the suite's look for work beside it does, is polled again only
+//! after its thread has given way to the system's scheduler, so that a look costs a turn of the
+//! scheduler and gives a reader the machine starves its turn. The suite's patience is then a
+//! count of those turns: on a loaded machine, twelve stores' tests at once, a writer waited at
+//! most 31,969 of them for its readers on a file and 8,780 in memory, against 421,461 spins when
+//! it did not give way.
 
 use std::future::ready;
 use std::pin::pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, Thread};
@@ -28,6 +35,10 @@ impl Clock for Backward {
         Time(1_000_000 - self.reads.fetch_add(1, Ordering::SeqCst))
     }
 }
+
+/// How many turns of the scheduler a clause gives work beside it, thirty times the most a
+/// writer waited on a loaded machine.
+pub const PATIENCE: u64 = 1_000_000;
 
 /// A factory of places in memory, each named by the factory's word and a count.
 pub struct Places {
@@ -68,35 +79,62 @@ impl Factory for Places {
         T: Send + 'static,
         W: Future<Output = T> + Send + 'static,
     {
-        let slot = Arc::new(Mutex::new(Slot::Waiting(None)));
-        let done = Finish(Arc::clone(&slot));
-        thread::spawn(move || {
-            let given = drive(work);
-            done.give(given);
-        });
-        Finished(slot)
+        apart(work)
+    }
+
+    fn patience(&self) -> u64 {
+        PATIENCE
     }
 }
 
-/// Drives a future on the current thread to its end, parking the thread until it is woken.
+/// Begins `work` at once on a thread of its own, and returns a future of what it gives.
+pub fn apart<T, W>(work: W) -> impl Future<Output = T> + Send
+where
+    T: Send + 'static,
+    W: Future<Output = T> + Send + 'static,
+{
+    let slot = Arc::new(Mutex::new(Slot::Waiting(None)));
+    let done = Finish(Arc::clone(&slot));
+    thread::spawn(move || {
+        let given = drive(work);
+        done.give(given);
+    });
+    Finished(slot)
+}
+
+/// Drives a future on the current thread to its end, parking the thread until it is woken, and
+/// giving way to the scheduler first where the future woke itself.
 pub fn drive<F: Future>(future: F) -> F::Output {
     let mut future = pin!(future);
-    let waker = Waker::from(Arc::new(Unpark(thread::current())));
+    let unpark = Arc::new(Unpark {
+        thread: thread::current(),
+        woken: AtomicBool::new(false),
+    });
+    let waker = Waker::from(Arc::clone(&unpark));
     let mut context = Context::from_waker(&waker);
     loop {
         if let Poll::Ready(given) = future.as_mut().poll(&mut context) {
             return given;
         }
+        if unpark.woken.swap(false, Ordering::SeqCst) {
+            thread::yield_now();
+        }
         thread::park();
     }
 }
 
-/// A waker that unparks the thread that drives a future.
-struct Unpark(Thread);
+/// A waker that unparks the thread that drives a future, and keeps that it was woken.
+struct Unpark {
+    /// The thread that drives the future.
+    thread: Thread,
+    /// Whether it was woken since the driver last looked.
+    woken: AtomicBool,
+}
 
 impl Wake for Unpark {
     fn wake(self: Arc<Self>) {
-        self.0.unpark();
+        self.woken.store(true, Ordering::SeqCst);
+        self.thread.unpark();
     }
 }
 
