@@ -33,6 +33,18 @@ type Regions = Vec<Vec<(String, String)>>;
 /// Commits a step if its numbers are below 2^63, its era is the store's, the space's head the one
 /// it expects and each signal it rests on unchanged.
 pub(crate) fn commit(connection: &mut Connection, step: &Step) -> Result<Commit, Error> {
+    committed(connection, step, |_| Ok(()))
+}
+
+/// Commits a step as [`commit`] does, and runs `inside` in its transaction right after the check
+/// of the era: the point inside the commit where the crate's tests inject a fault, which rolls
+/// the whole step back. A commit answers only once COMMIT has returned, and on a file that is
+/// once the step is flushed.
+pub(crate) fn committed(
+    connection: &mut Connection,
+    step: &Step,
+    inside: impl FnOnce(&Transaction<'_>) -> Result<(), Error>,
+) -> Result<Commit, Error> {
     bounded(step)?;
     let commit = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -41,6 +53,7 @@ pub(crate) fn commit(connection: &mut Connection, step: &Step) -> Result<Commit,
     if !current {
         return Err(Error::StaleEra);
     }
+    inside(&commit)?;
     if now.at != step.expected {
         return Ok(Commit::Moved(Moved::Head { now: now.at }));
     }

@@ -4,7 +4,11 @@
 //! that no answer shows for three steps; on the kernel's driver, against the tool's own vectors,
 //! the kit's first and what the ledger keeps; the committed schemas; what a run says; the floor
 //! under a run, the file of the vectors that pass; and what a seeded walk of the model and the
-//! kernel found beyond the kit, recorded from the model.
+//! kernel found beyond the kit, recorded from the model; and the walk itself.
+
+// The kernel's own tests name its crate `munus_kernel`; the ledger's laws, which `walk/laws.rs`
+// takes from them unchanged, are read here under that name.
+extern crate kernel as munus_kernel;
 
 #[cfg(test)]
 mod budget;
@@ -20,6 +24,8 @@ mod said;
 mod stand_in;
 #[cfg(test)]
 mod vectors;
+#[cfg(test)]
+mod walk;
 #[cfg(test)]
 mod walked;
 

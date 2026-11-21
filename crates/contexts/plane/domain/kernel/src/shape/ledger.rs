@@ -120,6 +120,55 @@ pub enum Signal {
     Wait,
 }
 
+/// The last value of a signal, for what it names: when it came, and when what it names next
+/// falls due, as the section that decides the signal says (§1.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Kept {
+    /// When it came.
+    pub at: Time,
+    /// When what it names next falls due, or none.
+    pub due: Option<Time>,
+}
+
+/// What the plane keeps of a signal, one case for each kind of signal it keeps: the signal's last
+/// value for what it names (§1.3). Closed: the section that builds a signal adds its case.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Signalled {
+    /// A heartbeat (§3.2): the hold it names, when it came, and when that hold next falls due.
+    Heartbeat {
+        /// The hold it names.
+        hold: Id,
+        /// Its value.
+        kept: Kept,
+    },
+}
+
+impl Signalled {
+    /// Returns which signal it is.
+    #[must_use]
+    pub const fn signal(&self) -> Signal {
+        match self {
+            Self::Heartbeat { hold: _, kept: _ } => Signal::Heartbeat,
+        }
+    }
+
+    /// Returns what it names.
+    #[must_use]
+    pub const fn about(&self) -> &Id {
+        match self {
+            Self::Heartbeat { hold, kept: _ } => hold,
+        }
+    }
+
+    /// Returns its value.
+    #[must_use]
+    pub const fn kept(&self) -> Kept {
+        match self {
+            Self::Heartbeat { hold: _, kept } => *kept,
+        }
+    }
+}
+
 /// A fact at the value a verdict gives it, put whole (§1.2, §8.1, step 6): what a step makes or
 /// moves, so that what applies a verdict computes nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]

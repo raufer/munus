@@ -37,6 +37,16 @@
 //! It drops the first migration's `measure`, whose group held parties alone: until it, the store
 //! had only ever been opened in memory, so no database held a row of it. From the store on a file
 //! onward, a migration never drops what may hold data.
+//!
+//! The fourth keeps the store's time in the database, so that every connection and every process
+//! on one file shares it:
+//!
+//! | Table | What it serves |
+//! |---|---|
+//! | `clock` | the latest time the store gave, in one row: the store's time is never before it |
+//!
+//! A file holds the schema at the version it was made at, and a store opens only a file at the
+//! version it reads; moving a file forward is a command of the host's.
 
 use rusqlite::{Connection, TransactionBehavior};
 use store::Error;
@@ -117,8 +127,19 @@ CREATE TABLE appended (
 CREATE INDEX appended_group ON appended (space, measure, grouped, revision, place);
 ";
 
+/// The fourth migration: the store's time, shared by every connection on the database.
+const CLOCK: &str = "
+CREATE TABLE clock (one INTEGER PRIMARY KEY CHECK (one = 1), latest INTEGER NOT NULL) STRICT;
+INSERT INTO clock (one, latest) VALUES (1, 0);
+";
+
 /// Every migration, in the order it is applied.
-const MIGRATIONS: [&str; 3] = [LEDGER, BESIDE, APPENDED];
+const MIGRATIONS: [&str; 4] = [LEDGER, BESIDE, APPENDED, CLOCK];
+
+/// Returns the version of the schema the store reads: the number of its migrations.
+pub(crate) fn version() -> i64 {
+    i64::try_from(MIGRATIONS.len()).unwrap_or(i64::MAX)
+}
 
 /// Makes the schema in a database that holds none: applies every migration and sets the
 /// schema's version, in one transaction.
@@ -131,17 +152,16 @@ pub(crate) fn make(connection: &mut Connection) -> Result<(), Error> {
     let made = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(fault)?;
-    let version: i64 = made
+    let holds: i64 = made
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .map_err(fault)?;
-    if version != 0 {
+    if holds != 0 {
         return Err(Error::Unavailable);
     }
     for migration in MIGRATIONS {
         made.execute_batch(migration).map_err(fault)?;
     }
-    let version = i64::try_from(MIGRATIONS.len()).map_err(|_| Error::Unavailable)?;
-    made.pragma_update(None, "user_version", version)
+    made.pragma_update(None, "user_version", version())
         .map_err(fault)?;
     made.commit().map_err(fault)
 }
@@ -151,7 +171,69 @@ mod tests {
     use rusqlite::Connection;
     use store::Error;
 
-    use super::make;
+    use super::{MIGRATIONS, make};
+
+    /// The 64-bit FNV-1a hash of each migration that has landed, in the order of the list.
+    ///
+    /// A file keeps what its migrations made, so a migration that has landed never changes: a
+    /// change to its text, a space or a comment included, changes its hash here and fails the
+    /// test that holds it. A migration added at the end of the list adds its hash here.
+    const LANDED: [u64; 4] = [
+        0x3636_16c9_c39b_01a5,
+        0x1e41_0348_3bf9_ef81,
+        0xb41e_309e_616f_44bf,
+        0x1015_ef38_4f84_d0bb,
+    ];
+
+    /// How many migrations landed while the store had only been opened in memory; each after
+    /// them drops nothing.
+    const IN_MEMORY_ALONE: usize = 3;
+
+    /// Returns the 64-bit FNV-1a hash of a text, a hash no dependency is needed for.
+    fn hashed(text: &str) -> u64 {
+        text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        })
+    }
+
+    /// Every migration that has landed keeps its text.
+    ///
+    /// Scenario: the store's list of migrations, each hashed whole and compared with the hash
+    /// it had when it landed.
+    ///
+    /// Expected behavior:
+    /// - the list holds a hash for every migration and no more;
+    /// - each migration's hash is the one it landed with.
+    #[test]
+    fn every_migration_that_has_landed_keeps_its_text() {
+        let found: Vec<u64> = MIGRATIONS
+            .iter()
+            .map(|migration| hashed(migration))
+            .collect();
+
+        assert_eq!(found.len(), LANDED.len());
+        assert_eq!(found, LANDED);
+    }
+
+    /// No migration after those of the store in memory alone drops anything.
+    ///
+    /// Scenario: every migration after the third, the last made while no file had held a store,
+    /// read for the word that drops a table, a column, an index or a trigger, in any case.
+    ///
+    /// Expected behavior:
+    /// - none of them holds it.
+    #[test]
+    fn no_migration_after_those_of_the_store_in_memory_alone_drops_anything() {
+        let dropping: Vec<usize> = MIGRATIONS
+            .iter()
+            .enumerate()
+            .skip(IN_MEMORY_ALONE)
+            .filter(|(_, migration)| migration.to_uppercase().contains("DROP"))
+            .map(|(place, _)| place + 1)
+            .collect();
+
+        assert_eq!(dropping, Vec::<usize>::new());
+    }
 
     /// The schema's version is the number of migrations, and a schema is made once.
     ///
@@ -159,8 +241,8 @@ mod tests {
     /// to make it again.
     ///
     /// Expected behavior:
-    /// - after the first, `user_version` is 3, the number of migrations;
-    /// - the second answers `unavailable`, and the version is still 3.
+    /// - after the first, `user_version` is 4, the number of migrations;
+    /// - the second answers `unavailable`, and the version is still 4.
     #[test]
     fn the_schema_s_version_is_the_number_of_migrations_and_a_schema_is_made_once() {
         let mut connection = Connection::open_in_memory().unwrap();
@@ -174,8 +256,8 @@ mod tests {
         let after_first = version(&connection);
         let second = make(&mut connection);
 
-        assert_eq!((first, after_first), (Ok(()), 3));
-        assert_eq!((second, version(&connection)), (Err(Error::Unavailable), 3));
+        assert_eq!((first, after_first), (Ok(()), 4));
+        assert_eq!((second, version(&connection)), (Err(Error::Unavailable), 4));
     }
 
     /// An entry is never updated nor removed, whatever asks it of the database.

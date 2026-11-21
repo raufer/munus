@@ -6,11 +6,11 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use crate::ledger::signal::Kept;
+use crate::ledger::signal::kept;
 use crate::saying::task;
-use crate::shape::ask::Verdict;
+use crate::shape::ask::{Heard, Verdict};
 use crate::shape::ledger::{
-    Carried, Entry, Fact, Generation, Grouped, Id, Measure, Meter, Name, Signal, Time,
+    Carried, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name, Signal, Time,
 };
 use crate::shape::seats::{Hold, Role, Seat};
 use crate::shape::turn::{Served, Turn};
@@ -54,20 +54,7 @@ pub fn apply(mut state: State, verdict: &Verdict) -> State {
     state.entries.extend(verdict.entries().cloned());
     let stepped = verdict.entries().last().map(|entry| entry.time);
     for fact in &verdict.facts {
-        match fact {
-            Fact::Role(role) => {
-                state.roles.insert(role.name.clone(), role.clone());
-            }
-            Fact::Hold(hold) => {
-                state.facts.insert(held(hold).clone(), fact.clone());
-            }
-            Fact::Message(message) => {
-                state.facts.insert(message.id.clone(), fact.clone());
-            }
-            Fact::Task(task) => {
-                state.facts.insert(task::id(task).clone(), fact.clone());
-            }
-        }
+        state = put(state, fact);
     }
     for carried in &verdict.budgets {
         state.budgets.insert(
@@ -93,6 +80,52 @@ pub fn apply(mut state: State, verdict: &Verdict) -> State {
     }
     for turn in &verdict.turns {
         state.turns.insert(turned(turn), turn.clone());
+    }
+    state
+}
+
+/// Returns `state` with what a signal's decider decided folded in, as a verdict is (§1.3, §9,
+/// clause 7): the plane's entries that followed appended, each fact they move put at its new
+/// value, what they serve appended to each head, and the signal's last value kept where the plane
+/// kept one, by `signal::kept`, the one place that writes it. A signal heard and kept nothing of,
+/// and a refused one, move nothing but what followed on their way, which their decider holds to;
+/// the signal itself takes no revision. A signal's outcome has one kind of entry alone, what fell
+/// due on its way, in order: no take it lands, no entry of its own and nothing after it, so it has
+/// no order of entries to keep beside a verdict's.
+#[must_use]
+pub fn heard(mut state: State, heard: &Heard) -> State {
+    state.entries.extend(heard.due.iter().cloned());
+    for fact in &heard.facts {
+        state = put(state, fact);
+    }
+    for served in &heard.heads {
+        state
+            .heads
+            .entry(served.seat.clone())
+            .or_default()
+            .push(served.clone());
+    }
+    if let Ok(Some(signalled)) = &heard.kept {
+        state = kept(state, signalled);
+    }
+    state
+}
+
+/// Returns `state` with `fact` put at its value: a role by its name, any other fact by its id.
+fn put(mut state: State, fact: &Fact) -> State {
+    match fact {
+        Fact::Role(role) => {
+            state.roles.insert(role.name.clone(), role.clone());
+        }
+        Fact::Hold(hold) => {
+            state.facts.insert(held(hold).clone(), fact.clone());
+        }
+        Fact::Message(message) => {
+            state.facts.insert(message.id.clone(), fact.clone());
+        }
+        Fact::Task(task) => {
+            state.facts.insert(task::id(task).clone(), fact.clone());
+        }
     }
     state
 }

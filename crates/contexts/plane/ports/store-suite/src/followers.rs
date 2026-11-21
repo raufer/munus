@@ -297,9 +297,11 @@ where
 ///
 /// Three workload steps and an entry at a later generation are written in one space, one step in
 /// another. In the first, a cursor past the head, one inside the jump to the later generation, one
-/// at the next revision of the earlier generation, and one at revision 0 of generation 1 are
-/// each too old; the empty cursor gives every entry, the head none, and an entry's own bookmark
-/// the entries after it. In the other space, a cursor of an entry of the first that it does not
+/// at the next revision of the earlier generation, one at revision 0 of generation 1, and two at
+/// an entry's revision under the other generation (generation 2 at the second entry's revision,
+/// generation 1 at the later entry's) are each too old, since a bookmark names an entry by both
+/// numbers; the empty cursor gives every entry, the head none, and an entry's own bookmark the
+/// entries after it. In the other space, a cursor of an entry of the first that it does not
 /// hold is too old, and so is the bookmark of the first space's later entry.
 ///
 /// # Errors
@@ -320,7 +322,14 @@ where
             let jump = step(&a, era, third, vec![later.clone()], Vec::new());
             judge::landed(&commit(&store, jump).await, later.at)?;
             steps(&store, &b, era, 1, 1).await?;
-            let named = [at(2, end + 6), at(2, end + 2), at(1, end + 1), at(1, 0)];
+            let named = [
+                at(2, end + 6),
+                at(2, end + 2),
+                at(1, end + 1),
+                at(1, 0),
+                at(2, 2),
+                at(1, end + 5),
+            ];
             for (s, cursor) in named
                 .into_iter()
                 .map(|cursor| (&a, cursor))

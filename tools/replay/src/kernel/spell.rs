@@ -11,9 +11,10 @@
 //! kernel compares digests and never makes one, and the kit compares none.
 
 use kernel::acts::rule::Rule;
-use kernel::acts::{Made, Stated, Taking};
+use kernel::acts::{Made, Releasing, Revoking, Stated, Taking};
 use kernel::saying::send::Send;
 use kernel::seats::declare::Declaration;
+use kernel::seats::end::{Release, Revoke};
 use kernel::seats::take::Take;
 use kernel::shape::ledger::{Amount, Digest, Id, Meter, Name, Space, Time};
 use kernel::shape::parties::{Capacity, Credential, Principal};
@@ -63,6 +64,8 @@ pub fn made(step: &Map<String, Value>, space: &Space, made: &str) -> Built<Made>
         Some("rule") => rule(step),
         Some("take") => take(step, space),
         Some("send") => send(step, space),
+        Some("release") if step.contains_key("hold") => release(step),
+        Some("revoke") if step.contains_key("hold") => revoke(step),
         Some(_) | None => return Built::NotBuilt(words(step)),
     };
     let stated = match stated {
@@ -267,3 +270,32 @@ fn budget(value: &Value) -> Option<Vec<(Meter, Amount)>> {
         .map(|(named, amount)| Some((Meter(Name(named.clone())), Amount(amount.as_i64()?))))
         .collect()
 }
+
+/// A `release` of a hold, by its id.
+fn release(step: &Map<String, Value>) -> Result<Stated, String> {
+    beyond(step, &["hold"])?;
+    let hold = step
+        .get("hold")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "a release of a hold that is no id".to_owned())?;
+    Ok(Stated::Release(Releasing::Hold(Release {
+        hold: Id(hold.to_owned()),
+    })))
+}
+
+/// A `revoke` of a hold, by its id, with its ground.
+fn revoke(step: &Map<String, Value>) -> Result<Stated, String> {
+    beyond(step, &["hold", "ground"])?;
+    let field = |key: &str| {
+        step.get(key)
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("a revoke of a hold with no `{key}`"))
+    };
+    Ok(Stated::Revoke(Revoking::Hold(Revoke {
+        hold: Id(field("hold")?.to_owned()),
+        ground: Name(field("ground")?.to_owned()),
+    })))
+}
+
+#[cfg(test)]
+mod tests;

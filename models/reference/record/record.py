@@ -14,7 +14,8 @@ leave the same state, fingerprint for fingerprint, or the path is cut there. The
 that replay, and the model's ids are given names in the order they first appear (`record/places.py`).
 
 Every test of the suite is in the report, `spec/recorded.json`: recorded, with its vectors, or not, with why. The tests
-that hold the recorded vectors against the model (`HOLDERS`) are no scenarios, and are left out by name.
+that are no scenarios (`EXCLUDED`) are left out by name, each with its reason: those that hold the recorded vectors
+against the model (`HOLDERS`), and those that walk the model for the replayer (`WALKERS`).
 """
 import copy
 import functools
@@ -53,6 +54,20 @@ HOLDERS = frozenset("tests/test_vectors.py::" + name for name in (
     "test_the_report_accounts_for_every_test_of_the_suite",
     "test_every_section_of_the_text_carries_a_vector_or_a_mark",
 ))
+
+# The tests that walk the model for the replayer (`record/walk.py`): no scenarios, so never recorded.
+WALKERS = frozenset("tests/test_walk.py::" + name for name in (
+    "test_a_seed_walked_twice_gives_the_same_lines",
+    "test_a_recorded_walk_is_what_its_seed_gives_today",
+    "test_a_step_withdrawn_leaves_the_names_the_reads_and_the_state_as_they_were",
+    "test_a_read_named_unread_is_never_stated_again",
+    "test_a_heartbeat_on_a_binding_from_one_that_attends_its_seat_and_did_not_take_it_is_known",
+    "test_a_release_with_something_due_on_what_it_names_is_known",
+))
+
+# Each test that is no scenario, with the reason the report gives for it.
+EXCLUDED = {**{test: "holds the recorded vectors against the model: it is no scenario" for test in HOLDERS},
+            **{test: "walks the model for the replayer: it is no scenario" for test in WALKERS}}
 
 # ---- the model's inputs, and what each is in the specification's terms ----
 INPUTS = {
@@ -1200,11 +1215,11 @@ def pytest_configure(config):
 
 
 def pytest_collection_modifyitems(config, items):
-    """Leaves the holders out of the run, since they read what the run writes, and puts each in the report."""
-    for item in [item for item in items if item.nodeid in HOLDERS]:
+    """Leaves the tests that are no scenarios out of the run, the holders since they read what the run writes and the
+    walkers since they walk the model for the replayer, and puts each in the report with its reason."""
+    for item in [item for item in items if item.nodeid in EXCLUDED]:
         items.remove(item)
-        RESULTS.append(dict(nodeid=item.nodeid, status="excluded",
-                            reason="holds the recorded vectors against the model: it is no scenario"))
+        RESULTS.append(dict(nodeid=item.nodeid, status="excluded", reason=EXCLUDED[item.nodeid]))
 
 
 @pytest.hookimpl(hookwrapper=True)

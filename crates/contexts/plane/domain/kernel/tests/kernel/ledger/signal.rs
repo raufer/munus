@@ -23,7 +23,7 @@ fn full(state: &State) -> bool {
 /// kept last.
 ///
 /// Scenario: the walks of the order, 300 of 50 moves each, drawn from the seeds 0 to 299, in
-/// which heartbeats and progress about the space's holds come between takes, refusals,
+/// which heartbeats about the space's holds come between takes, refusals,
 /// backups and restores; each take's verdict declares a role, serves a head, gives a budget and
 /// appends to a measure, so that the state a signal meets holds every part it must leave as it
 /// is (§1.3, §9, clause 7).
@@ -49,8 +49,8 @@ fn a_signal_moves_no_revision_and_its_last_value_is_the_one_kept() {
             assert_eq!(
                 walk.state
                     .signals
-                    .get(&(signalled.signal, signalled.about.clone())),
-                Some(&signalled.kept),
+                    .get(&(signalled.signal(), signalled.about().clone())),
+                Some(&signalled.kept()),
                 "seed {seed}, move {step}"
             );
         }

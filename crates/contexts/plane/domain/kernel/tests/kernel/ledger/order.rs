@@ -4,15 +4,15 @@
 
 use munus_kernel::ledger::budget::given;
 use munus_kernel::ledger::order::{next, older, restored};
-use munus_kernel::ledger::signal::{Kept, Signalled, kept};
+use munus_kernel::ledger::signal::kept;
 use munus_kernel::ledger::{State, apply};
 use munus_kernel::seats::take::begun;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::Verdict;
 use munus_kernel::shape::envelope::Declared;
 use munus_kernel::shape::ledger::{
-    Amount, Appended, Bookmark, Budget, Digest, Effect, Entry, Fact, Generation, Grouped, Id,
-    Measure, Meter, Outcome, Revision, Signal, Time,
+    Amount, Appended, Bookmark, Budget, Digest, Effect, Entry, Fact, Generation, Grouped, Id, Kept,
+    Measure, Meter, Outcome, Revision, Signalled, Time,
 };
 use munus_kernel::shape::machine::{Reaction, Refusal, Values};
 use munus_kernel::shape::parties::{Author, Party, Plane};
@@ -180,15 +180,10 @@ impl Walk {
         Move::Verdict
     }
 
-    /// A heartbeat or progress about a hold, kept beside the ledger.
+    /// A heartbeat about a hold, kept beside the ledger.
     fn signal(&mut self, seeded: &mut Seeded) -> Move {
-        let signalled = Signalled {
-            signal: if seeded.one_in(2) {
-                Signal::Heartbeat
-            } else {
-                Signal::Progress
-            },
-            about: Id(format!("hold-{}", seeded.below(self.taken + 1))),
+        let signalled = Signalled::Heartbeat {
+            hold: Id(format!("hold-{}", seeded.below(self.taken + 1))),
             kept: Kept {
                 at: self.now,
                 due: Some(Time(self.now.0 + 30)),
@@ -299,7 +294,7 @@ fn entry(at: Bookmark, time: Time, act: Act, outcome: Outcome, effects: Vec<Id>)
 /// Scenario: 300 walks of 50 moves each, drawn from the seeds 0 to 299, each entry placed by the
 /// ledger's order after the head, the clock moving on by less than 5 seconds a move: takes of a
 /// seat of one place, each fixing its hold's token; refused acts; up to two of the plane's
-/// reactions falling due on a step's way; heartbeats and progress; backups; and restores of the
+/// reactions falling due on a step's way; heartbeats; backups; and restores of the
 /// last backup, each its own entry then the end of each hold live in it (§1.1, §9, clause 4, P8,
 /// P10).
 ///

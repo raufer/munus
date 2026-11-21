@@ -5,17 +5,19 @@
 //! as none, in a capacity it names, under the id its client made and the digest of what it says
 //! (§2, §8.1, §9, clause 3). What it states is one case for each act the kernel takes; each
 //! case's fields are its section's: a `take`'s in `seats`, a `send`'s in `saying`, a `rule`'s
-//! in [`rule`].
+//! in [`rule`]. A word that acts on more than one kind of thing names its target as a closed
+//! sum: [`Taking`], [`Releasing`], [`Revoking`].
 
 pub mod rule;
 
 use alloc::vec;
 
 use crate::saying::send::Send;
+use crate::seats::end::{Release, Revoke};
 use crate::seats::take::Take;
 use crate::shape::act::Act;
 use crate::shape::envelope::{Declared, Said};
-use crate::shape::ledger::{Digest, Id, Space};
+use crate::shape::ledger::{Digest, Id, Name, Space};
 use crate::shape::parties::{Capacity, Credential};
 use crate::shape::seats::Seat;
 
@@ -47,6 +49,10 @@ pub enum Stated {
     Take(Taking),
     /// A `send` to one seat.
     Send(Send),
+    /// A `release`, of what it names.
+    Release(Releasing),
+    /// A `revoke`, of what it names.
+    Revoke(Revoking),
 }
 
 /// What a `take` takes, a closed sum of its targets (§3.3, §4.4, §7): a word that acts on more
@@ -57,6 +63,22 @@ pub enum Taking {
     Seat(Take),
 }
 
+/// What a `release` releases, a closed sum of its targets (§3.3, rule 4; §4.4; §7): a word that
+/// acts on more than one kind of thing names its target. The kernel releases a hold alone so far.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Releasing {
+    /// A hold, by the holder it covers or the seat that holds it.
+    Hold(Release),
+}
+
+/// What a `revoke` revokes, a closed sum of its targets (§3.3, rule 4; §7; §10): a word that acts
+/// on more than one kind of thing names its target. The kernel revokes a hold alone so far.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Revoking {
+    /// A hold, by a party with the power.
+    Hold(Revoke),
+}
+
 impl Stated {
     /// Returns the act's word of §7's closed set.
     #[must_use]
@@ -65,11 +87,14 @@ impl Stated {
             Self::Rule(_) => Act::Rule,
             Self::Take(_) => Act::Take,
             Self::Send(_) => Act::Send,
+            Self::Release(_) => Act::Release,
+            Self::Revoke(_) => Act::Revoke,
         }
     }
 
     /// Returns what the act's entry records of what it stated (§1.1): a role's name for a
-    /// `rule` that declares it, a seat's role and point for a `take`, the address for a `send`.
+    /// `rule` that declares it, a seat's role and point for a `take`, the address for a `send`,
+    /// and how a hold ended for a `release` and a `revoke` of one (§1.1's table).
     #[must_use]
     pub fn declared(&self) -> Declared {
         let said = match self {
@@ -82,6 +107,8 @@ impl Stated {
                 Said::Name(take.seat.point.clone()),
             ],
             Self::Send(send) => vec![Said::Seat(send.to.clone())],
+            Self::Release(Releasing::Hold(_)) => vec![Said::Name(Name("released".into()))],
+            Self::Revoke(Revoking::Hold(_)) => vec![Said::Name(Name("revoked".into()))],
         };
         Declared {
             said,

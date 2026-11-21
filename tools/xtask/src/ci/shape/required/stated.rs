@@ -20,9 +20,9 @@ pub struct Held {
 /// tool against its pin, the shape, the workflow lint, the scan with its
 /// self-check, and `verify`; the crates' advisories and the site's audit;
 /// the check of the fetched tool's hash, the rules of `main` read and held;
-/// the plan's answer, the check of the hash, the run's own list of jobs, and
+/// the walk of the model and the kernel; the plan's answer, the check of the hash, the run's own list of jobs, and
 /// the verdict.
-pub const REQUIRED: [(&str, &[Held]); 5] = [
+pub const REQUIRED: [(&str, &[Held]); 6] = [
     (
         "plan",
         &[
@@ -163,6 +163,16 @@ pub const REQUIRED: [(&str, &[Held]); 5] = [
         ],
     ),
     (
+        "walk",
+        &[Held {
+            name: "Walk the model and the kernel from fresh seeds",
+            script: &[
+                "cargo run --locked --quiet --release --package replay -- --walk \"$((RUN * 100))-$((RUN * 100 + 99))\" --steps 60 --record \"$RUNNER_TEMP/walks\"",
+            ],
+            env: &[("RUN", "${{ github.run_number }}")],
+        }],
+    ),
+    (
         "ci-ok",
         &[
             Held {
@@ -234,7 +244,7 @@ pub const REQUIRED: [(&str, &[Held]); 5] = [
 /// For each job of [`REQUIRED`], the words by which a line names one of its
 /// commands, or what one is given: a word that ends in `=` names an
 /// assignment to that name.
-pub const NAMES: [(&str, &[&[&str]]); 5] = [
+pub const NAMES: [(&str, &[&[&str]]); 6] = [
     (
         "plan",
         &[&["ci", "plan"], &["cargo", "build"], &["sha256sum"]],
@@ -261,6 +271,7 @@ pub const NAMES: [(&str, &[&[&str]]); 5] = [
             &["$RUNNER_TEMP/rules.json"],
         ],
     ),
+    ("walk", &[&["--walk"]]),
     (
         "ci-ok",
         &[

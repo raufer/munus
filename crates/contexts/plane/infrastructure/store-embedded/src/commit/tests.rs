@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a commit writes that no call of the port reads back yet: each entry's content, a fact's
 //! rows by party and its due time, what a step adds to a measure and how far a seat's head has
-//! advanced. Each is read from its table, so that a step that leaves one out is seen.
+//! advanced. Each is read from its table, so that a step that leaves one out is seen. And a fault
+//! injected at the point inside the commit, after the check of the era.
 
 use kernel::shape::ledger::{
     Bookmark, Generation, Grouped, Id, Measure, Name, Revision, Space, Time,
@@ -9,9 +10,9 @@ use kernel::shape::ledger::{
 use kernel::shape::parties::{Author, Party, Plane};
 use kernel::shape::seats::Seat;
 use rusqlite::Connection;
-use store::{Appended, Commit, Era, Fact, Keys, Recorded, Step};
+use store::{Appended, Commit, Era, Error, Fact, Keys, Recorded, Step};
 
-use super::commit;
+use super::{commit, committed};
 use crate::schema;
 
 /// The head of a space with no entry.
@@ -243,4 +244,57 @@ fn what_a_step_adds_to_a_measure_stands_at_the_time_of_its_last_entry() {
         ),
         ["2 5 3"]
     );
+}
+
+/// A fault inside the commit after the check of the era writes nothing, and the step lands after.
+///
+/// Scenario: on a schema in memory, a fault is injected at the point inside the commit, after the
+/// check of the era: once into a step of the plane on the empty head, after it has written a row
+/// of the space's head in the commit's transaction; once into a step of another era; and once
+/// into a step on a moved head. Then the first step is committed with no fault (§9, clause 2).
+///
+/// Expected behavior:
+/// - the faulted step answers `unavailable`, and no entry, content or head is kept;
+/// - the step of another era answers `stale_era`, and the fault is never reached;
+/// - the step on a moved head reaches the fault, and answers `unavailable`;
+/// - the step committed after lands at revision 1.
+#[test]
+fn a_fault_inside_the_commit_after_the_check_of_the_era_writes_nothing() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    schema::make(&mut connection).unwrap();
+    let mut stale = step(EMPTY, "one", b"content");
+    stale.era = Era(1);
+    let mut reached = Vec::new();
+
+    let faulted = committed(&mut connection, &step(EMPTY, "one", b"content"), |inside| {
+        inside
+            .execute(
+                "INSERT INTO head (space, generation, revision, time) VALUES ('a', 1, 9, 1)",
+                [],
+            )
+            .unwrap();
+        Err(Error::Unavailable)
+    });
+    let kept = table(
+        &connection,
+        "SELECT 'entry' FROM entry UNION ALL SELECT 'content' FROM content
+         UNION ALL SELECT 'head' FROM head",
+    );
+    let stale = committed(&mut connection, &stale, |_| {
+        reached.push("stale");
+        Err(Error::Unavailable)
+    });
+    let moved = committed(&mut connection, &step(at(4), "one", b""), |_| {
+        reached.push("moved");
+        Err(Error::Unavailable)
+    });
+    let after = commit(&mut connection, &step(EMPTY, "one", b"content"));
+
+    assert_eq!(
+        (faulted, kept),
+        (Err(Error::Unavailable), Vec::<String>::new())
+    );
+    assert_eq!(stale, Err(Error::StaleEra));
+    assert_eq!((moved, reached), (Err(Error::Unavailable), vec!["moved"]));
+    assert_eq!(after, Ok(Commit::Landed(at(1))));
 }

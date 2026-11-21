@@ -47,7 +47,7 @@ impl<C: Clock> Ledger for Embedded<C> {
     }
 
     async fn time(&self) -> Result<Time, Error> {
-        Ok(self.now())
+        self.now()
     }
 
     async fn commit(&self, step: Step) -> Result<Commit, Error> {
