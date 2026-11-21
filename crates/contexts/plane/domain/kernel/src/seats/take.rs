@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The take of a seat in its taker's own name (§3.1, §3.3): who may take it, whether a place is
-//! free, and the hold it begins.
+//! The take of a seat (§3.1, §3.3): who may take it, whether a place is free, and the hold it
+//! begins, a registration in its taker's own name or a binding made as a seat.
 
 use crate::shape::ledger::{Bookmark, Generation, Id, Time};
 use crate::shape::parties::Principal;
 use crate::shape::seats::{Eligible, Hold, Holder, Live, Region, Role, Seat, Token};
 
-/// A `take` of a seat in its taker's own name: a registration, where the seat is an agent's
-/// (§3.1, §7).
+/// A `take` of a seat (§3.1, §7): a registration, where the seat is an agent's and the take is
+/// made in its taker's own name; a binding, where it is made as an agent's seat.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Take {
     /// The seat it takes.
@@ -66,13 +66,14 @@ pub const fn one_place(role: &Role) -> bool {
     matches!(role.places.upper, Some(1))
 }
 
-/// Returns the hold that `principal`'s take of `seat` begins, a registration of one unit: its
-/// generation is one more than the holds begun at the seat (§3.3, rule 3), and its token the
-/// space's generation with, for a hold of one place, the revision of the take's entry, `at`.
+/// Returns the hold of one unit that a take of `seat` begins for `holder`, a registration for a
+/// principal and a binding for a seat: its generation is one more than the holds begun at the
+/// seat (§3.3, rule 3), and its token the space's generation with, for a hold of one place, the
+/// revision of the take's entry, `at`.
 #[must_use]
 pub fn begun(
     id: Id,
-    principal: Principal,
+    holder: Holder,
     seat: Seat,
     role: &Role,
     begun_before: u64,
@@ -81,7 +82,7 @@ pub fn begun(
 ) -> Hold {
     Hold::Live(Live {
         id,
-        holder: Holder::Principal(principal),
+        holder,
         region: Region::Seat(seat),
         units: 1,
         generation: Generation(begun_before.saturating_add(1)),

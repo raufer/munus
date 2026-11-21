@@ -48,12 +48,14 @@ pub struct Selection {
     pub digest: Digest,
 }
 
-/// What an act is made in beside the seat it is made as: another seat that seat holds, or a
-/// grant made to it (§2).
+/// What an act is made in beside the seat it is made as: another seat that seat holds, a hold of
+/// it by its id, or a grant made to it (§2; §3.2 and §8.1, step 5, name the hold).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Capacity {
     /// A seat that the seat acted as holds.
     Seat(Seat),
+    /// A hold that the seat acted as holds, by its id.
+    Hold(Id),
     /// A grant made to the seat acted as.
     Grant(Id),
 }
