@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match the rule that ast-grep is started one way, and each
+# of `invalid` must: each as a module of the tool would hold it.
+id: parser-start
+valid:
+  - |
+    let scan = Invocation::parser(Parser::Scan, &context.home, &args, &context.root);
+  - |
+    let version = Invocation::new("ast-grep", &["--version"], root);
+  - |
+    let tool = Tool::new("ast-grep", "Install it.");
+  - |
+    let status = Invocation::new("git", &["status"], root);
+invalid:
+  - |
+    let scan = Invocation::new("ast-grep", &args, &context.root);
+  - |
+    let scan = crate::system::Invocation::new("ast-grep", &["scan", "x"], root);
+  - |
+    let scan = Invocation {
+        program: "ast-grep".to_owned(),
+        args: Vec::new(),
+        cwd: root.to_path_buf(),
+        env: Vec::new(),
+        unset: Vec::new(),
+    };

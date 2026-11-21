@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# The tool starts ast-grep one way alone, `Invocation::parser` in
+# `src/system.rs`, which gives it the tool's own configuration and makes a
+# walk obey no `.ignore` file, so that no file of the tree, nor one above it,
+# changes what a scan reads. A start of ast-grep by `Invocation::new`, or by
+# an `Invocation` written out, goes round it; asking ast-grep its version
+# reads nothing, and is no start. ast-grep holds one rule to one id, so the
+# rule's id is its own, and its findings carry the stage's own id, which its
+# `metadata` names. What it does not see: the program named through a
+# constant or a variable. Review holds that.
+id: parser-start
+language: Rust
+severity: error
+message: ast-grep is started otherwise than through `Invocation::parser`, so a configuration or an ignore file of the tree can change what it reads.
+note: Start it with `Invocation::parser`, which gives it the tool's own configuration and makes a walk obey no `.ignore` file.
+files:
+  - "**/tools/xtask/src/**/*.rs"
+ignores:
+  - "**/tools/xtask/src/system.rs"
+rule:
+  any:
+    - kind: call_expression
+      all:
+        - has: { field: function, regex: '(^|::)Invocation\s*::\s*new$' }
+        - has:
+            field: arguments
+            has: { kind: string_literal, regex: '^"ast-grep"$', nthChild: 1 }
+      not:
+        has:
+          field: arguments
+          has: { stopBy: end, kind: string_literal, regex: '^"--version"$' }
+    - kind: struct_expression
+      all:
+        - has: { field: name, regex: '(^|::)Invocation$' }
+        - has: { stopBy: end, kind: string_literal, regex: '^"ast-grep"$' }
+metadata:
+  lint: ast-grep

@@ -9,9 +9,10 @@
 //! each other's copies. In a copy, the words that tell ast-grep to disregard
 //! its matches are spelt otherwise at the same length ([`defused`]), so no
 //! comment hides a test and every line and byte stays where it was. ast-grep
-//! is given a configuration of the tool's own, so it reads none of the
-//! project's; the copies follow `--`, so no name reads as an option; and they
-//! go in batches, so a change of any size fits a command line.
+//! is started the one way the tool starts it, [`Invocation::parser`], under
+//! the tool's own configuration, so it reads no other; the copies follow
+//! `--`, so no name reads as an option; and they go in batches, so a change of
+//! any size fits a command line.
 //!
 //! Every copy with text owes an answer: `rust-file` or `python-file` matches
 //! the root of every file that ast-grep reads. A copy with no answer was
@@ -26,7 +27,7 @@ use crate::finding::{Outcome, ToolFailure, relative};
 use crate::known::branch::{LINE, at_base, batches};
 use crate::known::facts::{self, Facts, RULES};
 use crate::stage::tool::Tool;
-use crate::system::{Invocation, System};
+use crate::system::{Invocation, Parser, System};
 
 /// The folder under the target directory that holds each checkout's copies.
 pub const FOLDER: &str = "xtask/known";
@@ -36,10 +37,6 @@ pub const DISREGARD: &str = "ast-grep-ignore";
 
 /// The same words, spelt so that ast-grep does not know them.
 const DEFUSED: &str = "ast-grep-ign0re";
-
-/// The configuration that ast-grep reads instead of the project's: no rule
-/// of its own, and no other language for any file.
-const CONFIG: &str = "ruleDirs: []\n";
 
 /// Returns `text` as ast-grep is given it: the words that tell it to
 /// disregard its matches spelt otherwise, at the same length.
@@ -336,8 +333,7 @@ pub fn written(
 ///
 /// # Errors
 ///
-/// Returns the failure of ast-grep when it cannot run or fails, or of
-/// `xtask` when its configuration cannot be written.
+/// Returns the failure of ast-grep when it cannot run or fails.
 pub fn scanned(
     context: &Context,
     system: &dyn System,
@@ -356,25 +352,15 @@ fn run(
     separator: &[&str],
     files: &[String],
 ) -> Result<String, Outcome> {
-    let config = folder(context).join("sgconfig.yml");
-    write(system, &config, CONFIG)?;
     let version = context.pin("ast-grep").unwrap_or("its pinned version");
     let tool = Tool::new(
         "ast-grep",
         &format!("Install it with `cargo install --locked ast-grep --version {version}`."),
     );
-    let config = config.to_string_lossy();
-    let mut args = vec![
-        "scan",
-        "--config",
-        &config,
-        "--inline-rules",
-        rules,
-        "--json=stream",
-    ];
+    let mut args = vec!["--inline-rules", rules, "--json=stream"];
     args.extend_from_slice(separator);
     args.extend(files.iter().map(String::as_str));
-    let invocation = Invocation::new("ast-grep", &args, &context.root);
+    let invocation = Invocation::parser(Parser::Scan, &context.home, &args, &context.root);
     let output = tool.launch(system, &invocation)?;
     let judged = tool.judge(&invocation, &output, Vec::new());
     if !judged.failures.is_empty() {

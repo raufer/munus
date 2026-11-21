@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use crate::affected::owner;
 use crate::context::{Context, Read, Reads};
-use crate::system::{Invocation, System};
+use crate::system::{Invocation, Parser, System};
 
 /// The rules that find a path that a crate's source reads.
 pub const RULES: &str = r"id: reads-include
@@ -55,9 +55,9 @@ pub fn read(context: &Context, system: &dyn System) -> Reads {
         .collect();
     folders.sort();
     folders.dedup();
-    let mut args = vec!["scan", "--inline-rules", RULES, "--json=stream", "--"];
+    let mut args = vec!["--inline-rules", RULES, "--json=stream", "--"];
     args.extend(folders.iter().map(String::as_str));
-    let invocation = Invocation::new("ast-grep", &args, &context.root);
+    let invocation = Invocation::parser(Parser::Scan, &context.home, &args, &context.root);
     match system.run(&invocation) {
         Ok(output) if output.succeeded() => Reads::Known(reads(context, &output.stdout)),
         Ok(output) => Reads::Unknown(format!(

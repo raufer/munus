@@ -42,7 +42,7 @@ use serde_json::Value;
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, relative};
 use crate::stage::tool::Tool;
-use crate::system::{Invocation, System};
+use crate::system::{Invocation, Parser, System};
 
 /// The id of a test whose docstring is missing or not in the form.
 pub const LINT: &str = "TEST-005";
@@ -208,9 +208,9 @@ pub fn judged(
     folders: &[String],
 ) -> Outcome {
     let rules = format!("{}/{}", context.home, language.rules);
-    let mut args = vec!["scan", "--rule", rules.as_str(), "--json=stream"];
+    let mut args = vec!["--rule", rules.as_str(), "--json=stream"];
     args.extend(folders.iter().map(String::as_str));
-    let scan = Invocation::new("ast-grep", &args, &context.root);
+    let scan = Invocation::parser(Parser::Scan, &context.home, &args, &context.root);
     match tool.launch(system, &scan) {
         Ok(output) => {
             let findings = (language.read)(&output.stdout, &context.root)

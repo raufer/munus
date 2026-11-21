@@ -25,7 +25,7 @@ use crate::finding::{Finding, Outcome, ToolFailure, relative};
 use crate::rules::crate_folders;
 use crate::stage::tool::{Tool, rust_decision};
 use crate::stage::{Decision, Kind, Stage};
-use crate::system::{Invocation, System};
+use crate::system::{Invocation, Parser, System};
 
 /// The id of a file past its lines.
 pub const FILE_LINT: &str = "STRUCT-001";
@@ -182,9 +182,9 @@ fn docstrings(
         "ast-grep",
         &format!("Install it with `cargo install --locked ast-grep --version {version}`."),
     );
-    let mut args = vec!["scan", "--inline-rules", DOCSTRINGS, "--json=stream"];
+    let mut args = vec!["--inline-rules", DOCSTRINGS, "--json=stream"];
     args.extend(paths);
-    let scan = Invocation::new("ast-grep", &args, &context.root);
+    let scan = Invocation::parser(Parser::Scan, &context.home, &args, &context.root);
     let output = tool.launch(system, &scan)?;
     match tool.judge(&scan, &output, Vec::new()) {
         judged if judged.failures.is_empty() => Ok(docstring_lines(&output.stdout, &context.root)),
