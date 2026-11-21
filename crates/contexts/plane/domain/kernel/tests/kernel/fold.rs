@@ -12,7 +12,7 @@ use munus_kernel::shape::envelope::Declared;
 use munus_kernel::shape::ledger::{
     Digest, Entry, Fact, Generation, Id, Name, Outcome, Revision, Time,
 };
-use munus_kernel::shape::machine::Refusal;
+use munus_kernel::shape::machine::{Refusal, Values};
 use munus_kernel::shape::parties::{Author, Plane};
 use munus_kernel::shape::seats::Hold;
 use munus_kernel::shape::turn::{Item, Served};
@@ -129,7 +129,7 @@ fn a_refused_verdict_leaves_the_state_but_for_what_fell_due_on_its_way() {
         Err(Refusal {
             code: Name("repeat".to_owned()),
             rule: None,
-            nearest: Vec::new(),
+            values: Values::None,
         }),
         vec![Fact::Hold(Hold::Live(registration("ana", &ana, 1)))],
         vec![served.clone()],
@@ -338,7 +338,7 @@ fn a_measure_is_appended_at_its_verdict_s_last_entry_and_a_verdict_with_none_app
         Err(Refusal {
             code: Name("repeat".to_owned()),
             rule: None,
-            nearest: Vec::new(),
+            values: Values::None,
         }),
         Vec::new(),
         Vec::new(),

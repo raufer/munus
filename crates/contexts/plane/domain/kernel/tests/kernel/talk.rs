@@ -80,7 +80,7 @@ pub fn refused_whole(code: &str, rule: Option<&str>) -> Verdict {
         act: Err(munus_kernel::shape::machine::Refusal {
             code: name(code),
             rule: rule.map(name),
-            nearest: Vec::new(),
+            values: munus_kernel::shape::machine::Values::None,
         }),
         facts: Vec::new(),
         measures: Vec::new(),
