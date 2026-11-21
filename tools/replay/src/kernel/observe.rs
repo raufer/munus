@@ -54,9 +54,7 @@ pub fn observation(verdict: &Verdict) -> Result<Observation, Fault> {
         Value::Object(said)
     });
     let entries = verdict
-        .due
-        .iter()
-        .chain(verdict.act.iter())
+        .entries()
         .map(|entry| self::entry(entry, verdict))
         .collect::<Result<Vec<_>, Fault>>()?;
     Ok(Observation {
@@ -94,7 +92,7 @@ fn entry(entry: &Entry, verdict: &Verdict) -> Result<Value, Fault> {
             "the kit's words for a budget declared are not spelled".to_owned(),
         ));
     }
-    Ok(json!({
+    let mut said = json!({
         "generation": entry.generation.0,
         "revision": entry.revision.0,
         "time": entry.time.0,
@@ -103,7 +101,13 @@ fn entry(entry: &Entry, verdict: &Verdict) -> Result<Value, Fault> {
         "declared": declared,
         "outcome": outcome(entry.outcome),
         "effects": effects,
-    }))
+    });
+    // A reaction's entry also says when it was due, and the id the plane derived for it.
+    if let (Outcome::Applied { due }, Value::Object(fields)) = (entry.outcome, &mut said) {
+        fields.insert("due".to_owned(), json!(due.0));
+        fields.insert("id".to_owned(), json!(entry.id.0));
+    }
+    Ok(said)
 }
 
 /// One thing an act stated, as `declared` writes it (§1.1).

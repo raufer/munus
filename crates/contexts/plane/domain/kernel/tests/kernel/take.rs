@@ -2,7 +2,7 @@
 //! A `take` of a seat in its taker's own name, decided by admission (§3.3, §8.1): its rounds,
 //! the hold it begins, its refusals, and each check it meets that is not built.
 
-use munus_kernel::acts::{Made, Stated};
+use munus_kernel::acts::{Made, Stated, Taking};
 use munus_kernel::admit::Admit;
 use munus_kernel::seats::declare::{self, Declaration};
 use munus_kernel::seats::take::Take;
@@ -25,9 +25,9 @@ fn take() -> Made {
         "ana",
         None,
         "t1",
-        Stated::Take(Take {
+        Stated::Take(Taking::Seat(Take {
             seat: seat("agent", "ana"),
-        }),
+        })),
     )
 }
 
