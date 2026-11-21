@@ -1,0 +1,207 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The walk of this model for the replayer (`record/walk.py`), driven here as the replayer drives it: a seed fixes
+every draw; a recorded walk is what its seed gives today; a step withdrawn leaves the names, the reads stated and the
+state as they were; a read named unread is never stated again; and each known difference holds where its clause says.
+These tests walk the model and are no scenarios: the recorder leaves each out of the recording, and the report
+names each as excluded, with that reason."""
+import copy
+import json
+
+import spec
+from record import driver as DM
+from record import walk as WALK
+
+RECORDED = spec.MODEL.parent.parent / "tools" / "replay" / "tests" / "replay" / "vectors"
+
+
+def walk(seed, steps, answer):
+    """Walks `seed` for `steps` steps, `answer` giving the replayer's answer to each step; returns the head and the
+    steps it kept, in order, each without the reads it named unread, as the replayer keeps them."""
+    walker = WALK.Walk(seed, steps)
+    lines = [walker.head]
+    while True:
+        line = walker.candidate()
+        if line is None:
+            return lines
+        if "known" in line:
+            continue
+        reply = answer(line)
+        walker.answered(reply)
+        if reply.get("kept"):
+            unread = reply.get("unread", [])
+            line["expect"]["reads"] = [read for read in line["expect"]["reads"] if read["read"] not in unread]
+            lines.append(line)
+
+
+def kept(_line):
+    return {"kept": True}
+
+
+def reads(line):
+    return [json.dumps(read["read"], sort_keys=True) for read in line["expect"]["reads"]]
+
+
+def test_a_seed_walked_twice_gives_the_same_lines():
+    """A seed walked twice gives the same lines, so a difference a walk finds is walked again from its seed alone.
+
+    Scenario: the seed 7 walked twice for 30 steps, every step kept, as a replayer that has built every input would
+    answer.
+
+    Expected behavior:
+    - the two walks give the same head and the same 30 steps, line for line.
+    """
+    first, second = walk(7, 30, kept), walk(7, 30, kept)
+
+    assert len(first) == 31
+    assert first == second
+
+
+def test_a_recorded_walk_is_what_its_seed_gives_today():
+    """A walk recorded for the replayer's tests is what its seed gives today, line for line.
+
+    Scenario: the walk of the seed 15 recorded in `tools/replay/tests/replay/vectors/walk-15.jsonl`, of 60 steps, and a
+    replayer that answers from that file: a step that is the file's next step, with the reads the file does not state
+    left unread, is kept; any other is withdrawn, as the kernel withdrew it when the walk was recorded.
+
+    Expected behavior:
+    - the walk gives the file's head and each of its 60 steps, line for line.
+    """
+    recorded = [json.loads(line) for line in (RECORDED / "walk-15.jsonl").read_text().splitlines() if line]
+    wanted = iter(recorded[1:])
+    state = {"next": next(wanted, None)}
+
+    def from_the_file(line):
+        target = state["next"]
+        stated = [read["read"] for read in target["expect"]["reads"]] if target else []
+        unread = [read["read"] for read in line["expect"]["reads"] if read["read"] not in stated]
+        shown = copy.deepcopy(line)
+        shown["expect"]["reads"] = [read for read in line["expect"]["reads"] if read["read"] in stated]
+        if shown != target:
+            return {"withdrawn": True}
+        state["next"] = next(wanted, None)
+        return {"kept": True, "unread": unread} if unread else {"kept": True}
+
+    assert walk(15, 60, from_the_file) == recorded
+
+
+def test_a_step_withdrawn_leaves_the_names_the_reads_and_the_state_as_they_were():
+    """A step withdrawn leaves the names given, the reads stated and the state as they were before it was drawn.
+
+    Scenario: the seed 3 walked with every step kept until the first step the model admits with a receipt, a take or a
+    send that names a new id; that step is withdrawn, and the walk goes on for 20 steps, each kept. Beside it, a walk
+    of the same seed that never drew the withdrawn step: the same steps kept before it, then the draws moved on as far
+    as the withdrawn step took them, and nothing else (§13).
+
+    Expected behavior:
+    - the withdrawn step names a new id;
+    - after it, the model's state is the state of the walk that never drew it;
+    - the next 20 steps of the two walks are the same, line for line.
+    """
+    withdrawing = WALK.Walk(3, 80)
+    while True:
+        before = copy.deepcopy(withdrawing)
+        line = withdrawing.candidate()
+        if "known" in line:
+            continue
+        if line["expect"]["outcome"] == "admitted" and "receipt" in line["expect"]:
+            break
+        withdrawing.answered({"kept": True})
+    withdrawing.answered({"withdrawn": True})
+    never = before
+    never.rng.setstate(withdrawing.rng.getstate())
+    never.draws = withdrawing.draws
+
+    def next_lines(walker):
+        out = []
+        while len(out) < 20:
+            line = walker.candidate()
+            if "known" in line:
+                continue
+            walker.answered({"kept": True})
+            out.append(line)
+        return out
+
+    assert line["expect"]["receipt"]["ref"].startswith("@")
+    assert DM.fingerprint(withdrawing.w) == DM.fingerprint(never.w)
+    assert next_lines(withdrawing) == next_lines(never)
+
+
+def test_a_read_named_unread_is_never_stated_again():
+    """A read that the replayer names unread is never stated again in the walk.
+
+    Scenario: the seed 4 walked for 60 steps with every step kept; the first read that the walk states at two steps or
+    more; then the same seed walked again, the replayer naming that read unread at the first step that states it.
+
+    Expected behavior:
+    - in the first walk, the read is stated again after its first step;
+    - in the second, it is stated at no step after its first.
+    """
+    walked = walk(4, 60, kept)
+    stated = [(line["step"], read) for line in walked[1:] for read in reads(line)]
+    query = next(read for _, read in stated if sum(1 for _, other in stated if other == read) > 1)
+    first = next(step for step, read in stated if read == query)
+
+    def unread_at_first(line):
+        if line["step"] == first and query in reads(line):
+            return {"kept": True, "unread": [json.loads(query)]}
+        return {"kept": True}
+
+    again = walk(4, 60, unread_at_first)
+
+    assert any(step > first for step, read in stated if read == query)
+    assert [line["step"] for line in again[1:] if line["step"] > first and query in reads(line)] == []
+
+
+def rule(name, declaration):
+    return {"do": "act", "act": "rule", "by": "owner", "declares": "role", "name": name, "declaration": declaration,
+            "as": None}
+
+
+def take(by, seat, as_seat=None):
+    return {"do": "act", "act": "take", "by": by, "seat": seat, "as": as_seat}
+
+
+def state(steps):
+    w = DM.new({})
+    for step in steps:
+        w, _ = DM.step(w, step)
+    return w
+
+
+def test_a_heartbeat_on_a_binding_from_one_that_attends_its_seat_and_did_not_take_it_is_known():
+    """A heartbeat on a binding from a principal that attends its seat and did not take it is a known difference.
+
+    Scenario: `agent` of two places and `review` declared; p1 and p2 each register `agent/k1`, and p1 binds
+    `review/space` as `agent/k1`; then a heartbeat on that binding from p2, who attends the seat and did not take it,
+    and one from p1, who took it (§3.1).
+
+    Expected behavior:
+    - p2's heartbeat is known, by the clause of §3.1;
+    - p1's is not.
+    """
+    w = state([rule("agent", {"scope": "key", "eligible": "any", "places": 2}), rule("review", {"eligible": "any"}),
+               take("p1", "agent/k1"), take("p2", "agent/k1"), take("p1", "review/space", "agent/k1")])
+    binding = next(k for k, b in w.bindings.items() if not isinstance(b["holder"], str))
+    beat = {"do": "signal", "signal": "heartbeat", "hold": binding}
+
+    assert WALK.known(w, dict(beat, by="p2")) == WALK.HEARTBEAT
+    assert WALK.known(w, dict(beat, by="p1")) is None
+
+
+def test_a_release_with_something_due_on_what_it_names_is_known():
+    """A release of a hold with something due on it is a known difference, and one with nothing due is not.
+
+    Scenario: `agent` declared with a lease of 10 seconds and p1's registration of `agent/k1`; a release of it after
+    60 seconds, when the lease has run out; and one at once, before it has (§3.2, §8.1, step 4).
+
+    Expected behavior:
+    - the release after 60 seconds is known, by the clause of §8.1, step 4;
+    - the release at once is not.
+    """
+    start = [rule("agent", {"scope": "key", "eligible": "any", "lease": 10}), take("p1", "agent/k1")]
+    late, early = state(start + [{"do": "time", "advance": 60}]), state(start)
+    hold = next(iter(late.bindings))
+    release = {"do": "act", "act": "release", "by": "p1", "as": "agent/k1", "hold": hold}
+
+    assert WALK.known(late, release) == WALK.RELEASE
+    assert WALK.known(early, release) is None

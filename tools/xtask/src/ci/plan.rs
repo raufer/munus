@@ -8,10 +8,12 @@
 //! | `verify` | on a pull request and on a push to `main` |
 //! | `advisories` | on the schedule, and on a change to a manifest, the lockfile or `deny.toml`, or to the site's manifest or lockfile |
 //! | `rules` | on the schedule: it holds the rules of `main`, which no change moves |
+//! | `walk` | on a run started by hand on `main` alone: it walks the reference model and the kernel from seeds no run used before, and is started when the kernel has changed |
 //!
-//! A run started by hand (`workflow_dispatch`) is planned as the schedule's
-//! when its ref is `main`, and refused on any other ref: the schedule's jobs
-//! do not include `verify`, so on a branch such a run would put a green
+//! A run started by hand (`workflow_dispatch`) is planned as the schedule's,
+//! with the walk beside them, when its ref is `main`, and refused on any
+//! other ref: those jobs do not include `verify`, so on a branch such a run
+//! would put a green
 //! `ci-ok` on a commit that `verify` never judged. A refused plan fails, and
 //! so `ci-ok` is red.
 //!
@@ -43,6 +45,9 @@ pub const MAIN: &str = "refs/heads/main";
 
 /// The jobs of the schedule, beside `plan`.
 const SCHEDULED: [&str; 2] = ["advisories", "rules"];
+
+/// The jobs of a run started by hand on `main` alone, beside the schedule's.
+const BY_HAND: [&str; 1] = ["walk"];
 
 /// The name of a manifest, whose change anywhere in the tree makes the
 /// advisories due.
@@ -84,7 +89,10 @@ pub fn due(
             }
         }
         "schedule" => due.extend(SCHEDULED),
-        "workflow_dispatch" if reference == Some(MAIN) => due.extend(SCHEDULED),
+        "workflow_dispatch" if reference == Some(MAIN) => {
+            due.extend(SCHEDULED);
+            due.extend(BY_HAND);
+        }
         "workflow_dispatch" => {
             return Err(format!(
                 "A run started by hand on `{}` is refused: by hand, only `{MAIN}` is planned, as the schedule's run, which does not verify the change.",
@@ -282,7 +290,7 @@ mod tests {
     /// with no ref.
     ///
     /// Expected behavior:
-    /// - the run on `main` is due `plan`, `advisories` and `rules`;
+    /// - the run on `main` is due `plan`, `advisories`, `rules` and `walk`;
     /// - each other run is refused, with a reason that opens with
     ///   `A run started by hand on`.
     #[test]
@@ -293,7 +301,7 @@ mod tests {
                 Some(super::MAIN),
                 &change(&["README.md"])
             ),
-            Ok(vec!["plan", "advisories", "rules"])
+            Ok(vec!["plan", "advisories", "rules", "walk"])
         );
         for reference in [
             Some("refs/heads/ci-required-job"),
