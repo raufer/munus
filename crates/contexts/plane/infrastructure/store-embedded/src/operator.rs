@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the operator asks of the embedded store: a backup, a restore, an export and an import
-//! (§9, clause 4; §1.1). Each holds the store's contents in memory once, and none holds a
-//! transaction while it waits on a sink or a supply.
+//! (§9, clause 4; §1.1). Each holds the store's contents whole in memory, twice at its peak (an
+//! image and its copy, bytes and their records), and none holds a transaction while it waits on a
+//! sink or a supply.
 //!
 //! A backup is the database's own image, a file of SQLite with the store's schema: one read
 //! transaction reads the heads and copies the image, and the image is written out after it ends.

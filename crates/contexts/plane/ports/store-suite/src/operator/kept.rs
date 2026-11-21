@@ -90,8 +90,8 @@ fn kept_for(n: u64) -> Beside3 {
 /// One step is committed in `a`, then a heartbeat, a last time and a cursor are kept and a
 /// refusal is counted twice; they are backed up, then each is kept again and the refusal counted
 /// once more. Restored into the same store, the three read as the backup held them, and the
-/// count, at 3 before the restore, gives 4 next. Restored into a new place, which never counted
-/// it, the count comes with the backup and gives 3 next. It is not run on a store that lacks a
+/// count, at 3 before the restore, gives 4 next. Restored into a new place, which counted it
+/// once, the backup's larger count stands and gives 3 next. It is not run on a store that lacks a
 /// backup.
 ///
 /// # Errors
@@ -136,6 +136,7 @@ where
                 &4,
             )?;
             let (_into_place, into, _, into_era) = opened(factory).await?;
+            count(&into, &a, 1).await?;
             restore(&into, &mut kept.as_written(), after(into_era)).await?;
             judge::equal(
                 "what a new place holds after the restore",
@@ -161,7 +162,7 @@ where
 /// refusal is counted twice, and the store is exported. A new place keeps others for `a` and
 /// counts the refusal five times, holding no ledger; the export is imported there at the era after
 /// its own. The three read as the exported store held them, and the count gives 6 next. Another
-/// new place, which never counted it, takes the count with the import and gives 3 next.
+/// new place, which counted it once, takes the export's larger count and gives 3 next.
 ///
 /// # Errors
 ///
@@ -202,6 +203,7 @@ where
                 &6,
             )?;
             let (_other_place, other, _, other_era) = opened(factory).await?;
+            count(&other, &a, 1).await?;
             import(&other, &mut kept.as_written(), after(other_era)).await?;
             judge::equal(
                 "a new place's count after the import",

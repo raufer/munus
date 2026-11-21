@@ -217,7 +217,8 @@ fn with(image: &[u8], from: usize, number: u32) -> Vec<u8> {
 /// memory is asked to restore, at era 1, its first 100 bytes, its first half, all but its last
 /// page, the image with the type of its second page's b-tree overwritten, which keeps its length
 /// and leaves SQLite's own check to find it, the image whose schema's version is one past the
-/// store's and one before it, the image of another database, the image of another database at
+/// store's and one before it, the image whose version-valid-for is not its change counter, the
+/// image of another database, the image of another database at
 /// the store's version, and the export. What varies is the bytes.
 ///
 /// Expected behavior:
@@ -256,6 +257,7 @@ fn a_restore_refuses_an_image_cut_broken_of_another_version_or_another_database_
         broken,
         with(&bytes, 60, version + 1),
         with(&bytes, 60, version - 1),
+        with(&bytes, 92, 0),
         other,
         another,
         export,
@@ -267,7 +269,7 @@ fn a_restore_refuses_an_image_cut_broken_of_another_version_or_another_database_
         .map(|case| restored(&mut into.connection(), case, 1, &mut |_| Ok(())))
         .collect();
 
-    assert_eq!(answers, vec![Err(Error::Unreadable); 9]);
+    assert_eq!(answers, vec![Err(Error::Unreadable); 10]);
     assert_eq!(read(&into), (Era(0), at(0, 0)));
 }
 
@@ -318,8 +320,9 @@ fn rehashed(export: &[u8], from: usize, number: u64) -> Vec<u8> {
 /// Scenario: a store in memory holds two steps and is exported and backed up; the export's bytes
 /// are read as an import reads them: its first half, all but its last byte, one byte changed in
 /// its middle, the format's number 2 and the count of records one more, each with its hash made
-/// again, the backup, and an export whose head comes before its time, its hash right. What varies
-/// is the bytes.
+/// again, the backup, an export whose head comes before its time, one with a byte after its end
+/// record's count, and one whose interval's first number is after its last, each hash right. What
+/// varies is the bytes.
 ///
 /// Expected behavior:
 /// - each is unreadable;
@@ -342,18 +345,61 @@ fn an_import_refuses_an_export_cut_changed_of_another_format_or_counted_otherwis
         rehashed(&export, counted, u64::try_from(records).unwrap() + 1),
         bytes,
         disordered(),
+        trailing(&export),
+        backwards(),
     ];
 
-    let answers: Vec<_> = cases
-        .iter()
-        .map(|case| super::export::read(case).err())
-        .collect();
+    let answers: Vec<_> = cases.iter().map(|case| import_of(case)).collect();
 
-    assert_eq!(answers, vec![Some(Error::Unreadable); 7]);
+    assert_eq!(answers, vec![Some(Error::Unreadable); 9]);
     assert_eq!(
         super::export::read(&export).map(|read| read.len()),
         Ok(records)
     );
+}
+
+/// Returns what an import makes of bytes: refused as unreadable before the store is written, or
+/// taken into a new store in memory.
+fn import_of(bytes: &[u8]) -> Option<Error> {
+    let records = match super::export::read(bytes) {
+        Ok(records) => records,
+        Err(error) => return Some(error),
+    };
+    imported(&mut memory("an import refused").connection(), &records, 1).err()
+}
+
+/// Returns an export's bytes with a byte after its end record's count, its hash made again.
+fn trailing(export: &[u8]) -> Vec<u8> {
+    let mut changed = export[..export.len() - 8].to_vec();
+    changed.push(0);
+    let hash = fnv(&changed);
+    changed.extend_from_slice(&hash.to_be_bytes());
+    changed
+}
+
+/// Returns an export of the store's time and an interval a fact covers whose first number is
+/// after its last, its count and hash right.
+fn backwards() -> Vec<u8> {
+    let number = |bytes: &mut Vec<u8>, value: u64| bytes.extend_from_slice(&value.to_be_bytes());
+    let text = |bytes: &mut Vec<u8>, value: &str| {
+        bytes.extend_from_slice(&u64::try_from(value.len()).unwrap_or(0).to_be_bytes());
+        bytes.extend_from_slice(value.as_bytes());
+    };
+    let mut bytes = b"munus export\n".to_vec();
+    number(&mut bytes, 1);
+    bytes.push(1);
+    number(&mut bytes, 0);
+    bytes.push(8);
+    for value in ["a", "f", "1:a4:lock", "x"] {
+        text(&mut bytes, value);
+    }
+    number(&mut bytes, 9);
+    number(&mut bytes, 3);
+    bytes.push(0xff);
+    number(&mut bytes, 2);
+    let hash = fnv(&bytes);
+    bytes.extend_from_slice(&hash.to_be_bytes());
+    bytes
 }
 
 /// Returns an export of a head and then the store's time, out of the kinds' order, its count and
