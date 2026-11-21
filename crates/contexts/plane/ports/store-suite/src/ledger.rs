@@ -187,7 +187,7 @@ impl Clause {
                  it moved"
             }
             Self::AStepOfAnotherEraIsRefused => {
-                "a step of the era after the store's, the one era this group can name, is refused"
+                "a step of an era not the store's is refused, the one after it and the one before"
             }
             Self::TheCommitChecksInThePortSOrder => {
                 "a commit checks the era, then the head, then the step: no entry, an entry out of \

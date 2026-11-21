@@ -8,6 +8,10 @@
 //! import; it is stated with the first adapter that writes it. A restore only begins the era
 //! it is given: each space's generation then advances by the plane's own entries, committed
 //! as steps (§9, clause 4).
+//!
+//! When a restore or an import answers any error, nothing is put back and the era does not
+//! begin: the store holds what it held. A supply may cut the bytes at other places than the
+//! sink was given them.
 
 use kernel::shape::ledger::{Bookmark, Space};
 
@@ -16,8 +20,8 @@ use crate::{Era, Error};
 /// Names what the operator asks of a store, which is no act: a backup, a restore, an export
 /// and an import.
 pub trait Operator {
-    /// Writes a backup of every space, each at one revision, and returns each space's head in
-    /// it.
+    /// Writes a backup of every space, each at one revision, and returns the head in it of each
+    /// space that holds an entry.
     ///
     /// # Errors
     ///
@@ -43,7 +47,8 @@ pub trait Operator {
         era: Era,
     ) -> impl Future<Output = Result<Vec<(Space, Bookmark)>, Error>> + Send;
 
-    /// Writes an export of every space, and returns each space's head in it.
+    /// Writes an export of every space, and returns the head in it of each space that holds an
+    /// entry.
     ///
     /// # Errors
     ///
@@ -59,7 +64,8 @@ pub trait Operator {
     ///
     /// # Errors
     ///
-    /// [`Error::NotEmpty`] when the store holds a ledger; [`Error::StaleEra`] when `era` is not
+    /// [`Error::NotEmpty`] when the store holds a ledger, which it does when any space of it
+    /// holds an entry; [`Error::StaleEra`] when `era` is not
     /// after the store's; [`Error::Unreadable`] when the supply holds no export; what the
     /// supply answers; [`Error::Unavailable`] when the store does not answer;
     /// [`Error::NotBuilt`] when the store has not built the call.
@@ -80,7 +86,8 @@ pub trait Sink {
     fn write(&mut self, chunk: &[u8]) -> impl Future<Output = Result<(), Error>> + Send;
 }
 
-/// Gives bytes that a store reads in: a backup or an export.
+/// Gives bytes that a store reads in: a backup or an export, cut at any places, which need not
+/// be those at which the sink was given them.
 pub trait Supply {
     /// Gives the next chunk, or none at the end.
     ///

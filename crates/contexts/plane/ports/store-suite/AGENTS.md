@@ -5,17 +5,19 @@ The crate `store-suite`, the store port's suite: it imports `store` and `kernel`
 
 ## Rules
 
-- **A clause gives its result and never panics,** so that one assertion over a `munus_store_suite::Run` shows each clause that broke and each not run. Held by `tests/store-suite/proof.rs`.
-- **A clause whose capability a store lacks is not run, and says so,** so that a lack is seen in the store's own test and never reads as held. Held by `tests/store-suite/proof.rs`.
-- **The suite drives no future and starts no thread:** work at once goes through `munus_store_suite::Factory::apart`, so that each store runs the suite on its own runtime. Held by `tests/store-suite/proof.rs`, which polls each clause once.
-- **A clause makes its calls, then judges the answers in `src/judge.rs`,** so that each judgment is tested over answers built by hand, with no store. Held by `src/judge/tests.rs`.
-- **The suite's own tests run on a store that has built nothing,** because there is no fake of the store: a clause holds on a right store only in that store's own tests. Held by `tests/store-suite/unbuilt.rs`.
+- **A clause gives its result and never panics,** so that one assertion over a `munus_store_suite::Run` shows what broke. Held by `tests/store-suite/proof.rs`.
+- **A clause whose capability a store lacks is not run, says so, and asks the store nothing,** so that a lack never reads as held. Held by the proofs.
+- **The suite drives no future and starts no thread:** work at once goes through `munus_store_suite::Factory::apart`, so that each store runs the suite on its own runtime. Held by the proofs.
+- **A clause makes its calls, then judges the answers in `src/judge.rs`,** so that each judgment is tested with no store. Held by `src/judge/tests.rs`.
+- **The suite's own tests run on a store that has built nothing,** because there is no fake of the store. Held by `tests/store-suite/unbuilt.rs`.
 - **The wrapper faults at two points of the commit, and passes every other call,** so that a test names where a fault falls. Held by `tests/store-suite/faults.rs`.
+- **Durability is held by ending a child process inside its commits,** and two cases that must fail (`docs/store.md`). Held by `tests/store-suite/kills.rs`.
+- **A store's tests run the suite under a limit of time, and with a clock that runs back,** because a call that never returns hangs its clause, and a clock that never runs back proves no guard (`docs/store.md`). Held by each store's tests.
 
 ## Commands
 
 ```sh
-cargo nextest run -p munus-store-suite                           # the proof, the wrapper, the run and the judgments
+cargo nextest run -p munus-store-suite                           # the proof, the wrapper, the harness and the judgments
 cargo test --doc -p munus-store-suite                            # the examples
 cargo clippy -p munus-store-suite --all-targets -- -D warnings   # the workspace's lints
 ```

@@ -9,7 +9,9 @@ use store::{By, Era, Error, Ledger, Step};
 use super::Clause;
 use crate::calls::{Clock, commit, entries_read_back, found, head_is, opened, steps, unwritten};
 use crate::factory::again;
-use crate::fixture::{EMPTY, at, at_seat, author, entry, head_after, id, in_capacity, next, step};
+use crate::fixture::{
+    EMPTY, at, at_seat, author, entry, head_after, id, in_capacity, next, owner, step,
+};
 use crate::{Broken, Factory, Faults, Point, Ran, judge};
 
 /// Returns a step of one entry, at `at`, on the head `on`.
@@ -36,7 +38,8 @@ fn single(
 ///
 /// The store's time is read on two handles in turn, before the first commit and after each, and
 /// none is before the one read before it. An entry at the time of the one before lands; one
-/// before it is refused, alone or after another in its own step. An entry at an earlier
+/// before it is refused, alone or after another in its own step, and so is one before the last
+/// entry of a step of two at rising times, which is the head's time. An entry at an earlier
 /// generation is refused as not next; one at a later generation lands at any later revision,
 /// after which the earlier generation is refused too. The store does not hold an entry's time
 /// against its own clock: the plane stamps the time, and the store never decides.
@@ -99,6 +102,15 @@ where
             );
             judge::refused(&commit(&store, behind_within).await, Error::TimeBehind)?;
             head_is(&store, &s, at(2, 10)).await?;
+            let rising = vec![
+                entry(at(2, 11), 12, &p, "g", b"g"),
+                entry(at(2, 12), 13, &p, "h", b"h"),
+            ];
+            let rising = step(&s, era, at(2, 10), rising, Vec::new());
+            judge::landed(&commit(&store, rising).await, at(2, 12))?;
+            let behind_last = single(&s, era, at(2, 12), at(2, 13), 12, &p, "i");
+            judge::refused(&commit(&store, behind_last).await, Error::TimeBehind)?;
+            head_is(&store, &s, at(2, 12)).await?;
             Ok(Ran::Held)
         }
         .await,
@@ -110,9 +122,11 @@ where
 ///
 /// An author is the principal and the seat it named, so the same principal at another seat is
 /// another author, and the same principal at the same seat in another capacity, or under
-/// another chain of holds, is the same. An id held by one author lands for another, and is
-/// refused for the first, in another capacity, across steps and twice in one step; a read by
-/// the id finds each author's entry. Behind [`Faults`], a commit faulted before it reaches the
+/// another chain of holds, is the same. The scope's owner is an author of its own: an id held by
+/// the principal at a seat lands for it as the owner, and one held by it as the owner lands for
+/// it at a seat. An id held by one author lands for another, and is refused for the first, in
+/// another capacity, as the owner again, across steps and twice in one step; a read by the id
+/// finds each author's entry. Behind [`Faults`], a commit faulted before it reaches the
 /// store lands when it is made again; one faulted after it and before its answer is told the
 /// head moved when it is made again, and its entry is found by its id, once.
 ///
@@ -138,21 +152,24 @@ where
                     Vec::new(),
                 )
             };
-            judge::landed(
-                &commit(&store, one(EMPTY, &first, "x", b"first")).await,
-                at(1, 1),
-            )?;
-            judge::landed(
-                &commit(&store, one(at(1, 1), &second, "x", b"other")).await,
-                at(1, 2),
-            )?;
-            let other_seat = at_seat("p", "elsewhere");
-            judge::landed(
-                &commit(&store, one(at(1, 2), &other_seat, "x", b"seat")).await,
-                at(1, 3),
-            )?;
-            let now = at(1, 3);
-            for who in [&first, &in_capacity("p")] {
+            let (other_seat, owning) = (at_seat("p", "elsewhere"), owner("p"));
+            let landing: [(&Author, &str, &[u8]); 6] = [
+                (&first, "x", b"first"),
+                (&second, "x", b"other"),
+                (&other_seat, "x", b"seat"),
+                (&owning, "x", b"owner"),
+                (&owning, "v", b"owner's v"),
+                (&first, "v", b"p's v"),
+            ];
+            let mut now = EMPTY;
+            for (who, name, written) in landing {
+                judge::landed(
+                    &commit(&store, one(now, who, name, written)).await,
+                    next(now),
+                )?;
+                now = next(now);
+            }
+            for who in [&first, &in_capacity("p"), &owning] {
                 let again = commit(&store, one(now, who, "x", b"again")).await;
                 judge::refused(&again, Error::IdRecorded)?;
             }
@@ -161,14 +178,21 @@ where
                 era,
                 now,
                 vec![
-                    entry(at(1, 4), 1, &third, "y", b"1"),
-                    entry(at(1, 5), 1, &third, "y", b"2"),
+                    entry(next(now), 1, &third, "y", b"1"),
+                    entry(next(next(now)), 1, &third, "y", b"2"),
                 ],
                 Vec::new(),
             );
             judge::refused(&commit(&store, twice).await, Error::IdRecorded)?;
-            let x = [("x", b"first".as_slice()), ("x", b"other"), ("x", b"seat")];
+            let x = [
+                ("x", b"first".as_slice()),
+                ("x", b"other"),
+                ("x", b"seat"),
+                ("x", b"owner"),
+            ];
             found(&store, &s, By::Entry(id("x")), &x).await?;
+            let v = [("v", b"owner's v".as_slice()), ("v", b"p's v")];
+            found(&store, &s, By::Entry(id("v")), &v).await?;
             unwritten(&store, &s, &["y"]).await?;
             store.arm(Point::BeforeTheCommit);
             judge::refused(
@@ -176,11 +200,14 @@ where
                 Error::Unavailable,
             )?;
             unwritten(&store, &s, &["z"]).await?;
-            judge::landed(&commit(&store, one(now, &first, "z", b"z")).await, at(1, 4))?;
+            judge::landed(
+                &commit(&store, one(now, &first, "z", b"z")).await,
+                next(now),
+            )?;
             store.arm(Point::BeforeTheAnswer);
-            let w = one(at(1, 4), &first, "w", b"w");
+            let w = one(next(now), &first, "w", b"w");
             judge::refused(&commit(&store, w.clone()).await, Error::Unavailable)?;
-            judge::moved_head(&commit(&store, w).await, at(1, 5))?;
+            judge::moved_head(&commit(&store, w).await, next(next(now)))?;
             found(&store, &s, By::Entry(id("w")), &[("w", b"w")]).await?;
             Ok(Ran::Held)
         }
