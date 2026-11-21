@@ -2,8 +2,9 @@
 //! The replayer against its own vectors, under `vectors/`, written from the kit's page: on a
 //! stand-in driver that holds just enough state to pass them, with a fault planted in its state
 //! that no answer shows for three steps; on the kernel's driver, against the tool's own vectors,
-//! the kit's first and what the ledger keeps; the committed schemas; what a run says; and the
-//! floor under a run, the file of the vectors that pass.
+//! the kit's first and what the ledger keeps; the committed schemas; what a run says; the floor
+//! under a run, the file of the vectors that pass; and what a seeded walk of the model and the
+//! kernel found beyond the kit, recorded from the model.
 
 #[cfg(test)]
 mod budget;
@@ -19,6 +20,8 @@ mod said;
 mod stand_in;
 #[cfg(test)]
 mod vectors;
+#[cfg(test)]
+mod walked;
 
 /// Each of the tool's own vectors, by its file's name, with its text.
 #[cfg(test)]
