@@ -32,7 +32,8 @@ pub trait Ledger {
     /// Reads one group of a measure over a window at `now` (§1.4): the sum of the amounts the
     /// space's steps appended to the group, each at the time of its step's last entry, that the
     /// window holds, as the kernel's `ledger::measure::summed` sums them, in the order of their
-    /// steps. A window holds nothing recorded after `now`; a rolling one what was recorded less
+    /// steps and, within a step, in the order the step names them. A window holds nothing
+    /// recorded after `now`; a rolling one what was recorded less
     /// than its length before `now`, a fixed one what was recorded from its start and before its
     /// end. It says the era and the space's head it was read at; a group to which nothing was
     /// appended sums to 0.
@@ -150,7 +151,8 @@ pub struct Step {
     pub entries: Vec<Recorded>,
     /// Each fact the step made or moved, at its new value.
     pub facts: Vec<Fact>,
-    /// What the step adds to each measure, in the same step (§1.4).
+    /// What the step adds to each measure, in the same step and in the order a read sums them
+    /// (§1.4).
     pub measures: Vec<Appended>,
     /// The seats whose head the step advances, each by one (§4.6).
     pub heads: Vec<Seat>,

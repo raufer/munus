@@ -57,7 +57,7 @@ fn windows() -> Vec<Window> {
 /// window that holds the step's time and in none that does not, and not by another group or
 /// another measure (§1.4).
 ///
-/// Five steps add to groups of two measures: the first, of two entries at the times 10 and 12,
+/// Five steps add to groups of three measures: the first, of two entries at the times 10 and 12,
 /// stands at 12, the time of its last entry; the groups are a party, a party with a content's
 /// digest, and what a message is about, none; a step on a moved head adds to them too and is
 /// refused. Over every rolling window of nine lengths and every fixed window between eight
@@ -65,8 +65,10 @@ fn windows() -> Vec<Window> {
 /// kernel's own function sums from the amounts that landed, each at its step's time, and the
 /// read gives the era and the head. The same values in another order, a group never added to and
 /// the group of the other measure each read as their own. Three amounts at the largest value, one
-/// and minus one, in that order, sum as the kernel sums them in the order of their steps. A step
-/// in another space adds to the same group first; it is read there alone, and never here.
+/// and minus one, in that order, sum as the kernel sums them in the order of their steps; and the
+/// same three added to a third measure by one step, in that order, sum as the kernel sums them in
+/// the order the step names them, the largest less one, where the reverse would read the largest.
+/// A step in another space adds to the same group first; it is read there alone, and never here.
 ///
 /// # Errors
 ///
@@ -99,8 +101,13 @@ where
             judge::landed(&commit(&store, beside).await, at(1, 1))?;
             written(&store, &s, era, (&seat, &paired, &about)).await?;
             let head = at(1, 7);
-            let rows: [Due<'_>; 6] = [
+            let rows: [Due<'_>; 7] = [
                 ("m", &seat, landed(&[(12, 5), (20, 7), (30, -2)])),
+                (
+                    "within",
+                    &seat,
+                    landed(&[(30, i64::MAX), (30, 1), (30, -1)]),
+                ),
                 ("m", &paired, landed(&[(12, 100)])),
                 ("m", &about, landed(&[(40, i64::MAX), (40, 1), (41, -1)])),
                 ("other", &seat, landed(&[(12, 1000)])),
@@ -186,7 +193,15 @@ async fn written<L: Ledger>(
     judge::moved_head(&commit(store, moved).await, at(1, 2))?;
     let later: [(u64, Vec<Appended>); 4] = [
         (20, vec![adds("m", seat, 7)]),
-        (30, vec![adds("m", seat, -2)]),
+        (
+            30,
+            vec![
+                adds("m", seat, -2),
+                adds("within", seat, i64::MAX),
+                adds("within", seat, 1),
+                adds("within", seat, -1),
+            ],
+        ),
         (40, vec![adds("m", about, i64::MAX), adds("m", about, 1)]),
         (41, vec![adds("m", about, -1)]),
     ];
