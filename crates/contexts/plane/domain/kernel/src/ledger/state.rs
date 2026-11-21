@@ -6,10 +6,11 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use crate::ledger::signal::Kept;
 use crate::saying::task;
-use crate::shape::ask::Verdict;
-use crate::shape::ledger::{Carried, Entry, Fact, Grouped, Id, Measure, Meter, Name, Signal, Time};
+use crate::shape::ask::{Heard, Verdict};
+use crate::shape::ledger::{
+    Carried, Entry, Fact, Grouped, Id, Kept, Measure, Meter, Name, Signal, Time,
+};
 use crate::shape::seats::{Hold, Role, Seat};
 use crate::shape::turn::Served;
 
@@ -56,20 +57,7 @@ pub fn apply(mut state: State, verdict: &Verdict) -> State {
         .last()
         .map(|entry| entry.time);
     for fact in &verdict.facts {
-        match fact {
-            Fact::Role(role) => {
-                state.roles.insert(role.name.clone(), role.clone());
-            }
-            Fact::Hold(hold) => {
-                state.facts.insert(held(hold).clone(), fact.clone());
-            }
-            Fact::Message(message) => {
-                state.facts.insert(message.id.clone(), fact.clone());
-            }
-            Fact::Task(task) => {
-                state.facts.insert(task::id(task).clone(), fact.clone());
-            }
-        }
+        state = put(state, fact);
     }
     for carried in &verdict.budgets {
         state.budgets.insert(
@@ -92,6 +80,51 @@ pub fn apply(mut state: State, verdict: &Verdict) -> State {
             .entry(served.seat.clone())
             .or_default()
             .push(served.clone());
+    }
+    state
+}
+
+/// Returns `state` with what a signal's decider decided folded in, as a verdict is (§1.3, §9,
+/// clause 7): the plane's entries that followed appended, each fact they move put at its new
+/// value, what they serve appended to each head, and the signal's last value kept where the plane
+/// kept it. A refused signal moves nothing but what followed on its way, which its decider holds
+/// to; the signal itself takes no revision.
+#[must_use]
+pub fn heard(mut state: State, heard: &Heard) -> State {
+    state.entries.extend(heard.due.iter().cloned());
+    for fact in &heard.facts {
+        state = put(state, fact);
+    }
+    for served in &heard.heads {
+        state
+            .heads
+            .entry(served.seat.clone())
+            .or_default()
+            .push(served.clone());
+    }
+    if let Ok(signalled) = &heard.kept {
+        state
+            .signals
+            .insert((signalled.signal, signalled.about.clone()), signalled.kept);
+    }
+    state
+}
+
+/// Returns `state` with `fact` put at its value: a role by its name, any other fact by its id.
+fn put(mut state: State, fact: &Fact) -> State {
+    match fact {
+        Fact::Role(role) => {
+            state.roles.insert(role.name.clone(), role.clone());
+        }
+        Fact::Hold(hold) => {
+            state.facts.insert(held(hold).clone(), fact.clone());
+        }
+        Fact::Message(message) => {
+            state.facts.insert(message.id.clone(), fact.clone());
+        }
+        Fact::Task(task) => {
+            state.facts.insert(task::id(task).clone(), fact.clone());
+        }
     }
     state
 }

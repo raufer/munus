@@ -120,6 +120,27 @@ pub enum Signal {
     Wait,
 }
 
+/// The last value of a signal, for what it names: when it came, and when what it names next
+/// falls due, as the section that decides the signal says (§1.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Kept {
+    /// When it came.
+    pub at: Time,
+    /// When what it names next falls due, or none.
+    pub due: Option<Time>,
+}
+
+/// A signal as it is kept: which signal, what it names, and its value (§1.3).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Signalled {
+    /// The signal.
+    pub signal: Signal,
+    /// What it names: a registration, a task or a set.
+    pub about: Id,
+    /// Its value.
+    pub kept: Kept,
+}
+
 /// A fact at the value a verdict gives it, put whole (§1.2, §8.1, step 6): what a step makes or
 /// moves, so that what applies a verdict computes nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]

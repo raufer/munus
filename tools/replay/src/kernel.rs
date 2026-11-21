@@ -39,6 +39,7 @@
 
 pub mod abstraction;
 pub mod answer;
+pub mod due;
 pub mod observe;
 pub mod spell;
 pub mod start;
@@ -226,6 +227,9 @@ pub fn converse<D: Decider>(
             Asked::Questions(questions) => {
                 for question in &questions {
                     answer::answer(space, handed, question, &mut known)?;
+                    if let Some(what) = due::past(space, question, &known) {
+                        return Ok(Built::NotBuilt(what.to_owned()));
+                    }
                 }
             }
         }
@@ -368,6 +372,9 @@ impl Driver for KernelDriver {
         space: Kernel,
         input: &Map<String, Value>,
     ) -> Result<Built<(Kernel, Observation)>, Fault> {
+        if let Some(moved) = due::time(&space, input) {
+            return Ok(moved);
+        }
         step::<Admit>(space, input)
     }
 

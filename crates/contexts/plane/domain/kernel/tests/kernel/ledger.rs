@@ -5,11 +5,13 @@
 //!
 //! [`properties`] holds P8, P10's half that the ledger owns, P19, the law of the tree of
 //! budgets, clause 7 and each measure's law. [`seeded`] draws cases from a seed, with no
-//! dependency. [`budgets`] moves a space's budgets only by the ledger's own functions.
+//! dependency. [`budgets`] moves a space's budgets only by the ledger's own functions. [`heard`]
+//! folds what a signal's decider decided, as a verdict is folded.
 
 mod budget;
 mod budgets;
 mod examples;
+mod heard;
 mod measure;
 mod meter;
 mod order;

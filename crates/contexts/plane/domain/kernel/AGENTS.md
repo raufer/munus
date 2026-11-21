@@ -39,6 +39,7 @@ Its words are the specification's: §12 and each section define them, and the ke
 - **question**: what a decider asks of the store, the seams or its caller, one of a closed sum of kinds.
 - **round**: one call of a decider, and the questions it names.
 - **verdict**: what a decider of an act returns: what fell due on the way, and the act's entry or its refusal.
+- **heard**: what a decider of a signal returns: what the plane kept of the signal, or its refusal, and what followed on its way.
 
 ## Commands
 

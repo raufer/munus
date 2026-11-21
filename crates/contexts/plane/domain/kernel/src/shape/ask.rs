@@ -23,7 +23,7 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use crate::shape::ledger::{Appended, Carried, Entry, Fact, Id, Signal, Time};
+use crate::shape::ledger::{Appended, Carried, Entry, Fact, Id, Signal, Signalled, Time};
 use crate::shape::machine::{Receipt, Refusal};
 use crate::shape::turn::Served;
 
@@ -355,6 +355,22 @@ pub fn decide<D: Decider>(
         Err(Stop::NotBuilt(what)) => Ok(Asked::NotBuilt(what)),
         Err(Stop::Fault(fault)) => Err(fault),
     }
+}
+
+/// **heard**: what a decider of a signal decided: what the plane kept of the signal, or its
+/// refusal, and what followed on its way, the plane's entries that fell due with the facts they
+/// move and what they serve. It holds everything decided, so that folding it computes nothing; a
+/// signal takes no revision, and each entry that followed takes its own (§1.3, §9, clause 7).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Heard {
+    /// What the plane kept of the signal, its last value for what it names; or its refusal.
+    pub kept: Result<Signalled, Refusal>,
+    /// The plane's own entries that fell due on its way, which stay when it is refused.
+    pub due: Vec<Entry>,
+    /// Each fact those entries make or move, at its new value.
+    pub facts: Vec<Fact>,
+    /// What they serve to each seat's head, in order (§4.6).
+    pub heads: Vec<Served>,
 }
 
 /// What a decider of an act decided: what fell due on the way, and the act's entry or its

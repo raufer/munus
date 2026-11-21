@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The kit's `release` and `revoke` of a hold, in the kernel's words.
+
+use kernel::acts::Stated;
+use kernel::acts::release::Release;
+use kernel::acts::revoke::Revoke;
+use kernel::shape::ledger::{Id, Name, Space};
+use serde_json::{Map, Value, json};
+
+use super::made;
+use crate::driver::Built;
+
+/// Returns what the kernel's act of `step` states, or the words of what is not built.
+fn stated(step: Value) -> Result<Stated, String> {
+    let step: Map<String, Value> = step.as_object().cloned().unwrap_or_default();
+    match made(&step, &Space(Name("kit".to_owned())), "act-1") {
+        Built::Answered(made) => Ok(made.stated),
+        Built::NotBuilt(what) => Err(what),
+    }
+}
+
+/// A release and a revoke of a hold are spelled as the kernel's, and a release of a task is not
+/// built.
+///
+/// Scenario: the kit's steps: bo, as `agent/bo`, releases `@hold2`; the owner revokes `@hold7`
+/// on the ground `policy`; the owner revokes `@hold7` with no ground; and bo releases a task
+/// (§3.3, rule 4; §7).
+///
+/// Expected behavior:
+/// - the release is the kernel's release of the hold it names;
+/// - the revoke is the kernel's revoke of the hold, with its ground;
+/// - a revoke of a hold with no ground is not built, in words that say so;
+/// - a release of a task is not built, in the step's own words.
+#[test]
+fn a_release_and_a_revoke_of_a_hold_are_the_kernel_s_and_a_release_of_a_task_is_not_built() {
+    let release = json!({"do": "act", "act": "release", "by": "bo", "as": "agent/bo",
+                         "hold": "@hold2"});
+    let revoke = json!({"do": "act", "act": "revoke", "by": "owner", "as": null,
+                        "hold": "@hold7", "ground": "policy"});
+    let groundless = json!({"do": "act", "act": "revoke", "by": "owner", "as": null,
+                            "hold": "@hold7"});
+    let task = json!({"do": "act", "act": "release", "by": "bo", "as": "agent/bo",
+                      "task": "@task1"});
+
+    assert_eq!(
+        stated(release),
+        Ok(Stated::Release(Release::Hold(Id("@hold2".to_owned()))))
+    );
+    assert_eq!(
+        stated(revoke),
+        Ok(Stated::Revoke(Revoke::Hold {
+            hold: Id("@hold7".to_owned()),
+            ground: Name("policy".to_owned()),
+        }))
+    );
+    assert_eq!(
+        stated(groundless),
+        Err("act revoke: a revoke of a hold with no `ground`".to_owned())
+    );
+    assert_eq!(stated(task), Err("act release".to_owned()));
+}

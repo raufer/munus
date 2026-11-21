@@ -4,15 +4,15 @@
 
 use munus_kernel::ledger::budget::given;
 use munus_kernel::ledger::order::{next, older, restored};
-use munus_kernel::ledger::signal::{Kept, Signalled, kept};
+use munus_kernel::ledger::signal::kept;
 use munus_kernel::ledger::{State, apply};
 use munus_kernel::seats::take::begun;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::Verdict;
 use munus_kernel::shape::envelope::Declared;
 use munus_kernel::shape::ledger::{
-    Amount, Appended, Bookmark, Budget, Digest, Effect, Entry, Fact, Generation, Grouped, Id,
-    Measure, Meter, Outcome, Revision, Signal, Time,
+    Amount, Appended, Bookmark, Budget, Digest, Effect, Entry, Fact, Generation, Grouped, Id, Kept,
+    Measure, Meter, Outcome, Revision, Signal, Signalled, Time,
 };
 use munus_kernel::shape::machine::{Reaction, Refusal};
 use munus_kernel::shape::parties::{Author, Party, Plane};

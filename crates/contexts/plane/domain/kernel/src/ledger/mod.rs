@@ -6,7 +6,8 @@
 //! So [`apply`] takes no clock, no answer and no rule to look up, and returns no error: a
 //! verdict that was decided always applies, as a replay applies outcomes and never decides
 //! again (§9, clause 10). A signal is kept beside the ledger and takes no revision
-//! ([`signal::kept`]). The state is a value: the kernel keeps nothing between calls, and whoever
+//! ([`signal::kept`]); what a signal's decider decided, a `Heard`, is folded by [`heard`] as a
+//! verdict is, the signal kept and whatever followed on its way. The state is a value: the kernel keeps nothing between calls, and whoever
 //! holds a state passes it.
 //!
 //! [`order`] says where each entry stands in the order; [`measure`] holds the measures and
@@ -20,4 +21,4 @@ pub mod order;
 pub mod signal;
 pub mod state;
 
-pub use state::{State, apply};
+pub use state::{State, apply, heard};
