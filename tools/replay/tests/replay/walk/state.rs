@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What reads the kernel's own state after each step holds: the fold from the start finds a
-//! fault planted before the steps it reads; a law its caller gives is read after every step; and
+//! fault planted before the steps it reads, and a turn no verdict opened; a law its caller gives
+//! is read after every step; and
 //! a step that is no act is read by the laws alone, a signal's two states by clause 7.
 
 use kernel::ledger::State;
 use kernel::ledger::signal::Kept;
-use kernel::shape::ledger::{Fact, Id, Name, Signal, Time};
+use kernel::shape::ledger::{Fact, Generation, Id, Name, Signal, Time};
+use kernel::shape::seats::Seat;
+use kernel::shape::turn::{Open, Turn};
 use replay::driver::{Built, Driver, Fault, Observation};
 use replay::form::Query;
 use replay::kernel::{self as driver, Kernel, KernelDriver};
@@ -47,6 +50,59 @@ fn a_fault_planted_before_the_steps_read_is_found_by_the_fold_from_the_start() {
             mismatch: Mismatch {
                 at: "step 5 state".to_owned(),
                 why: "the kernel's state is not the fold of its verdicts from the start: its roles differ".to_owned(),
+            },
+        }
+    );
+}
+
+/// Keeps a turn that no verdict opened: `u1`, pulled by the first hold at `agent/k4`.
+fn stray_turn(space: &mut Kernel) {
+    let turn = Turn::Open(Open {
+        name: Name("u1".to_owned()),
+        registration: Id("hold-1".to_owned()),
+        incarnation: Generation(1),
+        seat: Seat {
+            space: space.start.space.clone(),
+            role: Name("agent".to_owned()),
+            point: Name("k4".to_owned()),
+        },
+        opened: Time(0),
+        fetched: Vec::new(),
+    });
+    space.state.turns.insert(
+        (
+            Id("hold-1".to_owned()),
+            Generation(1),
+            Name("u1".to_owned()),
+        ),
+        turn,
+    );
+}
+
+/// A turn in the kernel's state that no verdict opened is found at the step that leaves it, by
+/// the fold of the verdicts.
+///
+/// Scenario: the walk recorded with the seed 15, its state planted after step 9, p4's take of
+/// `agent/k4`, with a turn `u1` that the registration pulled and no verdict carried; a turn is no
+/// fact and no read of the walk shows it (§4.6, §10).
+///
+/// Expected behavior:
+/// - the walk fails at its line 10, step 9's state: its turns are not the fold of its verdicts
+///   from the start.
+#[test]
+fn a_turn_no_verdict_opened_is_found_by_the_fold() {
+    let found = judged(
+        &mut Checked::<Planted>::new(Planted::state(9, stray_turn), laws::all(), 1),
+        &recorded(15),
+    );
+
+    assert_eq!(
+        found,
+        Replayed::Failed {
+            line: 10,
+            mismatch: Mismatch {
+                at: "step 9 state".to_owned(),
+                why: "the kernel's state is not the fold of its verdicts from the start: its turns differ".to_owned(),
             },
         }
     );

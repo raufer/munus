@@ -29,11 +29,13 @@ const FIX: &str = " — fix: Give `--walk FIRST[-LAST] --steps N --record FOLDER
 /// each command line it does not take is refused with why.
 ///
 /// Scenario: a table of command lines of a run of walks: seeds 5 to 9 of 60 steps into `walks`;
-/// one seed, its flags in another order; seeds that run back; no folder; a word beyond the
-/// flags; seeds that are no numbers; and no number of steps. What varies is the line.
+/// one seed, its flags in another order; the range `5-5`; seeds that run back, by four and by
+/// one; walks of 0 steps; no folder; a word beyond the flags; seeds that are no numbers; and no
+/// number of steps. What varies is the line.
 ///
 /// Expected behavior:
-/// - the first two are read as their seeds, their steps and their folder;
+/// - the first three are read as their seeds, their steps and their folder, `5-5` as the one
+///   seed 5;
 /// - each other is refused, with why and the one fix.
 #[test]
 fn a_run_s_command_line_is_read_and_each_it_does_not_take_is_refused() {
@@ -54,8 +56,20 @@ fn a_run_s_command_line_is_read_and_each_it_does_not_take_is_refused() {
         Ok(asked(7, 7, 3, "out"))
     );
     assert_eq!(
+        read("--walk 5-5 --steps 60 --record walks"),
+        Ok(asked(5, 5, 60, "walks"))
+    );
+    assert_eq!(
         read("--walk 9-5 --steps 60 --record walks"),
         refused("The seeds `9-5` run back, from 9 to 5")
+    );
+    assert_eq!(
+        read("--walk 6-5 --steps 60 --record walks"),
+        refused("The seeds `6-5` run back, from 6 to 5")
+    );
+    assert_eq!(
+        read("--walk 5-9 --steps 0 --record walks"),
+        refused("The walks are of 0 steps, so none would walk anything")
     );
     assert_eq!(
         read("--walk 5-9 --steps 60"),

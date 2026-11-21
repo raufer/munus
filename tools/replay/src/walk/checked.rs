@@ -149,6 +149,7 @@ fn differs(one: &State, other: &State) -> Option<&'static str> {
         ("budgets", one.budgets == other.budgets),
         ("measures", one.measures == other.measures),
         ("signals", one.signals == other.signals),
+        ("turns", one.turns == other.turns),
     ]
     .into_iter()
     .find_map(|(part, same)| (!same).then_some(part))

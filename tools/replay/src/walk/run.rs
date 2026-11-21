@@ -38,8 +38,8 @@ impl Asked {
     /// # Errors
     ///
     /// Why, with its fix, for a command line it does not take: a flag missing or without its
-    /// value, a number that is none, seeds that run back from the first to the last, or a word
-    /// beyond the flags.
+    /// value, a number that is none, seeds that run back from the first to the last, walks of no
+    /// step, or a word beyond the flags: each would run no walk and say that none differed.
     pub fn read(args: &[String]) -> Result<Self, String> {
         let mut rest = args.to_vec();
         let mut take = |flag: &str| {
@@ -65,6 +65,11 @@ impl Asked {
             .as_deref()
             .and_then(number)
             .ok_or_else(|| refused("The command line names no number of steps"))?;
+        if steps == 0 {
+            return Err(refused(
+                "The walks are of 0 steps, so none would walk anything",
+            ));
+        }
         let record = record
             .filter(|folder| !folder.is_empty() && !folder.starts_with("--"))
             .ok_or_else(|| refused("The command line names no folder to write the walks to"))?;
