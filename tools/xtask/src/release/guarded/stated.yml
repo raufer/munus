@@ -736,16 +736,25 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
       - id: tag
-        name: Make the rehearsal's tag at this commit, read it back, and delete it
+        name: Remove what an earlier rehearsal left, make the rehearsal's tag at this commit, read it back, and delete it
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           TAG: v0.0.0-rehearsal.${{ github.run_id }}
           SHA: ${{ github.sha }}
         run: |
+          # What an earlier rehearsal left: the tags under the rehearsals' own
+          # prefix, and no other.
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.0.0-rehearsal." --jq '.[].ref' > left.txt
+          while read -r ref; do
+            case "$ref" in
+              refs/tags/v0.0.0-rehearsal.*) gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/$ref" ;;
+              *) echo "The rehearsal reads \`$ref\` under its prefix, and removes nothing but its own tags."; exit 1 ;;
+            esac
+          done < left.txt
           gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" > /dev/null
           if ! made=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha); then made=nothing; fi
           if ! gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG"; then
-            echo "The rehearsal's tag \`$TAG\` could not be deleted: delete it by hand."
+            echo "The rehearsal's tag \`$TAG\` could not be deleted: run a rehearsal again, which removes what an earlier one left."
             exit 1
           fi
           if [ "$made" != "$SHA" ]; then
@@ -758,7 +767,7 @@ jobs:
           TAG: v0.0.0-rehearsal.${{ github.run_id }}
         run: |
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
-            echo "The rehearsal's tag \`$TAG\` is still there: delete it by hand."
+            echo "The rehearsal's tag \`$TAG\` is still there: run a rehearsal again, which removes what an earlier one left."
             exit 1
           fi
           echo "The rehearsal's tag \`$TAG\` was made by the release App, read back, and deleted."

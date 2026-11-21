@@ -488,8 +488,8 @@
             "TAG": "v0.0.0-rehearsal.${{ github.run_id }}"
           },
           "id": "tag",
-          "name": "Make the rehearsal's tag at this commit, read it back, and delete it",
-          "run": "gh api -X POST \"repos/$GITHUB_REPOSITORY/git/refs\" -f ref=\"refs/tags/$TAG\" -f sha=\"$SHA\" > /dev/null\nif ! made=$(gh api \"repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG\" --jq .object.sha); then made=nothing; fi\nif ! gh api -X DELETE \"repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG\"; then\n  echo \"The rehearsal's tag \\`$TAG\\` could not be deleted: delete it by hand.\"\n  exit 1\nfi\nif [ \"$made\" != \"$SHA\" ]; then\n  echo \"The rehearsal's tag \\`$TAG\\` read back as \\`$made\\`, not this commit.\"\n  exit 1\nfi\n"
+          "name": "Remove what an earlier rehearsal left, make the rehearsal's tag at this commit, read it back, and delete it",
+          "run": "# What an earlier rehearsal left: the tags under the rehearsals' own\n# prefix, and no other.\ngh api \"repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.0.0-rehearsal.\" --jq '.[].ref' > left.txt\nwhile read -r ref; do\n  case \"$ref\" in\n    refs/tags/v0.0.0-rehearsal.*) gh api -X DELETE \"repos/$GITHUB_REPOSITORY/git/$ref\" ;;\n    *) echo \"The rehearsal reads \\`$ref\\` under its prefix, and removes nothing but its own tags.\"; exit 1 ;;\n  esac\ndone < left.txt\ngh api -X POST \"repos/$GITHUB_REPOSITORY/git/refs\" -f ref=\"refs/tags/$TAG\" -f sha=\"$SHA\" > /dev/null\nif ! made=$(gh api \"repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG\" --jq .object.sha); then made=nothing; fi\nif ! gh api -X DELETE \"repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG\"; then\n  echo \"The rehearsal's tag \\`$TAG\\` could not be deleted: run a rehearsal again, which removes what an earlier one left.\"\n  exit 1\nfi\nif [ \"$made\" != \"$SHA\" ]; then\n  echo \"The rehearsal's tag \\`$TAG\\` read back as \\`$made\\`, not this commit.\"\n  exit 1\nfi\n"
         },
         {
           "env": {
@@ -497,7 +497,7 @@
             "TAG": "v0.0.0-rehearsal.${{ github.run_id }}"
           },
           "name": "Read that the rehearsal's tag is gone",
-          "run": "if gh api \"repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG\" > /dev/null 2>&1; then\n  echo \"The rehearsal's tag \\`$TAG\\` is still there: delete it by hand.\"\n  exit 1\nfi\necho \"The rehearsal's tag \\`$TAG\\` was made by the release App, read back, and deleted.\"\n"
+          "run": "if gh api \"repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG\" > /dev/null 2>&1; then\n  echo \"The rehearsal's tag \\`$TAG\\` is still there: run a rehearsal again, which removes what an earlier one left.\"\n  exit 1\nfi\necho \"The rehearsal's tag \\`$TAG\\` was made by the release App, read back, and deleted.\"\n"
         }
       ],
       "timeout-minutes": 10
