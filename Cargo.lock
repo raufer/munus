@@ -389,6 +389,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "munus-store-suite"
+version = "0.0.1"
+dependencies = [
+ "munus-kernel",
+ "munus-store",
+]
+
+[[package]]
 name = "munus-wire"
 version = "0.1.0"
 dependencies = [

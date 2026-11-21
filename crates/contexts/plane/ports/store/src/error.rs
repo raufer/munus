@@ -34,12 +34,14 @@ pub enum Error {
     /// The step holds no entry.
     EmptyStep,
     /// An entry of the step does not follow the one before it: in the same generation at the
-    /// next revision, or at a later generation and a later revision (§1.1).
+    /// next revision, or at a later generation and any later revision, since the revision goes
+    /// on past every revision issued before a restore (§1.1).
     NotNext,
     /// An entry of the step takes a time before that of the entry it follows (§1.1).
     TimeBehind,
     /// An entry of the step is recorded under an id that its author already has an entry
-    /// under (§9, clause 3).
+    /// under (§9, clause 3). Its author is the principal and the seat it named, or the plane,
+    /// and never the capacity or the chain of holds it named.
     IdRecorded,
     /// An import was asked of a store that already holds a ledger.
     NotEmpty,
