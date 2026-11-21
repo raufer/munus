@@ -3,6 +3,8 @@
 //! seat both ways. An input, or a field of one, that the kernel's types cannot hold is not
 //! built, in the step's own words.
 //!
+//! The capacity a step names by `capacity` is a hold, by its id (§2; §8.1, step 5).
+//!
 //! An act's id is its step's `id`, or, where the step states none, one the driver makes as a
 //! client would before it sends, never made twice (§9, clause 3). Its digest is the text of
 //! what the act states, every field but who made it and its id, with the keys in order: the
@@ -14,7 +16,7 @@ use kernel::saying::send::Send;
 use kernel::seats::declare::Declaration;
 use kernel::seats::take::Take;
 use kernel::shape::ledger::{Amount, Digest, Id, Meter, Name, Space, Time};
-use kernel::shape::parties::{Credential, Principal};
+use kernel::shape::parties::{Capacity, Credential, Principal};
 use kernel::shape::seats::{Breaks, Eligible, Lease, Places, Seat};
 use serde_json::{Map, Value};
 
@@ -67,6 +69,11 @@ pub fn made(step: &Map<String, Value>, space: &Space, made: &str) -> Built<Made>
         Ok(stated) => stated,
         Err(what) => return not_built(&what),
     };
+    let capacity = match step.get("capacity") {
+        None => None,
+        Some(Value::String(hold)) => Some(Capacity::Hold(Id(hold.clone()))),
+        Some(value) => return not_built(&format!("the capacity `{value}`")),
+    };
     let id = step
         .get("id")
         .and_then(Value::as_str)
@@ -81,7 +88,7 @@ pub fn made(step: &Map<String, Value>, space: &Space, made: &str) -> Built<Made>
         credential: Credential(by.to_owned()),
         space: space.clone(),
         seat: seat_as,
-        capacity: None,
+        capacity,
         id: Id(id),
         digest: Digest(canonical(&Value::Object(said))),
         stated,
@@ -224,7 +231,7 @@ fn take(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
 
 /// A `send` to one seat.
 fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
-    beyond(step, &["to", "content", "deadline", "budget"])?;
+    beyond(step, &["to", "content", "deadline", "capacity", "budget"])?;
     let to = step
         .get("to")
         .and_then(|value| seat(value, space))

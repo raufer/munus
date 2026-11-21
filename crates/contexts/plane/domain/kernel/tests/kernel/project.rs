@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a reader sees (§8.3): a stakeholder reads a task, a message, a hold, a seat and its
-//! head at the grade of the envelope; any other reader stops as not built.
+//! head at the grade of the envelope, as the seat it attends or in the capacity it names; any other
+//! reader stops as not built.
 
 use munus_kernel::project::{Project, Read, Reader, Seen, Thing};
 use munus_kernel::saying::send::{self, Send, Sent};
 use munus_kernel::saying::task::Position;
+use munus_kernel::seats::declare::{self, Declaration};
 use munus_kernel::shape::ask::{Answers, NotBuilt, kind};
-use munus_kernel::shape::ledger::{Digest, Grouped, Id, Measure, Time};
-use munus_kernel::shape::parties::{Author, Chain, Credential, Party};
-use munus_kernel::shape::seats::Hold;
+use munus_kernel::shape::ledger::{Digest, Generation, Grouped, Id, Measure, Revision, Time};
+use munus_kernel::shape::parties::{Author, Capacity, Chain, Credential, Party};
+use munus_kernel::shape::seats::{Hold, Holder, Live, Region, Seat, Token};
 use munus_kernel::shape::turn::{Item, Served};
 
-use crate::talk::{agent, converse, kinds, name, principal, registration, seat, world};
+use crate::talk::{
+    agent, converse, declaration, kinds, name, principal, registration, seat, world,
+};
 
 mod budget;
 
@@ -89,6 +93,7 @@ fn read(who: &str, thing: Thing) -> Read {
         reader: Reader {
             credential: Credential(who.to_owned()),
             seat: seat("agent", who),
+            capacity: None,
         },
         of: thing,
     }
@@ -202,4 +207,188 @@ fn a_reader_that_is_no_stakeholder_of_what_it_reads_stops_as_not_built() {
             "{why}"
         );
     }
+}
+
+/// What `sender`'s send to `to` opened, under the ids `<name>-task` and `<name>-message`.
+fn sent(name: &str, sender: &Seat, to: &Seat) -> send::Opened {
+    send::opened(
+        &Send {
+            to: to.clone(),
+            content: Digest("x".to_owned()),
+            deadline: None,
+            budget: Vec::new(),
+        },
+        Sent {
+            act: Id(format!("{name}-act")),
+            author: Author::Principal {
+                principal: principal("ana"),
+                seat: sender.clone(),
+                capacity: None,
+                chain: Vec::new(),
+            },
+            sender: sender.clone(),
+            message: Id(format!("{name}-message")),
+            task: Id(format!("{name}-task")),
+            budgets: Vec::new(),
+        },
+        Time(0),
+    )
+}
+
+/// A world in which ana attends `agent/ana`, whose seat binds `team/x` by `hold-7`; the seats
+/// `team/x` and `team/c` hold nothing open and their heads are empty; and three sends were made:
+/// `lent`, from `team/x` to bo; `own`, from `agent/ana` to bo; and `other`, from cy's seat to
+/// `team/c`.
+fn lending() -> Answers {
+    let (ana, x) = (seat("agent", "ana"), seat("team", "x"));
+    let mut world = world(&["ana"], "none", &[]);
+    let binding = Live {
+        id: Id("hold-7".to_owned()),
+        holder: Holder::Seat(ana.clone()),
+        region: Region::Seat(x.clone()),
+        units: 1,
+        generation: Generation(1),
+        token: Token {
+            generation: Generation(1),
+            revision: Some(Revision(4)),
+        },
+        began: Time(0),
+        renewed: Time(0),
+        source: None,
+    };
+    world.put::<kind::Chain>(
+        (
+            principal("ana"),
+            ana.clone(),
+            Some(Capacity::Seat(x.clone())),
+        ),
+        Some(Chain {
+            registration: registration("ana", &ana, 2),
+            binding: Some(binding.clone()),
+            custody: None,
+        }),
+    );
+    let team = declare::role(
+        name("team"),
+        &Declaration {
+            keys: false,
+            ..declaration()
+        },
+        principal("owner"),
+    );
+    world.put::<kind::Role>(name("team"), Some(team));
+    for (at, holders) in [
+        (x, vec![Hold::Live(binding)]),
+        (seat("team", "c"), Vec::new()),
+    ] {
+        world.put::<kind::Holders>(at.clone(), holders);
+        world.put::<kind::Head>(at.clone(), Vec::new());
+        for measure in ["unattended", "gated"] {
+            world.put::<kind::Measure>(
+                (
+                    Measure {
+                        name: name(measure),
+                    },
+                    vec![Grouped::Party(Party::Seat(at.clone()))],
+                    Time(0),
+                ),
+                0,
+            );
+        }
+    }
+    let bo = seat("agent", "bo");
+    for (opened, id) in [
+        (sent("lent", &seat("team", "x"), &bo), "lent"),
+        (sent("own", &ana, &bo), "own"),
+        (
+            sent("other", &seat("agent", "cy"), &seat("team", "c")),
+            "other",
+        ),
+    ] {
+        world.put::<kind::Task>(Id(format!("{id}-task")), Some(opened.task));
+        world.put::<kind::Message>(Id(format!("{id}-message")), Some(opened.message));
+    }
+    world
+}
+
+/// A read of `thing` by ana, as `agent/ana`, in the capacity of the seat `team/x`.
+fn lent_read(thing: Thing) -> Read {
+    Read {
+        reader: Reader {
+            credential: Credential("ana".to_owned()),
+            seat: seat("agent", "ana"),
+            capacity: Some(Capacity::Seat(seat("team", "x"))),
+        },
+        of: thing,
+    }
+}
+
+/// A reader in a capacity reads the seat and the head that its capacity covers, and no third
+/// seat's.
+///
+/// Scenario: ana reads as `agent/ana` in the capacity of `team/x`, which her seat binds: the seat
+/// `team/x` and its head; then the seat `team/c` and its head, which neither the seat she attends
+/// nor the one her capacity covers is (§2, §8.3).
+///
+/// Expected behavior:
+/// - she sees `team/x` with nothing unattended or gated, and not vacant, and its head empty;
+/// - the read of the seat `team/c`, and of its head, each stops as not built, a reader that
+///   reads a seat other than its own.
+#[test]
+fn a_reader_in_a_capacity_reads_the_seat_and_head_it_covers_and_no_third_seat() {
+    let world = lending();
+    let seen = |thing| converse::<Project>(&lent_read(thing), &world).0;
+    let other = Err(NotBuilt("a reader that reads a seat other than its own"));
+
+    assert_eq!(
+        seen(Thing::Seat(seat("team", "x"))),
+        Ok(Seen::Seat {
+            unattended: 0,
+            gated: 0,
+            vacant: false,
+        })
+    );
+    assert_eq!(
+        seen(Thing::Head(seat("team", "x"))),
+        Ok(Seen::Head(Vec::new()))
+    );
+    assert_eq!(seen(Thing::Seat(seat("team", "c"))), other);
+    assert_eq!(seen(Thing::Head(seat("team", "c"))), other);
+}
+
+/// A reader in a capacity reads a task and a message whose envelope names the seat it attends
+/// or the one its capacity covers, and no other.
+///
+/// Scenario: ana reads as `agent/ana` in the capacity of `team/x` the task and the message of
+/// three sends: `lent`, from `team/x`; `own`, from `agent/ana`; and `other`, from cy's seat to
+/// `team/c`, which names neither of hers (§2, §8.3).
+///
+/// Expected behavior:
+/// - she sees the task and the message of `lent` and of `own`, each whole;
+/// - the task and the message of `other` each stop as not built, a reader that is no stakeholder
+///   of what it reads.
+#[test]
+fn a_reader_in_a_capacity_reads_what_names_either_of_its_seats_and_nothing_else() {
+    let world = lending();
+    let seen = |thing| converse::<Project>(&lent_read(thing), &world).0;
+    let none = Err(NotBuilt("a reader that is no stakeholder of what it reads"));
+    let bo = seat("agent", "bo");
+
+    for (id, sender) in [("lent", seat("team", "x")), ("own", seat("agent", "ana"))] {
+        let opened = sent(id, &sender, &bo);
+        assert_eq!(
+            seen(Thing::Task(Id(format!("{id}-task")))),
+            Ok(Seen::Task {
+                task: opened.task,
+                position: Position::Waiting,
+                unattended: true,
+            })
+        );
+        assert_eq!(
+            seen(Thing::Message(Id(format!("{id}-message")))),
+            Ok(Seen::Message(opened.message))
+        );
+    }
+    assert_eq!(seen(Thing::Task(Id("other-task".to_owned()))), none);
+    assert_eq!(seen(Thing::Message(Id("other-message".to_owned()))), none);
 }

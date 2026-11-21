@@ -7,32 +7,35 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
-use crate::admit::entry::{admitted, entry, refused};
+use crate::admit::entry::{admitted, entry, missed, refused};
+use crate::admit::nearest::nearest;
 use crate::ledger::{budget, meter};
+use crate::parties::acting;
+use crate::parties::capacity::{self, InCapacity};
 use crate::rules::guards::{self, Guard};
 use crate::saying::send::{self, Send, Sent};
 use crate::shape::act::Act;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Budget, Fact, Grouped, Id, Measure, Name, Outcome, Time};
 use crate::shape::machine::Receipt;
-use crate::shape::parties::{Author, Principal};
+use crate::shape::parties::{Chain, Principal};
 use crate::shape::rules::Scope;
-use crate::shape::seats::{Hold, Holder, Seat};
+use crate::shape::seats::{Hold, Holder, Region, Seat};
 
 /// The words of the kinds of fact whose ids the plane makes for a send.
 const MESSAGE: &str = "message";
 const TASK: &str = "task";
 
 /// Names every read the send needs once its id is looked up: the chain at the seat it is made
-/// as, both roles, the rules that may match, its group of the repeats guard, each meter its
-/// budget names that is not built in, the holds of its address, the revision and the ids it
-/// makes; then, from those answers, the turn its
-/// registration has open at the seat and the door of each registration at the address.
+/// as, in the capacity it names, both roles, the rules that may match, its group of the repeats
+/// guard, each meter its budget names that is not built in, the holds of its address, the
+/// revision and the ids it makes; then, from those answers, the turn its registration has open
+/// at the seat, what its capacity needs, and the door of each registration at the address.
 pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: &mut Round<'_>) {
     let Some(seat) = &made.seat else {
         return;
     };
-    let chain = round.read::<kind::Chain>((principal.clone(), seat.clone(), None));
+    let chain = round.read::<kind::Chain>((principal.clone(), seat.clone(), made.capacity.clone()));
     round.read::<kind::Role>(seat.role.clone());
     round.read::<kind::Role>(send.to.role.clone());
     round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
@@ -50,6 +53,7 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     round.read::<kind::Made>((Name(TASK.into()), 1));
     if let Some(Some(chain)) = chain {
         round.read::<kind::OpenTurn>((chain.registration.id.clone(), seat.clone()));
+        lent(made, seat, chain, round);
     }
     for registration in holders.into_iter().flatten().filter_map(registration) {
         round.read::<kind::Door>(registration.clone());
@@ -57,7 +61,8 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
 }
 
 /// Makes the send's checks and returns its verdict: the seat it is made as, attended (§2, step
-/// 3); what falls due on its author's chain (step 4); its address's role (§3.1); no turn open
+/// 3); what falls due on its author's chain (step 4); its address's role (§3.1); the capacity it
+/// names, a live hold of its seat, or refused with the nearest of those it holds (§2; step 5); no turn open
 /// at its seat, so no parent (§10); the guards in force, of which repeats refuses a message said
 /// again while the first is unattended (§6.7); and no wake owed (§8.4, rule 7).
 ///
@@ -76,24 +81,20 @@ pub fn checks(
     let Some(seat) = &made.seat else {
         return Ok(refused("not_holder", None));
     };
-    let Some(chain) = round.need::<kind::Chain>((principal.clone(), seat.clone(), None))? else {
+    let found =
+        round.need::<kind::Chain>((principal.clone(), seat.clone(), made.capacity.clone()))?;
+    let Some(acting) = acting::attending(principal, seat, found.as_ref())? else {
         return Ok(refused("not_holder", None));
     };
-    if made.capacity.is_some() {
-        return not_built("an act in a capacity");
-    }
-    let Some(held) = round.need::<kind::Role>(seat.role.clone())? else {
-        return Err(Stop::Fault(Fault(
-            "a chain at a seat whose role is not declared",
-        )));
-    };
-    if held.lease.is_some() || held.term.is_some() {
-        return not_built("what falls due on the author's chain");
-    }
+    let lent = capacity::held(&acting, made.capacity.as_ref())?;
+    due(seat, lent.as_ref(), round)?;
     if round.need::<kind::Role>(send.to.role.clone())?.is_none() {
         return not_built("the nearest valid names of an address not declared");
     }
-    let open = (chain.registration.id.clone(), seat.clone());
+    let Some(lent) = lent else {
+        return not_held(made, seat, round);
+    };
+    let open = (acting.registration().id.clone(), seat.clone());
     if round.need::<kind::OpenTurn>(open)?.is_some() {
         return not_built("a send while its registration has a turn open at its seat");
     }
@@ -120,7 +121,7 @@ pub fn checks(
     let at = *round.need::<kind::Revision>(())?;
     let making = Sent {
         act: made.id.clone(),
-        author: author(principal, seat),
+        author: acting.author(&lent),
         sender: seat.clone(),
         message: round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone(),
         task: round.need::<kind::Made>((Name(TASK.into()), 1))?.clone(),
@@ -134,7 +135,7 @@ pub fn checks(
         .collect();
     let opened = send::opened(send, making, now);
     let mut verdict = admitted(
-        entry(made, author(principal, seat), at, now, &[&message, &task]),
+        entry(made, acting.author(&lent), at, now, &[&message, &task]),
         vec![Fact::Message(opened.message), Fact::Task(opened.task)],
         vec![opened.served],
         Some(Receipt {
@@ -186,14 +187,74 @@ fn repeats(seat: &Seat, send: &Send, now: Time) -> (Measure, Vec<Grouped>, Time)
     )
 }
 
-/// The author of a send made by `principal` as `seat`, with no capacity.
-fn author(principal: &Principal, seat: &Seat) -> Author {
-    Author::Principal {
-        principal: principal.clone(),
-        seat: seat.clone(),
-        capacity: None,
-        chain: Vec::new(),
+/// Names the reads that the capacity a send names needs once its chain is known: the role of the
+/// binding found, for what falls due on it; or, where none is found and the send is to be refused,
+/// the holds its seat does hold.
+fn lent(made: &Made, seat: &Seat, chain: &Chain, round: &mut Round<'_>) {
+    if made.capacity.is_none() {
+        return;
     }
+    match &chain.binding {
+        Some(binding) => {
+            if let Region::Seat(bound) = &binding.region {
+                round.read::<kind::Role>(bound.role.clone());
+            }
+        }
+        None => {
+            round.read::<kind::Held>(seat.clone());
+        }
+    }
+}
+
+/// Holds that nothing not built falls due on the send's chain (§8.1, step 4): neither the role of
+/// the seat it is made as nor that of the hold it names as its capacity states a lease or a term.
+fn due(seat: &Seat, lent: Option<&InCapacity<'_>>, round: &mut Round<'_>) -> Result<(), Stop> {
+    let Some(held) = round.need::<kind::Role>(seat.role.clone())? else {
+        return Err(Stop::Fault(Fault(
+            "a chain at a seat whose role is not declared",
+        )));
+    };
+    if held.lease.is_some() || held.term.is_some() {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "what falls due on the author's chain",
+        )));
+    }
+    let Some(InCapacity::Held {
+        named: _,
+        binding: _,
+        seat: bound,
+    }) = lent
+    else {
+        return Ok(());
+    };
+    let Some(role) = round.need::<kind::Role>(bound.role.clone())? else {
+        return Err(Stop::Fault(Fault(
+            "a capacity at a seat whose role is not declared",
+        )));
+    };
+    if role.lease.is_some() || role.term.is_some() {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "a capacity whose role states a lease or a term: what falls due on it, and the work \
+             that renews it",
+        )));
+    }
+    Ok(())
+}
+
+/// Returns the refusal of a send whose capacity is no live hold of the seat it is made as:
+/// `capacity_ended`, with the nearest of the holds that seat does hold (§2; §8.1).
+fn not_held(made: &Made, seat: &Seat, round: &mut Round<'_>) -> Result<Verdict, Stop> {
+    let Some(named) = &made.capacity else {
+        return Err(Stop::Fault(Fault(
+            "a capacity not held, where the send names none",
+        )));
+    };
+    let held = round.need::<kind::Held>(seat.clone())?;
+    let valid = capacity::valid(named, seat, held);
+    Ok(missed(
+        "capacity_ended",
+        nearest(&capacity::missed(named), &valid),
+    ))
 }
 
 /// Returns the id of a live registration among the holds of an address.

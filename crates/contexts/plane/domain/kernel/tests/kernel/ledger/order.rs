@@ -16,7 +16,7 @@ use munus_kernel::shape::ledger::{
 };
 use munus_kernel::shape::machine::{Reaction, Refusal};
 use munus_kernel::shape::parties::{Author, Party, Plane};
-use munus_kernel::shape::seats::{Ending, Hold, Lapse};
+use munus_kernel::shape::seats::{Ending, Hold, Holder, Lapse};
 use munus_kernel::shape::turn::{Item, Served};
 
 use crate::ledger::properties::{p8, p10};
@@ -119,7 +119,7 @@ impl Walk {
         let hold = Id(format!("hold-{}", self.taken));
         let fact = begun(
             hold.clone(),
-            principal("ana"),
+            Holder::Principal(principal("ana")),
             seat("agent", &format!("k{}", self.taken)),
             &agent(),
             0,

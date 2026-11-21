@@ -12,7 +12,7 @@ use munus_kernel::shape::ledger::{
     Digest, Effect, Entry, Fact, Generation, Grouped, Id, Measure, Outcome, Revision, Time,
 };
 use munus_kernel::shape::machine::{Receipt, Refusal};
-use munus_kernel::shape::parties::{Author, Capacity, Party};
+use munus_kernel::shape::parties::{Author, Party};
 use munus_kernel::shape::seats::{Breaks, Lease};
 use munus_kernel::shape::task::Task;
 use munus_kernel::shape::turn::{Item, Served};
@@ -184,7 +184,7 @@ fn a_send_as_a_seat_not_attended_or_as_none_is_refused_not_holder() {
 /// built, and never passes it.
 ///
 /// Scenario: a table of ana's send of `x` to bo, each in the world above with one thing
-/// changed: the act names a capacity; her agent's role states a lease; the address's role is
+/// changed: her agent's role states a lease; the address's role is
 /// not declared; her registration has a turn open at her seat; the rules in force hold, beside
 /// repeats, a line of hops, of the rate, of the burst, of the limit for a pair, of the cap of
 /// unattended tasks, of the cap of gated tasks, or of a principal's share; the rules hold a
@@ -211,7 +211,6 @@ fn not_built() -> Vec<(Answers, munus_kernel::acts::Made, &'static str)> {
         breaks: Breaks::Presence,
     });
     vec![
-        (sending(vec![], 0), with_capacity(), "an act in a capacity"),
         (
             with(|world| {
                 world.put::<kind::Role>(name("agent"), Some(leased.clone()));
@@ -291,13 +290,6 @@ fn with(change: impl FnOnce(&mut Answers)) -> Answers {
     let mut world = sending(vec![line("repeats")], 0);
     change(&mut world);
     world
-}
-
-/// ana's send, in the capacity of a seat she holds.
-fn with_capacity() -> munus_kernel::acts::Made {
-    let mut act = send();
-    act.capacity = Some(Capacity::Seat(seat("review", "space")));
-    act
 }
 
 /// The world above, where the role `nobody` is not declared and nothing is at its seat `bo`.

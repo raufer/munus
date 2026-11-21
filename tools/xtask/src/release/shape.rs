@@ -66,7 +66,7 @@ fn unread(why: &str) -> Finding {
         WORKFLOW,
         1,
         &format!("The workflow is not one YAML document that the stage can read: {why}"),
-        "Write it as one YAML document, each key once.",
+        "Write it as one YAML document, each key once, with no merge key (`<<`), anchor (`&`) or alias (`*`).",
     )
 }
 
@@ -153,8 +153,12 @@ fn shape_in(text: &str, document: &Value) -> Vec<Finding> {
                 fix,
             )
         };
-        let gated = job.get("environment").and_then(Value::as_str) == Some("release")
-            || job.pointer("/environment/name").and_then(Value::as_str) == Some("release");
+        // GitHub matches an environment's name in any case.
+        let gated = job
+            .get("environment")
+            .and_then(Value::as_str)
+            .or_else(|| job.pointer("/environment/name").and_then(Value::as_str))
+            .is_some_and(|named| named.eq_ignore_ascii_case("release"));
         let mints = parsed::permissions(job)
             .get("id-token")
             .and_then(Value::as_str)
@@ -323,9 +327,9 @@ mod tests {
     /// private; in the environment `release`, with `id-token: write`; whose
     /// first step after the checkout runs `packaging/gate.py`. Then copies of
     /// it without `!github.event.repository.private` in its `if:`; with the
-    /// gate run with `--report`; with another step before the gate; and without
-    /// the environment; and the same job named `attest`, without the
-    /// environment.
+    /// gate run with `--report`; with another step before the gate, in the
+    /// environment as written and as `Release`; and without the environment;
+    /// and the same job named `attest`, without the environment.
     ///
     /// Expected behavior:
     /// - the job as written gives no finding;
@@ -333,7 +337,8 @@ mod tests {
     ///   ``without `!github.event.repository.private` ``;
     /// - with `--report`, the first finding's message holds
     ///   ``does not run `packaging/gate.py` ``;
-    /// - with a step before the gate, the first finding's message holds
+    /// - with a step before the gate, in either case of the environment's
+    ///   name, the first finding's message holds
     ///   `as its first step after the checkout`;
     /// - without the environment, the first finding's message holds
     ///   `may mint a credential`;
@@ -364,6 +369,18 @@ mod tests {
         ));
         assert!(
             late[0]
+                .message
+                .contains("as its first step after the checkout")
+        );
+        let capitals = shape(
+            &JOB.replace("environment: release", "environment: Release")
+                .replace(
+                    "      - name: Refuse",
+                    "      - run: other\n      - name: Refuse",
+                ),
+        );
+        assert!(
+            capitals[0]
                 .message
                 .contains("as its first step after the checkout")
         );

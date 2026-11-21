@@ -17,7 +17,7 @@ use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{
     Bookmark, Digest, Entry, Fact, Generation, Grouped, Id, Measure, Name, Revision, Time, Window,
 };
-use kernel::shape::parties::{Attributes, Author, Chain, Party, Principal};
+use kernel::shape::parties::{Attributes, Author, Capacity, Chain, Party, Principal};
 use kernel::shape::rules::Scope;
 use kernel::shape::seats::{Hold, Holder, Live, Region, Seat};
 use kernel::shape::task::Task;
@@ -61,16 +61,17 @@ pub fn answer(
         }
         Question::Chain(key) => {
             let (principal, seat, capacity) = key;
-            if capacity.is_some() {
-                return Err(unanswered(question));
-            }
-            into.put::<kind::Chain>(key.clone(), chain(space, principal, seat));
+            into.put::<kind::Chain>(
+                key.clone(),
+                chain(space, principal, seat, capacity.as_ref()),
+            );
         }
         Question::Hold(id) => into.put::<kind::Hold>(id.clone(), hold(space, id).cloned()),
         Question::Begun(seat) => into.put::<kind::Begun>(seat.clone(), begun(space, seat)),
         Question::Revoked(key) => into.put::<kind::Revoked>(key.clone(), false),
         Question::Offered(key) => into.put::<kind::Offered>(key.clone(), false),
         Question::Holders(seat) => into.put::<kind::Holders>(seat.clone(), holders(space, seat)),
+        Question::Held(seat) => into.put::<kind::Held>(seat.clone(), held(space, seat)),
         Question::Role(name) => {
             into.put::<kind::Role>(name.clone(), state.roles.get(name).cloned());
         }
@@ -132,13 +133,39 @@ fn summed(space: &Kernel, key: &(Measure, Vec<Grouped>, Window, Time)) -> i64 {
     ledger::measure::summed(rows, *window, *now)
 }
 
-/// The chain of holds `principal` acts under as `seat`: its registration of the seat (§2).
-fn chain(space: &Kernel, principal: &Principal, seat: &Seat) -> Option<Chain> {
+/// The chain of holds `principal` acts under as `seat`, in `capacity`: its registration of the
+/// seat, and the live binding the seat holds that is the hold named, or is of the seat named (§2).
+fn chain(
+    space: &Kernel,
+    principal: &Principal,
+    seat: &Seat,
+    capacity: Option<&Capacity>,
+) -> Option<Chain> {
+    let holder = Holder::Seat(seat.clone());
+    let binding = capacity.and_then(|capacity| {
+        holds(space).filter_map(live).find(|binding| {
+            binding.holder == holder
+                && match capacity {
+                    Capacity::Hold(id) => binding.id == *id,
+                    Capacity::Seat(named) => binding.region == Region::Seat(named.clone()),
+                    Capacity::Grant(_) => false,
+                }
+        })
+    });
     registration(space, principal, seat).map(|registration| Chain {
         registration: registration.clone(),
-        binding: None,
+        binding: binding.cloned(),
         custody: None,
     })
+}
+
+/// The live holds that `seat` holds.
+fn held(space: &Kernel, seat: &Seat) -> Vec<Hold> {
+    let holder = Holder::Seat(seat.clone());
+    holds(space)
+        .filter(|hold| live(hold).is_some_and(|live| live.holder == holder))
+        .cloned()
+        .collect()
 }
 
 /// The id made for the `n`-th fact of the kind `word` that an input makes: the next past the
@@ -245,6 +272,18 @@ pub fn registration<'a>(space: &'a Kernel, principal: &Principal, seat: &Seat) -
     })
 }
 
+/// An agent's seat that holds a live binding of `seat`, with a principal that attends it.
+#[must_use]
+pub fn bound<'a>(space: &'a Kernel, seat: &Seat) -> Option<(&'a Seat, &'a Principal)> {
+    holds(space)
+        .filter_map(live)
+        .filter(|binding| binding.region == Region::Seat(seat.clone()))
+        .find_map(|binding| match &binding.holder {
+            Holder::Seat(agent) => attending(space, agent).map(|principal| (agent, principal)),
+            Holder::Principal(_) => None,
+        })
+}
+
 /// A principal that attends `seat`, by a live registration of it.
 #[must_use]
 pub fn attending<'a>(space: &'a Kernel, seat: &Seat) -> Option<&'a Principal> {
@@ -340,3 +379,6 @@ const fn at(found: &Task) -> &Seat {
         Task::Closed(closed) => &closed.to,
     }
 }
+
+#[cfg(test)]
+mod tests;

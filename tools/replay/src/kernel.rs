@@ -16,7 +16,10 @@
 //! state is seen at the step that makes it. Every read is a reader's (§8.3): the kit names none,
 //! and the driver reads each thing as a party that §8.3 says sees its envelope: "A fact's
 //! stakeholders, the parties that its envelope names, always see its envelope." So it reads a
-//! task, its budget and its message as its sender, a hold as its holder, a seat and its head as a principal that attends the seat. The envelope
+//! task, its budget and its message as its sender, a
+//! hold as its holder, a seat and its head as a principal that attends the seat, or, for a seat
+//! that parties hold, as a principal that attends the agent's seat that binds it, in the
+//! capacity of the seat it reads (§2). The envelope
 //! holds every field the kit reads. This is the driver's choice of a reader, and no rule of the
 //! kit; a thing that no such party reads is not built.
 //!
@@ -34,6 +37,7 @@
 //! 3. see the vectors move from out of scope to passed, or to failed at their first
 //!    difference, which is the kernel's to mend, and run `--write spec/passed.txt`.
 
+pub mod abstraction;
 pub mod answer;
 pub mod observe;
 pub mod spell;
@@ -49,12 +53,13 @@ use kernel::project::{Project, Read, Reader, Seen, Thing};
 use kernel::saying::task;
 use kernel::shape::ask::{Answers, Asked, Decider, Verdict, decide};
 use kernel::shape::ledger::{Fact, Id, Meter, Name, Time};
-use kernel::shape::parties::{Credential, Party};
+use kernel::shape::parties::{Capacity, Credential, Party};
 use kernel::shape::seats::{Holder, Region, Seat};
 use serde_json::{Map, Value};
 
 use crate::driver::{Built, Driver, Fault, Observation};
 use crate::form::Query;
+pub use crate::kernel::abstraction::Abstraction;
 use crate::kernel::answer::Handed;
 use crate::kernel::start::Start;
 
@@ -75,138 +80,6 @@ pub struct Kernel {
     pub steps: u64,
     /// The ledger's time.
     pub now: Time,
-}
-
-/// The abstraction function: how the kernel's state reads as each kind of read of the kit.
-/// Each method answers not built until it is written.
-pub trait Abstraction {
-    /// `{"task": t}`.
-    ///
-    /// # Errors
-    ///
-    /// A [`Fault`] where the kernel's answers do not fit together.
-    fn task(&self, _task: &Value) -> Result<Built<Value>, Fault> {
-        Ok(not_built("task"))
-    }
-    /// `{"set": s}`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Abstraction::task`].
-    fn set(&self, _set: &Value) -> Result<Built<Value>, Fault> {
-        Ok(not_built("set"))
-    }
-    /// `{"hold": h}`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Abstraction::task`].
-    fn hold(&self, _hold: &Value) -> Result<Built<Value>, Fault> {
-        Ok(not_built("hold"))
-    }
-    /// `{"gated": g}`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Abstraction::task`].
-    fn gated(&self, _gated: &Value) -> Result<Built<Value>, Fault> {
-        Ok(not_built("gated"))
-    }
-    /// `{"budget": t, "meter": m}`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Abstraction::task`].
-    fn budget(&self, _budget: &Value, _meter: &Value) -> Result<Built<Value>, Fault> {
-        Ok(not_built("budget"))
-    }
-    /// `{"head": seat}` or `{"head": {"set": s}}`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Abstraction::task`].
-    fn head(&self, _head: &Value) -> Result<Built<Value>, Fault> {
-        Ok(not_built("head"))
-    }
-    /// `{"door": h}`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Abstraction::task`].
-    fn door(&self, _door: &Value) -> Result<Built<Value>, Fault> {
-        Ok(not_built("door"))
-    }
-    /// `{"turn": u, "registration": h, "incarnation": n}`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Abstraction::task`].
-    fn turn(
-        &self,
-        _turn: &Value,
-        _registration: &Value,
-        _incarnation: &Value,
-    ) -> Result<Built<Value>, Fault> {
-        Ok(not_built("turn"))
-    }
-    /// `{"seat": s}`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Abstraction::task`].
-    fn seat(&self, _seat: &Value) -> Result<Built<Value>, Fault> {
-        Ok(not_built("seat"))
-    }
-    /// `{"wakes": s}`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Abstraction::task`].
-    fn wakes(&self, _wakes: &Value) -> Result<Built<Value>, Fault> {
-        Ok(not_built("wakes"))
-    }
-    /// `{"grant": g}`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Abstraction::task`].
-    fn grant(&self, _grant: &Value) -> Result<Built<Value>, Fault> {
-        Ok(not_built("grant"))
-    }
-    /// `{"measure": kind, "by": field, "absent": how}`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Abstraction::task`].
-    fn measure(
-        &self,
-        _measure: &Value,
-        _by: &Value,
-        _absent: &Value,
-    ) -> Result<Built<Value>, Fault> {
-        Ok(not_built("measure"))
-    }
-    /// `{"record": r}`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Abstraction::task`].
-    fn record(&self, _record: &Value) -> Result<Built<Value>, Fault> {
-        Ok(not_built("record"))
-    }
-    /// `{"message": m}`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Abstraction::task`].
-    fn message(&self, _message: &Value) -> Result<Built<Value>, Fault> {
-        Ok(not_built("message"))
-    }
-}
-
-/// A read of a kind not built yet, in the read's own words.
-fn not_built(kind: &str) -> Built<Value> {
-    Built::NotBuilt(format!("read {kind}"))
 }
 
 /// The kernel's state as a decider of a read `P` reads it: the abstraction function over a
@@ -290,11 +163,17 @@ fn id(value: &Value) -> Option<Id> {
 
 /// The party that reads `thing`: one of its stakeholders, as the module says.
 fn reader(space: &Kernel, thing: &Thing) -> Option<Reader> {
-    let as_seat = |seat: &Seat| {
-        answer::attending(space, seat).map(|principal| Reader {
+    let as_seat = |seat: &Seat| match answer::attending(space, seat) {
+        Some(principal) => Some(Reader {
             credential: Credential(principal.0.0.clone()),
             seat: seat.clone(),
-        })
+            capacity: None,
+        }),
+        None => answer::bound(space, seat).map(|(agent, principal)| Reader {
+            credential: Credential(principal.0.0.clone()),
+            seat: agent.clone(),
+            capacity: Some(Capacity::Seat(seat.clone())),
+        }),
     };
     let sender = |envelope| match task::sender(envelope) {
         Some(Party::Seat(seat)) => as_seat(seat),
@@ -312,6 +191,7 @@ fn reader(space: &Kernel, thing: &Thing) -> Option<Reader> {
                         (Holder::Principal(principal), Region::Seat(seat)) => Some(Reader {
                             credential: Credential(principal.0.0.clone()),
                             seat: seat.clone(),
+                            capacity: None,
                         }),
                         (Holder::Seat(seat), _) => as_seat(seat),
                         (

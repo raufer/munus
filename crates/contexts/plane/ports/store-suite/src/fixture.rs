@@ -11,7 +11,7 @@
 use kernel::shape::ledger::{Bookmark, Generation, Id, Measure, Name, Revision, Space, Time};
 use kernel::shape::parties::{Author, Capacity, Party, Principal};
 use kernel::shape::seats::Seat;
-use store::{Appended, Era, Fact, Keys, Recorded, Step};
+use store::{Appended, Era, Fact, Fed, Keys, Recorded, Step};
 
 /// The head of a space with no entry.
 pub(crate) const EMPTY: Bookmark = at(0, 0);
@@ -68,6 +68,12 @@ pub(crate) fn at_seat(name: &str, point: &str) -> Author {
         capacity: None,
         chain: Vec::new(),
     }
+}
+
+/// Returns the author that is the scope's owner, a principal of the given name acting with no
+/// seat: another author of an id and a count than the same principal at a seat.
+pub(crate) fn owner(name: &str) -> Author {
+    Author::Owner(Principal(Name(name.to_owned())))
 }
 
 /// Returns the author of the given name at its own agent's seat, as [`author`] does, but in the
@@ -127,6 +133,26 @@ pub(crate) fn step(
         measures: Vec::new(),
         heads: Vec::new(),
     }
+}
+
+/// Returns entries as a right store's feed gives them back: each at its bookmark, with what was
+/// written of it and its content.
+pub(crate) fn fed_of<'a>(entries: impl IntoIterator<Item = &'a Recorded>) -> Vec<Fed> {
+    entries
+        .into_iter()
+        .map(|entry| Fed {
+            at: entry.at,
+            written: entry.written.clone(),
+            content: entry.content.clone(),
+        })
+        .collect()
+}
+
+/// Returns the entries of workload steps `from` to `to`, in their order.
+pub(crate) fn entries_of(space: &Space, era: Era, from: u64, to: u64) -> Vec<Recorded> {
+    (from..=to)
+        .flat_map(|k| workload(space, era, k).entries)
+        .collect()
 }
 
 /// Returns the bytes the plane would write of an entry: its id, and the id of the entry before.

@@ -58,12 +58,24 @@ pub fn admitted(
 /// (§8.1): it makes no entry, nothing fell due on its way, and so it carries nothing else.
 #[must_use]
 pub fn refused(code: &str, rule: Option<&str>) -> Verdict {
+    refusal(code, rule, Vec::new())
+}
+
+/// The verdict of an act refused with `code` where a lookup missed, with the nearest valid values
+/// (§8.1): it makes no entry, and nothing fell due on its way.
+#[must_use]
+pub fn missed(code: &str, nearest: Vec<Name>) -> Verdict {
+    refusal(code, None, nearest)
+}
+
+/// The verdict of a refusal with its code, its rule and its nearest valid values.
+fn refusal(code: &str, rule: Option<&str>, nearest: Vec<Name>) -> Verdict {
     Verdict {
         due: Vec::new(),
         act: Err(Refusal {
             code: Name(code.into()),
             rule: rule.map(|rule| Name(rule.into())),
-            nearest: Vec::new(),
+            nearest,
         }),
         facts: Vec::new(),
         measures: Vec::new(),

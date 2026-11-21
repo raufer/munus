@@ -8,12 +8,12 @@ use munus_kernel::admit::Admit;
 use munus_kernel::shape::ask::{Answers, NotBuilt, kind};
 use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{Fact, Revision};
-use munus_kernel::shape::parties::{Author, Capacity};
+use munus_kernel::shape::parties::{Author, Capacity, Chain};
 use munus_kernel::shape::seats::{Eligible, Lands, OnFull, Places, Role};
 
 use crate::talk::{
-    agent, at, converse, declaration, kinds, made, name, principal, refusal, refused_whole, scope,
-    seat, world,
+    agent, at, converse, declaration, kinds, made, name, principal, refusal, refused_whole,
+    registration, scope, seat, world,
 };
 
 /// `who`'s rule, under the id `r1`, that declares `agent`, as `seat`.
@@ -29,13 +29,28 @@ fn rule(who: &str, as_seat: Option<munus_kernel::shape::seats::Seat>) -> Made {
     )
 }
 
-/// A world whose owner is `owner`, where `agent` is declared as `role`, and the answers are
-/// read at revision 0.
+/// A world whose owner is `owner`, where `agent` is declared as `role`, ana attends no seat, and
+/// the answers are read at revision 0.
 fn ruling(role: Option<Role>) -> Answers {
     let mut world = world(&["owner", "ana"], "r1", &[seat("agent", "ana")]);
     world.put::<kind::Owner>(scope(), Some(principal("owner")));
     world.put::<kind::Role>(name("agent"), role);
     world.put::<kind::Revision>((), at(0));
+    world.put::<kind::Chain>((principal("ana"), seat("agent", "ana"), None), None);
+    world
+}
+
+/// The world `world`, where ana attends `agent/ana` by her registration of it.
+fn attended(mut world: Answers) -> Answers {
+    let ana = seat("agent", "ana");
+    world.put::<kind::Chain>(
+        (principal("ana"), ana.clone(), None),
+        Some(Chain {
+            registration: registration("ana", &ana, 1),
+            binding: None,
+            custody: None,
+        }),
+    );
     world
 }
 
@@ -113,12 +128,34 @@ fn a_rule_with_no_seat_by_a_principal_not_the_owner_is_refused_not_holder() {
     assert_eq!(refusal(&verdict.unwrap()), Some(("not_holder", None)));
 }
 
+/// A rule made as a seat its author does not attend is refused `not_holder`, before anything
+/// else is read.
+///
+/// Scenario: ana declares `agent` as `agent/ana`, a seat she holds no live registration of
+/// (§2; §8.1, step 3).
+///
+/// Expected behavior:
+/// - it is refused `not_holder`, with no rule;
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Owner`, `Role` and
+///   `Revision`.
+#[test]
+fn a_rule_made_as_a_seat_its_author_does_not_attend_is_refused_not_holder() {
+    let (verdict, rounds) =
+        converse::<Admit>(&rule("ana", Some(seat("agent", "ana"))), &ruling(None));
+
+    assert_eq!(refusal(&verdict.unwrap()), Some(("not_holder", None)));
+    assert_eq!(
+        kinds(&rounds),
+        ["Principal", "Entry", "Chain Owner Role Revision"]
+    );
+}
+
 /// Each check that a rule meets and that is not built stops it as not built, and never
 /// passes it.
 ///
 /// Scenario: a table of a rule that declares `agent`, each with one thing changed: ana makes
-/// it as her agent's seat; the owner makes it in a capacity; or `agent` is already declared.
-/// What varies is that thing.
+/// it as her agent's seat, which she attends; the owner makes it in a capacity; or `agent` is
+/// already declared. What varies is that thing.
 ///
 /// Expected behavior:
 /// - each stops as not built, at the check it changed, in the specification's words, and
@@ -130,7 +167,7 @@ fn each_check_a_rule_meets_and_that_is_not_built_stops_it_and_never_passes_it() 
     let cases = [
         (
             rule("ana", Some(seat("agent", "ana"))),
-            ruling(None),
+            attended(ruling(None)),
             "a rule made by a party as a seat",
         ),
         (in_capacity, ruling(None), "an act in a capacity"),

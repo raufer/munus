@@ -239,11 +239,51 @@ def self_check(release: Release) -> None:
             packed[:10] == bytes.fromhex("1f8b08000000000000ff") and packed[10:-8] == level6.compress(tar) + level6.flush(),
         )
     )
+    results.extend(attestations(release))
     results.extend(loading())
     for what, passed in results:
         print(("pass: " if passed else "FAIL: ") + what)
     if not all(passed for _, passed in results):
         sys.exit(1)
+
+
+def attestations(release: Release) -> list[tuple[str, bool]]:
+    """The cases of the checks of the kept bundles: a folder of exactly the
+    release's bundles gives one check of each subject against each of its
+    two; one bundle more, or one fewer, is refused, so nothing beside them is
+    attached."""
+    results = []
+    with tempfile.TemporaryDirectory() as folder:
+        bundles = Path(folder)
+        names = [f"{bundle['name']}.{kind}.sigstore.json" for bundle in release.bundles() for kind in ("provenance", "sbom")]
+        for name in names:
+            (bundles / name).write_text("{}")
+        checks = release.attestations(bundles, Path("artefacts"))
+        subjects = sum(len(bundle["subjects"]) for bundle in release.bundles())
+        results.append(("each subject is checked against both its bundles, by their predicates", len(checks) == 2 * subjects and all(line.split()[0] in ("https://slsa.dev/provenance/v1", "https://cyclonedx.org/bom") for line in checks)))
+        one = release.bundles()[0]
+        (bundles / "forged.sigstore.json").write_text("{}")
+        try:
+            release.attestations(bundles, Path("artefacts"))
+            beyond = False
+        except SystemExit as stop:
+            beyond = "forged.sigstore.json" in str(stop.code)
+        results.append(("a bundle beyond the release's is refused", beyond))
+        (bundles / "forged.sigstore.json").unlink()
+        (bundles / names[0]).unlink()
+        try:
+            release.attestations(bundles, Path("artefacts"))
+            lacking = False
+        except SystemExit as stop:
+            lacking = names[0] in str(stop.code)
+        results.append(("a folder that lacks a bundle of the release is refused", lacking))
+    with tempfile.TemporaryDirectory() as folder:
+        bundles = Path(folder)
+        for kind in ("provenance", "sbom"):
+            (bundles / f"{one['name']}.{kind}.sigstore.json").write_text("{}")
+        named = release.attestations(bundles, Path("artefacts"), one["name"])
+        results.append(("one bundle's name checks that bundle's subjects alone", len(named) == 2 * len(one["subjects"])))
+    return results
 
 
 def loading() -> list[tuple[str, bool]]:

@@ -372,14 +372,11 @@ mod tests {
 }
 ";
 
-/// What ast-grep reads of the moved file's tests, at the base and in the
-/// change.
-const SCANNED: &str = r#"{"file":"/r/target/xtask/known/base/tools/xtask/src/old.rs","metaVariables":{"single":{"NAME":{"text":"tests"}}},"range":{"byteOffset":{"end":187,"start":96},"start":{"line":4}},"ruleId":"rust-scope"}
-{"file":"/r/target/xtask/known/base/tools/xtask/src/old.rs","metaVariables":{"single":{"NAME":{"text":"a_moved_test_holds"}}},"range":{"byteOffset":{"end":185,"start":124},"start":{"line":6}},"ruleId":"rust-test"}
-{"file":"/r/target/xtask/known/base/tools/xtask/src/old.rs","range":{"byteOffset":{"end":178,"start":158},"start":{"line":7}},"ruleId":"rust-oracle"}
-{"file":"tools/xtask/src/report/old.rs","metaVariables":{"single":{"NAME":{"text":"tests"}}},"range":{"byteOffset":{"end":187,"start":96},"start":{"line":4}},"ruleId":"rust-scope"}
-{"file":"tools/xtask/src/report/old.rs","metaVariables":{"single":{"NAME":{"text":"a_moved_test_holds"}}},"range":{"byteOffset":{"end":185,"start":124},"start":{"line":6}},"ruleId":"rust-test"}
-{"file":"tools/xtask/src/report/old.rs","range":{"byteOffset":{"end":178,"start":158},"start":{"line":7}},"ruleId":"rust-oracle"}
+/// What ast-grep reads of the moved file's tests, in the base's copy.
+const SCANNED: &str = r#"{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/xtask/src/old.rs","range":{"byteOffset":{"end":188,"start":0},"start":{"line":0}},"ruleId":"rust-file"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/xtask/src/old.rs","range":{"byteOffset":{"end":178,"start":158},"start":{"line":7}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/xtask/src/old.rs","metaVariables":{"single":{"NAME":{"text":"a_moved_test_holds"}}},"range":{"byteOffset":{"end":185,"start":124},"start":{"line":6}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/xtask/src/old.rs","metaVariables":{"single":{"NAME":{"text":"tests"}}},"range":{"byteOffset":{"end":187,"start":96},"start":{"line":4}},"ruleId":"rust-scope"}
 "#;
 
 /// The recorded branch, with the moved file of tests, and `main` at the

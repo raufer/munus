@@ -144,7 +144,7 @@ fn author(author: &Author) -> Value {
             "seat": text(seat),
             "capacity": capacity.as_ref().map(|capacity| match capacity {
                 Capacity::Seat(seat) => text(seat),
-                Capacity::Grant(id) => id.0.clone(),
+                Capacity::Hold(id) | Capacity::Grant(id) => id.0.clone(),
             }),
         }),
     }
@@ -427,3 +427,6 @@ fn task_read(found: &Task, (position, unattended): (Position, bool)) -> Result<V
         "offer": null,
     }))
 }
+
+#[cfg(test)]
+mod tests;

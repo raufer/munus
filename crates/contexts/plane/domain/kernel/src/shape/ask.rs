@@ -120,7 +120,9 @@ questions! {
     /// read, none where it may not enter, and the answer's age (§8.1, step 3).
     Authorization, authorization: (crate::shape::parties::Principal, crate::shape::ledger::Space)
         => (Option<crate::shape::machine::Grade>, crate::shape::ledger::Time);
-    /// The chain of holds at the seat a principal acts as, in the capacity it names (§2).
+    /// The chain of holds at the seat a principal acts as, in the capacity it names (§2): none
+    /// where it holds no live registration of the seat; else that registration, and the live
+    /// binding of the seat that is the hold named, or covers the seat named, where there is one.
     Chain, chain: (crate::shape::parties::Principal, crate::shape::seats::Seat, Option<crate::shape::parties::Capacity>)
         => Option<crate::shape::parties::Chain>;
     /// A hold, by its id (§3.3, rule 3).
@@ -135,6 +137,10 @@ questions! {
     /// Every live hold that covers a seat: its holders, and what a take there meets (§8.1,
     /// step 4; §4.7).
     Holders, holders: crate::shape::seats::Seat => alloc::vec::Vec<crate::shape::seats::Hold>;
+    /// Every live hold that a seat holds, its bindings, where the holders of a seat are those
+    /// that cover it: what the capacity an act names could have been, asked only where a
+    /// refusal needs them (§2, §8.1).
+    Held, held: crate::shape::seats::Seat => alloc::vec::Vec<crate::shape::seats::Hold>;
     /// The members of a scope, whose role in it carries membership (§2; §4.7).
     Members, members: crate::shape::rules::Scope => alloc::vec::Vec<crate::shape::seats::Seat>;
     /// A role's declaration (§3.2).

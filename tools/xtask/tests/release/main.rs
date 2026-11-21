@@ -14,6 +14,7 @@
 mod fake;
 
 mod doctor;
+mod forms;
 mod listed;
 mod numbers;
 mod signers;
@@ -512,13 +513,15 @@ fn a_platform_s_package_or_the_metadata_at_another_version_is_a_finding() {
 /// `--report`.
 ///
 /// Expected behavior:
-/// - the stage runs with no tool failure and gives eight findings;
+/// - the stage runs with no tool failure and gives twelve findings;
 /// - four of them hold
 ///   ``differs from what `tools/xtask/src/release/held.yml` holds``;
-/// - the findings that hold ``does not run `packaging/gate.py` `` are paired in
-///   turn with `publish-crates`, `publish-pypi`, `publish-npm` and
-///   `publish-github`, and their number is not asserted: each one paired opens
-///   at its job's line of the workflow and holds
+/// - four of them hold `which is not the step the stage states there`, one
+///   for each publishing job's gate;
+/// - four of them hold ``does not run `packaging/gate.py` ``, and they are
+///   paired in turn with `publish-crates`, `publish-pypi`, `publish-npm` and
+///   `publish-github`: each one paired opens at its job's line of the workflow
+///   and holds
 ///   ``does not run `packaging/gate.py` as its first step after the checkout``.
 #[test]
 fn a_publishing_job_outside_the_gate_is_a_finding_at_the_job() {
@@ -538,8 +541,15 @@ fn a_publishing_job_outside_the_gate_is_a_finding_at_the_job() {
         .filter(|line| line.contains("differs from what `tools/xtask/src/release/held.yml` holds"))
         .collect();
 
-    assert_eq!(found.len(), 8, "{found:?}");
+    let stated: Vec<&String> = found
+        .iter()
+        .filter(|line| line.contains("which is not the step the stage states there"))
+        .collect();
+
+    assert_eq!(found.len(), 12, "{found:?}");
     assert_eq!(recorded.len(), 4, "{found:?}");
+    assert_eq!(stated.len(), 4, "{found:?}");
+    assert_eq!(gate.len(), 4, "{found:?}");
     for (line, job) in gate.iter().zip([
         "publish-crates",
         "publish-pypi",

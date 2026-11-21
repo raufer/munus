@@ -1,19 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The calls the clauses make again and again: a store opened on a new place with its era, a
 //! read judged by the rows and the head it is due, a commit with the step it answered, the
-//! workload's steps committed, entries read back or found missing by their ids, and the store's
-//! time read again and again.
+//! workload's steps committed, entries read back or found missing by their ids, a space's whole
+//! feed, and the store's time read again and again.
 
 use kernel::shape::ledger::{Bookmark, Space, Time};
-use store::{By, Era, Ledger, Read, Step};
+use store::{By, Era, Fed, Followers, Ledger, Read, Step};
 
 use crate::Factory;
 use crate::factory::{answered, fresh};
-use crate::fixture::{head_after, id, space, workload};
+use crate::fixture::{EMPTY, head_after, id, space, workload};
 use crate::judge::{self, Answered};
 
 /// The id under which nothing is written: a read by it says the era and the head alone.
 const NOTHING: &str = "nothing is written under this id";
+
+/// The most pages a whole feed is read in, past which a store that never reaches its head is
+/// broken.
+const PAGES: usize = 100_000;
+
+/// Returns every entry of a space's feed, read in pages of `limit` from the empty cursor, each
+/// page judged, until a page that gives none, which must be at the head.
+pub(crate) async fn fed_whole<S: Ledger + Followers>(
+    store: &S,
+    space: &Space,
+    limit: usize,
+) -> Result<Vec<Fed>, String> {
+    let head = head(store, space).await?.head;
+    let what = format!("the feed of `{}` in pages of {limit}", space.0.0);
+    let (mut after, mut all) = (EMPTY, Vec::new());
+    for _ in 0..PAGES {
+        let feed = answered("feed", store.feed(space, after, limit).await)?;
+        let page = judge::page(&what, feed, after, limit)?;
+        let Some(last) = page.last() else {
+            judge::ended(&what, after, head)?;
+            return Ok(all);
+        };
+        after = last.at;
+        all.extend(page);
+    }
+    Err(format!(
+        "{what} gave entries in more than {PAGES} pages without reaching its head"
+    ))
+}
 
 /// Returns a new place, a handle on it, the space `a` that the clauses write, and the store's
 /// era as a first read gives it.
@@ -41,9 +70,11 @@ pub(crate) fn which(space: &Space, by: &By) -> String {
     format!("the read in `{}` by {key}", space.0.0)
 }
 
-/// Returns what a read found, or what the store answered in place of it.
+/// Returns what a read found, or what the store answered in place of it, naming the read.
 pub(crate) async fn read<L: Ledger>(store: &L, space: &Space, by: By) -> Result<Read, String> {
-    answered("read", store.read(space, by).await)
+    let what = which(space, &by);
+    let found = store.read(space, by).await;
+    found.map_err(|error| format!("{what} answered `{}`", error.code()))
 }
 
 /// Returns a read that finds nothing, for the era and the head it was read at.
