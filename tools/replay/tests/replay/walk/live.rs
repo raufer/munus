@@ -106,6 +106,7 @@ fn a_step_the_kernel_has_not_built_is_withdrawn_and_the_walk_goes_on() {
                 kept: 2,
                 withdrawn: BTreeMap::from([("courier".to_owned(), 1)]),
                 unread: BTreeMap::new(),
+                answered: BTreeMap::new(),
                 known: BTreeMap::new(),
             },
         }
@@ -121,7 +122,8 @@ fn a_step_the_kernel_has_not_built_is_withdrawn_and_the_walk_goes_on() {
 ///
 /// Expected behavior:
 /// - the model is told that step 2 is kept, with the read of `agent/k9` unread;
-/// - the step kept states no read of `agent/k9`, and the census counts one read unread.
+/// - the step kept states no read of `agent/k9`, and the census counts one read unread, stated
+///   first at that step, and none answered before.
 #[test]
 fn a_read_not_built_at_its_first_asking_is_left_unread_and_named_to_the_model() {
     let recorded = lines(15, 2);
@@ -148,6 +150,7 @@ fn a_read_not_built_at_its_first_asking_is_left_unread_and_named_to_the_model() 
             1
         )])
     );
+    assert_eq!(walk.census.answered, BTreeMap::new());
 }
 
 /// Forgets the first hold the kernel made, as a state that lost it would hold.
@@ -155,32 +158,157 @@ fn forget_hold(space: &mut replay::kernel::Kernel) {
     space.state.facts.remove(&Id("hold-1".to_owned()));
 }
 
-/// A read answered at an earlier step and not built now is a difference, never a read left
-/// unread.
+/// The lines `kept`, with the reads named by `queries` taken out of each.
+fn without(kept: &[Value], queries: &[Value]) -> Vec<Value> {
+    let mut out = kept.to_vec();
+    for line in out.iter_mut().skip(1) {
+        if let Some(Value::Array(reads)) = line.pointer_mut("/expect/reads") {
+            reads.retain(|read| !queries.iter().any(|query| read.get("read") == Some(query)));
+        }
+    }
+    out
+}
+
+/// A read answered at an earlier step and stopped now as not built, by the state the driver
+/// meets, is left unread and counted apart, and the walk goes on.
 ///
-/// Scenario: a model whose script gives the first 11 steps of the walk recorded with the seed 2,
-/// whose step 2 is p4's take of `agent/k4`, `@hold1`, read at that step; the kernel's state that
-/// step 11 leaves has lost that hold, so its read finds no party that attends it (§13).
+/// Scenario: a model whose script gives the first 13 steps of the walk recorded with the seed 2,
+/// whose step 2 is p4's take of `agent/k4`, `@hold1`, read at that step with the seat, and whose
+/// step 10 is p4's send that opens `@task1` and `@message1`, read at that step; the kernel's
+/// state that step 11 leaves has lost that hold, so the driver finds no party that attends
+/// `agent/k4` to read the hold, the seat, the task or the message by; steps 12 and 13 are p3's
+/// (§13).
 ///
 /// Expected behavior:
-/// - the walk differs at its line 12, step 11's read of `@hold1`, which was answered at step 2
-///   and is now not built;
-/// - the model is told the walk and ten steps kept, and nothing of step 11.
+/// - the walk runs to its end, its lines the 13 steps with those four reads taken out of each;
+/// - the model is told ten steps kept, then step 11 kept with the four reads unread in the order
+///   they were first stated, then two steps kept;
+/// - the census counts the four apart, as answered before, by their words, and none in the plain
+///   group.
 #[test]
-fn a_read_answered_once_and_not_built_later_is_a_difference() {
-    let (walk, told) = walked(2, lines(2, 11), &mut |vector| {
+fn a_read_answered_once_and_stopped_by_the_state_later_is_unread_and_counted_apart() {
+    let mut script = lines(2, 13);
+    script.push(json!({"end": true}));
+    let (walk, told) = walked(2, script, &mut |vector| {
         replay::replay::vector(&mut Planted::state(11, forget_hold), vector)
+    });
+    let lost = [
+        json!({"hold": "@hold1"}),
+        json!({"seat": "agent/k4"}),
+        json!({"task": "@task1"}),
+        json!({"message": "@message1"}),
+    ];
+    let attends = "a thing that no party attends to read";
+
+    assert_eq!(walk.ended, Ended::Walked);
+    assert_eq!(walk.lines, without(&lines(2, 13), &lost));
+    assert_eq!(
+        told.get(10..),
+        Some(
+            &[
+                json!({"kept": true}),
+                json!({"kept": true, "unread": lost}),
+                json!({"kept": true}),
+                json!({"kept": true}),
+            ][..]
+        )
+    );
+    assert_eq!(walk.census.unread, BTreeMap::new());
+    assert_eq!(
+        walk.census.answered,
+        BTreeMap::from([
+            (format!("read hold: {attends}"), 1),
+            (format!("read message: {attends}"), 1),
+            (format!("read seat: {attends}"), 1),
+            (format!("read task: {attends}"), 1),
+        ])
+    );
+}
+
+/// A read answered before that the newest step states again, with a new answer, and that the
+/// state stops there is taken out of that step too, counted once, and the walk goes on.
+///
+/// Scenario: a model whose script gives the first 13 steps of the walk recorded with the seed 2,
+/// whose step 2 states the read of `agent/k4`, and whose step 11 states it again with a new answer,
+/// as the model does where an answer changed; the kernel's state that step 11 leaves has lost
+/// p4's hold, so the driver finds no party to read `agent/k4` by at that step (§13).
+///
+/// Expected behavior:
+/// - the walk runs to its end, step 11 kept without the read of `agent/k4`;
+/// - the model is told that read unread once, at step 11;
+/// - the census counts it once among the reads answered before, and none in the plain group.
+#[test]
+fn a_read_answered_before_and_stated_again_by_the_step_that_stops_it_is_taken_out_of_that_step() {
+    let seat = json!({"seat": "agent/k4"});
+    let mut script = lines(2, 13);
+    if let Some(Value::Array(reads)) = script
+        .get_mut(11)
+        .and_then(|line| line.pointer_mut("/expect/reads"))
+    {
+        reads.push(json!({"read": seat, "answer": {"unattended": 5, "gated": 0, "vacant": false}}));
+    }
+    script.push(json!({"end": true}));
+
+    let (walk, told) = walked(2, script, &mut |vector| {
+        replay::replay::vector(&mut Planted::state(11, forget_hold), vector)
+    });
+    let unread_seat = told
+        .iter()
+        .filter_map(|said| said.get("unread").and_then(Value::as_array))
+        .flatten()
+        .filter(|query| **query == seat)
+        .count();
+    let step_11_states_it = walk
+        .lines
+        .get(11)
+        .and_then(|line| line.pointer("/expect/reads"))
+        .and_then(Value::as_array)
+        .is_some_and(|reads| reads.iter().any(|read| read.get("read") == Some(&seat)));
+
+    assert_eq!(walk.ended, Ended::Walked);
+    assert_eq!(walk.lines.len(), 14);
+    assert!(!step_11_states_it);
+    assert_eq!(unread_seat, 1);
+    assert_eq!(
+        walk.census
+            .answered
+            .get("read seat: a thing that no party attends to read"),
+        Some(&1)
+    );
+    assert_eq!(walk.census.unread, BTreeMap::new());
+}
+
+/// A read stopped as not built at an earlier step, on a later replay of the lines kept, is a
+/// difference: those lines no longer replay.
+///
+/// Scenario: a model whose script gives the head and the first two steps of the walk recorded
+/// with the seed 15; a kernel that replays the vector of one step to its end, and the vector of
+/// two steps out of scope at step 1's read of `agent/k4`, where `a reader` is not built (§13).
+///
+/// Expected behavior:
+/// - the walk differs at its line 2, step 1's read: a step kept before is now not built.
+#[test]
+fn a_read_stopped_at_an_earlier_step_on_a_later_replay_is_a_difference() {
+    let (walk, _) = walked(15, lines(15, 2), &mut |vector| {
+        if vector.steps.len() < 2 {
+            Replayed::Passed { steps: 1 }
+        } else {
+            Replayed::OutOfScope {
+                line: 2,
+                at: "step 1 read {\"seat\": \"agent/k4\"}".to_owned(),
+                not_built: "a reader".to_owned(),
+            }
+        }
     });
 
     assert_eq!(
         walk.ended,
         Ended::Differed {
-            line: 12,
-            at: "step 11 read {\"hold\": \"@hold1\"}".to_owned(),
-            why: "the read was answered at step 2, and is now not built: read hold: a thing that no party attends to read".to_owned(),
+            line: 2,
+            at: "step 1 read {\"seat\": \"agent/k4\"}".to_owned(),
+            why: "an earlier step, kept before, is now not built: a reader".to_owned(),
         }
     );
-    assert_eq!(told.len(), 11);
 }
 
 /// Hides every task from the space, as a store that forgot them would answer.
@@ -303,6 +431,7 @@ fn each_step_of_a_space_whose_settings_are_not_built_is_withdrawn() {
                 kept: 0,
                 withdrawn: BTreeMap::from([("new: the setting `attribute`".to_owned(), 1)]),
                 unread: BTreeMap::new(),
+                answered: BTreeMap::new(),
                 known: BTreeMap::new(),
             },
         }
@@ -350,8 +479,50 @@ fn a_known_difference_is_counted_by_its_clause_and_never_replayed() {
                 kept: 2,
                 withdrawn: BTreeMap::new(),
                 unread: BTreeMap::new(),
+                answered: BTreeMap::new(),
                 known: BTreeMap::from([(clause.to_owned(), 1)]),
             },
         }
+    );
+}
+
+/// A read left unread that the replay still asks is a fault of the walk, never a loop.
+///
+/// Scenario: a model whose script gives the first two steps of the walk recorded with the seed 2,
+/// whose step 2 states the read of `@hold1`; a kernel that replays one step to its end, and two
+/// steps out of scope at step 2's read of `@hold1`, however often the read is taken out (§13).
+///
+/// Expected behavior:
+/// - the walk fails: the read is left unread, and the replay still asks it.
+#[test]
+fn a_read_left_unread_that_the_replay_still_asks_is_a_fault() {
+    let mut script = Script {
+        lines: lines(2, 2).into(),
+        told: Vec::new(),
+    };
+
+    let walked = walk(
+        &mut script,
+        &mut |vector| {
+            if vector.steps.len() < 2 {
+                Replayed::Passed { steps: 1 }
+            } else {
+                Replayed::OutOfScope {
+                    line: 3,
+                    at: "step 2 read {\"hold\": \"@hold1\"}".to_owned(),
+                    not_built: "a reader".to_owned(),
+                }
+            }
+        },
+        2,
+        60,
+    );
+
+    assert_eq!(
+        walked,
+        Err(Fault(
+            "the read {\"hold\":\"@hold1\"} is left unread, and the replay still asks it"
+                .to_owned()
+        ))
     );
 }
