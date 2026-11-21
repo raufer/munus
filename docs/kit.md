@@ -32,6 +32,8 @@ cargo run -q -p replay -- --format json spec/vectors    # each vector's result a
 
 Each vector that failed is one line that names its file, its line, the step and observation of the first difference, what was expected and what came. A summary follows. The run exits 0 when no vector failed.
 
+`spec/passed.txt` names every vector that passes against the kernel's driver, and only grows: `cargo run -q -p replay -- --write spec/passed.txt spec/vectors` writes it, and `cargo xtask verify` holds the replay to it with `--passed spec/passed.txt`, where a vector it names that is out of scope, and a vector that passes and that it does not name, are each a finding.
+
 **Not built.** An implementation built in parts answers what it has not built with `{"not_built": "<what>"}`: `step` in place of an observation, for an input it cannot take, and `read` in place of an answer, for a read it cannot give. `<what>` says which, in the step's or the read's own words, such as `act rule`, `signal pull` or `read turn`. The replayer then stops that vector and counts it **out of scope**, with the step and the `<what>`. A vector is *passed* when every observation of every step, and every standing read after it, was the same; *failed* at the first difference, or when the driver raises; *out of scope* at the first input or read not built, provided no difference came before it. A run fails only if a vector failed. A driver answers not built only for an input or a read it has not built at all: one built in part answers as it can, and the comparison decides.
 
 ## The format
@@ -74,6 +76,8 @@ Every step has `"step"`, its number from 1, and `"do"`. The rest depends on `do`
 | `backup`, `restore` | | a backup of the space's ledger, and a restore of the last one (§9, clause 4) |
 | `resource` | `by`, `hold`, `resource` | the token of `hold`'s chain shown at a resource that keeps the largest it has seen (§3.3) |
 | `read` | `read`, a query | a read that is refused, with its code, as an act's refusal is: the one of the text is `absence_unstated` (§13). A read that answers is never a step: it is a standing read |
+
+**The scope's owner** is the principal named when the space is made, and the kit names it `owner`: an act by `owner` with `as` `null` is the owner's.
 
 **The seat an act is made as.** Every act states `as`, never guessed. It is `null` in three cases and no other: the owner's acts; a take of a seat in its taker's own name; and a party's act that names no seat, refused `not_holder` for it (§2). An act's entry names its author's seat: `as` itself; or, where `as` is a seat that parties hold, the agent's seat its principal acts through, with `as` as the author's `capacity`; or, where `as` is a registration that covers keys by prefix, the key the act was at.
 
