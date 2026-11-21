@@ -61,71 +61,12 @@ pub fn read(context: &Context, system: &dyn System) -> Vec<(String, String)> {
 }
 
 /// Whether an expression reaches the context `secrets`: the name, in any
-/// case, where it stands as a context and not after a `.` (as a step's id
-/// does in `steps.secrets.outcome`); text inside a quoted string is no name.
+/// case, at the head of a path (not after a `.`, as a step's id is in
+/// `steps.secrets.outcome`, and not inside a quoted string).
 fn reaches_secrets(expression: &str) -> bool {
-    let mut chars = expression.chars().peekable();
-    let mut before = ' ';
-    while let Some(c) = chars.next() {
-        if c == '\'' {
-            // A string, in which `''` is a quote.
-            while let Some(inner) = chars.next() {
-                if inner == '\'' && chars.next_if_eq(&'\'').is_none() {
-                    break;
-                }
-            }
-            before = '\'';
-        } else if c.is_ascii_alphabetic() || c == '_' {
-            let mut name = String::from(c);
-            while let Some(next) =
-                chars.next_if(|n| n.is_ascii_alphanumeric() || *n == '_' || *n == '-')
-            {
-                name.push(next);
-            }
-            if name.eq_ignore_ascii_case("secrets") && before != '.' {
-                return true;
-            }
-            before = 'a';
-        } else if !c.is_whitespace() {
-            before = c;
-        }
-    }
-    false
-}
-
-/// The expressions of a string: each `${{ … }}` in it.
-pub(crate) fn spans(text: &str) -> Vec<&str> {
-    text.match_indices("${{")
-        .filter_map(|(at, open)| {
-            let rest = text.get(at + open.len()..)?;
-            Some(
-                rest.find("}}")
-                    .map_or(rest, |end| rest.get(..end).unwrap_or(rest)),
-            )
-        })
-        .collect()
-}
-
-/// The expressions of a value of `if:`, which GitHub reads as an expression
-/// whole when it holds no `${{ … }}`.
-pub(crate) fn condition(text: &str) -> Vec<&str> {
-    let found = spans(text);
-    if found.is_empty() { vec![text] } else { found }
-}
-
-/// Each value of `if:` in a document, at any depth.
-pub(crate) fn conditions(value: &Value) -> Vec<&str> {
-    match value {
-        Value::Object(map) => map
-            .iter()
-            .flat_map(|(key, inner)| {
-                let own = if key == "if" { inner.as_str() } else { None };
-                own.into_iter().chain(conditions(inner))
-            })
-            .collect(),
-        Value::Array(items) => items.iter().flat_map(conditions).collect(),
-        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => Vec::new(),
-    }
+    parsed::heads(expression)
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("secrets"))
 }
 
 /// Whether `permissions` is a mapping whose every grant [`GRANTS`] admits.
@@ -163,9 +104,13 @@ pub fn publish_only_in_the_release(files: &[(String, String)]) -> Vec<Finding> {
         };
         let mut spoken: Vec<&str> = parsed::strings(&document)
             .into_iter()
-            .flat_map(spans)
+            .flat_map(parsed::spans)
             .collect();
-        spoken.extend(conditions(&document).into_iter().flat_map(condition));
+        spoken.extend(
+            parsed::conditions(&document)
+                .into_iter()
+                .flat_map(parsed::condition),
+        );
         if let Some(expression) = spoken.iter().find(|expression| reaches_secrets(expression)) {
             found.push(at(
                 path,

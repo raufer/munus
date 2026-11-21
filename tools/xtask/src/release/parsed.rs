@@ -113,6 +113,81 @@ pub fn permissions(job: &Value) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
+/// The expressions of a string: each `${{ … }}` in it.
+#[must_use]
+pub fn spans(text: &str) -> Vec<&str> {
+    text.match_indices("${{")
+        .filter_map(|(at, open)| {
+            let rest = text.get(at + open.len()..)?;
+            Some(
+                rest.find("}}")
+                    .map_or(rest, |end| rest.get(..end).unwrap_or(rest)),
+            )
+        })
+        .collect()
+}
+
+/// The expressions of a value of `if:`, which GitHub reads as an expression
+/// whole when it holds no `${{ … }}`.
+#[must_use]
+pub fn condition(text: &str) -> Vec<&str> {
+    let found = spans(text);
+    if found.is_empty() { vec![text] } else { found }
+}
+
+/// Each value of `if:` in a document, at any depth.
+#[must_use]
+pub fn conditions(value: &Value) -> Vec<&str> {
+    match value {
+        Value::Object(map) => map
+            .iter()
+            .flat_map(|(key, inner)| {
+                let own = if key == "if" { inner.as_str() } else { None };
+                own.into_iter().chain(conditions(inner))
+            })
+            .collect(),
+        Value::Array(items) => items.iter().flat_map(conditions).collect(),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => Vec::new(),
+    }
+}
+
+/// Each name that heads a path in an expression, as a context does: not
+/// after a `.`, and not inside a quoted string (in which `''` is a quote);
+/// each with the text that follows it.
+#[must_use]
+pub fn heads(expression: &str) -> Vec<(&str, &str)> {
+    let mut found = Vec::new();
+    let mut chars = expression.char_indices().peekable();
+    let mut before = ' ';
+    while let Some((at, c)) = chars.next() {
+        if c == '\'' {
+            while let Some((_, inner)) = chars.next() {
+                if inner == '\'' && chars.next_if(|(_, next)| *next == '\'').is_none() {
+                    break;
+                }
+            }
+            before = '\'';
+        } else if c.is_ascii_alphabetic() || c == '_' {
+            let mut end = at + c.len_utf8();
+            while let Some((index, next)) = chars
+                .next_if(|(_, next)| next.is_ascii_alphanumeric() || *next == '_' || *next == '-')
+            {
+                end = index + next.len_utf8();
+            }
+            if before != '.' {
+                found.push((
+                    expression.get(at..end).unwrap_or_default(),
+                    expression.get(end..).unwrap_or_default(),
+                ));
+            }
+            before = 'a';
+        } else if !c.is_whitespace() {
+            before = c;
+        }
+    }
+    found
+}
+
 /// The line of the text where the job `id` starts, for a finding; line 1
 /// when it is not found.
 #[must_use]

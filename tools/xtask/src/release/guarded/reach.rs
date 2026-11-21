@@ -17,7 +17,6 @@ use serde_json::Value;
 
 use crate::finding::Finding;
 use crate::release::publishing::CHAIN;
-use crate::release::workflows::{condition, conditions, spans};
 use crate::release::{LINT, WORKFLOW, parsed};
 
 /// The action that uploads an artefact, and the one that downloads.
@@ -42,61 +41,31 @@ fn values(value: &Value) -> Vec<&str> {
 /// job's id for `needs.<id>` or `needs['<id>']`, and `None` where it reads
 /// `needs` whole.
 fn needed(expression: &str) -> Vec<Option<String>> {
-    let mut found = Vec::new();
-    let mut chars = expression.chars().peekable();
-    let mut before = ' ';
-    while let Some(c) = chars.next() {
-        if c == '\'' {
-            while let Some(inner) = chars.next() {
-                if inner == '\'' && chars.next_if_eq(&'\'').is_none() {
-                    break;
-                }
-            }
-            before = '\'';
-        } else if c.is_ascii_alphabetic() || c == '_' {
-            let mut name = String::from(c);
-            while let Some(next) =
-                chars.next_if(|n| n.is_ascii_alphanumeric() || *n == '_' || *n == '-')
-            {
-                name.push(next);
-            }
-            if name.eq_ignore_ascii_case("needs") && before != '.' {
-                while chars.next_if(|n| n.is_whitespace()).is_some() {}
-                found.push(member(&mut chars));
-            }
-            before = 'a';
-        } else if !c.is_whitespace() {
-            before = c;
-        }
-    }
-    found
+    parsed::heads(expression)
+        .into_iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("needs"))
+        .map(|(_, rest)| member(rest))
+        .collect()
 }
 
-/// The member that follows `needs`: an id after `.`, or a quoted id inside
-/// `[…]`; `None` for anything else.
-fn member(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<String> {
-    if chars.next_if_eq(&'.').is_some() {
-        while chars.next_if(|n| n.is_whitespace()).is_some() {}
-        let mut id = String::new();
-        while let Some(next) =
-            chars.next_if(|n| n.is_ascii_alphanumeric() || *n == '_' || *n == '-')
-        {
-            id.push(next);
-        }
+/// The member that follows `needs` in `rest`: an id after `.`, or a quoted
+/// id inside `[…]`; `None` for anything else.
+fn member(rest: &str) -> Option<String> {
+    let rest = rest.trim_start();
+    if let Some(after) = rest.strip_prefix('.') {
+        let id: String = after
+            .trim_start()
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+            .collect();
         return (!id.is_empty()).then_some(id);
     }
-    if chars.next_if_eq(&'[').is_some() {
-        while chars.next_if(|n| n.is_whitespace()).is_some() {}
-        let quote = chars.next_if(|n| *n == '\'' || *n == '"')?;
-        let mut id = String::new();
-        for next in chars.by_ref() {
-            if next == quote {
-                return Some(id);
-            }
-            id.push(next);
-        }
-    }
-    None
+    let inside = rest.strip_prefix('[')?.trim_start();
+    let quote = inside.chars().next().filter(|c| *c == '\'' || *c == '"')?;
+    let id = inside.get(1..)?;
+    id.find(quote)
+        .and_then(|end| id.get(..end))
+        .map(str::to_owned)
 }
 
 /// An artefact's name as the stage reads it, cut at the first of `marks`:
@@ -175,8 +144,12 @@ fn downloads(job: &Value) -> Vec<Named> {
 /// Each job that `job` reads, with how: by `needs` in an expression, or by
 /// an artefact it downloads.
 fn reads<'a>(job: &Value, jobs: &[(&'a str, &'a Value)]) -> Vec<(&'a str, &'static str)> {
-    let mut expressions: Vec<&str> = values(job).into_iter().flat_map(spans).collect();
-    expressions.extend(conditions(job).into_iter().flat_map(condition));
+    let mut expressions: Vec<&str> = values(job).into_iter().flat_map(parsed::spans).collect();
+    expressions.extend(
+        parsed::conditions(job)
+            .into_iter()
+            .flat_map(parsed::condition),
+    );
     let listed = parsed::names(job.get("needs"));
     let mut read = Vec::new();
     for named in expressions.iter().flat_map(|expression| needed(expression)) {
@@ -208,7 +181,10 @@ pub fn reach(text: &str, stated: &[String]) -> Vec<Finding> {
     let Ok(document) = parsed::document(text) else {
         return Vec::new();
     };
-    let jobs = parsed::jobs(&document);
+    // By id, so that which stated job is said to read another does not hang
+    // on the order in which the parser keeps a mapping.
+    let mut jobs = parsed::jobs(&document);
+    jobs.sort_by_key(|(id, _)| *id);
     let is_stated = |id: &str| stated.iter().any(|one| one == id);
     let mut reader: BTreeMap<&str, (&str, &str)> = BTreeMap::new();
     let mut queue: Vec<&str> = jobs
