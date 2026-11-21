@@ -35,17 +35,19 @@ type Regions = Vec<Vec<Cover>>;
 /// Commits a step if its numbers are below 2^63, its era is the store's, the space's head the one
 /// it expects and each signal it rests on unchanged.
 pub(crate) fn commit(connection: &mut Connection, step: &Step) -> Result<Commit, Error> {
-    committed(connection, step, |_| Ok(()))
+    committed(connection, step, |_| Ok(()), |_| Ok(()))
 }
 
-/// Commits a step as [`commit`] does, and runs `inside` in its transaction right after the check
-/// of the era: the point inside the commit where the crate's tests inject a fault, which rolls
-/// the whole step back. A commit answers only once COMMIT has returned, and on a file that is
-/// once the step is flushed.
+/// Commits a step as [`commit`] does, and runs two points of the crate's tests in its
+/// transaction: `inside` right after the check of the era, before anything is written, where a
+/// fault rolls the whole step back; and `written` once the step's rows are written and before the
+/// space's head moves, where the kill harness's control with no journal holds its child. A
+/// commit answers only once COMMIT has returned, and on a file that is once the step is flushed.
 pub(crate) fn committed(
     connection: &mut Connection,
     step: &Step,
     inside: impl FnOnce(&Transaction<'_>) -> Result<(), Error>,
+    written: impl FnOnce(&Transaction<'_>) -> Result<(), Error>,
 ) -> Result<Commit, Error> {
     bounded(step)?;
     let regions = regions(step)?;
@@ -69,6 +71,7 @@ pub(crate) fn committed(
     };
     checked(&commit, step, &now)?;
     write(&commit, step, last, &regions)?;
+    written(&commit)?;
     commit
         .execute(
             "INSERT INTO head (space, generation, revision, time) VALUES (?1, ?2, ?3, ?4)

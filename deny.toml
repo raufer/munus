@@ -22,8 +22,8 @@ allow = [
     # The workspace's own crates, and 49 dependencies, most as
     # `MIT OR Apache-2.0`.
     "Apache-2.0",
-    # Those 49 but ryu-js, and libsqlite3-sys, memchr, quick-xml, rusqlite,
-    # schemars, schemars_derive, winnow, zmij.
+    # Those 49 but ryu-js, and libsqlite3-sys, memchr, pulldown-cmark,
+    # quick-xml, rusqlite, schemars, schemars_derive, winnow, zmij.
     "MIT",
     # encoding_rs, as `(Apache-2.0 OR MIT) AND BSD-3-Clause`, through the
     # workflows' parser, serde-saphyr.

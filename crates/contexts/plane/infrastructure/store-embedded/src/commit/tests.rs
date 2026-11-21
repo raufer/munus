@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a commit writes that no call of the port reads back yet: each entry's content, a fact's
 //! rows by party and its due time, what a step adds to a measure and how far a seat's head has
-//! advanced. Each is read from its table, so that a step that leaves one out is seen. And a fault
-//! injected at the point inside the commit, after the check of the era.
+//! advanced. Each is read from its table, so that a step that leaves one out is seen. And the two
+//! points inside the commit: a fault after the check of the era, and what each point sees.
 
 use kernel::shape::ledger::{
     Bookmark, Generation, Grouped, Id, Measure, Name, Revision, Space, Time,
@@ -266,28 +266,43 @@ fn a_fault_inside_the_commit_after_the_check_of_the_era_writes_nothing() {
     stale.era = Era(1);
     let mut reached = Vec::new();
 
-    let faulted = committed(&mut connection, &step(EMPTY, "one", b"content"), |inside| {
-        inside
-            .execute(
-                "INSERT INTO head (space, generation, revision, time) VALUES ('a', 1, 9, 1)",
-                [],
-            )
-            .unwrap();
-        Err(Error::Unavailable)
-    });
+    let faulted = committed(
+        &mut connection,
+        &step(EMPTY, "one", b"content"),
+        |inside| {
+            inside
+                .execute(
+                    "INSERT INTO head (space, generation, revision, time) VALUES ('a', 1, 9, 1)",
+                    [],
+                )
+                .unwrap();
+            Err(Error::Unavailable)
+        },
+        |_| Ok(()),
+    );
     let kept = table(
         &connection,
         "SELECT 'entry' FROM entry UNION ALL SELECT 'content' FROM content
          UNION ALL SELECT 'head' FROM head",
     );
-    let stale = committed(&mut connection, &stale, |_| {
-        reached.push("stale");
-        Err(Error::Unavailable)
-    });
-    let moved = committed(&mut connection, &step(at(4), "one", b""), |_| {
-        reached.push("moved");
-        Err(Error::Unavailable)
-    });
+    let stale = committed(
+        &mut connection,
+        &stale,
+        |_| {
+            reached.push("stale");
+            Err(Error::Unavailable)
+        },
+        |_| Ok(()),
+    );
+    let moved = committed(
+        &mut connection,
+        &step(at(4), "one", b""),
+        |_| {
+            reached.push("moved");
+            Err(Error::Unavailable)
+        },
+        |_| Ok(()),
+    );
     let after = commit(&mut connection, &step(EMPTY, "one", b"content"));
 
     assert_eq!(
@@ -297,4 +312,48 @@ fn a_fault_inside_the_commit_after_the_check_of_the_era_writes_nothing() {
     assert_eq!(stale, Err(Error::StaleEra));
     assert_eq!((moved, reached), (Err(Error::Unavailable), vec!["moved"]));
     assert_eq!(after, Ok(Commit::Landed(at(1))));
+}
+
+/// The first point of a commit sees nothing of its step, and the second its rows with the head
+/// not moved.
+///
+/// Scenario: on a schema in memory, a step of the plane lands on the empty head; a second, on its
+/// head, is committed with both points inside the commit reading, in the commit's transaction,
+/// the ids of the entries and the revision of the space's head (§9, clause 2).
+///
+/// Expected behavior:
+/// - at the point after the check of the era, the entries are the first step's alone and the
+///   head stands at revision 1;
+/// - at the point after the step's rows, the entries are both steps' and the head still stands
+///   at revision 1;
+/// - the second step then lands at revision 2.
+#[test]
+fn the_first_point_of_a_commit_sees_nothing_of_its_step_and_the_second_its_rows_before_the_head() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    schema::make(&mut connection).unwrap();
+    commit(&mut connection, &step(EMPTY, "one", b"")).unwrap();
+    let seen = |open: &Connection| {
+        [
+            table(open, "SELECT id FROM entry ORDER BY revision"),
+            table(open, "SELECT CAST(revision AS TEXT) FROM head"),
+        ]
+    };
+    let (mut inside, mut written) = (Vec::new(), Vec::new());
+
+    let landed = committed(
+        &mut connection,
+        &step(at(1), "two", b""),
+        |open| {
+            inside.extend(seen(open));
+            Ok(())
+        },
+        |open| {
+            written.extend(seen(open));
+            Ok(())
+        },
+    );
+
+    assert_eq!(inside, [vec!["one"], vec!["1"]]);
+    assert_eq!(written, [vec!["one", "two"], vec!["1"]]);
+    assert_eq!(landed, Ok(Commit::Landed(at(2))));
 }
