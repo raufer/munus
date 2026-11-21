@@ -5,6 +5,8 @@
 //! at a revision a restore lost and the plane issued again.
 
 use std::pin::pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll, Waker};
 
 use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Signal, Space, Time};
@@ -239,8 +241,8 @@ fn with(image: &[u8], from: usize, number: u32) -> Vec<u8> {
 /// memory is asked to restore, at era 1, its first 100 bytes, its first half, all but its last
 /// page, the image with the type of its second page's b-tree overwritten, which keeps its length
 /// and leaves SQLite's own check to find it, the image whose schema's version is one past the
-/// store's and one before it, the image of another database, and the export. What varies is the
-/// bytes.
+/// store's and one before it, the image of another database, the image of another database at
+/// the store's version, and the export. What varies is the bytes.
 ///
 /// Expected behavior:
 /// - each answers `unreadable`;
@@ -262,6 +264,15 @@ fn a_restore_refuses_an_image_cut_broken_of_another_version_or_another_database_
             .unwrap();
         connection.serialize("main").unwrap().to_vec()
     };
+    let another = {
+        let mut connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(&format!(
+                "CREATE TABLE other (x); PRAGMA user_version = {version};"
+            ))
+            .unwrap();
+        connection.serialize("main").unwrap().to_vec()
+    };
     let cases = [
         bytes[..100].to_vec(),
         bytes[..bytes.len() / 2].to_vec(),
@@ -270,6 +281,7 @@ fn a_restore_refuses_an_image_cut_broken_of_another_version_or_another_database_
         with(&bytes, 60, version + 1),
         with(&bytes, 60, version - 1),
         other,
+        another,
         export,
     ];
     let into = memory("refusing");
@@ -279,7 +291,7 @@ fn a_restore_refuses_an_image_cut_broken_of_another_version_or_another_database_
         .map(|case| restored(&mut into.connection(), case, 1, &mut |_| Ok(())))
         .collect();
 
-    assert_eq!(answers, vec![Err(Error::Unreadable); 8]);
+    assert_eq!(answers, vec![Err(Error::Unreadable); 9]);
     assert_eq!(read(&into), (Era(0), at(0, 0)));
 }
 
@@ -330,7 +342,8 @@ fn rehashed(export: &[u8], from: usize, number: u64) -> Vec<u8> {
 /// Scenario: a store in memory holds two steps and is exported and backed up; the export's bytes
 /// are read as an import reads them: its first half, all but its last byte, one byte changed in
 /// its middle, the format's number 2 and the count of records one more, each with its hash made
-/// again, and the backup. What varies is the bytes.
+/// again, the backup, and an export whose head comes before its time, its hash right. What varies
+/// is the bytes.
 ///
 /// Expected behavior:
 /// - each is unreadable;
@@ -352,6 +365,7 @@ fn an_import_refuses_an_export_cut_changed_of_another_format_or_counted_otherwis
         rehashed(&export, 13, 2),
         rehashed(&export, counted, u64::try_from(records).unwrap() + 1),
         bytes,
+        disordered(),
     ];
 
     let answers: Vec<_> = cases
@@ -359,11 +373,32 @@ fn an_import_refuses_an_export_cut_changed_of_another_format_or_counted_otherwis
         .map(|case| super::export::read(case).err())
         .collect();
 
-    assert_eq!(answers, vec![Some(Error::Unreadable); 6]);
+    assert_eq!(answers, vec![Some(Error::Unreadable); 7]);
     assert_eq!(
         super::export::read(&export).map(|read| read.len()),
         Ok(records)
     );
+}
+
+/// Returns an export of a head and then the store's time, out of the kinds' order, its count and
+/// hash right.
+fn disordered() -> Vec<u8> {
+    let number = |bytes: &mut Vec<u8>, value: u64| bytes.extend_from_slice(&value.to_be_bytes());
+    let mut bytes = b"munus export\n".to_vec();
+    number(&mut bytes, 1);
+    bytes.push(2);
+    number(&mut bytes, 1);
+    bytes.push(b'a');
+    for value in [1, 1, 1] {
+        number(&mut bytes, value);
+    }
+    bytes.push(1);
+    number(&mut bytes, 0);
+    bytes.push(0xff);
+    number(&mut bytes, 2);
+    let hash = fnv(&bytes);
+    bytes.extend_from_slice(&hash.to_be_bytes());
+    bytes
 }
 
 /// The export of a store that holds nothing is these bytes.
@@ -435,4 +470,45 @@ fn a_signal_decided_at_a_revision_a_restore_lost_and_the_plane_issued_again_move
 
     assert_eq!(lost, due(100));
     assert_eq!(issued, due(60));
+}
+
+/// A clock that reads what it is set to.
+#[derive(Default)]
+struct Set(AtomicU64);
+
+impl Clock for Arc<Set> {
+    fn now(&self) -> Time {
+        Time(self.0.load(Ordering::SeqCst))
+    }
+}
+
+/// The store's time never goes back across a restore of a backup taken at an earlier time.
+///
+/// Scenario: a store in memory whose clock reads 10 is read for its time and backed up; its clock
+/// then reads 20 and its time is read; the backup is restored at era 1, and its clock then reads
+/// 5, running back (§1.1).
+///
+/// Expected behavior:
+/// - the time reads 10, then 20;
+/// - after the restore it reads 20, the later of the store's and the backup's.
+#[test]
+fn the_store_s_time_never_goes_back_across_a_restore_of_a_backup_taken_at_an_earlier_time() {
+    let clock = Arc::new(Set::default());
+    let set = |at: u64| clock.0.store(at, Ordering::SeqCst);
+    let store = Memory::new("the time across a restore", Arc::clone(&clock))
+        .unwrap()
+        .open()
+        .unwrap();
+    set(10);
+    let first = answered(store.time());
+    let (_, bytes) = image(&mut store.connection(), &mut |_| Ok(())).unwrap();
+    set(20);
+    let second = answered(store.time());
+
+    restored(&mut store.connection(), bytes, 1, &mut |_| Ok(())).unwrap();
+    set(5);
+    let after = answered(store.time());
+
+    assert_eq!((first, second), (Ok(Time(10)), Ok(Time(20))));
+    assert_eq!(after, Ok(Time(20)));
 }
