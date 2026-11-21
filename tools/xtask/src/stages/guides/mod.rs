@@ -10,14 +10,14 @@
 //!
 //! | Id | Rule |
 //! |---|---|
-//! | `GUIDE-001` | every link, path and lint id a hub names resolves, and every hub is reached from the root hub by links ([`claims`]) |
+//! | `GUIDE-001` | every link, path and code name a hub names resolves, every lint id names an entry of the registry, and every hub is reached from the root hub by links ([`claims`]) |
 //! | `GUIDE-002` | each hub within its class's lines and tokens, 2% under them when the change grew it; the allowances along every chain within 7,800 tokens; a chain's hubs within 32 KiB ([`budget`]) |
 //! | `GUIDE-003` | every required hub exists and every hub has a class; the header, and the fixed sections in their order; `## Language` where the class requires it alone; the generated first line and map present, placed and closed, each line with its source ([`shape`]) |
 //!
 //! The stage runs for a change that touches a hub, `crates/map.toml`, a
-//! manifest, which adds or moves a crate, a file that holds a lint, or the
-//! lints themselves, and for a change that deletes a file, which a hub may
-//! name. A crate's first doc line, the other source of a hub's generated
+//! manifest, which adds or moves a crate, or the tool's sources, which hold
+//! the lints and their registry, and for a change that deletes a file, which
+//! a hub may name. A crate's first doc line, the other source of a hub's generated
 //! lines, wakes the stage `gen`, which finds the hub stale, and its absence
 //! is the compiler's `missing_docs`. It judges the hubs that
 //! own a changed path, those of its folder and of each folder above it, and
@@ -64,7 +64,7 @@ impl Stage for Guides {
                 Decision::Run
             }
             Change::Known { .. } => Decision::Skip(context.change.untouched(
-                "no hub, not `crates/map.toml`, no manifest, no file that holds a lint and not the lints, and deletes nothing",
+                "no hub, not `crates/map.toml`, no manifest and not the lints, and deletes nothing",
             )),
         }
     }
@@ -80,10 +80,9 @@ impl Stage for Guides {
             BTreeSet::new()
         });
         let scope = Scope::of(&context.change);
-        let defined = defined(&tree, context, system);
         outcome
             .findings
-            .extend(claims::findings(&tree, &scope, context, system, &defined));
+            .extend(claims::findings(&tree, &scope, context, system));
         outcome
             .findings
             .extend(budget::findings(&tree, &scope, &grown));
@@ -162,7 +161,6 @@ pub fn watched(changed: &Changed, home: &str) -> bool {
         || path == "Cargo.toml"
         || path.ends_with("/Cargo.toml")
         || path == table::PATH
-        || claims::LINT_FILES.contains(&path)
         || path.starts_with(&format!("{home}/src/"))
 }
 
@@ -213,20 +211,6 @@ fn grown(
         })
         .map(|(folder, _)| (*folder).to_owned())
         .collect())
-}
-
-/// Every lint id that a file holding a lint names: the tool's sources,
-/// `clippy.toml` and the root `Cargo.toml`.
-fn defined(tree: &Tree, context: &Context, system: &dyn System) -> BTreeSet<String> {
-    let sources = format!("{}/src/", context.home);
-    tree.entries
-        .iter()
-        .filter(|path| path.starts_with(&sources))
-        .map(String::as_str)
-        .chain(claims::LINT_FILES)
-        .filter_map(|path| system.read(&context.root.join(path)).ok())
-        .flat_map(|text| claims::ids(&text))
-        .collect()
 }
 
 #[cfg(test)]
@@ -287,12 +271,12 @@ mod tests {
         watched(&changed, "tools/xtask")
     }
 
-    /// A hub, the map, a manifest, a configuration of a lint, a file of the
-    /// stage, or a deleted file wakes the stage `guides`.
+    /// A hub, the map, a manifest, a file of the stage, or a deleted file
+    /// wakes the stage `guides`.
     ///
-    /// Scenario: seven changed paths: the root hub, a crate's hub, the map, a
-    /// crate's manifest, Clippy's configuration, a source file of the stage,
-    /// and a deleted page of the specification.
+    /// Scenario: six changed paths: the root hub, a crate's hub, the map, a
+    /// crate's manifest, a source file of the stage, and a deleted page of
+    /// the specification.
     ///
     /// Expected behavior:
     /// - each wakes the stage.
@@ -303,7 +287,6 @@ mod tests {
             ("crates/wire/AGENTS.md", false),
             ("crates/map.toml", false),
             ("crates/cli/kit/Cargo.toml", false),
-            ("clippy.toml", false),
             ("tools/xtask/src/stages/guides/class.rs", false),
             ("docs/spec/old.md", true),
         ] {
@@ -313,9 +296,9 @@ mod tests {
 
     /// Any other changed file leaves the stage `guides` asleep.
     ///
-    /// Scenario: six changed paths, none deleted: two source files of the wire,
-    /// the specification, a model's source, `Cargo.lock`, and a test of the
-    /// tool.
+    /// Scenario: seven changed paths, none deleted: two source files of the
+    /// wire, the specification, a model's source, `Cargo.lock`, a test of the
+    /// tool, and Clippy's configuration, which holds no id a hub resolves.
     ///
     /// Expected behavior:
     /// - none wakes the stage.
@@ -328,6 +311,7 @@ mod tests {
             "models/reference/kernel/admit.py",
             "Cargo.lock",
             "tools/xtask/tests/verify/map.rs",
+            "clippy.toml",
         ] {
             assert!(!wakes((path, false)), "{path}");
         }

@@ -13,6 +13,8 @@
 //! both. Notes go to standard error and move no exit code. The stages only
 //! decide; [`run`] alone prints and exits. `cargo xtask` alone, or
 //! `--help`, prints every command with its line, from [`args::COMMANDS`].
+//! `cargo xtask explain` answers from the registry of lints before the
+//! workspace is read ([`args::explain`]).
 //!
 //! `verify` runs what the change affects and no more: the changed set comes
 //! from [`changed`], what it affects in the workspace from [`affected`], and
@@ -58,7 +60,7 @@
 //! | `ci` | what the workflow asks of the tool; `cargo xtask ci` |
 //! | `release` | the release's stage and checks |
 //! | `stages` | every stage of `verify`, and the list that composes them |
-//! | `args` | the command line |
+//! | `args` | the command line; `cargo xtask explain` |
 
 pub mod args;
 pub mod change;
@@ -101,6 +103,7 @@ pub const ORDER: [&str; 15] = [
 pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut dyn Write) -> Exit {
     let command = match args::parse(args) {
         Ok(Command::List) => return print(&args::list(), out),
+        Ok(Command::Explain { id, format }) => return explain(id.as_deref(), format, out, err),
         Ok(command) => command,
         Err(refused) => return finish(&Outcome::failed(refused), Format::Text, out, err),
     };
@@ -145,6 +148,7 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             finish(&outcome, format, out, err)
         }
         Command::List => print(&args::list(), out),
+        Command::Explain { id, format } => explain(id.as_deref(), format, out, err),
         Command::Doctor { format, tools } => {
             finish(&doctor::check(&context, system, tools), format, out, err)
         }
@@ -160,6 +164,16 @@ fn print(lines: &[String], out: &mut dyn Write) -> Exit {
     match lines.iter().try_for_each(|line| writeln!(out, "{line}")) {
         Ok(()) => Exit::Clean,
         Err(_) => Exit::ToolFailed,
+    }
+}
+
+/// Prints what `cargo xtask explain` answers: every id, or the entry of
+/// `id` in `format`; an id that no entry holds is this tool's failure.
+fn explain(id: Option<&str>, format: Format, out: &mut dyn Write, err: &mut dyn Write) -> Exit {
+    match id.map(args::explain::answer) {
+        None => print(&args::explain::list(), out),
+        Some(Ok(said)) => print(&[render::finding(&said, format)], out),
+        Some(Err(refused)) => finish(&Outcome::failed(refused), Format::Text, out, err),
     }
 }
 

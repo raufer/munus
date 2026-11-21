@@ -8,8 +8,12 @@
 //!
 //! A word that names no command is answered with the commands that begin
 //! with its first letter, or with every command when none does.
+//!
+//! What `cargo xtask explain` answers from the registry of lints is
+//! [`explain`]'s.
 
 pub mod commands;
+pub mod explain;
 
 pub use commands::{COMMANDS, Listed};
 
@@ -55,6 +59,13 @@ pub enum Command {
         format: Format,
         /// Which tools to check.
         tools: Tools,
+    },
+    /// Say what the registry holds of one lint, or list every id.
+    Explain {
+        /// The id asked for; none lists every id.
+        id: Option<String>,
+        /// How to render the answer.
+        format: Format,
     },
     /// Answer what the workflow asks.
     Ci(ci::Ask),
@@ -333,6 +344,7 @@ mod tests {
             Command::Verify { .. } => Some("verify"),
             Command::Gen { .. } => Some("gen"),
             Command::Doctor { .. } => Some("doctor"),
+            Command::Explain { .. } => Some("explain"),
             Command::Ci(_) => Some("ci"),
         }
     }
@@ -340,7 +352,8 @@ mod tests {
     /// Each command that the tool reads is a row of the table, and each row a command it reads.
     ///
     /// Scenario: one command line for each kind of command the tool reads, as
-    /// the hubs quote them: `verify`, `gen`, `doctor` and `ci shape`; each
+    /// the hubs quote them: `verify`, `gen`, `doctor`, `explain` and
+    /// `ci shape`; each
     /// command read is named by its word through a match that names every
     /// kind, so that a kind added later is named here before the tests build.
     ///
@@ -349,7 +362,7 @@ mod tests {
     ///   one, in the table's order.
     #[test]
     fn each_command_the_tool_reads_is_a_row_of_the_table() {
-        let read: Vec<Option<&str>> = ["verify", "gen", "doctor", "ci shape"]
+        let read: Vec<Option<&str>> = ["verify", "gen", "doctor", "explain", "ci shape"]
             .iter()
             .map(|line| word(&parse(&words(line)).expect("the tool reads it")))
             .collect();
@@ -398,12 +411,12 @@ mod tests {
     /// - `fmt` is refused with
     ///   `` `fmt` names no command of `cargo xtask`, and none begins with the same letter. ``,
     ///   and the fix that names every command:
-    ///   ``Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor` or `cargo xtask ci`; `cargo xtask` lists every command with what it does.``;
+    ///   ``Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain` or `cargo xtask ci`; `cargo xtask` lists every command with what it does.``;
     /// - `Verify`, `help`, `-h` and the empty word get the fix of `fmt`.
     #[test]
     fn a_word_that_names_no_command_is_answered_with_those_that_begin_with_its_letter() {
         let refused = |args: &[String]| parse(args).expect_err("it names no command");
-        let every = "Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor` or `cargo xtask ci`; `cargo xtask` lists every command with what it does.";
+        let every = "Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain` or `cargo xtask ci`; `cargo xtask` lists every command with what it does.";
 
         let verfy = refused(&words("verfy"));
         assert_eq!(
