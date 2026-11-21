@@ -30,7 +30,9 @@
 //! What the port does not hold yet: the group for search (an entry's vector written, the
 //! index asked); the retirement of what lies behind a stated horizon (§9, clause 10); the
 //! removal of content for a redaction, for which content is kept apart from what the plane
-//! writes of an entry; a read of content; the start of an era at the promotion of a replica.
+//! writes of an entry; a read of content; the start of an era at the promotion of a replica; a
+//! read of one group of a measure and of a seat's head, which a step writes and nothing reads
+//! back yet.
 //! Migrations are no call: each adapter carries its own, with its schema's version. The
 //! format of an export is one for every adapter, and is stated with the first adapter that
 //! writes it.
