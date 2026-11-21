@@ -2,8 +2,9 @@
 //! Projection (§8.3): what a reader sees of a thing, as of one revision.
 //!
 //! [`Project`] is the decider of a read, in two halves: it names the reader's principal, then
-//! the chain at the seat the reader reads as and the thing at once; its checks say what the
-//! reader sees. "A fact's stakeholders, the parties that its envelope names, always see its
+//! the chain at the seat the reader reads as, in the capacity it names, and the thing at once;
+//! its checks say what the reader sees. A reader reads as the seat it attends and as the seat it
+//! holds in the capacity it names (§2). "A fact's stakeholders, the parties that its envelope names, always see its
 //! envelope" (§8.3): so a stakeholder reads a task, a message, a hold, a seat and its head at
 //! the grade of the envelope, which holds every field that is read of them. Grades and the
 //! default audience await the specification's model, and a reader that is no stakeholder of
@@ -11,12 +12,14 @@
 
 use alloc::vec::Vec;
 
+use crate::parties::acting;
+use crate::parties::capacity::{self, InCapacity};
 use crate::saying::task::{self, Position};
 use crate::seats::read;
 use crate::shape::ask::{Decider, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::Envelope;
 use crate::shape::ledger::{Grouped, Id, Measure, Name, Time};
-use crate::shape::parties::{Credential, Party, Principal};
+use crate::shape::parties::{Capacity, Credential, Party, Principal};
 use crate::shape::saying::Message;
 use crate::shape::seats::{Hold, Holder, Region, Seat, Token};
 use crate::shape::task::Task;
@@ -31,13 +34,16 @@ pub struct Read {
     pub of: Thing,
 }
 
-/// A reader: a principal, by its credential, reading as a seat it attends (§8.3).
+/// A reader: a principal, by its credential, reading as a seat it attends and in any capacity it
+/// names (§8.3).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reader {
     /// The credential it reads with.
     pub credential: Credential,
     /// The seat it reads as.
     pub seat: Seat,
+    /// The capacity it names, where it names one (§2).
+    pub capacity: Option<Capacity>,
 }
 
 /// What is read: a fact by its id, or a seat and its head.
@@ -107,10 +113,18 @@ impl Decider for Project {
         else {
             return;
         };
-        round.read::<kind::Chain>((principal.clone(), read.reader.seat.clone(), None));
+        round.read::<kind::Chain>((
+            principal.clone(),
+            read.reader.seat.clone(),
+            read.reader.capacity.clone(),
+        ));
         match &read.of {
             Thing::Hold(id) => {
-                round.read::<kind::Hold>(id.clone());
+                if let Some(Some(Hold::Live(live))) = round.read::<kind::Hold>(id.clone())
+                    && let Holder::Seat(holder) = &live.holder
+                {
+                    round.read::<kind::Holders>(holder.clone());
+                }
             }
             Thing::Task(id) => {
                 round.read::<kind::Task>(id.clone());
@@ -134,19 +148,27 @@ impl Decider for Project {
     fn checks(read: &Read, now: Time, round: &mut Round<'_>) -> Result<Seen, Stop> {
         let (principal, _) = round.need::<kind::Principal>(read.reader.credential.clone())?;
         let seat = &read.reader.seat;
-        if round
-            .need::<kind::Chain>((principal.clone(), seat.clone(), None))?
-            .is_none()
-        {
+        let capacity = read.reader.capacity.as_ref();
+        let found =
+            round.need::<kind::Chain>((principal.clone(), seat.clone(), capacity.cloned()))?;
+        let Some(attending) = acting::attending(principal, seat, found.as_ref())? else {
             return Err(Stop::NotBuilt(NotBuilt(
                 "a reader that does not attend the seat it reads as",
             )));
-        }
-        let party = Party::Seat(seat.clone());
+        };
+        let Some(lent) = capacity::held(&attending, capacity)? else {
+            return Err(Stop::NotBuilt(NotBuilt(
+                "a reader in a capacity it does not hold",
+            )));
+        };
+        let party = As {
+            seat,
+            lent: lent_seat(&lent),
+        };
         match &read.of {
             Thing::Hold(id) => match round.need::<kind::Hold>(id.clone())? {
                 None => Ok(Seen::Nothing),
-                Some(hold) => hold_seen(hold, principal, seat),
+                Some(hold) => hold_seen(hold, principal, seat, round),
             },
             Thing::Task(id) => match round.need::<kind::Task>(id.clone())? {
                 None => Ok(Seen::Nothing),
@@ -167,11 +189,11 @@ impl Decider for Project {
                 }
             },
             Thing::Head(head) => {
-                own(head, seat)?;
+                own(head, &party)?;
                 Ok(Seen::Head(round.need::<kind::Head>(head.clone())?.clone()))
             }
             Thing::Seat(read_seat) => {
-                own(read_seat, seat)?;
+                own(read_seat, &party)?;
                 let holders = round.need::<kind::Holders>(read_seat.clone())?;
                 let Some(role) = round.need::<kind::Role>(read_seat.role.clone())? else {
                     return Ok(Seen::Nothing);
@@ -186,9 +208,42 @@ impl Decider for Project {
     }
 }
 
+/// The seats a reader reads as: the seat it attends, and the seat it holds in the capacity it
+/// names, where it names one (§2, §8.3).
+struct As<'a> {
+    /// The seat it attends.
+    seat: &'a Seat,
+    /// The seat its capacity covers.
+    lent: Option<&'a Seat>,
+}
+
+impl As<'_> {
+    /// Returns whether the reader reads as `seat`.
+    fn is(&self, seat: &Seat) -> bool {
+        self.seat == seat || self.lent == Some(seat)
+    }
+}
+
+/// Returns the seat a capacity covers, where the act is in one.
+const fn lent_seat<'a>(lent: &InCapacity<'a>) -> Option<&'a Seat> {
+    match lent {
+        InCapacity::Alone => None,
+        InCapacity::Held {
+            named: _,
+            binding: _,
+            seat,
+        } => Some(*seat),
+    }
+}
+
 /// What a reader sees of a hold: its holder sees it whole, with the token each principal
-/// acting under it shows while it is live.
-fn hold_seen(hold: &Hold, principal: &Principal, seat: &Seat) -> Result<Seen, Stop> {
+/// acting under it shows while it is live, for a binding by the holds of the seat holding it.
+fn hold_seen(
+    hold: &Hold,
+    principal: &Principal,
+    seat: &Seat,
+    round: &mut Round<'_>,
+) -> Result<Seen, Stop> {
     let (holder, region) = read::held(hold);
     let holds = match holder {
         Holder::Principal(who) => who == principal && *region == Region::Seat(seat.clone()),
@@ -200,7 +255,12 @@ fn hold_seen(hold: &Hold, principal: &Principal, seat: &Seat) -> Result<Seen, St
         )));
     }
     let tokens = match hold {
-        Hold::Live(live) => read::tokens(live).map_err(Stop::NotBuilt)?,
+        Hold::Live(live) => match &live.holder {
+            Holder::Principal(_) => read::tokens(live, &[]),
+            Holder::Seat(holder) => {
+                read::tokens(live, round.need::<kind::Holders>(holder.clone())?)
+            }
+        },
         Hold::Ended(_) => Vec::new(),
     };
     Ok(Seen::Hold {
@@ -210,8 +270,12 @@ fn hold_seen(hold: &Hold, principal: &Principal, seat: &Seat) -> Result<Seen, St
 }
 
 /// Holds that the party reading is a stakeholder that the envelope names.
-fn stakeholder(envelope: &Envelope, party: &Party) -> Result<(), Stop> {
-    if envelope.parties.iter().any(|(_, named)| named == party) {
+fn stakeholder(envelope: &Envelope, party: &As<'_>) -> Result<(), Stop> {
+    let named = |named: &Party| match named {
+        Party::Seat(seat) => party.is(seat),
+        Party::Selection(_) | Party::Scope(_) | Party::Plane(_) => false,
+    };
+    if envelope.parties.iter().any(|(_, party)| named(party)) {
         Ok(())
     } else {
         Err(Stop::NotBuilt(NotBuilt(
@@ -220,9 +284,9 @@ fn stakeholder(envelope: &Envelope, party: &Party) -> Result<(), Stop> {
     }
 }
 
-/// Holds that a seat, or its head, is read as that seat.
-fn own(read: &Seat, seat: &Seat) -> Result<(), Stop> {
-    if read == seat {
+/// Holds that a seat, or its head, is read as that seat, or in the capacity of it.
+fn own(read: &Seat, seat: &As<'_>) -> Result<(), Stop> {
+    if seat.is(read) {
         Ok(())
     } else {
         Err(Stop::NotBuilt(NotBuilt(

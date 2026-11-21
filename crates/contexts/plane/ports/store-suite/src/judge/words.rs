@@ -43,6 +43,7 @@ pub(crate) fn who(author: &Author) -> String {
         } => {
             let named = match capacity {
                 Some(Capacity::Seat(held)) => format!(" in the capacity of {}", seat_of(held)),
+                Some(Capacity::Hold(hold)) => format!(" in the capacity of the hold `{}`", hold.0),
                 Some(Capacity::Grant(grant)) => format!(" under the grant `{}`", grant.0),
                 None => String::new(),
             };

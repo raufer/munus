@@ -5,13 +5,15 @@
 //! is known lets it name: the principal, then the entry under the act's id alone (§8.1, step 2),
 //! then all the act needs at once. Its second half makes the checks in the order of §8.1, each
 //! read taken with [`Round::need`]: the steps every act shares here, and each act's own in its
-//! module, `rule`, `take` and `send`. Each clause it calls lives in its section's folder.
+//! module, `rule`, `take` and `send`. Each clause it calls lives in its section's folder. Where a
+//! lookup misses, [`nearest`] picks the nearest of the values that the section gives as valid.
 //!
 //! Admission is built in part. A check that an act meets and that is not built stops the act as
 //! not built ([`NotBuilt`]), and never passes it: so a vector is out of scope where the kernel
 //! cannot yet decide it, and nothing is admitted on a check that nobody made.
 
 mod entry;
+pub mod nearest;
 mod rule;
 mod send;
 mod take;
@@ -40,7 +42,7 @@ impl Decider for Admit {
             return;
         }
         match &made.stated {
-            Stated::Rule(stated) => rule::reads(made, stated, round),
+            Stated::Rule(stated) => rule::reads(made, stated, principal, round),
             Stated::Take(stated) => take::reads(made, stated, principal, round),
             Stated::Send(stated) => send::reads(made, stated, principal, now, round),
         }
