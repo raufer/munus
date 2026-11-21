@@ -7,6 +7,7 @@
 use std::io::{BufRead, BufReader};
 use std::process::Child as Process;
 use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
 use store::Error;
@@ -30,7 +31,12 @@ enum Heard {
     Word(Word),
     /// The child holds inside its step.
     Held,
+    /// MEASURING: the child wrote a step's rows.
+    Written,
 }
+
+/// MEASURING: where each kill fell, by the last thing its child said before it.
+pub(super) type Fell = Arc<Mutex<Vec<&'static str>>>;
 
 /// A child started on a place, with what it said that is not read yet.
 pub(super) struct Running {
@@ -46,12 +52,16 @@ pub(super) struct Running {
     opened: Option<u64>,
     /// The last step it began.
     begun: u64,
+    /// MEASURING: the last thing it said.
+    last: &'static str,
+    /// MEASURING: where each kill fell.
+    fell: Fell,
 }
 
 impl Running {
     /// Returns the parent's side of `process`, reading its standard output on a thread of its
     /// own; where it holds, the line `held` is heard beside the words.
-    pub(super) fn new(mut process: Process, holds: Holds) -> Self {
+    pub(super) fn new(mut process: Process, holds: Holds, fell: Fell) -> Self {
         let (says, heard) = channel();
         let out = process.stdout.take();
         thread::spawn(move || {
@@ -59,6 +69,8 @@ impl Running {
             for each in lines.map_while(Result::ok).filter_map(|line| {
                 if holds == Holds::InsideAStep && line == HELD {
                     Some(Heard::Held)
+                } else if line == "written" {
+                    Some(Heard::Written)
                 } else {
                     Word::parse(&line).map(Heard::Word)
                 }
@@ -75,13 +87,33 @@ impl Running {
             held: false,
             opened: None,
             begun: 0,
+            last: "nothing",
+            fell,
         }
+    }
+
+    /// MEASURING: keeps the last thing the child said.
+    fn mark(&mut self, heard: &Heard) {
+        self.last = match heard {
+            Heard::Word(Word::Opened(_)) => "opened",
+            Heard::Word(Word::Begun(_)) => "begun",
+            Heard::Word(Word::Acknowledged(_)) => "acknowledged",
+            Heard::Word(Word::Stopped(_)) => "stopped",
+            Heard::Held => "held",
+            Heard::Written => "written",
+        };
     }
 
     /// Returns the next word, keeping where the child stands, or none once it holds or its
     /// output has ended; the harness asks for no word after it is given none.
     fn next(&mut self) -> Option<Word> {
-        match self.heard.recv().ok()? {
+        let mut heard = self.heard.recv().ok()?;
+        self.mark(&heard);
+        while matches!(heard, Heard::Written) {
+            heard = self.heard.recv().ok()?;
+            self.mark(&heard);
+        }
+        match heard {
             Heard::Word(word) => {
                 match word {
                     Word::Opened(k) => self.opened = Some(k),
@@ -94,6 +126,7 @@ impl Running {
                 self.held = true;
                 None
             }
+            Heard::Written => None,
         }
     }
 
@@ -136,9 +169,17 @@ impl Child for Running {
             spun = std::hint::black_box(spun.wrapping_add(1));
         }
         let ended = self.process.kill().and_then(|()| {
-            said.extend(self.heard.iter().filter_map(|heard| match heard {
+            let rest: Vec<Heard> = self.heard.iter().collect();
+            for heard in &rest {
+                self.mark(heard);
+            }
+            self.fell
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(self.last);
+            said.extend(rest.into_iter().filter_map(|heard| match heard {
                 Heard::Word(word) => Some(word),
-                Heard::Held => None,
+                Heard::Held | Heard::Written => None,
             }));
             said.extend(never.map(Word::Stopped));
             // A process ended by a signal has no code of its own.
