@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What applies a verdict (§1, §9, clause 10): it appends the entries, puts each fact at its
+//! new value, declares each role and serves each head, and a refusal leaves only what fell
+//! due on its way.
+
+use munus_kernel::ledger::{State, apply};
+use munus_kernel::shape::ask::Verdict;
+use munus_kernel::shape::envelope::Declared;
+use munus_kernel::shape::ledger::{
+    Digest, Entry, Fact, Generation, Id, Name, Outcome, Revision, Time,
+};
+use munus_kernel::shape::machine::Refusal;
+use munus_kernel::shape::parties::{Author, Plane};
+use munus_kernel::shape::seats::Hold;
+use munus_kernel::shape::turn::{Item, Served};
+
+use crate::talk::{agent, name, registration, seat};
+
+/// An entry at `revision`, by the plane, of no act's own.
+fn entry(revision: u64) -> Entry {
+    Entry {
+        generation: Generation(1),
+        revision: Revision(revision),
+        time: Time(0),
+        author: Author::Plane(Plane),
+        act: munus_kernel::shape::act::Act::Take,
+        declared: Declared::default(),
+        id: Id(format!("e{revision}")),
+        digest: Digest(String::new()),
+        outcome: Outcome::Admitted,
+        effects: Vec::new(),
+    }
+}
+
+/// A verdict whose act is `act`, with `due` before it, carrying `facts` and serving `heads`.
+fn verdict(
+    due: Vec<Entry>,
+    act: Result<Entry, Refusal>,
+    facts: Vec<Fact>,
+    heads: Vec<Served>,
+) -> Verdict {
+    Verdict {
+        due,
+        act,
+        facts,
+        heads,
+        receipt: None,
+        signals: Vec::new(),
+    }
+}
+
+/// Folding verdicts appends their entries, puts each fact at its last value, declares each
+/// role and serves each head, in order.
+///
+/// Scenario: two verdicts folded from a space's start: the first, admitted at revision 1,
+/// declares `agent`, puts ana's registration at its revision 1 and serves `t1` to bo's head;
+/// the second, admitted at revision 2, puts the same registration again at its revision 2
+/// and serves `t2` to bo's head.
+///
+/// Expected behavior:
+/// - the ledger holds both entries, in order;
+/// - `agent` is declared, and ana's registration stands at its last value, revision 2;
+/// - bo's head holds `t1` then `t2`.
+#[test]
+fn folding_verdicts_appends_entries_puts_each_fact_at_its_last_value_and_serves_heads() {
+    let ana = seat("agent", "ana");
+    let bo = seat("agent", "bo");
+    let served = |fact: &str| Served {
+        seat: bo.clone(),
+        word: Item::Task,
+        fact: Id(fact.to_owned()),
+    };
+    let first = verdict(
+        Vec::new(),
+        Ok(entry(1)),
+        vec![
+            Fact::Role(agent()),
+            Fact::Hold(Hold::Live(registration("ana", &ana, 1))),
+        ],
+        vec![served("t1")],
+    );
+    let second = verdict(
+        Vec::new(),
+        Ok(entry(2)),
+        vec![Fact::Hold(Hold::Live(registration("ana", &ana, 2)))],
+        vec![served("t2")],
+    );
+
+    let state = [first, second].iter().fold(State::default(), apply);
+
+    assert_eq!(state.entries, [entry(1), entry(2)]);
+    assert_eq!(state.roles.get(&name("agent")), Some(&agent()));
+    assert_eq!(
+        state.facts.get(&Id("ana's hold".to_owned())),
+        Some(&Fact::Hold(Hold::Live(registration("ana", &ana, 2))))
+    );
+    assert_eq!(
+        state.heads.get(&bo),
+        Some(&vec![served("t1"), served("t2")])
+    );
+}
+
+/// A refused verdict leaves the state but for what fell due on its way.
+///
+/// Scenario: a verdict refused `repeat`, with one entry of the plane that fell due on its way
+/// at revision 1, that carries a role and serves a head, folded into a space's start (§1.1).
+///
+/// Expected behavior:
+/// - the ledger holds the entry that fell due, and nothing else;
+/// - no role is declared, no fact is held, and no head is served.
+#[test]
+fn a_refused_verdict_leaves_the_state_but_for_what_fell_due_on_its_way() {
+    let refused = verdict(
+        vec![entry(1)],
+        Err(Refusal {
+            code: Name("repeat".to_owned()),
+            rule: None,
+            nearest: Vec::new(),
+        }),
+        vec![Fact::Role(agent())],
+        vec![Served {
+            seat: seat("agent", "bo"),
+            word: Item::Task,
+            fact: Id("t1".to_owned()),
+        }],
+    );
+
+    let state = apply(State::default(), &refused);
+
+    assert_eq!(state.entries, [entry(1)]);
+    assert!(state.roles.is_empty() && state.facts.is_empty() && state.heads.is_empty());
+}

@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# MAP-009, its first half: in the kernel, `shape` imports no other folder,
+# since it holds the nouns that every folder stands on. A path into another
+# folder is refused wherever it is written as syntax: in a `use`, alone or in
+# a list, as a whole path in code or in a type, as `crate::*`, or climbing out
+# of `shape` by `super::super`. What it does not see: a path inside a macro's
+# tokens, which ast-grep reads as no syntax; review holds that. The second
+# half is `map-009-sections.yml`, under the same lint.
+id: MAP-009
+language: Rust
+severity: error
+message: A module of `shape` uses another folder of the kernel, and `shape` holds the nouns that every folder stands on.
+note: Move what `shape` needs into `shape`, or move the code that needs the other folder out of `shape`.
+files:
+  - "**/contexts/plane/domain/kernel/src/shape/**"
+rule:
+  any:
+    # `crate::<folder>…`, alone or as the start of a longer path.
+    - kind: scoped_identifier
+      has: { field: path, kind: crate }
+      not: { has: { field: name, regex: '^shape$' } }
+    - kind: scoped_type_identifier
+      has: { field: path, kind: crate }
+    # `use crate::{<folder>…, …}`: an item of the list that is not `shape`.
+    - kind: scoped_use_list
+      all:
+        - has: { field: path, kind: crate }
+        - has:
+            field: list
+            has:
+              any:
+                - { kind: identifier, not: { regex: '^shape$' } }
+                - { kind: scoped_identifier, not: { regex: '^shape::' } }
+                - { kind: scoped_use_list, not: { regex: '^shape::' } }
+                - { kind: use_as_clause, not: { regex: '^shape(::|\s)' } }
+    # `use crate::*`: every folder at once.
+    - kind: use_wildcard
+      regex: '^crate::\*'
+    # `super::super…` climbs out of `shape` to the crate's root.
+    - kind: scoped_identifier
+      regex: '^super::super\b'
+      not: { inside: { kind: scoped_identifier } }
+metadata:
+  lint: MAP-009

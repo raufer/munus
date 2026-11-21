@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match MAP-009, and each of `invalid` must: each as a module
+# of the kernel's `shape` would hold it.
+id: MAP-009
+valid:
+  - |
+    use crate::shape::ledger::{Id, Time};
+  - |
+    use crate::{shape::act::Act, shape::envelope::Envelope};
+  - |
+    use super::seats::Seat;
+  - |
+    fn now() -> crate::shape::ledger::Time { crate::shape::ledger::Time(0) }
+invalid:
+  - |
+    use crate::saying::send::Send;
+  - |
+    use crate::{shape::turn::Turn, admit::Admit};
+  - |
+    use super::super::project::Seen;
+  - |
+    fn verdict() -> crate::admit::Admit { made() }
+  - |
+    use crate::*;

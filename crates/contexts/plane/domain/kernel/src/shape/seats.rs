@@ -2,6 +2,8 @@
 //! Seats and holds (§3): roles, seats, the two holds a hold of a seat can be, and what a
 //! holder shows outside the ledger.
 
+use alloc::vec::Vec;
+
 use crate::shape::ledger::{Generation, Id, Name, Revision, Space, Time};
 use crate::shape::parties::{Party, Principal};
 
@@ -22,6 +24,14 @@ pub struct Seat {
 pub struct Role {
     /// Its declared name.
     pub name: Name,
+    /// The principal that declared it, the scope's owner or a party.
+    pub declarer: Principal,
+    /// Whether its seats are its keys: an agent (§3.1).
+    pub keys: bool,
+    /// Who may take it (§3.2).
+    pub eligible: Eligible,
+    /// The norms a holder has while it holds, by name (§3.2).
+    pub carries: Vec<Name>,
     /// How many units the holds that cover one seat may take.
     pub places: Places,
     /// What a take meets when no place is free.
@@ -36,6 +46,18 @@ pub struct Role {
     pub delay: Option<Time>,
     /// How long a former holder must leave the place open.
     pub cooloff: Option<Time>,
+}
+
+/// `eligible`: who may take a role's seats (§3.2).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Eligible {
+    /// Any principal.
+    Any,
+    /// An agent's default: the principal that declared it, and whom it or the owner offers by
+    /// `assign`.
+    Declarer,
+    /// These principals.
+    Principals(Vec<Principal>),
 }
 
 /// `places`: the range of units, from the lower end the role needs to the upper end the count
@@ -154,6 +176,8 @@ pub struct Live {
     pub units: u32,
     /// Its generation; a registration's is its incarnation.
     pub generation: Generation,
+    /// What its holder shows, which its take fixed (§3.3, rule 3).
+    pub token: Token,
     /// When its take began it.
     pub began: Time,
     /// When its lease's silence was last broken.

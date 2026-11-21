@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match the second half of MAP-009, and each of `invalid`
+# must: each as a module of a section's folder of the kernel would hold it.
+id: MAP-009-sections
+valid:
+  - |
+    use crate::shape::seats::{Hold, Seat};
+  - |
+    use crate::seats::take::Take;
+  - |
+    use super::declare::Declaration;
+  - |
+    fn opened() { crate::saying::send::opened(); }
+invalid:
+  - |
+    use crate::admit::Admit;
+  - |
+    use super::super::project::Seen;
+  - |
+    use crate::{seats::take::Take, react::Due};
+  - |
+    fn step() { crate::admit::step(); }
+  - |
+    use crate::doors::*;

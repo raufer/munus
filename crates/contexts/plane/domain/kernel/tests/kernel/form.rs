@@ -39,6 +39,7 @@ fn converse<D: Decider>(
                 }
                 rounds.push(questions);
             }
+            Asked::NotBuilt(what) => panic!("it met a check it has not built: {}", what.0),
         }
     }
     panic!("no output after {ROUNDS} rounds: {rounds:?}")
@@ -99,7 +100,11 @@ impl Decider for Example {
         };
         // §8.1, step 2: once the principal is known, the entry under the act's id, and
         // nothing else.
-        let entry = (principal.clone(), asking.seat.clone(), asking.id.clone());
+        let entry = (
+            principal.clone(),
+            Some(asking.seat.clone()),
+            asking.id.clone(),
+        );
         if round.read::<kind::Entry>(entry).is_none() {
             return;
         }
@@ -112,7 +117,7 @@ impl Decider for Example {
         let (principal, _) = round.need::<kind::Principal>(asking.credential.clone())?;
         let entry = round.need::<kind::Entry>((
             principal.clone(),
-            asking.seat.clone(),
+            Some(asking.seat.clone()),
             asking.id.clone(),
         ))?;
         let chain = round.need::<kind::Chain>((principal.clone(), asking.seat.clone(), None))?;
@@ -139,7 +144,11 @@ impl Decider for LeftOut {
         let Some((principal, _)) = round.read::<kind::Principal>(asking.credential.clone()) else {
             return;
         };
-        let entry = (principal.clone(), asking.seat.clone(), asking.id.clone());
+        let entry = (
+            principal.clone(),
+            Some(asking.seat.clone()),
+            asking.id.clone(),
+        );
         if round.read::<kind::Entry>(entry).is_none() {
             return;
         }
@@ -175,7 +184,10 @@ fn world(asking: &Asking) -> Answers {
     let ana = Principal(name("ana"));
     let mut world = Answers::default();
     world.put::<kind::Principal>(asking.credential.clone(), (ana.clone(), Attributes::new()));
-    world.put::<kind::Entry>((ana.clone(), asking.seat.clone(), asking.id.clone()), None);
+    world.put::<kind::Entry>(
+        (ana.clone(), Some(asking.seat.clone()), asking.id.clone()),
+        None,
+    );
     world.put::<kind::Chain>((ana, asking.seat.clone(), None), None);
     world.put::<kind::Role>(asking.role.clone(), None);
     world.put::<kind::Epochs>(Example::scope(asking), Vec::new());

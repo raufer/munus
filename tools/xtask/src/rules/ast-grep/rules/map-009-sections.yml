@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# MAP-009, its second half: in the kernel, no section's folder imports a
+# decider's, since a decider stands on the sections, never the other way. The
+# sections' folders are §1's to §7's, `ledger` to `acts`; the deciders' are
+# §8's, `admit`, `react`, `project` and `doors`. A path into a decider's folder
+# is refused wherever it is written as syntax, from `crate::` or climbing by
+# `super`, alone or in a list. What it does not see: a path inside a macro's
+# tokens, which ast-grep reads as no syntax; review holds that. ast-grep holds
+# one rule to one id, so this rule's id is its own, and its findings carry the
+# lint its `metadata` names, as `rules/structural.rs` reads it.
+id: MAP-009-sections
+language: Rust
+severity: error
+message: A section's folder uses a decider's folder, and a decider stands on the sections, never the other way.
+note: Move what the section needs into its own folder or into `shape`, and let the decider call the section.
+files:
+  - "**/contexts/plane/domain/kernel/src/ledger/**"
+  - "**/contexts/plane/domain/kernel/src/parties/**"
+  - "**/contexts/plane/domain/kernel/src/seats/**"
+  - "**/contexts/plane/domain/kernel/src/saying/**"
+  - "**/contexts/plane/domain/kernel/src/time/**"
+  - "**/contexts/plane/domain/kernel/src/rules/**"
+  - "**/contexts/plane/domain/kernel/src/acts/**"
+rule:
+  any:
+    - kind: scoped_identifier
+      regex: '^(crate|super)(::super)*::(admit|react|project|doors)\b'
+      not: { inside: { kind: scoped_identifier } }
+    - kind: scoped_use_list
+      regex: '^(crate|super)(::super)*::\{'
+      has:
+        field: list
+        has:
+          any:
+            - { kind: identifier, regex: '^(admit|react|project|doors)$' }
+            - { kind: scoped_identifier, regex: '^(admit|react|project|doors)::' }
+            - { kind: scoped_use_list, regex: '^(admit|react|project|doors)::' }
+metadata:
+  lint: MAP-009

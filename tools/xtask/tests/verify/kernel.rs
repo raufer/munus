@@ -2,7 +2,8 @@
 //! What holds the kernel: its build for a target with no `std` (the stage
 //! `wasm32v1-none`), a rest pattern over fields that can be named
 //! (`clippy::rest_pattern_accessible_field`, denied in the kernel) and a
-//! position read by a catch-all (`SUM-001`), each with a case that must fail;
+//! position read by a catch-all (`SUM-001`), and a use across the kernel's
+//! folders against their order (`MAP-009`), each with a case that must fail;
 //! and `doctor` on the target that `rust-toolchain.toml` names. Each case
 //! under `cases/kernel/` was recorded on a scratch git repository, a copy of
 //! the tree with one planted fault or its control, run through `cargo xtask
@@ -232,5 +233,73 @@ fn doctor_passes_a_target_whose_crates_are_installed() {
     assert_eq!(
         fake.lines("--print target-libdir"),
         ["rustc --print target-libdir --target wasm32v1-none"]
+    );
+}
+
+/// A module of the kernel's `shape` that uses another of its folders is `MAP-009`.
+///
+/// Scenario: a recorded change gives a module of `shape` a function that calls
+/// a function of the folder `saying`, at the 172nd line of `shape/task.rs`.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with one
+///   `MAP-009` finding, at `crates/contexts/plane/domain/kernel/src/shape/task.rs:172`.
+#[test]
+fn a_module_of_shape_that_uses_another_folder_is_map_009() {
+    assert_eq!(
+        replayed(include_str!("cases/kernel/map-009-shape.txt")),
+        ["[MAP-009] crates/contexts/plane/domain/kernel/src/shape/task.rs:172"]
+    );
+}
+
+/// A section's folder that uses a decider's is `MAP-009`, under the lint that its second rule
+/// names.
+///
+/// Scenario: a recorded change gives the folder `seats`, §3's, a constant of the decider
+/// `admit`, §8.1's, at the 44th line of `seats/read.rs`; the rule that holds it is ast-grep's
+/// `MAP-009-sections`, whose `metadata` names the lint `MAP-009`.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with one
+///   `MAP-009` finding, at `crates/contexts/plane/domain/kernel/src/seats/read.rs:44`.
+#[test]
+fn a_section_s_folder_that_uses_a_decider_s_is_map_009() {
+    assert_eq!(
+        replayed(include_str!("cases/kernel/map-009-section.txt")),
+        ["[MAP-009] crates/contexts/plane/domain/kernel/src/seats/read.rs:44"]
+    );
+}
+
+/// A section's folder that uses another section's passes.
+///
+/// Scenario: a recorded change gives the folder `rules`, §6's, a function that reads a
+/// constant of the folder `saying`, §4's.
+///
+/// Expected behavior:
+/// - the replay prints nothing, as the real run did, and exits 0.
+#[test]
+fn a_section_s_folder_that_uses_another_section_s_passes() {
+    assert_eq!(
+        replayed(include_str!("cases/kernel/map-009-control.txt")),
+        NONE
+    );
+}
+
+/// `MAP-009` is no lint that the list of known findings may hold, nor is its second rule's own
+/// id.
+///
+/// Scenario: the stages whose findings `known.toml` may hold, asked for the lint `MAP-009` and
+/// for `MAP-009-sections`, ast-grep's own id of its second rule.
+///
+/// Expected behavior:
+/// - no stage produces either for the list.
+#[test]
+fn map_009_is_no_lint_that_the_list_of_known_findings_may_hold() {
+    assert_eq!(
+        (
+            xtask::known::list::producer_of("MAP-009"),
+            xtask::known::list::producer_of("MAP-009-sections")
+        ),
+        (None, None)
     );
 }
