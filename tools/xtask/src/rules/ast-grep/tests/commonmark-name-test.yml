@@ -25,6 +25,8 @@ invalid:
   - |
     let events = pulldown_cmark::Parser::new(text);
   - |
+    let count = r#pulldown_cmark::Parser::new(text).count();
+  - |
     fn read(event: pulldown_cmark::Event<'_>) {}
   - |
     let shown = format!("{:?}", pulldown_cmark::Options::empty());

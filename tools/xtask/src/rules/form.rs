@@ -9,7 +9,8 @@
 //! - **`Scenario:`** opens a paragraph;
 //! - **`Expected behavior:`** is a paragraph by itself, and the block right
 //!   after it is a list with an item that opens with `- `;
-//! - `Scenario:` stands before `Expected behavior:`.
+//! - `Scenario:` stands before `Expected behavior:`, the first paragraph
+//!   that opens with it deciding where a doc holds two.
 //!
 //! So a label or an item counts for nothing inside a code block, fenced or
 //! indented, a block quote, a list's item, a heading or an HTML block; nor
@@ -211,8 +212,9 @@ mod tests {
     /// between the label and its list; an item marked with `*`; `Scenario:`
     /// on an indented inner line of a paragraph; each label in another case
     /// or with a space before its colon; an empty line between the label and
-    /// its list; every line of a doc in the form four spaces in; and a doc
-    /// whose first block is a list. What varies is the doc.
+    /// its list; every line of a doc in the form four spaces in; a doc whose
+    /// first block is a list; and a doc in the form with a second paragraph
+    /// that opens with `Scenario:` after its list. What varies is the doc.
     ///
     /// Expected behavior:
     /// - each doc lacks the parts beside it, in the form's order, and states
@@ -268,6 +270,7 @@ mod tests {
                 vec![],
             ),
             (format!("- A.\n\n{form}"), vec![Part::FirstLine]),
+            (format!("{form}\n\nScenario: again."), vec![]),
         ];
         for (text, missing) in cases {
             let expected = Judged {

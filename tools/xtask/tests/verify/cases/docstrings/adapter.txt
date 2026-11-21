@@ -16,8 +16,8 @@ exit 1
 {"text":"pulldown_cmark","range":{"byteOffset":{"start":421,"end":435},"start":{"line":11,"column":17},"end":{"line":11,"column":31}},"file":"tools/xtask/src/rules/planted/reader.rs","lines":"    let events = pulldown_cmark::Parser::new(text);","charCount":{"leading":17,"trailing":20},"language":"Rust","ruleId":"commonmark-name","severity":"error","note":"Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.","message":"The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it.","labels":[{"text":"pulldown_cmark","range":{"byteOffset":{"start":421,"end":435},"start":{"line":11,"column":17},"end":{"line":11,"column":31}},"style":"primary"}]}
 {"text":"pulldown_cmark","range":{"byteOffset":{"start":594,"end":608},"start":{"line":17,"column":31},"end":{"line":17,"column":45}},"file":"tools/xtask/src/rules/planted/reader.rs","lines":"fn first(text: &str) -> Option<pulldown_cmark::Event<'_>> {","charCount":{"leading":31,"trailing":14},"language":"Rust","ruleId":"commonmark-name","severity":"error","note":"Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.","message":"The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it.","labels":[{"text":"pulldown_cmark","range":{"byteOffset":{"start":594,"end":608},"start":{"line":17,"column":31},"end":{"line":17,"column":45}},"style":"primary"}]}
 {"text":"pulldown_cmark","range":{"byteOffset":{"start":729,"end":743},"start":{"line":23,"column":20},"end":{"line":23,"column":34}},"file":"tools/xtask/src/rules/planted/reader.rs","lines":"    format!(\"{:?}\", pulldown_cmark::Options::empty())","charCount":{"leading":20,"trailing":19},"language":"Rust","ruleId":"commonmark-name","severity":"error","note":"Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.","message":"The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it.","labels":[{"text":"pulldown_cmark","range":{"byteOffset":{"start":729,"end":743},"start":{"line":23,"column":20},"end":{"line":23,"column":34}},"style":"primary"}]}
-{"text":"pulldown_cmark","range":{"byteOffset":{"start":167,"end":181},"start":{"line":4,"column":4},"end":{"line":4,"column":18}},"file":"tools/xtask/tests/verify/rules/reader.rs","lines":"use pulldown_cmark::Parser;","charCount":{"leading":4,"trailing":9},"language":"Rust","ruleId":"commonmark-name","severity":"error","note":"Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.","message":"The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it.","labels":[{"text":"pulldown_cmark","range":{"byteOffset":{"start":167,"end":181},"start":{"line":4,"column":4},"end":{"line":4,"column":18}},"style":"primary"}]}
 {"text":"pulldown_cmark","range":{"byteOffset":{"start":598,"end":612},"start":{"line":14,"column":8},"end":{"line":14,"column":22}},"file":"tools/xtask/src/rules/commonmark.rs","lines":"pub use pulldown_cmark::Parser as Reader;","charCount":{"leading":8,"trailing":19},"language":"Rust","ruleId":"commonmark-use","severity":"error","note":"Bring the reader's items in with a `use` that has no visibility, and give the rest of the tool the adapter's own `Block`.","message":"The adapter names `pulldown_cmark` outside a private `use`, so an item of the reader can reach the rest of the tool through it.","labels":[{"text":"pulldown_cmark","range":{"byteOffset":{"start":598,"end":612},"start":{"line":14,"column":8},"end":{"line":14,"column":22}},"style":"primary"}]}
+{"text":"pulldown_cmark","range":{"byteOffset":{"start":167,"end":181},"start":{"line":4,"column":4},"end":{"line":4,"column":18}},"file":"tools/xtask/tests/verify/rules/reader.rs","lines":"use pulldown_cmark::Parser;","charCount":{"leading":4,"trailing":9},"language":"Rust","ruleId":"commonmark-name","severity":"error","note":"Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.","message":"The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it.","labels":[{"text":"pulldown_cmark","range":{"byteOffset":{"start":167,"end":181},"start":{"line":4,"column":4},"end":{"line":4,"column":18}},"style":"primary"}]}
 
 === /r/tools/xtask/src/rules/commonmark.rs
 // SPDX-License-Identifier: Apache-2.0
@@ -306,10 +306,11 @@ use pulldown_cmark::Parser;
 # The reader of CommonMark, `pulldown_cmark`, named anywhere in the tool's
 # sources but its one adapter, `rules/commonmark.rs`, is a second reader of
 # Markdown growing beside the first. The rule sees the crate's name as a
-# name of the code: in a `use`, an `extern crate`, a path in an expression
-# or a type, and the tokens of a macro or an attribute. It does not see the
-# name in a comment, a doc or a string, which reads nothing, nor a crate
-# renamed in the manifest, which the adapter's test of the manifest refuses.
+# name of the code, plain or raw (`r#pulldown_cmark`): in a `use`, an
+# `extern crate`, a path in an expression or a type, and the tokens of a
+# macro or an attribute. It does not see the name in a comment, a doc or a
+# string, which reads nothing, nor a crate renamed in the manifest, which
+# the adapter's test of the manifest refuses.
 # What the adapter gives the rest of the tool is `commonmark-use`'s. The
 # findings carry the stage's own id, which its `metadata` names.
 id: commonmark-name
@@ -323,7 +324,7 @@ ignores:
   - "**/tools/xtask/src/rules/commonmark.rs"
 rule:
   kind: identifier
-  regex: ^pulldown_cmark$
+  regex: ^(r#)?pulldown_cmark$
 metadata:
   lint: ast-grep
 
@@ -355,6 +356,8 @@ invalid:
   - |
     let events = pulldown_cmark::Parser::new(text);
   - |
+    let count = r#pulldown_cmark::Parser::new(text).count();
+  - |
     fn read(event: pulldown_cmark::Event<'_>) {}
   - |
     let shown = format!("{:?}", pulldown_cmark::Options::empty());
@@ -369,9 +372,9 @@ invalid:
 # reaches the rest of the tool through it: a `pub use` of it, under any
 # visibility or name, would let a second file read Markdown with the reader
 # while naming only the adapter, which `commonmark-name` does not see. The
-# rule sees the crate's name anywhere in the adapter but inside a `use` with
-# no visibility: a re-export, a path in a type or an expression, the tokens of
-# a macro. It does not see an item that the private `use` brings in and that
+# rule sees the crate's name, plain or raw (`r#pulldown_cmark`), anywhere in
+# the adapter but inside a `use` with no visibility: a re-export, a path in
+# a type or an expression, the tokens of a macro. It does not see an item that the private `use` brings in and that
 # a public signature of the adapter shows; review holds that the adapter
 # gives a `Block` alone. The findings carry the stage's own id, which its
 # `metadata` names.
@@ -384,7 +387,7 @@ files:
   - "**/tools/xtask/src/rules/commonmark.rs"
 rule:
   kind: identifier
-  regex: ^pulldown_cmark$
+  regex: ^(r#)?pulldown_cmark$
   not:
     inside:
       stopBy: end
@@ -412,6 +415,8 @@ valid:
 invalid:
   - |
     pub use pulldown_cmark::Parser;
+  - |
+    pub use r#pulldown_cmark::Parser;
   - |
     pub(crate) use pulldown_cmark as reader;
   - |

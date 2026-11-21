@@ -16,6 +16,8 @@ invalid:
   - |
     pub use pulldown_cmark::Parser;
   - |
+    pub use r#pulldown_cmark::Parser;
+  - |
     pub(crate) use pulldown_cmark as reader;
   - |
     pub use pulldown_cmark::*;
