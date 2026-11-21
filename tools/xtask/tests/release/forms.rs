@@ -164,15 +164,14 @@ fn missed(read: fn(&str) -> bool) -> (usize, Vec<String>) {
     (count, misses)
 }
 
-/// Each of the forms G01 to G04 that the earlier reads planted is a finding of
-/// the stage, with the record of the held jobs as it is and with the record
+/// Each form of the table that `G01`, `G02` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
 /// written again.
 ///
-/// Scenario: the tree's release files, each copy with one of the table's
-/// forms G01 to G04 planted: in the release's workflow, or as a second workflow
-/// or an action of the tree's own beside it. The second mode leaves out the
-/// record's own findings, which are all that rewriting the record changes.
-/// What varies is the form.
+/// Scenario: the tree's release files, each copy with one form planted: the
+/// approval run by another shell; the approval in another folder.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
 ///
 /// Expected behavior:
 /// - the table holds such forms;
@@ -181,26 +180,22 @@ fn missed(read: fn(&str) -> bool) -> (usize, Vec<String>) {
 ///   form's words in the table, and with the record written again, some
 ///   finding other than the record's holds them.
 #[test]
-fn the_forms_g01_to_g04_are_findings_whatever_the_record_holds() {
-    let (count, misses) = missed(|form| {
-        ["G01", "G02", "G03", "G04"]
-            .iter()
-            .any(|prefix| form.starts_with(prefix))
-    });
+fn the_forms_g01_to_g02_are_findings_whatever_the_record_holds() {
+    let (count, misses) =
+        missed(|form| ["G01", "G02"].iter().any(|prefix| form.starts_with(prefix)));
 
     assert_ne!(count, 0);
     assert_eq!(misses, Vec::<String>::new());
 }
 
-/// Each of the forms G05b to G08b that the earlier reads planted is a finding of
-/// the stage, with the record of the held jobs as it is and with the record
+/// Each form of the table that `G03`, `G04` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
 /// written again.
 ///
-/// Scenario: the tree's release files, each copy with one of the table's
-/// forms G05b to G08b planted: in the release's workflow, or as a second workflow
-/// or an action of the tree's own beside it. The second mode leaves out the
-/// record's own findings, which are all that rewriting the record changes.
-/// What varies is the form.
+/// Scenario: the tree's release files, each copy with one form planted: the
+/// approval with another `PATH`; a publishing job's own shell.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
 ///
 /// Expected behavior:
 /// - the table holds such forms;
@@ -209,26 +204,24 @@ fn the_forms_g01_to_g04_are_findings_whatever_the_record_holds() {
 ///   form's words in the table, and with the record written again, some
 ///   finding other than the record's holds them.
 #[test]
-fn the_forms_g05_to_g08_are_findings_whatever_the_record_holds() {
-    let (count, misses) = missed(|form| {
-        ["G05", "G06", "G07", "G08"]
-            .iter()
-            .any(|prefix| form.starts_with(prefix))
-    });
+fn the_forms_g03_to_g04_are_findings_whatever_the_record_holds() {
+    let (count, misses) =
+        missed(|form| ["G03", "G04"].iter().any(|prefix| form.starts_with(prefix)));
 
     assert_ne!(count, 0);
     assert_eq!(misses, Vec::<String>::new());
 }
 
-/// Each of the forms G09 to G15, and another job uploading the sums that the earlier reads planted is a finding of
-/// the stage, with the record of the held jobs as it is and with the record
+/// Each form of the table that `G05b`, `G05c`, `G06b` open is a finding of
+/// the
+/// stage, with the record of the held jobs as it is and with the record
 /// written again.
 ///
-/// Scenario: the tree's release files, each copy with one of the table's
-/// forms G09 to G15, and another job uploading the sums planted: in the release's workflow, or as a second workflow
-/// or an action of the tree's own beside it. The second mode leaves out the
-/// record's own findings, which are all that rewriting the record changes.
-/// What varies is the form.
+/// Scenario: the tree's release files, each copy with one form planted: a
+/// second workflow that makes a release; an action of the tree's own that
+/// names a stored secret; an action of the tree's own in `attest`.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
 ///
 /// Expected behavior:
 /// - the table holds such forms;
@@ -237,9 +230,9 @@ fn the_forms_g05_to_g08_are_findings_whatever_the_record_holds() {
 ///   form's words in the table, and with the record written again, some
 ///   finding other than the record's holds them.
 #[test]
-fn the_forms_g09_to_g15_are_findings_whatever_the_record_holds() {
+fn the_forms_g05b_to_g06b_are_findings_whatever_the_record_holds() {
     let (count, misses) = missed(|form| {
-        ["G09", "G10", "G11", "G13", "G14", "G15", "the"]
+        ["G05b", "G05c", "G06b"]
             .iter()
             .any(|prefix| form.starts_with(prefix))
     });
@@ -248,15 +241,14 @@ fn the_forms_g09_to_g15_are_findings_whatever_the_record_holds() {
     assert_eq!(misses, Vec::<String>::new());
 }
 
-/// Each of the forms N06 to N10 that the earlier reads planted is a finding of
-/// the stage, with the record of the held jobs as it is and with the record
+/// Each form of the table that `G07b`, `G08b` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
 /// written again.
 ///
-/// Scenario: the tree's release files, each copy with one of the table's
-/// forms N06 to N10 planted: in the release's workflow, or as a second workflow
-/// or an action of the tree's own beside it. The second mode leaves out the
-/// record's own findings, which are all that rewriting the record changes.
-/// What varies is the form.
+/// Scenario: the tree's release files, each copy with one form planted: an
+/// upload before the gate, spaced; an upload before the gate, by a variable.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
 ///
 /// Expected behavior:
 /// - the table holds such forms;
@@ -265,9 +257,9 @@ fn the_forms_g09_to_g15_are_findings_whatever_the_record_holds() {
 ///   form's words in the table, and with the record written again, some
 ///   finding other than the record's holds them.
 #[test]
-fn the_forms_n06_to_n10_are_findings_whatever_the_record_holds() {
+fn the_forms_g07b_to_g08b_are_findings_whatever_the_record_holds() {
     let (count, misses) = missed(|form| {
-        ["N06", "N07", "N08", "N09", "N10"]
+        ["G07b", "G08b"]
             .iter()
             .any(|prefix| form.starts_with(prefix))
     });
@@ -276,15 +268,147 @@ fn the_forms_n06_to_n10_are_findings_whatever_the_record_holds() {
     assert_eq!(misses, Vec::<String>::new());
 }
 
-/// Each of the forms N11 to N19 that the earlier reads planted is a finding of
-/// the stage, with the record of the held jobs as it is and with the record
+/// Each form of the table that `G09`, `G10`, `G11` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
 /// written again.
 ///
-/// Scenario: the tree's release files, each copy with one of the table's
-/// forms N11 to N19 planted: in the release's workflow, or as a second workflow
-/// or an action of the tree's own beside it. The second mode leaves out the
-/// record's own findings, which are all that rewriting the record changes.
-/// What varies is the form.
+/// Scenario: the tree's release files, each copy with one form planted: the
+/// upload under `always()`; npm's staging under `!cancelled()`; an upload in
+/// `attest`, spaced.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_g09_to_g11_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["G09", "G10", "G11"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `G13`, `G14` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form planted: a
+/// publishing job's matrix of folders; a publishing job's own `PATH`.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_g13_to_g14_are_findings_whatever_the_record_holds() {
+    let (count, misses) =
+        missed(|form| ["G13", "G14"].iter().any(|prefix| form.starts_with(prefix)));
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `G15`, `the` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form planted: the
+/// sums written before the gate reads them; the sums uploaded again by
+/// another job.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_g15_to_sums_are_findings_whatever_the_record_holds() {
+    let (count, misses) =
+        missed(|form| ["G15", "the"].iter().any(|prefix| form.starts_with(prefix)));
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `N06`, `N07`, `N08b` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form planted: the
+/// approval's failure let through; the approval under `if: false`; the
+/// approval over committed sums.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_n06_to_n08b_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["N06", "N07", "N08b"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `N09c`, `N10` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form planted: the
+/// sums written again after their line; the approval job reports only.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_n09c_to_n10_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["N09c", "N10"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `N11`, `N14`, `N19` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form planted: the
+/// image's digest changed with its record; the image's check let through; the
+/// notices held to no bill.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
 ///
 /// Expected behavior:
 /// - the table holds such forms;
@@ -304,15 +428,14 @@ fn the_forms_n11_to_n19_are_findings_whatever_the_record_holds() {
     assert_eq!(misses, Vec::<String>::new());
 }
 
-/// Each of the forms N23 to P19 that the earlier reads planted is a finding of
-/// the stage, with the record of the held jobs as it is and with the record
+/// Each form of the table that `N23`, `N24` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
 /// written again.
 ///
-/// Scenario: the tree's release files, each copy with one of the table's
-/// forms N23 to P19 planted: in the release's workflow, or as a second workflow
-/// or an action of the tree's own beside it. The second mode leaves out the
-/// record's own findings, which are all that rewriting the record changes.
-/// What varies is the form.
+/// Scenario: the tree's release files, each copy with one form planted: a
+/// fifth publishing job; npm's version check taken out.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
 ///
 /// Expected behavior:
 /// - the table holds such forms;
@@ -321,25 +444,47 @@ fn the_forms_n11_to_n19_are_findings_whatever_the_record_holds() {
 ///   form's words in the table, and with the record written again, some
 ///   finding other than the record's holds them.
 #[test]
-fn the_forms_n23_to_p19_are_findings_whatever_the_record_holds() {
-    let (count, misses) = missed(|form| {
-        ["N23", "N24", "N28", "P19"]
-            .iter()
-            .any(|prefix| form.starts_with(prefix))
-    });
+fn the_forms_n23_to_n24_are_findings_whatever_the_record_holds() {
+    let (count, misses) =
+        missed(|form| ["N23", "N24"].iter().any(|prefix| form.starts_with(prefix)));
 
     assert_ne!(count, 0);
     assert_eq!(misses, Vec::<String>::new());
 }
 
-/// Each of the forms R01 to R03, a secret reached by an index, as a
-/// function's argument and in capitals, is a finding of the stage, with the
-/// record of the held jobs as it is and with the record written again.
+/// Each form of the table that `N28`, `P19` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
 ///
-/// Scenario: the tree's release files beside a second workflow that reads
-/// only, whose one step's token is, in each copy, one of the table's forms
-/// R01 to R03. The second mode leaves out the record's own findings. What
-/// varies is the form.
+/// Scenario: the tree's release files, each copy with one form planted: the
+/// approval inside `if false`; `PyPI`'s action in `attest`.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_n28_to_p19_are_findings_whatever_the_record_holds() {
+    let (count, misses) =
+        missed(|form| ["N28", "P19"].iter().any(|prefix| form.starts_with(prefix)));
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `R01`, `R02`, `R03` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form planted: a
+/// secret reached by an index; every secret as a function's argument; a
+/// secret reached in capitals.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
 ///
 /// Expected behavior:
 /// - the table holds such forms;
@@ -359,14 +504,15 @@ fn the_forms_r01_to_r03_are_findings_whatever_the_record_holds() {
     assert_eq!(misses, Vec::<String>::new());
 }
 
-/// Each of the forms R04 to R07, a workflow of another repository handed
-/// every secret and an environment named in capitals, by a quoted expression
-/// or by a variable, is a finding of the stage, with the record of the held
-/// jobs as it is and with the record written again.
+/// Each form of the table that `R04`, `R05` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
 ///
-/// Scenario: the tree's release files beside a second workflow, in each copy
-/// with one of the table's forms R04 to R07. The second mode leaves out the
-/// record's own findings. What varies is the form.
+/// Scenario: the tree's release files, each copy with one form planted: a
+/// workflow of another repository handed every secret; an environment named
+/// in capitals.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
 ///
 /// Expected behavior:
 /// - the table holds such forms;
@@ -375,26 +521,48 @@ fn the_forms_r01_to_r03_are_findings_whatever_the_record_holds() {
 ///   form's words in the table, and with the record written again, some
 ///   finding other than the record's holds them.
 #[test]
-fn the_forms_r04_to_r07_are_findings_whatever_the_record_holds() {
-    let (count, misses) = missed(|form| {
-        ["R04", "R05", "R06", "R07"]
-            .iter()
-            .any(|prefix| form.starts_with(prefix))
-    });
+fn the_forms_r04_to_r05_are_findings_whatever_the_record_holds() {
+    let (count, misses) =
+        missed(|form| ["R04", "R05"].iter().any(|prefix| form.starts_with(prefix)));
 
     assert_ne!(count, 0);
     assert_eq!(misses, Vec::<String>::new());
 }
 
-/// Each of the forms R08 to R10, a workflow that grants nothing making a
-/// release, and the sums merged over or uploaded again by a job the stage
-/// does not state, is a finding of the stage, with the record of the held
-/// jobs as it is and with the record written again.
+/// Each form of the table that `R06`, `R07` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
 ///
-/// Scenario: the tree's release files, each copy with one of the table's
-/// forms R08 to R10: a second workflow beside the release's, or a job added
-/// to the release's workflow that needs `digests` and reads only. The second
-/// mode leaves out the record's own findings. What varies is the form.
+/// Scenario: the tree's release files, each copy with one form planted: an
+/// environment named by a quoted expression; an environment named by a
+/// variable.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_r06_to_r07_are_findings_whatever_the_record_holds() {
+    let (count, misses) =
+        missed(|form| ["R06", "R07"].iter().any(|prefix| form.starts_with(prefix)));
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `R08`, `R09`, `R10` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form planted: a
+/// workflow that grants nothing makes a release; the sums merged over by
+/// another job; the sums uploaded again by a fork of the upload.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
 ///
 /// Expected behavior:
 /// - the table holds such forms;
@@ -414,70 +582,15 @@ fn the_forms_r08_to_r10_are_findings_whatever_the_record_holds() {
     assert_eq!(misses, Vec::<String>::new());
 }
 
-/// Each of the forms S01 to S04, a bundle or sums forged by a job the stage
-/// does not state, the release on GitHub downloading every artefact, and
-/// `plan` choosing what `attest` signs, is a finding of the stage, with the
-/// record of the held jobs as it is and with the record written again.
-///
-/// Scenario: the tree's release files, each copy with one of the table's
-/// forms S01 to S04 planted in the release's workflow. The second mode
-/// leaves out the record's own findings. What varies is the form.
-///
-/// Expected behavior:
-/// - the table holds such forms;
-/// - for each form, the stage runs with no tool failure;
-/// - no form is missed: with the record as it is, some finding holds the
-///   form's words in the table, and with the record written again, some
-///   finding other than the record's holds them.
-#[test]
-fn the_forms_s01_to_s04_are_findings_whatever_the_record_holds() {
-    let (count, misses) = missed(|form| {
-        ["S01", "S02", "S03", "S04"]
-            .iter()
-            .any(|prefix| form.starts_with(prefix))
-    });
-
-    assert_ne!(count, 0);
-    assert_eq!(misses, Vec::<String>::new());
-}
-
-/// Each of the forms S05 to S08, a root `rust-toolchain`, a toolchain named
-/// by `path`, cargo's configuration naming a credential provider, under
-/// either of its names, and npm's configuration at the root, is a finding
-/// of the stage, with the record of
-/// the held jobs as it is and with the record written again.
-///
-/// Scenario: the tree's release files, each copy with one of the table's
-/// forms S05 to S08 beside them, at the root. The second mode leaves out the
-/// record's own findings. What varies is the form.
-///
-/// Expected behavior:
-/// - the table holds such forms;
-/// - for each form, the stage runs with no tool failure;
-/// - no form is missed: with the record as it is, some finding holds the
-///   form's words in the table, and with the record written again, some
-///   finding other than the record's holds them.
-#[test]
-fn the_forms_s05_to_s08_are_findings_whatever_the_record_holds() {
-    let (count, misses) = missed(|form| {
-        ["S05", "S06", "S07", "S08"]
-            .iter()
-            .any(|prefix| form.starts_with(prefix))
-    });
-
-    assert_ne!(count, 0);
-    assert_eq!(misses, Vec::<String>::new());
-}
-
-/// Each of the forms S09 to S12, crates.io's upload without `--no-verify`, a
-/// no-break space after an `--upload` glob, a merge key inside a stated job,
-/// and a stated job running a file that wakes no stage, is a finding of the
+/// Each form of the table that `S01`, `S02` open is a finding of the
 /// stage, with the record of the held jobs as it is and with the record
 /// written again.
 ///
-/// Scenario: the tree's release files, each copy with one of the table's
-/// forms S09 to S12 planted in the release's workflow. The second mode
-/// leaves out the record's own findings. What varies is the form.
+/// Scenario: the tree's release files, each copy with one form planted: a
+/// forged bundle uploaded by a job the stage does not state; a forged
+/// `SHA256SUMS` uploaded by a job the stage does not state.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
 ///
 /// Expected behavior:
 /// - the table holds such forms;
@@ -486,9 +599,84 @@ fn the_forms_s05_to_s08_are_findings_whatever_the_record_holds() {
 ///   form's words in the table, and with the record written again, some
 ///   finding other than the record's holds them.
 #[test]
-fn the_forms_s09_to_s12_are_findings_whatever_the_record_holds() {
+fn the_forms_s01_to_s02_are_findings_whatever_the_record_holds() {
+    let (count, misses) =
+        missed(|form| ["S01", "S02"].iter().any(|prefix| form.starts_with(prefix)));
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `S03`, `S04` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form planted: the
+/// release on GitHub downloading every artefact; `plan` choosing what
+/// `attest` signs.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_s03_to_s04_are_findings_whatever_the_record_holds() {
+    let (count, misses) =
+        missed(|form| ["S03", "S04"].iter().any(|prefix| form.starts_with(prefix)));
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `S05`, `S06` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form planted: a
+/// root `rust-toolchain` naming a folder's own programs; the toolchain named
+/// by `path`.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_s05_to_s06_are_findings_whatever_the_record_holds() {
+    let (count, misses) =
+        missed(|form| ["S05", "S06"].iter().any(|prefix| form.starts_with(prefix)));
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `S07`, `S07b`, `S08` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form planted:
+/// cargo's configuration naming a credential provider; cargo's configuration
+/// under its legacy name; npm's configuration at the root.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_s07_to_s08_are_findings_whatever_the_record_holds() {
     let (count, misses) = missed(|form| {
-        ["S09", "S10", "S11", "S12"]
+        ["S07 ", "S07b", "S08"]
             .iter()
             .any(|prefix| form.starts_with(prefix))
     });
@@ -497,15 +685,15 @@ fn the_forms_s09_to_s12_are_findings_whatever_the_record_holds() {
     assert_eq!(misses, Vec::<String>::new());
 }
 
-/// Each of the forms T02 to T04, a secret behind a quoted `}}` in an `env`
-/// and in an `if:`, cargo's aliases shadowing `cargo about` and
-/// `cargo cyclonedx`, and the tool's own alias pointed elsewhere, is a finding of the stage, with the record of the held
-/// jobs as it is and with the record written again.
+/// Each form of the table that `S09`, `S10` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
 ///
-/// Scenario: the tree's release files, each copy with one of the table's
-/// forms T02 to T04 beside them: a second workflow, or cargo's
-/// configuration. The second mode leaves out the record's own findings. What
-/// varies is the form.
+/// Scenario: the tree's release files, each copy with one form planted:
+/// crates.io's upload without `--no-verify`; a no-break space after an
+/// `--upload` glob.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
 ///
 /// Expected behavior:
 /// - the table holds such forms;
@@ -514,9 +702,83 @@ fn the_forms_s09_to_s12_are_findings_whatever_the_record_holds() {
 ///   form's words in the table, and with the record written again, some
 ///   finding other than the record's holds them.
 #[test]
-fn the_forms_t02_to_t04_are_findings_whatever_the_record_holds() {
+fn the_forms_s09_to_s10_are_findings_whatever_the_record_holds() {
+    let (count, misses) =
+        missed(|form| ["S09", "S10"].iter().any(|prefix| form.starts_with(prefix)));
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `S11`, `S12` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form planted: a
+/// merge key inside a stated job; a stated job running a file of the tree
+/// that wakes no stage.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_s11_to_s12_are_findings_whatever_the_record_holds() {
+    let (count, misses) =
+        missed(|form| ["S11", "S12"].iter().any(|prefix| form.starts_with(prefix)));
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `T02`, `T03` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form planted: a
+/// secret behind a quoted `}}`; a secret behind a quoted `}}`, in an `if:`.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_t02_to_t03_are_findings_whatever_the_record_holds() {
+    let (count, misses) =
+        missed(|form| ["T02", "T03"].iter().any(|prefix| form.starts_with(prefix)));
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `T04`, `T04b` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form planted:
+/// cargo's aliases shadowing `cargo about` and `cargo cyclonedx`; the tool's
+/// alias pointed at another package.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_t04_to_t04b_are_findings_whatever_the_record_holds() {
     let (count, misses) = missed(|form| {
-        ["T02", "T03", "T04"]
+        ["T04 ", "T04b"]
             .iter()
             .any(|prefix| form.starts_with(prefix))
     });
@@ -525,15 +787,15 @@ fn the_forms_t02_to_t04_are_findings_whatever_the_record_holds() {
     assert_eq!(misses, Vec::<String>::new());
 }
 
-/// Each of the forms T05 to T08, `review` hiding the paths it shows, npm's
-/// configuration in a folder of the tree, the site's given another setting,
-/// a `package.json` at the root, and a bundle checked without this run's commit, is a finding of the stage, with
-/// the record of the held jobs as it is and with the record written again.
+/// Each form of the table that `T05`, `T06`, `T06b` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
 ///
-/// Scenario: the tree's release files, each copy with one of the table's
-/// forms T05 to T08: planted in the release's workflow, or beside it in the
-/// tree. The second mode leaves out the record's own findings. What varies
-/// is the form.
+/// Scenario: the tree's release files, each copy with one form planted:
+/// `review` hiding the paths it shows; npm's configuration in a folder of the
+/// tree; the site's npm configuration given another setting.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
 ///
 /// Expected behavior:
 /// - the table holds such forms;
@@ -542,12 +804,36 @@ fn the_forms_t02_to_t04_are_findings_whatever_the_record_holds() {
 ///   form's words in the table, and with the record written again, some
 ///   finding other than the record's holds them.
 #[test]
-fn the_forms_t05_to_t08_are_findings_whatever_the_record_holds() {
+fn the_forms_t05_to_t06b_are_findings_whatever_the_record_holds() {
     let (count, misses) = missed(|form| {
-        ["T05", "T06", "T07", "T08"]
+        ["T05", "T06 ", "T06b"]
             .iter()
             .any(|prefix| form.starts_with(prefix))
     });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `T07`, `T08` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form planted: a
+/// `package.json` at the root; a bundle checked without this run's commit.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_t07_to_t08_are_findings_whatever_the_record_holds() {
+    let (count, misses) =
+        missed(|form| ["T07", "T08"].iter().any(|prefix| form.starts_with(prefix)));
 
     assert_ne!(count, 0);
     assert_eq!(misses, Vec::<String>::new());
