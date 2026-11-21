@@ -3,8 +3,9 @@
 //! the compiler nor Clippy can hold: every crate inherits the
 //! workspace's lints ([`inherit`]), the sizes of files and folders
 //! ([`size`]), the structural rules that ast-grep runs ([`structural`]), each
-//! test's docstring, which the structural stage reads ([`docstring`]), and each
-//! test's time allowance ([`time`]).
+//! test's docstring, which the structural stage reads ([`docstring`]), what
+//! would change what ast-grep reads ([`parser`]), and each test's time
+//! allowance ([`time`]).
 //!
 //! The compiler, Clippy and rustdoc hold the rest of what this repository
 //! holds today, from `[workspace.lints]` of the root `Cargo.toml` and the
@@ -13,6 +14,7 @@
 
 pub mod docstring;
 pub mod inherit;
+pub mod parser;
 pub mod size;
 pub mod structural;
 pub mod time;
