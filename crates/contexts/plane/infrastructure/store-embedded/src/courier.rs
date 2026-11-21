@@ -79,4 +79,4 @@ impl<C: Clock> Courier for Embedded<C> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

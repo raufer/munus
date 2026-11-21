@@ -5,16 +5,16 @@ The crate `store-embedded`, an adapter of the plane: it imports `store` and `ker
 
 ## Rules
 
-- **In memory, a store is one `memdb` database, held by a keeper connection; on a file, `File::new` alone sets the write-ahead log,** as `src/memory.rs` and `src/file.rs` say why. Held by `tests/store-embedded/`.
-- **Every connection on a file has its journal, synchronisation and busy timeout read back exactly, or is refused,** because no kill shows a commit answered before its flush (on macOS, to the drive's cache). Held by `src/file/tests.rs`.
-- **Each handle is a connection; in memory a store lacks durability and failover, on a file failover.** Held by the suite's groups and `src/kills.rs`.
-- **A call runs at its first poll on the caller's thread, boxes nothing and has no thread of its own,** so a host calls it where blocking is allowed.
-- **A commit holds its numbers below 2^63, then is one `BEGIN IMMEDIATE` in the port's order, writing only on a landing.** Held by the suite and `tests/store-embedded/calls.rs`.
-- **A backup or an export is read in one transaction, a restore or an import written in one, each holding the store's contents in memory once; only a restore removes entries, its own connection's triggers off,** as `src/operator.rs` says. Held by the suite and `src/operator/tests.rs`.
-- **A keep is one transaction, which may move a fact's one due time; each other call that takes no revision is one statement.** Held by the suite and `src/courier/tests.rs`.
-- **A read by overlap or by due time searches an index, never scans,** as `src/cover.rs` and `src/courier.rs` say. Held by the suite and their tests.
-- **A migration that landed never changes, none after the third drops, and a file at another version is refused,** because a file keeps what it made. Held by `src/schema.rs`.
-- **Keys keep the form `src/keys.rs` writes; the time is the clock's, never back of the latest the database keeps.** Held by their tests.
+- **In memory a store is one `memdb` database a keeper holds; on a file, `File::new` alone sets the write-ahead log,** as `memory` and `file` say. Held by `tests/store-embedded/`.
+- **Every connection on a file has its journal, synchronisation and busy timeout read back exactly, or is refused,** because no kill shows a commit answered before its flush. Held by `src/file/tests.rs`.
+- **Each handle is a connection; a store lacks failover, and in memory durability.** Held by the suite's groups and `src/kills.rs`.
+- **A call runs at its first poll, on the caller's thread,** so a host calls it where blocking is allowed.
+- **A commit holds its numbers below 2^63, then one `BEGIN IMMEDIATE` in the port's order that writes only a landing.** Held by the suite and `tests/store-embedded/calls.rs`.
+- **Each call of the operator is one transaction and holds the store's contents in memory once; a restore alone removes entries,** so a kill leaves it whole or undone. Held by the suite and `src/operator/tests.rs`.
+- **A keep is one transaction, which may move a due time; every other call beside the ledger is one statement.** Held by the suite and `src/courier/tests.rs`.
+- **A read by overlap or by due time searches an index, never scans,** so it costs what it finds. Held by the suite and the tests of `cover` and `courier`.
+- **A landed migration never changes and none after the third drops; a file at another version is refused,** because a file keeps what it made. Held by `src/schema.rs`.
+- **Keys keep `src/keys.rs`'s form; the time never goes back past the database's latest.** Held by their tests.
 
 ## Commands
 

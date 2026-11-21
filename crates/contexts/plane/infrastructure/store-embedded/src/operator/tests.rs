@@ -4,44 +4,17 @@
 //! restore and an import refuse, a write-ahead image, the bytes of an export, and a signal decided
 //! at a revision a restore lost and the plane issued again.
 
-use std::pin::pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::task::{Context, Poll, Waker};
 
-use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Signal, Space, Time};
-use kernel::shape::parties::{Author, Plane};
+use kernel::shape::ledger::{Bookmark, Generation, Id, Revision, Signal, Time};
 use rusqlite::Connection;
 use store::{Beside, Commit, Courier, Due, Era, Error, Fact, Kept, Keys, Ledger, Recorded, Step};
 
 use super::{exported, image, imported, restored};
+use crate::courier::tests::{Still, answered, space};
 use crate::scratch::Scratch;
 use crate::{Clock, Embedded, File, Memory};
-
-/// A clock that always reads 1.
-struct Still;
-
-impl Clock for Still {
-    fn now(&self) -> Time {
-        Time(1)
-    }
-}
-
-/// Returns what a call of the store answers, polled until it does: every call answers at its
-/// first poll.
-fn answered<T>(call: impl Future<Output = T>) -> T {
-    let mut call = pin!(call);
-    loop {
-        if let Poll::Ready(answer) = call.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-            return answer;
-        }
-    }
-}
-
-/// Returns the space `a`.
-fn space() -> Space {
-    Space(Name("a".to_owned()))
-}
 
 /// Returns the bookmark of a generation and a revision.
 const fn at(generation: u64, revision: u64) -> Bookmark {
@@ -72,7 +45,7 @@ fn step(era: u64, on: Bookmark, place: Bookmark, due: Option<u64>) -> Step {
         entries: vec![Recorded {
             at: place,
             time: Time(place.revision.0),
-            author: Author::Plane(Plane),
+            author: kernel::shape::parties::Author::Plane(kernel::shape::parties::Plane),
             id: Id(format!("r{}", place.revision.0)),
             written: b"entry".to_vec(),
             content: b"content".to_vec(),
@@ -101,6 +74,17 @@ fn memory(name: &str) -> Embedded<Still> {
 fn read(store: &Embedded<Still>) -> (Era, Bookmark) {
     let read = answered(store.read(&space(), store::By::Fact(Id("f".to_owned())))).unwrap();
     (read.era, read.head)
+}
+
+/// Returns a new store in memory that holds steps at (1, 1) and (1, 2), backed up, and then one at
+/// (1, 3), with the backup.
+fn backed_then_third(name: &str) -> (Embedded<Still>, Vec<u8>) {
+    let store = memory(name);
+    steps(&store, 2);
+    let (_, bytes) = image(&mut store.connection(), &mut |_| Ok(())).unwrap();
+    let third = answered(store.commit(step(0, at(1, 2), at(1, 3), None)));
+    assert_eq!(third, Ok(Commit::Landed(at(1, 3))));
+    (store, bytes)
 }
 
 /// Returns what SQLite answers to a change and a removal of every entry, on a connection.
@@ -188,11 +172,7 @@ fn a_backup_and_an_export_are_each_at_one_revision_while_another_handle_commits_
 /// - the change and the removal are each refused by the store's triggers.
 #[test]
 fn a_restore_that_fails_inside_its_transaction_puts_nothing_back_and_turns_the_triggers_on_again() {
-    let store = memory("a restore that fails");
-    steps(&store, 2);
-    let (_, bytes) = image(&mut store.connection(), &mut |_| Ok(())).unwrap();
-    let third = answered(store.commit(step(0, at(1, 2), at(1, 3), None)));
-    assert_eq!(third, Ok(Commit::Landed(at(1, 3))));
+    let (store, bytes) = backed_then_third("a restore that fails");
 
     let answer = restored(&mut store.connection(), bytes, 1, &mut |_| {
         Err(Error::Unavailable)
@@ -214,11 +194,7 @@ fn a_restore_that_fails_inside_its_transaction_puts_nothing_back_and_turns_the_t
 /// - the change and the removal are each refused by the store's triggers.
 #[test]
 fn after_a_restore_that_lands_the_triggers_refuse_an_entry_s_change_and_removal_again() {
-    let store = memory("a restore that lands");
-    steps(&store, 2);
-    let (_, bytes) = image(&mut store.connection(), &mut |_| Ok(())).unwrap();
-    let third = answered(store.commit(step(0, at(1, 2), at(1, 3), None)));
-    assert_eq!(third, Ok(Commit::Landed(at(1, 3))));
+    let (store, bytes) = backed_then_third("a restore that lands");
 
     let answer = restored(&mut store.connection(), bytes, 1, &mut |_| Ok(()));
 

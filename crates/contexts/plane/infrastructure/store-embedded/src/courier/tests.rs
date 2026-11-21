@@ -15,7 +15,7 @@ use crate::cover::tests::{plan, searched};
 use crate::{Clock, Memory, schema};
 
 /// A clock that always reads 1.
-struct Still;
+pub(crate) struct Still;
 
 impl Clock for Still {
     fn now(&self) -> Time {
@@ -25,7 +25,7 @@ impl Clock for Still {
 
 /// Returns what a call of the store answers, polled until it does: every call answers at its
 /// first poll.
-fn answered<T>(call: impl Future<Output = T>) -> T {
+pub(crate) fn answered<T>(call: impl Future<Output = T>) -> T {
     let mut call = pin!(call);
     loop {
         if let Poll::Ready(answer) = call.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
@@ -35,7 +35,7 @@ fn answered<T>(call: impl Future<Output = T>) -> T {
 }
 
 /// Returns the space `a`.
-fn space() -> Space {
+pub(crate) fn space() -> Space {
     Space(Name("a".to_owned()))
 }
 
@@ -111,6 +111,31 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
     );
 }
 
+/// Returns the step in `a` at era 0 of one entry of the plane at (1, 1), on the empty head, which
+/// makes the facts given.
+fn made(facts: Vec<Fact>) -> Step {
+    Step {
+        space: space(),
+        era: Era(0),
+        expected: Bookmark {
+            generation: Generation(0),
+            revision: Revision(0),
+        },
+        signals: Vec::new(),
+        entries: vec![Recorded {
+            at: first(),
+            time: Time(1),
+            author: Author::Plane(Plane),
+            id: Id("made".to_owned()),
+            written: b"made".to_vec(),
+            content: Vec::new(),
+        }],
+        facts,
+        measures: Vec::new(),
+        heads: Vec::new(),
+    }
+}
+
 /// A keep whose move of a due time fails keeps no value, since the two are one transaction.
 ///
 /// Scenario: a store in memory holds a fact due at 10, made by a step at (1, 1), and a heartbeat
@@ -128,33 +153,14 @@ fn a_keep_whose_move_of_a_due_time_fails_keeps_no_value() {
     let place = Memory::new("a keep whose move fails", Still).unwrap();
     let store = place.open().unwrap();
     let (s, f) = (space(), Id("f".to_owned()));
-    let step = Step {
-        space: s.clone(),
-        era: Era(0),
-        expected: Bookmark {
-            generation: Generation(0),
-            revision: Revision(0),
+    let step = made(vec![Fact {
+        id: f.clone(),
+        written: b"f".to_vec(),
+        keys: Keys {
+            due: Some(Time(10)),
+            ..Keys::default()
         },
-        signals: Vec::new(),
-        entries: vec![Recorded {
-            at: first(),
-            time: Time(1),
-            author: Author::Plane(Plane),
-            id: Id("made".to_owned()),
-            written: b"made".to_vec(),
-            content: Vec::new(),
-        }],
-        facts: vec![Fact {
-            id: f.clone(),
-            written: b"f".to_vec(),
-            keys: Keys {
-                due: Some(Time(10)),
-                ..Keys::default()
-            },
-        }],
-        measures: Vec::new(),
-        heads: Vec::new(),
-    };
+    }]);
     assert_eq!(answered(store.commit(step)), Ok(Commit::Landed(first())));
     let value = |at: u64, due: Option<u64>| Kept {
         at: Time(at),
@@ -219,26 +225,7 @@ fn what_is_due_asked_with_the_largest_limit_a_machine_has_gives_every_item() {
             ..Keys::default()
         },
     };
-    let step = Step {
-        space: space(),
-        era: Era(0),
-        expected: Bookmark {
-            generation: Generation(0),
-            revision: Revision(0),
-        },
-        signals: Vec::new(),
-        entries: vec![Recorded {
-            at: first(),
-            time: Time(1),
-            author: Author::Plane(Plane),
-            id: Id("made".to_owned()),
-            written: b"made".to_vec(),
-            content: Vec::new(),
-        }],
-        facts: vec![fact("f3", 30), fact("f1", 10), fact("f2", 20)],
-        measures: Vec::new(),
-        heads: Vec::new(),
-    };
+    let step = made(vec![fact("f3", 30), fact("f1", 10), fact("f2", 20)]);
     assert_eq!(answered(store.commit(step)), Ok(Commit::Landed(first())));
     let item = |id: &str, at: u64| Due {
         space: space(),

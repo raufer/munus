@@ -230,10 +230,10 @@ type Described = (String, String, Option<String>);
 fn schema_of(connection: &Connection, database: &str) -> Result<Vec<Described>, Error> {
     let query = format!("SELECT type, name, sql FROM {database}.sqlite_schema ORDER BY type, name");
     let mut statement = connection.prepare(&query).map_err(fault)?;
-    let rows = statement
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+    let described = statement
+        .query_map([], |row| row.try_into())
         .map_err(fault)?;
-    rows.map(|row| row.map_err(fault)).collect()
+    described.map(|row| row.map_err(fault)).collect()
 }
 
 /// Puts back what an image holds, as a restore does, attached to the connection for the call;
