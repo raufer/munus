@@ -41,9 +41,8 @@ fn holding() -> State {
 
 /// A heartbeat by bo about `hold-1`, at time 20, with what it names next due at 50.
 fn beat() -> Signalled {
-    Signalled {
-        signal: Signal::Heartbeat,
-        about: Id("hold-1".to_owned()),
+    Signalled::Heartbeat {
+        hold: Id("hold-1".to_owned()),
         kept: Kept {
             at: Time(20),
             due: Some(Time(50)),
@@ -89,7 +88,7 @@ fn ended() -> (Entry, Fact) {
 fn a_signal_kept_with_nothing_after_it_moves_its_last_value_alone() {
     let before = holding();
     let outcome = Heard {
-        kept: Ok(beat()),
+        kept: Ok(Some(beat())),
         due: Vec::new(),
         facts: Vec::new(),
         heads: Vec::new(),
@@ -101,7 +100,7 @@ fn a_signal_kept_with_nothing_after_it_moves_its_last_value_alone() {
         after
             .signals
             .get(&(Signal::Heartbeat, Id("hold-1".to_owned()))),
-        Some(&beat().kept)
+        Some(&beat().kept())
     );
     assert_eq!(
         (&after.entries, &after.facts, &after.heads),
@@ -128,7 +127,7 @@ fn a_signal_kept_after_an_end_folds_the_end_as_a_verdict_carries_it() {
         fact: Id("hold-1".to_owned()),
     };
     let outcome = Heard {
-        kept: Ok(beat()),
+        kept: Ok(Some(beat())),
         due: vec![entry.clone()],
         facts: vec![fact.clone()],
         heads: vec![served.clone()],
@@ -143,20 +142,29 @@ fn a_signal_kept_after_an_end_folds_the_end_as_a_verdict_carries_it() {
         after
             .signals
             .get(&(Signal::Heartbeat, Id("hold-1".to_owned()))),
-        Some(&beat().kept)
+        Some(&beat().kept())
     );
 }
 
-/// A refused signal with nothing on its way moves nothing.
+/// A signal heard and kept nothing of, and a refused one, each with nothing on its way, move
+/// nothing.
 ///
-/// Scenario: the same space; a heartbeat refused, with no entry, fact or head after it (§1.3,
-/// §9, clause 7).
+/// Scenario: the same space; a heartbeat the plane keeps nothing of, as one whose role keeps no
+/// lease alive by a heartbeat; and a heartbeat refused; neither with an entry, a fact or a head
+/// after it (§1.3, §9, clause 7).
 ///
 /// Expected behavior:
-/// - the state is the one before it, its signals included.
+/// - after either, the state is the one before it, its signals included.
 #[test]
-fn a_refused_signal_with_nothing_on_its_way_moves_nothing() {
+fn a_signal_kept_nothing_of_or_refused_with_nothing_on_its_way_moves_nothing() {
     let before = holding();
+    let dropped = Heard {
+        kept: Ok(None),
+        due: Vec::new(),
+        facts: Vec::new(),
+        heads: Vec::new(),
+    };
+    assert_eq!(heard(before.clone(), &dropped), before);
     let outcome = Heard {
         kept: Err(Refusal {
             code: name("not_holder"),

@@ -87,8 +87,8 @@ pub fn apply(mut state: State, verdict: &Verdict) -> State {
 /// Returns `state` with what a signal's decider decided folded in, as a verdict is (§1.3, §9,
 /// clause 7): the plane's entries that followed appended, each fact they move put at its new
 /// value, what they serve appended to each head, and the signal's last value kept where the plane
-/// kept it. A refused signal moves nothing but what followed on its way, which its decider holds
-/// to; the signal itself takes no revision.
+/// kept one. A signal heard and kept nothing of, and a refused one, move nothing but what followed
+/// on their way, which their decider holds to; the signal itself takes no revision.
 #[must_use]
 pub fn heard(mut state: State, heard: &Heard) -> State {
     state.entries.extend(heard.due.iter().cloned());
@@ -102,10 +102,11 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
             .or_default()
             .push(served.clone());
     }
-    if let Ok(signalled) = &heard.kept {
-        state
-            .signals
-            .insert((signalled.signal, signalled.about.clone()), signalled.kept);
+    if let Ok(Some(signalled)) = &heard.kept {
+        state.signals.insert(
+            (signalled.signal(), signalled.about().clone()),
+            signalled.kept(),
+        );
     }
     state
 }

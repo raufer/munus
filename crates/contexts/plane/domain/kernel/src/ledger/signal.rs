@@ -15,8 +15,9 @@ use crate::shape::ledger::Signalled;
 /// left as they are, so a signal moves no revision (§1.3, §9, clause 7).
 #[must_use]
 pub fn kept(mut state: State, signalled: &Signalled) -> State {
-    state
-        .signals
-        .insert((signalled.signal, signalled.about.clone()), signalled.kept);
+    state.signals.insert(
+        (signalled.signal(), signalled.about().clone()),
+        signalled.kept(),
+    );
     state
 }

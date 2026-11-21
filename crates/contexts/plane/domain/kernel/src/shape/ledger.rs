@@ -130,15 +130,43 @@ pub struct Kept {
     pub due: Option<Time>,
 }
 
-/// A signal as it is kept: which signal, what it names, and its value (§1.3).
+/// What the plane keeps of a signal, one case for each kind of signal it keeps: the signal's last
+/// value for what it names (§1.3). Closed: the section that builds a signal adds its case.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Signalled {
-    /// The signal.
-    pub signal: Signal,
-    /// What it names: a registration, a task or a set.
-    pub about: Id,
-    /// Its value.
-    pub kept: Kept,
+pub enum Signalled {
+    /// A heartbeat (§3.2): the hold it names, when it came, and when that hold next falls due.
+    Heartbeat {
+        /// The hold it names.
+        hold: Id,
+        /// Its value.
+        kept: Kept,
+    },
+}
+
+impl Signalled {
+    /// Returns which signal it is.
+    #[must_use]
+    pub const fn signal(&self) -> Signal {
+        match self {
+            Self::Heartbeat { hold: _, kept: _ } => Signal::Heartbeat,
+        }
+    }
+
+    /// Returns what it names.
+    #[must_use]
+    pub const fn about(&self) -> &Id {
+        match self {
+            Self::Heartbeat { hold, kept: _ } => hold,
+        }
+    }
+
+    /// Returns its value.
+    #[must_use]
+    pub const fn kept(&self) -> Kept {
+        match self {
+            Self::Heartbeat { hold: _, kept } => *kept,
+        }
+    }
 }
 
 /// A fact at the value a verdict gives it, put whole (§1.2, §8.1, step 6): what a step makes or

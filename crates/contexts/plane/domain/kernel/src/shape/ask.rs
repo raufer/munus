@@ -363,8 +363,11 @@ pub fn decide<D: Decider>(
 /// signal takes no revision, and each entry that followed takes its own (§1.3, §9, clause 7).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Heard {
-    /// What the plane kept of the signal, its last value for what it names; or its refusal.
-    pub kept: Result<Signalled, Refusal>,
+    /// What the plane kept of the signal, its last value for what it names; nothing, where the
+    /// plane hears it and keeps nothing of it, as the model drops a heartbeat whose role does not
+    /// keep its lease alive by one or whose principal neither took the hold nor attends the seat
+    /// that holds it, and then nothing follows; or its refusal.
+    pub kept: Result<Option<Signalled>, Refusal>,
     /// The plane's own entries that fell due on its way, which stay when it is refused.
     pub due: Vec<Entry>,
     /// Each fact those entries make or move, at its new value.

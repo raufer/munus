@@ -41,6 +41,7 @@ pub mod abstraction;
 pub mod answer;
 pub mod due;
 pub mod observe;
+pub mod signal;
 pub mod spell;
 pub mod start;
 
@@ -374,6 +375,9 @@ impl Driver for KernelDriver {
     ) -> Result<Built<(Kernel, Observation)>, Fault> {
         if let Some(moved) = due::time(&space, input) {
             return Ok(moved);
+        }
+        if let Some(heard) = signal::step(&space, input) {
+            return Ok(heard);
         }
         step::<Admit>(space, input)
     }
