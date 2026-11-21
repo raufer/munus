@@ -87,6 +87,52 @@ fn a_send_in_the_capacity_of_a_binding_is_work_under_it_whatever_its_lease() {
     }
 }
 
+/// A send in the capacity of a binding whose lease work breaks names the last work under the
+/// binding in one round with its last heartbeat, before any check asks for either.
+///
+/// Scenario: ana, attending `agent/ana`, sends `x` to bo in the capacity of `hold-7`, the live
+/// binding of `team/x` that `agent/ana` holds, where `team` states a lease of 100 that work breaks
+/// and that a heartbeat keeps alive; the binding's role is known once its chain is (§3.2; §8.1,
+/// step 4).
+///
+/// Expected behavior:
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Rules`,
+///   `Measure`, `Holders`, `Revision`, `Made` and `Made`, then `OpenTurn`, `Role` and `Door`,
+///   then `Signal` and `Worked`.
+#[test]
+fn a_send_names_the_last_work_under_its_capacity_with_its_last_heartbeat() {
+    let mut world = lending();
+    let role = Role {
+        lease: Some(Lease {
+            silence: Time(100),
+            breaks: Breaks::Work,
+        }),
+        keepalive: true,
+        ..team(1)
+    };
+    world.put::<kind::Role>(name("team"), Some(role));
+    world.put::<kind::Signal>(
+        (
+            munus_kernel::shape::ledger::Signal::Heartbeat,
+            Id("hold-7".to_owned()),
+        ),
+        None,
+    );
+
+    let (_, rounds) = converse::<Admit>(&send_in(Capacity::Hold(Id("hold-7".to_owned()))), &world);
+
+    assert_eq!(
+        crate::talk::kinds(&rounds),
+        [
+            "Principal",
+            "Entry",
+            "Chain Role Rules Measure Holders Revision Made Made",
+            "OpenTurn Role Door",
+            "Signal Worked"
+        ]
+    );
+}
+
 /// Returns a world where `team` states a lease of 100 that work breaks and no heartbeat keeps
 /// alive, ana and bo register their own agent's seats, and ana binds `team/x` as `agent/ana` at
 /// 1260; with the id of her binding.
