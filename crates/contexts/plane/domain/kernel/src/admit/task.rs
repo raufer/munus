@@ -3,7 +3,7 @@
 //! falls due on its chain, on the binding of the task's seat it holds and on the task, recorded
 //! first and in that order (step 4; §8.2); the hold of the task's seat its author holds, its
 //! registration at an agent's seat or the binding its seat holds of a seat that parties hold,
-//! with the work an act under that binding keeps (§3.2); how it stands to the task; its
+//! with the work an act under that hold keeps (§3.2); how it stands to the task; its
 //! author, in the capacity of the task's seat where that is another; and what an ending moves,
 //! with the plane's entries that follow it.
 
@@ -49,8 +49,8 @@ pub struct On<'a> {
     pub task: Task,
     /// The hold of the task's seat its author holds, where it holds one.
     pub hold: Option<&'a Live>,
-    /// What the plane keeps of an act admitted under that hold, where it is a binding, whatever its
-    /// role's lease: work under it, which breaks the silence of a lease that work breaks (§3.2).
+    /// What the plane keeps of an act admitted under that hold, whatever its role's lease: work
+    /// under it, which breaks the silence of a lease that work breaks (§3.2).
     pub worked: Option<Worked>,
     /// How the author stands to the task.
     pub stands: Stands,
@@ -90,8 +90,8 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
 /// or the act's refusal: the seat it is made as, attended (§2, step 3; `not_holder`); what falls
 /// due on the author's registration, on the binding of the task's seat among its chain and on the
 /// task, in that order (step 4; §8.2), an author whose registration ended on the way refused
-/// `not_holder` with those ends and the task's own; and the hold of the task's seat, with the work
-/// an act under it keeps where it is a binding still live.
+/// `not_holder` with those ends and the task's own; and the hold of the task's seat, its author's
+/// registration or a binding still live, with the work an act under it keeps.
 ///
 /// # Errors
 ///
@@ -119,7 +119,12 @@ pub fn on<'a, 'r: 'a>(
     }
     let to = task::to(&found).clone();
     let (hold, worked) = if to == *seat {
-        (Some(attending.registration()), None)
+        let registration = attending.registration();
+        let role = declared(seat, round)?;
+        (
+            Some(registration),
+            Some(work::kept(role, registration, now)),
+        )
     } else {
         match bound(principal, seat, &to, round)? {
             Some(binding) => {

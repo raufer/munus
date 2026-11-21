@@ -56,8 +56,9 @@ pub fn found<'a, 'r: 'a>(
 /// Makes the act `act` of a task's holder on the task `id`, once what every act on a task shares
 /// has found it, with the order its entries take after what fell due on its way; or returns the
 /// refusal those checks give. Its verdict, admitted or refused, carries first what fell due (§1.1;
-/// §8.1, step 4). Admitted on an open task under a binding of its seat, the act is work under it,
-/// which its verdict keeps (§3.2); a refused act, and one recorded as late, keep none.
+/// §8.1, step 4). Admitted on an open task under the hold of its seat, its author's registration or
+/// a binding, the act is work under that hold, which its verdict keeps (§3.2); a refused act, and
+/// one recorded as late, keep none.
 ///
 /// # Errors
 ///

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Work under a hold (§3.2): an act on a task admitted under a binding of its seat names the
-//! binding as its custody, and is work under it whatever its role states of a lease; its verdict
-//! keeps it, and it starts the silence of a lease that work breaks again. A refused act and a late
-//! completion keep none.
+//! Work under a hold (§3.2): an act on a task admitted under the hold of its seat, a binding of a
+//! seat that parties hold or the registration of an agent's seat, names that hold as its custody,
+//! and is work under it whatever its role states of a lease; its verdict keeps it, and it starts
+//! the silence of a lease that work breaks again. A refused act and a late completion keep none.
 
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Releasing, Stated, Taking};
@@ -10,7 +10,10 @@ use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::on::{Refuse, Report};
 use munus_kernel::saying::send::Send;
 use munus_kernel::seats::take::Take;
-use munus_kernel::shape::ledger::{Digest, Fact, Id, Time};
+use munus_kernel::shape::act::Act;
+use munus_kernel::shape::envelope::Said;
+use munus_kernel::shape::ledger::{Digest, Effect, Fact, Id, Outcome, Time};
+use munus_kernel::shape::machine::Reaction;
 use munus_kernel::shape::seats::{Breaks, Eligible, Hold, Lease, Worked};
 
 use crate::saying::acts::{one, refusal};
@@ -289,4 +292,138 @@ fn a_refused_act_and_a_late_completion_keep_no_work() {
     assert!(matches!(completed, Ok(Ok(_))), "{completed:?}");
     assert_eq!(kept(&completed), None);
     assert_eq!(late.state.worked.get(&binding), Some(&Time(10)));
+}
+
+/// Returns a world where `agent` states a lease of 100 that work breaks, and no heartbeat keeps it
+/// alive; ana and bo register their own agent's seats at 0, ana sends `x` to `agent/bo`, and bo
+/// takes the task at 10; with the id of bo's registration.
+fn registered() -> (World, Id) {
+    let mut world = World::default();
+    let mut leased = declaration();
+    leased.lease = Some(lease(100, Breaks::Work));
+    leased.keepalive = Some(false);
+    world.must(
+        "owner",
+        None,
+        Stated::Rule(Rule::Role {
+            name: name("agent"),
+            declaration: leased,
+        }),
+    );
+    let take = |point: &str| {
+        Stated::Take(Taking::Seat(Take {
+            seat: seat("agent", point),
+            incarnation: None,
+        }))
+    };
+    let taken = world.must("bo", None, take("bo"));
+    let registration = taken
+        .facts
+        .iter()
+        .find_map(|fact| match fact {
+            Fact::Hold(Hold::Live(live)) => Some(live.id.clone()),
+            Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+        })
+        .unwrap();
+    world.must("ana", None, take("ana"));
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Send(Send {
+            to: seat("agent", "bo"),
+            content: Digest("x".to_owned()),
+            deadline: None,
+            budget: Vec::new(),
+            turn: None,
+            parent: None,
+        }),
+    );
+    world.now = Time(10);
+    world.must(
+        "bo",
+        Some(seat("agent", "bo")),
+        Stated::Take(Taking::Task(one())),
+    );
+    (world, registration)
+}
+
+/// An entry as these tests read it: its act, what it states bare, its outcome and its effects.
+type Recorded = (Act, Vec<Said>, Outcome, Vec<Effect>);
+
+/// Returns what bo's report on work on the task, as `agent/bo` at `at`, came to, and each entry it
+/// recorded.
+fn reported(world: &mut World, at: u64) -> (Came, Vec<Recorded>) {
+    world.now = Time(at);
+    let before = world.state.entries.len();
+    let came = world.act(
+        "bo",
+        Some(seat("agent", "bo")),
+        Stated::Report(Report {
+            task: one(),
+            completion: false,
+        }),
+    );
+    let recorded = world
+        .state
+        .entries
+        .iter()
+        .skip(before)
+        .map(|entry| {
+            (
+                entry.act,
+                entry.declared.said.clone(),
+                entry.outcome,
+                entry.effects.clone(),
+            )
+        })
+        .collect();
+    (came, recorded)
+}
+
+/// A report on work under a registration whose lease work breaks keeps the work under it, and the
+/// registration's end falls due a silence after that report.
+///
+/// Scenario: `agent` states a lease of 100 that work breaks, and no heartbeat keeps it alive; ana
+/// and bo register their own agent's seats at 0, and ana sends `x` to `agent/bo`; bo takes the task
+/// at 10 and reports on work on it at 60, as `agent/bo`, under his registration; then he reports
+/// on it again at 155, and, apart, at 165 (§3.2, work under a hold, the custody of a task at an
+/// agent's seat held under its registration; §8.1, step 4). What varies is the time of the last
+/// report.
+///
+/// Expected behavior:
+/// - the report at 60 keeps work under bo's registration at 60, next due at 160;
+/// - at 155 the report is admitted, with nothing recorded before its entry;
+/// - at 165 the report records first the plane's `end` of bo's registration, `lapsed`, due at 160,
+///   and is refused `not_holder`.
+#[test]
+fn a_report_on_work_under_a_registration_keeps_the_work_and_its_end_falls_due_after_it() {
+    let (mut world, registration) = registered();
+    let (at_sixty, _) = reported(&mut world, 60);
+
+    let (in_time, before_it) = reported(&mut world.clone(), 155);
+    let (late, ended_first) = reported(&mut world.clone(), 165);
+
+    assert_eq!(
+        kept(&at_sixty),
+        Some(Worked {
+            hold: registration.clone(),
+            at: Time(60),
+            due: Some(Time(160)),
+        })
+    );
+    assert!(matches!(in_time, Ok(Ok(_))), "{in_time:?}");
+    assert_eq!(
+        before_it.iter().map(|(act, ..)| *act).collect::<Vec<_>>(),
+        vec![Act::Report]
+    );
+    assert_eq!(
+        ended_first.first(),
+        Some(&(
+            Act::Reaction(Reaction::End),
+            vec![Said::Name(name("lapsed"))],
+            Outcome::Applied { due: Time(160) },
+            vec![Effect::from(registration)],
+        ))
+    );
+    assert_eq!(late, Ok(Err(refusal("not_holder"))));
 }
