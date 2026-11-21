@@ -172,8 +172,10 @@ mod tests {
     /// Scenario: ids that no entry holds, asked of the registry as it
     /// stands: `MAP-01`, one insertion from three ids; `TEST-17`, one from
     /// `TEST-017` alone; `pin-001`, which differs from `PIN-001` only in its
-    /// letters' case; `nextes`, one from the stage `nextest`; and `frobnicate`
-    /// and the empty text, near nothing. What varies is the id.
+    /// letters' case; `nextes`, one from the stage `nextest`; at the bound,
+    /// `gexx`, of four letters, two edits from `gen` and no nearer to any
+    /// id, and `gxxx`, three from it; and `frobnicate` and the empty text,
+    /// near nothing. What varies is the id.
     ///
     /// Expected behavior:
     /// - `MAP-01` names `MAP-001`, `MAP-011` and `MAP-012`, in the registry's
@@ -181,6 +183,8 @@ mod tests {
     /// - `TEST-17` names `TEST-017` alone;
     /// - `pin-001` names `PIN-001` alone;
     /// - `nextes` names `nextest` alone;
+    /// - `gexx`, exactly half its length away, names `gen`;
+    /// - `gxxx`, one edit further, names none;
     /// - `frobnicate` and the empty text name none.
     #[test]
     fn the_nearest_ids_are_every_tie_at_the_least_distance_or_none_when_far() {
@@ -188,6 +192,8 @@ mod tests {
         assert_eq!(nearest("TEST-17"), ["TEST-017"]);
         assert_eq!(nearest("pin-001"), ["PIN-001"]);
         assert_eq!(nearest("nextes"), ["nextest"]);
+        assert_eq!(nearest("gexx"), ["gen"]);
+        assert_eq!(nearest("gxxx"), Vec::<&str>::new());
         assert_eq!(nearest("frobnicate"), Vec::<&str>::new());
         assert_eq!(nearest(""), Vec::<&str>::new());
     }
@@ -226,14 +232,17 @@ mod tests {
     ///
     /// Scenario: Clippy's `clippy::disallowed_methods`, the code that the
     /// findings of `OUT-001` carry, and `clippy::fn_params_excessive_bools`,
-    /// that of `NAME-005`; and `OUT-001` asked by its own id.
+    /// that of `NAME-005`; `OUT-001` asked by its own id; and Clippy's code
+    /// written in other letters' case, `Clippy::Disallowed_Methods`.
     ///
     /// Expected behavior:
     /// - the first is answered as a finding of `OUT-001`, and the second of
     ///   `NAME-005`;
     /// - each answer says that the rule of the house is shown under the
     ///   code asked;
-    /// - `OUT-001` asked by its id gives the same answer as its code.
+    /// - `OUT-001` asked by its id gives the same answer as its code;
+    /// - the code in other letters' case is refused, as any code no entry
+    ///   holds: it names no lint of `cargo xtask explain`.
     #[test]
     fn a_code_another_tool_prints_for_a_rule_is_answered_with_its_entry() {
         let out = answer("clippy::disallowed_methods").map(|said| said.to_string());
@@ -257,6 +266,11 @@ mod tests {
             "{name:?}"
         );
         assert_eq!(answer("OUT-001").map(|said| said.to_string()), out);
+        assert!(answer("Clippy::Disallowed_Methods").is_err_and(|refused| {
+            refused
+                .message
+                .starts_with("`Clippy::Disallowed_Methods` names no lint of `cargo xtask explain`")
+        }),);
     }
 
     /// The answer is the entry, whole, in the finding's form.
