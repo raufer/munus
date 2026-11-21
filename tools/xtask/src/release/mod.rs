@@ -116,9 +116,9 @@ impl Stage for Release {
         findings.extend(guarded::sums::sums(&workflow));
         findings.extend(guarded::reach::reach(&workflow, &guarded::stated::names()));
         findings.extend(guarded::configured::configured(context, system, &workflow));
-        findings.extend(workflows::publish_only_in_the_release(&workflows::read(
-            context, system,
-        )));
+        let files = workflows::read(context, system);
+        findings.extend(workflows::publish_only_in_the_release(&files));
+        findings.extend(guarded::minted::minted(&files));
         findings.extend(image::image(&workflow));
         let page = system
             .read(&context.root.join(page::PAGE))

@@ -4,7 +4,7 @@
 //! run's downloaded digests and the files that job uploads, with no `if:`,
 //! nothing that lets its failure through, and no other line but
 //! `shopt -s nullglob`; between it and the upload stand only the image's
-//! check, in its own exact form, and crates.io's credential, which is
+//! check, in its own exact form, and a credential (crates.io's, or the release App's token), which is
 //! therefore minted after the approval. The job `approval` checks a run that
 //! publishes without `--report`. Nothing uploads outside the publishing
 //! jobs. `digests` writes `SHA256SUMS` from the artefacts the run made.
@@ -17,6 +17,7 @@
 //! configures a credentialed job from beyond `packaging/` and `.github/`.
 
 pub mod configured;
+pub mod minted;
 pub mod reach;
 pub mod stated;
 pub mod sums;
@@ -38,8 +39,12 @@ const IMAGE: &str = "python3 -I packaging/package.py image-digest";
 /// matches nothing names nothing.
 const NULLGLOB: &str = "shopt -s nullglob";
 
-/// The action that mints crates.io's credential.
-const CREDENTIAL: &str = "rust-lang/crates-io-auth-action@";
+/// The actions that mint a credential: crates.io's, and the release App's
+/// token.
+const CREDENTIALS: [&str; 2] = [
+    "rust-lang/crates-io-auth-action@",
+    "actions/create-github-app-token@",
+];
 
 /// `PyPI`'s publishing action.
 const PYPI_ACTION: &str = "pypa/gh-action-pypi-publish@";
@@ -160,7 +165,7 @@ const REQUIRED: [(&str, &[&str], &str, &str); 4] = [
 
 /// Whether a job's `steps` download the run's digests and run `command`, the
 /// approval's check, in its exact form, with only the image's check or
-/// crates.io's credential between it and the upload that `marker` names;
+/// a credential (crates.io's, or the App's token) between it and the upload that `marker` names;
 /// and whether a credential is minted before that check.
 fn approved(steps: &[Value], marker: &str, command: &str) -> (bool, bool) {
     let upload = steps.iter().position(|step| uploads(step, marker));
@@ -170,13 +175,13 @@ fn approved(steps: &[Value], marker: &str, command: &str) -> (bool, bool) {
         _ => None,
     };
     let admitted = between.is_some_and(|between| {
-        between
-            .iter()
-            .all(|step| exactly(step, IMAGE) || uses(step, CREDENTIAL))
+        between.iter().all(|step| {
+            exactly(step, IMAGE) || CREDENTIALS.iter().any(|credential| uses(step, credential))
+        })
     }) && steps.iter().any(downloads_digests);
     let early = steps
         .iter()
-        .position(|step| uses(step, CREDENTIAL))
+        .position(|step| CREDENTIALS.iter().any(|credential| uses(step, credential)))
         .is_some_and(|credential| approval.is_none_or(|approval| credential < approval));
     (admitted, early)
 }
@@ -212,7 +217,7 @@ pub fn guarded(text: &str) -> Vec<Finding> {
                 name,
                 "does not check the signed approval, over the run's downloaded digests and the files it uploads, with no `if:` and nothing that lets its failure through, before its upload",
                 &format!(
-                    "Download the artefact `digests` to `sums`, and run `{command}` in a step of its own, with no other line but `{NULLGLOB}`; between it and the upload, only the image's check or crates.io's credential."
+                    "Download the artefact `digests` to `sums`, and run `{command}` in a step of its own, with no other line but `{NULLGLOB}`; between it and the upload, only the image's check or a credential: crates.io's, or the release App's token."
                 ),
             );
         }

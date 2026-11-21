@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The gate in front of every publish. In the workflow, each job bound to the
 //! environment `release` runs only when started by hand with `publish`, from
-//! `main`, on a public repository, and its first step after the checkout is
+//! `main`, on a public repository, and the rehearsal of the tag only when
+//! started so with `rehearse` and without `publish`, so that no run holds
+//! both; the first step of each after the checkout is
 //! `packaging/gate.py`, which refuses unless the environment is a gate; and
 //! no other job but `attest` may mint a credential (`id-token: write`). The
 //! gate itself is asked about two environments, one a gate whose run a
@@ -29,6 +31,22 @@ const CONDITIONS: [&str; 4] = [
     "github.ref == 'refs/heads/main'",
     "!github.event.repository.private",
 ];
+
+/// What the rehearsal's `if:` holds, each in full.
+const REHEARSAL_CONDITIONS: [&str; 5] = [
+    "github.event_name == 'workflow_dispatch'",
+    "inputs.rehearse",
+    "!inputs.publish",
+    "github.ref == 'refs/heads/main'",
+    "!github.event.repository.private",
+];
+
+/// The job that rehearses the tag's line, bound to the environment.
+pub const REHEARSER: &str = "rehearse-tag";
+
+/// The rehearsal's one condition, exactly: started by hand with `rehearse`
+/// and without `publish`, from `main`, on a public repository.
+pub const REHEARSAL: &str = "${{ github.event_name == 'workflow_dispatch' && inputs.rehearse && !inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}";
 
 /// The one job that mints a credential outside the environment: it signs
 /// the attestations, and publishes nothing.
@@ -140,6 +158,40 @@ pub fn shape(text: &str) -> Vec<Finding> {
     judged(text, shape_in)
 }
 
+/// What is wrong with the `if:` of the job `id` bound to the environment, and
+/// how to mend it: the rehearsal's is exactly [`REHEARSAL`], every other's
+/// exactly [`CONDITION`], so that no run holds the rehearsal and a publish.
+fn unconditioned(id: &str, condition: &str) -> Option<(String, String)> {
+    let (wanted, exact, what): (&[&str], &str, &str) = if id == REHEARSER {
+        (
+            &REHEARSAL_CONDITIONS,
+            REHEARSAL,
+            "the rehearsal's condition",
+        )
+    } else {
+        (&CONDITIONS, CONDITION, "the publishing condition")
+    };
+    let missing: Vec<&str> = wanted
+        .iter()
+        .copied()
+        .filter(|wanted| !condition.contains(wanted))
+        .collect();
+    let fix = format!("Give the job exactly `if: {exact}`.");
+    if !missing.is_empty() {
+        return Some((
+            format!("publishes without `{}` in its `if:`", missing.join("`, `")),
+            fix,
+        ));
+    }
+    let bare = exact.trim_start_matches("${{ ").trim_end_matches(" }}");
+    (condition.trim() != exact && condition.trim() != bare).then(|| {
+        (
+            format!("publishes on `if: {condition}`, which is not exactly {what}, so a run could hold the rehearsal and a publish both"),
+            fix,
+        )
+    })
+}
+
 /// The gate's findings in the parsed `document` of `text`.
 fn shape_in(text: &str, document: &Value) -> Vec<Finding> {
     let mut found = Vec::new();
@@ -169,26 +221,11 @@ fn shape_in(text: &str, document: &Value) -> Vec<Finding> {
             }
             continue;
         }
-        let condition = job.get("if").and_then(Value::as_str).unwrap_or_default();
-        let missing: Vec<&str> = CONDITIONS
-            .into_iter()
-            .filter(|wanted| !condition.contains(wanted))
-            .collect();
-        let fix = format!("Give the job exactly `if: {CONDITION}`.");
-        if !missing.is_empty() {
-            found.push(at(
-                &format!("publishes without `{}` in its `if:`", missing.join("`, `")),
-                &fix,
-            ));
-        } else if condition.trim() != CONDITION
-            && condition.trim() != CONDITION.trim_start_matches("${{ ").trim_end_matches(" }}")
-        {
-            found.push(at(
-                &format!(
-                    "publishes on `if: {condition}`, which is not exactly the publishing condition"
-                ),
-                &fix,
-            ));
+        if let Some((what, fix)) = unconditioned(
+            id,
+            job.get("if").and_then(Value::as_str).unwrap_or_default(),
+        ) {
+            found.push(at(&what, &fix));
         }
         let steps = parsed::steps(job);
         let lets_through = job.get("continue-on-error").is_some()

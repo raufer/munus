@@ -28,7 +28,7 @@ const DOWNLOAD: &str = "actions/download-artifact@";
 type Named = (String, bool);
 
 /// Every string value of `value`, at any depth, its keys left out.
-fn values(value: &Value) -> Vec<&str> {
+pub(crate) fn values(value: &Value) -> Vec<&str> {
     match value {
         Value::String(text) => vec![text.as_str()],
         Value::Array(items) => items.iter().flat_map(values).collect(),
@@ -50,7 +50,7 @@ fn needed(expression: &str) -> Vec<Option<String>> {
 
 /// The member that follows `needs` in `rest`: an id after `.`, or a quoted
 /// id inside `[…]`; `None` for anything else.
-fn member(rest: &str) -> Option<String> {
+pub(crate) fn member(rest: &str) -> Option<String> {
     let rest = rest.trim_start();
     if let Some(after) = rest.strip_prefix('.') {
         let id: String = after

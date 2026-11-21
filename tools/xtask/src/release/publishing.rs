@@ -9,7 +9,7 @@
 //! form one chain ([`CHAIN`]), npm's staging first and the release on GitHub
 //! last. No job lets a failure through, installs from an index without a
 //! lock's hashes, runs cargo without `--locked`, or compiles crates beside the
-//! credential, and the workflow names no stored secret. Every rule reads the
+//! credential; a stored secret is read where `guarded/minted.rs` states it alone (`workflows.rs`). Every rule reads the
 //! parsed workflow, never its text.
 //! `build` installs hatchling and what it needs from `packaging/wheel/build.txt`
 //! with every hash required, and checks their licences before it packs; and
@@ -211,11 +211,6 @@ pub fn publishing(text: &str) -> Vec<Finding> {
             }
         }
     }
-    for value in parsed::strings(&document) {
-        if value.contains("secrets.") {
-            found.push(at(1, &format!("The workflow names a stored secret: `{value}`"), "Take it out: every registry is reached by trusted publishing, and the workflow holds no secret."));
-        }
-    }
     found
 }
 
@@ -396,21 +391,19 @@ mod tests {
     }
 
     /// The publishing rules find a failure let through, cargo without its
-    /// lockfile, a publish that compiles, and a stored secret.
+    /// lockfile, and a publish that compiles.
     ///
     /// Scenario: the workflow with the licence check followed by `|| true`;
-    /// with `cargo build` without `--locked`; with `cargo publish` without
-    /// `--no-verify`; and with a workflow-wide `env` that reads a stored
-    /// secret.
+    /// with `cargo build` without `--locked`; and with `cargo publish` without
+    /// `--no-verify`.
     ///
     /// Expected behavior:
     /// - `|| true` gives a finding that holds `lets a failure through`;
     /// - without `--locked`, a finding holds `runs cargo without its lockfile`;
     /// - without `--no-verify`, a finding holds
-    ///   `compiles the crates beside its credential`;
-    /// - the secret gives a finding that holds `names a stored secret`.
+    ///   `compiles the crates beside its credential`.
     #[test]
-    fn a_failure_let_through_cargo_unlocked_a_compiling_publish_and_a_secret_are_found() {
+    fn a_failure_let_through_cargo_unlocked_and_a_compiling_publish_are_found() {
         let swallowed = said(&JOBS.replace("build-licences\n", "build-licences || true\n"));
         assert!(holds(&swallowed, "lets a failure through"), "{swallowed:?}");
         let unlocked = said(&JOBS.replace(
@@ -429,10 +422,6 @@ mod tests {
             holds(&verifying, "compiles the crates beside its credential"),
             "{verifying:?}"
         );
-        let secret = said(&format!(
-            "env:\n  NODE_AUTH_TOKEN: ${{{{ secrets.NPM_TOKEN }}}}\n{JOBS}"
-        ));
-        assert!(holds(&secret, "names a stored secret"), "{secret:?}");
     }
 
     /// The publishing rules find a publishing job that does not wait on the one
