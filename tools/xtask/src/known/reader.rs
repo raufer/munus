@@ -9,10 +9,9 @@
 //! each other's copies. In a copy, the words that tell ast-grep to disregard
 //! its matches are spelt otherwise at the same length ([`defused`]), so no
 //! comment hides a test and every line and byte stays where it was. ast-grep
-//! is started the one way the tool starts it, [`Invocation::parser`], under
-//! the tool's own configuration, so it reads no other; the copies follow
-//! `--`, so no name reads as an option; and they go in batches, so a change of
-//! any size fits a command line.
+//! is started the one way, [`Invocation::parser`]; the copies follow `--`,
+//! so no name reads as an option; and they go in batches, so a change of any
+//! size fits a command line.
 //!
 //! Every copy with text owes an answer: `rust-file` or `python-file` matches
 //! the root of every file that ast-grep reads. A copy with no answer was

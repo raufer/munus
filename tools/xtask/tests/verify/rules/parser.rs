@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What would change what ast-grep reads: a configuration of ast-grep beside
+//! the tool's own, a tracked file that git's ignore rules hide, and a module
+//! under a hidden folder, each with a case that must fail and a control.
+//! Each case under `cases/parser/` was recorded from one real run of `cargo
+//! xtask verify --fast` on a scratch branch, as `known.rs` reads it; the run
+//! here must print what the real one printed.
+
+use crate::fake::run;
+use crate::known::{NONE, recorded, replayed};
+
+/// The three findings of `TEST-005` in the planted module of tests with no doc.
+const NO_DOC: [&str; 3] = [
+    "[TEST-005] tools/xtask/src/rules/planted/no_doc.rs:6",
+    "[TEST-005] tools/xtask/src/rules/planted/no_doc.rs:12",
+    "[TEST-005] tools/xtask/src/rules/planted/no_doc.rs:18",
+];
+
+/// A root configuration that reads Rust as another language is found, and blinds no scan.
+///
+/// Scenario: a recorded change adds at the root an `sgconfig.yml` whose
+/// `languageGlobs` read every `*.rs` file as Python, the configuration that
+/// once left three scans reading no Rust, beside a planted module of three
+/// tests with no doc.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - its findings are the stage `ast-grep`'s at `sgconfig.yml:1`, then the
+///   three `TEST-005` of the planted module, which the scan still reads as
+///   Rust.
+#[test]
+fn a_root_configuration_that_reads_rust_as_another_language_is_found_and_blinds_no_scan() {
+    let mut expected = vec!["[ast-grep] sgconfig.yml:1"];
+    expected.extend(NO_DOC);
+
+    assert_eq!(replayed(include_str!("../cases/parser/root.txt")), expected);
+}
+
+/// The same tests with no doc and no root configuration are found alone.
+///
+/// Scenario: the control of the case above: a recorded change adds the same
+/// planted module, and no configuration of ast-grep.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with the three
+///   `TEST-005` of the planted module and no finding of the stage `ast-grep`.
+#[test]
+fn the_same_tests_with_no_doc_and_no_root_configuration_are_found_alone() {
+    assert_eq!(
+        replayed(include_str!("../cases/parser/root-control.txt")),
+        NO_DOC
+    );
+}
+
+/// A configuration in a crate under ast-grep's other name is found.
+///
+/// Scenario: a recorded change adds `crates/wire/sgconfig.yaml`, the second
+/// name ast-grep reads its configuration by.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with one
+///   finding of the stage `ast-grep`, at `crates/wire/sgconfig.yaml:1`.
+#[test]
+fn a_configuration_in_a_crate_under_ast_grep_s_other_name_is_found() {
+    assert_eq!(
+        replayed(include_str!("../cases/parser/crate-yaml.txt")),
+        ["[ast-grep] crates/wire/sgconfig.yaml:1"]
+    );
+}
+
+/// A change to the tool's own configuration is no finding.
+///
+/// Scenario: a recorded change adds a comment to the tool's own
+/// `tools/xtask/src/rules/ast-grep/sgconfig.yml`.
+///
+/// Expected behavior:
+/// - the replay prints nothing, as the real run did, and exits 0.
+#[test]
+fn a_change_to_the_tool_s_own_configuration_is_no_finding() {
+    assert_eq!(replayed(include_str!("../cases/parser/own.txt")), NONE);
+}
+
+/// A tracked module that a crate's ignore pattern or the root's hides is found.
+///
+/// Scenario: a recorded change tracks two planted modules, `hidden.rs`, which
+/// a new `tools/xtask/.gitignore` names, and `rooted.rs`, which a line added
+/// to the root's `.gitignore` names; a scan that obeys git's ignore rules
+/// passes over both.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with one
+///   finding of the stage `ast-grep` at each module's first line.
+#[test]
+fn a_tracked_module_that_a_crate_s_ignore_pattern_or_the_root_s_hides_is_found() {
+    assert_eq!(
+        replayed(include_str!("../cases/parser/ignored.txt")),
+        [
+            "[ast-grep] tools/xtask/src/rules/planted/hidden.rs:1",
+            "[ast-grep] tools/xtask/src/rules/planted/rooted.rs:1"
+        ]
+    );
+}
+
+/// A change to a `.gitignore` alone runs the stage, which finds the module it hides.
+///
+/// Scenario: the base tracks a planted module `kept.rs`, and a recorded
+/// change adds to the root's `.gitignore` a pattern that names it, and
+/// touches no crate.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with one
+///   finding of the stage `ast-grep`, at `kept.rs:1`;
+/// - the stage's note says it read no crate, since the change touches none,
+///   and judged what would change what ast-grep reads.
+#[test]
+fn a_change_to_a_gitignore_alone_runs_the_stage_which_finds_the_module_it_hides() {
+    let case = include_str!("../cases/parser/gitignore-only.txt");
+    let (fake, args, _) = recorded(case);
+
+    let found = replayed(case);
+    let run = run(&args, &fake);
+
+    assert_eq!(
+        found,
+        ["[ast-grep] tools/xtask/src/rules/planted/kept.rs:1"]
+    );
+    assert!(
+        run.err
+            .iter()
+            .any(|note| note.starts_with("note: `ast-grep` ran in")
+                && note.ends_with(xtask::rules::parser::ALONE)),
+        "{:?}",
+        run.err
+    );
+}
+
+/// A pattern that names only a file git does not track is no finding.
+///
+/// Scenario: a recorded change adds to the root's `.gitignore` a pattern
+/// that names `untracked.rs`, and the working tree holds such a file, which
+/// git does not track.
+///
+/// Expected behavior:
+/// - the replay prints nothing, as the real run did, and exits 0.
+#[test]
+fn a_pattern_that_names_only_a_file_git_does_not_track_is_no_finding() {
+    assert_eq!(
+        replayed(include_str!("../cases/parser/untracked.txt")),
+        NONE
+    );
+}
+
+/// A fault in a module under a hidden folder is found.
+///
+/// Scenario: a recorded change adds the planted module of tests with no doc
+/// under `tools/xtask/src/.planted/`, a folder whose name opens with a dot.
+/// A real walk of ast-grep reads a hidden file, and passes over a hidden
+/// folder unless it is told to enter it; the tool tells it to.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with the three
+///   `TEST-005` of the module, at its path under the hidden folder.
+#[test]
+fn a_fault_in_a_module_under_a_hidden_folder_is_found() {
+    assert_eq!(
+        replayed(include_str!("../cases/parser/hidden-folder.txt")),
+        NO_DOC.map(|line| line.replace("rules/planted/", ".planted/"))
+    );
+}

@@ -70,14 +70,14 @@ pub fn decide(context: &Context) -> Decision {
 }
 
 /// Returns whether a path of the change is a file of [`NAMES`] or a
-/// `.gitignore`.
+/// `.gitignore`; true when the changed set is unknown.
 fn touches(context: &Context) -> bool {
-    match &context.change {
-        Change::Unknown(_) => true,
-        Change::Known { paths, .. } => paths
-            .iter()
-            .any(|changed| named(&changed.path, &NAMES) || named(&changed.path, &[IGNORE])),
-    }
+    let Change::Known { paths, .. } = &context.change else {
+        return true;
+    };
+    paths
+        .iter()
+        .any(|changed| named(&changed.path, &NAMES) || named(&changed.path, &[IGNORE]))
 }
 
 /// Returns whether the file at `path` is named one of `names`.

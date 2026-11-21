@@ -2,9 +2,11 @@
 //! The stages of `xtask/src/rules`, each with a case that must fail: a crate
 //! that does not inherit the workspace's lints, the sizes, the structural
 //! rules, a comment that silences one, the time allowance, and the compiler's
-//! pin in its one home; a test's docstring in [`docstring`].
+//! pin in its one home; a test's docstring in [`docstring`]; what would
+//! change what ast-grep reads in [`parser`].
 
 mod docstring;
+mod parser;
 
 use xtask::finding::Exit;
 
