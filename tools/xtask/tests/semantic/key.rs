@@ -5,10 +5,23 @@
 //! that send it elsewhere; another version is a failed tool; and perch's
 //! exit 1, or an answer without the fields read, is never clean.
 
-use xtask::args::semantic::perch::REMOVED;
 use xtask::finding::Exit;
 
 use super::{KEY, Machine, PERCH, checked, holding, run, tree};
+
+/// The variables perch must start without, named by the test and not taken
+/// from the tool, so that one taken out of the tool's list is found.
+const REMOVED: [&str; 9] = [
+    "PERCH_BASE_URL",
+    "PERCH_MODEL_ID",
+    "PERCH_MAX_QUESTIONS",
+    "PERCH_MAX_OPTIONS",
+    "PERCH_CONTEXT_LENGTH",
+    "PERCH_ORGANIZATION",
+    "PERCH_REPOSITORY",
+    "OPENAI_API_KEY",
+    "TYPESAFE_API_KEY",
+];
 
 /// With no key the rules' and the cases' form is checked, and no perch starts.
 ///
@@ -61,7 +74,9 @@ fn with_no_key_the_form_is_checked_and_no_perch_starts() {
 /// - no program the tool starts is given the sentinel in its command line or
 ///   in a variable it sets;
 /// - every perch starts with `HOME` set to the tier's own folder under the
-///   build folder, and without each variable of `REMOVED`.
+///   build folder, and without each of the nine variables that would send
+///   its questions elsewhere, choose its model or its account, or change what
+///   it asks, named here one by one.
 #[test]
 fn the_key_reaches_perch_by_inheritance_and_no_line_the_tool_prints() {
     let spent = format!("1 request  1k tokens in / 10 out  $0.0001 {KEY}");
@@ -110,7 +125,7 @@ fn the_key_reaches_perch_by_inheritance_and_no_line_the_tool_prints() {
                 "/r/target/xtask/semantic/home".to_owned()
             )]
         );
-        assert_eq!(invocation.unset, REMOVED.map(str::to_owned));
+        assert_eq!(invocation.unset, REMOVED);
     }
 }
 
