@@ -62,7 +62,7 @@ What takes no revision crosses the operator's calls so:
 
 A count of refusals is kept outside the revision, as the plane's counts of ids are, so that no restore makes one twice (the specification, §9, clause 3). A restore onto a store that never held a count cannot know what was counted after the backup: where the store that counted it is lost, a count may give again a number it gave before. The era is the one given, and the store's time never goes back across a restore or an import. After a restore each fact falls due as the backup holds it.
 
-A backup, a restore, an export and an import each hold the store's contents whole in memory, twice at its peak: an image and its copy, or bytes and their records. On the embedded store, at a thousand steps of one entry with a kilobyte of content and one fact, the image is 5.3 MB and a restore holds the write lock for 7 to 23 ms; at ten thousand, 51 MB and 108 to 212 ms, measured on a loaded laptop.
+A backup, a restore, an export and an import each hold the store's contents whole in memory, twice at its peak: an image and its copy, or bytes and their records. On the embedded store, at a thousand steps of one entry with a kilobyte of content and one fact, the image is 5.3 MB and a restore holds the write lock for 6 ms in memory and 21 ms on a file; at ten thousand, 51 MB, 84 ms and 248 ms. They were measured in a build with no optimisation, on a laptop under a load of about 30.
 
 A copy taken beside a writer is at one revision on every store, but the storage suite cannot see a store tear one inside a window shorter than a commit: it makes a commit overlap the copy's first chunk, not the store's reading before it. Each store holds its copies to one revision by its own test.
 
