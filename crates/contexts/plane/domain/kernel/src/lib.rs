@@ -7,7 +7,7 @@
 //! and the verdict it returns.
 //!
 //! A clause lives in the folder of the section that states it: [`ledger`] (§1), [`parties`]
-//! (§2), [`seats`] (§3), [`saying`] (§4), [`rules`] (§6) and [`acts`] (§7). A decider lives in the folder of
+//! (§2), [`seats`] (§3), [`saying`] (§4), [`time`] (§5), [`rules`] (§6) and [`acts`] (§7). A decider lives in the folder of
 //! its part of §8: [`admit`] (§8.1) and [`project`] (§8.3). `shape` imports no other folder,
 //! and no section's folder imports a decider's (`MAP-009`). The kernel is built in part: a
 //! check that a decider meets and has not built stops it as not built, and never passes.
@@ -32,3 +32,4 @@ pub mod rules;
 pub mod saying;
 pub mod seats;
 pub mod shape;
+pub mod time;

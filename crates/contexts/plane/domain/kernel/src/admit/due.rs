@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What falls due on the holds an act names, recorded before it is decided (§8.1, step 4): for
+//! What falls due on the facts an act names, recorded before it is decided (§8.1, step 4): for
 //! each live hold whose lease's silence or term has run out by the act's time, the plane's own
 //! `end`, in the order of the takes that began them (§8.2), the hold as it stands after, and each
-//! task held under it, returned to its seat (§3.3, rule 5). The ends stay when the act is refused
+//! task held under it, returned to its seat (§3.3, rule 5); and, after the holds, as §8.2 orders
+//! them, a task's end at its deadline, which `task` records. The ends stay when the act is refused
 //! (§1.1).
 
 use alloc::format;
@@ -11,28 +12,38 @@ use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::saying::custody::returned;
+use crate::saying::task;
 use crate::seats::end;
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{
-    Bookmark, Digest, Effect, Entry, Fact, Id, Name, Outcome, Revision, Signal, Time,
+    Bookmark, Carried, Digest, Effect, Entry, Fact, Id, Name, Outcome, Revision, Signal, Time,
 };
 use crate::shape::machine::Reaction;
 use crate::shape::parties::{Author, Plane, Principal};
 use crate::shape::seats::{Breaks, Ending, Hold, Holder, Live, Role};
 use crate::shape::task::Task;
+use crate::shape::turn::Served;
 
-/// What fell due on the holds an act names: the plane's entries, each hold as it stands after
-/// them, and the tasks their ends returned.
+/// What fell due on the facts an act names: the plane's entries, each hold as it stands after
+/// them, the tasks their ends returned, and what a task's end at its deadline made.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Fallen {
-    /// The plane's `end` of each hold that lapsed, in order.
+    /// The plane's `end` of each hold that lapsed and of each task that expired, with the overruns
+    /// an expiry records, in order.
     pub due: Vec<Entry>,
     /// Each hold named, at its value after them.
     pub holds: Vec<Hold>,
     /// Each task held under a hold that lapsed, back with the plane at its seat (§3.3, rule 5).
     pub returned: Vec<Task>,
+    /// Each task that expired, closed, and each task above whose budget its expiry records an
+    /// overrun, as it stands (§1.5, §5).
+    pub expired: Vec<Fact>,
+    /// What the expiries serve: an `ending` to each task's sender (§4.6).
+    pub served: Vec<Served>,
+    /// What the expiries move of each budget (§1.5).
+    pub budgets: Vec<Carried>,
 }
 
 impl Fallen {
@@ -57,9 +68,21 @@ impl Fallen {
         }
     }
 
-    /// Returns `verdict` with what fell due on its way: the plane's entries first, and each hold
-    /// they ended and each task they returned among its facts, whether or not the act was admitted
-    /// (§1.1).
+    /// Returns the task `id` as a hold's end on the way returned it to its seat; none where no end
+    /// returned it. A task's own end at its deadline comes after the ends of holds (§8.2), and its
+    /// recorder hands on the task it closes.
+    #[must_use]
+    pub fn task(&self, id: &Id) -> Option<&Task> {
+        self.returned
+            .iter()
+            .rev()
+            .find(|found| task::id(found) == id)
+    }
+
+    /// Returns `verdict` with what fell due on its way: the plane's entries first; each hold they
+    /// ended, each task they returned or expired and each task an overrun names, among its facts;
+    /// and what they serve and move of a budget, before the verdict's own; whether or not the act
+    /// was admitted (§1.1).
     #[must_use]
     pub fn carried(&self, mut verdict: Verdict) -> Verdict {
         if self.due.is_empty() {
@@ -71,11 +94,18 @@ impl Fallen {
         });
         let mut facts: Vec<Fact> = ended.cloned().map(Fact::Hold).collect();
         facts.extend(self.returned.iter().cloned().map(Fact::Task));
+        facts.extend(self.expired.iter().cloned());
         facts.append(&mut verdict.facts);
         verdict.facts = facts;
         let mut due = self.due.clone();
         due.append(&mut verdict.due);
         verdict.due = due;
+        let mut heads = self.served.clone();
+        heads.append(&mut verdict.heads);
+        verdict.heads = heads;
+        let mut budgets = self.budgets.clone();
+        budgets.append(&mut verdict.budgets);
+        verdict.budgets = budgets;
         verdict
     }
 }

@@ -9,7 +9,7 @@ use munus_kernel::saying::task::{self, Position};
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::envelope::Said;
-use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Name, Time};
+use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Name};
 use munus_kernel::shape::machine::{Reaction, Refusal, Values};
 use munus_kernel::shape::parties::{Author, Capacity};
 use munus_kernel::shape::seats::Seat;
@@ -428,20 +428,20 @@ fn an_attend_completes_what_its_turn_showed_and_the_seat_did_not_take_on() {
     );
 }
 
-/// An act on a task meets checks that are not built, and stops at each: a task that does not
-/// exist, a task whose deadline has passed, a take of a task set aside or held already.
+/// An act on a task that does not exist meets a check that is not built, and stops there.
 ///
-/// Scenario: a table of acts (§8.1, step 4; §13): bo takes `task-9`, which does not exist; bo takes
-/// `task-1` once its deadline of 5 has passed, at time 6. What varies is the act and the time.
+/// Scenario: ana sent bo `task-1`; bo takes `task-9`, which does not exist (§8.1, step 4; §13).
 ///
 /// Expected behavior:
-/// - each stops as not built, in the words that name what it meets.
+/// - it stops as not built, in the words that name what it meets.
 #[test]
-fn each_check_an_act_on_a_task_meets_and_that_is_not_built_stops_it() {
+fn an_act_on_a_task_that_does_not_exist_stops_as_not_built() {
     let mut world = World::new(&AGENTS, &AGENTS[..2]);
-    let mut stated = send(&seat("agent", "bo"), Vec::new());
-    stated.deadline = Some(Time(5));
-    world.must("ana", Some(seat("agent", "ana")), Stated::Send(stated));
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Send(send(&seat("agent", "bo"), Vec::new())),
+    );
     assert_eq!(
         by(
             &mut world,
@@ -449,12 +449,5 @@ fn each_check_an_act_on_a_task_meets_and_that_is_not_built_stops_it() {
             Stated::Take(Taking::Task(Id("task-9".to_owned())))
         ),
         Err(NotBuilt("an act on a task that does not exist"))
-    );
-    world.now = Time(6);
-    assert_eq!(
-        by(&mut world, "bo", Stated::Take(Taking::Task(one()))),
-        Err(NotBuilt(
-            "what falls due on the task: the end at its deadline"
-        ))
     );
 }

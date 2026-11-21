@@ -70,7 +70,9 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
 }
 
 /// Makes the send's checks and returns its verdict: the seat it is made as, attended (§2, step
-/// 3); what falls due on its author's chain (step 4); its address's role (§3.1); the capacity it
+/// 3); what falls due on its author's chain, recorded first and carried whatever follows, an
+/// author whose registration ended on the way refused `not_holder` (step 4); its address's role
+/// (§3.1); the capacity it
 /// names, a live hold of its seat, or refused with the nearest of those it holds (§2; step 5); its
 /// parent and turn by §10's table, and the hold of its parent where it states a budget; the
 /// guards in force, of which repeats refuses a message said again while the first is unattended
@@ -88,8 +90,7 @@ pub fn checks(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let not_built = |what: &'static str| Err(Stop::NotBuilt(NotBuilt(what)));
-    let Some(seat) = &made.seat else {
+    let Some(seat) = made.seat.as_ref() else {
         return Ok(refused("not_holder", None));
     };
     let found =
@@ -98,15 +99,49 @@ pub fn checks(
         return Ok(refused("not_holder", None));
     };
     let lent = capacity::held(&acting, made.capacity.as_ref())?;
-    due(&acting, lent.as_ref(), now, round)?;
+    let fallen = due(&acting, lent.as_ref(), now, round)?;
+    if fallen.ended(&acting.registration().id) {
+        return Ok(fallen.carried(refused("not_holder", None)));
+    }
+    let lent = lent.filter(|lent| match lent {
+        InCapacity::Held {
+            named: _,
+            binding,
+            seat: _,
+        } => !fallen.ended(&binding.id),
+        InCapacity::Alone => true,
+    });
+    let decided = decided(made, send, &acting, lent, &fallen, now, round)?;
+    Ok(fallen.carried(decided))
+}
+
+/// Makes the send's checks after what fell due on its chain, and returns its verdict: the rest of
+/// [`checks`], a capacity whose binding ended on the way being no live hold (`capacity_ended`). Its
+/// entry takes the place after the revision read: any end on its chain refuses a send, so one that
+/// is admitted had nothing fall due on its way.
+///
+/// # Errors
+///
+/// As [`checks`].
+fn decided(
+    made: &Made,
+    send: &Send,
+    acting: &Attending<'_>,
+    lent: Option<InCapacity<'_>>,
+    fallen: &due::Fallen,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
+    let not_built = |what: &'static str| Err(Stop::NotBuilt(NotBuilt(what)));
+    let seat = acting.seat();
     if round.need::<kind::Role>(send.to.role.clone())?.is_none() {
         let roles = round.need::<kind::Roles>(())?;
         return Ok(missed("undeclared", nearest(&send.to.role, roles)));
     }
     let Some(lent) = lent else {
-        return not_held(made, seat, round);
+        return not_held(made, seat, fallen, round);
     };
-    let parent = match under::parent(send, &acting, now, round)? {
+    let parent = match under::parent(send, acting, now, round)? {
         Ok(parent) => parent,
         Err(refusal) => return Ok(refusal),
     };
@@ -194,24 +229,23 @@ fn lent(made: &Made, seat: &Seat, chain: &Chain, round: &mut Round<'_>) {
     }
 }
 
-/// Holds that nothing has fallen due on the send's chain (§8.1, step 4): its registration of the
-/// seat it is made as, by that seat's role, and the binding it names as its capacity, by its own.
-/// An end there returns to its seat each task it was the source of custody for, which is the
-/// section on saying's to build; so where one has fallen due the send stops as not built. A send
-/// in the capacity of a binding whose lease work breaks is work under it, which starts its
-/// silence again (§3.2); the kernel keeps no time of work yet, so that send stops as not built.
+/// Returns what fell due on the send's chain (§8.1, step 4): on its registration of the seat it is
+/// made as, by that seat's role, and on the binding it names as its capacity, by its own; each end
+/// returns to its seat each task it was the source of custody for. A send in the capacity of a
+/// live binding whose lease work breaks is work under it, which starts its silence again (§3.2);
+/// the kernel keeps no time of work yet, so that send stops as not built.
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] where something
-/// has fallen due, and for work under a binding whose lease work breaks; [`Stop::Fault`] for a
-/// chain whose roles are not declared.
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for work under a
+/// binding whose lease work breaks, and for a lease broken by presence with a silence;
+/// [`Stop::Fault`] for a chain whose roles are not declared.
 fn due(
     acting: &Attending<'_>,
     lent: Option<&InCapacity<'_>>,
     now: Time,
     round: &mut Round<'_>,
-) -> Result<(), Stop> {
+) -> Result<due::Fallen, Stop> {
     let at = *round.need::<kind::Revision>(())?;
     let Some(held) = round.need::<kind::Role>(acting.seat().role.clone())? else {
         return Err(Stop::Fault(Fault(
@@ -240,31 +274,41 @@ fn due(
                 breaks: Breaks::Work,
                 silence: _,
             })
-        );
-    }
-    if !fallen.due.is_empty() {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "what falls due on the author's chain, and the custody its end returns",
-        )));
+        ) && !fallen.ended(&binding.id)
+            && !fallen.ended(&acting.registration().id);
     }
     if worked {
         return Err(Stop::NotBuilt(NotBuilt(
             "work under a hold whose lease work breaks",
         )));
     }
-    Ok(())
+    Ok(fallen)
 }
 
 /// Returns the refusal of a send whose capacity is no live hold of the seat it is made as:
-/// `capacity_ended`, with the nearest of the holds that seat does hold (§2; §8.1).
-fn not_held(made: &Made, seat: &Seat, round: &mut Round<'_>) -> Result<Verdict, Stop> {
+/// `capacity_ended`, with the nearest of the holds that seat does hold, those that ended on its
+/// way left out (§2; §8.1).
+fn not_held(
+    made: &Made,
+    seat: &Seat,
+    fallen: &due::Fallen,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
     let Some(named) = &made.capacity else {
         return Err(Stop::Fault(Fault(
             "a capacity not held, where the send names none",
         )));
     };
-    let held = round.need::<kind::Held>(seat.clone())?;
-    let valid = capacity::valid(named, seat, held);
+    let held: Vec<Hold> = round
+        .need::<kind::Held>(seat.clone())?
+        .iter()
+        .filter(|hold| match hold {
+            Hold::Live(live) => !fallen.ended(&live.id),
+            Hold::Ended(_) => true,
+        })
+        .cloned()
+        .collect();
+    let valid = capacity::valid(named, seat, &held);
     Ok(missed(
         "capacity_ended",
         nearest(&capacity::missed(named), &valid),

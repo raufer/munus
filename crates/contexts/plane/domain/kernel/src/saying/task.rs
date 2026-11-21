@@ -165,10 +165,3 @@ pub fn deadline(envelope: &Envelope) -> Option<Time> {
         End::Lease(_) | End::Term(_) | End::Source(_) | End::Condition(_) => None,
     })
 }
-
-/// Returns whether an open task's deadline has passed at `now`, so that its end falls due (§5,
-/// §8.1, step 4).
-#[must_use]
-pub fn due(task: &Task, now: Time) -> bool {
-    open(task) && deadline(envelope(task)).is_some_and(|deadline| now >= deadline)
-}

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What every act on a task shares (§4.4, §4.5, §8.1): the seat it is made as, attended; what
-//! falls due on its chain and on the task; the hold of the task's seat its author holds, its
+//! falls due on its chain, on the binding of the task's seat it holds and on the task, recorded
+//! first and in that order (step 4; §8.2); the hold of the task's seat its author holds, its
 //! registration at an agent's seat or the binding its seat holds of a seat that parties hold,
 //! with whether an act under it is work that breaks its lease; how it stands to the task; its
 //! author, in the capacity of the task's seat where that is another; and what an ending moves,
@@ -28,9 +29,13 @@ use crate::shape::seats::{Breaks, Hold, Lease, Live, Seat};
 use crate::shape::task::{Ending, Task};
 use crate::shape::turn::Served;
 
+pub mod fallen;
+
+use crate::admit::task::fallen::{chained, expire, named};
+
 /// An act on a task as admission finds it: who makes it, as which seat, under which registration,
-/// the task, the hold of its seat that the author holds, how the author stands to it, and the
-/// author its entries record.
+/// the task as what fell due on its way leaves it, the hold of its seat that the author holds, how
+/// the author stands to it, the author its entries record, and what fell due.
 #[derive(Clone, Debug)]
 pub struct On<'a> {
     /// The principal.
@@ -39,8 +44,8 @@ pub struct On<'a> {
     pub seat: &'a Seat,
     /// The registration by which it attends that seat.
     pub registration: &'a Live,
-    /// The task.
-    pub task: &'a Task,
+    /// The task, as what fell due on the act's way leaves it.
+    pub task: Task,
     /// The hold of the task's seat its author holds, where it holds one.
     pub hold: Option<&'a Live>,
     /// Whether that hold is a binding whose role states a lease that work breaks, so that an act
@@ -50,17 +55,19 @@ pub struct On<'a> {
     pub stands: Stands,
     /// The author its entries record.
     pub author: Author,
+    /// What fell due on the act's way, which its verdict carries first (§8.1, step 4).
+    pub fallen: due::Fallen,
 }
 
 /// Names the reads an act on the task `id` needs once its id is looked up: the chain at the seat
-/// it is made as, its role, the task and the revision; and once the task is known, where its seat
-/// is another, the chain in the capacity of that seat, its role, and what falls due on the binding
-/// found there.
+/// it is made as, its role and what falls due on its registration, the task and the revision; and
+/// once the task is known, where its seat is another, the chain in the capacity of that seat, its
+/// role, and what falls due on the binding found there.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
     let Some(seat) = &made.seat else {
         return;
     };
-    seat_reads(made, principal, round);
+    due::chained(made, principal, round);
     let found = round.read::<kind::Task>(id.clone());
     round.read::<kind::Revision>(());
     if let Some(Some(found)) = found
@@ -80,14 +87,16 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
 
 /// Makes the checks every act on the task `id` shares, in §8.1's order, and returns what it finds,
 /// or the act's refusal: the seat it is made as, attended (§2, step 3; `not_holder`); what falls
-/// due on the author's chain, the binding of the task's seat among it, and on the task (step 4);
-/// and the hold of the task's seat, with whether its lease is one that work breaks.
+/// due on the author's registration, on the binding of the task's seat among its chain and on the
+/// task, in that order (step 4; §8.2), an author whose registration ended on the way refused
+/// `not_holder` with those ends and the task's own; and the hold of the task's seat, with whether
+/// its lease is one that work breaks.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for an act on a
-/// task in a capacity it names, for an end that falls due on the author's chain or on the task,
-/// and for a task that does not exist.
+/// task in a capacity it names, and for a task that does not exist; [`Stop::Fault`] for a seat
+/// whose role is not declared.
 pub fn on<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
@@ -100,19 +109,34 @@ pub fn on<'a, 'r: 'a>(
         Err(refusal) => return Ok(Err(refusal)),
     };
     let seat = attending.seat();
-    let found = open(id, now, round)?;
-    let to = task::to(found);
-    let (hold, work) = if to == seat {
+    let at = *round.need::<kind::Revision>(())?;
+    let mut fallen = chained(&attending, at, now, round)?;
+    let found = named(id, &fallen, round)?;
+    if fallen.ended(&attending.registration().id) {
+        let (_, fallen) = expire(found, fallen, at, now, round)?;
+        return Ok(Err(fallen.carried(refused("not_holder", None))));
+    }
+    let to = task::to(&found).clone();
+    let (hold, work) = if to == *seat {
         (Some(attending.registration()), false)
     } else {
-        let hold = bound(principal, seat, to, round)?;
-        let work = match hold {
-            Some(binding) => worked(binding, to, now, round)?,
-            None => false,
-        };
-        (hold, work)
+        match bound(principal, seat, &to, round)? {
+            Some(binding) => {
+                let role = declared(&to, round)?;
+                let bound = [Hold::Live(binding.clone())];
+                fallen = due::fallen(role, &bound, fallen, at, now, round)?;
+                if fallen.ended(&binding.id) {
+                    (None, false)
+                } else {
+                    (Some(binding), worked(role))
+                }
+            }
+            None => (None, false),
+        }
     };
-    let stands = on::stands(found, principal, seat, hold);
+    let found = named(id, &fallen, round)?;
+    let (found, fallen) = expire(found, fallen, at, now, round)?;
+    let stands = on::stands(&found, principal, seat, hold);
     Ok(Ok(On {
         principal,
         seat,
@@ -124,9 +148,10 @@ pub fn on<'a, 'r: 'a>(
         author: Author::Principal {
             principal: principal.clone(),
             seat: seat.clone(),
-            capacity: (to != seat).then(|| Capacity::Seat(to.clone())),
+            capacity: (to != *seat).then(|| Capacity::Seat(to.clone())),
             chain: Vec::new(),
         },
+        fallen,
     }))
 }
 
@@ -144,7 +169,7 @@ pub fn seat_reads(made: &Made, principal: &Principal, round: &mut Round<'_>) {
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for an act in a
-/// capacity it names, and for an end that falls due on the author's chain.
+/// capacity it names.
 pub fn acting<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
@@ -164,33 +189,13 @@ pub fn acting<'a, 'r: 'a>(
     }
 }
 
-/// Returns the task `id`, where it exists and its end does not fall due at `now` (§8.1, step 4).
+/// Returns the author that `principal` is as `seat`, where it attends it (§2; §8.1, step 3). What
+/// falls due on its chain is its caller's to record, where the caller is an act (step 4).
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the task is not known; [`Stop::NotBuilt`] for a task that does not exist,
-/// and for one whose deadline has passed, whose end the courier records.
-pub fn open<'r>(id: &Id, now: Time, round: &mut Round<'r>) -> Result<&'r Task, Stop> {
-    let Some(found) = round.need::<kind::Task>(id.clone())? else {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "an act on a task that does not exist",
-        )));
-    };
-    if task::due(found, now) {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "what falls due on the task: the end at its deadline",
-        )));
-    }
-    Ok(found)
-}
-
-/// Returns the author that `principal` is as `seat`, where it attends it, and holds that nothing
-/// not built falls due on its chain (§2; §8.1, step 4): the seat's role states no lease or term.
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] where the role
-/// states a lease or a term.
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::Fault`] for a chain at a seat
+/// whose role is not declared.
 pub fn attends<'a, 'r: 'a>(
     principal: &'a Principal,
     seat: &'a Seat,
@@ -200,17 +205,24 @@ pub fn attends<'a, 'r: 'a>(
     let Some(attending) = acting::attending(principal, seat, found.as_ref())? else {
         return Ok(None);
     };
-    let Some(role) = round.need::<kind::Role>(seat.role.clone())? else {
+    if round.need::<kind::Role>(seat.role.clone())?.is_none() {
         return Err(Stop::Fault(Fault(
             "a chain at a seat whose role is not declared",
         )));
-    };
-    if role.lease.is_some() || role.term.is_some() {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "what falls due on the author's chain",
-        )));
     }
     Ok(Some(attending))
+}
+
+/// Returns the declaration of the role of `seat`.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where it is not known; [`Stop::Fault`] for a seat whose role is not declared.
+fn declared<'r>(seat: &Seat, round: &mut Round<'r>) -> Result<&'r crate::shape::seats::Role, Stop> {
+    round
+        .need::<kind::Role>(seat.role.clone())?
+        .as_ref()
+        .ok_or(Stop::Fault(Fault("a seat whose role is not declared")))
 }
 
 /// Returns the live binding that `seat`, attended by `principal`, holds and whose region covers
@@ -246,36 +258,16 @@ fn bound<'r>(
     }
 }
 
-/// Returns whether an act under `binding`, the live binding of `to` that the author's seat holds,
-/// would be work that breaks its lease (§3.2): its role states a lease that work breaks. Nothing
-/// may have fallen due on it by `now` (§8.1, step 4).
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] where something has
-/// fallen due on it, whose end the act would record first; [`Stop::Fault`] for a seat whose role
-/// is not declared.
-fn worked(binding: &Live, to: &Seat, now: Time, round: &mut Round<'_>) -> Result<bool, Stop> {
-    let Some(role) = round.need::<kind::Role>(to.role.clone())? else {
-        return Err(Stop::Fault(Fault(
-            "a task at a seat whose role is not declared",
-        )));
-    };
-    let at = *round.need::<kind::Revision>(())?;
-    let bound = [Hold::Live(binding.clone())];
-    let fallen = due::fallen(role, &bound, due::Fallen::default(), at, now, round)?;
-    if !fallen.due.is_empty() {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "what falls due on the author's chain",
-        )));
-    }
-    Ok(matches!(
+/// Returns whether an act under a live binding of a seat of `role` is work that breaks its lease
+/// (§3.2): the role states a lease that work breaks.
+const fn worked(role: &crate::shape::seats::Role) -> bool {
+    matches!(
         role.lease,
         Some(Lease {
             breaks: Breaks::Work,
             silence: _,
         })
-    ))
+    )
 }
 
 /// The places in the order that one step's entries take, one after another from the revision its
@@ -322,16 +314,33 @@ pub fn ends(
     order: &mut Order,
     round: &mut Round<'_>,
 ) -> Result<Ends, Stop> {
-    let mut moved = Moved::default();
-    for meter in ending::budgeted(found) {
-        let chain = chain(task::id(found), &meter, Reach::Ending, round)?;
-        let step = budget::ended(chain);
-        moved.budgets.extend(step.budgets);
-        moved.overruns.extend(step.overruns);
-    }
     let closed = ending::closed(found.clone(), ending, now).map_err(Stop::Fault)?;
-    let entries = overruns(&moved.overruns, now, order);
-    let above: Vec<Carried> = moved
+    closing(found, closed, now, &[], order, round)
+}
+
+/// Returns what ending `found` as `closed` makes in a step at `now`, as [`ends`] says, each budget
+/// of a chain read as `moved` leaves it where an earlier end of the same step moved it.
+///
+/// # Errors
+///
+/// As [`ends`].
+pub fn closing(
+    found: &Task,
+    closed: Task,
+    now: Time,
+    moved: &[Carried],
+    order: &mut Order,
+    round: &mut Round<'_>,
+) -> Result<Ends, Stop> {
+    let mut step = Moved::default();
+    for meter in ending::budgeted(found) {
+        let chain = chain(task::id(found), &meter, Reach::Ending, moved, round)?;
+        let ended = budget::ended(chain);
+        step.budgets.extend(ended.budgets);
+        step.overruns.extend(ended.overruns);
+    }
+    let entries = overruns(&step.overruns, now, order);
+    let above: Vec<Carried> = step
         .overruns
         .iter()
         .filter(|carried| carried.carrier != *task::id(found))
@@ -340,7 +349,7 @@ pub fn ends(
     Ok(Ends {
         served: ending::served(&closed).into_iter().collect(),
         task: closed,
-        budgets: moved.budgets,
+        budgets: step.budgets,
         overruns: entries,
         carriers: carriers(&above, round)?,
     })
@@ -357,7 +366,8 @@ pub enum Reach {
 
 /// Returns the chain of budgets on `meter` that a change at the one `carrier` carries reaches:
 /// that one, then each above it while its carrier has ended, the first's carrier counted as ended
-/// where it ends in this step (§1.5).
+/// where it ends in this step (§1.5). Each is read as `moved` leaves it, where something earlier in
+/// the same step moved it, and else as the store answers it.
 ///
 /// # Errors
 ///
@@ -367,24 +377,37 @@ pub fn chain(
     carrier: &Id,
     meter: &Meter,
     reach: Reach,
+    moved: &[Carried],
     round: &mut Round<'_>,
 ) -> Result<Vec<Carried>, Stop> {
-    let Some(first) = round.need::<kind::Budget>((carrier.clone(), meter.clone()))? else {
+    let kept = |carrier: Id, round: &mut Round<'_>| -> Result<Option<Carried>, Stop> {
+        if let Some(found) = moved
+            .iter()
+            .rev()
+            .find(|carried| carried.carrier == carrier && carried.budget.meter == *meter)
+        {
+            return Ok(Some(found.clone()));
+        }
+        Ok(round
+            .need::<kind::Budget>((carrier, meter.clone()))?
+            .clone())
+    };
+    let Some(first) = kept(carrier.clone(), round)? else {
         return Err(Stop::Fault(Fault(
             "a budget that its carrier does not keep",
         )));
     };
-    let mut chain = vec![first.clone()];
     let mut above = match reach {
-        Reach::Cost => budget::reaches(first).cloned(),
+        Reach::Cost => budget::reaches(&first).cloned(),
         Reach::Ending => first.budget.drawn_on.clone(),
     };
+    let mut chain = vec![first];
     while let Some(next) = above {
-        let Some(next) = round.need::<kind::Budget>((next, meter.clone()))? else {
+        let Some(next) = kept(next, round)? else {
             return Err(Stop::Fault(Fault("a budget drawn on one that is not kept")));
         };
-        chain.push(next.clone());
-        above = budget::reaches(next).cloned();
+        above = budget::reaches(&next).cloned();
+        chain.push(next);
     }
     Ok(chain)
 }

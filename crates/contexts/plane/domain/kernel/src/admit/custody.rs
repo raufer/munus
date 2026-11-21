@@ -49,12 +49,14 @@ pub fn found<'a, 'r: 'a>(
         Ok(on) => on,
         Err(refusal) => return Ok(Err(refusal)),
     };
-    let order = Order(*round.need::<kind::Revision>(())?);
+    let order = Order(on.fallen.after(*round.need::<kind::Revision>(())?));
     Ok(Ok((on, order)))
 }
 
 /// Makes the act `act` of a task's holder on the task `id`, once what every act on a task shares
-/// has found it, with the order its entries take; or returns the refusal those checks give.
+/// has found it, with the order its entries take after what fell due on its way; or returns the
+/// refusal those checks give. Its verdict, admitted or refused, carries first what fell due (§1.1;
+/// §8.1, step 4).
 ///
 /// # Errors
 ///
@@ -68,7 +70,10 @@ pub fn holding<'a, 'r: 'a>(
     act: impl FnOnce(On<'a>, Order, &mut Round<'r>) -> Result<Verdict, Stop>,
 ) -> Result<Verdict, Stop> {
     match found(made, principal, id, now, round)? {
-        Ok((on, order)) => act(on, order, round),
+        Ok((on, order)) => {
+            let fallen = on.fallen.clone();
+            Ok(fallen.carried(act(on, order, round)?))
+        }
         Err(refusal) => Ok(refusal),
     }
 }
@@ -95,7 +100,7 @@ pub fn unless_ended<'a>(
     now: Time,
     order: &mut Order,
 ) -> Result<Result<Acting<'a>, Verdict>, Stop> {
-    if read::open(on.task) {
+    if read::open(&on.task) {
         return acting(made, on, Lands::AnyHolder, now, order);
     }
     Ok(Err(match after {
@@ -159,7 +164,7 @@ pub fn acting<'a>(
     now: Time,
     order: &mut Order,
 ) -> Result<Result<Acting<'a>, Verdict>, Stop> {
-    if read::position(on.task) == read::Position::Gated {
+    if read::position(&on.task) == read::Position::Gated {
         return Ok(Err(refused("gated", None)));
     }
     match on.stands {
@@ -172,7 +177,7 @@ pub fn acting<'a>(
             }))
         }
         Stands::Neither => Ok(Err(refused("not_custodian", None))),
-        Stands::Lands if lands == Lands::AtAnAgentsSeat && read::to(on.task) != on.seat => {
+        Stands::Lands if lands == Lands::AtAnAgentsSeat && read::to(&on.task) != on.seat => {
             Ok(Err(refused("not_custodian", None)))
         }
         Stands::Lands => {
@@ -195,16 +200,16 @@ pub fn acting<'a>(
 /// breaks; [`Stop::Fault`] for a task the plane does not have, or a take with no hold of the
 /// task's seat.
 pub fn take(made: &Made, on: &On<'_>, now: Time, order: &mut Order) -> Result<(Task, Entry), Stop> {
-    if read::position(on.task) == read::Position::SetAside {
+    if read::position(&on.task) == read::Position::SetAside {
         return Err(Stop::NotBuilt(NotBuilt("a take of a task set aside")));
     }
     unworked(on)?;
     let Some(hold) = on.hold else {
         return Err(Stop::Fault(Fault("a take with no hold of the task's seat")));
     };
-    let (custody, landing) = on::custody(on.principal, on.seat, read::to(on.task), hold, now);
+    let (custody, landing) = on::custody(on.principal, on.seat, read::to(&on.task), hold, now);
     let task = custody::took(on.task.clone(), custody, landing, now).map_err(Stop::Fault)?;
-    let id = read::id(on.task);
+    let id = read::id(&on.task);
     let mut entry = stating(
         made,
         on.author.clone(),
@@ -277,7 +282,7 @@ pub fn task(
     mut order: Order,
     now: Time,
 ) -> Result<Verdict, Stop> {
-    match read::position(on.task) {
+    match read::position(&on.task) {
         read::Position::Closed => return Ok(refused("closed", None)),
         read::Position::Gated => return Ok(refused("gated", None)),
         read::Position::Waiting
@@ -361,7 +366,7 @@ pub fn report(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let after = if report.completion && on::ever_held(on.task, on.principal) {
+    let after = if report.completion && on::ever_held(&on.task, on.principal) {
         After::Late
     } else {
         After::Refused
@@ -415,7 +420,7 @@ pub fn late(made: &Made, on: &On<'_>, order: &mut Order, now: Time) -> Verdict {
         named(&Name("late".into())),
         order.next(),
         now,
-        &[read::id(on.task)],
+        &[read::id(&on.task)],
     );
     verdict(
         None,
