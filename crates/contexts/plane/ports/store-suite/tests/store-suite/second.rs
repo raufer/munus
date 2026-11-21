@@ -111,7 +111,7 @@ fn every_clause_of_these_groups_fails_against_a_store_that_has_built_nothing() {
 ///
 /// Expected behavior:
 /// - each breaks under the member's name and the sentence it holds;
-/// - the nineteen names are each distinct.
+/// - the twenty-one names are each distinct.
 #[test]
 fn each_clause_of_these_groups_run_alone_fails_under_its_own_name_and_sentence() {
     let factory = Unbuilt::lacking(&[]);
@@ -125,7 +125,7 @@ fn each_clause_of_these_groups_run_alone_fails_under_its_own_name_and_sentence()
     let mut names = every_name();
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), 19);
+    assert_eq!(names.len(), 21);
 }
 
 /// A store that lacks every capability is not run on the clauses that need one, asks it nothing
@@ -195,6 +195,6 @@ fn each_capability_lacked_alone_keeps_from_running_only_the_clauses_that_need_it
             .collect();
         assert_eq!(run.lacked(), due, "{capability:?}");
         assert_eq!(run.held(), Vec::<&str>::new(), "{capability:?}");
-        assert_eq!(run.broken().len() + due.len(), 19, "{capability:?}");
+        assert_eq!(run.broken().len() + due.len(), 21, "{capability:?}");
     }
 }

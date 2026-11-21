@@ -452,4 +452,4 @@ impl<'a> Covering<'a> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

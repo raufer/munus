@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the store answers that the suite does not ask: a first entry at generation 0, a number
 //! past what SQLite's integer holds in a step, a read over a window or a feed's cursor, a seat
-//! numbered past it, the calls it has not built, a read by id that stays in its space, and the time
+//! numbered past it, the operator's calls it has not built, a read by id that stays in its space, and the time
 //! a head keeps.
 
 use std::future::ready;
@@ -10,7 +10,7 @@ use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Space, Time, W
 use kernel::shape::seats::{Region, Seat};
 use munus_store_embedded::{Embedded, Memory};
 use store::{
-    By, Commit, Courier, Era, Error, Fact, Followers, Keys, Ledger, Operator, Read, Row, Sink,
+    By, Commit, Era, Error, Fact, Followers, Keys, Ledger, Operator, Read, Row, Sink,
     Supply,
 };
 
@@ -199,22 +199,18 @@ fn a_seat_numbered_past_2_63_is_kept_and_found_by_itself_and_its_prefixes_and_by
     assert_eq!(found(slots(top, top + 1)), Err(Error::TooLarge));
 }
 
-/// The read by due time, what is due and every call of the operator are not built.
+/// Every call of the operator is not built.
 ///
-/// Scenario: a store in memory asked to read by a due time, for what is due, and for a backup, a
-/// restore, an export and an import. The feed and a follower's saved cursor are built, and the
-/// storage suite's group of followers holds them.
+/// Scenario: a store in memory asked for a backup, a restore, an export and an import. The read
+/// by due time and what is due are built, and the storage suite's group of the courier holds
+/// them; so are the feed and a follower's saved cursor, which the group of followers holds.
 ///
 /// Expected behavior:
-/// - each of the six answers `not_built`.
+/// - each of the four answers `not_built`.
 #[test]
-fn the_read_by_due_time_the_courier_and_the_operator_that_are_not_built_answer_so() {
+fn every_call_of_the_operator_is_not_built() {
     let store = opened("unbuilt");
 
-    let reads = [
-        drive(store.read(&space(), By::Due(Time(5)))).err(),
-        drive(store.due(Time(5), 10)).err(),
-    ];
     let operator = [
         drive(store.backup(&mut Nowhere)).err(),
         drive(store.restore(&mut Nowhere, Era(1))).err(),
@@ -222,7 +218,6 @@ fn the_read_by_due_time_the_courier_and_the_operator_that_are_not_built_answer_s
         drive(store.import(&mut Nowhere, Era(1))).err(),
     ];
 
-    assert_eq!(reads, [Some(Error::NotBuilt); 2]);
     assert_eq!(operator, [Some(Error::NotBuilt); 4]);
 }
 

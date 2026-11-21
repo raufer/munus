@@ -9,8 +9,7 @@
 //! | `counts` | a refusal's count, the last time the plane could admit, writers at once |
 //! | `bound` | a number past what a store's integer holds, for a step and for a signal |
 //!
-//! How a signal's next due time and a fact's own combine in what is due is the courier's, and is
-//! not held here.
+//! How a signal's value moves a fact's due time is held by the courier's clauses, not here.
 
 mod bound;
 mod counts;

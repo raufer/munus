@@ -3,27 +3,49 @@
 //! each followed by what is due by a time; and the calls that carry a plan out on a store.
 //!
 //! A plan is data, so that the suite's own tests hold what each plan asks against what a right
-//! store would answer from what the plan wrote, with no store.
+//! store would answer from what the plan wrote, with no store. A fact has one due time: a step
+//! makes, moves or removes it, and a signal kept with a due time moves one that stands where the
+//! fact's last step is at or before the bookmark the signal was decided at.
 
 use std::collections::BTreeMap;
 
 use kernel::shape::ledger::{Bookmark, Signal, Time};
-use store::{Beside, Courier, Due, Era, Error, Kept, Keys, Ledger};
+use store::{Beside, By, Courier, Due, Era, Error, Kept, Keys, Ledger};
 
-use crate::calls::commit;
+use crate::calls::{commit, found};
 use crate::factory::answered;
-use crate::fixture::{EMPTY, author, entry, fact, id, next, space, step};
+use crate::fixture::{EMPTY, at, author, entry, fact, id, next, space, step};
 use crate::judge;
 
-/// Names one thing that falls due, or no longer does: its space, its id, and its due time.
+mod signals;
+
+pub(crate) use signals::{kept_alone, kinds, moves};
+
+/// Names one fact that falls due, or no longer does: its space, its id, and its due time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Timed {
     /// The space.
     pub(crate) space: &'static str,
-    /// The fact's id, or what the signal names.
+    /// The fact's id.
     pub(crate) id: &'static str,
     /// When it next falls due, or none.
     pub(crate) due: Option<u64>,
+}
+
+/// Names one signal kept: its kind, its space, what it names, the due time of its value, and the
+/// bookmark its decider read at, as a generation and a revision.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Beat {
+    /// The kind of signal.
+    pub(crate) kind: Signal,
+    /// The space.
+    pub(crate) space: &'static str,
+    /// What it names.
+    pub(crate) id: &'static str,
+    /// The due time its value states, or none.
+    pub(crate) due: Option<u64>,
+    /// The bookmark its decider read at.
+    pub(crate) decided: (u64, u64),
 }
 
 /// Holds one question of what is due: by a time, at most a limit, and what is due then, the
@@ -39,7 +61,8 @@ pub(crate) struct Ask {
 }
 
 /// Holds one stage of a plan: the facts a step moves in each space they name, or that a refused
-/// step would move; the signals kept; and the questions asked after them.
+/// step would move; the signals kept after the steps, in order; and the questions asked after
+/// them.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub(crate) struct Stage {
     /// What happens in the stage, in words: a broken clause names the stage by it.
@@ -48,17 +71,16 @@ pub(crate) struct Stage {
     pub(crate) facts: Vec<Timed>,
     /// Whether the steps that would move them are refused, so that they move nothing.
     pub(crate) refused: bool,
-    /// The heartbeats kept, each with the due time of its value.
-    pub(crate) signals: Vec<Timed>,
-    /// The progress kept, each with the due time of its value: another kind of signal, which
-    /// may name a thing a heartbeat names.
-    pub(crate) progress: Vec<Timed>,
+    /// Whether the steps begin a later generation of their space.
+    pub(crate) later: bool,
+    /// The signals kept, in the order they are kept.
+    pub(crate) signals: Vec<Beat>,
     /// What is asked after the stage.
     pub(crate) asks: Vec<Ask>,
 }
 
-/// Returns a thing that falls due at a time.
-const fn at(space: &'static str, id: &'static str, due: u64) -> Timed {
+/// Returns a fact that falls due at a time.
+const fn due_at(space: &'static str, id: &'static str, due: u64) -> Timed {
     Timed {
         space,
         id,
@@ -66,12 +88,31 @@ const fn at(space: &'static str, id: &'static str, due: u64) -> Timed {
     }
 }
 
-/// Returns a thing that no longer falls due.
+/// Returns a fact that does not fall due.
 const fn never(space: &'static str, id: &'static str) -> Timed {
     Timed {
         space,
         id,
         due: None,
+    }
+}
+
+/// Returns a heartbeat in `a`, stating a due time or none, decided at a bookmark.
+const fn beat(id: &'static str, due: Option<u64>, decided: (u64, u64)) -> Beat {
+    Beat {
+        kind: Signal::Heartbeat,
+        space: "a",
+        id,
+        due,
+        decided,
+    }
+}
+
+/// Returns a progress in `a`, stating a due time or none, decided at a bookmark.
+const fn progress(id: &'static str, due: Option<u64>, decided: (u64, u64)) -> Beat {
+    Beat {
+        kind: Signal::Progress,
+        ..beat(id, due, decided)
     }
 }
 
@@ -84,16 +125,26 @@ fn ask(by: u64, limit: usize, due: &[(&'static str, &'static str, u64)]) -> Ask 
     }
 }
 
+/// Returns the head after a stage's step on `on`: the next revision, in the next generation
+/// where the stage begins one.
+pub(crate) const fn after(on: Bookmark, stage: &Stage) -> Bookmark {
+    if stage.later {
+        at(on.generation.0 + 1, on.revision.0 + 1)
+    } else {
+        next(on)
+    }
+}
+
 /// Returns the plan that asks by the time given and never by the store's clock: facts due at 1,
 /// 2 and 3, one due `far` ahead of the store's time, and one never due.
 pub(crate) fn asked(far: u64) -> Vec<Stage> {
     vec![Stage {
         what: "facts due at 1, 2 and 3, one far ahead and one never were written",
         facts: vec![
-            at("a", "d1", 1),
-            at("a", "d2", 2),
-            at("a", "d3", 3),
-            at("a", "far", far),
+            due_at("a", "d1", 1),
+            due_at("a", "d2", 2),
+            due_at("a", "d3", 3),
+            due_at("a", "far", far),
             never("a", "never"),
         ],
         asks: vec![
@@ -128,7 +179,7 @@ pub(crate) fn spread() -> Vec<Stage> {
     ];
     vec![Stage {
         what: "seven facts due at interleaved times were written in two spaces",
-        facts: all.iter().map(|(s, i, t)| at(s, i, *t)).collect(),
+        facts: all.iter().map(|(s, i, t)| due_at(s, i, *t)).collect(),
         asks: vec![
             ask(1000, 100, &all),
             ask(1000, 7, &all),
@@ -147,13 +198,13 @@ pub(crate) fn moved() -> Vec<Stage> {
     vec![
         Stage {
             what: "`d1` and `d2` were made due at 10 and 20",
-            facts: vec![at("a", "d1", 10), at("a", "d2", 20)],
+            facts: vec![due_at("a", "d1", 10), due_at("a", "d2", 20)],
             asks: vec![ask(100, 100, &[("a", "d1", 10), ("a", "d2", 20)])],
             ..Stage::default()
         },
         Stage {
             what: "a step moved `d1` to 40",
-            facts: vec![at("a", "d1", 40)],
+            facts: vec![due_at("a", "d1", 40)],
             asks: vec![
                 ask(100, 100, &[("a", "d2", 20), ("a", "d1", 40)]),
                 ask(30, 100, &[("a", "d2", 20)]),
@@ -168,84 +219,17 @@ pub(crate) fn moved() -> Vec<Stage> {
         },
         Stage {
             what: "a refused step would have made `d3` due and cleared `d1`",
-            facts: vec![at("a", "d3", 5), never("a", "d1")],
+            facts: vec![due_at("a", "d3", 5), never("a", "d1")],
             refused: true,
             asks: vec![ask(100, 100, &[("a", "d1", 40)])],
             ..Stage::default()
         },
         Stage {
             what: "a step in `b` made `e1` due at 1",
-            facts: vec![at("b", "e1", 1)],
+            facts: vec![due_at("b", "e1", 1)],
             asks: vec![ask(100, 100, &[("b", "e1", 1), ("a", "d1", 40)])],
             ..Stage::default()
         },
-    ]
-}
-
-/// Returns the plan of a heartbeat's next due time about things that carry no due fact: kept at
-/// 5, then at 50, then at 30, then with none; and another's in another space.
-pub(crate) fn signalled() -> Vec<Stage> {
-    let kept = |what, signals: Vec<Timed>, asks: Vec<Ask>| Stage {
-        what,
-        signals,
-        asks,
-        ..Stage::default()
-    };
-    vec![
-        kept(
-            "heartbeats about `t1` due at 5 and about `t2` in `b` due at 7 were kept",
-            vec![at("a", "t1", 5), at("b", "t2", 7)],
-            vec![ask(100, 100, &[("a", "t1", 5), ("b", "t2", 7)])],
-        ),
-        Stage {
-            what: "a heartbeat about `t3` due at 11 and its progress due at 9 were kept",
-            signals: vec![at("a", "t3", 11)],
-            progress: vec![at("a", "t3", 9)],
-            asks: vec![ask(
-                100,
-                100,
-                &[
-                    ("a", "t1", 5),
-                    ("b", "t2", 7),
-                    ("a", "t3", 9),
-                    ("a", "t3", 11),
-                ],
-            )],
-            ..Stage::default()
-        },
-        kept(
-            "the heartbeat about `t3` was kept with no due time, and its progress at 9 stays",
-            vec![never("a", "t3")],
-            vec![ask(
-                100,
-                100,
-                &[("a", "t1", 5), ("b", "t2", 7), ("a", "t3", 9)],
-            )],
-        ),
-        Stage {
-            what: "the progress about `t3` was kept with no due time",
-            progress: vec![never("a", "t3")],
-            asks: vec![ask(100, 100, &[("a", "t1", 5), ("b", "t2", 7)])],
-            ..Stage::default()
-        },
-        kept(
-            "a heartbeat about `t1` due at 50 was kept",
-            vec![at("a", "t1", 50)],
-            vec![
-                ask(100, 100, &[("b", "t2", 7), ("a", "t1", 50)]),
-                ask(10, 100, &[("b", "t2", 7)]),
-            ],
-        ),
-        kept(
-            "a heartbeat about `t1` due at 30 was kept",
-            vec![at("a", "t1", 30)],
-            vec![ask(100, 100, &[("b", "t2", 7), ("a", "t1", 30)])],
-        ),
-        kept(
-            "a heartbeat about `t1` was kept with no due time",
-            vec![never("a", "t1")],
-            vec![ask(100, 100, &[("b", "t2", 7)])],
-        ),
     ]
 }
 
@@ -263,7 +247,9 @@ pub(crate) fn answer(ask: &Ask) -> Vec<Due> {
 }
 
 /// Carries a plan out on a store: each stage's facts moved by one step in each space they name,
-/// or refused, its signals kept, and each question asked twice, since nothing reserves an item.
+/// or refused; its signals kept in order, each read back; and each question asked twice, since
+/// nothing reserves an item, and, where its answer is whole, of each space the plan names by
+/// due time.
 pub(crate) async fn carried<S: Ledger + Beside + Courier>(
     store: &S,
     era: Era,
@@ -271,6 +257,12 @@ pub(crate) async fn carried<S: Ledger + Beside + Courier>(
     plan: &[Stage],
 ) -> Result<(), String> {
     let mut heads: BTreeMap<&str, Bookmark> = BTreeMap::new();
+    let mut named: Vec<&str> = plan
+        .iter()
+        .flat_map(|stage| stage.facts.iter().map(|timed| timed.space))
+        .collect();
+    named.sort_unstable();
+    named.dedup();
     for (n, stage) in (0_u64..).zip(plan) {
         let mut spaces: Vec<&str> = stage.facts.iter().map(|timed| timed.space).collect();
         spaces.sort_unstable();
@@ -279,34 +271,65 @@ pub(crate) async fn carried<S: Ledger + Beside + Courier>(
             let on = heads.get(name).copied().unwrap_or(EMPTY);
             moved_in(store, era, time, stage, name, on, n).await?;
             if !stage.refused {
-                heads.insert(name, next(on));
+                heads.insert(name, after(on, stage));
             }
         }
-        let kinds = [
-            (Signal::Heartbeat, &stage.signals),
-            (Signal::Progress, &stage.progress),
-        ];
-        for (signal, kept) in kinds {
-            for timed in kept {
-                let value = Kept {
-                    at: Time(time.0.saturating_add(n)),
-                    value: b"beat".to_vec(),
-                    due: timed.due.map(Time),
-                };
-                let (s, about) = (space(timed.space), id(timed.id));
-                answered("keep", store.keep(&s, signal, &about, value).await)?;
-            }
+        for signal in &stage.signals {
+            kept(store, Time(time.0.saturating_add(n)), signal, stage.what).await?;
         }
         for question in &stage.asks {
-            for asking in ["", ", asked again"] {
-                let what = format!(
-                    "what is due by {}, at most {}, once {}{asking}",
-                    question.by, question.limit, stage.what
-                );
-                let found = store.due(Time(question.by), question.limit).await;
-                judge::due(&what, &answered("due", found)?, &answer(question))?;
-            }
+            asked_twice(store, question, stage.what, &named).await?;
         }
+    }
+    Ok(())
+}
+
+/// Keeps one signal of a stage, decided at its bookmark, and reads its value back.
+async fn kept<B: Beside>(store: &B, time: Time, signal: &Beat, what: &str) -> Result<(), String> {
+    let value = Kept {
+        at: time,
+        value: b"beat".to_vec(),
+        due: signal.due.map(Time),
+    };
+    let (s, about) = (space(signal.space), id(signal.id));
+    let decided = at(signal.decided.0, signal.decided.1);
+    let keeping = store
+        .keep(&s, signal.kind, &about, value.clone(), decided)
+        .await;
+    answered("keep", keeping)?;
+    let last = answered("signal", store.signal(&s, signal.kind, &about).await)?;
+    let which = format!("the last value of `{}` once {what}", signal.id);
+    judge::equal(&which, &last, &Some(value))
+}
+
+/// Asks one question twice, and, where its answer is whole, reads each space named by due time.
+async fn asked_twice<S: Ledger + Courier>(
+    store: &S,
+    question: &Ask,
+    what: &str,
+    named: &[&str],
+) -> Result<(), String> {
+    for asking in ["", ", asked again"] {
+        let which = format!(
+            "what is due by {}, at most {}, once {what}{asking}",
+            question.by, question.limit
+        );
+        let found = store.due(Time(question.by), question.limit).await;
+        judge::due(&which, &answered("due", found)?, &answer(question))?;
+    }
+    if question.due.len() >= question.limit {
+        return Ok(());
+    }
+    for name in named {
+        let rows: Vec<(&str, &[u8])> = question
+            .due
+            .iter()
+            .filter(|(s, _, _)| s == name)
+            .map(|(_, about, _)| (*about, about.as_bytes()))
+            .collect();
+        found(store, &space(name), By::Due(Time(question.by)), &rows)
+            .await
+            .map_err(|broken| format!("{broken}, once {what}"))?;
     }
     Ok(())
 }
@@ -341,12 +364,13 @@ async fn moved_in<L: Ledger>(
     } else {
         format!("{name}{n}")
     };
-    let made = vec![entry(next(on), time.0, &author("p"), &made, b"due")];
+    let place = after(on, stage);
+    let made = vec![entry(place, time.0, &author("p"), &made, b"due")];
     let answer = commit(store, step(&s, era, on, made, facts)).await;
     if stage.refused {
         judge::refused(&answer, Error::IdRecorded)
     } else {
-        judge::landed(&answer, next(on))
+        judge::landed(&answer, place)
     }
 }
 

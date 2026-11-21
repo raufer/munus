@@ -7,7 +7,9 @@
 //! A read's first statement fixes what the transaction sees, so the era, the head and the rows
 //! it gives are of one revision (§8.3). In memory a read holds a writer's commit until it ends.
 //! A read by overlap answers each fact one of whose regions overlaps the region asked, each once,
-//! as `cover` finds them. The read by due time waits for the courier's piece, and is not built.
+//! as `cover` finds them. A read by due time answers each fact of the space whose due time has
+//! come by the time asked, by `courier`'s statement; a time not below 2^63 is refused before the
+//! transaction.
 //!
 //! The read of one group over a window takes every amount appended to the group, each at the
 //! time of its step's last entry and in the order of the steps, and sums them by the kernel's own
@@ -20,9 +22,9 @@ use rusqlite::{Connection, Params, TransactionBehavior, params};
 use store::{By, Commit, Error, Ledger, Read, Row, Step, Summed};
 
 use crate::commit::{self, era, head};
-use crate::cover;
 use crate::fault::fault;
-use crate::keys;
+use crate::keys::{self, number};
+use crate::{courier, cover};
 use crate::{Clock, Embedded};
 
 #[expect(
@@ -56,6 +58,9 @@ impl<C: Clock> Ledger for Embedded<C> {
 
 /// Reads a space by an index, in one transaction, with the era and the head it was read at.
 fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Error> {
+    if let By::Due(by) = &by {
+        number(by.0)?;
+    }
     let at = connection
         .transaction_with_behavior(TransactionBehavior::Deferred)
         .map_err(fault)?;
@@ -81,7 +86,7 @@ fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Erro
             params![kept, keys::party(&party)],
         )?,
         By::Region(region) => overlapping(&at, kept, &region)?,
-        By::Due(_) => return Err(Error::NotBuilt),
+        By::Due(by) => rows(&at, courier::DUE_IN_SPACE, params![kept, number(by.0)?])?,
     };
     at.commit().map_err(fault)?;
     Ok(Read { era, head, rows })

@@ -1,68 +1,236 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The courier's plans against the judgment of what is due: what each plan asks is what a right
-//! store answers from what the plan wrote, so that the plans and the judgment cannot drift apart.
+//! store answers from what the plan wrote, so that the plans and the judgment cannot drift apart;
+//! and each wrong rule of the due list gives an answer that some plan finds.
 
 use std::collections::BTreeMap;
 
-use kernel::shape::ledger::Time;
+use kernel::shape::ledger::{Bookmark, Signal, Time};
 use store::Due;
 
-use super::{Stage, answer, asked, moved, signalled, spread};
-use crate::fixture::{id, space};
+use super::{Stage, after, answer, asked, kept_alone, kinds, moved, moves, spread};
+use crate::fixture::{EMPTY, at, id, space};
 use crate::judge;
 
+/// Names how a store keeps the due list: the right rule, or one wrong in one way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rule {
+    /// A fact's one due time, which a step makes, moves or removes and a signal moves only where
+    /// it stands and the fact's last move is at or before the signal's bookmark.
+    Right,
+    /// An item for a fact and one for each kind of signal kept about it.
+    EachKind,
+    /// The later of a fact's due time and every signal's about it.
+    Later,
+    /// A signal with a due time makes one where none stands.
+    Makes,
+    /// The fact's last move compared before the bookmark strictly.
+    Strictly,
+    /// The space's head compared with the bookmark in place of the fact's last move.
+    Head,
+    /// The revisions compared alone.
+    RevisionAlone,
+    /// The revision compared first, then the generation.
+    RevisionFirst,
+    /// A value that states no due time clears the fact's.
+    NoneClears,
+    /// A step that states no due time keeps the old one.
+    StepNoneKeeps,
+    /// A step that states the same due time again is no move.
+    SameIsNoMove,
+    /// A signal moves the fact of its id in every space.
+    EverySpace,
+    /// What is due by a time leaves out what falls due at it.
+    BeforeTime,
+}
+
+/// Every wrong rule.
+const WRONG: [Rule; 12] = [
+    Rule::EachKind,
+    Rule::Later,
+    Rule::Makes,
+    Rule::Strictly,
+    Rule::Head,
+    Rule::RevisionAlone,
+    Rule::RevisionFirst,
+    Rule::NoneClears,
+    Rule::StepNoneKeeps,
+    Rule::SameIsNoMove,
+    Rule::EverySpace,
+    Rule::BeforeTime,
+];
+
 /// Returns every plan of the courier's clauses, by name, with the far time of the first.
-fn plans() -> [(&'static str, Vec<Stage>); 4] {
+fn plans() -> [(&'static str, Vec<Stage>); 6] {
     [
         ("asked", asked(1_000_007)),
         ("spread", spread()),
         ("moved", moved()),
-        ("signalled", signalled()),
+        ("moves", moves()),
+        ("kept_alone", kept_alone()),
+        ("kinds", kinds()),
     ]
 }
 
-/// Returns what a right store holds due after each stage of a plan, the earliest first, and
-/// whether any limit asked cuts between two items due at one time.
-fn replayed(plan: &[Stage]) -> Vec<(Vec<Vec<Due>>, bool)> {
-    let mut facts: BTreeMap<(&str, &str), Option<u64>> = BTreeMap::new();
-    let mut signals: BTreeMap<(&str, &str, bool), Option<u64>> = BTreeMap::new();
-    let mut stages = Vec::new();
-    for stage in plan {
-        if !stage.refused {
-            for timed in &stage.facts {
-                facts.insert((timed.space, timed.id), timed.due);
+/// What a store keeps of a plan under a rule: each fact's due time and last move, each space's
+/// head, and each signal's due time by its kind.
+#[derive(Default)]
+struct Kept {
+    /// Each fact, by space and id: its due time and its last move.
+    facts: BTreeMap<(&'static str, &'static str), (Option<u64>, Bookmark)>,
+    /// Each space's head.
+    heads: BTreeMap<&'static str, Bookmark>,
+    /// Each signal's due time, by space, what it names and its kind.
+    signals: BTreeMap<(&'static str, &'static str, Signal), Option<u64>>,
+}
+
+impl Kept {
+    /// Applies a stage's landed steps under a rule.
+    fn stepped(&mut self, stage: &Stage, rule: Rule) {
+        if stage.refused {
+            return;
+        }
+        let mut spaces: Vec<&str> = stage.facts.iter().map(|timed| timed.space).collect();
+        spaces.sort_unstable();
+        spaces.dedup();
+        for name in spaces {
+            let on = self.heads.get(name).copied().unwrap_or(EMPTY);
+            let head = after(on, stage);
+            self.heads.insert(name, head);
+            for timed in stage.facts.iter().filter(|timed| timed.space == name) {
+                let before = self.facts.get(&(timed.space, timed.id)).copied();
+                let due = match (rule, before) {
+                    (Rule::StepNoneKeeps, Some((old, _))) if timed.due.is_none() => old,
+                    _ => timed.due,
+                };
+                let moved = match (rule, before) {
+                    (Rule::SameIsNoMove, Some((old, last))) if old == due => last,
+                    _ => head,
+                };
+                self.facts.insert((timed.space, timed.id), (due, moved));
             }
         }
-        for timed in &stage.signals {
-            signals.insert((timed.space, timed.id, true), timed.due);
+    }
+
+    /// Applies a stage's signals under a rule, in order.
+    fn signalled(&mut self, stage: &Stage, rule: Rule) {
+        for signal in &stage.signals {
+            let decided = at(signal.decided.0, signal.decided.1);
+            self.signals
+                .insert((signal.space, signal.id, signal.kind), signal.due);
+            if matches!(rule, Rule::EachKind | Rule::Later) {
+                continue;
+            }
+            let head = self.heads.get(signal.space).copied().unwrap_or(EMPTY);
+            let named: Vec<(&'static str, &'static str)> = self
+                .facts
+                .keys()
+                .filter(|(s, about)| {
+                    *about == signal.id && (*s == signal.space || rule == Rule::EverySpace)
+                })
+                .copied()
+                .collect();
+            for thing in named {
+                let Some((due, moved)) = self.facts.get(&thing).copied() else {
+                    continue;
+                };
+                let since = match rule {
+                    Rule::Strictly => moved < decided,
+                    Rule::Head => head <= decided,
+                    Rule::RevisionAlone => moved.revision <= decided.revision,
+                    Rule::RevisionFirst => {
+                        (moved.revision, moved.generation) <= (decided.revision, decided.generation)
+                    }
+                    Rule::Right
+                    | Rule::EachKind
+                    | Rule::Later
+                    | Rule::Makes
+                    | Rule::NoneClears
+                    | Rule::StepNoneKeeps
+                    | Rule::SameIsNoMove
+                    | Rule::EverySpace
+                    | Rule::BeforeTime => moved <= decided,
+                };
+                let stands = due.is_some() || rule == Rule::Makes;
+                let new = match signal.due {
+                    Some(time) => Some(time),
+                    None if rule == Rule::NoneClears => None,
+                    None => continue,
+                };
+                if since && stands {
+                    self.facts.insert(thing, (new, moved));
+                }
+            }
         }
-        for timed in &stage.progress {
-            signals.insert((timed.space, timed.id, false), timed.due);
-        }
+    }
+
+    /// Returns what falls due by a time under a rule, the earliest first, at most a limit.
+    fn due(&self, by: u64, limit: usize, rule: Rule) -> Vec<(u64, &'static str, &'static str)> {
+        let facts = self
+            .facts
+            .iter()
+            .filter_map(|(thing, (due, _))| due.map(|due| (*thing, due)));
+        let mut items: Vec<(u64, &str, &str)> = match rule {
+            Rule::EachKind => facts
+                .chain(
+                    self.signals
+                        .iter()
+                        .filter_map(|((s, about, _), due)| due.map(|due| ((*s, *about), due))),
+                )
+                .map(|((s, about), due)| (due, s, about))
+                .collect(),
+            Rule::Later => {
+                let mut later: BTreeMap<(&str, &str), u64> = facts.collect();
+                for ((s, about, _), due) in &self.signals {
+                    if let (Some(due), Some(standing)) = (due, later.get_mut(&(*s, *about))) {
+                        *standing = (*standing).max(*due);
+                    }
+                }
+                later.into_iter().map(|((s, about), due)| (due, s, about)).collect()
+            }
+            Rule::Right
+            | Rule::Makes
+            | Rule::Strictly
+            | Rule::Head
+            | Rule::RevisionAlone
+            | Rule::RevisionFirst
+            | Rule::NoneClears
+            | Rule::StepNoneKeeps
+            | Rule::SameIsNoMove
+            | Rule::EverySpace
+            | Rule::BeforeTime => facts.map(|((s, about), due)| (due, s, about)).collect(),
+        };
+        items.retain(|(due, _, _)| if rule == Rule::BeforeTime { *due < by } else { *due <= by });
+        items.sort_unstable();
+        items.truncate(limit);
+        items
+    }
+}
+
+/// Returns, for each stage of a plan replayed under a rule, what is due for each question, and
+/// whether a limit cuts between two items due at one time.
+fn replayed(plan: &[Stage], rule: Rule) -> Vec<(Vec<Vec<Due>>, bool)> {
+    let mut kept = Kept::default();
+    let mut stages = Vec::new();
+    for stage in plan {
+        kept.stepped(stage, rule);
+        kept.signalled(stage, rule);
         let mut answers = Vec::new();
         let mut cut = false;
         for ask in &stage.asks {
-            let kept = signals.iter().map(|((s, about, _), at)| ((*s, *about), at));
-            let mut due: Vec<(u64, &str, &str)> = facts
-                .iter()
-                .map(|(thing, at)| (*thing, at))
-                .chain(kept)
-                .filter_map(|((s, about), at)| at.map(|at| (at, s, about)))
-                .filter(|(at, _, _)| *at <= ask.by)
-                .collect();
-            due.sort_unstable();
-            if let (Some(last), Some(after)) =
-                (due.get(ask.limit.wrapping_sub(1)), due.get(ask.limit))
+            let whole = kept.due(ask.by, usize::MAX, rule);
+            if let (Some(last), Some(next)) =
+                (whole.get(ask.limit.wrapping_sub(1)), whole.get(ask.limit))
             {
-                cut |= last.0 == after.0;
+                cut |= last.0 == next.0;
             }
-            due.truncate(ask.limit);
+            let due = kept.due(ask.by, ask.limit, rule);
             answers.push(
                 due.into_iter()
-                    .map(|(at, s, about)| Due {
+                    .map(|(time, s, about)| Due {
                         space: space(s),
                         about: id(about),
-                        at: Time(at),
+                        at: Time(time),
                     })
                     .collect(),
             );
@@ -72,11 +240,13 @@ fn replayed(plan: &[Stage]) -> Vec<(Vec<Vec<Due>>, bool)> {
     stages
 }
 
-/// What each plan asks is what a right store answers from what the plan wrote.
+/// What each plan asks is what a right store answers from what it wrote.
 ///
-/// Scenario: the four plans of the courier's clauses, each replayed as a right store keeps it:
-/// the facts of the steps that land and the last value of each signal, and what falls due at or
-/// before each time asked, the earliest first, at most its limit.
+/// Scenario: the six plans of the courier's clauses, each replayed as a right store keeps it:
+/// each fact's one due time, which the landed steps make, move or remove, and which a signal with
+/// a due time moves where it stands and the fact's last step is at or before the bookmark the
+/// signal was decided at; and what falls due at or before each time asked, the earliest first, at
+/// most its limit.
 ///
 /// Expected behavior:
 /// - the judgment of what is due holds each answer the plan states against the replayed one;
@@ -84,7 +254,7 @@ fn replayed(plan: &[Stage]) -> Vec<(Vec<Vec<Due>>, bool)> {
 #[test]
 fn what_each_plan_asks_is_what_a_right_store_answers_from_what_it_wrote() {
     for (name, plan) in plans() {
-        let replayed = replayed(&plan);
+        let replayed = replayed(&plan, Rule::Right);
 
         for (n, (stage, (answers, cut))) in plan.iter().zip(&replayed).enumerate() {
             for (ask, right) in stage.asks.iter().zip(answers) {
@@ -96,37 +266,35 @@ fn what_each_plan_asks_is_what_a_right_store_answers_from_what_it_wrote() {
     }
 }
 
-/// No plan names one thing by a due fact and by a signal.
+/// Each wrong rule of the due list gives an answer that some plan finds.
 ///
-/// Scenario: the four plans of the courier's clauses, and every thing each makes due by a fact
-/// and by a signal.
+/// Scenario: the six plans of the courier's clauses replayed under each wrong rule: an item for
+/// each kind of signal beside the fact's; the later of the fact's and the signals' times; a signal
+/// making a due time where none stands; the last move compared strictly, by the space's head, by
+/// the revision alone, or by the revision first; a value stating none clearing the due time; a
+/// step stating none keeping the old one; a step stating the same time being no move; a signal
+/// moving the fact of its id in every space; and what is due by a time leaving out that time.
 ///
 /// Expected behavior:
-/// - no thing of a space is named by both.
+/// - for each wrong rule, the judgment of what is due finds at least one answer.
 #[test]
-fn no_plan_names_one_thing_by_a_due_fact_and_by_a_signal() {
-    for (name, plan) in plans() {
-        let named = |of_signals: bool| -> Vec<(&str, &str)> {
-            plan.iter()
-                .flat_map(|stage| {
-                    if of_signals {
-                        [stage.signals.clone(), stage.progress.clone()].concat()
-                    } else {
-                        stage.facts.clone()
-                    }
-                })
-                .map(|timed| (timed.space, timed.id))
-                .collect()
-        };
+fn each_wrong_rule_of_the_due_list_gives_an_answer_that_some_plan_finds() {
+    let unseen: Vec<Rule> = WRONG
+        .into_iter()
+        .filter(|rule| {
+            plans().iter().all(|(_, plan)| {
+                plan.iter()
+                    .zip(replayed(plan, *rule))
+                    .all(|(stage, (answers, _))| {
+                        stage.asks.iter().zip(&answers).all(|(ask, wrong)| {
+                            judge::due("wrong", wrong, &answer(ask)).is_ok()
+                        })
+                    })
+            })
+        })
+        .collect();
 
-        let (facts, signals) = (named(false), named(true));
-
-        let both: Vec<_> = facts
-            .iter()
-            .filter(|thing| signals.contains(thing))
-            .collect();
-        assert_eq!(both, Vec::<&(&str, &str)>::new(), "plan `{name}`");
-    }
+    assert_eq!(unseen, Vec::<Rule>::new());
 }
 
 /// An answer by the store's own clock is found by the plan that asks by the time given.

@@ -44,6 +44,7 @@ impl Beside for OnlyBeside {
         _: Signal,
         _: &Id,
         _: Kept,
+        _: Bookmark,
     ) -> impl Future<Output = Result<(), Error>> + Send {
         answer(Err(Error::NotBuilt))
     }
@@ -215,7 +216,7 @@ fn besides<B: Beside>(beside: &B) -> Vec<Option<Error>> {
         values: Values::None,
     };
     vec![
-        ready(beside.keep(&space(), Signal::Heartbeat, &about, kept)).err(),
+        ready(beside.keep(&space(), Signal::Heartbeat, &about, kept, empty())).err(),
         ready(beside.signal(&space(), Signal::Heartbeat, &about)).err(),
         ready(beside.count(&space(), &refusal, &Author::Plane(Plane))).err(),
         ready(beside.keep_last_able(&space(), Time(0))).err(),

@@ -3,17 +3,20 @@
 //! value, a refusal's count and the last time the plane could admit anything (§1.3; §9, clause
 //! 7).
 //!
-//! Each call is one statement, in a transaction of its own: a value kept takes the place of the
-//! one before whatever its time, and a count inserts its first refusal or adds one to it in the
-//! statement that returns the count, so that writers at once lose none and count none twice. A
-//! time named is held below 2^63 before any statement.
+//! A keep is one `BEGIN IMMEDIATE` transaction: the value takes the place of the one before
+//! whatever its time, and, where it states a due time, the fact it names has its due time moved to
+//! it as `courier::MOVES` allows. Each other call is one statement, in a transaction of its own: a
+//! count inserts its first refusal or adds one to it in the statement that returns the count, so
+//! that writers at once lose none and count none twice. Each number named is held below 2^63
+//! before any statement.
 
-use kernel::shape::ledger::{Id, Signal, Space, Time};
+use kernel::shape::ledger::{Bookmark, Id, Signal, Space, Time};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use store::{Beside, Error, Kept};
 
+use crate::courier::MOVES;
 use crate::fault::fault;
 use crate::keys::{self, natural, number};
 use crate::{Clock, Embedded};
@@ -29,10 +32,17 @@ impl<C: Clock> Beside for Embedded<C> {
         signal: Signal,
         about: &Id,
         kept: Kept,
+        decided: Bookmark,
     ) -> Result<(), Error> {
         let at = number(kept.at.0)?;
         let due = kept.due.map(|due| number(due.0)).transpose()?;
-        self.connection()
+        let generation = number(decided.generation.0)?;
+        let revision = number(decided.revision.0)?;
+        let mut connection = self.connection();
+        let keeping = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(fault)?;
+        keeping
             .execute(
                 "INSERT INTO signal (space, signal, about, at, value, due)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -48,7 +58,15 @@ impl<C: Clock> Beside for Embedded<C> {
                 ],
             )
             .map_err(fault)?;
-        Ok(())
+        if let Some(due) = due {
+            keeping
+                .execute(
+                    MOVES,
+                    params![keys::space(space), about.0, due, generation, revision],
+                )
+                .map_err(fault)?;
+        }
+        keeping.commit().map_err(fault)
     }
 
     async fn signal(

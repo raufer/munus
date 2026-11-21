@@ -319,7 +319,7 @@ fn the_path_to_a_number_runs_from_0_down_each_level_to_its_parent() {
 
 /// Returns SQLite's plan of a statement on a database with the store's schema, a line for each
 /// step.
-fn plan(connection: &Connection, query: &str) -> Vec<String> {
+pub(crate) fn plan(connection: &Connection, query: &str) -> Vec<String> {
     let mut statement = connection
         .prepare(&format!("EXPLAIN QUERY PLAN {query}"))
         .unwrap();
@@ -337,7 +337,7 @@ fn plan(connection: &Connection, query: &str) -> Vec<String> {
 /// Returns the table, the index and the columns a step of a plan searches by, in their order and
 /// each once, from SQLite's words `SEARCH <table> USING [COVERING] INDEX <index> (<column>=? AND
 /// …)` or `… USING PRIMARY KEY (…)`; none for a step that searches nothing.
-fn searched(step: &str) -> Option<(String, String, Vec<String>)> {
+pub(crate) fn searched(step: &str) -> Option<(String, String, Vec<String>)> {
     let rest = step.strip_prefix("SEARCH ")?;
     let (table, rest) = rest.split_once(" USING ")?;
     let rest = rest.strip_prefix("COVERING ").unwrap_or(rest);
