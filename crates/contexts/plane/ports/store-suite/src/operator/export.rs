@@ -45,8 +45,8 @@ async fn same_reads<S: Ledger + Courier>(from: &S, into: &S, b: &Space) -> Resul
 /// content, and the import begins the era it is given.
 ///
 /// One store holds eight workload steps and an entry at a later generation in one space, and in
-/// another three steps and a step whose facts cover a seat, a prefix, an interval and every seat
-/// of a role, and fall due. Its export, imported into a new place at the era after that place's,
+/// another three steps and a step whose facts cover a seat, a numbered seat, a prefix, a prefix
+/// under a numbered point, an interval and every seat of a role, and fall due. Its export, imported into a new place at the era after that place's,
 /// cut otherwise than it was written, gives the export's heads; the new store reads at that era,
 /// each space at its head with its feed, its content, its facts and the sum of the workload's
 /// measure as the first; a read by overlap of each kind finds what the kernel says overlaps it;

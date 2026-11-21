@@ -24,22 +24,31 @@ fn seat(s: &Space, point: &str) -> Region {
     })
 }
 
-/// Returns each fact `keyed` writes in `s`, by its id, with the regions it covers: every seat of
-/// `lock`, the seat `desk`, the prefix `wing`, the interval of `room` from 3 up to 10, and none for
-/// the fact that falls due.
-fn covering(s: &Space) -> Vec<(String, Vec<Region>)> {
-    let prefix = Region::Prefix {
+/// Returns the prefix of `lock` in `s` of the text given.
+fn prefix(s: &Space, text: &str) -> Region {
+    Region::Prefix {
         space: s.clone(),
         role: lock(),
-        prefix: Name("wing".to_owned()),
-    };
-    let interval = Region::Interval {
+        prefix: Name(text.to_owned()),
+    }
+}
+
+/// Returns the interval of `lock` in `s` within `room`, from `from` up to and not including `to`.
+fn room(s: &Space, from: u64, to: u64) -> Region {
+    Region::Interval {
         space: s.clone(),
         role: lock(),
         within: Name("room".to_owned()),
-        from: 3,
-        to: 10,
-    };
+        from,
+        to,
+    }
+}
+
+/// Returns each fact `keyed` writes in `s`, by its id, with the regions it covers: every seat of
+/// `lock`, the seat `desk`, the prefix `wing`, the interval of `room` from 3 up to 10, the
+/// numbered seat `room/12`, the prefix `room/20` under a numbered point, and none for the fact
+/// that falls due.
+fn covering(s: &Space) -> Vec<(String, Vec<Region>)> {
     let every = Region::All {
         space: s.clone(),
         role: lock(),
@@ -47,8 +56,10 @@ fn covering(s: &Space) -> Vec<(String, Vec<Region>)> {
     [
         ("hold", vec![every]),
         ("seat", vec![seat(s, "desk")]),
-        ("prefix", vec![prefix]),
-        ("interval", vec![interval]),
+        ("prefix", vec![prefix(s, "wing")]),
+        ("interval", vec![room(s, 3, 10)]),
+        ("numbered", vec![seat(s, "room/12")]),
+        ("under", vec![prefix(s, "room/20")]),
         ("due", Vec::new()),
     ]
     .into_iter()
@@ -58,24 +69,18 @@ fn covering(s: &Space) -> Vec<(String, Vec<Region>)> {
 
 /// Returns the regions a read by overlap asks in `s`, of each kind: a seat no fact names but by its
 /// role, the seat `desk`, a seat within the interval, a seat under the prefix's own, an interval
-/// inside the interval, and every seat of `lock`.
-fn asked(s: &Space) -> [Region; 6] {
+/// inside the interval, an interval over the numbered seat, one over the numbered prefix, one
+/// between them that meets neither, and every seat of `lock`.
+fn asked(s: &Space) -> [Region; 9] {
     [
         seat(s, "x"),
         seat(s, "desk"),
         seat(s, "room/4"),
-        Region::Prefix {
-            space: s.clone(),
-            role: lock(),
-            prefix: Name("wing/east".to_owned()),
-        },
-        Region::Interval {
-            space: s.clone(),
-            role: lock(),
-            within: Name("room".to_owned()),
-            from: 5,
-            to: 7,
-        },
+        prefix(s, "wing/east"),
+        room(s, 5, 7),
+        room(s, 11, 13),
+        room(s, 18, 22),
+        room(s, 13, 18),
         Region::All {
             space: s.clone(),
             role: lock(),

@@ -22,7 +22,8 @@ use crate::{Broken, Factory, Ran};
 /// its ids with it, and begins the era it is given (§9, clause 4).
 ///
 /// Five workload steps in one space and three in another, and in a third a step whose facts cover
-/// a seat, a prefix, an interval and every seat of a role, are backed up, the backup giving each
+/// a seat, a numbered seat, a prefix, a prefix under a numbered point, an interval and every seat
+/// of a role, are backed up, the backup giving each
 /// space's head; five more steps follow in the first, two in the second, and in the third a step
 /// that moves those facts to cover nothing. The restore, of the bytes cut otherwise than they were
 /// written, at the era after the store's, gives the backup's heads; the store then reads at that
