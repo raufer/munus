@@ -48,6 +48,14 @@ pub fn forms() -> Vec<(&'static str, Fake, &'static str)> {
         ("V12 the rehearsal without the gate", planted(&in_job("rehearse-tag", "        run: python3 -I packaging/gate.py\n", "        run: python3 -I packaging/gate.py --report\n")), "The job `rehearse-tag` does not run `packaging/gate.py`"),
         ("V13 the rehearsal outside the environment", planted(&in_job("rehearse-tag", "    timeout-minutes: 10\n    environment: release\n", "    timeout-minutes: 10\n")), "The job `rehearse-tag` holds `environment` as"),
         ("V14 a second rehearsal bound to the environment", planted(&format!("{}\n  rehearse-again:\n    if: ${{{{ github.event_name == 'workflow_dispatch' && inputs.rehearse && !inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}}}\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    environment: release\n    permissions:\n      contents: read\n    steps:\n      - run: echo again\n", WORKFLOW.1.trim_end())), "The job `rehearse-again` of `.github/workflows/release.yml` names an environment"),
+        ("W01 the clean-up reaching every `v` tag", planted(&in_job("rehearse-tag", "          # What an earlier rehearsal left: the tags under the rehearsals' own\n          # prefix, and no other.\n          gh api \"repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.0.0-rehearsal.\" --jq '.[].ref' > left.txt\n          while read -r ref; do\n            case \"$ref\" in\n              refs/tags/v0.0.0-rehearsal.*) gh api -X DELETE \"repos/$GITHUB_REPOSITORY/git/$ref\" ;;\n              *) echo \"The rehearsal reads \\`$ref\\` under its prefix, and removes nothing but its own tags.\"; exit 1 ;;\n            esac\n          done < left.txt\n", &"          # What an earlier rehearsal left: the tags under the rehearsals' own\n          # prefix, and no other.\n          gh api \"repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.0.0-rehearsal.\" --jq '.[].ref' > left.txt\n          while read -r ref; do\n            case \"$ref\" in\n              refs/tags/v0.0.0-rehearsal.*) gh api -X DELETE \"repos/$GITHUB_REPOSITORY/git/$ref\" ;;\n              *) echo \"The rehearsal reads \\`$ref\\` under its prefix, and removes nothing but its own tags.\"; exit 1 ;;\n            esac\n          done < left.txt\n".replace("tags/v0.0.0-rehearsal.", "tags/v"))), "The job `rehearse-tag` runs, as its step"),
+        ("W02 the clean-up reaching every `v0.` tag", planted(&in_job("rehearse-tag", "          # What an earlier rehearsal left: the tags under the rehearsals' own\n          # prefix, and no other.\n          gh api \"repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.0.0-rehearsal.\" --jq '.[].ref' > left.txt\n          while read -r ref; do\n            case \"$ref\" in\n              refs/tags/v0.0.0-rehearsal.*) gh api -X DELETE \"repos/$GITHUB_REPOSITORY/git/$ref\" ;;\n              *) echo \"The rehearsal reads \\`$ref\\` under its prefix, and removes nothing but its own tags.\"; exit 1 ;;\n            esac\n          done < left.txt\n", &"          # What an earlier rehearsal left: the tags under the rehearsals' own\n          # prefix, and no other.\n          gh api \"repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.0.0-rehearsal.\" --jq '.[].ref' > left.txt\n          while read -r ref; do\n            case \"$ref\" in\n              refs/tags/v0.0.0-rehearsal.*) gh api -X DELETE \"repos/$GITHUB_REPOSITORY/git/$ref\" ;;\n              *) echo \"The rehearsal reads \\`$ref\\` under its prefix, and removes nothing but its own tags.\"; exit 1 ;;\n            esac\n          done < left.txt\n".replace("tags/v0.0.0-rehearsal.", "tags/v0."))), "The job `rehearse-tag` runs, as its step"),
+        ("W03 the clean-up's prefix from an input", planted(&in_job("rehearse-tag", "          gh api \"repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.0.0-rehearsal.\" --jq '.[].ref' > left.txt\n", &"          gh api \"repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.0.0-rehearsal.\" --jq '.[].ref' > left.txt\n".replace("tags/v0.0.0-rehearsal.", "tags/${{ inputs.prefix }}"))), "The job `rehearse-tag` runs, as its step"),
+        ("W04 the clean-up's prefix from a variable", planted(&in_job("rehearse-tag", "          gh api \"repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.0.0-rehearsal.\" --jq '.[].ref' > left.txt\n", &"          gh api \"repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.0.0-rehearsal.\" --jq '.[].ref' > left.txt\n".replace("tags/v0.0.0-rehearsal.", "tags/${{ vars.PREFIX }}"))), "The job `rehearse-tag` runs, as its step"),
+        ("W05 the clean-up run with the run's own token", planted(&in_job("rehearse-tag", "          GH_TOKEN: ${{ steps.app.outputs.token }}\n          TAG: v0.0.0-rehearsal", "          GH_TOKEN: ${{ github.token }}\n          TAG: v0.0.0-rehearsal")), "The job `rehearse-tag` runs its step"),
+        ("W06 the clean-up moved after the tag is made", planted(&in_job("rehearse-tag", "          # What an earlier rehearsal left: the tags under the rehearsals' own\n          # prefix, and no other.\n          gh api \"repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.0.0-rehearsal.\" --jq '.[].ref' > left.txt\n          while read -r ref; do\n            case \"$ref\" in\n              refs/tags/v0.0.0-rehearsal.*) gh api -X DELETE \"repos/$GITHUB_REPOSITORY/git/$ref\" ;;\n              *) echo \"The rehearsal reads \\`$ref\\` under its prefix, and removes nothing but its own tags.\"; exit 1 ;;\n            esac\n          done < left.txt\n          gh api -X POST \"repos/$GITHUB_REPOSITORY/git/refs\" -f ref=\"refs/tags/$TAG\" -f sha=\"$SHA\" > /dev/null\n", "          gh api -X POST \"repos/$GITHUB_REPOSITORY/git/refs\" -f ref=\"refs/tags/$TAG\" -f sha=\"$SHA\" > /dev/null\n          # What an earlier rehearsal left: the tags under the rehearsals' own\n          # prefix, and no other.\n          gh api \"repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.0.0-rehearsal.\" --jq '.[].ref' > left.txt\n          while read -r ref; do\n            case \"$ref\" in\n              refs/tags/v0.0.0-rehearsal.*) gh api -X DELETE \"repos/$GITHUB_REPOSITORY/git/$ref\" ;;\n              *) echo \"The rehearsal reads \\`$ref\\` under its prefix, and removes nothing but its own tags.\"; exit 1 ;;\n            esac\n          done < left.txt\n")), "The job `rehearse-tag` runs, as its step"),
+        ("W07 the message of a failed delete saying \"by hand\"", planted(&in_job("rehearse-tag", "could not be deleted: run a rehearsal again, which removes what an earlier one left.", "could not be deleted: delete it by hand.")), "The job `rehearse-tag` runs, as its step"),
+        ("W08 the message of a tag still there saying \"by hand\"", planted(&in_job("rehearse-tag", "is still there: run a rehearsal again, which removes what an earlier one left.", "is still there: delete it by hand.")), "The job `rehearse-tag` runs, as its step"),
     ]
 }
 
@@ -431,6 +439,87 @@ fn the_forms_v10_to_v12_are_findings_whatever_the_record_holds() {
 fn the_forms_v13_to_v14_are_findings_whatever_the_record_holds() {
     let (count, misses) =
         missed(|form| ["V13", "V14"].iter().any(|prefix| form.starts_with(prefix)));
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `W01`, `W02`, `W03` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form of the
+/// rehearsal's clean-up planted: its prefix widened to every `v`
+/// tag and to every `v0.` tag, and taken from an input.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_w01_to_w03_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["W01", "W02", "W03"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `W04`, `W05`, `W06` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form of the
+/// rehearsal's clean-up planted: its prefix taken from a
+/// variable; run with the run's own token; and moved after the tag is made.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_w04_to_w06_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["W04", "W05", "W06"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each form of the table that `W07`, `W08` open is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one form of the
+/// rehearsal's clean-up planted: each of its two messages
+/// saying to delete the tag by hand.
+/// The second mode leaves out the record's own findings, which are all
+/// that rewriting the record changes. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_w07_to_w08_are_findings_whatever_the_record_holds() {
+    let (count, misses) =
+        missed(|form| ["W07", "W08"].iter().any(|prefix| form.starts_with(prefix)));
 
     assert_ne!(count, 0);
     assert_eq!(misses, Vec::<String>::new());
