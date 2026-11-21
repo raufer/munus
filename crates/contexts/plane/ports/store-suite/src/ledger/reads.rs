@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the reads on the act's path: by id, by party and by overlap of regions. The
-//! read by due time is the courier's, and is not held here.
+//! The clauses of the reads on the act's path: by id, by party and by overlap of regions, the
+//! last over every pair of a fixed set of regions, with its expectations from the kernel's
+//! `seats::region::overlaps`. The read by due time is the courier's, and is not held here.
 
-use kernel::shape::ledger::Name;
+use kernel::shape::ledger::{Name, Space};
 use kernel::shape::parties::Party;
 use kernel::shape::seats::{Region, Seat};
 use store::{By, Fact, Keys, Ledger};
 
 use super::Clause;
-use crate::calls::{commit, found, found_at, opened};
+use crate::calls::{commit, found, found_at, opened, read, which};
 use crate::fixture::{EMPTY, at, author, entry, fact, id, seat, space, step};
 use crate::{Broken, Factory, Ran, judge};
 
@@ -139,16 +140,194 @@ where
     )
 }
 
-/// Holds that a read by region answers each fact whose regions overlap it: a seat and every
-/// seat of its role overlap, another role or another space does not.
+/// The points the seats and prefixes of the fixed set are at: paths, a path that only shares
+/// first letters with another, an empty point, a leading and a trailing `/`, numbered points of
+/// the types `r1` and `r2/9`, one with a leading zero, one with a sign, an empty number, a type
+/// with no `/`, a text under a number, and numbers at and past the largest a store's integer
+/// holds.
+const POINTS: [&str; 26] = [
+    "x",
+    "x/y",
+    "x/y/z",
+    "xy",
+    "x/z",
+    "",
+    "/x",
+    "x/",
+    "x//y",
+    "r1",
+    "r1/0",
+    "r1/1",
+    "r1/2",
+    "r1/3",
+    "r1/4",
+    "r1/03",
+    "r1/+1",
+    "r1/",
+    "r11",
+    "r1/2/w",
+    "r2/9",
+    "r2/9/1",
+    "r2/9/a",
+    "r1/9223372036854775806",
+    "r1/9223372036854775808",
+    "r1/18446744073709551615",
+];
+
+/// The ranges of the intervals of the fixed set: empty, of one point, two that touch, nested,
+/// whole, and up to the largest number a store's integer holds.
+const RANGES: [(u64, u64); 12] = [
+    (0, 0),
+    (0, 1),
+    (1, 2),
+    (1, 3),
+    (3, 5),
+    (2, 4),
+    (0, 8),
+    (6, 8),
+    (4, 4),
+    (1, 1 << 62),
+    (1 << 62, (1 << 63) - 1),
+    ((1 << 63) - 2, (1 << 63) - 1),
+];
+
+/// The types of the intervals of the fixed set: a numbered type, one with a `/`, a path, and a
+/// numbered point.
+const TYPES: [&str; 4] = ["r1", "r2/9", "x", "r1/2"];
+
+/// Returns the seat of a role at a point.
+fn at_point(home: &str, role: &str, point: &str) -> Region {
+    Region::Seat(Seat {
+        space: space(home),
+        role: Name(role.to_owned()),
+        point: Name(point.to_owned()),
+    })
+}
+
+/// Returns the seats of a role under a prefix.
+fn under(home: &str, role: &str, prefix: &str) -> Region {
+    Region::Prefix {
+        space: space(home),
+        role: Name(role.to_owned()),
+        prefix: Name(prefix.to_owned()),
+    }
+}
+
+/// Returns the numbered points of a type of a role from `from` up to and not including `to`.
+fn slots(home: &str, role: &str, within: &str, (from, to): (u64, u64)) -> Region {
+    Region::Interval {
+        space: space(home),
+        role: Name(role.to_owned()),
+        within: Name(within.to_owned()),
+        from,
+        to,
+    }
+}
+
+/// Returns every seat of a role.
+fn every(home: &str, role: &str) -> Region {
+    Region::All {
+        space: space(home),
+        role: Name(role.to_owned()),
+    }
+}
+
+/// Returns the fixed set: in space `a` and role `room`, a seat and a prefix at each point, an
+/// interval of each type over each range, two intervals more, and every seat; and one of each
+/// kind in space `b` or role `lock`.
+fn fixed() -> Vec<Region> {
+    let mut set = Vec::new();
+    for point in POINTS {
+        set.push(at_point("a", "room", point));
+        set.push(under("a", "room", point));
+    }
+    for within in TYPES {
+        for range in RANGES {
+            set.push(slots("a", "room", within, range));
+        }
+    }
+    set.extend([
+        slots("a", "room", "x0", (1, 3)),
+        slots("a", "room", "r1", (2, (1 << 62) + 2)),
+        every("a", "room"),
+        at_point("b", "room", "x"),
+        at_point("a", "lock", "x"),
+        under("a", "lock", "x"),
+        slots("b", "room", "r1", (0, 8)),
+        every("b", "room"),
+        every("a", "lock"),
+    ]);
+    set
+}
+
+/// Returns what each fact of the clause covers, by its id: the fact `f<n>` covers the region of
+/// the fixed set `shift` places after the `n`th, and the fact `two` a seat and an interval.
+fn held(set: &[Region], shift: usize) -> Vec<(String, Vec<Region>)> {
+    let mut held: Vec<(String, Vec<Region>)> = (0..set.len())
+        .map(|n| {
+            let covered = set.get((n + shift) % set.len()).cloned();
+            (format!("f{n:03}"), covered.into_iter().collect())
+        })
+        .collect();
+    held.push((
+        "two".to_owned(),
+        vec![
+            at_point("a", "room", "x/y"),
+            slots("a", "room", "r2/9", (3, 5)),
+        ],
+    ));
+    held
+}
+
+/// Returns the facts of a step, each covering what `held` says and written as its id with a
+/// prefix of its space's.
+fn covering(held: &[(String, Vec<Region>)], tag: &str) -> Vec<Fact> {
+    held.iter()
+        .map(|(id, regions)| {
+            let keys = Keys {
+                regions: regions.clone(),
+                ..Keys::default()
+            };
+            let named = format!("{tag}{id}");
+            fact(&named, named.as_bytes(), keys)
+        })
+        .collect()
+}
+
+/// Holds that a read by each region of the set answers the facts of `held` one of whose regions
+/// overlaps it, as the kernel says.
+async fn every_pair<L: Ledger>(
+    store: &L,
+    s: &Space,
+    set: &[Region],
+    held: &[(String, Vec<Region>)],
+) -> Result<(), String> {
+    for asked in set {
+        let by = By::Region(asked.clone());
+        let what = which(s, &by);
+        judge::overlapping(&what, &read(store, s, by).await?, asked, held)?;
+    }
+    Ok(())
+}
+
+/// Holds that a read by region answers each fact one of whose regions overlaps it, as the
+/// kernel's `seats::region::overlaps` says, for every pair of a fixed set of the four kinds of
+/// region, and after each fact moves to another region.
 ///
-/// Four holds cover a seat of the role `lock`, every seat of `lock`, every seat of another
-/// role, and the seat of `lock` at the same point in another space. A read by the seat finds the
-/// first two, and so does a read by every seat of `lock`; a read by every seat of the other role
-/// finds the third; a read by the seat in the other space finds the fourth; a read by another
-/// seat of `lock` finds the second alone. What overlaps for a prefix or an interval of seats
-/// depends on how a role matches its regions (§3.1), which the port does not carry, so neither
-/// is held yet.
+/// The fixed set holds 109 regions (§3.1): in one space and role, a seat and a prefix at each of
+/// 26 points (paths; `x` beside `xy`, which shares only its first letters; an empty point; a
+/// leading, a trailing and a doubled `/`; numbered points, among them one with a leading zero,
+/// one with a sign, an empty number, and numbers at and past the largest a store's integer
+/// holds), an interval of each of four types over each of twelve ranges (empty, of one point,
+/// two that touch, nested, up to 2^63 - 1; the types a numbered type, one with a `/` that is
+/// a prefix's child, a path, and a numbered point), an interval of the type `x0`, which is the
+/// prefix `x` and a `0` and lies under no prefix of the set but its own, and one of `r1` from 2
+/// up past 2^62, which holds low points and the root of the tree an index keeps intervals in,
+/// and every seat of the role; and a region of each kind in another space or another role. One step writes a fact covering each region of
+/// the set, and one covering two; another space writes the same facts under other ids. A read
+/// by each region of the set finds exactly the facts the kernel's function says overlap it, and
+/// nothing of the other space. A second step moves each fact onto the next region, and every
+/// read is made again.
 ///
 /// # Errors
 ///
@@ -162,53 +341,36 @@ where
     let clause = Clause::AReadByRegionAnswersTheFactsWhoseRegionsOverlap;
     clause.judged(
         async {
-            let (_place, store, s, era) = opened(factory).await?;
-            let lock = |home: &str, point: &str| Seat {
-                space: space(home),
-                role: Name("lock".to_owned()),
-                point: Name(point.to_owned()),
-            };
-            let every = |role: &str| Region::All {
-                space: space("a"),
-                role: Name(role.to_owned()),
-            };
-            let covering = |name: &str, region: Region| {
-                let keys = Keys {
-                    regions: vec![region],
-                    ..Keys::default()
-                };
-                fact(name, name.as_bytes(), keys)
-            };
-            let holds = vec![
-                covering("h1", Region::Seat(lock("a", "x"))),
-                covering("h2", every("lock")),
-                covering("h3", every("other")),
-                covering("h4", Region::Seat(lock("b", "x"))),
-            ];
-            let made = vec![entry(at(1, 1), 1, &author("p"), "a", b"a")];
-            judge::landed(
-                &commit(&store, step(&s, era, EMPTY, made, holds)).await,
+            let (_place, store, a, era) = opened(factory).await?;
+            let (set, p) = (fixed(), author("p"));
+            let written = |at, id: &str| vec![entry(at, 1, &p, id, id.as_bytes())];
+            let first = step(
+                &a,
+                era,
+                EMPTY,
+                written(at(1, 1), "covered"),
+                covering(&held(&set, 0), ""),
+            );
+            judge::landed(&commit(&store, first).await, at(1, 1))?;
+            let b = space("b");
+            let other = step(
+                &b,
+                era,
+                EMPTY,
+                written(at(1, 1), "covered"),
+                covering(&held(&set, 0), "b-"),
+            );
+            judge::landed(&commit(&store, other).await, at(1, 1))?;
+            every_pair(&store, &a, &set, &held(&set, 0)).await?;
+            let moved = step(
+                &a,
+                era,
                 at(1, 1),
-            )?;
-            let by = |region: Region| By::Region(region);
-            let first_two = [("h1", b"h1".as_slice()), ("h2", b"h2")];
-            found(&store, &s, by(Region::Seat(lock("a", "x"))), &first_two).await?;
-            found(&store, &s, by(every("lock")), &first_two).await?;
-            found(&store, &s, by(every("other")), &[("h3", b"h3")]).await?;
-            found(
-                &store,
-                &s,
-                by(Region::Seat(lock("b", "x"))),
-                &[("h4", b"h4")],
-            )
-            .await?;
-            found(
-                &store,
-                &s,
-                by(Region::Seat(lock("a", "y"))),
-                &[("h2", b"h2")],
-            )
-            .await?;
+                written(at(1, 2), "moved"),
+                covering(&held(&set, 1), ""),
+            );
+            judge::landed(&commit(&store, moved).await, at(1, 2))?;
+            every_pair(&store, &a, &set, &held(&set, 1)).await?;
             Ok(Ran::Held)
         }
         .await,

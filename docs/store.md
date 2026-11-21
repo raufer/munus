@@ -35,6 +35,8 @@ No call holds a transaction open after it returns. A store also says, through `S
 
 `sum` reads one group of a measure over a window as the kernel's own function sums it: each amount a step appended, at the time of the step's last entry, in the order of the steps and, within a step, in the order the step names them. A window holds nothing recorded after the time it is read at; a rolling one what was recorded less than its length before, a fixed one what was recorded from its start and before its end.
 
+A read by overlap of regions answers each fact one of whose regions overlaps the region asked, one seat, the seats under a prefix by whole segments, the numbered points of a type in an interval, or every seat of a role, as the kernel's `seats::region::overlaps` says; an interval that holds no seat overlaps nothing.
+
 A signal's last value, and the last time the plane could admit anything, are each kept in place of the one before, whatever its time: a store keeps what it is given. A refusal is counted by its code, its rule and its author, and not by its nearest names.
 
 A store that takes its clock as a parameter is run under the storage suite with a clock that runs back on every read, so that the store's own guard against a time that runs back is what the suite holds. A call of the store that never returns hangs the clause that makes it, so a store's tests run the suite under a limit of time; work beside a writer that does not move breaks its clause after the factory's `patience`, which a store whose calls are right and slow raises.
@@ -43,7 +45,7 @@ A store that takes its clock as a parameter is run under the storage suite with 
 
 What falls due by a time falls due at or before it, in `due` and in a read by due time alike. `due` is asked for at least one item, and gives the earliest first, in any order among those due at one time. The last value of each kind of signal kept about one thing with a due time is an item of its own, so one thing may come once for each kind.
 
-A feed is asked for at least one entry. It gives none where the cursor is at the head, and at least one where it is not. A cursor is too old when it is not the empty cursor and names no entry the space's ledger holds. The empty cursor stands before every entry and is never too old. After a restore, a cursor past the restored head names no entry; refusing a cursor of an earlier generation that still names one is the plane's (§9, clause 4).
+A feed is asked for at least one entry. It gives none where the cursor is at the head, and at least one where it is not. A cursor is too old when it is not the empty cursor and names no entry the space's ledger holds. The empty cursor stands before every entry and is never too old. After a restore, a cursor past the restored head names no entry; refusing a cursor of an earlier generation that still names one is the plane's (§9, clause 4). A follower's saved cursor is kept in place of the one before, whatever it names, for that follower in that space, and takes no revision; where none was saved, there is none.
 
 A backup and an export give the head of each space that holds an entry, and a store holds a ledger, which an import refuses, when any space of it holds an entry. When a restore or an import answers any error, nothing is put back and the era does not begin: the store holds what it held. A supply may cut the bytes at other places than the sink was given them.
 
@@ -70,7 +72,7 @@ A step carries:
 - what it adds to each measure, in the order a read sums it;
 - the seats whose head it advances.
 
-A generation, a revision, a time and an era are below 2^63. A call that names a greater one is refused whole under `too_large` and does nothing; it is not unavailable, and a retry is refused again. A commit checks this before anything else, so a step that is too large and of a stale era, or on a moved head, is refused as `too_large`.
+A generation, a revision, a time, an era, and the first and last point of an interval of seats are below 2^63. A call that names a greater one is refused whole under `too_large` and does nothing; it is not unavailable, and a retry is refused again. A commit checks this before anything else, so a step that is too large and of a stale era, or on a moved head, is refused as `too_large`.
 
 The commit lands the step only when all three of these hold:
 
