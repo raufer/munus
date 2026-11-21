@@ -34,7 +34,8 @@ pub fn entry(made: &Made, author: Author, at: Bookmark, now: Time, effects: &[&I
 }
 
 /// The verdict of an act admitted with `entry`, the facts it makes, what it serves and what it
-/// answers its author; nothing fell due on its way, and it moves no budget and no measure.
+/// answers its author; nothing fell due on its way, it lands no take and nothing follows it, and
+/// it moves no budget, no measure and no turn.
 #[must_use]
 pub fn admitted(
     entry: Entry,
@@ -44,11 +45,14 @@ pub fn admitted(
 ) -> Verdict {
     Verdict {
         due: Vec::new(),
+        landed: None,
         act: Ok(entry),
+        follows: Vec::new(),
         facts,
         measures: Vec::new(),
         budgets: Vec::new(),
         heads,
+        turns: Vec::new(),
         receipt,
         signals: Vec::new(),
     }
@@ -72,15 +76,18 @@ pub fn missed(code: &str, nearest: Vec<Name>) -> Verdict {
 fn refusal(code: &str, rule: Option<&str>, values: Values) -> Verdict {
     Verdict {
         due: Vec::new(),
+        landed: None,
         act: Err(Refusal {
             code: Name(code.into()),
             rule: rule.map(|rule| Name(rule.into())),
             values,
         }),
+        follows: Vec::new(),
         facts: Vec::new(),
         measures: Vec::new(),
         budgets: Vec::new(),
         heads: Vec::new(),
+        turns: Vec::new(),
         receipt: None,
         signals: Vec::new(),
     }

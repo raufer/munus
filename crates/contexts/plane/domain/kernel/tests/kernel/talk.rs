@@ -87,6 +87,9 @@ pub fn refused_whole(code: &str, rule: Option<&str>) -> Verdict {
         budgets: Vec::new(),
         heads: Vec::new(),
         receipt: None,
+        landed: None,
+        follows: Vec::new(),
+        turns: Vec::new(),
         signals: Vec::new(),
     }
 }
