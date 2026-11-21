@@ -70,8 +70,8 @@ and runs the commands below before the change is pushed.
   and a link relative to the file.
 - **Every command runs as written,** from the root unless it says otherwise.
   Run each one.
-- **Every lint id is one in use,** named by the tool's sources, `clippy.toml`
-  or the root `Cargo.toml`, as `GUIDE-001` resolves ids in a hub.
+- **Every lint id is one in use,** an entry that `cargo xtask explain`
+  answers, as `GUIDE-001` resolves ids in a hub.
 - **No rule is restated from a hub.** Search the hubs for each rule the
   skill states; where a hub holds it, replace the sentence with a pointer.
 - **Within the allowance.** A token is four characters.
@@ -79,7 +79,7 @@ and runs the commands below before the change is pushed.
 ```sh
 wc -lm .agents/skills/*/SKILL.md .agents/skills/*/references/*.md
 grep -rhoE '`[A-Za-z.][A-Za-z0-9_.-]*/[A-Za-z0-9_./-]*`' .agents/skills | tr -d '`' | sort -u | while read -r named; do [ -e "$named" ] || echo "no such path: $named"; done
-grep -rhoE '[A-Z][A-Z0-9]*-[0-9]{3}' .agents/skills | sort -u | while read -r id; do grep -rqF "$id" tools/xtask/src clippy.toml Cargo.toml || echo "no such lint: $id"; done
+grep -rhoE '[A-Z][A-Z0-9]*-[0-9]{3}' .agents/skills | sort -u | while read -r id; do cargo xtask explain | grep -q " ${id%-*}-" && ! cargo xtask explain "$id" > /dev/null 2>&1 && echo "no such lint: $id"; done
 ```
 
 The first prints each file's lines and characters. The second and third

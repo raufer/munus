@@ -143,12 +143,16 @@ fn guide_003_a_language_hub_without_its_words_and_a_hub_with_words_fail() {
 /// `GUIDE-001`: a link, a path, a code name and a lint id that name nothing fail.
 ///
 /// Scenario: a recorded change adds a line to the hub of `munus` that holds a
-/// code name, a link, a path and a lint id, each naming nothing.
+/// code name, a link, a path and a lint id, each naming nothing, the id of a
+/// family the registry holds and in no entry; beside them, a word of the
+/// house form in no family the registry holds, a digest's name, which is no
+/// id.
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1;
 /// - it gives four `GUIDE-001` findings at `crates/hosts/munus/AGENTS.md:12`,
-///   one for each.
+///   one for each of the code name, the link, the path and the id, and none
+///   for the digest's name.
 #[test]
 fn guide_001_a_link_a_path_a_code_name_and_a_lint_id_that_name_nothing_fail() {
     assert_eq!(

@@ -106,8 +106,10 @@ each with what it is for.
 - a code span like `cli::run` or `wire::Output::line()` names code, and its
   last name must be defined in that crate's sources;
 - a token of the form of a lint id, capitals, a hyphen and three digits,
-  must be named in the tool's sources, `clippy.toml` or the root `Cargo.toml`.
-  So never write an id as an example.
+  whose family (the part before the hyphen) is that of an id the registry
+  holds must be an id of an entry: `cargo xtask explain` lists them. A
+  token of another family, such as a digest's name, is no id. So never
+  write an id as an example.
 
 Every hub is also reached from the root by links: the generated maps do it,
 and a hub outside them is linked from `## Pointers` above it.
@@ -132,7 +134,7 @@ skill; a long reason goes to the module that holds the rule.
 | Finding | What it means | What to do |
 |---|---|---|
 | `[GUIDE-001]` a link or path names nothing | the thing moved or is gone | name its present path, or remove the line |
-| `[GUIDE-001]` an id names no lint | the id is not held anywhere | name the lint that holds the rule, or drop the id and keep the rule |
+| `[GUIDE-001]` an id names no lint | no entry of the registry holds the id | name the lint that holds the rule, or drop the id and keep the rule |
 | `[GUIDE-002]` | the hub is past its allowance | move facts to their homes, as above |
 | `[GUIDE-003]` | a hub is missing, or out of form | write it, or put its sections in order |
 | `[gen]` on a hub | its generated lines are stale | run `cargo xtask gen` |
