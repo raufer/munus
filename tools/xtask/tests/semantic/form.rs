@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The form of the rules and their cases, held before perch is asked: a rule
 //! that gates, a rule without a case of each label, a case that cannot be
-//! read or belongs to no rule, and the root files that stop perch.
+//! read or belongs to no rule, and the root files that stop perch; and the
+//! command line, which takes no rule's name beside `--base`.
 
 use xtask::finding::Exit;
 
@@ -138,4 +139,43 @@ fn a_case_that_cannot_be_read_or_is_of_no_rule_is_a_finding_at_the_case() {
         ]
     );
     assert_eq!(run.err, [NO_KEY]);
+}
+
+/// A rule's name beside `--base` is refused, and a rule no file holds is a failed tool.
+///
+/// Scenario: on a machine with the key and the rule `why` with its cases,
+/// the command lines `semantic why --base abc`, which names a rule beside a
+/// base, and `semantic ghost`, which names a rule that no file holds.
+///
+/// Expected behavior:
+/// - the first exits 2, prints nothing on standard output, and its one
+///   tool line says that `--base` takes no rule's name, with the usage as
+///   its fix, whole;
+/// - the second exits 2, prints nothing on standard output, and its one
+///   tool line says that no rule is named `ghost`, whole;
+/// - neither starts perch.
+#[test]
+fn a_rule_named_beside_base_is_refused_and_a_rule_no_file_holds_is_a_failed_tool() {
+    let machine = holding(&super::tree()).keyed();
+
+    let beside = run("semantic why --base abc", &machine);
+    let ghost = run("semantic ghost", &machine);
+
+    assert_eq!(beside.exit, Exit::ToolFailed);
+    assert_eq!(beside.out, Vec::<String>::new());
+    assert_eq!(
+        beside.err,
+        [
+            "tool `xtask` failed: `--base` judges the change by every rule, and takes no rule's name. — fix: Run `cargo xtask semantic [RULE …] [--base REF] [--format text|json|github]`."
+        ]
+    );
+    assert_eq!(ghost.exit, Exit::ToolFailed);
+    assert_eq!(ghost.out, Vec::<String>::new());
+    assert_eq!(
+        ghost.err,
+        [
+            "tool `xtask` failed: No rule of `.perch/rules/` is named `ghost`. — fix: Name a rule as its file names it, or run `cargo xtask semantic` alone for every rule."
+        ]
+    );
+    assert_eq!(machine.perch(), Vec::<String>::new());
 }

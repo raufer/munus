@@ -153,8 +153,8 @@ fn perch_at_another_version_than_its_pin_is_a_failed_tool_and_is_not_started() {
 /// 1, saying that two batches of requests failed.
 ///
 /// Expected behavior:
-/// - `cargo xtask semantic --base abc` exits 3 and prints no line on
-///   standard output;
+/// - `cargo xtask semantic --base abc` ends `Unanswered`, whose process exit
+///   is 3, and prints no line on standard output;
 /// - its standard error holds the one tool line that says perch's far side
 ///   did not answer, with perch's last words, whole;
 /// - no case is judged after it.
@@ -172,6 +172,7 @@ fn perch_s_exit_one_is_its_far_side_unanswered_and_the_run_exits_three() {
     let run = run("semantic --base abc", &machine);
 
     assert_eq!(run.exit, Exit::Unanswered);
+    assert_eq!(run.exit.code(), 3);
     assert_eq!(run.out, Vec::<String>::new());
     assert_eq!(
         run.err,
