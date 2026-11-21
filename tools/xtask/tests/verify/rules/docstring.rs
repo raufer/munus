@@ -217,6 +217,32 @@ fn a_doc_test_a_helper_and_a_test_in_a_string_a_comment_a_body_a_const_block_or_
     );
 }
 
+/// A test under a `cfg_attr` that gives `test`, up to three deep, is read, and a fourth or a `test` in the condition alone is none.
+///
+/// Scenario: a recorded change plants a module of five functions with no
+/// doc: tests under one, two and three `cfg_attr` that give `test` after
+/// their condition, a function under a fourth, and a function whose
+/// `cfg_attr` holds `test` in its condition alone.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - its findings are three `TEST-005`, one at the `fn` of each test under
+///   one, two and three `cfg_attr`, and none for the other two.
+#[test]
+fn a_test_under_a_cfg_attr_up_to_three_deep_is_read_and_a_fourth_or_its_condition_alone_is_none() {
+    let found = found_at_their_tests(include_str!("../cases/docstrings/cfg-attr.txt"));
+
+    let at = "[TEST-005] tools/xtask/src/rules/planted/cfg_attr.rs";
+    assert_eq!(
+        found,
+        [
+            (format!("{at}:10"), "a_test_under_one_cfg_attr".to_owned()),
+            (format!("{at}:15"), "a_test_under_two_cfg_attr".to_owned()),
+            (format!("{at}:20"), "a_test_under_three_cfg_attr".to_owned()),
+        ]
+    );
+}
+
 /// `TEST-005` is never a known finding.
 ///
 /// Scenario: the recorded module of tests with no doc, and a `known.toml`
@@ -253,7 +279,7 @@ fn test_005_is_never_a_known_finding() {
 }
 
 /// The recorded cases, each beside its name.
-const CASES: [(&str, &str); 5] = [
+const CASES: [(&str, &str); 6] = [
     ("no-doc", include_str!("../cases/docstrings/no-doc.txt")),
     ("parts", include_str!("../cases/docstrings/parts.txt")),
     ("several", include_str!("../cases/docstrings/several.txt")),
@@ -262,11 +288,12 @@ const CASES: [(&str, &str); 5] = [
         "owes-nothing",
         include_str!("../cases/docstrings/owes-nothing.txt"),
     ),
+    ("cfg-attr", include_str!("../cases/docstrings/cfg-attr.txt")),
 ];
 
 /// Each case was recorded by the rules that the tree holds, so that a change to them is recorded again.
 ///
-/// Scenario: the five recorded cases, each holding the file of rules by
+/// Scenario: the six recorded cases, each holding the file of rules by
 /// which its real scan ran, beside that file as the tree holds it. What
 /// varies is the case.
 ///

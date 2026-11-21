@@ -4,6 +4,15 @@
 //!
 //! The branch is the commits from the commit that the changed set is measured
 //! from to `HEAD`: the base that `verify` already uses.
+//!
+//! A trailer names an entry or a test when its value opens with that name,
+//! then white space, then a reason; a trailer whose value is the name alone,
+//! or the name and the place that a fix leaves for the reason, `<reason>`,
+//! gives none, and admits nothing ([`Named`]). An entry's name is compared
+//! byte for byte ([`Spelling::Exact`]): it holds no run of white space, so a
+//! finding prints it whole. A test's name is its path and its name in the
+//! file, compared with each run of white space as one space
+//! ([`Spelling::Flat`]), as a finding prints it.
 
 use std::path::Path;
 
@@ -16,6 +25,13 @@ pub const KNOWN_FINDING: &str = "Known-Finding";
 /// The trailer that answers for a test that is removed, skipped or loosened.
 pub const TEST_CHANGE: &str = "Test-Change";
 
+/// What a fix writes where the reason goes, which is no reason.
+const PLACEHOLDER: &str = "<reason>";
+
+/// How many bytes of paths one command line holds at most: far below what a
+/// system admits in one, so that a change of any size is read, in batches.
+pub const LINE: usize = 100_000;
+
 /// Holds one trailer of a commit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trailer {
@@ -25,6 +41,26 @@ pub struct Trailer {
     pub value: String,
 }
 
+/// Names whether the trailers name something, and with a reason.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Named {
+    /// No trailer's value opens with the name.
+    No,
+    /// A trailer names it, and gives no reason.
+    WithoutReason,
+    /// A trailer names it, and then gives a reason.
+    WithReason,
+}
+
+/// Names how a name is compared with a trailer's value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spelling {
+    /// Byte for byte.
+    Exact,
+    /// With each run of white space as one space.
+    Flat,
+}
+
 impl Trailer {
     /// Returns whether this trailer is a `key` trailer; git's own matching of
     /// keys ignores case.
@@ -32,6 +68,79 @@ impl Trailer {
     pub fn is(&self, key: &str) -> bool {
         self.key.eq_ignore_ascii_case(key)
     }
+
+    /// Returns whether this trailer is a `key` trailer that names `name`,
+    /// and whether it gives a reason after it.
+    #[must_use]
+    pub fn names(&self, key: &str, name: &str, spelling: Spelling) -> Named {
+        if !self.is(key) {
+            return Named::No;
+        }
+        let rest = match spelling {
+            Spelling::Exact => self.value.strip_prefix(name).map(str::to_owned),
+            Spelling::Flat => flat(&self.value)
+                .strip_prefix(&flat(name))
+                .map(str::to_owned),
+        };
+        match rest.as_deref().map(|rest| (rest, rest.trim())) {
+            None => Named::No,
+            Some((rest, _)) if !rest.is_empty() && !rest.starts_with(char::is_whitespace) => {
+                Named::No
+            }
+            Some((_, "" | PLACEHOLDER)) => Named::WithoutReason,
+            Some(_) => Named::WithReason,
+        }
+    }
+}
+
+/// Returns how `trailers` name `name` under `key`: with a reason when one
+/// does, else without one when one does, else not at all.
+#[must_use]
+pub fn named(trailers: &[Trailer], key: &str, name: &str, spelling: Spelling) -> Named {
+    let found: Vec<Named> = trailers
+        .iter()
+        .map(|trailer| trailer.names(key, name, spelling))
+        .collect();
+    [Named::WithReason, Named::WithoutReason]
+        .into_iter()
+        .find(|wanted| found.contains(wanted))
+        .unwrap_or(Named::No)
+}
+
+/// Returns `text` with each run of white space as one space, and none at
+/// its ends.
+fn flat(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<&str>>().join(" ")
+}
+
+/// Returns the words that end a finding whose trailer is missing, or gives
+/// no reason; `None` when a trailer names it with a reason.
+#[must_use]
+pub fn unanswered(named: Named, key: &str) -> Option<String> {
+    match named {
+        Named::WithReason => None,
+        Named::WithoutReason => Some(format!("the `{key}` trailer that names it gives no reason")),
+        Named::No => Some(format!(
+            "no commit of the branch carries a `{key}` trailer that names it"
+        )),
+    }
+}
+
+/// Returns `paths` in runs that each hold at most `allowance` bytes, a path
+/// alone when it is longer, in their order.
+#[must_use]
+pub fn batches<'a>(paths: &'a [&'a str], allowance: usize) -> Vec<&'a [&'a str]> {
+    let mut found = Vec::new();
+    let (mut start, mut held) = (0, 0);
+    for (at, path) in paths.iter().enumerate() {
+        if at > start && held + path.len() + 1 > allowance {
+            found.extend(paths.get(start..at));
+            (start, held) = (at, 0);
+        }
+        held += path.len() + 1;
+    }
+    found.extend(paths.get(start..).filter(|rest| !rest.is_empty()));
+    found
 }
 
 /// Returns the `Known-Finding` and `Test-Change` trailers of the commits in
@@ -74,16 +183,15 @@ pub fn at_base(
     from: &str,
     paths: &[&str],
 ) -> Result<Vec<(String, String)>, ToolFailure> {
-    if paths.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut args = vec!["ls-tree", "-z", "--name-only", from, "--"];
-    args.extend_from_slice(paths);
-    let held = git(system, root, &args)?;
     let mut texts = Vec::new();
-    for path in held.stdout.split('\0').filter(|path| !path.is_empty()) {
-        let shown = git(system, root, &["show", &format!("{from}:./{path}")])?;
-        texts.push((path.to_owned(), shown.stdout));
+    for batch in batches(paths, LINE) {
+        let mut args = vec!["ls-tree", "-z", "--name-only", from, "--"];
+        args.extend_from_slice(batch);
+        let held = git(system, root, &args)?;
+        for path in held.stdout.split('\0').filter(|path| !path.is_empty()) {
+            let shown = git(system, root, &["show", &format!("{from}:./{path}")])?;
+            texts.push((path.to_owned(), shown.stdout));
+        }
     }
     Ok(texts)
 }
@@ -118,7 +226,9 @@ fn git(system: &dyn System, root: &Path, args: &[&str]) -> Result<Output, ToolFa
 
 #[cfg(test)]
 mod tests {
-    use super::{Trailer, read_trailers};
+    use super::{
+        KNOWN_FINDING, LINE, Named, Spelling, TEST_CHANGE, Trailer, batches, named, read_trailers,
+    };
 
     /// What git 2.50.1 printed for four commits, newest first: two trailers,
     /// the first folded over two lines; none; a `Test-Change:` line in the
@@ -167,6 +277,122 @@ mod tests {
                 .iter()
                 .skip(1)
                 .all(|trailer| trailer.is("Test-Change"))
+        );
+    }
+
+    fn test_change(value: &str) -> Trailer {
+        Trailer {
+            key: "Test-Change".to_owned(),
+            value: value.to_owned(),
+        }
+    }
+
+    /// A trailer names a test with a reason, without one, or not at all.
+    ///
+    /// Scenario: the test `a b.rs::tests::gone`, whose path holds a space, and
+    /// a table of `Test-Change` values: the name and a reason; the name with
+    /// its space doubled and a reason; the name alone; the name and white
+    /// space; the name and the fix's own `<reason>`; a longer name that opens
+    /// with it, and a reason; and the name under a `Known-Finding` key. What
+    /// varies is the value.
+    ///
+    /// Expected behavior:
+    /// - each value names the test as its row says: with a reason, without
+    ///   one, or not at all.
+    #[test]
+    fn a_trailer_names_a_test_with_a_reason_without_one_or_not_at_all() {
+        let name = "a b.rs::tests::gone";
+        let cases = [
+            ("a b.rs::tests::gone folded into kept", Named::WithReason),
+            ("a  b.rs::tests::gone folded into kept", Named::WithReason),
+            ("a b.rs::tests::gone", Named::WithoutReason),
+            ("a b.rs::tests::gone   ", Named::WithoutReason),
+            ("a b.rs::tests::gone <reason>", Named::WithoutReason),
+            ("a b.rs::tests::gone_too a longer name", Named::No),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(
+                test_change(value).names(TEST_CHANGE, name, Spelling::Flat),
+                expected,
+                "{value}"
+            );
+        }
+        let other = Trailer {
+            key: KNOWN_FINDING.to_owned(),
+            value: format!("{name} a reason"),
+        };
+        assert_eq!(other.names(TEST_CHANGE, name, Spelling::Flat), Named::No);
+    }
+
+    /// An entry's name is matched byte for byte, and the trailers that name
+    /// it with a reason outrank those without.
+    ///
+    /// Scenario: the entry `STRUCT-001 "a.rs"`, a trailer that names it with
+    /// its space doubled and a reason, a trailer that names it alone, and the
+    /// two trailers together.
+    ///
+    /// Expected behavior:
+    /// - the doubled space names nothing;
+    /// - the name alone names it without a reason;
+    /// - with a trailer that gives a reason beside it, it is named with one.
+    #[test]
+    fn an_entry_is_matched_byte_for_byte_and_a_reason_outranks_none() {
+        let name = "STRUCT-001 \"a.rs\"";
+        let trailer = |value: &str| Trailer {
+            key: KNOWN_FINDING.to_owned(),
+            value: value.to_owned(),
+        };
+        let doubled = trailer("STRUCT-001  \"a.rs\" split in its own change");
+        let alone = trailer(name);
+        let reasoned = trailer("STRUCT-001 \"a.rs\" split in its own change");
+
+        assert_eq!(
+            named(&[doubled], KNOWN_FINDING, name, Spelling::Exact),
+            Named::No
+        );
+        assert_eq!(
+            named(
+                std::slice::from_ref(&alone),
+                KNOWN_FINDING,
+                name,
+                Spelling::Exact
+            ),
+            Named::WithoutReason
+        );
+        assert_eq!(
+            named(&[alone, reasoned], KNOWN_FINDING, name, Spelling::Exact),
+            Named::WithReason
+        );
+    }
+
+    /// Paths go in batches of a bounded size, each path once and in order.
+    ///
+    /// Scenario: nine thousand paths of 60 bytes each, put in batches of at
+    /// most 100,000 bytes; and a path longer than the allowance, between two
+    /// short ones.
+    ///
+    /// Expected behavior:
+    /// - the nine thousand paths come in six batches, each within the
+    ///   allowance, and joined they are the paths in order;
+    /// - the long path is a batch of its own, between the two short ones.
+    #[test]
+    fn paths_go_in_batches_of_a_bounded_size_each_once_and_in_order() {
+        let paths: Vec<String> = (0..9000).map(|at| format!("{at:059}")).collect();
+        let given: Vec<&str> = paths.iter().map(String::as_str).collect();
+        let long = "x".repeat(120);
+
+        let found = batches(&given, LINE);
+
+        assert_eq!(found.len(), 6);
+        assert!(
+            found
+                .iter()
+                .all(|batch| batch.iter().map(|path| path.len() + 1).sum::<usize>() <= LINE)
+        );
+        assert_eq!(found.concat(), given);
+        assert_eq!(
+            batches(&["a", &long, "b"], 100),
+            [vec!["a"], vec![long.as_str()], vec!["b"]]
         );
     }
 }

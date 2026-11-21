@@ -78,6 +78,8 @@ pub fn replayed(case: &str) -> Vec<String> {
 
 pub const NONE: [&str; 0] = [];
 
+mod entries;
+
 /// An entry that the base lacks is `KNOWN-001` without a trailer, and its finding is not reported.
 ///
 /// Scenario: a recorded branch adds two entries to `known.toml`, one for a
@@ -137,14 +139,14 @@ fn a_trailer_that_names_another_entry_does_not_admit_this_one() {
 /// - the replay prints what the real run printed, and exits 1;
 /// - it gives two findings, in order: `STRUCT-001` at
 ///   `tools/xtask/src/rules/planted/big.rs:501` and `TEST-017` at
-///   `tools/xtask/src/rules/planted/tests.rs:8`.
+///   `tools/xtask/src/rules/planted/tests.rs:14`.
 #[test]
 fn an_unlisted_finding_is_reported() {
     assert_eq!(
         replayed(include_str!("cases/known/known-unlisted.txt")),
         [
             "[STRUCT-001] tools/xtask/src/rules/planted/big.rs:501",
-            "[TEST-017] tools/xtask/src/rules/planted/tests.rs:8",
+            "[TEST-017] tools/xtask/src/rules/planted/tests.rs:14",
         ]
     );
 }
@@ -170,12 +172,12 @@ fn a_listed_finding_is_not_reported_after_an_edit_elsewhere_moves_its_line() {
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1, with one
-///   `[known]` finding at `known.toml:13`, the entry.
+///   `[known]` finding at `known.toml:23`, the entry.
 #[test]
 fn an_entry_whose_finding_is_gone_is_a_finding_of_the_list() {
     assert_eq!(
         replayed(include_str!("cases/known/known-stale.txt")),
-        ["[known] known.toml:13"]
+        ["[known] known.toml:23"]
     );
 }
 
@@ -228,12 +230,12 @@ fn a_run_that_does_not_run_the_stage_of_an_entry_does_not_call_it_stale() {
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1, with one
-///   `KNOWN-001` finding at `known.toml:10`.
+///   `KNOWN-001` finding at `known.toml:20`.
 #[test]
 fn a_raised_size_is_known_001_without_a_trailer() {
     assert_eq!(
         replayed(include_str!("cases/known/known-size-raised.txt")),
-        ["[KNOWN-001] known.toml:10"]
+        ["[KNOWN-001] known.toml:20"]
     );
 }
 
@@ -277,12 +279,12 @@ fn a_file_grown_past_the_size_its_entry_admits_is_reported() {
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1, with one
-///   `[known]` finding at `known.toml:10`.
+///   `[known]` finding at `known.toml:20`.
 #[test]
 fn a_size_above_what_the_file_holds_must_come_down() {
     assert_eq!(
         replayed(include_str!("cases/known/known-size-slack.txt")),
-        ["[known] known.toml:10"]
+        ["[known] known.toml:20"]
     );
 }
 
@@ -321,16 +323,16 @@ fn a_lint_that_may_never_be_listed_is_refused_and_a_trailer_cannot_admit_it() {
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1;
-/// - it gives three findings, in order: `[known]` at `known.toml:13`, and
-///   `TEST-017` at `tools/xtask/src/rules/planted/tests.rs:7` and at line 11.
+/// - it gives three findings, in order: `[known]` at `known.toml:23`, and
+///   `TEST-017` at `tools/xtask/src/rules/planted/tests.rs:13` and at line 23.
 #[test]
 fn two_findings_whose_lines_read_the_same_are_both_reported_with_the_entry_s_fault() {
     assert_eq!(
         replayed(include_str!("cases/known/known-ambiguous.txt")),
         [
-            "[known] known.toml:13",
-            "[TEST-017] tools/xtask/src/rules/planted/tests.rs:7",
-            "[TEST-017] tools/xtask/src/rules/planted/tests.rs:11",
+            "[known] known.toml:23",
+            "[TEST-017] tools/xtask/src/rules/planted/tests.rs:13",
+            "[TEST-017] tools/xtask/src/rules/planted/tests.rs:23",
         ]
     );
 }
@@ -409,12 +411,12 @@ fn in_a_repository_with_no_commit_every_entry_counts_as_added_and_no_trailer_adm
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1, with two
-///   `KNOWN-001` findings, at `known.toml:10` and at `known.toml:13`.
+///   `KNOWN-001` findings, at `known.toml:20` and at `known.toml:23`.
 #[test]
 fn a_trailer_in_a_commit_cut_from_a_shallow_history_admits_nothing() {
     assert_eq!(
         replayed(include_str!("cases/known/shallow-cut.txt")),
-        ["[KNOWN-001] known.toml:10", "[KNOWN-001] known.toml:13"]
+        ["[KNOWN-001] known.toml:20", "[KNOWN-001] known.toml:23"]
     );
 }
 

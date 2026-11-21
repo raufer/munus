@@ -3,13 +3,14 @@
 //! or a size raised above the base's, is a finding, unless a commit of the
 //! branch carries a `Known-Finding` trailer that names that entry.
 //!
-//! A trailer names an entry when its value opens with the entry's name: the
-//! lint, a space, and the key in TOML's quotes ([`Entry::name`]). The closing
-//! quote ends the key, so a name never names two entries; what follows it is
-//! the reason.
+//! A trailer names an entry when its value opens with the entry's name, byte
+//! for byte: the lint, a space, and the key in TOML's quotes
+//! ([`Entry::name`]). The closing quote ends the key, so a name never names
+//! two entries; what follows it is the reason, and a trailer with none admits
+//! nothing ([`branch::named`]).
 
 use crate::finding::Finding;
-use crate::known::branch::{KNOWN_FINDING, Trailer};
+use crate::known::branch::{self, KNOWN_FINDING, Spelling, Trailer};
 use crate::known::list::{Entry, List, PATH};
 
 /// The id of an entry that the list gains without a trailer that names it.
@@ -35,28 +36,19 @@ pub fn findings(head: &List, base: &List, trailers: &[Trailer]) -> Vec<Finding> 
                 ),
                 (Some(_), _) => return None,
             };
-            (!named(entry, trailers)).then(|| finding(entry, &grown))
+            let named = branch::named(trailers, KNOWN_FINDING, &entry.name(), Spelling::Exact);
+            branch::unanswered(named, KNOWN_FINDING)
+                .map(|unanswered| finding(entry, &format!("{grown}, and {unanswered}.")))
         })
         .collect()
 }
 
-/// Returns whether a `Known-Finding` trailer names `entry`.
-#[must_use]
-pub fn named(entry: &Entry, trailers: &[Trailer]) -> bool {
-    let name = entry.name();
-    trailers
-        .iter()
-        .any(|trailer| trailer.is(KNOWN_FINDING) && trailer.value.starts_with(&name))
-}
-
-fn finding(entry: &Entry, grown: &str) -> Finding {
+fn finding(entry: &Entry, what: &str) -> Finding {
     Finding::new(
         LINT,
         PATH,
         entry.line,
-        &format!(
-            "{grown}, and no commit of the branch carries a `{KNOWN_FINDING}` trailer that names it."
-        ),
+        what,
         &format!(
             "Fix the finding and drop the entry, or add the trailer `{KNOWN_FINDING}: {} <reason>` to a commit of the branch.",
             entry.name()
@@ -155,6 +147,102 @@ mod tests {
 
         assert_eq!(findings(&read(lower), &read(BASE), &[]), []);
         assert_eq!(findings(&read(BASE), &read(BASE), &[]), []);
+    }
+
+    /// A trailer that names the entry and gives no reason admits nothing.
+    ///
+    /// Scenario: the change adds `b.rs` under `STRUCT-001`, and the branch's
+    /// trailers name it twice: once alone, once with the fix's own
+    /// `<reason>`.
+    ///
+    /// Expected behavior:
+    /// - the finding at line 3 is still reported, and says that the
+    ///   `Known-Finding` trailer that names it gives no reason.
+    #[test]
+    fn a_trailer_that_gives_no_reason_admits_nothing() {
+        let head = "[STRUCT-001]\n\"a.rs\" = { size = 600, reason = \"kept\" }\n\"b.rs\" = { size = 510, reason = \"kept\" }\n";
+        let trailers = [
+            trailer("STRUCT-001 \"b.rs\""),
+            trailer("STRUCT-001 \"b.rs\" <reason>"),
+        ];
+
+        let found: Vec<String> = findings(&read(head), &read(BASE), &trailers)
+            .iter()
+            .map(|found| format!("{}: {}", found.line, found.message))
+            .collect();
+
+        assert_eq!(
+            found,
+            [
+                "3: The change adds the entry `STRUCT-001 \"b.rs\"` to `known.toml`, and the `Known-Finding` trailer that names it gives no reason."
+            ]
+        );
+    }
+
+    /// An entry is the base's only when the base holds its lint and its key
+    /// together.
+    ///
+    /// Scenario: a base whose list holds the key `c.rs: fn f() {` under
+    /// `PORT-001`, and a change that lists the same key under `TEST-017`.
+    ///
+    /// Expected behavior:
+    /// - the entry of `TEST-017` is added: one finding, at its line 2.
+    #[test]
+    fn an_entry_is_the_base_s_only_with_its_lint_and_its_key_together() {
+        let base = "[PORT-001]\n\"c.rs: fn f() {\" = \"kept\"\n";
+        let head = "[TEST-017]\n\"c.rs: fn f() {\" = \"kept\"\n";
+
+        let lines: Vec<u32> = findings(&read(head), &read(base), &[])
+            .iter()
+            .map(|found| found.line)
+            .collect();
+
+        assert_eq!(lines, [2]);
+    }
+
+    /// The trailer that the fix prints admits the entry it was printed for,
+    /// whatever white space its key holds.
+    ///
+    /// Scenario: the change adds a key under `TEST-017` that holds two spaces
+    /// in a row, a tab and a no-break space; the finding is printed as a line
+    /// whose white space is folded, and a commit carries the trailer that its
+    /// fix prints, with a reason.
+    ///
+    /// Expected behavior:
+    /// - the printed trailer holds no run of white space, no tab and no
+    ///   no-break space;
+    /// - it admits the entry: no finding is left.
+    #[test]
+    fn the_printed_trailer_admits_its_entry_whatever_white_space_its_key_holds() {
+        let head = "[TEST-017]\n\"c.rs: fn  f(a:\\tu8,\\u00A0b: u8) {\" = \"kept\"\n";
+        let printed = findings(&read(head), &read(""), &[])
+            .first()
+            .map_or_default(ToString::to_string)
+            .split_whitespace()
+            .collect::<Vec<&str>>()
+            .join(" ");
+        let fix = printed
+            .split("`Known-Finding: ")
+            .nth(1)
+            .and_then(|rest| rest.split(" <reason>`").next())
+            .unwrap_or_default()
+            .to_owned();
+
+        assert!(
+            !fix.is_empty()
+                && !fix.contains("  ")
+                && !fix.contains('\t')
+                && !fix.contains('\u{a0}'),
+            "{fix}"
+        );
+        assert_eq!(
+            findings(
+                &read(head),
+                &read(""),
+                &[trailer(&format!("{fix} kept for the case"))]
+            ),
+            []
+        );
     }
 
     /// The fix of an added entry prints the trailer that would name it.

@@ -244,6 +244,8 @@ pub fn read(text: &str) -> List {
             }
         }
     }
+    found.entries.sort_by_key(|entry| entry.line);
+    found.faults.sort_by_key(|fault| fault.line);
     found
 }
 
@@ -335,7 +337,8 @@ fn sized(value: &DeValue<'_>) -> Option<(Option<u64>, String)> {
     (row.len() == 2 && size > 0).then_some((Some(size), reason))
 }
 
-/// Returns `key` in TOML's basic quotes, as `known.toml` may spell it.
+/// Returns `key` in TOML's basic quotes, as `known.toml` may spell it, each
+/// white space escaped but a lone plain one, so a finding prints it whole.
 #[must_use]
 pub fn quoted(key: &str) -> String {
     let mut out = String::from("\"");
@@ -344,7 +347,8 @@ pub fn quoted(key: &str) -> String {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
             '\t' => out.push_str("\\t"),
-            other if other.is_control() => {
+            ' ' if !out.ends_with(' ') => out.push(' '),
+            other if other.is_control() || other.is_whitespace() => {
                 // Writing to a `String` cannot fail.
                 write!(out, "\\u{:04X}", u32::from(other)).ok();
             }
