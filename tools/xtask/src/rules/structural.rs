@@ -335,7 +335,8 @@ mod tests {
     /// A rule's lint that an entry holds is that lint, and any other text is ast-grep's code.
     ///
     /// Scenario: three texts a rule may give: `MAP-009`, a rule of the house;
-    /// `ast-grep`, a stage's own id; and `PLANTED-001`, which no entry holds.
+    /// the id of the stage `ast-grep`; and `PLANTED-001`, which no entry
+    /// holds.
     ///
     /// Expected behavior:
     /// - `MAP-009` is the house's lint `MAP-009`;
@@ -348,7 +349,7 @@ mod tests {
             Code::Lint(Lint::House(House::Map009))
         ));
         assert!(matches!(
-            coded("ast-grep"),
+            coded(Staged::AstGrep.id()),
             Code::Lint(Lint::Staged(Staged::AstGrep))
         ));
         assert!(matches!(coded("PLANTED-001"), Code::Foreign(code) if code == "PLANTED-001"));
