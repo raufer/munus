@@ -13,7 +13,7 @@
 //! or the plane: the same principal at the same seat in another capacity, or under another chain
 //! of holds, is the same author of an id (§9, clause 3).
 
-use kernel::shape::ledger::{Name, Signal, Space};
+use kernel::shape::ledger::{Grouped, Name, Signal, Space};
 use kernel::shape::parties::{Author, Party};
 use kernel::shape::rules::Scope;
 use kernel::shape::seats::{Region, Seat};
@@ -67,13 +67,24 @@ pub(crate) fn seat(seat: &Seat) -> String {
     )
 }
 
-/// Returns the form a measure's group is kept in: its parties, in their order.
-pub(crate) fn group(parties: &[Party]) -> String {
-    let mut kept = format!("{}*", parties.len());
-    for one in parties {
-        kept.push_str(&party(one));
+/// Returns the form a measure's group is kept in: its values, in their order, each a party, a
+/// content's digest, or what a message is about, or none.
+pub(crate) fn group(values: &[Grouped]) -> String {
+    let mut kept = format!("{}*", values.len());
+    for value in values {
+        kept.push_str(&grouped(value));
     }
     kept
+}
+
+/// Returns the form one value of a measure's group is kept in.
+fn grouped(value: &Grouped) -> String {
+    match value {
+        Grouped::Party(one) => format!("party({})", party(one)),
+        Grouped::Digest(digest) => format!("digest({})", text(&digest.0)),
+        Grouped::About(Some(about)) => format!("about({})", text(&about.0)),
+        Grouped::About(None) => "about()".to_owned(),
+    }
 }
 
 /// The point that every seat of a role is kept at, in the read by overlap.

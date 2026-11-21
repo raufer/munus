@@ -53,7 +53,7 @@ pub(crate) fn commit(connection: &mut Connection, step: &Step) -> Result<Commit,
     };
     checked(&commit, step, &now)?;
     let regions = regions(step)?;
-    write(&commit, step, last.at, &regions)?;
+    write(&commit, step, last, &regions)?;
     commit
         .execute(
             "INSERT INTO head (space, generation, revision, time) VALUES (?1, ?2, ?3, ?4)
@@ -214,11 +214,11 @@ fn regions(step: &Step) -> Result<Regions, Error> {
 fn write(
     commit: &Transaction<'_>,
     step: &Step,
-    last: Bookmark,
+    last: &Recorded,
     regions: &Regions,
 ) -> Result<(), Error> {
     let space = keys::space(&step.space);
-    let revision = number(last.revision.0)?;
+    let (revision, time) = (number(last.at.revision.0)?, number(last.time.0)?);
     let mut entry = commit
         .prepare(
             "INSERT INTO entry (space, revision, generation, time, author, id, written)
@@ -246,24 +246,7 @@ fn write(
             .map_err(fault)?;
     }
     facts(commit, step, revision, regions)?;
-    let mut measure = commit
-        .prepare(
-            "INSERT INTO measure (space, revision, place, measure, party_group, amount)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        )
-        .map_err(fault)?;
-    for (place, added) in step.measures.iter().enumerate() {
-        measure
-            .execute(params![
-                space,
-                revision,
-                i64::try_from(place).map_err(|_| Error::TooLarge)?,
-                added.measure.name.0,
-                keys::group(&added.group),
-                added.amount
-            ])
-            .map_err(fault)?;
-    }
+    appended(commit, step, revision, time)?;
     let mut advanced = commit
         .prepare(
             "INSERT INTO seat_head (space, seat, advanced) VALUES (?1, ?2, 1)
@@ -273,6 +256,31 @@ fn write(
     for seat in &step.heads {
         advanced
             .execute(params![space, keys::seat(seat)])
+            .map_err(fault)?;
+    }
+    Ok(())
+}
+
+/// Writes what the step adds to each group of a measure, under the revision and at the time of
+/// its last entry, in the order the step names them.
+fn appended(commit: &Transaction<'_>, step: &Step, revision: i64, time: i64) -> Result<(), Error> {
+    let mut appended = commit
+        .prepare(
+            "INSERT INTO appended (space, revision, place, measure, grouped, time, amount)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        )
+        .map_err(fault)?;
+    for (place, added) in step.measures.iter().enumerate() {
+        appended
+            .execute(params![
+                keys::space(&step.space),
+                revision,
+                i64::try_from(place).map_err(|_| Error::TooLarge)?,
+                added.measure.name.0,
+                keys::group(&added.group),
+                time,
+                added.amount
+            ])
             .map_err(fault)?;
     }
     Ok(())

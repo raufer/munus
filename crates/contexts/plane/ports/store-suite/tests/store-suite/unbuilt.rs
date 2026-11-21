@@ -9,14 +9,14 @@ use std::collections::VecDeque;
 use std::future::ready as answer;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use kernel::shape::ledger::{Bookmark, Id, Name, Signal, Space, Time};
+use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Signal, Space, Time, Window};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use munus_store_suite::Factory;
 use munus_store_suite::kills::{Acknowledges, Child, Ended, Ends, Word};
 use store::{
     Beside, By, Capability, Commit, Courier, Due, Era, Error, Feed, Followers, Kept, Ledger,
-    Operator, Read, Sink, Step, Store, Supply,
+    Operator, Read, Sink, Step, Store, Summed, Supply,
 };
 
 /// The names of the calls a store was asked, in their order, shared with whoever reads them.
@@ -169,6 +169,17 @@ impl Nothing {
 impl Ledger for Nothing {
     fn read(&self, _: &Space, _: By) -> impl Future<Output = Result<Read, Error>> + Send {
         self.not_built("read")
+    }
+
+    fn sum(
+        &self,
+        _: &Space,
+        _: &Measure,
+        _: &[Grouped],
+        _: Window,
+        _: Time,
+    ) -> impl Future<Output = Result<Summed, Error>> + Send {
+        self.not_built("sum")
     }
 
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {

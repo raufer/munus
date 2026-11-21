@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the store answers that the suite does not ask: a first entry at generation 0, a number
-//! past what SQLite's integer holds, a step or a read it has not built, the groups it has not
-//! built, a read by id that stays in its space, and the time a head keeps.
+//! past what SQLite's integer holds in a step or a read over a window, a step or a read it has
+//! not built, the groups it has not built, a read by id that stays in its space, and the time a
+//! head keeps.
 
 use std::future::ready;
 
-use kernel::shape::ledger::{Bookmark, Id, Name, Space, Time};
+use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Space, Time, Window};
 use kernel::shape::seats::Region;
 use munus_store_embedded::{Embedded, Memory};
 use store::{
@@ -298,4 +299,50 @@ fn the_head_keeps_the_time_of_the_step_s_last_entry_so_a_later_step_may_not_go_b
     assert_eq!(landed, Ok(Commit::Landed(at(1, 2))));
     assert_eq!(behind, Err(Error::TimeBehind));
     assert_eq!(entries(&store, "six"), (at(1, 2), 0));
+}
+
+/// A read over a window that names a time past what SQLite's integer holds is too large.
+///
+/// Scenario: a store in memory read for one group of a measure at 2^63, over a rolling window of
+/// that length, and over a fixed window from it and to it, each read otherwise at the time 10;
+/// and once at 2^63 - 1, over a rolling window of 2^63 - 1.
+///
+/// Expected behavior:
+/// - each of the four past the integer answers `too_large`;
+/// - the one just below it sums to 0, at the head of a space with no entry.
+#[test]
+fn a_read_over_a_window_that_names_a_time_past_what_sqlite_s_integer_holds_is_too_large() {
+    let store = opened("sums past");
+    let past = Time(u64::try_from(i64::MAX).unwrap() + 1);
+    let largest = Time(past.0 - 1);
+    let sends = Measure {
+        name: Name("sends".to_owned()),
+    };
+    let group = [Grouped::About(None)];
+    let read = |window: Window, now: Time| drive(store.sum(&space(), &sends, &group, window, now));
+
+    let refused = [
+        read(Window::Rolling(Time(5)), past).err(),
+        read(Window::Rolling(past), Time(10)).err(),
+        read(
+            Window::Fixed {
+                from: past,
+                to: Time(20),
+            },
+            Time(10),
+        )
+        .err(),
+        read(
+            Window::Fixed {
+                from: Time(0),
+                to: past,
+            },
+            Time(10),
+        )
+        .err(),
+    ];
+    let below = read(Window::Rolling(largest), largest).unwrap();
+
+    assert_eq!(refused, [Some(Error::TooLarge); 4]);
+    assert_eq!((below.head, below.sum), (at(0, 0), 0));
 }

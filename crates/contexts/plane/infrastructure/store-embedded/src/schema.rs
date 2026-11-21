@@ -26,6 +26,17 @@
 //! | `signal` | each signal's last value for what it names: the call that reads it, and the guards of a step |
 //! | `refusal` | each count of refusals, by code, rule and author |
 //! | `last_able` | the last time the plane could admit anything, for each space |
+//!
+//! The third keeps what a step appends to a measure by the time of its step's last entry and by
+//! the kernel's values of a group, for the read of one group over a window:
+//!
+//! | Table | What it serves |
+//! |---|---|
+//! | `appended` | each amount a step adds to one group of a measure, at the time of the step's last entry; the index on the space, the measure and the group, in the order of the steps, serves the read of one group |
+//!
+//! It drops the first migration's `measure`, whose group held parties alone: until it, the store
+//! had only ever been opened in memory, so no database held a row of it. From the store on a file
+//! onward, a migration never drops what may hold data.
 
 use rusqlite::{Connection, TransactionBehavior};
 use store::Error;
@@ -95,8 +106,19 @@ CREATE TABLE refusal (
 CREATE TABLE last_able (space TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT, WITHOUT ROWID;
 ";
 
+/// The third migration: what a step appends to a measure, by its time and its group.
+const APPENDED: &str = "
+DROP TABLE measure;
+CREATE TABLE appended (
+    space TEXT NOT NULL, revision INTEGER NOT NULL, place INTEGER NOT NULL,
+    measure TEXT NOT NULL, grouped TEXT NOT NULL, time INTEGER NOT NULL, amount INTEGER NOT NULL,
+    PRIMARY KEY (space, revision, place)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX appended_group ON appended (space, measure, grouped, revision, place);
+";
+
 /// Every migration, in the order it is applied.
-const MIGRATIONS: [&str; 2] = [LEDGER, BESIDE];
+const MIGRATIONS: [&str; 3] = [LEDGER, BESIDE, APPENDED];
 
 /// Makes the schema in a database that holds none: applies every migration and sets the
 /// schema's version, in one transaction.
@@ -137,8 +159,8 @@ mod tests {
     /// to make it again.
     ///
     /// Expected behavior:
-    /// - after the first, `user_version` is 2, the number of migrations;
-    /// - the second answers `unavailable`, and the version is still 2.
+    /// - after the first, `user_version` is 3, the number of migrations;
+    /// - the second answers `unavailable`, and the version is still 3.
     #[test]
     fn the_schema_s_version_is_the_number_of_migrations_and_a_schema_is_made_once() {
         let mut connection = Connection::open_in_memory().unwrap();
@@ -152,8 +174,8 @@ mod tests {
         let after_first = version(&connection);
         let second = make(&mut connection);
 
-        assert_eq!((first, after_first), (Ok(()), 2));
-        assert_eq!((second, version(&connection)), (Err(Error::Unavailable), 2));
+        assert_eq!((first, after_first), (Ok(()), 3));
+        assert_eq!((second, version(&connection)), (Err(Error::Unavailable), 3));
     }
 
     /// An entry is never updated nor removed, whatever asks it of the database.

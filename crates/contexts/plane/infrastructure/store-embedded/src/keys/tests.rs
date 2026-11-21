@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kept form of each key, held to a literal, so that a change of the form is seen as one.
 
-use kernel::shape::ledger::{Digest, Generation, Name, Signal, Space};
+use kernel::shape::ledger::{Digest, Generation, Grouped, Id, Name, Signal, Space};
 use kernel::shape::parties::{Author, Capacity, Party, Plane, Principal, Selection};
 use kernel::shape::rules::{Compartment, Enactment, Installation, Scope};
 use kernel::shape::seats::{Region, Seat};
@@ -144,25 +144,39 @@ fn each_member_of_a_party_is_kept_as_its_literal() {
     );
 }
 
-/// A measure's group is kept as its count and its parties in their order.
+/// A measure's group is kept as its count and its values in their order.
 ///
-/// Scenario: a group of two seats, the same two in the other order, and a group of none.
+/// Scenario: the values a measure is grouped by, in the kernel's terms (§1.4, §6.7): a group of
+/// a seat and a content's digest, the same two in the other order, a group of what a message is
+/// about and of none, and a group of no value.
 ///
 /// Expected behavior:
-/// - the first is `2*seat(1:a5:agent1:x)seat(1:a5:agent1:y)`, the second the same parties the
+/// - the first is `2*party(seat(1:a5:agent1:x))digest(1:d)`, the second the same values the
 ///   other way round;
-/// - the empty group is `0*`.
+/// - the third is `2*about(1:t)about()`;
+/// - the group of no value is `0*`.
 #[test]
-fn a_measure_s_group_is_kept_as_its_count_and_its_parties_in_their_order() {
-    let (x, y) = (Party::Seat(at("agent", "x")), Party::Seat(at("agent", "y")));
+fn a_measure_s_group_is_kept_as_its_count_and_its_values_in_their_order() {
+    let x = Grouped::Party(Party::Seat(at("agent", "x")));
+    let d = Grouped::Digest(Digest("d".to_owned()));
+    let about = [
+        Grouped::About(Some(Id("t".to_owned()))),
+        Grouped::About(None),
+    ];
 
-    let kept = [group(&[x.clone(), y.clone()]), group(&[y, x]), group(&[])];
+    let kept = [
+        group(&[x.clone(), d.clone()]),
+        group(&[d, x]),
+        group(&about),
+        group(&[]),
+    ];
 
     assert_eq!(
         kept,
         [
-            "2*seat(1:a5:agent1:x)seat(1:a5:agent1:y)",
-            "2*seat(1:a5:agent1:y)seat(1:a5:agent1:x)",
+            "2*party(seat(1:a5:agent1:x))digest(1:d)",
+            "2*digest(1:d)party(seat(1:a5:agent1:x))",
+            "2*about(1:t)about()",
             "0*"
         ]
     );
