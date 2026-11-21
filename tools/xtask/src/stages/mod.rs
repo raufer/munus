@@ -24,15 +24,15 @@ pub mod site;
 use std::path::Path;
 
 use crate::affected;
-use crate::changed::untracked;
-use crate::context::{Change, Context};
+use crate::changed::judged;
+use crate::context::Context;
 use crate::finding::Finding;
 use crate::known;
 use crate::known::listed::listed;
 use crate::stage::Stage;
 use crate::stage::tool::cargo;
 use crate::stages::graph::Graph;
-use crate::system::{Invocation, Output, System};
+use crate::system::{Invocation, System};
 
 /// Returns every stage of `verify`, in the order their notes are shown: the
 /// lints, the kernel's build with no `std`, the dependency policy and the
@@ -99,15 +99,7 @@ pub fn cargo_for(context: &Context, command: &[&str], whole: &str, rest: &[&str]
 /// tracks or would track when the change is unknown.
 #[must_use]
 pub fn nested(context: &Context, system: &dyn System, lint: &str, names: &[&str]) -> Vec<Finding> {
-    let paths: Vec<String> = match context.against() {
-        Change::Known { paths, .. } => paths
-            .iter()
-            .filter(|changed| !changed.deleted)
-            .map(|changed| changed.path.clone())
-            .collect(),
-        Change::Unknown(_) => tracked(context, system),
-    };
-    paths
+    judged(context, system)
         .iter()
         .filter(|path| {
             let file = Path::new(path);
@@ -132,30 +124,4 @@ pub fn nested(context: &Context, system: &dyn System, lint: &str, names: &[&str]
             )
         })
         .collect()
-}
-
-/// Every file that git tracks, or would track, at the root; none outside a
-/// git repository.
-fn tracked(context: &Context, system: &dyn System) -> Vec<String> {
-    let invocation = Invocation::new(
-        "git",
-        &[
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-        ],
-        &context.root,
-    );
-    system
-        .run(&invocation)
-        .ok()
-        .filter(Output::succeeded)
-        .map_or_default(|output| {
-            untracked(&output.stdout)
-                .into_iter()
-                .map(|changed| changed.path)
-                .collect()
-        })
 }
