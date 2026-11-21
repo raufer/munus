@@ -14,10 +14,14 @@
 //! | `restore` | a restore, a backup beside a writer, the order and time across a restore, a stale era, what the sink or the supply answers |
 //! | `export` | an export and an import, the era after an import, an import refused, an export beside a writer |
 //! | `kept` | what takes no revision across a restore and across an export and an import, a signal decided at a place a restore lost |
+//!
+//! What a store holds, as the clauses read it, includes the sum of the workload's measure and,
+//! from `covered`, a read by overlap of each kind of region.
 
 mod bytes;
 
 use bytes::{Given, Kept, Overlap};
+mod covered;
 mod export;
 mod kept;
 mod restore;
@@ -43,12 +47,12 @@ pub use restore::{
 
 use std::sync::Arc;
 
-use kernel::shape::ledger::{Bookmark, Space};
+use kernel::shape::ledger::{Bookmark, Space, Time, Window};
 use store::{Beside, By, Capability, Courier, Era, Followers, Ledger, Operator, Sink, Store};
 
 use crate::calls::{fed_whole, head, opened, read, steps};
 use crate::factory::{answered, fresh};
-use crate::fixture::{party, space};
+use crate::fixture::{grouped, measure, party, space};
 use crate::judge::{self, Held};
 use crate::{Broken, Factory, Ran, Run};
 
@@ -309,12 +313,20 @@ where
     Ok(Some((place, store, home, era)))
 }
 
+/// The time `holding` sums the workload's measure at, after every entry a clause writes.
+const SUMMED_AT: Time = Time(1_000);
+
 /// Returns what a store holds of the spaces named, as its reads give it: its era, and each
-/// space's head, whole feed and the facts a read by the workload's party finds, by their ids.
+/// space's head, whole feed, the facts a read by the workload's party finds, by their ids, and
+/// the sum of what the workload appended to its measure, over a window that holds every step.
 async fn holding<S: Ledger + Followers>(store: &S, names: &[&str]) -> Result<Held, String> {
     let mut held = Held {
         era: head(store, &space("a")).await?.era,
         spaces: Vec::new(),
+    };
+    let ever = Window::Fixed {
+        from: Time(0),
+        to: SUMMED_AT,
     };
     for name in names {
         let s = space(name);
@@ -322,7 +334,11 @@ async fn holding<S: Ledger + Followers>(store: &S, names: &[&str]) -> Result<Hel
         let fed = fed_whole(store, &s, 100).await?;
         let mut facts = read(store, &s, By::Party(party())).await?.rows;
         facts.sort_by(|one, other| one.id.cmp(&other.id));
-        held.spaces.push((s, at, fed, facts));
+        let summed = store
+            .sum(&s, &measure(), &grouped(), ever, SUMMED_AT)
+            .await;
+        let sum = answered("sum", summed)?.sum;
+        held.spaces.push((s, at, fed, facts, sum));
     }
     Ok(held)
 }

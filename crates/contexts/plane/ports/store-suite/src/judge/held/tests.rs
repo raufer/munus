@@ -26,6 +26,7 @@ fn after_steps(era: u64, k: u64) -> Held {
             head_after(k),
             fed_of(&entries_of(&s, Era(era), 1, k)),
             facts,
+            i64::try_from(k).unwrap_or(i64::MAX),
         )],
     }
 }
@@ -62,22 +63,27 @@ fn heads_are_judged_by_space_in_any_order() {
     assert!(moved.is_err());
 }
 
-/// What a store holds is judged by its era, each space's head, its feed and its facts.
+/// What a store holds is judged by its era, each space's head, its feed, its facts and its sum.
 ///
 /// Scenario: what a right store holds after five workload steps, held against itself, and
-/// against the same at another era, after four steps, with no space, and with the facts of
-/// another step.
+/// against the same at another era, after four steps, with no space, with the facts of
+/// another step, and with the sum of its measure at nothing.
 ///
 /// Expected behavior:
 /// - the same is held;
 /// - each of the others is found;
-/// - what is found of the era names both eras.
+/// - what is found of the era names both eras;
+/// - what is found of the sum names both sums.
 #[test]
 fn what_a_store_holds_is_judged_by_its_era_head_feed_and_facts() {
     let due = after_steps(3, 5);
     let mut other_facts = due.clone();
     if let Some(space) = other_facts.spaces.get_mut(0) {
         space.3 = after_steps(3, 4).spaces.remove(0).3;
+    }
+    let mut no_sum = due.clone();
+    if let Some(space) = no_sum.spaces.get_mut(0) {
+        space.4 = 0;
     }
 
     let same = held("after the restore", &due, &due);
@@ -93,6 +99,7 @@ fn what_a_store_holds_is_judged_by_its_era_head_feed_and_facts() {
             &due,
         ),
         held("after the restore", &other_facts, &due),
+        held("after the restore", &no_sum, &due),
     ];
 
     assert_eq!(same, Ok(()));
@@ -100,6 +107,13 @@ fn what_a_store_holds_is_judged_by_its_era_head_feed_and_facts() {
     assert_eq!(
         found[0],
         Err("after the restore, the store's era is 4, where 3 was due".to_owned())
+    );
+    assert_eq!(
+        found[4],
+        Err(
+            "after the restore, the sum of the workload's measure in `a` is 0, where 5 was due"
+                .to_owned()
+        )
     );
 }
 
@@ -115,7 +129,7 @@ fn what_a_store_holds_is_judged_by_its_era_head_feed_and_facts() {
 fn a_space_with_no_entry_is_held_at_the_empty_head() {
     let empty = Held {
         era: Era(0),
-        spaces: vec![(space("a"), EMPTY, Vec::new(), Vec::new())],
+        spaces: vec![(space("a"), EMPTY, Vec::new(), Vec::new(), 0)],
     };
 
     let same = held("a new place", &empty, &empty);

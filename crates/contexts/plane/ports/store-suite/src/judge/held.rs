@@ -8,13 +8,13 @@ use store::{Era, Error, Fed, Row};
 use super::{bytes, fed, few, shown};
 
 /// Holds what a store holds as its reads give it: its era, and for each space its head, its
-/// whole feed and the facts a read by a party finds.
+/// whole feed, the facts a read by a party finds and the sum of one group of a measure.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Held {
     /// The store's era.
     pub(crate) era: Era,
-    /// Each space, its head, its feed and its facts.
-    pub(crate) spaces: Vec<(Space, Bookmark, Vec<Fed>, Vec<Row>)>,
+    /// Each space, its head, its feed, its facts and its sum.
+    pub(crate) spaces: Vec<(Space, Bookmark, Vec<Fed>, Vec<Row>, i64)>,
 }
 
 /// Returns heads in words, each space with its bookmark.
@@ -68,8 +68,8 @@ pub(crate) fn refused(
     }
 }
 
-/// Holds that a store holds what was due: its era, and each space's head, feed and facts; `what`
-/// says when it was read.
+/// Holds that a store holds what was due: its era, and each space's head, feed, facts and sum;
+/// `what` says when it was read.
 pub(crate) fn held(what: &str, found: &Held, due: &Held) -> Result<(), String> {
     if found.era != due.era {
         return Err(format!(
@@ -84,7 +84,7 @@ pub(crate) fn held(what: &str, found: &Held, due: &Held) -> Result<(), String> {
                 wanted.0.0.0
             ));
         };
-        let (space, head, feed, facts) = got;
+        let (space, head, feed, facts, sum) = got;
         let name = &space.0.0;
         if *head != wanted.1 {
             return Err(format!(
@@ -106,6 +106,12 @@ pub(crate) fn held(what: &str, found: &Held, due: &Held) -> Result<(), String> {
                 "{what}, the facts of `{name}` are {}, where {} were due",
                 said(facts),
                 said(&wanted.3)
+            ));
+        }
+        if *sum != wanted.4 {
+            return Err(format!(
+                "{what}, the sum of the workload's measure in `{name}` is {sum}, where {} was due",
+                wanted.4
             ));
         }
     }

@@ -2,19 +2,18 @@
 //! The clauses of an export and an import, which every store is run on: an import goes into a
 //! new place, and begins an era there.
 
-use kernel::shape::ledger::{Bookmark, Name, Space, Time};
-use kernel::shape::seats::{Region, Seat};
-use store::{By, Courier, Era, Error, Followers, Keys, Ledger, Operator, Read};
+use kernel::shape::ledger::{Space, Time};
+use store::{By, Courier, Error, Followers, Ledger, Operator, Read};
 
 use super::bytes::{Given, Kept, ODD};
+use super::covered::{covered, keyed};
 use super::{
     Clause, Taken, after, at_era, export, exported, holding, import, taken_beside_a_writer,
 };
 use crate::calls::{commit, fed_whole, opened, read, steps, unwritten, which};
 use crate::factory::{again, answered};
 use crate::fixture::{
-    at, author, entries_of, entry, fact, fed_of, head_after, id, ids, next, party, space, step,
-    workload,
+    at, author, entries_of, entry, fed_of, head_after, id, ids, next, party, space, step, workload,
 };
 use crate::{Broken, Factory, Ran, judge};
 
@@ -28,42 +27,10 @@ fn same_rows(what: &str, found: &Read, due: &Read) -> Result<(), String> {
     judge::rows(what, found, &rows)
 }
 
-/// Commits, on the head of three workload steps in `b`, a step whose facts are found by a region
-/// and fall due at 7; returns the head after it.
-async fn keyed<L: Ledger>(store: &L, b: &Space, era: Era) -> Result<Bookmark, String> {
-    let lock = Region::All {
-        space: b.clone(),
-        role: Name("lock".to_owned()),
-    };
-    let keys = |regions, due| Keys {
-        regions,
-        due,
-        ..Keys::default()
-    };
-    let facts = vec![
-        fact("hold", b"hold", keys(vec![lock], None)),
-        fact("due", b"due", keys(Vec::new(), Some(Time(7)))),
-    ];
-    let at = next(head_after(3));
-    let made = vec![entry(at, 3, &author("p"), "keyed", b"keyed")];
-    let answer = commit(store, step(b, era, head_after(3), made, facts)).await;
-    judge::landed(&answer, at)?;
-    Ok(at)
-}
-
-/// Holds that the reads by region, by due time and by id of `b`, and what is due, are the same
-/// on the store imported into as on the store exported from.
+/// Holds that the reads by due time and by id of `b`, and what is due, are the same on the store
+/// imported into as on the store exported from.
 async fn same_reads<S: Ledger + Courier>(from: &S, into: &S, b: &Space) -> Result<(), String> {
-    let seat = Seat {
-        space: b.clone(),
-        role: Name("lock".to_owned()),
-        point: Name("x".to_owned()),
-    };
-    let reads = [
-        By::Region(Region::Seat(seat)),
-        By::Due(Time(7)),
-        By::Fact(id("due")),
-    ];
+    let reads = [By::Due(Time(7)), By::Fact(id("due"))];
     for by in reads {
         let what = format!("after the import, {}", which(b, &by));
         let one = read(from, b, by.clone()).await?;
@@ -78,11 +45,12 @@ async fn same_reads<S: Ledger + Courier>(from: &S, into: &S, b: &Space) -> Resul
 /// content, and the import begins the era it is given.
 ///
 /// One store holds eight workload steps and an entry at a later generation in one space, and in
-/// another three steps and a step whose facts are found by a region and fall due. Its export,
-/// imported into a new place at the era after that place's, cut otherwise than it was written,
-/// gives the export's heads; the new store reads at that era, each space at its head with its
-/// feed, its content and its facts as the first; its reads by region, by due time and by id, and
-/// what is due, are the first's. There an author's recorded id is refused, an entry behind the
+/// another three steps and a step whose facts cover a seat, a prefix, an interval and every seat
+/// of a role, and fall due. Its export, imported into a new place at the era after that place's,
+/// cut otherwise than it was written, gives the export's heads; the new store reads at that era,
+/// each space at its head with its feed, its content, its facts and the sum of the workload's
+/// measure as the first; a read by overlap of each kind finds what the kernel says overlaps it;
+/// its reads by due time and by id, and what is due, are the first's. There an author's recorded id is refused, an entry behind the
 /// head's time is refused, and another author's entry under the same id lands on the head.
 ///
 /// # Errors
@@ -105,7 +73,7 @@ where
             let jump = step(&a, era, last, vec![later.clone()], Vec::new());
             judge::landed(&commit(&from, jump).await, later.at)?;
             steps(&from, &b, era, 1, 3).await?;
-            let keys_at = keyed(&from, &b, era).await?;
+            let keys_at = keyed(&from, (&b, era), head_after(3), true).await?;
             let before = holding(&from, &["a", "b"]).await?;
             let mut kept = Kept::default();
             let heads = export(&from, &mut kept).await?;
@@ -117,6 +85,7 @@ where
             let now = holding(&into, &["a", "b"]).await?;
             judge::held("after the import", &now, &at_era(&before, after(into_era)))?;
             same_reads(&from, &into, &b).await?;
+            covered(&into, &b, "after the import").await?;
             let again = |who: &str, name: &str, time| {
                 let made = vec![entry(next(later.at), time, &author(who), name, b"again")];
                 step(&a, after(into_era), later.at, made, Vec::new())

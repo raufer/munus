@@ -229,14 +229,24 @@ pub(crate) fn workload(space: &Space, era: Era, k: u64) -> Step {
         ],
     );
     step.measures = vec![Appended {
-        measure: Measure {
-            name: Name("steps".to_owned()),
-        },
-        group: vec![Grouped::Party(party())],
+        measure: measure(),
+        group: grouped(),
         amount: 1,
     }];
     step.heads = vec![seat("workload")];
     step
+}
+
+/// Returns the measure each workload step appends one to, `steps`.
+pub(crate) fn measure() -> Measure {
+    Measure {
+        name: Name("steps".to_owned()),
+    }
+}
+
+/// Returns the group of [`measure`] each workload step appends to: the workload's party.
+pub(crate) fn grouped() -> Vec<Grouped> {
+    vec![Grouped::Party(party())]
 }
 
 /// How many facts each step of the wide workload moves.
