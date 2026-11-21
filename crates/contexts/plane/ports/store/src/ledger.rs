@@ -25,8 +25,10 @@ pub trait Ledger {
     ///
     /// # Errors
     ///
-    /// [`Error::Unavailable`] when the store does not answer; [`Error::Unreadable`] when what
-    /// it holds does not read back; [`Error::NotBuilt`] when the store has not built the call.
+    /// [`Error::TooLarge`] when the region read by is an interval whose first or last point is
+    /// not below 2^63; [`Error::Unavailable`] when the store does not answer;
+    /// [`Error::Unreadable`] when what it holds does not read back; [`Error::NotBuilt`] when the
+    /// store has not built the call.
     fn read(&self, space: &Space, by: By) -> impl Future<Output = Result<Read, Error>> + Send;
 
     /// Reads one group of a measure over a window at `now` (§1.4): the sum of the amounts the
@@ -75,8 +77,9 @@ pub trait Ledger {
     ///
     /// # Errors
     ///
-    /// [`Error::TooLarge`] when the step names a generation, a revision, a time or an era that
-    /// is not below 2^63, before any other check, a stale era and a moved head among them;
+    /// [`Error::TooLarge`] when the step names a generation, a revision, a time or an era not
+    /// below 2^63, or a fact of it covers an interval whose first or last point is not, before
+    /// any other check, a stale era and a moved head among them;
     /// [`Error::StaleEra`] when the step's era is not the store's; [`Error::EmptyStep`],
     /// [`Error::NotNext`], [`Error::TimeBehind`] and [`Error::IdRecorded`] when the step is
     /// not one the ledger can take, in that order, each checked over the whole step before the

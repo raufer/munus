@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The form each of the kernel's keys is kept in, as text in a column: a space, an author, a
-//! party, a seat, a region, a signal, a refusal's rule and a measure's group; and the numbers of
-//! the kernel, as SQLite's integer holds them, each below 2^63.
+//! party, a seat, a region's role, a signal, a refusal's rule and a measure's group; and the
+//! numbers of the kernel, as SQLite's integer holds them, each below 2^63.
 //!
 //! Each text is written as its length in bytes, a colon and the text, so that no text can run
 //! into the next; a member of a sum is its word with its fields in brackets; a list is its count,
@@ -16,7 +16,7 @@
 use kernel::shape::ledger::{Grouped, Name, Signal, Space};
 use kernel::shape::parties::{Author, Party};
 use kernel::shape::rules::Scope;
-use kernel::shape::seats::{Region, Seat};
+use kernel::shape::seats::Seat;
 use store::Error;
 
 /// Returns the form a space is kept in: its name.
@@ -87,34 +87,6 @@ fn grouped(value: &Grouped) -> String {
     }
 }
 
-/// The point that every seat of a role is kept at, in the read by overlap.
-pub(crate) const EVERY: &str = "every()";
-
-/// Returns the form a region is kept in, as the two columns of the read by overlap: its space
-/// and its role, and its point, `point(…)` for one seat or `every()` for every seat of the role;
-/// none for a prefix or an interval, whose overlap waits for the kernel's own function of it.
-pub(crate) fn region(region: &Region) -> Option<(String, String)> {
-    match region {
-        Region::Seat(one) => Some((
-            role(&one.space, &one.role),
-            format!("point({})", text(&one.point.0)),
-        )),
-        Region::All { space, role: named } => Some((role(space, named), EVERY.to_owned())),
-        Region::Prefix {
-            space: _,
-            role: _,
-            prefix: _,
-        }
-        | Region::Interval {
-            space: _,
-            role: _,
-            within: _,
-            from: _,
-            to: _,
-        } => None,
-    }
-}
-
 /// Returns the form a signal is kept in: its word.
 pub(crate) const fn signal(signal: Signal) -> &'static str {
     match signal {
@@ -172,8 +144,8 @@ fn scope(scope: &Scope) -> String {
     }
 }
 
-/// Returns the form a role is kept in, in the read by overlap: its space and its name.
-fn role(space: &Space, role: &Name) -> String {
+/// Returns the form a role is kept in, in the index by overlap: its space and its name.
+pub(crate) fn role(space: &Space, role: &Name) -> String {
     format!("{}{}", text(&space.0.0), text(&role.0))
 }
 
