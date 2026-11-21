@@ -233,8 +233,8 @@ fn every(home: &str, role: &str) -> Region {
 }
 
 /// Returns the fixed set: in space `a` and role `room`, a seat and a prefix at each point, an
-/// interval of each type over each range, and every seat; and one of each kind in space `b` or
-/// role `lock`.
+/// interval of each type over each range, two intervals more, and every seat; and one of each
+/// kind in space `b` or role `lock`.
 fn fixed() -> Vec<Region> {
     let mut set = Vec::new();
     for point in POINTS {
@@ -247,6 +247,8 @@ fn fixed() -> Vec<Region> {
         }
     }
     set.extend([
+        slots("a", "room", "x0", (1, 3)),
+        slots("a", "room", "r1", (2, (1 << 62) + 2)),
         every("a", "room"),
         at_point("b", "room", "x"),
         at_point("a", "lock", "x"),
@@ -312,14 +314,16 @@ async fn every_pair<L: Ledger>(
 /// kernel's `seats::region::overlaps` says, for every pair of a fixed set of the four kinds of
 /// region, and after each fact moves to another region.
 ///
-/// The fixed set holds 107 regions (§3.1): in one space and role, a seat and a prefix at each of
+/// The fixed set holds 109 regions (§3.1): in one space and role, a seat and a prefix at each of
 /// 26 points (paths; `x` beside `xy`, which shares only its first letters; an empty point; a
 /// leading, a trailing and a doubled `/`; numbered points, among them one with a leading zero,
 /// one with a sign, an empty number, and numbers at and past the largest a store's integer
 /// holds), an interval of each of four types over each of twelve ranges (empty, of one point,
 /// two that touch, nested, up to 2^63 - 1; the types a numbered type, one with a `/` that is
-/// a prefix's child, a path, and a numbered point), and every seat of the role; and a region of
-/// each kind in another space or another role. One step writes a fact covering each region of
+/// a prefix's child, a path, and a numbered point), an interval of the type `x0`, which is the
+/// prefix `x` and a `0` and lies under no prefix of the set but its own, and one of `r1` from 2
+/// up past 2^62, which holds low points and the root of the tree an index keeps intervals in,
+/// and every seat of the role; and a region of each kind in another space or another role. One step writes a fact covering each region of
 /// the set, and one covering two; another space writes the same facts under other ids. A read
 /// by each region of the set finds exactly the facts the kernel's function says overlap it, and
 /// nothing of the other space. A second step moves each fact onto the next region, and every

@@ -237,6 +237,60 @@ fn an_interval_forks_at_its_highest_node_which_is_on_the_path_of_each_number_it_
     assert_eq!(edges, [root, i64::MAX - 1, 0, root, 8, 8, 8]);
 }
 
+/// Returns how a read of the numbers from `low` to `high` reaches an interval from `first` to
+/// `last`: at its fork between them, or at its fork on the path above `low` and left of it, or on
+/// the path above `high` and right of it; none where it does not.
+fn reach(first: i64, last: i64, (low, high): (i64, i64)) -> Option<(&'static str, i64)> {
+    let at = fork(first, last);
+    if low <= at && at <= high {
+        Some(("between", at))
+    } else if at < low && path(low).contains(&at) && last >= low {
+        Some(("left", at))
+    } else if at > high && path(high).contains(&at) && first <= high {
+        Some(("right", at))
+    } else {
+        None
+    }
+}
+
+/// Each way a read reaches an interval of the tree is taken by an interval of the storage suite's
+/// fixed set.
+///
+/// Scenario: the intervals of the suite's clause on the read by region that reach a number each
+/// way the tree allows, read by a seat of the set within them: `r1` from 0 up to 8, forked at
+/// nought, read at 1; `r1` from 2^62 up to 2^63 - 1, forked at the root, read at 2^63 - 2; `r1`
+/// from 2 up to 2^62 + 2, forked at the root, read at 3; and `r1` from 1 up to 3, read at 2,
+/// which forks between. Nought is left of every other number and no number is left of it, so
+/// no read reaches an interval at nought from the right.
+///
+/// Expected behavior:
+/// - the first is reached from the left at nought;
+/// - the second from the left at the root, 2^62;
+/// - the third from the right at the root;
+/// - the fourth between, at 2.
+#[test]
+fn each_way_a_read_reaches_an_interval_is_taken_by_an_interval_of_the_suite_s_fixed_set() {
+    let root = 1_i64 << 62;
+    let top = i64::MAX - 1;
+
+    let reached = [
+        reach(0, 7, (1, 1)),
+        reach(root, top, (top, top)),
+        reach(2, root + 1, (3, 3)),
+        reach(1, 2, (2, 2)),
+    ];
+
+    assert_eq!(
+        reached,
+        [
+            Some(("left", 0)),
+            Some(("left", root)),
+            Some(("right", root)),
+            Some(("between", 2))
+        ]
+    );
+}
+
 /// The path to a number runs from 0 down each level to its parent, and holds no node it is not
 /// under.
 ///
@@ -305,14 +359,19 @@ fn searched(step: &str) -> Option<(String, String, Vec<String>)> {
 /// Scenario: SQLite's plan of each statement that reads what a fact covers, finds a fact by its
 /// id, clears a fact's rows, and reads a follower's cursor, on a database with the store's schema
 /// made. What is held is the table, the index and the columns each step searches by, and that no
-/// step scans; not the rest of the plan's words.
+/// step scans; not the rest of the plan's words. The reads of the intervals of a type, and of a
+/// type in a range of texts, constrain only the columns that both of `cover_interval`'s indexes
+/// open with, so either is as good and SQLite may take either: for those two the index is held to
+/// be one of the two, and for every other statement it is held exactly.
 ///
 /// Expected behavior:
 /// - no step of any plan is a scan;
-/// - each plan's one step searches its table by the index it is written for, on every column of
-///   that index the statement constrains: the role's every seat, a seat's point, a seat's number,
-///   a prefix's text, a prefix's number, an interval's type and fork with its first or its last
-///   number, or the primary key.
+/// - each plan's one step searches its table on every column of the index that the statement
+///   constrains, by the index it is written for: the role's every seat, a seat's point, a seat's
+///   number, a prefix's text, a prefix's number, an interval's type and fork with its first or
+///   its last number, or the primary key;
+/// - the reads of the intervals of a type, and of a type in a range of texts, search
+///   `cover_interval` on its space, role and type by either of its two indexes.
 #[test]
 fn every_statement_of_the_index_is_a_search_by_the_index_it_is_written_for() {
     let mut connection = Connection::open_in_memory().unwrap();
@@ -350,14 +409,6 @@ fn every_statement_of_the_index_is_a_search_by_the_index_it_is_written_for() {
             key("cover_prefix", "cover_prefix_number", &numbered),
         ),
         (
-            INTERVALS_OF,
-            key("cover_interval", "cover_interval_first", &within),
-        ),
-        (
-            INTERVALS_FROM,
-            key("cover_interval", "cover_interval_first", &within),
-        ),
-        (
             REACHING,
             key("cover_interval", "cover_interval_last", &reaching),
         ),
@@ -383,6 +434,24 @@ fn every_statement_of_the_index_is_a_search_by_the_index_it_is_written_for() {
         (CURSOR, key("cursor", "PRIMARY KEY", &["space", "follower"])),
     ];
 
+    let either = ["cover_interval_first", "cover_interval_last"];
+    for query in [INTERVALS_OF, INTERVALS_FROM] {
+        let steps = plan(&connection, query);
+        let found: Vec<_> = steps
+            .iter()
+            .map(|step| {
+                searched(step).map(|(table, index, columns)| {
+                    (table, either.contains(&index.as_str()), columns)
+                })
+            })
+            .collect();
+        let due = Some((
+            "cover_interval".to_owned(),
+            true,
+            within.map(str::to_owned).to_vec(),
+        ));
+        assert_eq!(found, [due], "{query}: {steps:?}");
+    }
     for (query, due) in written {
         let steps = plan(&connection, query);
         let scans: Vec<&String> = steps
