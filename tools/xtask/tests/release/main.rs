@@ -18,6 +18,7 @@ mod forms;
 mod listed;
 mod numbers;
 mod signers;
+mod tag;
 
 use xtask::ci::shape;
 use xtask::context::Context;
@@ -513,14 +514,15 @@ fn a_platform_s_package_or_the_metadata_at_another_version_is_a_finding() {
 /// `--report`.
 ///
 /// Expected behavior:
-/// - the stage runs with no tool failure and gives twelve findings;
-/// - four of them hold
+/// - the stage runs with no tool failure and gives fifteen findings;
+/// - five of them hold
 ///   ``differs from what `tools/xtask/src/release/held.yml` holds``;
-/// - four of them hold `which is not the step the stage states there`, one
-///   for each publishing job's gate;
-/// - four of them hold ``does not run `packaging/gate.py` ``, and they are
-///   paired in turn with `publish-crates`, `publish-pypi`, `publish-npm` and
-///   `publish-github`: each one paired opens at its job's line of the workflow
+/// - five of them hold `which is not the step the stage states there`, one
+///   for each gate of a job bound to the environment;
+/// - five of them hold ``does not run `packaging/gate.py` ``, and they are
+///   paired in turn with `publish-crates`, `publish-pypi`, `publish-npm`,
+///   `publish-github` and `rehearse-tag`: each one paired opens at its job's
+///   line of the workflow
 ///   and holds
 ///   ``does not run `packaging/gate.py` as its first step after the checkout``.
 #[test]
@@ -546,15 +548,16 @@ fn a_publishing_job_outside_the_gate_is_a_finding_at_the_job() {
         .filter(|line| line.contains("which is not the step the stage states there"))
         .collect();
 
-    assert_eq!(found.len(), 12, "{found:?}");
-    assert_eq!(recorded.len(), 4, "{found:?}");
-    assert_eq!(stated.len(), 4, "{found:?}");
-    assert_eq!(gate.len(), 4, "{found:?}");
+    assert_eq!(found.len(), 15, "{found:?}");
+    assert_eq!(recorded.len(), 5, "{found:?}");
+    assert_eq!(stated.len(), 5, "{found:?}");
+    assert_eq!(gate.len(), 5, "{found:?}");
     for (line, job) in gate.iter().zip([
         "publish-crates",
         "publish-pypi",
         "publish-npm",
         "publish-github",
+        "rehearse-tag",
     ]) {
         assert!(
             line.starts_with(&format!(
