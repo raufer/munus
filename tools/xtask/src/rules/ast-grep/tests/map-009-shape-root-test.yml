@@ -19,4 +19,6 @@ invalid:
   - |
     use crate as k;
   - |
+    extern crate self as k;
+  - |
     use crate::saying::send::Send;

@@ -23,15 +23,14 @@ ignores:
   - "**/contexts/plane/domain/kernel/src/shape/mod.rs"
 rule:
   any:
-    # `crate`, anywhere but as the start of `crate::shape` or in `pub(crate)`.
+    # `crate`, anywhere but as the start of `crate::shape` or in `pub(crate)`:
+    # alone, renamed, globbed, before a list, or as `extern crate self`.
     - kind: crate
       not:
         any:
           - inside: { kind: scoped_identifier, regex: '^crate::shape$' }
           - inside: { kind: visibility_modifier }
           - inside: { kind: token_tree, stopBy: end }
-    # `extern crate self as …`, the crate under another name.
-    - kind: extern_crate_declaration
     # Two steps of `super`, with `self::` before them or not.
     - kind: scoped_identifier
       regex: '^(self::)?super::super$'

@@ -5,7 +5,8 @@
 # (`map-009.yml`). ast-grep holds one rule to one id, so this rule's id is its
 # own, and its findings carry the lint its `metadata` names, as
 # `rules/structural.rs` reads it. What it does not see: a path inside a
-# macro's tokens, which ast-grep reads as no syntax; review holds that.
+# macro's tokens, which ast-grep reads as no syntax; and a module that
+# `#[path]` or `include!` brings in from another folder. Review holds those.
 id: MAP-009-shape-root
 language: Rust
 severity: error
@@ -15,13 +16,14 @@ files:
   - "**/contexts/plane/domain/kernel/src/shape/mod.rs"
 rule:
   any:
+    # `crate`, anywhere but as the start of `crate::shape` or in `pub(crate)`:
+    # alone, renamed, globbed, before a list, or as `extern crate self`.
     - kind: crate
       not:
         any:
           - inside: { kind: scoped_identifier, regex: '^crate::shape$' }
           - inside: { kind: visibility_modifier }
           - inside: { kind: token_tree, stopBy: end }
-    - kind: extern_crate_declaration
     # Any `super`: from the folder's root file it is the crate's root.
     - kind: super
       not: { inside: { kind: token_tree, stopBy: end } }
