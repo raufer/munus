@@ -88,7 +88,8 @@ pub trait Stage: Sync {
     fn run(&self, context: &Context, system: &dyn System) -> Outcome;
 
     /// Returns the sentence that the note of the stage adds once it has run,
-    /// such as which crates it chose and why. By default it adds none.
+    /// such as which crates it chose and why. By default it adds none. A note
+    /// that the run's outcome holds stands in its place.
     fn detail(&self, _context: &Context) -> Option<String> {
         None
     }
@@ -216,12 +217,15 @@ fn settle(
                     .iter()
                     .filter(|failed| failures.insert((*failed).clone()))
                     .count();
+                // What the run found says more than what the context said
+                // before it ran, where the run has a word of its own.
+                let detail = part.note.clone().or_else(|| stage.detail(context));
                 notes.push(Note::Ran {
                     stage: stage_name,
                     took,
                     findings: new_findings,
                     failures: new_failures,
-                    detail: stage.detail(context),
+                    detail,
                 });
                 outcome.absorb(part);
             }
