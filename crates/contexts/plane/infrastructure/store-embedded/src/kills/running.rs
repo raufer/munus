@@ -117,10 +117,7 @@ impl Running {
             Word::Held(k) => {
                 self.held = true;
                 let now = stored(&self.watched.place);
-                let reached = match &self.began {
-                    Some(began) if *began != now => Reached::Part(k),
-                    Some(_) | None => Reached::Nothing(k),
-                };
+                let reached = reached(self.began.as_deref(), &now, k);
                 self.watched
                     .reached
                     .lock()
@@ -155,6 +152,16 @@ impl Running {
             }
         }
         None
+    }
+}
+
+/// Returns what step `k` had left in the store's files: part of it where the files `now` differ
+/// from the files as they stood when it `began`, and nothing where they do not or were never read
+/// then.
+fn reached(began: Option<&[u8]>, now: &[u8], k: u64) -> Reached {
+    match began {
+        Some(began) if began != now => Reached::Part(k),
+        Some(_) | None => Reached::Nothing(k),
     }
 }
 
@@ -202,5 +209,35 @@ impl Child for Running {
             })
         });
         std::future::ready(ended.map_err(|_| Error::Unavailable))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Reached, reached};
+
+    /// A held step reached the store's files only where they changed since it began.
+    ///
+    /// Scenario: the bytes of a place's files when a child began step 4, and when it held inside
+    /// it: once grown by a frame, once the same, and once with no reading at the step's
+    /// beginning, from a child that never began the step it holds inside.
+    ///
+    /// Expected behavior:
+    /// - the grown files show part of step 4;
+    /// - the same files, and files never read at the beginning, show nothing of it.
+    #[test]
+    fn a_held_step_reached_the_files_only_where_they_changed_since_it_began() {
+        let (began, grown) = (b"pages".as_slice(), b"pages and a frame".as_slice());
+
+        let judged = [
+            reached(Some(began), grown, 4),
+            reached(Some(began), began, 4),
+            reached(None, grown, 4),
+        ];
+
+        assert_eq!(
+            judged,
+            [Reached::Part(4), Reached::Nothing(4), Reached::Nothing(4)]
+        );
     }
 }
