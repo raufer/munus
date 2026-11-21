@@ -29,9 +29,10 @@ const LARGEST: u64 = PAST - 1;
 /// it is, beside a stale era, and on a moved head. Each is refused as `too_large`, and the head,
 /// the entries and the facts are as before. A read by an interval up to 2^63 is refused as
 /// `too_large`. A value of a signal, and a last time the plane could admit, whose time or due
-/// time is 2^63 are refused as `too_large`, and the value kept before reads still. A step whose
-/// fact covers an interval up to 2^63 - 1, a signal's value and a last time at 2^63 - 1 are each
-/// kept and read back, the fact by a read by the interval's last point.
+/// time is 2^63, and a value decided at a generation or a revision of 2^63, are refused as
+/// `too_large`, and the value kept before reads still. A step whose fact covers an interval up to
+/// 2^63 - 1, a signal's value decided at 2^63 - 1 and a last time at 2^63 - 1 are each kept and
+/// read back, the fact by a read by the interval's last point.
 ///
 /// # Errors
 ///
@@ -79,15 +80,25 @@ where
             found(&store, &s, last, &kept).await?;
             let (t, beat) = (id("t"), Signal::Heartbeat);
             let kept = value(5, "kept", Some(6));
-            answered("keep", store.keep(&s, beat, &t, kept.clone()).await)?;
-            for past in [value(PAST, "past", None), value(5, "due past", Some(PAST))] {
-                let refused = store.keep(&s, beat, &t, past).await;
+            answered("keep", store.keep(&s, beat, &t, kept.clone(), on).await)?;
+            let past = [
+                (value(PAST, "past", None), on),
+                (value(5, "due past", Some(PAST)), on),
+                (value(7, "decided past", Some(8)), at(PAST, 1)),
+                (value(7, "decided past", Some(8)), at(1, PAST)),
+            ];
+            for (past, decided) in past {
+                let refused = store.keep(&s, beat, &t, past, decided).await;
                 judge::equal("a value past 2^63, kept", &refused, &Err(Error::TooLarge))?;
             }
             let last = answered("signal", store.signal(&s, beat, &t).await)?;
             judge::equal("the value kept before one past 2^63", &last, &Some(kept))?;
             let below = value(LARGEST, "largest", Some(LARGEST));
-            answered("keep", store.keep(&s, beat, &t, below.clone()).await)?;
+            let decided = at(LARGEST, LARGEST);
+            answered(
+                "keep",
+                store.keep(&s, beat, &t, below.clone(), decided).await,
+            )?;
             let last = answered("signal", store.signal(&s, beat, &t).await)?;
             judge::equal("the value kept at 2^63 - 1", &last, &Some(below))?;
             last_able(&store, &s).await

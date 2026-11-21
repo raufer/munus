@@ -34,13 +34,14 @@ pub mod stated;
 pub mod workflows;
 
 use crate::context::Context;
+use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::stage::tool::Tool;
 use crate::stage::{Decision, Kind, Stage};
 use crate::system::{Invocation, Output, System};
 
 /// The id of every finding of the stage.
-pub const LINT: &str = "release";
+pub const LINT: Staged = Staged::Release;
 
 /// The one home of the scope, the project and the platforms, from the root.
 pub const HOME: &str = "packaging/release.toml";
@@ -62,7 +63,7 @@ pub struct Release;
 
 impl Stage for Release {
     fn name(&self) -> &'static str {
-        LINT
+        LINT.id()
     }
 
     fn kind(&self) -> Kind {

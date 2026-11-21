@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use crate::finding::{Finding, relative};
+use crate::finding::{Code, Finding, relative};
 use crate::stage::cargo_messages::place;
 
 /// Returns a finding for each of cargo's own lints on `stderr`: a heading,
@@ -119,7 +119,7 @@ impl Block {
         };
         let id = self.code.as_deref().unwrap_or("cargo");
         Some(Finding::new(
-            id,
+            Code::foreign(id),
             &relative(&path, root),
             line,
             &self.heading,

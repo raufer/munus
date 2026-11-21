@@ -25,22 +25,23 @@
 //! name where its manifest gives a version and no path: to a crate under
 //! `crates/` then, and never to the crate that declares it.
 
+use crate::finding::lints::House;
 use crate::map::place::{self, Place};
 use crate::map::table::{Imports, Table, joined, quoted};
 use crate::map::workspace::{Dependency, Member, Section, word};
 
 /// The id of an import that the row or the layer does not allow.
-pub const IMPORTS: &str = "MAP-001";
+pub const IMPORTS: House = House::Map001;
 /// The id of an import that a row never makes, such as a client of a context.
-pub const NEVER: &str = "MAP-003";
+pub const NEVER: House = House::Map003;
 /// The id of a dependency of a crate that has none at all.
-pub const NOTHING: &str = "MAP-004";
+pub const NOTHING: House = House::Map004;
 /// The id of a dependency on the workspace of a crate that has none there.
-pub const NOTHING_OF_THE_WORKSPACE: &str = "MAP-005";
+pub const NOTHING_OF_THE_WORKSPACE: House = House::Map005;
 /// The id of an import of a layer that hosts alone import.
-pub const HOSTS_ALONE: &str = "MAP-007";
+pub const HOSTS_ALONE: House = House::Map007;
 /// The id of a dependency on a fake or a suite outside a crate's tests.
-pub const TESTS_ALONE: &str = "MAP-012";
+pub const TESTS_ALONE: House = House::Map012;
 
 /// Holds a member and where the map puts it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,7 +56,7 @@ pub struct Placed<'w> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Breach {
     /// The rule's id.
-    pub lint: &'static str,
+    pub lint: House,
     /// What happened.
     pub message: String,
     /// What to do.

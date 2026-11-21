@@ -114,8 +114,9 @@ impl<S: Beside> Beside for Faults<S> {
         signal: Signal,
         about: &Id,
         kept: Kept,
+        decided: Bookmark,
     ) -> impl Future<Output = Result<(), Error>> + Send {
-        self.store.keep(space, signal, about, kept)
+        self.store.keep(space, signal, about, kept, decided)
     }
 
     fn signal(

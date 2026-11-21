@@ -7,7 +7,7 @@ use std::path::Path;
 
 use crate::affected;
 use crate::context::Context;
-use crate::finding::{Finding, Outcome, ToolFailure};
+use crate::finding::{Code, Finding, Outcome, ToolFailure};
 use crate::stage::Decision;
 use crate::stage::junit::{self, Failed};
 use crate::system::{Invocation, Output, RunError, System};
@@ -144,6 +144,6 @@ pub fn no_crate(context: &Context) -> String {
 
 /// Returns a finding at `path`'s first line, for a fact about a whole file.
 #[must_use]
-pub fn at_file(lint: &str, path: &str, message: &str, fix: &str) -> Finding {
+pub fn at_file(lint: impl Into<Code>, path: &str, message: &str, fix: &str) -> Finding {
     Finding::new(lint, path, 1, message, fix)
 }

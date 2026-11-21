@@ -9,7 +9,7 @@ use store::{Beside, Capability, Ledger, Store};
 use super::{Clause, begun, value};
 use crate::calls::head_is;
 use crate::factory::{again, answered, fresh};
-use crate::fixture::{at, at_seat, author, id, in_capacity, space};
+use crate::fixture::{EMPTY, at, at_seat, author, id, in_capacity, space};
 use crate::{Broken, Factory, Ran, judge};
 
 /// Returns a refusal by its code, its rule and the nearest names.
@@ -242,7 +242,7 @@ async fn count_and_keep<B: Beside>(writer: B, w: usize) -> Result<Vec<u64>, Stri
         answered(
             "keep",
             writer
-                .keep(&s, Signal::Heartbeat, &about, value(n, "beat", None))
+                .keep(&s, Signal::Heartbeat, &about, value(n, "beat", None), EMPTY)
                 .await,
         )?;
     }

@@ -28,6 +28,7 @@ use std::path::Path;
 use serde_json::json;
 
 use crate::context::{Changed, Context};
+use crate::finding::lints::House;
 use crate::finding::{Finding, Outcome};
 use crate::known::branch::{self, Spelling, TEST_CHANGE, Trailer};
 use crate::known::declared::{self, Roots, Taken, Unhooked};
@@ -40,7 +41,7 @@ use crate::system::System;
 pub use crate::known::reader::{given, scanned};
 
 /// The id of a test removed, skipped or loosened without its trailer.
-pub const LINT: &str = "TEST-016";
+pub const LINT: House = House::Test016;
 
 /// Returns whether a file at `path` holds tests that `TEST-016` reads.
 #[must_use]

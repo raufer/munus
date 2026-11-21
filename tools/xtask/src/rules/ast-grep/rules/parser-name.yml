@@ -4,9 +4,9 @@
 # when the name reaches the call through a constant or a variable, which
 # `parser-start` does not see. The four may name it: `system.rs`, the one
 # way, which starts it; `doctor.rs`, the pin's name, and the start that
-# asks its version and reads no file; `rules/parser.rs`, the stage's own id,
-# which is the program's name; `known/list.rs`, that stage among those whose
-# findings may be known. Elsewhere ast-grep as a tool is
+# asks its version and reads no file; `finding/lints/staged.rs`, the
+# stage's own id, which is the program's name; `known/list.rs`, that stage
+# among those whose findings may be known. Elsewhere ast-grep as a tool is
 # `rules::parser::tool`. A start whose program is a value the four give (the
 # pin's name among them) is `parser-program`'s. What it does not see: the
 # name built from parts; review holds that. The findings carry the stage's
@@ -21,7 +21,7 @@ files:
 ignores:
   - "**/tools/xtask/src/system.rs"
   - "**/tools/xtask/src/doctor.rs"
-  - "**/tools/xtask/src/rules/parser.rs"
+  - "**/tools/xtask/src/finding/lints/staged.rs"
   - "**/tools/xtask/src/known/list.rs"
 rule:
   any:

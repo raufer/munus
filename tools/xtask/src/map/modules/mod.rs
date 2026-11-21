@@ -39,12 +39,13 @@ pub mod tree;
 use std::collections::BTreeMap;
 
 use crate::context::Context;
+use crate::finding::lints::House;
 use crate::finding::{Finding, relative};
 use crate::map::workspace::word;
 use crate::system::System;
 
 /// The lint's id.
-pub const LINT: &str = "MAP-011";
+pub const LINT: House = House::Map011;
 
 /// The crate the lint leaves out, by its word.
 pub const EXCEPTED: &str = "kernel";

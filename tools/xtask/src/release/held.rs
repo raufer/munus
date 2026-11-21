@@ -205,7 +205,7 @@ pub fn held(context: &Context, system: &dyn System) -> Outcome {
     if changed.is_empty() {
         return Outcome::default();
     }
-    let written = context.scratch(LINT).join("held.yml");
+    let written = context.scratch(LINT.id()).join("held.yml");
     if let Err(why) = system.write(&written, &text(&view)) {
         return unwritten(&why);
     }

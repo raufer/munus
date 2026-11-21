@@ -7,8 +7,10 @@
 //! own, and an item is gone from the list once a step moves what it names.
 //!
 //! What falls due by a time falls due at or before it, here and in a read by due time
-//! ([`By::Due`](crate::By::Due)). The last value of each kind of signal kept about one thing
-//! with a due time is an item of its own, so one thing may come once for each kind.
+//! ([`By::Due`](crate::By::Due)). A fact has one due time at most, so it is one item of the due
+//! list whatever kinds of signal are kept about it: a step makes, moves or removes it (the
+//! [`Keys::due`](crate::Keys::due) it states), and a signal only moves one that stands, as
+//! [`Beside::keep`](crate::Beside::keep) says.
 
 use kernel::shape::ledger::{Id, Space, Time};
 
@@ -22,18 +24,18 @@ pub trait Courier {
     ///
     /// # Errors
     ///
-    /// [`Error::Unavailable`] when the store does not answer; [`Error::NotBuilt`] when the
-    /// store has not built the call.
+    /// [`Error::TooLarge`] when `by` is not below 2^63; [`Error::Unavailable`] when the store
+    /// does not answer; [`Error::NotBuilt`] when the store has not built the call.
     fn due(&self, by: Time, limit: usize) -> impl Future<Output = Result<Vec<Due>, Error>> + Send;
 }
 
-/// Names a space, what in it falls due, and when.
+/// Names a space, a fact in it that falls due, and when: an item of the due list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Due {
     /// The space.
     pub space: Space,
-    /// What falls due: a fact, or what a signal names.
+    /// The fact that falls due.
     pub about: Id,
-    /// When it falls due.
+    /// Its due time.
     pub at: Time,
 }

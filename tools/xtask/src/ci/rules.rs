@@ -17,12 +17,13 @@
 
 use serde_json::Value;
 
+use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure};
 
 use super::{CHECK, WORKFLOW};
 
 /// The id of every finding: the job that holds the rules.
-pub const LINT: &str = "rules";
+pub const LINT: Staged = Staged::Rules;
 
 /// The id of GitHub Actions' own app, the one that may report `ci-ok`.
 pub const ACTIONS_APP: u64 = 15368;

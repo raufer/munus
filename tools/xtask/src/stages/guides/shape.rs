@@ -7,6 +7,7 @@
 //! are current is the stage `gen`'s.
 
 use crate::finding::Finding;
+use crate::finding::lints::House;
 use crate::stages::guides::Scope;
 use crate::stages::guides::class::{Class, MEMBERS};
 use crate::stages::guides::generated;
@@ -14,7 +15,7 @@ use crate::stages::guides::markdown::{self, Block, Heading, LINE, MAP, begin, en
 use crate::stages::guides::tree::{Source, Tree, hub_path};
 
 /// The lint's id.
-pub const ID: &str = "GUIDE-003";
+pub const ID: House = House::Guide003;
 
 /// The sections of a hub, in their fixed order.
 pub const SECTIONS: [&str; 5] = ["Rules", "Map", "Language", "Commands", "Pointers"];
