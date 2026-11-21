@@ -15,7 +15,6 @@ use crate::saying::send::{self, Saying};
 use crate::saying::task as read;
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Fact, Id, Name, Time};
 use crate::shape::parties::{Author, Principal};
 use crate::shape::rules::Scope;
@@ -117,7 +116,7 @@ pub fn cancel(
     let entry = stating(
         made,
         found.author.clone(),
-        said(Name("canceled".into())),
+        crate::admit::custody::named(&Name("canceled".into())),
         order.next(),
         now,
         &[id],
@@ -264,7 +263,7 @@ pub fn assign(
     let entry = stating(
         made,
         author,
-        said(Name("redrive".into())),
+        crate::admit::custody::named(&Name("redrive".into())),
         order.next(),
         now,
         &[id],
@@ -275,12 +274,4 @@ pub fn assign(
         Vec::new(),
         None,
     ))
-}
-
-/// Returns what states one name alone.
-fn said(name: Name) -> Declared {
-    Declared {
-        said: vec![Said::Name(name)],
-        ..Declared::default()
-    }
 }
