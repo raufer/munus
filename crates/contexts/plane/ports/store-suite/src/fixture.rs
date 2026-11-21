@@ -8,7 +8,9 @@
 //! carry the id of the entry before it, as the plane's own carry the hash before it, so that
 //! a chain written whole can be walked when it is read back.
 
-use kernel::shape::ledger::{Bookmark, Generation, Id, Measure, Name, Revision, Space, Time};
+use kernel::shape::ledger::{
+    Bookmark, Generation, Grouped, Id, Measure, Name, Revision, Space, Time,
+};
 use kernel::shape::parties::{Author, Capacity, Party, Principal};
 use kernel::shape::seats::Seat;
 use store::{Appended, Era, Fact, Fed, Keys, Recorded, Step};
@@ -230,7 +232,7 @@ pub(crate) fn workload(space: &Space, era: Era, k: u64) -> Step {
         measure: Measure {
             name: Name("steps".to_owned()),
         },
-        group: vec![party()],
+        group: vec![Grouped::Party(party())],
         amount: 1,
     }];
     step.heads = vec![seat("workload")];

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of a step: the reads by id, by party and by overlap of regions, the store's time
-//! and the one conditional commit (§1.1; §9, clauses 1, 2, 3 and 10).
+//! The clauses of a step: the reads by id, by party and by overlap of regions, the read of one
+//! group of a measure over a window, the store's time and the one conditional commit (§1.1; §1.4;
+//! §9, clauses 1, 2, 3 and 10).
 //!
 //! Each clause opens a place of its own. Those that need several writers at once are not run
 //! on a store that lacks them; durability, an acknowledged step surviving the end of its
 //! process, is held by the harness that ends the process, and no clause here needs it. A step of the workload carries what it
 //! adds to a measure and the seat whose head it advances, and the clauses hold those by what can
-//! be read: such a step lands or is refused whole, by its entries, its facts and the head. No
-//! call of the port reads back a measure or a seat's head, so no clause holds them yet.
+//! be read: such a step lands or is refused whole, by its entries, its facts and the head. What a
+//! step adds to a measure is read back by the read of one group over a window; no call of the
+//! port reads back a seat's head, so no clause holds it yet.
 //!
 //! | Module | Its clauses |
 //! |---|---|
@@ -16,11 +18,13 @@
 //! | `ids` | time and the pair, the id, the entry that never changes |
 //! | `kept` | bytes, content apart, the chain, a commit past its handle, no end by itself |
 //! | `reads` | the reads by id, by party and by overlap of regions |
+//! | `sums` | the read of one group of a measure over a window |
 
 mod ids;
 mod kept;
 mod order;
 mod reads;
+mod sums;
 mod writers;
 
 pub use ids::{
@@ -40,6 +44,7 @@ pub use reads::{
     a_read_by_party_answers_the_facts_that_name_it,
     a_read_by_region_answers_the_facts_whose_regions_overlap,
 };
+pub use sums::an_amount_reads_back_in_every_window_that_holds_its_step;
 pub use writers::{
     a_reader_sees_one_revision_throughout, no_reader_sees_part_of_a_step,
     racing_connections_one_lands, retrying_writers_are_serialised,
@@ -57,7 +62,7 @@ use crate::{Broken, Factory, Ran, Run};
 /// use munus_store_suite::ledger::Clause;
 ///
 /// assert_eq!(Clause::SpacesAreOrderedApart.name(), "spaces_are_ordered_apart");
-/// assert_eq!(Clause::ALL.len(), 21);
+/// assert_eq!(Clause::ALL.len(), 22);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
@@ -103,6 +108,8 @@ pub enum Clause {
     AReadByPartyAnswersTheFactsThatNameIt,
     /// [`a_read_by_region_answers_the_facts_whose_regions_overlap`].
     AReadByRegionAnswersTheFactsWhoseRegionsOverlap,
+    /// [`an_amount_reads_back_in_every_window_that_holds_its_step`].
+    AnAmountReadsBackInEveryWindowThatHoldsItsStep,
 }
 
 impl Clause {
@@ -129,6 +136,7 @@ impl Clause {
         Self::AReadByIdAnswersTheFactOrTheEntriesUnderIt,
         Self::AReadByPartyAnswersTheFactsThatNameIt,
         Self::AReadByRegionAnswersTheFactsWhoseRegionsOverlap,
+        Self::AnAmountReadsBackInEveryWindowThatHoldsItsStep,
     ];
 
     /// Returns the clause's name, which is its function's.
@@ -164,11 +172,18 @@ impl Clause {
             Self::AReadByRegionAnswersTheFactsWhoseRegionsOverlap => {
                 "a_read_by_region_answers_the_facts_whose_regions_overlap"
             }
+            Self::AnAmountReadsBackInEveryWindowThatHoldsItsStep => {
+                "an_amount_reads_back_in_every_window_that_holds_its_step"
+            }
         }
     }
 
     /// Returns the sentence the clause holds.
     #[must_use]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm for each clause of the group, each its whole sentence, so the sentences read as one list"
+    )]
     pub const fn holds(self) -> &'static str {
         match self {
             Self::SpacesAreOrderedApart => {
@@ -249,6 +264,11 @@ impl Clause {
                 "a read by region answers each fact whose regions overlap it: a seat and every \
                  seat of its role overlap, another role or another space does not"
             }
+            Self::AnAmountReadsBackInEveryWindowThatHoldsItsStep => {
+                "an amount a step adds to one group of a measure reads back in the sum over every \
+                 window that holds the step's time and in none that does not, and not by another \
+                 group or another measure (§1.4)"
+            }
         }
     }
 
@@ -302,6 +322,9 @@ where
         }
         Clause::AReadByRegionAnswersTheFactsWhoseRegionsOverlap => {
             a_read_by_region_answers_the_facts_whose_regions_overlap(factory).await
+        }
+        Clause::AnAmountReadsBackInEveryWindowThatHoldsItsStep => {
+            an_amount_reads_back_in_every_window_that_holds_its_step(factory).await
         }
     }
 }

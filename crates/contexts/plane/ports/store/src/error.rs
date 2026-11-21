@@ -48,6 +48,10 @@ pub enum Error {
     NotEmpty,
     /// An advance or a record names a value of the anchor that is not after the one it holds.
     AdvanceBehind,
+    /// The call names a generation, a revision, a time or an era that is not below 2^63, past
+    /// what a store's integer holds. It is refused whole, before any other check, and does
+    /// nothing; it is not unavailable, so a retry is refused again.
+    TooLarge,
 }
 
 impl Error {
@@ -63,6 +67,7 @@ impl Error {
         Self::IdRecorded,
         Self::NotEmpty,
         Self::AdvanceBehind,
+        Self::TooLarge,
     ];
 
     /// Returns the member's code, which is stable: a caller and a log name the condition by
@@ -86,6 +91,7 @@ impl Error {
             Self::IdRecorded => "id_recorded",
             Self::NotEmpty => "not_empty",
             Self::AdvanceBehind => "advance_behind",
+            Self::TooLarge => "too_large",
         }
     }
 
@@ -106,6 +112,7 @@ impl Error {
             }
             Self::NotEmpty => "an import was asked of a store that already holds a ledger",
             Self::AdvanceBehind => "a value of the anchor would not move forward",
+            Self::TooLarge => "the call names a number past what a store's integer holds",
         }
     }
 }
