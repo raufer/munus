@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a commit writes that no call of the port reads back yet: each entry's content, a fact's
-//! rows by party, what a step adds to a measure and how far a seat's head has advanced. Each is
-//! read from its table, so that a step that leaves one out is seen.
+//! rows by party and its due time, what a step adds to a measure and how far a seat's head has
+//! advanced. Each is read from its table, so that a step that leaves one out is seen.
 
-use kernel::shape::ledger::{Bookmark, Generation, Id, Measure, Name, Revision, Space, Time};
+use kernel::shape::ledger::{
+    Bookmark, Generation, Grouped, Id, Measure, Name, Revision, Space, Time,
+};
 use kernel::shape::parties::{Author, Party, Plane};
 use kernel::shape::seats::Seat;
 use rusqlite::Connection;
@@ -65,7 +67,7 @@ fn step(on: Bookmark, id: &str, content: &[u8]) -> Step {
             measure: Measure {
                 name: Name("cost".to_owned()),
             },
-            group: vec![party],
+            group: vec![Grouped::Party(party)],
             amount: 3,
         }],
         heads: vec![seat()],
@@ -92,7 +94,7 @@ fn table(connection: &Connection, query: &str) -> Vec<String> {
 /// - both land, at revisions 1 and 2;
 /// - each entry's content is kept apart, under its revision;
 /// - the fact has one row by party, the seat's kept form;
-/// - the measure has one row for each step, by its group's kept form;
+/// - the measure has one row for each step, by its group's kept form, at its step's time;
 /// - the seat's head has advanced twice.
 #[test]
 fn a_step_keeps_its_content_its_rows_by_party_its_measure_and_its_seat_s_head_in_its_commit() {
@@ -120,16 +122,125 @@ fn a_step_keeps_its_content_its_rows_by_party_its_measure_and_its_seat_s_head_in
     assert_eq!(
         table(
             &connection,
-            "SELECT revision || ' ' || measure || ' ' || party_group || ' ' || amount
-             FROM measure ORDER BY revision"
+            "SELECT revision || ' ' || measure || ' ' || grouped || ' ' || time || ' ' || amount
+             FROM appended ORDER BY revision"
         ),
         [
-            "1 cost 1*seat(1:a5:agent1:x) 3",
-            "2 cost 1*seat(1:a5:agent1:x) 3"
+            "1 cost 1*party(seat(1:a5:agent1:x)) 1 3",
+            "2 cost 1*party(seat(1:a5:agent1:x)) 1 3"
         ]
     );
     assert_eq!(
         table(&connection, "SELECT seat || ' ' || advanced FROM seat_head"),
         ["1:a5:agent1:x 2"]
+    );
+}
+
+/// A fact keeps the due time of its last state, and none once a step moves it with none.
+///
+/// Scenario: three steps of the plane on the fact `f`: the first makes it due at 9, the second
+/// moves it due at 4, and the third moves it with no due time (§8.2), committed on a schema in
+/// memory and read from the table of facts, since the read by due time is not built.
+///
+/// Expected behavior:
+/// - each lands, at revisions 1, 2 and 3;
+/// - after each, the fact's due time is 9, then 4, then none.
+#[test]
+fn a_fact_keeps_the_due_time_of_its_last_state_and_none_once_moved_with_none() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    schema::make(&mut connection).unwrap();
+    let due = |connection: &Connection| -> Option<i64> {
+        connection
+            .query_row("SELECT due FROM fact WHERE id = 'f'", [], |row| row.get(0))
+            .unwrap()
+    };
+    let moved = |on: Bookmark, id: &str, due: Option<u64>| {
+        let mut moved = step(on, id, b"");
+        moved.facts[0].keys.due = due.map(Time);
+        moved
+    };
+
+    let mut landed = Vec::new();
+    let mut kept = Vec::new();
+    for (on, id, when) in [
+        (EMPTY, "one", Some(9)),
+        (at(1), "two", Some(4)),
+        (at(2), "three", None),
+    ] {
+        landed.push(commit(&mut connection, &moved(on, id, when)));
+        kept.push(due(&connection));
+    }
+
+    assert_eq!(
+        landed,
+        [
+            Ok(Commit::Landed(at(1))),
+            Ok(Commit::Landed(at(2))),
+            Ok(Commit::Landed(at(3)))
+        ]
+    );
+    assert_eq!(kept, [Some(9), Some(4), None]);
+}
+
+/// A fact keeps the revision of the step that last moved it.
+///
+/// Scenario: three steps of the plane on a schema in memory: the first makes the fact `f`, the
+/// second moves no fact, and the third moves `f` again (§1.2); read from the table of facts, since
+/// no call of the port reads a fact's revision yet.
+///
+/// Expected behavior:
+/// - each lands, at revisions 1, 2 and 3;
+/// - after each, the fact's revision is 1, then 1, then 3.
+#[test]
+fn a_fact_keeps_the_revision_of_the_step_that_last_moved_it() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    schema::make(&mut connection).unwrap();
+    let revision = |connection: &Connection| -> i64 {
+        connection
+            .query_row("SELECT revision FROM fact WHERE id = 'f'", [], |row| {
+                row.get(0)
+            })
+            .unwrap()
+    };
+    let mut still = step(at(1), "two", b"");
+    still.facts.clear();
+
+    let kept: Vec<_> = [step(EMPTY, "one", b""), still, step(at(2), "three", b"")]
+        .iter()
+        .map(|made| (commit(&mut connection, made), revision(&connection)))
+        .collect();
+
+    let landed = |revision| Ok(Commit::Landed(at(revision)));
+    assert_eq!(kept, [(landed(1), 1), (landed(2), 1), (landed(3), 3)]);
+}
+
+/// What a step adds to a measure stands at the time of its last entry, under its last revision.
+///
+/// Scenario: a step of the plane of two entries, at the times 3 and 5, that adds 3 to a measure
+/// for the seat, committed on a schema in memory and read from the table of what steps append
+/// (§1.4): the kernel stamps an appended amount with the time of its step's last entry.
+///
+/// Expected behavior:
+/// - it lands at revision 2;
+/// - its amount is kept once, under revision 2 and at the time 5.
+#[test]
+fn what_a_step_adds_to_a_measure_stands_at_the_time_of_its_last_entry() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    schema::make(&mut connection).unwrap();
+    let mut two = step(EMPTY, "one", b"");
+    two.entries[0].time = Time(3);
+    let mut later = step(at(1), "two", b"").entries;
+    later[0].time = Time(5);
+    two.entries.append(&mut later);
+
+    let landed = commit(&mut connection, &two);
+
+    assert_eq!(landed, Ok(Commit::Landed(at(2))));
+    assert_eq!(
+        table(
+            &connection,
+            "SELECT revision || ' ' || time || ' ' || amount FROM appended"
+        ),
+        ["2 5 3"]
     );
 }

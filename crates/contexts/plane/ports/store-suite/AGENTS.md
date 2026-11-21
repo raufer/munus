@@ -10,7 +10,7 @@ The crate `store-suite`, the store port's suite: it imports `store` and `kernel`
 - **The suite drives no future and starts no thread:** work at once goes through `munus_store_suite::Factory::apart`, so that each store runs the suite on its own runtime. Held by the proofs.
 - **A clause makes its calls, then judges the answers in `src/judge.rs`,** so that each judgment is tested with no store. Held by `src/judge/tests.rs`.
 - **The suite's own tests run on a store that has built nothing,** because there is no fake of the store. Held by `tests/store-suite/unbuilt.rs`.
-- **The wrapper faults at two points of the commit, and passes every other call,** so that a test names where a fault falls. Held by `tests/store-suite/faults.rs`.
+- **The wrapper faults at two points of the commit, and passes every other call, defaulted or not,** so that a test names where a fault falls. Held by `tests/store-suite/faults.rs`.
 - **Durability is held by ending a child process inside its commits,** and two cases that must fail (`docs/store.md`). Held by `tests/store-suite/kills.rs`.
 - **A store's tests run the suite under a limit of time, and with a clock that runs back,** because a call that never returns hangs its clause, and a clock that never runs back proves no guard (`docs/store.md`). Held by each store's tests.
 

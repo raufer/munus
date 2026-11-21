@@ -12,8 +12,8 @@
 //!
 //! | Module | The group it holds | Its clauses |
 //! |---|---|---|
-//! | [`ledger`] | a step: the reads by id, by party and by overlap of regions, the store's time and the one commit | the unit, the order, the whole step, the era, the id, writers and readers at once, what is kept |
-//! | [`beside`] | what takes no revision | a signal's last value, a refusal's count, the last time the plane could admit, the commit that rests on a signal |
+//! | [`ledger`] | a step: the reads by id, by party and by overlap of regions, the read of one group of a measure over a window, the store's time and the one commit | the unit, the order, the whole step, the era, the id, writers and readers at once, what is kept, a measure over a window |
+//! | [`beside`] | what takes no revision | a signal's last value, a refusal's count, the last time the plane could admit, the commit that rests on a signal, a number past what a store's integer holds |
 //! | [`courier`] | the courier, and the read by due time | the time asked and not the store's clock, the earliest first across spaces and the limit, what steps move, a signal's due time, the read by due time |
 //! | [`followers`] | followers | the feed in revision order, content byte for byte, a cursor too old, a follower beside a writer, a follower's cursor |
 //! | [`operator`] | the operator | a restore and its era, a backup beside a writer, the order and time across a restore, a stale era, the sink and the supply, an export and an import, the era after an import, an import refused, an export beside a writer |
@@ -38,8 +38,8 @@
 //! [`kills`] holds durability through a child process that each store's tests start and end,
 //! by [`kills::Ends`].
 //!
-//! What the suite does not hold yet: what a step adds to a measure and the seats whose head it
-//! advances, which a step writes and no call of the port reads back; overlap of a prefix or an
+//! What the suite does not hold yet: the seats whose head a step advances, which a step writes
+//! and no call of the port reads back; overlap of a prefix or an
 //! interval of seats; that an entry's time is not after the store's own; how a signal's due time
 //! and a fact's combine for one thing, which is not settled; what takes no revision, and a
 //! follower's cursor, across a backup, a restore, an export and an import, which the port does

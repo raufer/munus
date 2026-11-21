@@ -2,51 +2,58 @@
 //! The one write: a step committed in one `BEGIN IMMEDIATE` transaction, which takes the write
 //! lock before its first read, so that what it checks is what it writes on.
 //!
-//! It checks in the port's order, and writes nothing on any answer but a landing: the era; the
-//! space's head against the one the step expects; the signals the step rests on, which are not
-//! built; then the step's form, one check at a time over the whole step: an entry, each entry
-//! next, no time behind, no id recorded (§9, clauses 2, 3 and 9). A fact that carries a region or
-//! a due time is not built either. Then it writes the entries and their content, the facts and
-//! their rows by party, what the step adds to each measure, the seats whose head it advances, and
-//! last the space's head, and commits. The era and the head are read here, and a read reads them
-//! as a commit does.
+//! Before any statement, each number the step names is held below 2^63, and a step that names a
+//! greater one is refused whole. Then it checks in the port's order, and writes nothing on any
+//! answer but a landing: the era, compared in the statement that reads the space's head; the
+//! head against the one the step expects; each signal the step rests on, every changed one named
+//! in the step's order; then the step's form, one check at a time over the whole step: an entry,
+//! each entry next, no time behind, no id recorded (§9, clauses 2, 3 and 9). A fact that covers a
+//! prefix or an interval of seats is not built. Then it writes the entries and their content, the
+//! facts with their due times and their rows by party and by region, what the step adds to each
+//! measure, the seats whose head it advances, and last the space's head, and commits.
+//!
+//! This store needs no fence in the statement that moves the head, because the write lock is
+//! taken before the first read, so no writer comes between that read and the move; a store that
+//! takes no lock first moves the head by a statement that matches the era and the expected head,
+//! and finds whether it moved. The era and the head are read here, and a read reads them as a
+//! commit does.
 
 use std::collections::BTreeSet;
 
-use kernel::shape::ledger::{Bookmark, Generation, Revision, Space, Time};
+use kernel::shape::ledger::{Bookmark, Generation, Id, Revision, Signal, Space, Time};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use store::{Commit, Era, Error, Moved, Recorded, Step};
 
 use crate::fault::fault;
 use crate::keys::{self, natural, number};
 
-/// Commits a step if its era is the store's and the space's head the one it expects.
+/// The kept form of each region of each fact of a step, in the order of the facts.
+type Regions = Vec<Vec<(String, String)>>;
+
+/// Commits a step if its numbers are below 2^63, its era is the store's, the space's head the one
+/// it expects and each signal it rests on unchanged.
 pub(crate) fn commit(connection: &mut Connection, step: &Step) -> Result<Commit, Error> {
+    bounded(step)?;
     let commit = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(fault)?;
-    if era(&commit)? != step.era {
+    let (current, now) = era_and_head(&commit, &step.space, step.era)?;
+    if !current {
         return Err(Error::StaleEra);
     }
-    let now = head(&commit, &step.space)?;
     if now.at != step.expected {
         return Ok(Commit::Moved(Moved::Head { now: now.at }));
     }
-    if !step.signals.is_empty() {
-        return Err(Error::NotBuilt);
+    let changed = changed(&commit, step)?;
+    if !changed.is_empty() {
+        return Ok(Commit::Moved(Moved::Signal { changed }));
     }
     let Some(last) = step.entries.last() else {
         return Err(Error::EmptyStep);
     };
     checked(&commit, step, &now)?;
-    let keyed = step
-        .facts
-        .iter()
-        .any(|fact| !fact.keys.regions.is_empty() || fact.keys.due.is_some());
-    if keyed {
-        return Err(Error::NotBuilt);
-    }
-    write(&commit, step, last.at)?;
+    let regions = regions(step)?;
+    write(&commit, step, last, &regions)?;
     commit
         .execute(
             "INSERT INTO head (space, generation, revision, time) VALUES (?1, ?2, ?3, ?4)
@@ -62,6 +69,75 @@ pub(crate) fn commit(connection: &mut Connection, step: &Step) -> Result<Commit,
         .map_err(fault)?;
     commit.commit().map_err(fault)?;
     Ok(Commit::Landed(last.at))
+}
+
+/// Holds each number a step names below 2^63: its era, the head it expects, each entry's
+/// generation, revision and time, each guard's time and each fact's due time.
+fn bounded(step: &Step) -> Result<(), Error> {
+    let named = [
+        step.era.0,
+        step.expected.generation.0,
+        step.expected.revision.0,
+    ];
+    let entries = step
+        .entries
+        .iter()
+        .flat_map(|entry| [entry.at.generation.0, entry.at.revision.0, entry.time.0]);
+    let guards = step.signals.iter().map(|guard| guard.at.0);
+    let dues = step
+        .facts
+        .iter()
+        .filter_map(|fact| fact.keys.due.map(|due| due.0));
+    for each in named.into_iter().chain(entries).chain(guards).chain(dues) {
+        number(each)?;
+    }
+    Ok(())
+}
+
+/// Returns whether the store's era is `era`, compared in the statement that reads the space's
+/// head, and the head.
+fn era_and_head(commit: &Transaction<'_>, space: &Space, era: Era) -> Result<(bool, Head), Error> {
+    let (current, generation, revision, time): (bool, Option<i64>, Option<i64>, Option<i64>) =
+        commit
+            .query_row(
+                "SELECT (SELECT era FROM era) = ?1, head.generation, head.revision, head.time
+                 FROM (SELECT 1) LEFT JOIN head ON head.space = ?2",
+                params![number(era.0)?, keys::space(space)],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .map_err(fault)?;
+    let kept = generation
+        .zip(revision)
+        .zip(time)
+        .map(|((generation, revision), time)| (generation, revision, time));
+    Ok((current, standing(kept)?))
+}
+
+/// Returns each signal the step rests on whose last value is not the one it was read at, or
+/// that has none, in the order the step names them. A guard carries the time of the value
+/// alone, so two values of one signal kept at one time are one value to it.
+fn changed(commit: &Transaction<'_>, step: &Step) -> Result<Vec<(Signal, Id)>, Error> {
+    let mut last = commit
+        .prepare("SELECT at FROM signal WHERE space = ?1 AND signal = ?2 AND about = ?3")
+        .map_err(fault)?;
+    let mut changed = Vec::new();
+    for guard in &step.signals {
+        let kept: Option<i64> = last
+            .query_row(
+                params![
+                    keys::space(&step.space),
+                    keys::signal(guard.signal),
+                    guard.about.0
+                ],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(fault)?;
+        if kept != Some(number(guard.at.0)?) {
+            changed.push((guard.signal, guard.about.clone()));
+        }
+    }
+    Ok(changed)
 }
 
 /// Checks the step's form after the head, one check at a time over the whole step: each entry
@@ -114,11 +190,35 @@ fn recorded(commit: &Transaction<'_>, space: &Space, entries: &[Recorded]) -> Re
     Ok(false)
 }
 
-/// Writes what a step holds but the head: its entries and their content, its facts and their
-/// rows by party, what it adds to each measure and the seats whose head it advances.
-fn write(commit: &Transaction<'_>, step: &Step, last: Bookmark) -> Result<(), Error> {
+/// Returns the kept form of each region each fact covers, in the order of the facts.
+///
+/// # Errors
+///
+/// [`Error::NotBuilt`] when a fact covers a prefix or an interval of seats, whose overlap waits
+/// for the kernel's own function of it.
+fn regions(step: &Step) -> Result<Regions, Error> {
+    step.facts
+        .iter()
+        .map(|fact| {
+            fact.keys
+                .regions
+                .iter()
+                .map(|region| keys::region(region).ok_or(Error::NotBuilt))
+                .collect()
+        })
+        .collect()
+}
+
+/// Writes what a step holds but the head: its entries and their content, its facts with their
+/// rows, what it adds to each measure and the seats whose head it advances.
+fn write(
+    commit: &Transaction<'_>,
+    step: &Step,
+    last: &Recorded,
+    regions: &Regions,
+) -> Result<(), Error> {
     let space = keys::space(&step.space);
-    let revision = number(last.revision.0)?;
+    let (revision, time) = (number(last.at.revision.0)?, number(last.time.0)?);
     let mut entry = commit
         .prepare(
             "INSERT INTO entry (space, revision, generation, time, author, id, written)
@@ -145,25 +245,8 @@ fn write(commit: &Transaction<'_>, step: &Step, last: Bookmark) -> Result<(), Er
             .execute(params![space, at, made.content])
             .map_err(fault)?;
     }
-    facts(commit, step, revision)?;
-    let mut measure = commit
-        .prepare(
-            "INSERT INTO measure (space, revision, place, measure, party_group, amount)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        )
-        .map_err(fault)?;
-    for (place, added) in step.measures.iter().enumerate() {
-        measure
-            .execute(params![
-                space,
-                revision,
-                i64::try_from(place).map_err(|_| Error::NotBuilt)?,
-                added.measure.name.0,
-                keys::group(&added.group),
-                added.amount
-            ])
-            .map_err(fault)?;
-    }
+    facts(commit, step, revision, regions)?;
+    appended(commit, step, revision, time)?;
     let mut advanced = commit
         .prepare(
             "INSERT INTO seat_head (space, seat, advanced) VALUES (?1, ?2, 1)
@@ -178,30 +261,77 @@ fn write(commit: &Transaction<'_>, step: &Step, last: Bookmark) -> Result<(), Er
     Ok(())
 }
 
-/// Writes each fact the step made or moved at its new state, and its rows by party in place of
-/// the ones before.
-fn facts(commit: &Transaction<'_>, step: &Step, revision: i64) -> Result<(), Error> {
+/// Writes what the step adds to each group of a measure, under the revision and at the time of
+/// its last entry, in the order the step names them.
+fn appended(commit: &Transaction<'_>, step: &Step, revision: i64, time: i64) -> Result<(), Error> {
+    let mut appended = commit
+        .prepare(
+            "INSERT INTO appended (space, revision, place, measure, grouped, time, amount)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        )
+        .map_err(fault)?;
+    for (place, added) in step.measures.iter().enumerate() {
+        appended
+            .execute(params![
+                keys::space(&step.space),
+                revision,
+                i64::try_from(place).map_err(|_| Error::TooLarge)?,
+                added.measure.name.0,
+                keys::group(&added.group),
+                time,
+                added.amount
+            ])
+            .map_err(fault)?;
+    }
+    Ok(())
+}
+
+/// Writes each fact the step made or moved at its new state and due time, and its rows by party
+/// and by region in place of the ones before.
+fn facts(
+    commit: &Transaction<'_>,
+    step: &Step,
+    revision: i64,
+    regions: &Regions,
+) -> Result<(), Error> {
     let space = keys::space(&step.space);
     let mut fact = commit
         .prepare(
-            "INSERT INTO fact (space, id, written, revision) VALUES (?1, ?2, ?3, ?4)
+            "INSERT INTO fact (space, id, written, revision, due) VALUES (?1, ?2, ?3, ?4, ?5)
              ON CONFLICT (space, id) DO UPDATE SET written = excluded.written,
-                 revision = excluded.revision",
+                 revision = excluded.revision, due = excluded.due",
         )
         .map_err(fault)?;
     let mut cleared = commit
         .prepare("DELETE FROM fact_party WHERE space = ?1 AND fact = ?2")
         .map_err(fault)?;
+    let mut uncovered = commit
+        .prepare("DELETE FROM fact_region WHERE space = ?1 AND fact = ?2")
+        .map_err(fault)?;
     let mut named = commit
         .prepare("INSERT OR IGNORE INTO fact_party (space, party, fact) VALUES (?1, ?2, ?3)")
         .map_err(fault)?;
-    for moved in &step.facts {
-        fact.execute(params![space, moved.id.0, moved.written, revision])
+    let mut covered = commit
+        .prepare(
+            "INSERT OR IGNORE INTO fact_region (space, role, point, fact) VALUES (?1, ?2, ?3, ?4)",
+        )
+        .map_err(fault)?;
+    for (moved, covers) in step.facts.iter().zip(regions) {
+        let due = moved.keys.due.map(|due| number(due.0)).transpose()?;
+        fact.execute(params![space, moved.id.0, moved.written, revision, due])
             .map_err(fault)?;
         cleared.execute(params![space, moved.id.0]).map_err(fault)?;
+        uncovered
+            .execute(params![space, moved.id.0])
+            .map_err(fault)?;
         for party in &moved.keys.parties {
             named
                 .execute(params![space, keys::party(party), moved.id.0])
+                .map_err(fault)?;
+        }
+        for (role, point) in covers {
+            covered
+                .execute(params![space, role, point, moved.id.0])
                 .map_err(fault)?;
         }
     }
@@ -235,6 +365,12 @@ pub(crate) fn head(connection: &Connection, space: &Space) -> Result<Head, Error
         )
         .optional()
         .map_err(fault)?;
+    standing(kept)
+}
+
+/// Returns the head a space's kept row says, the head of a space with no entry where it has
+/// none.
+fn standing(kept: Option<(i64, i64, i64)>) -> Result<Head, Error> {
     let Some((generation, revision, time)) = kept else {
         let empty = Bookmark {
             generation: Generation(0),
