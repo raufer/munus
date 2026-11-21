@@ -7,7 +7,7 @@ use store::{Commit, Era, Error, Moved, Read, Recorded, Row};
 
 use super::{
     Answered, chained, entry_seen_whole, equal, head, landed, moved_head, moved_signals,
-    never_back, one_landed, one_revision, refused, rows, step_whole,
+    never_back, one_landed, one_revision, refused, rows, step_whole, unread,
 };
 use crate::fixture::{EMPTY, at, author, entry, head_after, linked};
 
@@ -435,4 +435,59 @@ fn two_values_are_judged_one_and_what_differs_is_said() {
 
     assert_eq!(same, Ok(()));
     assert_eq!(other, Err("the count is 2, where 3 was due".to_owned()));
+}
+
+/// What one read at one revision found is said in words that do not grow with what it found.
+///
+/// Scenario: a read of the wide facts at the head of revision 100 from a store that keeps a row
+/// for every value a fact ever had in place of its last, so that each of the fifty facts reads at
+/// every value from 1 to 100.
+///
+/// Expected behavior:
+/// - it is found, and what is found says how many rows against how many were due, how many
+///   values from which to which, and the first row off the value of the head's step;
+/// - it holds fewer than four hundred characters.
+#[test]
+fn what_one_read_at_one_revision_found_is_said_in_words_that_do_not_grow() {
+    let mut kept = Vec::new();
+    for k in 1..=100_u64 {
+        for f in 0..50 {
+            kept.push((format!("f{f}"), k.to_string().into_bytes()));
+        }
+    }
+    let every: Vec<(&str, &[u8])> = kept
+        .iter()
+        .map(|(id, written)| (id.as_str(), written.as_slice()))
+        .collect();
+
+    let said = one_revision(&read_of(at(1, 100), &every), 50);
+
+    let said = said.unwrap_err();
+    assert_eq!(
+        said,
+        "one read of the wide facts by party at the head at (1, 100) found 5000 rows, where 50 \
+         rows at 100, the step of that head, were due; they hold 100 values from 1 to 100 and 0 \
+         rows that write no number, and the first row off it is `f0` at 1"
+    );
+    assert!(said.len() < 400, "{}", said.len());
+}
+
+/// A reader that made no read after a commit is named, with the commit and the looks.
+///
+/// Scenario: reader 1 beside a writer made no read after commit 7 while the writer looked for it
+/// ten million times.
+///
+/// Expected behavior:
+/// - what is found names the reader, the commit and the looks, and says its read did not
+///   return.
+#[test]
+fn a_reader_that_made_no_read_after_a_commit_is_named() {
+    let found = unread(1, 7, 10_000_000);
+
+    assert_eq!(
+        found,
+        "reader 1 beside the writer made no read after commit 7, in 10000000 looks of the writer \
+         giving way: its read did not return; if the store is right and slow, raise \
+         `Factory::patience`"
+    );
 }

@@ -9,12 +9,21 @@
 use std::fmt::Debug;
 
 use kernel::shape::ledger::{Bookmark, Id, Signal, Time};
-use store::{Commit, Error, Moved, Read, Recorded, Step};
+use store::{Commit, Error, Moved, Read, Recorded};
 
 use crate::fixture::{EMPTY, at, head_after, next, size};
 
-/// How many bytes of what was written a message shows.
-const SHOWN: usize = 24;
+mod due;
+mod feed;
+mod held;
+mod kills;
+mod words;
+
+pub(crate) use due::due;
+pub(crate) use feed::{ended, fed, page, too_old};
+pub(crate) use held::{Held, heads, held, refused as refused_heads};
+pub(crate) use kills::{enough, in_order, inside, kept, last_said, not_stopped};
+pub(crate) use words::{about, bytes, few, first_difference, shown};
 
 /// Holds what a commit answered, with the step it answered, in words.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,47 +32,6 @@ pub(crate) struct Answered {
     pub(crate) answer: Result<Commit, Error>,
     /// The step it answered: its space, its era, the head it expected and its entries.
     pub(crate) step: String,
-}
-
-/// Returns a step in words: its space, its era, the head it expected and its entries' ids.
-pub(crate) fn about(step: &Step) -> String {
-    let ids: Vec<String> = step
-        .entries
-        .iter()
-        .map(|entry| format!("`{}`", entry.id.0))
-        .collect();
-    format!(
-        "the step in `{}` of era {} on the head at {}, with the entries [{}]",
-        step.space.0.0,
-        step.era.0,
-        shown(step.expected),
-        ids.join(", ")
-    )
-}
-
-/// Returns a bookmark as its generation and revision.
-pub(crate) fn shown(at: Bookmark) -> String {
-    format!("({}, {})", at.generation.0, at.revision.0)
-}
-
-/// Returns bytes in words: how many, and the start of them, escaped.
-pub(crate) fn bytes(written: &[u8]) -> String {
-    let start: String = written
-        .iter()
-        .take(SHOWN)
-        .map(|b| b.escape_ascii().to_string())
-        .collect();
-    let more = if written.len() > SHOWN { "…" } else { "" };
-    format!("{} bytes `{start}{more}`", written.len())
-}
-
-/// Returns the place of the first byte at which two runs of bytes differ, where they do.
-fn first_difference(found: &[u8], due: &[u8]) -> Option<usize> {
-    found
-        .iter()
-        .zip(due)
-        .position(|(one, other)| one != other)
-        .or_else(|| (found.len() != due.len()).then(|| found.len().min(due.len())))
 }
 
 /// Returns what a commit answered, in words.
@@ -142,7 +110,7 @@ fn listed(rows: &[(String, Vec<u8>)]) -> String {
         .iter()
         .map(|(id, written)| format!("`{id}` ({})", bytes(written)))
         .collect();
-    format!("[{}]", each.join(", "))
+    format!("[{}]", few(&each))
 }
 
 /// Holds that a read found exactly these rows, each once, in any order; `what` says which read.
@@ -231,9 +199,10 @@ pub(crate) fn step_whole(read: &Read) -> Result<u64, String> {
                 .map(|row| format!("`{}` ({})", row.id.0, bytes(&row.written)))
                 .collect();
             Err(format!(
-                "a read of the workload's facts by party saw [{}] at the head at {}, which is no \
-                 whole step",
-                found.join(", "),
+                "a read of the workload's facts by party saw {} rows [{}] at the head at {}, which \
+                 is no whole step",
+                found.len(),
+                few(&found),
                 shown(read.head)
             ))
         }
@@ -277,12 +246,43 @@ pub(crate) fn one_revision(read: &Read, facts: usize) -> Result<u64, String> {
         {
             Ok(*k)
         }
-        None | Some(Some(_) | None) => Err(format!(
-            "one read of the wide facts by party at the head at {} found the values {values:?}, \
-             where {facts} rows of the step at that head were due",
-            shown(read.head)
-        )),
+        None | Some(Some(_) | None) => Err(spread(read, &values, facts)),
     }
+}
+
+/// Returns what one read at one revision found in words that do not grow with what it found:
+/// how many rows against how many were due, how many values from which to which, and the first
+/// row off the value of the head's step.
+fn spread(read: &Read, values: &[Option<u64>], facts: usize) -> String {
+    let due = read.head.revision.0;
+    let mut numbers: Vec<u64> = values.iter().flatten().copied().collect();
+    numbers.sort_unstable();
+    numbers.dedup();
+    let range = match (numbers.first(), numbers.last()) {
+        (Some(low), Some(high)) => format!(" from {low} to {high}"),
+        (Some(_) | None, Some(_) | None) => String::new(),
+    };
+    let unread = values.iter().filter(|value| value.is_none()).count();
+    let off = read
+        .rows
+        .iter()
+        .zip(values)
+        .find(|(_, value)| **value != Some(due))
+        .map_or_else(
+            || "no row is off it".to_owned(),
+            |(row, value)| {
+                let value = value.map_or_else(|| "no number".to_owned(), |k| k.to_string());
+                format!("the first row off it is `{}` at {value}", row.id.0)
+            },
+        );
+    format!(
+        "one read of the wide facts by party at the head at {} found {} rows, where {facts} rows \
+         at {due}, the step of that head, were due; they hold {} values{range} and {unread} rows \
+         that write no number, and {off}",
+        shown(read.head),
+        values.len(),
+        numbers.len()
+    )
 }
 
 /// Holds that a chain read back whole: each entry's bytes as committed, in the order
@@ -340,6 +340,25 @@ pub(crate) fn never_back(what: &str, earlier: Time, later: Time) -> Result<(), S
             earlier.0, later.0
         ))
     }
+}
+
+/// Returns what a writer found of a reader beside it that made no read after a commit, however
+/// long it was given: which reader, after which commit, and how many looks.
+pub(crate) fn unread(reader: usize, commit: u64, looks: u64) -> String {
+    format!(
+        "reader {reader} beside the writer made no read after commit {commit}, in {looks} looks \
+         of the writer giving way: its read did not return; if the store is right and slow, \
+         raise `Factory::patience`"
+    )
+}
+
+/// Returns what a writer found of a copy beside it that did not begin, however long it was
+/// given: after which commit, and how many looks.
+pub(crate) fn unbegun(commit: u64, looks: u64) -> String {
+    format!(
+        "the copy beside the writer did not begin after commit {commit}, in {looks} looks of the \
+         writer giving way; if the store is right and slow, raise `Factory::patience`"
+    )
 }
 
 #[cfg(test)]

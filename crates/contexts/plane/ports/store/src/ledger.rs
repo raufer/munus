@@ -147,7 +147,7 @@ pub struct Recorded {
     pub at: Bookmark,
     /// The ledger's time.
     pub time: Time,
-    /// Its author: the principal and the seat it named, or the plane.
+    /// Its author: the principal and the seat it named, the scope's owner, or the plane.
     pub author: Author,
     /// The id it is recorded under, with its author: the record of the id (§9, clause 3).
     pub id: Id,

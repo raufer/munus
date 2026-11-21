@@ -3,12 +3,12 @@
 //! from one, a step whole or not at all, the head and the era a commit rests on, and the order
 //! in which a commit checks them.
 
-use store::{By, Era, Error, Ledger};
+use store::{By, Era, Error, Keys, Ledger};
 
 use super::Clause;
 use crate::calls::{commit, entries_read_back, found, found_at, head_is, opened, steps, unwritten};
 use crate::fixture::{
-    EMPTY, at, author, entry, head_after, id, ids, next, party, space, step, workload,
+    EMPTY, at, author, entry, fact, head_after, id, ids, next, party, space, step, workload,
 };
 use crate::{Broken, Factory, Ran, judge};
 
@@ -17,7 +17,8 @@ use crate::{Broken, Factory, Ran, judge};
 ///
 /// A step on one space lands on the head read before another space's step landed, each space
 /// counts its own revisions, and its facts and ids are its own: the same author's id lands in
-/// two spaces. The installation's ledger is a space to a store, so any two spaces hold it.
+/// two spaces, and a read by an entry's or a fact's id in one space finds nothing written under
+/// it in the other. The installation's ledger is a space to a store, so any two spaces hold it.
 ///
 /// # Errors
 ///
@@ -51,6 +52,15 @@ where
                 &[("steps", b"1"), ("size", b"2")],
             )
             .await?;
+            let own = vec![entry(next(head_after(1)), 1, &author("p"), "own", b"own")];
+            let facts = vec![fact("own", b"own", Keys::default())];
+            let landed = commit(&store, step(&b, era, head_after(1), own, facts)).await;
+            judge::landed(&landed, next(head_after(1)))?;
+            found(&store, &b, By::Entry(id("own")), &[("own", b"own")]).await?;
+            found(&store, &b, By::Fact(id("own")), &[("own", b"own")]).await?;
+            found(&store, &a, By::Entry(id("own")), &[]).await?;
+            found(&store, &a, By::Fact(id("own")), &[]).await?;
+            unwritten(&store, &b, &ids(2)).await?;
             Ok(Ran::Held)
         }
         .await,
@@ -61,8 +71,9 @@ where
 /// repeats a revision is refused (§1.1).
 ///
 /// Forty steps of one to four entries land at contiguous revisions, each read back by its id;
-/// an entry two past the head, one at the head, and two of one step at one revision are each
-/// refused as not next, and leave nothing.
+/// an entry two past the head, one at the head, two of one step at one revision, and one of the
+/// next generation at the head's revision or the one before it are each refused as not next,
+/// and leave nothing. One of the next generation at the next revision then lands.
 ///
 /// # Errors
 ///
@@ -78,22 +89,28 @@ where
             let (_place, store, s, era) = opened(factory).await?;
             let last = steps(&store, &s, era, 1, STEPS).await?;
             head_is(&store, &s, last).await?;
-            let p = author("p");
+            let (p, r) = (author("p"), last.revision.0);
             let refused = [
-                vec![entry(at(1, last.revision.0 + 2), STEPS, &p, "gap", b"gap")],
+                vec![entry(at(1, r + 2), STEPS, &p, "gap", b"gap")],
                 vec![entry(last, STEPS, &p, "repeat", b"repeat")],
                 vec![
                     entry(next(last), STEPS, &p, "one", b"one"),
                     entry(next(last), STEPS, &p, "two", b"two"),
                 ],
+                vec![entry(at(2, r), STEPS, &p, "same", b"same")],
+                vec![entry(at(2, r - 1), STEPS, &p, "earlier", b"earlier")],
             ];
             for entries in refused {
                 let answer = commit(&store, step(&s, era, last, entries, Vec::new())).await;
                 judge::refused(&answer, Error::NotNext)?;
             }
             head_is(&store, &s, last).await?;
-            unwritten(&store, &s, &["gap", "repeat", "one", "two"]).await?;
+            let named = ["gap", "repeat", "one", "two", "same", "earlier"];
+            unwritten(&store, &s, &named).await?;
             entries_read_back(&store, &s, era, 1, STEPS).await?;
+            let later = vec![entry(at(2, r + 1), STEPS, &p, "later", b"later")];
+            let answer = commit(&store, step(&s, era, last, later, Vec::new())).await;
+            judge::landed(&answer, at(2, r + 1))?;
             Ok(Ran::Held)
         }
         .await,
@@ -181,12 +198,13 @@ where
     )
 }
 
-/// Holds that a step of the era after the store's is refused, and writes nothing.
+/// Holds that a step of an era that is not the store's is refused, and writes nothing.
 ///
-/// The era is the one a read gives; a step of the era after it is refused as of a stale era,
-/// writing neither its entries nor its facts, and the same step of the store's era lands. A
-/// step of an earlier era needs a store whose era has moved, which only a restore does: that is
-/// the operator's group, and this clause does not hold it.
+/// The era is the one a read gives; a step of the era after it, and of the era before it
+/// wherever the store's era is past 0, is refused as of a stale era, writing neither its entries
+/// nor its facts, and the same step of the store's era lands. A store's era moves only by a
+/// restore or an import, so the operator's group moves it and tries the era before on every
+/// store.
 ///
 /// # Errors
 ///
@@ -199,11 +217,14 @@ where
     clause.judged(
         async {
             let (_place, store, s, era) = opened(factory).await?;
-            let later = Era(era.0.wrapping_add(1));
-            let answer = commit(&store, workload(&s, later, 1)).await;
-            judge::refused(&answer, Error::StaleEra)?;
-            unwritten(&store, &s, &ids(1)).await?;
-            found_at(&store, &s, By::Party(party()), &[], EMPTY).await?;
+            let earlier = era.0.checked_sub(1).map(Era);
+            let others = [Some(Era(era.0.wrapping_add(1))), earlier];
+            for other in others.into_iter().flatten() {
+                let answer = commit(&store, workload(&s, other, 1)).await;
+                judge::refused(&answer, Error::StaleEra)?;
+                unwritten(&store, &s, &ids(1)).await?;
+                found_at(&store, &s, By::Party(party()), &[], EMPTY).await?;
+            }
             steps(&store, &s, era, 1, 1).await?;
             Ok(Ran::Held)
         }
