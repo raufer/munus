@@ -118,32 +118,66 @@ fn what_has_fallen_due_by_an_act_s_time_is_its_lease_its_term_or_its_absence() {
     }
 }
 
-/// Where a hold's lease and its term have both run out by an act's time, the lease ends it at its
-/// own end, in either order, while the hold first fell due at the earlier of the two.
+/// A hold ends at the first of its ends: where its lease and its term have both run out by an
+/// act's time, the earlier ends it, the lease at one instant; and a lease broken by presence leaves
+/// its term to end it.
 ///
 /// Scenario: ana's registration of `agent/ana`, taken and renewed at 0, looked at 200: under a
-/// lease of 140 broken by work and a term of 100; under a lease of 100 and a term of 140; and,
-/// under the first, looked at 120, when only the term has run out (§3.2; §8.1, step 4).
+/// lease of 140 broken by work and a term of 100; under a lease of 100 and a term of 140; under a
+/// lease and a term both of 100; under the first, looked at 120, when only the term has run out;
+/// and under a lease of no silence broken by presence and a term of 15, its seat attended, looked
+/// at 20 (§3.2; §5, a fact ends at the first of its ends; §8.1, step 4).
 ///
 /// Expected behavior:
-/// - with the term the earlier, it ends by its lease at 140, and first fell due at 100;
-/// - with the lease the earlier, it ends by its lease at 100, and first fell due at 100;
-/// - at 120, with only the term run out, it ends by its term at 100.
+/// - with the term the earlier, it expires at 100, which is when it first fell due;
+/// - with the lease the earlier, it lapses at 100, which is when it first fell due;
+/// - with both at 100, it lapses at 100;
+/// - at 120 it expires at 100;
+/// - broken by presence and attended, it expires at its term, 15.
 #[test]
-fn where_lease_and_term_have_both_run_out_the_lease_ends_the_hold_in_either_order() {
+fn a_hold_ends_at_the_first_of_its_ends_and_presence_leaves_its_term() {
     let live = registration("ana", &seat("agent", "ana"), 1);
     let term_first = role(Some((140, Breaks::Work)), Some(100));
     let lease_first = role(Some((100, Breaks::Work)), Some(140));
+    let at_once = role(Some((100, Breaks::Work)), Some(100));
+    let present = role(Some((0, Breaks::Presence)), Some(15));
 
     let ended = |role: &Role, now: u64| end::due(role, &live, None, None, Time(now));
 
     assert_eq!(
         (ended(&term_first, 200), due(&term_first, &live)),
-        (Ok(Some((Time(140), Lapse::Lease))), Some(Time(100)))
+        (Ok(Some((Time(100), Lapse::Term))), Some(Time(100)))
     );
     assert_eq!(
         (ended(&lease_first, 200), due(&lease_first, &live)),
         (Ok(Some((Time(100), Lapse::Lease))), Some(Time(100)))
     );
+    assert_eq!(ended(&at_once, 200), Ok(Some((Time(100), Lapse::Lease))));
     assert_eq!(ended(&term_first, 120), Ok(Some((Time(100), Lapse::Term))));
+    assert_eq!(
+        end::due(&present, &live, None, Some(true), Time(20)),
+        Ok(Some((Time(15), Lapse::Term)))
+    );
+}
+
+/// A term counts from the take, whatever renewed the hold since.
+///
+/// Scenario: ana's registration of `agent/ana`, taken at 0 and renewed at 50, under a term of 100
+/// and no lease, looked at 100 (§3.2).
+///
+/// Expected behavior:
+/// - it expires at 100, which is also when it first fell due.
+#[test]
+fn a_term_counts_from_the_take_whatever_renewed_the_hold_since() {
+    let mut live = registration("ana", &seat("agent", "ana"), 1);
+    live.renewed = Time(50);
+    let termed = role(None, Some(100));
+
+    assert_eq!(
+        (
+            end::due(&termed, &live, None, None, Time(100)),
+            due(&termed, &live)
+        ),
+        (Ok(Some((Time(100), Lapse::Term))), Some(Time(100)))
+    );
 }

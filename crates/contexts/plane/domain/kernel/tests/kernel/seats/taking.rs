@@ -587,3 +587,118 @@ fn a_renewal_starts_its_lease_s_silence_again() {
     assert_eq!(refused(&refused_bo).map(|(code, _)| code), Some("full"));
     assert_eq!(refused_bo.due, []);
 }
+
+/// A take that renews a hold at a seat of no upper end serves no crossing, and one that starts a
+/// registration again there crosses as a new hold does.
+///
+/// Scenario: `team`'s `places` is `any`; bo takes `team/x` as `agent/bo`, where `agent/bo` already
+/// binds it and `agent/cy` binds it too. And `agent`'s `places` is `any`; ana takes `agent/ana`
+/// where her registration and bo's both hold it, presenting her live incarnation, presenting none,
+/// and presenting another (§3.3, rules 1 and 6; §4.6).
+///
+/// Expected behavior:
+/// - the binding's renewal is admitted, and serves nothing;
+/// - the registration's renewal is admitted, and serves nothing;
+/// - each new start stops as not built, as a crossing of a registration, which the model serves
+///   to its principal and to no seat's head.
+#[test]
+fn a_renewal_serves_no_crossing_and_a_new_start_crosses_as_a_new_hold() {
+    let any = munus_kernel::shape::seats::Places {
+        lower: 0,
+        upper: None,
+    };
+    let bound = |who: &str| Live {
+        id: Id(format!("{who}'s binding")),
+        holder: Holder::Seat(seat("agent", who)),
+        region: Region::Seat(seat("team", "x")),
+        ..registration(who, &seat("agent", who), 4)
+    };
+    let bindings = vec![Hold::Live(bound("bo")), Hold::Live(bound("cy"))];
+    let own = registration("ana", &seat("agent", "ana"), 1);
+    let registrations = vec![
+        Hold::Live(own.clone()),
+        Hold::Live(registration("bo", &seat("agent", "ana"), 2)),
+    ];
+    let pool = agent_with(|role| role.places = any);
+
+    let renewed = converse::<Admit>(
+        &bind(),
+        &binding_world(
+            Some(Role {
+                places: any,
+                ..team(1)
+            }),
+            bindings,
+            2,
+        ),
+    )
+    .0
+    .unwrap();
+    let again = converse::<Admit>(
+        &presenting(Some(own.generation)),
+        &taking(Some(pool.clone()), registrations.clone(), 2),
+    )
+    .0
+    .unwrap();
+    let started = |incarnation| {
+        converse::<Admit>(
+            &presenting(incarnation),
+            &taking(Some(pool.clone()), registrations.clone(), 2),
+        )
+        .0
+        .map(|_| ())
+    };
+
+    assert_eq!((renewed.act.is_ok(), renewed.heads.len()), (true, 0));
+    assert_eq!((again.act.is_ok(), again.heads.len()), (true, 0));
+    let unserved = Err(munus_kernel::shape::ask::NotBuilt(
+        "a crossing of a registration, served to its principal and no seat",
+    ));
+    assert_eq!(started(None), unserved);
+    assert_eq!(started(Some(Generation(2))), unserved);
+}
+
+/// The plane's end of a hold that fell due before the act that meets it is recorded at the act's
+/// time, applied as due at the hold's own end.
+///
+/// Scenario: on a walk of `agent` of one place, under a lease of 10 that work breaks and no
+/// heartbeat keeps alive, ana takes `agent/a` at 0; at 25 bo takes the seat (§8.1, step 4; §8.2).
+///
+/// Expected behavior:
+/// - bo's take is admitted after the plane's end of ana's hold, whose entry's time is 25 and which
+///   is applied as due at 10;
+/// - ana's hold is put as lapsed at 10.
+#[test]
+fn an_end_met_late_is_recorded_at_the_act_s_time_and_applied_as_due_at_its_own() {
+    let mut walk = Walk::new(agent_with(|role| {
+        role.eligible = munus_kernel::shape::seats::Eligible::Any;
+        role.lease = Some(Lease {
+            silence: Time(10),
+            breaks: Breaks::Work,
+        });
+        role.keepalive = false;
+    }));
+    let taking_a = || {
+        Stated::Take(Taking::Seat(Take {
+            seat: seat("agent", "a"),
+            incarnation: None,
+        }))
+    };
+
+    walk.act("ana", None, taking_a()).unwrap();
+    walk.wait(25);
+    let taken = walk.act("bo", None, taking_a()).unwrap();
+
+    let ends: Vec<(Time, Outcome)> = taken
+        .due
+        .iter()
+        .map(|entry| (entry.time, entry.outcome))
+        .collect();
+    assert_eq!(ends, [(Time(25), Outcome::Applied { due: Time(10) })]);
+    assert!(taken.act.is_ok());
+    let lapsed = taken.facts.iter().find_map(|fact| match fact {
+        Fact::Hold(Hold::Ended(ended)) => Some((ended.ended, ended.ending.clone())),
+        Fact::Hold(Hold::Live(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+    });
+    assert_eq!(lapsed, Some((Time(10), Ending::Lapse(Lapse::Lease))));
+}

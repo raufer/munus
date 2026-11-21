@@ -122,16 +122,17 @@ pub fn checks(
         return Ok(fallen.carried(verdict));
     }
     let stepped = fallen.after(at);
-    let hold = if let Some(live) = mine {
+    let (hold, starts) = if let Some(live) = mine {
         again(live, take, next(stepped), now)
     } else {
         let begun = *round.need::<kind::Begun>(place.clone())?;
         let id = round.need::<kind::Made>((Name(HOLD.into()), 1))?.clone();
-        take::begun(id, holder, place.clone(), role, begun, next(stepped), now)
+        let hold = take::begun(id, holder, place.clone(), role, begun, next(stepped), now);
+        (hold, true)
     };
-    let heads = match (mine, role.places.upper, &hold) {
-        (None, None, Hold::Live(taken)) => crossings(taken, &place, &occupying)?,
-        (Some(_) | None, Some(_) | None, Hold::Live(_) | Hold::Ended(_)) => Vec::new(),
+    let heads = match (starts, role.places.upper, &hold) {
+        (true, None, Hold::Live(taken)) => crossings(taken, &place, &occupying)?,
+        (true | false, Some(_) | None, Hold::Live(_) | Hold::Ended(_)) => Vec::new(),
     };
     let landed = landed(made, author, stepped, now, hold, heads, declares);
     Ok(fallen.carried(landed))
@@ -208,16 +209,19 @@ fn chained(
     due::fallen(acting, &registration, Fallen::default(), at, now, round)
 }
 
-/// Returns the hold a take of a hold its taker already has makes of it (§3.3, rule 1, and its
-/// sentence on the same principal): at an agent's seat, a take that presents no incarnation, or
-/// another than the live one, starts it again; otherwise it renews it, and changes no generation.
-fn again(live: &Live, take: &Take, at: Bookmark, now: Time) -> Hold {
+/// Returns the hold a take of a hold its taker already has makes of it, and whether it starts it
+/// again (§3.3, rule 1, and its sentence on the same principal): at an agent's seat, a take that
+/// presents no incarnation, or another than the live one, starts it again, and serves the crossings
+/// a new hold would; otherwise it renews it, changes no generation and serves nothing.
+fn again(live: &Live, take: &Take, at: Bookmark, now: Time) -> (Hold, bool) {
     match (&live.holder, take.incarnation) {
-        (Holder::Principal(_), None) => take::started(live, at, now),
+        (Holder::Principal(_), None) => (take::started(live, at, now), true),
         (Holder::Principal(_), Some(presented)) if presented != live.generation => {
-            take::started(live, at, now)
+            (take::started(live, at, now), true)
         }
-        (Holder::Principal(_) | Holder::Seat(_), Some(_) | None) => take::renewed(live, now),
+        (Holder::Principal(_) | Holder::Seat(_), Some(_) | None) => {
+            (take::renewed(live, now), false)
+        }
     }
 }
 

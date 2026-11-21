@@ -23,11 +23,11 @@ pub struct Revoke {
     pub ground: Name,
 }
 
-/// What has fallen due on a live hold of `role` by `now`: the time its lease's silence ran out,
-/// broken by work or, where the role keeps it alive, by the last heartbeat that named the hold,
-/// `beat`; or its term (§3.2); none where neither has. Where both have run out, the lease ends it,
-/// at its own end, though the term's came first: the model looks at the lease before the term.
-/// When the hold first fell due, the earlier of the two, is `read::next`'s.
+/// What has fallen due on a live hold of `role` by `now`: the first of its ends that has come
+/// (§5): its lease's silence run out, broken by work or, where the role keeps it alive, by the last
+/// heartbeat that named the hold, `beat`, or by the absence of every principal from the seat that
+/// holds it; or its term (§3.2). Where both have come, the earlier ends it, and at one instant the
+/// lease, as the model orders them. None where neither has. The instant is `read::next`'s.
 ///
 /// # Errors
 ///
@@ -39,33 +39,32 @@ pub fn due(
     attended: Option<bool>,
     now: Time,
 ) -> Result<Option<(Time, Lapse)>, &'static str> {
-    if let Some(lease) = role.lease {
-        match lease.breaks {
+    let lease = match role.lease {
+        None => None,
+        Some(lease) => match lease.breaks {
             Breaks::Presence if lease.silence.0 > 0 => {
                 return Err("a lease broken by presence, with a silence");
             }
             Breaks::Presence => match attended {
                 None => return Err("a lease broken by presence"),
-                Some(false) => return Ok(Some((now, Lapse::Lease))),
-                Some(true) => {}
+                Some(false) => Some(now),
+                Some(true) => None,
             },
-            Breaks::Work => {
-                let at = Time(
-                    read::silent(role, live, beat)
-                        .0
-                        .saturating_add(lease.silence.0),
-                );
-                if now.0 >= at.0 {
-                    return Ok(Some((at, Lapse::Lease)));
-                }
-            }
-        }
-    }
-    Ok(role
-        .term
-        .map(|term| Time(live.began.0.saturating_add(term.0)))
-        .filter(|at| now.0 >= at.0)
-        .map(|at| (at, Lapse::Term)))
+            Breaks::Work => Some(Time(
+                read::silent(role, live, beat)
+                    .0
+                    .saturating_add(lease.silence.0),
+            ))
+            .filter(|at| now.0 >= at.0),
+        },
+    };
+    let term = read::ends(role, live).filter(|at| now.0 >= at.0);
+    Ok(match (lease, term) {
+        (Some(lease), Some(term)) if term < lease => Some((term, Lapse::Term)),
+        (Some(lease), Some(_) | None) => Some((lease, Lapse::Lease)),
+        (None, Some(term)) => Some((term, Lapse::Term)),
+        (None, None) => None,
+    })
 }
 
 /// Returns a live hold ended at `at`, as `ending` says (§3.3, rule 4).
