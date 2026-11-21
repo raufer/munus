@@ -9,6 +9,7 @@
 //! | `advisories` | on the schedule, and on a change to a manifest, the lockfile or `deny.toml`, or to the site's manifest or lockfile |
 //! | `rules` | on the schedule: it holds the rules of `main`, which no change moves |
 //! | `walk` | on a run started by hand on `main` alone: it walks the reference model and the kernel from seeds no run used before, and is started when the kernel has changed |
+//! | `kept` | on a pull request, whatever it changes: it holds that every test the base's runners run, the change's run ([`super::kept`]) |
 //!
 //! A run started by hand (`workflow_dispatch`) is planned as the schedule's,
 //! with the walk beside them, when its ref is `main`, and refused on any
@@ -86,6 +87,9 @@ pub fn due(
             due.push("verify");
             if everything(change) || dependencies(change) {
                 due.push("advisories");
+            }
+            if event == "pull_request" {
+                due.push("kept");
             }
         }
         "schedule" => due.extend(SCHEDULED),
@@ -180,24 +184,23 @@ mod tests {
         }
     }
 
-    /// A change that touches no dependency is due `verify` alone, beside
-    /// `plan`.
+    /// A pull request that touches no dependency is not due the advisories.
     ///
     /// Scenario: two pull requests: one that changes a source file of the wire,
     /// and one that changes `docs/Cargo.lock.md`, whose name only holds that of
     /// the lockfile.
     ///
     /// Expected behavior:
-    /// - each is due `plan` and `verify`, and not `advisories`.
+    /// - each is due `plan`, `verify` and `kept`, and not `advisories`.
     #[test]
-    fn a_change_that_touches_no_dependency_is_due_verify_alone() {
+    fn a_pull_request_that_touches_no_dependency_is_not_due_the_advisories() {
         assert_eq!(
             due("pull_request", None, &change(&["crates/wire/src/lib.rs"])),
-            Ok(vec!["plan", "verify"])
+            Ok(vec!["plan", "verify", "kept"])
         );
         assert_eq!(
             due("pull_request", None, &change(&["docs/Cargo.lock.md"])),
-            Ok(vec!["plan", "verify"])
+            Ok(vec!["plan", "verify", "kept"])
         );
     }
 
@@ -233,21 +236,21 @@ mod tests {
     /// site: its lockfile, its manifest, and its sidebars.
     ///
     /// Expected behavior:
-    /// - the lockfile and the manifest are each due `plan`, `verify` and
-    ///   `advisories`;
-    /// - the sidebars are due `plan` and `verify` alone.
+    /// - the lockfile and the manifest are each due `plan`, `verify`,
+    ///   `advisories` and `kept`;
+    /// - the sidebars are due `plan`, `verify` and `kept` alone.
     #[test]
     fn the_site_s_manifest_or_lockfile_makes_the_advisories_due_and_its_pages_do_not() {
         for path in ["site/pnpm-lock.yaml", "site/package.json"] {
             assert_eq!(
                 due("pull_request", None, &change(&[path])),
-                Ok(vec!["plan", "verify", "advisories"]),
+                Ok(vec!["plan", "verify", "advisories", "kept"]),
                 "{path}"
             );
         }
         assert_eq!(
             due("pull_request", None, &change(&["site/sidebars.js"])),
-            Ok(vec!["plan", "verify"])
+            Ok(vec!["plan", "verify", "kept"])
         );
     }
 
@@ -259,13 +262,14 @@ mod tests {
     /// plans: the workflow, an action, the plan's code and the tests of `ci`.
     ///
     /// Expected behavior:
-    /// - each is due `plan`, `verify` and `advisories`.
+    /// - the push is due `plan`, `verify` and `advisories`;
+    /// - each pull request is due `plan`, `verify`, `advisories` and `kept`.
     #[test]
     fn an_unread_an_empty_or_a_planner_s_change_owes_everything() {
-        let everything = Ok(vec!["plan", "verify", "advisories"]);
+        let everything = Ok(vec!["plan", "verify", "advisories", "kept"]);
         assert_eq!(
             due("push", None, &Change::Unknown("no git".to_owned())),
-            everything
+            Ok(vec!["plan", "verify", "advisories"])
         );
         assert_eq!(due("pull_request", None, &change(&[])), everything);
         for path in [

@@ -38,7 +38,11 @@ changed file is `LINTS-002`, and no trailer admits it.
 
 A change to a model's `pyproject.toml` that deselects, ignores or filters
 tests, and a `conftest.py` that skips or deselects one, are read the same
-way (`tools/xtask/src/known/configured.rs`). A manifest key that switches a
+way (`tools/xtask/src/known/configured.rs`). A test that a change leaves
+out with no source changed, by a line of the runner's configuration or a
+manifest, is found by CI's job `kept`, which compares the runners' own
+lists at the base and in the change and reads the same trailer
+(`tools/xtask/src/ci/kept.rs`). A manifest key that switches a
 crate's tests off is refused unless the held list `ADMITTED` of
 `tools/xtask/src/stages/nextest/switched.rs` names it, and that list is
 empty: no trailer admits one.

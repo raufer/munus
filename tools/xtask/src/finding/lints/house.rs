@@ -273,7 +273,11 @@ registered! {
             rule: "A test removed, skipped, loosened, renamed or unhooked, or a test switched off by a configuration, is a finding until a `Test-Change` trailer names it with a reason.",
             reason: "so that coverage never falls in silence",
             fix: Fix::Said("Restore the test, or name it in the commit's last paragraph: `Test-Change: <path>::<test> <reason>`."),
-            held: &["tools/xtask/src/known/weakened.rs", "tools/xtask/src/known/configured.rs"],
+            held: &[
+                "tools/xtask/src/known/weakened.rs",
+                "tools/xtask/src/known/configured.rs",
+                "tools/xtask/src/ci/kept.rs",
+            ],
             case: case!("known/test-removed.txt"),
             shown: None,
         },
