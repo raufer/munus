@@ -241,6 +241,7 @@ impl Stage for Pytest {
                 return Outcome {
                     findings,
                     failures: vec![failure],
+                    note: None,
                 };
             }
         }
