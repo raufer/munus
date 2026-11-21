@@ -16,9 +16,9 @@ use kernel::saying::send::Send;
 use kernel::seats::declare::Declaration;
 use kernel::seats::end::{Release, Revoke};
 use kernel::seats::take::Take;
-use kernel::shape::ledger::{Amount, Digest, Id, Meter, Name, Space, Time};
+use kernel::shape::ledger::{Amount, Digest, Generation, Id, Meter, Name, Space, Time};
 use kernel::shape::parties::{Capacity, Credential, Principal};
-use kernel::shape::seats::{Breaks, Eligible, Lease, Places, Seat};
+use kernel::shape::seats::{Breaks, Eligible, Lease, Match, Places, Seat};
 use serde_json::{Map, Value};
 
 use crate::driver::Built;
@@ -112,7 +112,10 @@ fn beyond(step: &Map<String, Value>, allowed: &[&str]) -> Result<(), String> {
 /// A `rule` that declares a role.
 fn rule(step: &Map<String, Value>) -> Result<Stated, String> {
     beyond(step, &["declares", "name", "declaration"])?;
-    if step.get("declares").and_then(Value::as_str) != Some("role") {
+    if !matches!(
+        step.get("declares").and_then(Value::as_str),
+        Some("role" | "role amendment")
+    ) {
         return Err("a rule that declares no role".to_owned());
     }
     let name = step
@@ -132,15 +135,7 @@ fn rule(step: &Map<String, Value>) -> Result<Stated, String> {
 
 /// A role's declaration, from the fields the kit gives it.
 fn declaration(fields: &Map<String, Value>) -> Result<Declaration, String> {
-    let mut declaration = Declaration {
-        keys: false,
-        eligible: None,
-        places: None,
-        carries: Vec::new(),
-        lease: None,
-        term: None,
-        delay: None,
-    };
+    let mut declaration = Declaration::default();
     let by_presence = fields.get("by_presence").and_then(Value::as_bool) == Some(true);
     for (field, value) in fields {
         let unread = || format!("the role's field `{field}` as `{value}`");
@@ -190,10 +185,25 @@ fn declaration(fields: &Map<String, Value>) -> Result<Declaration, String> {
                 });
             }
             "by_presence" => {}
+            "keepalive" => declaration.keepalive = Some(value.as_bool().ok_or_else(unread)?),
+            "match" => {
+                declaration.matching = Some(match value.as_str() {
+                    Some("exact") => Match::Exact,
+                    Some("prefix") => Match::Prefix,
+                    Some("interval") => Match::Interval,
+                    Some(_) | None => return Err(unread()),
+                });
+            }
             "term" => declaration.term = Some(Time(value.as_u64().ok_or_else(unread)?)),
             "delay" => declaration.delay = Some(Time(value.as_u64().ok_or_else(unread)?)),
             _ => return Err(format!("the role's field `{field}`")),
         }
+    }
+    if by_presence && declaration.lease.is_none() {
+        declaration.lease = Some(Lease {
+            silence: Time(0),
+            breaks: Breaks::Presence,
+        });
     }
     Ok(declaration)
 }
@@ -224,12 +234,20 @@ fn places(value: &Value) -> Option<Places> {
 
 /// A `take` of a seat in its taker's own name.
 fn take(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
-    beyond(step, &["seat"])?;
+    beyond(step, &["seat", "incarnation"])?;
     let seat = step
         .get("seat")
         .and_then(|value| seat(value, space))
         .ok_or_else(|| "a take of a seat that is no `<role>/<point>`".to_owned())?;
-    Ok(Stated::Take(Taking::Seat(Take { seat })))
+    let incarnation = match step.get("incarnation") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(Generation(
+            value
+                .as_u64()
+                .ok_or_else(|| format!("the incarnation `{value}`"))?,
+        )),
+    };
+    Ok(Stated::Take(Taking::Seat(Take { seat, incarnation })))
 }
 
 /// A `send` to one seat.

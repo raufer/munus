@@ -27,7 +27,7 @@ The crate `kernel`, the plane's domain: what every other crate of the plane stan
 - [`src/project/`](src/project/AGENTS.md): projection (§8.3): what a reader sees of a thing, as of one revision.
 - [`src/rules/`](src/rules/AGENTS.md): rules (§6): the default guards a send meets (§6.7).
 - [`src/saying/`](src/saying/AGENTS.md): saying and owing (§4): what a send opens, and what a task reads as.
-- [`src/seats/`](src/seats/AGENTS.md): seats and holds (§3): a role's declaration, the regions of seats, a take, and a hold's reading.
+- [`src/seats/`](src/seats/AGENTS.md): seats and holds (§3): a role's declaration, the regions of seats, a take, a hold's end, a
 - [`src/shape/`](src/shape/AGENTS.md): the nouns: one type for each word of the specification, and the form the kernel is asked in.
 <!-- end generated map -->
 

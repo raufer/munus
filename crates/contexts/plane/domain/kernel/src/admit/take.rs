@@ -1,64 +1,72 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A `take` of a seat (§3.1, §3.3, §8.1): in its taker's own name, a registration of an agent's
-//! seat; or made as an agent's seat its taker attends, a binding of one other seat. Its checks
-//! come in the order that §8.1's table gives a take, `undeclared`, `superseded`, `not_holder`,
-//! `revoked`, `not_eligible`, `full`.
-//!
-//! A binding is built only as far as a take of one seat that lands at once, whose role states no
-//! lease, term or delay, by a principal its role's plain eligibility admits: what else a binding
-//! meets stops it as not built, in words that name it.
+//! seat; or made as an agent's seat its taker attends, a binding. What fell due on the author's
+//! chain and on the holds that cover the place is recorded first (step 4); its checks then come in
+//! the order that §8.1's table gives a take, `undeclared`, `superseded`, `not_holder`, `revoked`,
+//! `not_eligible`, `full`. A take of a hold its taker has renews it, or at an agent's seat starts
+//! it again; a take of a seat whose `places` has no upper end crosses each hold it meets.
 
 use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
-use crate::admit::entry::{admitted, entry, refused};
+use crate::admit::due::{self, Fallen};
+use crate::admit::entry::{admitted, entry, missed, refused};
+use crate::admit::nearest::nearest;
 use crate::ledger::order::next;
 use crate::parties::acting;
 use crate::parties::capacity::InCapacity;
+use crate::seats::declare::{self, Declaration};
+use crate::seats::region;
 use crate::seats::take::{self, May, Take};
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Fact, Name, Time};
-use crate::shape::machine::Receipt;
+use crate::shape::envelope::Said;
+use crate::shape::ledger::{Bookmark, Fact, Id, Name, Revision, Time};
+use crate::shape::machine::{Receipt, Values};
 use crate::shape::parties::{Author, Principal};
 use crate::shape::rules::Scope;
-use crate::shape::seats::{Hold, Holder, Role};
+use crate::shape::seats::{Hold, Holder, Live, Match, Region, Role, Seat};
+use crate::shape::turn::{Item, Served};
 
 /// The word of a hold, the kind of fact whose id the plane makes for a take.
 const HOLD: &str = "hold";
 
-/// Names every read the take needs once its id is looked up: the role, the chain at the seat it is
-/// made as where it is made as one, the holds that cover the seat, whether its principal is
-/// revoked, the holds begun at the seat, the revision and the hold's id; and, for an agent's
-/// default eligibility, whether the seat is offered to it.
+/// The words of a crossing that the model serves to a principal, and to no seat's head.
+const UNSERVED: &str = "a crossing of a registration, served to its principal and no seat";
+
+/// Names every read the take needs once its id is looked up: its role, or every role's name
+/// where it is not declared; the chain at the seat it is made as, with that seat's role; the holds
+/// its place meets, with what their ends rest on; the holds begun there; whether its principal is
+/// revoked; the revision and the hold's id; and, for an agent's default eligibility, whether the
+/// seat is offered to it.
 pub fn reads(made: &Made, take: &Take, principal: &Principal, round: &mut Round<'_>) {
     let role = round.read::<kind::Role>(take.seat.role.clone());
-    if let Some(as_seat) = &made.seat {
-        round.read::<kind::Chain>((principal.clone(), as_seat.clone(), None));
+    if let Some(None) = role {
+        round.read::<kind::Roles>(());
     }
-    round.read::<kind::Holders>(take.seat.clone());
+    due::chained(made, principal, round);
+    if let Some(Some(role)) = role {
+        let place = region::taken(role, &take.seat);
+        if let Some(met) = round.read::<kind::Overlapping>(place.clone()) {
+            due::reads(role, met, round);
+        }
+        round.read::<kind::Begun>(place);
+        if take::may(role, principal) == May::IfOffered {
+            round.read::<kind::Offered>((take.seat.clone(), principal.clone()));
+        }
+    }
     round.read::<kind::Revoked>((principal.clone(), Scope::Space(made.space.clone())));
-    round.read::<kind::Begun>(take.seat.clone());
     round.read::<kind::Revision>(());
     round.read::<kind::Made>((Name(HOLD.into()), 1));
-    if let Some(Some(role)) = role
-        && take::may(role, principal) == May::IfOffered
-    {
-        round.read::<kind::Offered>((take.seat.clone(), principal.clone()));
-    }
 }
 
-/// Makes the take's checks and returns its verdict: a role not declared, the seat it is made as
-/// attended (§2), a principal revoked (§10), a seat taken in a principal's own name that is not
-/// an agent's, or made as a seat that is one, or a principal not eligible (§3.1, §3.2), what
-/// falls due on the holds that cover the seat (§8.1, step 4), and a place free (§3.3, rule 2).
+/// Makes the take's checks and returns its verdict.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a take in a
-/// capacity, of a role not declared, of a seat its taker already holds, where an end may fall
-/// due, where it crosses another hold, where no place is free, and for what a binding meets
-/// beyond what is built.
+/// capacity, a take of an interval, a lease broken by presence with a silence, and a crossing of
+/// a registration.
 pub fn checks(
     made: &Made,
     take: &Take,
@@ -66,99 +74,272 @@ pub fn checks(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let not_built = |what: &'static str| Err(Stop::NotBuilt(NotBuilt(what)));
     if made.capacity.is_some() {
-        return not_built("an act in a capacity");
+        return Err(Stop::NotBuilt(NotBuilt("an act in a capacity")));
     }
-    let Some(role) = round.need::<kind::Role>(take.seat.role.clone())? else {
-        return not_built("the nearest valid names of a role not declared");
+    let first;
+    let mut declares = None;
+    let role = if let Some(role) = round.need::<kind::Role>(take.seat.role.clone())? {
+        role
+    } else {
+        let roles = round.need::<kind::Roles>(())?;
+        if !roles.is_empty() || made.seat.is_some() {
+            return Ok(missed("undeclared", nearest(&take.seat.role, roles)));
+        }
+        first = first_register(take, principal);
+        declares = Some(&first);
+        &first
     };
-    let (holder, author) = match taker(made, take, principal, role, round)? {
-        Ok(taker) => taker,
-        Err(refusal) => return Ok(refusal),
-    };
-    let holders = round.need::<kind::Holders>(take.seat.clone())?;
-    if !holders.is_empty() && (role.lease.is_some() || role.term.is_some()) {
-        return not_built("what falls due on a hold that covers the place");
+    if role.matching == Match::Interval {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "a take of an interval, which names its interval and no seat",
+        )));
     }
-    if holders.iter().any(|hold| holds(hold, &holder)) {
-        return not_built(match holder {
-            Holder::Principal(_) => "a take of a seat its principal already attends",
-            Holder::Seat(_) => "a binding's renewal, of a seat its seat already holds",
-        });
-    }
-    // A seat whose `places` has no upper end is never full: a take of it beside another hold
-    // crosses that hold, and each holder's head is served a `crossing` (§4.6).
-    if role.places.upper.is_none() && !holders.is_empty() {
-        return not_built(
-            "a take that crosses another hold, served to each holder as a `crossing`",
-        );
-    }
-    if !take::free(role, holders, 1) {
-        return not_built("a full seat's holders, in a refusal");
-    }
-    let begun = *round.need::<kind::Begun>(take.seat.clone())?;
     let at = *round.need::<kind::Revision>(())?;
-    let id = round.need::<kind::Made>((Name(HOLD.into()), 1))?.clone();
-    let hold = take::begun(
-        id.clone(),
-        holder,
-        take.seat.clone(),
-        role,
-        begun,
-        next(at),
-        now,
-    );
-    Ok(admitted(
-        entry(made, author, at, now, &[&id]),
-        vec![Fact::Hold(hold)],
-        Vec::new(),
+    let place = region::taken(role, &take.seat);
+    let (fallen, met) = on_the_way(made, principal, role, &place, at, now, round)?;
+    let holder = match &made.seat {
+        Some(as_seat) => Holder::Seat(as_seat.clone()),
+        None => Holder::Principal(principal.clone()),
+    };
+    let mine = take::own(&met, &holder, &place);
+    if let (Some(presented), Some(live)) = (take.incarnation, mine)
+        && presented < live.generation
+    {
+        return Ok(fallen.carried(refused("superseded", None)));
+    }
+    let author = match taker(made, take, principal, role, &fallen, round)? {
+        Ok(author) => author,
+        Err(refusal) => return Ok(fallen.carried(refusal)),
+    };
+    let occupying = take::occupying(role, &met, now);
+    let skip = mine.map(|live| &live.id);
+    if mine.is_none() && !take::free(role, &place, 1, &occupying, skip) {
+        let mut verdict = refused("full", None);
+        if let Err(refusal) = &mut verdict.act {
+            refusal.values = Values::Holders(take::met(&place, &occupying, skip));
+        }
+        return Ok(fallen.carried(verdict));
+    }
+    let stepped = fallen.after(at);
+    let hold = if let Some(live) = mine {
+        again(live, take, next(stepped), now)
+    } else {
+        let begun = *round.need::<kind::Begun>(place.clone())?;
+        let id = round.need::<kind::Made>((Name(HOLD.into()), 1))?.clone();
+        take::begun(id, holder, place.clone(), role, begun, next(stepped), now)
+    };
+    let heads = match (mine, role.places.upper, &hold) {
+        (None, None, Hold::Live(taken)) => crossings(taken, &place, &occupying)?,
+        (Some(_) | None, Some(_) | None, Hold::Live(_) | Hold::Ended(_)) => Vec::new(),
+    };
+    let landed = landed(made, author, stepped, now, hold, heads, declares);
+    Ok(fallen.carried(landed))
+}
+
+/// The role a principal's first `register` declares, in a space with an empty charter: an
+/// agent, with the defaults of §3.2 (§3.2, the last paragraph but one).
+fn first_register(take: &Take, principal: &Principal) -> Role {
+    declare::role(
+        take.seat.role.clone(),
+        &Declaration {
+            keys: true,
+            ..Declaration::default()
+        },
+        principal.clone(),
+    )
+}
+
+/// Returns what fell due on a take's way, on the chain at the seat it is made as and then on the
+/// holds its place meets, each hold that ended among them; and the holds its place meets as they
+/// stand after, which alone decide whether a place is free (§8.1, step 4; §8.2).
+///
+/// # Errors
+///
+/// As [`due::fallen`].
+fn on_the_way(
+    made: &Made,
+    principal: &Principal,
+    role: &Role,
+    place: &Region,
+    at: Bookmark,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<(Fallen, Vec<Hold>), Stop> {
+    let chain = chained(made, principal, at, now, round)?;
+    let met = round.need::<kind::Overlapping>(place.clone())?;
+    let after = Fallen {
+        due: chain.due,
+        holds: Vec::new(),
+    };
+    let at_place = due::fallen(role, met, after, at, now, round)?;
+    let mut holds = chain.holds;
+    holds.extend(at_place.holds.iter().cloned());
+    let fallen = Fallen {
+        due: at_place.due,
+        holds,
+    };
+    Ok((fallen, at_place.holds))
+}
+
+/// Returns what fell due on the chain at the seat a take is made as, where it is made as one: its
+/// registration's end by its own role's lease or term, and the registration as it stands after
+/// (§8.1, step 4).
+///
+/// # Errors
+///
+/// As [`due::fallen`].
+fn chained(
+    made: &Made,
+    principal: &Principal,
+    at: Bookmark,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Fallen, Stop> {
+    let Some(as_seat) = &made.seat else {
+        return Ok(Fallen::default());
+    };
+    let found = round.need::<kind::Chain>((principal.clone(), as_seat.clone(), None))?;
+    let acting = round.need::<kind::Role>(as_seat.role.clone())?;
+    let (Some(chain), Some(acting)) = (found, acting) else {
+        return Ok(Fallen::default());
+    };
+    let registration = [Hold::Live(chain.registration.clone())];
+    due::fallen(acting, &registration, Fallen::default(), at, now, round)
+}
+
+/// Returns the hold a take of a hold its taker already has makes of it (§3.3, rule 1, and its
+/// sentence on the same principal): at an agent's seat, a take that presents no incarnation, or
+/// another than the live one, starts it again; otherwise it renews it, and changes no generation.
+fn again(live: &Live, take: &Take, at: Bookmark, now: Time) -> Hold {
+    match (&live.holder, take.incarnation) {
+        (Holder::Principal(_), None) => take::started(live, at, now),
+        (Holder::Principal(_), Some(presented)) if presented != live.generation => {
+            take::started(live, at, now)
+        }
+        (Holder::Principal(_) | Holder::Seat(_), Some(_) | None) => take::renewed(live, now),
+    }
+}
+
+/// Returns what a take of a seat whose `places` has no upper end serves for each hold it crosses
+/// (§4.6's table; §3.3, rule 6): a `crossing` to the head of each crossed hold's holder, a lapsed
+/// one inside its `delay` among them, naming the new hold, and one to the taker's naming each
+/// crossed hold, in the order of their takes.
+///
+/// # Errors
+///
+/// [`Stop::NotBuilt`] for a crossing of a registration, which the model serves to its principal
+/// and to no seat's head.
+fn crossings(taken: &Live, place: &Region, occupying: &[&Hold]) -> Result<Vec<Served>, Stop> {
+    let mut crossed: Vec<(Revision, &Seat, &Id)> = Vec::new();
+    for hold in occupying {
+        let (id, holder, region, ordered) = match hold {
+            Hold::Live(live) => (&live.id, &live.holder, &live.region, live.taken),
+            Hold::Ended(ended) => (&ended.id, &ended.holder, &ended.region, Revision(0)),
+        };
+        if *id == taken.id || !region::overlaps(place, region) {
+            continue;
+        }
+        let Holder::Seat(seat) = holder else {
+            return Err(Stop::NotBuilt(NotBuilt(UNSERVED)));
+        };
+        crossed.push((ordered, seat, id));
+    }
+    if crossed.is_empty() {
+        return Ok(Vec::new());
+    }
+    let Holder::Seat(taking) = &taken.holder else {
+        return Err(Stop::NotBuilt(NotBuilt(UNSERVED)));
+    };
+    crossed.sort();
+    Ok(crossed
+        .into_iter()
+        .flat_map(|(_, seat, id)| {
+            [
+                Served {
+                    seat: seat.clone(),
+                    word: Item::Crossing,
+                    fact: taken.id.clone(),
+                },
+                Served {
+                    seat: taking.clone(),
+                    word: Item::Crossing,
+                    fact: id.clone(),
+                },
+            ]
+        })
+        .collect())
+}
+
+/// Returns the verdict of a take that lands: its entry, the hold it begins or moves, what it
+/// serves, and its receipt; and, for the first register in an empty charter, the role it declares
+/// and the pair `[declared, <role>]` its entry states (§1.1, §3.2).
+fn landed(
+    made: &Made,
+    author: Author,
+    stepped: Bookmark,
+    now: Time,
+    hold: Hold,
+    heads: Vec<Served>,
+    declares: Option<&Role>,
+) -> Verdict {
+    let id = match &hold {
+        Hold::Live(live) => live.id.clone(),
+        Hold::Ended(ended) => ended.id.clone(),
+    };
+    let mut written = entry(made, author, stepped, now, &[&id]);
+    let mut facts = vec![Fact::Hold(hold)];
+    if let Some(role) = declares {
+        written
+            .declared
+            .fields
+            .push((Name("declared".into()), Said::Name(role.name.clone())));
+        facts.insert(0, Fact::Role(role.clone()));
+    }
+    admitted(
+        written,
+        facts,
+        heads,
         Some(Receipt {
             refers: id,
             outcome: None,
         }),
-    ))
+    )
 }
 
-/// Who takes, and the author of the take: in a principal's own name, the principal, as the seat
-/// it takes; made as a seat, that seat, by the principal that attends it.
-type Taker = (Holder, Author);
-
-/// Makes the checks of who takes, in §8.1's order for a take, and returns the holder and the
-/// author of the take, or its refusal: the seat it is made as, attended (§2); a principal
-/// revoked (§10); a seat taken in a principal's own name that is not an agent's, or made as a
-/// seat that is an agent's (§3.1); and a principal that the role's eligibility admits (§3.2).
+/// Makes the checks of who takes, in §8.1's order for a take, and returns the author of the
+/// take, or its refusal: the seat it is made as, attended by a registration that has not fallen
+/// due on the way (§2); a principal revoked (§10); a seat taken in a principal's own name that is
+/// not an agent's, or made as a seat that is an agent's (§3.1); and a principal that the role's
+/// eligibility admits (§3.2).
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a binding
-/// whose role names those eligible, and for one whose role states a lease, a term or a delay.
+/// [`Stop::Ask`] where an answer it rests on is not known.
 fn taker(
     made: &Made,
     take: &Take,
     principal: &Principal,
     role: &Role,
+    fallen: &Fallen,
     round: &mut Round<'_>,
-) -> Result<Result<Taker, Verdict>, Stop> {
-    let taker = match &made.seat {
-        None => (
-            Holder::Principal(principal.clone()),
-            Author::Principal {
-                principal: principal.clone(),
-                seat: take.seat.clone(),
-                capacity: None,
-                chain: Vec::new(),
-            },
-        ),
+) -> Result<Result<Author, Verdict>, Stop> {
+    let author = match &made.seat {
+        None => Author::Principal {
+            principal: principal.clone(),
+            seat: take.seat.clone(),
+            capacity: None,
+            chain: Vec::new(),
+        },
         Some(as_seat) => {
             let found = round.need::<kind::Chain>((principal.clone(), as_seat.clone(), None))?;
             let Some(attending) = acting::attending(principal, as_seat, found.as_ref())? else {
                 return Ok(Err(refused("not_holder", None)));
             };
-            (
-                Holder::Seat(as_seat.clone()),
-                attending.author(&InCapacity::Alone),
-            )
+            if fallen.ended(&attending.registration().id) {
+                return Ok(Err(refused("not_holder", None)));
+            }
+            attending.author(&InCapacity::Alone)
         }
     };
     let scope = Scope::Space(made.space.clone());
@@ -171,29 +352,10 @@ fn taker(
     let eligible = match take::may(role, principal) {
         May::Take => true,
         May::IfOffered => *round.need::<kind::Offered>((take.seat.clone(), principal.clone()))?,
-        May::Not if made.seat.is_some() => {
-            return Err(Stop::NotBuilt(NotBuilt(
-                "who may bind, where the role names those eligible",
-            )));
-        }
         May::Not => false,
     };
     if !eligible {
         return Ok(Err(refused("not_eligible", None)));
     }
-    if made.seat.is_some() && (role.lease.is_some() || role.term.is_some() || role.delay.is_some())
-    {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "a binding whose role states a lease, a term or a delay",
-        )));
-    }
-    Ok(Ok(taker))
-}
-
-/// Returns whether a hold is a live hold of `holder`.
-fn holds(hold: &Hold, holder: &Holder) -> bool {
-    match hold {
-        Hold::Live(live) => live.holder == *holder,
-        Hold::Ended(_) => false,
-    }
+    Ok(Ok(author))
 }

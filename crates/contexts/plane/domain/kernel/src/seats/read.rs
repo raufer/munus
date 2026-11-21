@@ -26,9 +26,20 @@ pub fn vacant(role: &Role, holders: &[Hold]) -> bool {
 /// this may stop early and never misses an end that has passed.
 #[must_use]
 pub fn due(role: &Role, live: &Live) -> Option<Time> {
+    next(role, live, None)
+}
+
+/// Returns when a live hold of `role` next falls due by the clock, where the last heartbeat that
+/// named it came at `beat`: as [`due`], its lease's silence counted from the later of its last
+/// renewal and that heartbeat, where the role keeps its lease alive by one (§3.2).
+#[must_use]
+pub fn next(role: &Role, live: &Live, beat: Option<Time>) -> Option<Time> {
+    let broken = beat
+        .filter(|_| role.keepalive)
+        .map_or(live.renewed, |beat| beat.max(live.renewed));
     let lease = role
         .lease
-        .map(|lease| Time(live.renewed.0.saturating_add(lease.silence.0)));
+        .map(|lease| Time(broken.0.saturating_add(lease.silence.0)));
     let term = role
         .term
         .map(|term| Time(live.began.0.saturating_add(term.0)));
