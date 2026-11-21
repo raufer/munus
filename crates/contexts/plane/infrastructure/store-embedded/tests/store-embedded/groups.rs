@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The storage suite's groups of a step, of what takes no revision and of followers, on the store
-//! in memory and on a file, each called by its name and its run asserted whole: no clause broken
-//! and none left unrun, since either store serves several writers and these groups need nothing
-//! else it lacks.
+//! The storage suite's groups of a step, of what takes no revision, of followers and of the
+//! courier, on the store in memory and on a file, each called by its name and its run asserted
+//! whole: no clause broken and none left unrun, since either store serves several writers and
+//! these groups need nothing else it lacks.
 
-use store_suite::{beside, followers, ledger};
+use store_suite::{beside, courier, followers, ledger};
 
 use crate::factory::{Places, drive};
 use crate::files::Files;
@@ -113,4 +113,27 @@ fn every_clause_of_what_takes_no_revision_holds_on_the_store_in_memory() {
 
     assert!(run.broken().is_empty(), "{run}");
     assert_eq!(run.lacked(), [], "{run}");
+}
+
+/// Every clause of the courier holds, in memory and on a file.
+///
+/// Scenario: the storage suite's group of the courier, run whole by its name on places in memory
+/// and on places on files: what is due by the time asked across spaces, the earliest first and at
+/// most a limit; each fact's one due time, which a step makes, moves or removes and a signal moves
+/// only where it stands and the fact has not moved since the signal was decided; and the read by
+/// due time (§8.2).
+///
+/// Expected behavior:
+/// - in each, no clause breaks;
+/// - in each, no clause is left unrun.
+#[test]
+fn every_clause_of_the_courier_holds_in_memory_and_on_a_file() {
+    let (memory, file) = (Places::named("courier"), Files::named("courier"));
+
+    let runs = [drive(courier::every(&memory)), drive(courier::every(&file))];
+
+    for run in &runs {
+        assert!(run.broken().is_empty(), "{run}");
+        assert_eq!(run.lacked(), [], "{run}");
+    }
 }

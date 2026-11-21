@@ -64,6 +64,18 @@
 //!
 //! It replaces what the second's `fact_region` served, which nothing writes any more.
 //!
+//! The seventh is the due list's index, in the two orders its two reads need; each holds only the
+//! facts whose column `due` holds a time, the fact's one due time, which a step writes and a signal
+//! may move (`courier`):
+//!
+//! | Index | What it serves |
+//! |---|---|
+//! | `fact_due` | what falls due by a time in every space, the earliest first |
+//! | `fact_space_due` | the read by due time, in one space |
+//!
+//! A file at the sixth version holds each fact's due time as its last step stated it; the
+//! seventh builds the index over that column and moves no due time, whatever signals were kept.
+//!
 //! A file holds the schema at the version it was made at, and a store opens only a file at the
 //! version it reads; moving a file forward is a command of the host's.
 
@@ -193,8 +205,15 @@ CREATE TABLE cover_every (
 CREATE INDEX cover_every_role ON cover_every (space, role);
 ";
 
+/// The seventh migration: the due list's index, in the order of its read in every space and in
+/// the order of its read in one space. The two are one thing, since each read needs its own order.
+const DUE: &str = "
+CREATE INDEX fact_due ON fact (due) WHERE due IS NOT NULL;
+CREATE INDEX fact_space_due ON fact (space, due) WHERE due IS NOT NULL;
+";
+
 /// Every migration, in the order it is applied.
-const MIGRATIONS: [&str; 6] = [LEDGER, BESIDE, APPENDED, CLOCK, CURSOR, COVER];
+const MIGRATIONS: [&str; 7] = [LEDGER, BESIDE, APPENDED, CLOCK, CURSOR, COVER, DUE];
 
 /// Returns the version of the schema the store reads: the number of its migrations.
 pub(crate) fn version() -> i64 {
@@ -238,13 +257,14 @@ mod tests {
     /// A file keeps what its migrations made, so a migration that has landed never changes: a
     /// change to its text, a space or a comment included, changes its hash here and fails the
     /// test that holds it. A migration added at the end of the list adds its hash here.
-    const LANDED: [u64; 6] = [
+    const LANDED: [u64; 7] = [
         0x3636_16c9_c39b_01a5,
         0x1e41_0348_3bf9_ef81,
         0xb41e_309e_616f_44bf,
         0x1015_ef38_4f84_d0bb,
         0xe705_84a6_59a5_6c0e,
         0x1eca_2071_c627_52f3,
+        0xa14a_d2db_2f5d_b07a,
     ];
 
     /// How many migrations landed while the store had only been opened in memory; each after
@@ -303,8 +323,8 @@ mod tests {
     /// to make it again.
     ///
     /// Expected behavior:
-    /// - after the first, `user_version` is 6, the number of migrations;
-    /// - the second answers `unavailable`, and the version is still 6.
+    /// - after the first, `user_version` is 7, the number of migrations;
+    /// - the second answers `unavailable`, and the version is still 7.
     #[test]
     fn the_schema_s_version_is_the_number_of_migrations_and_a_schema_is_made_once() {
         let mut connection = Connection::open_in_memory().unwrap();
@@ -318,8 +338,8 @@ mod tests {
         let after_first = version(&connection);
         let second = make(&mut connection);
 
-        assert_eq!((first, after_first), (Ok(()), 6));
-        assert_eq!((second, version(&connection)), (Err(Error::Unavailable), 6));
+        assert_eq!((first, after_first), (Ok(()), 7));
+        assert_eq!((second, version(&connection)), (Err(Error::Unavailable), 7));
     }
 
     /// An entry is never updated nor removed, whatever asks it of the database.
