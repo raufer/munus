@@ -129,13 +129,18 @@ fn regions() -> Vec<Region> {
 /// and run in the reference model where it runs them: a seat with itself and another; a seat
 /// under a prefix and beside it by characters only; nested and sibling prefixes; intervals that
 /// meet, that touch at an end, that are empty, and of two types; a seat numbered with a leading
-/// zero; an interval under a prefix and one of whose points is a prefix; every seat of a role;
-/// and each kind across two spaces and two roles. What varies is the pair.
+/// zero; points that are no number of a type, read as one by no means: a sign, a number past
+/// the largest a point can name, the type with no `/`, an empty number, a space, and a number
+/// in another base, each in no interval and within every seat of its role; an interval under a
+/// prefix and one of whose points is a prefix; every seat of a role; and each kind across two
+/// spaces and two roles. What varies is the pair.
 ///
 /// Expected behavior:
 /// - `overlaps` gives each pair the table's answer, in either order.
 #[test]
 fn two_regions_overlap_as_the_table_of_known_answers_says() {
+    let at = |point: &str| one("a", "room", point);
+    let slot = |from, to| range("a", "room", "r1", from, to);
     let cases = [
         (one("a", "lock", "x"), one("a", "lock", "x"), true),
         (one("a", "lock", "x"), one("a", "lock", "y"), false),
@@ -144,61 +149,26 @@ fn two_regions_overlap_as_the_table_of_known_answers_says() {
         (one("a", "lock", "x"), under("a", "lock", "x"), true),
         (under("a", "lock", "x"), under("a", "lock", "x/y/z"), true),
         (under("a", "lock", "x/y"), under("a", "lock", "x/z"), false),
-        (
-            range("a", "room", "r1", 10, 12),
-            range("a", "room", "r1", 11, 13),
-            true,
-        ),
-        (
-            range("a", "room", "r1", 10, 12),
-            range("a", "room", "r1", 12, 13),
-            false,
-        ),
-        (
-            range("a", "room", "r1", 10, 12),
-            range("a", "room", "r2", 10, 12),
-            false,
-        ),
-        (
-            range("a", "room", "r1", 5, 5),
-            range("a", "room", "r1", 0, 9),
-            false,
-        ),
-        (
-            one("a", "room", "r1/11"),
-            range("a", "room", "r1", 10, 12),
-            true,
-        ),
-        (
-            one("a", "room", "r1/12"),
-            range("a", "room", "r1", 10, 12),
-            false,
-        ),
-        (
-            one("a", "room", "r1/011"),
-            range("a", "room", "r1", 10, 12),
-            false,
-        ),
-        (
-            one("a", "room", "r1/9"),
-            range("a", "room", "r1", 10, 12),
-            false,
-        ),
-        (
-            under("a", "room", "r1"),
-            range("a", "room", "r1", 10, 12),
-            true,
-        ),
-        (
-            under("a", "room", "r1/11"),
-            range("a", "room", "r1", 10, 12),
-            true,
-        ),
-        (
-            under("a", "room", "r1/13"),
-            range("a", "room", "r1", 10, 12),
-            false,
-        ),
+        (slot(10, 12), slot(11, 13), true),
+        (slot(10, 12), slot(12, 13), false),
+        (slot(10, 12), range("a", "room", "r2", 10, 12), false),
+        (slot(5, 5), slot(0, 9), false),
+        (at("r1/11"), slot(10, 12), true),
+        (at("r1/12"), slot(10, 12), false),
+        (at("r1/011"), slot(10, 12), false),
+        (at("r1/9"), slot(10, 12), false),
+        (at("r1/+11"), slot(10, 12), false),
+        (at("r1/99999999999999999999"), slot(0, 1), false),
+        (at("r111"), slot(10, 12), false),
+        (at("r1/"), slot(0, 1), false),
+        (at("r1/ 11"), slot(10, 12), false),
+        (at("r1/0xb"), slot(0, 12), false),
+        (at("r1/+11"), every("a", "room"), true),
+        (at("r1/99999999999999999999"), every("a", "room"), true),
+        (at("r111"), every("a", "room"), true),
+        (under("a", "room", "r1"), slot(10, 12), true),
+        (under("a", "room", "r1/11"), slot(10, 12), true),
+        (under("a", "room", "r1/13"), slot(10, 12), false),
         (every("a", "lock"), one("a", "lock", "x"), true),
         (every("a", "lock"), range("a", "lock", "r1", 3, 3), false),
         (every("a", "lock"), one("a", "other", "x"), false),
