@@ -433,5 +433,3 @@ fn a_store_that_keeps_no_journal_breaks_the_kill_harness() {
     ];
     assert!(elsewhere.iter().all(|word| !found.contains(word)), "{run}");
 }
-
-mod measure;
