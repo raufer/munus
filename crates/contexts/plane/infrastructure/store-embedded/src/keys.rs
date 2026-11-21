@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The form each of the kernel's keys is kept in, as text in a column: a space, an author, a
-//! party, a seat and a measure's group; and the numbers of the kernel, as SQLite's integer holds
-//! them.
+//! party, a seat, a region, a signal, a refusal's rule and a measure's group; and the numbers of
+//! the kernel, as SQLite's integer holds them, each below 2^63.
 //!
 //! Each text is written as its length in bytes, a colon and the text, so that no text can run
 //! into the next; a member of a sum is its word with its fields in brackets; a list is its count,
@@ -13,10 +13,10 @@
 //! or the plane: the same principal at the same seat in another capacity, or under another chain
 //! of holds, is the same author of an id (§9, clause 3).
 
-use kernel::shape::ledger::Space;
+use kernel::shape::ledger::{Name, Signal, Space};
 use kernel::shape::parties::{Author, Party};
 use kernel::shape::rules::Scope;
-use kernel::shape::seats::Seat;
+use kernel::shape::seats::{Region, Seat};
 use store::Error;
 
 /// Returns the form a space is kept in: its name.
@@ -76,14 +76,60 @@ pub(crate) fn group(parties: &[Party]) -> String {
     kept
 }
 
+/// The point that every seat of a role is kept at, in the read by overlap.
+pub(crate) const EVERY: &str = "every()";
+
+/// Returns the form a region is kept in, as the two columns of the read by overlap: its space
+/// and its role, and its point, `point(…)` for one seat or `every()` for every seat of the role;
+/// none for a prefix or an interval, whose overlap waits for the kernel's own function of it.
+pub(crate) fn region(region: &Region) -> Option<(String, String)> {
+    match region {
+        Region::Seat(one) => Some((
+            role(&one.space, &one.role),
+            format!("point({})", text(&one.point.0)),
+        )),
+        Region::All { space, role: named } => Some((role(space, named), EVERY.to_owned())),
+        Region::Prefix {
+            space: _,
+            role: _,
+            prefix: _,
+        }
+        | Region::Interval {
+            space: _,
+            role: _,
+            from: _,
+            to: _,
+        } => None,
+    }
+}
+
+/// Returns the form a signal is kept in: its word.
+pub(crate) const fn signal(signal: Signal) -> &'static str {
+    match signal {
+        Signal::Heartbeat => "heartbeat",
+        Signal::Progress => "progress",
+        Signal::Cursor => "cursor",
+        Signal::Pull => "pull",
+        Signal::Wait => "wait",
+    }
+}
+
+/// Returns the form a refusal's rule is kept in: `rule(…)`, or `none()` for a refusal under no
+/// rule.
+pub(crate) fn rule(rule: Option<&Name>) -> String {
+    rule.map_or_else(
+        || "none()".to_owned(),
+        |named| format!("rule({})", text(&named.0)),
+    )
+}
+
 /// Returns a number of the kernel as SQLite's integer holds it.
 ///
 /// # Errors
 ///
-/// [`Error::NotBuilt`] when the number is past what the integer holds: the store has not built a
-/// way to keep it.
+/// [`Error::TooLarge`] when the number is not below 2^63, past what the integer holds.
 pub(crate) fn number(number: u64) -> Result<i64, Error> {
-    i64::try_from(number).map_err(|_| Error::NotBuilt)
+    i64::try_from(number).map_err(|_| Error::TooLarge)
 }
 
 /// Returns a number of the kernel from SQLite's integer.
@@ -112,6 +158,11 @@ fn scope(scope: &Scope) -> String {
             text(&enactment.key.0)
         ),
     }
+}
+
+/// Returns the form a role is kept in, in the read by overlap: its space and its name.
+fn role(space: &Space, role: &Name) -> String {
+    format!("{}{}", text(&space.0.0), text(&role.0))
 }
 
 /// Returns a text as its length in bytes, a colon and the text.

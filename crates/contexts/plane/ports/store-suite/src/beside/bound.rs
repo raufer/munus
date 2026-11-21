@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The clause of the bound on a store's numbers: a generation, a revision, a time and an era are
+//! below 2^63, and a step or a signal that names a greater one is refused whole.
+
+use kernel::shape::ledger::{Bookmark, Signal, Space, Time};
+use store::{Beside, By, Era, Error, Guard, Keys, Ledger, Step};
+
+use super::{Clause, begun, value};
+use crate::calls::{commit, found, head_is, unwritten};
+use crate::factory::answered;
+use crate::fixture::{EMPTY, at, author, entry, fact, id, step};
+use crate::{Broken, Factory, Ran, judge};
+
+/// The least number a store's integer does not hold: 2^63.
+const PAST: u64 = 1 << 63;
+
+/// The largest number a store's integer holds.
+const LARGEST: u64 = PAST - 1;
+
+/// Holds that a step or a signal that names a generation, a revision, a time or an era not below
+/// 2^63 is refused whole as `too_large`, before a stale era or a moved head, and writes nothing,
+/// and that one just below it is kept.
+///
+/// After one step, steps of one entry on its head each name one number at 2^63: the era, the
+/// head expected, an entry's generation, its revision and its time, a guard's time and a fact's
+/// due time; and two name a time at 2^63 beside a stale era and beside a moved head. Each is
+/// refused as `too_large`, and the head, the entries and the fact are as before. A value of a
+/// signal, and a last time the plane could admit, whose time or due time is 2^63 are refused as
+/// `too_large`, and the value kept before reads still. A step, a signal's value and a last time
+/// at 2^63 - 1 are each kept and read back.
+///
+/// # Errors
+///
+/// [`Broken`] when the store does not hold it.
+pub async fn a_number_past_a_store_s_integer_is_refused_whole<F: Factory>(
+    factory: &F,
+) -> Result<Ran, Broken>
+where
+    F::Opened: Ledger + Beside,
+{
+    let clause = Clause::ANumberPastAStoreSIntegerIsRefusedWhole;
+    clause.judged(
+        async {
+            let (_place, store, s, era) = begun(factory).await?;
+            let on = at(1, 1);
+            let named = |name: &str, place, time| {
+                let made = entry(place, time, &author("p"), name, name.as_bytes());
+                step(&s, era, on, vec![made], Vec::new())
+            };
+            for past in too_large(&named, era) {
+                judge::refused(&commit(&store, past).await, Error::TooLarge)?;
+            }
+            head_is(&store, &s, on).await?;
+            let refused = ["era", "expected", "generation", "revision", "time", "guard"];
+            unwritten(&store, &s, &refused).await?;
+            unwritten(&store, &s, &["due", "stale", "moved"]).await?;
+            found(&store, &s, By::Fact(id("due")), &[]).await?;
+            let mut largest = named("largest", at(2, LARGEST), LARGEST);
+            largest.facts = vec![fact("largest", b"largest", due(LARGEST))];
+            judge::landed(&commit(&store, largest).await, at(2, LARGEST))?;
+            found(
+                &store,
+                &s,
+                By::Fact(id("largest")),
+                &[("largest", b"largest")],
+            )
+            .await?;
+            let (t, beat) = (id("t"), Signal::Heartbeat);
+            let kept = value(5, "kept", Some(6));
+            answered("keep", store.keep(&s, beat, &t, kept.clone()).await)?;
+            for past in [value(PAST, "past", None), value(5, "due past", Some(PAST))] {
+                let refused = store.keep(&s, beat, &t, past).await;
+                judge::equal("a value past 2^63, kept", &refused, &Err(Error::TooLarge))?;
+            }
+            let last = answered("signal", store.signal(&s, beat, &t).await)?;
+            judge::equal("the value kept before one past 2^63", &last, &Some(kept))?;
+            let below = value(LARGEST, "largest", Some(LARGEST));
+            answered("keep", store.keep(&s, beat, &t, below.clone()).await)?;
+            let last = answered("signal", store.signal(&s, beat, &t).await)?;
+            judge::equal("the value kept at 2^63 - 1", &last, &Some(below))?;
+            last_able(&store, &s).await
+        }
+        .await,
+    )
+}
+
+/// Returns the steps of one entry on the head at (1, 1) that each name a number at 2^63, two of
+/// them beside a stale era and a moved head.
+fn too_large(named: &impl Fn(&str, Bookmark, u64) -> Step, era: Era) -> Vec<Step> {
+    let mut past_era = named("era", at(1, 2), 1);
+    past_era.era = Era(PAST);
+    let mut expected = named("expected", at(1, 2), 1);
+    expected.expected = at(PAST, 1);
+    let mut guard = named("guard", at(1, 2), 1);
+    guard.signals = vec![Guard {
+        signal: Signal::Heartbeat,
+        about: id("t"),
+        at: Time(PAST),
+    }];
+    let mut due_past = named("due", at(1, 2), 1);
+    due_past.facts = vec![fact("due", b"due", due(PAST))];
+    let mut stale = named("stale", at(1, 2), PAST);
+    stale.era = Era(era.0.wrapping_add(1));
+    let mut moved = named("moved", at(1, 2), PAST);
+    moved.expected = EMPTY;
+    vec![
+        past_era,
+        expected,
+        named("generation", at(PAST, 2), 1),
+        named("revision", at(2, PAST), 1),
+        named("time", at(1, 2), PAST),
+        guard,
+        due_past,
+        stale,
+        moved,
+    ]
+}
+
+/// Returns the keys of a fact due at the time given.
+fn due(at: u64) -> Keys {
+    Keys {
+        due: Some(Time(at)),
+        ..Keys::default()
+    }
+}
+
+/// Holds that a last time the plane could admit at 2^63 is refused as `too_large`, the one kept
+/// before reading still, and that one at 2^63 - 1 is kept.
+async fn last_able<B: Beside>(store: &B, s: &Space) -> Result<Ran, String> {
+    answered("keep_last_able", store.keep_last_able(s, Time(7)).await)?;
+    let refused = store.keep_last_able(s, Time(PAST)).await;
+    judge::equal(
+        "a last time past 2^63, kept",
+        &refused,
+        &Err(Error::TooLarge),
+    )?;
+    let last = answered("last_able", store.last_able(s).await)?;
+    judge::equal(
+        "the last time kept before one past 2^63",
+        &last,
+        &Some(Time(7)),
+    )?;
+    answered(
+        "keep_last_able",
+        store.keep_last_able(s, Time(LARGEST)).await,
+    )?;
+    let last = answered("last_able", store.last_able(s).await)?;
+    judge::equal(
+        "the last time kept at 2^63 - 1",
+        &last,
+        &Some(Time(LARGEST)),
+    )?;
+    Ok(Ran::Held)
+}

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kept form of each key, held to a literal, so that a change of the form is seen as one.
 
-use kernel::shape::ledger::{Digest, Generation, Name, Space};
+use kernel::shape::ledger::{Digest, Generation, Name, Signal, Space};
 use kernel::shape::parties::{Author, Capacity, Party, Plane, Principal, Selection};
 use kernel::shape::rules::{Compartment, Enactment, Installation, Scope};
-use kernel::shape::seats::Seat;
+use kernel::shape::seats::{Region, Seat};
 use store::Error;
 
-use super::{author, group, natural, number, party, seat, space};
+use super::{author, group, natural, number, party, region, rule, seat, signal, space};
 
 /// Returns the space of the given name.
 fn named(name: &str) -> Space {
@@ -168,21 +168,93 @@ fn a_measure_s_group_is_kept_as_its_count_and_its_parties_in_their_order() {
     );
 }
 
-/// A number past what SQLite's integer holds is not built, and one below zero does not read back.
+/// A number past what SQLite's integer holds is too large, and one below zero does not read back.
 ///
-/// Scenario: the largest number SQLite's integer holds and the one after it, kept; and 7 and
-/// -1, read back.
+/// Scenario: the largest number SQLite's integer holds, 2^63 - 1, and the one after it, kept;
+/// and 7 and -1, read back.
 ///
 /// Expected behavior:
-/// - the largest is kept as itself, and the one after answers `not_built`;
+/// - the largest is kept as itself, and the one after answers `too_large`;
 /// - 7 reads back as 7, and -1 answers `unreadable`.
 #[test]
-fn a_number_past_what_sqlite_s_integer_holds_is_not_built_and_one_below_zero_does_not_read_back() {
+fn a_number_past_what_sqlite_s_integer_holds_is_too_large_and_one_below_zero_does_not_read_back() {
     let largest = u64::try_from(i64::MAX).unwrap();
 
     let kept = (number(largest), number(largest + 1));
     let read = (natural(7), natural(-1));
 
-    assert_eq!(kept, (Ok(i64::MAX), Err(Error::NotBuilt)));
+    assert_eq!(kept, (Ok(i64::MAX), Err(Error::TooLarge)));
     assert_eq!(read, (Ok(7), Err(Error::Unreadable)));
+}
+
+/// A region is kept as its role and its point, every seat of a role at `every()`, and a prefix and
+/// an interval are not kept.
+///
+/// Scenario: the seat of `lock` at `x` in space `a`, every seat of `lock` in `a`, and the seats of
+/// `lock` in `a` whose point begins with `x`, and those from `a` to `m` (§3.1).
+///
+/// Expected behavior:
+/// - the seat is kept under the role `1:a4:lock` at the point `point(1:x)`;
+/// - every seat of the role under the same role, at `every()`;
+/// - the prefix and the interval are kept as nothing.
+#[test]
+fn a_region_is_kept_as_its_role_and_its_point_and_a_prefix_and_an_interval_are_not() {
+    let (a, lock) = (named("a"), Name("lock".to_owned()));
+    let regions = [
+        Region::Seat(at("lock", "x")),
+        Region::All {
+            space: a.clone(),
+            role: lock.clone(),
+        },
+        Region::Prefix {
+            space: a.clone(),
+            role: lock.clone(),
+            prefix: Name("x".to_owned()),
+        },
+        Region::Interval {
+            space: a,
+            role: lock,
+            from: Name("a".to_owned()),
+            to: Name("m".to_owned()),
+        },
+    ];
+
+    let kept: Vec<_> = regions.iter().map(region).collect();
+
+    let role = || "1:a4:lock".to_owned();
+    assert_eq!(
+        kept,
+        [
+            Some((role(), "point(1:x)".to_owned())),
+            Some((role(), "every()".to_owned())),
+            None,
+            None
+        ]
+    );
+}
+
+/// A signal is kept as its word, and a refusal's rule as `rule(…)` or `none()`.
+///
+/// Scenario: each of the five signals (§1.3), and a refusal's rule named `places`, named `none`,
+/// and none.
+///
+/// Expected behavior:
+/// - the signals are `heartbeat`, `progress`, `cursor`, `pull` and `wait`;
+/// - the rules are `rule(6:places)`, `rule(4:none)` and `none()`.
+#[test]
+fn a_signal_is_kept_as_its_word_and_a_refusal_s_rule_as_rule_or_none() {
+    let signals = [
+        Signal::Heartbeat,
+        Signal::Progress,
+        Signal::Cursor,
+        Signal::Pull,
+        Signal::Wait,
+    ];
+    let (places, none) = (Name("places".to_owned()), Name("none".to_owned()));
+
+    let words = signals.map(signal);
+    let rules = [rule(Some(&places)), rule(Some(&none)), rule(None)];
+
+    assert_eq!(words, ["heartbeat", "progress", "cursor", "pull", "wait"]);
+    assert_eq!(rules, ["rule(6:places)", "rule(4:none)", "none()"]);
 }

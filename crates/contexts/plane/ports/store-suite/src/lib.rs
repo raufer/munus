@@ -13,7 +13,7 @@
 //! | Module | The group it holds | Its clauses |
 //! |---|---|---|
 //! | [`ledger`] | a step: the reads by id, by party and by overlap of regions, the store's time and the one commit | the unit, the order, the whole step, the era, the id, writers and readers at once, what is kept |
-//! | [`beside`] | what takes no revision | a signal's last value, a refusal's count, the last time the plane could admit, the commit that rests on a signal |
+//! | [`beside`] | what takes no revision | a signal's last value, a refusal's count, the last time the plane could admit, the commit that rests on a signal, a number past what a store's integer holds |
 //! | [`courier`] | the courier, and the read by due time | the time asked and not the store's clock, the earliest first across spaces and the limit, what steps move, a signal's due time, the read by due time |
 //! | [`followers`] | followers | the feed in revision order, content byte for byte, a cursor too old, a follower beside a writer, a follower's cursor |
 //! | [`operator`] | the operator | a restore and its era, a backup beside a writer, the order and time across a restore, a stale era, the sink and the supply, an export and an import, the era after an import, an import refused, an export beside a writer |

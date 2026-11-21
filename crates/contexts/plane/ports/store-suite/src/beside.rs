@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of what takes no revision: a signal's last value, a refusal's count, the last
 //! time the plane could admit anything for a space, and the commit that rests on a signal (§1.3;
-//! §9, clause 7).
+//! §9, clause 7); and the bound on the numbers a step and a signal name.
 //!
 //! | Module | Its clauses |
 //! |---|---|
 //! | `signals` | a signal's last value, no revision for it, the commit that rests on one |
 //! | `counts` | a refusal's count, the last time the plane could admit, writers at once |
+//! | `bound` | a number past what a store's integer holds, for a step and for a signal |
 //!
 //! How a signal's next due time and a fact's own combine in what is due is the courier's, and is
 //! not held here.
 
+mod bound;
 mod counts;
 mod signals;
 
+pub use bound::a_number_past_a_store_s_integer_is_refused_whole;
 pub use counts::{
     a_refusal_is_counted_and_takes_no_revision,
     refusals_and_signals_from_writers_at_once_are_each_kept,
@@ -39,7 +42,7 @@ use crate::{Broken, Factory, Ran, Run, judge};
 /// use munus_store_suite::beside::Clause;
 ///
 /// assert_eq!(Clause::ASignalTakesNoRevision.name(), "a_signal_takes_no_revision");
-/// assert_eq!(Clause::ALL.len(), 6);
+/// assert_eq!(Clause::ALL.len(), 7);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
@@ -55,6 +58,8 @@ pub enum Clause {
     TheLastTimeThePlaneCouldAdmitIsKeptBesideTheLedger,
     /// [`refusals_and_signals_from_writers_at_once_are_each_kept`].
     RefusalsAndSignalsFromWritersAtOnceAreEachKept,
+    /// [`a_number_past_a_store_s_integer_is_refused_whole`].
+    ANumberPastAStoreSIntegerIsRefusedWhole,
 }
 
 impl Clause {
@@ -66,6 +71,7 @@ impl Clause {
         Self::ACommitThatRestsOnASignalLandsOnlyWhileItIsUnchanged,
         Self::TheLastTimeThePlaneCouldAdmitIsKeptBesideTheLedger,
         Self::RefusalsAndSignalsFromWritersAtOnceAreEachKept,
+        Self::ANumberPastAStoreSIntegerIsRefusedWhole,
     ];
 
     /// Returns the clause's name, which is its function's.
@@ -85,6 +91,9 @@ impl Clause {
             }
             Self::RefusalsAndSignalsFromWritersAtOnceAreEachKept => {
                 "refusals_and_signals_from_writers_at_once_are_each_kept"
+            }
+            Self::ANumberPastAStoreSIntegerIsRefusedWhole => {
+                "a_number_past_a_store_s_integer_is_refused_whole"
             }
         }
     }
@@ -113,6 +122,11 @@ impl Clause {
             Self::RefusalsAndSignalsFromWritersAtOnceAreEachKept => {
                 "refusals counted and signals kept by several writers at once are each kept, none \
                  lost and none counted twice"
+            }
+            Self::ANumberPastAStoreSIntegerIsRefusedWhole => {
+                "a step or a signal that names a generation, a revision, a time or an era not \
+                 below 2^63 is refused whole as `too_large`, before a stale era or a moved head, \
+                 and writes nothing, and one just below it is kept"
             }
         }
     }
@@ -146,6 +160,9 @@ where
         }
         Clause::RefusalsAndSignalsFromWritersAtOnceAreEachKept => {
             refusals_and_signals_from_writers_at_once_are_each_kept(factory).await
+        }
+        Clause::ANumberPastAStoreSIntegerIsRefusedWhole => {
+            a_number_past_a_store_s_integer_is_refused_whole(factory).await
         }
     }
 }

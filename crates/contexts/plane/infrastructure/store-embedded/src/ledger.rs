@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The group of a step on the embedded store: the reads by id and by party, each in one
-//! transaction that gives the era and the head it was read at, as `commit` reads them; the
-//! store's time; and the commit, which `commit` holds.
+//! The group of a step on the embedded store: the reads by id, by party and by overlap of
+//! regions, each in one transaction that gives the era and the head it was read at, as `commit`
+//! reads them; the store's time; and the commit, which `commit` holds.
 //!
 //! A read's first statement fixes what the transaction sees, so the era, the head and the rows
 //! it gives are of one revision (§8.3). In memory a read holds a writer's commit until it ends.
-//! The read by overlap of regions and by due time are not built.
+//! A read by overlap answers, for one seat, the facts that cover that seat or every seat of its
+//! role, and for every seat of a role, the facts that cover any seat of it, each once. A prefix
+//! or an interval of seats waits for the kernel's own function of what overlaps, and the read by
+//! due time for the courier's piece: neither is built.
 
 use kernel::shape::ledger::{Id, Space, Time};
+use kernel::shape::seats::Region;
 use rusqlite::{Connection, Params, TransactionBehavior, params};
 use store::{By, Commit, Error, Ledger, Read, Row, Step};
 
@@ -60,10 +64,37 @@ fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Erro
              WHERE fact_party.space = ?1 AND fact_party.party = ?2 ORDER BY fact.id",
             params![kept, keys::party(&party)],
         )?,
-        By::Region(_) | By::Due(_) => return Err(Error::NotBuilt),
+        By::Region(region) => overlapping(&at, kept, &region)?,
+        By::Due(_) => return Err(Error::NotBuilt),
     };
     at.commit().map_err(fault)?;
     Ok(Read { era, head, rows })
+}
+
+/// Returns each fact of the space whose regions overlap `region`, once: for one seat, those that
+/// cover the seat or every seat of its role; for every seat of a role, those that cover any.
+///
+/// # Errors
+///
+/// [`Error::NotBuilt`] for a prefix or an interval of seats.
+fn overlapping(connection: &Connection, space: &str, region: &Region) -> Result<Vec<Row>, Error> {
+    let (role, point) = keys::region(region).ok_or(Error::NotBuilt)?;
+    let facts = "SELECT DISTINCT fact.id, fact.written FROM fact_region JOIN fact
+                     ON fact.space = fact_region.space AND fact.id = fact_region.fact
+                 WHERE fact_region.space = ?1 AND fact_region.role = ?2";
+    if point == keys::EVERY {
+        rows(
+            connection,
+            &format!("{facts} ORDER BY fact.id"),
+            params![space, role],
+        )
+    } else {
+        rows(
+            connection,
+            &format!("{facts} AND fact_region.point IN (?3, ?4) ORDER BY fact.id"),
+            params![space, role, point, keys::EVERY],
+        )
+    }
 }
 
 /// Returns the rows a query of ids and what was written of them finds.

@@ -66,6 +66,8 @@ A step carries:
 - what it adds to each measure;
 - the seats whose head it advances.
 
+A generation, a revision, a time and an era are below 2^63. A call that names a greater one is refused whole under `too_large` and does nothing; it is not unavailable, and a retry is refused again. A commit checks this before anything else, so a step that is too large and of a stale era, or on a moved head, is refused as `too_large`.
+
 The commit lands the step only when all three of these hold:
 
 1. the step's era is the store's;

@@ -5,12 +5,12 @@
 
 use std::future::ready;
 
-use kernel::shape::ledger::{Bookmark, Id, Name, Signal, Space, Time};
+use kernel::shape::ledger::{Bookmark, Id, Name, Space, Time};
 use kernel::shape::seats::Region;
 use munus_store_embedded::{Embedded, Memory};
 use store::{
-    By, Commit, Courier, Era, Error, Fact, Followers, Guard, Keys, Ledger, Operator, Read, Row,
-    Sink, Supply,
+    By, Commit, Courier, Era, Error, Fact, Followers, Keys, Ledger, Operator, Read, Row, Sink,
+    Supply,
 };
 
 use crate::factory::{Backward, drive};
@@ -64,17 +64,17 @@ fn a_space_s_first_entry_may_be_at_generation_0_as_the_port_s_text_lets_it_follo
     assert_eq!(entries(&store, "x"), (at(0, 1), 1));
 }
 
-/// A step that names a number past what SQLite's integer holds is not built, and writes nothing.
+/// A step that names a number past what SQLite's integer holds is too large, and writes nothing.
 ///
 /// Scenario: two steps on the empty head, each of one entry: one at generation 1 and a revision
 /// past the integer's largest value, which follows the empty head at a later generation; and one
 /// at (1, 1) whose time is past it.
 ///
 /// Expected behavior:
-/// - each is answered `not_built`;
+/// - each is answered `too_large`;
 /// - neither entry reads back, and the head is still the empty one.
 #[test]
-fn a_step_that_names_a_number_past_what_sqlite_s_integer_holds_is_not_built_and_writes_nothing() {
+fn a_step_that_names_a_number_past_what_sqlite_s_integer_holds_is_too_large_and_writes_nothing() {
     let store = opened("numbers");
     let past = u64::try_from(i64::MAX).unwrap() + 1;
 
@@ -83,7 +83,7 @@ fn a_step_that_names_a_number_past_what_sqlite_s_integer_holds_is_not_built_and_
         drive(store.commit(one(at(0, 0), at(1, 1), past, "time"))),
     ];
 
-    assert_eq!(answered, [Err(Error::NotBuilt), Err(Error::NotBuilt)]);
+    assert_eq!(answered, [Err(Error::TooLarge), Err(Error::TooLarge)]);
     assert_eq!(entries(&store, "revision"), (at(0, 0), 0));
     assert_eq!(entries(&store, "time"), (at(0, 0), 0));
 }
@@ -130,84 +130,88 @@ fn at_a_later_generation_an_entry_takes_a_later_revision_and_never_the_same_or_a
     assert_eq!(past, Ok(Commit::Landed(at(2, 42))));
 }
 
-/// A step that rests on a signal, or whose fact carries a region or a due time, is not built, and
-/// writes nothing.
+/// A step whose fact covers a prefix or an interval of seats is not built, and writes nothing.
 ///
-/// Scenario: three steps on the empty head, each of one entry: one that rests on a heartbeat;
-/// one whose fact covers every seat of a role; one whose fact falls due at a time.
+/// Scenario: two steps on the empty head, each of one entry and one fact: the fact of one covers
+/// the seats of the role `lock` whose point begins with `x`, and that of the other the seats from
+/// `a` to `m`; what overlaps either waits for the kernel's own function of it (§3.1).
 ///
 /// Expected behavior:
 /// - each is answered `not_built`;
-/// - no entry reads back, and the head is still the empty one.
+/// - no entry and no fact reads back, and the head is still the empty one.
 #[test]
-fn a_step_that_rests_on_a_signal_or_whose_fact_carries_a_region_or_a_due_time_is_not_built() {
-    let store = opened("keys");
-    let mut resting = one(at(0, 0), at(1, 1), 1, "resting");
-    resting.signals = vec![Guard {
-        signal: Signal::Heartbeat,
-        about: Id("t".to_owned()),
-        at: Time(1),
-    }];
-    let keyed = |id: &str, keys: Keys| {
+fn a_step_whose_fact_covers_a_prefix_or_an_interval_of_seats_is_not_built_and_writes_nothing() {
+    let store = opened("prefix and interval");
+    let covering = |id: &str, region: Region| {
         let mut keyed = one(at(0, 0), at(1, 1), 1, id);
         keyed.facts = vec![Fact {
-            id: Id("f".to_owned()),
-            written: b"f".to_vec(),
-            keys,
+            id: Id(id.to_owned()),
+            written: id.as_bytes().to_vec(),
+            keys: Keys {
+                regions: vec![region],
+                ..Keys::default()
+            },
         }];
         keyed
     };
-    let region = Keys {
-        regions: vec![Region::All {
-            space: space(),
-            role: Name("lock".to_owned()),
-        }],
-        ..Keys::default()
+    let lock = Name("lock".to_owned());
+    let prefix = Region::Prefix {
+        space: space(),
+        role: lock.clone(),
+        prefix: Name("x".to_owned()),
     };
-    let due = Keys {
-        due: Some(Time(5)),
-        ..Keys::default()
+    let interval = Region::Interval {
+        space: space(),
+        role: lock,
+        from: Name("a".to_owned()),
+        to: Name("m".to_owned()),
     };
 
     let answered = [
-        drive(store.commit(resting)),
-        drive(store.commit(keyed("region", region))),
-        drive(store.commit(keyed("due", due))),
+        drive(store.commit(covering("prefix", prefix))),
+        drive(store.commit(covering("interval", interval))),
     ];
 
-    assert_eq!(
-        answered,
-        [
-            Err(Error::NotBuilt),
-            Err(Error::NotBuilt),
-            Err(Error::NotBuilt)
-        ]
-    );
-    for id in ["resting", "region", "due"] {
+    assert_eq!(answered, [Err(Error::NotBuilt), Err(Error::NotBuilt)]);
+    for id in ["prefix", "interval"] {
         assert_eq!(entries(&store, id), (at(0, 0), 0), "{id}");
+        let fact = drive(store.read(&space(), By::Fact(Id(id.to_owned())))).unwrap();
+        assert_eq!(fact.rows, [], "{id}");
     }
 }
 
-/// The reads by region and by due time, and every call of the courier, of followers and of the
-/// operator, are not built.
+/// The reads by a prefix, by an interval and by due time, and every call of three groups, the
+/// courier's, followers' and the operator's, are not built.
 ///
-/// Scenario: a store in memory asked to read by every seat of a role and by a due time, for what
-/// is due, for a feed, to save and read a cursor, and for a backup, a restore, an export and an
-/// import.
+/// Scenario: a store in memory asked to read by the seats of a role whose point begins with `x`,
+/// by those from `a` to `m`, and by a due time, for what is due, for a feed, to save and read a
+/// cursor, and for a backup, a restore, an export and an import.
 ///
 /// Expected behavior:
-/// - each of the ten answers `not_built`.
+/// - each of the eleven answers `not_built`.
 #[test]
-fn the_reads_by_region_and_by_due_time_and_the_courier_followers_and_operator_are_not_built() {
+fn the_reads_by_a_prefix_an_interval_and_due_time_and_three_groups_are_not_built() {
     let store = opened("unbuilt");
-    let (a, follower) = (space(), Name("follower".to_owned()));
-    let every = Region::All {
+    let (a, follower, lock) = (
+        space(),
+        Name("follower".to_owned()),
+        Name("lock".to_owned()),
+    );
+    let prefix = Region::Prefix {
         space: space(),
-        role: Name("lock".to_owned()),
+        role: lock.clone(),
+        prefix: Name("x".to_owned()),
+    };
+    let interval = Region::Interval {
+        space: space(),
+        role: lock,
+        from: Name("a".to_owned()),
+        to: Name("m".to_owned()),
     };
 
     let reads = [
-        drive(store.read(&a, By::Region(every))).err(),
+        drive(store.read(&a, By::Region(prefix))).err(),
+        drive(store.read(&a, By::Region(interval))).err(),
         drive(store.read(&a, By::Due(Time(5)))).err(),
         drive(store.due(Time(5), 10)).err(),
         drive(store.feed(&a, at(0, 0), 10)).err(),
@@ -221,7 +225,7 @@ fn the_reads_by_region_and_by_due_time_and_the_courier_followers_and_operator_ar
         drive(store.import(&mut Nowhere, Era(1))).err(),
     ];
 
-    assert_eq!(reads, [Some(Error::NotBuilt); 6]);
+    assert_eq!(reads, [Some(Error::NotBuilt); 7]);
     assert_eq!(operator, [Some(Error::NotBuilt); 4]);
 }
 

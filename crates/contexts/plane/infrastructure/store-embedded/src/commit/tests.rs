@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a commit writes that no call of the port reads back yet: each entry's content, a fact's
-//! rows by party, what a step adds to a measure and how far a seat's head has advanced. Each is
-//! read from its table, so that a step that leaves one out is seen.
+//! rows by party and its due time, what a step adds to a measure and how far a seat's head has
+//! advanced. Each is read from its table, so that a step that leaves one out is seen.
 
 use kernel::shape::ledger::{Bookmark, Generation, Id, Measure, Name, Revision, Space, Time};
 use kernel::shape::parties::{Author, Party, Plane};
@@ -132,4 +132,50 @@ fn a_step_keeps_its_content_its_rows_by_party_its_measure_and_its_seat_s_head_in
         table(&connection, "SELECT seat || ' ' || advanced FROM seat_head"),
         ["1:a5:agent1:x 2"]
     );
+}
+
+/// A fact keeps the due time of its last state, and none once a step moves it with none.
+///
+/// Scenario: three steps of the plane on the fact `f`: the first makes it due at 9, the second
+/// moves it due at 4, and the third moves it with no due time (§8.2), committed on a schema in
+/// memory and read from the table of facts, since the read by due time is not built.
+///
+/// Expected behavior:
+/// - each lands, at revisions 1, 2 and 3;
+/// - after each, the fact's due time is 9, then 4, then none.
+#[test]
+fn a_fact_keeps_the_due_time_of_its_last_state_and_none_once_moved_with_none() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    schema::make(&mut connection).unwrap();
+    let due = |connection: &Connection| -> Option<i64> {
+        connection
+            .query_row("SELECT due FROM fact WHERE id = 'f'", [], |row| row.get(0))
+            .unwrap()
+    };
+    let moved = |on: Bookmark, id: &str, due: Option<u64>| {
+        let mut moved = step(on, id, b"");
+        moved.facts[0].keys.due = due.map(Time);
+        moved
+    };
+
+    let mut landed = Vec::new();
+    let mut kept = Vec::new();
+    for (on, id, when) in [
+        (EMPTY, "one", Some(9)),
+        (at(1), "two", Some(4)),
+        (at(2), "three", None),
+    ] {
+        landed.push(commit(&mut connection, &moved(on, id, when)));
+        kept.push(due(&connection));
+    }
+
+    assert_eq!(
+        landed,
+        [
+            Ok(Commit::Landed(at(1))),
+            Ok(Commit::Landed(at(2))),
+            Ok(Commit::Landed(at(3)))
+        ]
+    );
+    assert_eq!(kept, [Some(9), Some(4), None]);
 }

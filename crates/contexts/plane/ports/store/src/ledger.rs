@@ -5,9 +5,10 @@
 //!
 //! An act and the reactions on the facts it names are one step (§9, clause 9), and the
 //! courier's reactions are steps too, so the courier reads and commits through this group as
-//! admission does. The commit checks, in this order: the era, then the space's head, then each
-//! signal the step rests on, then the step's own form; it writes everything or nothing, and
-//! answers only once what it wrote is durable (§9, clause 2).
+//! admission does. The commit checks, in this order: that each number the step names is below
+//! 2^63, then the era, then the space's head, then each signal the step rests on, then the
+//! step's own form; it writes everything or nothing, and answers only once what it wrote is
+//! durable (§9, clause 2).
 
 use kernel::shape::ledger::{Bookmark, Id, Measure, Signal, Space, Time};
 use kernel::shape::parties::{Author, Party};
@@ -47,6 +48,8 @@ pub trait Ledger {
     ///
     /// # Errors
     ///
+    /// [`Error::TooLarge`] when the step names a generation, a revision, a time or an era that
+    /// is not below 2^63, before any other check, a stale era and a moved head among them;
     /// [`Error::StaleEra`] when the step's era is not the store's; [`Error::EmptyStep`],
     /// [`Error::NotNext`], [`Error::TimeBehind`] and [`Error::IdRecorded`] when the step is
     /// not one the ledger can take, in that order, each checked over the whole step before the
