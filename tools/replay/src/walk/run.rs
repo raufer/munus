@@ -180,22 +180,24 @@ pub fn finding(path: &Path, seed: u64, steps: u64, walked: &Walked) -> Option<St
     }
 }
 
-/// The notes of a run: its counts, then what was withdrawn, left unread and known to differ,
-/// each the most first.
+/// The notes of a run: its counts, then what was withdrawn, left unread, first or after an answer,
+/// and known to differ, each the most first.
 #[must_use]
 pub fn notes(census: &Census, differed: u64, asked: &Asked) -> Vec<String> {
     let walks = asked.last.saturating_sub(asked.first).saturating_add(1);
     let total = |counts: &std::collections::BTreeMap<String, u64>| counts.values().sum::<u64>();
     let mut notes = vec![format!(
-        "{walks} walks, {} steps kept: {differed} differed; {} steps withdrawn and {} reads left unread as not built, and {} steps known to differ",
+        "{walks} walks, {} steps kept: {differed} differed; {} steps withdrawn and {} reads left unread as not built, {} of them answered before, and {} steps known to differ",
         census.kept,
         total(&census.withdrawn),
-        total(&census.unread),
+        total(&census.unread).saturating_add(total(&census.answered)),
+        total(&census.answered),
         total(&census.known)
     )];
     for (word, counts) in [
         ("withdrawn", &census.withdrawn),
         ("unread", &census.unread),
+        ("unread, answered before", &census.answered),
         ("known", &census.known),
     ] {
         let mut listed: Vec<(&String, &u64)> = counts.iter().collect();
