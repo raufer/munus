@@ -102,6 +102,10 @@ pub struct Outcome {
     pub findings: Vec<Finding>,
     /// Every tool that failed.
     pub failures: Vec<ToolFailure>,
+    /// What the run adds to its stage's note, as a sentence, where what it
+    /// found has a word to say: preferred over what the stage says from the
+    /// context alone.
+    pub note: Option<String>,
 }
 
 impl Outcome {
@@ -111,6 +115,7 @@ impl Outcome {
         Self {
             findings: Vec::new(),
             failures: vec![failure],
+            note: None,
         }
     }
 
@@ -120,13 +125,23 @@ impl Outcome {
         Self {
             findings,
             failures: Vec::new(),
+            note: None,
         }
     }
 
-    /// Moves everything `other` holds into this outcome.
+    /// Moves every finding and every failure that `other` holds into this
+    /// outcome.
     pub fn absorb(&mut self, other: Self) {
         self.findings.extend(other.findings);
         self.failures.extend(other.failures);
+    }
+
+    /// Returns this outcome with `note` as what the run adds to its stage's
+    /// note.
+    #[must_use]
+    pub fn noted(mut self, note: String) -> Self {
+        self.note = Some(note);
+        self
     }
 
     /// Sorts the findings and the failures, and drops repeats, so that two

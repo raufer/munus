@@ -149,6 +149,7 @@ fn failures(
             return Outcome {
                 findings,
                 failures: vec![failure],
+                note: None,
             };
         }
     }

@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# The store's suite: it imports the store's port and the kernel of the
+# workspace, and no third-party crate. Only tests depend on it.
+[package]
+name = "munus-store-suite"
+description = "The storage suite: a function for each clause of what a store must give, which each store's tests run, and the wrapper that injects faults at the port's edge."
+# An internal crate: it promises no stable interface, and is numbered
+# `0.0.N` with the other internal crates, as `packaging/release.toml` says.
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+[dependencies]
+kernel.workspace = true
+store.workspace = true

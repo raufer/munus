@@ -86,6 +86,31 @@ fn a_second_crate_that_depends_on_a_supplier_is_map_006_and_its_wrapper_is_not()
     );
 }
 
+/// SQLite's binding enters through the embedded store alone, and a second crate that depends on
+/// it is `MAP-006`.
+///
+/// Scenario: two recorded changes that each write the two lines of `deny.toml` that name
+/// `rusqlite` a supplier wrapped by `munus-store-embedded`, and its C binding one wrapped by
+/// `rusqlite`, into a tree that lists no supplier: in the control, the tree as it is, where the
+/// embedded store alone depends on `rusqlite`; in the case, a tree whose storage suite depends on
+/// it too.
+///
+/// Expected behavior:
+/// - the case's replay prints what the real run printed, and exits 1, with one finding,
+///   `MAP-006` at `crates/contexts/plane/ports/store-suite/Cargo.toml:25`;
+/// - the control's replay prints nothing, as the real run did, and exits 0.
+#[test]
+fn sqlite_s_binding_enters_through_the_embedded_store_alone_and_a_second_crate_is_map_006() {
+    assert_eq!(
+        replayed(include_str!("cases/deny/deny-supplier-store.txt")),
+        ["[MAP-006] crates/contexts/plane/ports/store-suite/Cargo.toml:25"]
+    );
+    assert_eq!(
+        replayed(include_str!("cases/deny/deny-supplier-store-control.txt")),
+        NONE
+    );
+}
+
 /// The policy runs for a manifest, the lockfile or itself, and for nothing else.
 ///
 /// Scenario: in git, a change of one path, which is what varies: `deny.toml`,
