@@ -179,3 +179,44 @@ fn a_fact_keeps_the_due_time_of_its_last_state_and_none_once_moved_with_none() {
     );
     assert_eq!(kept, [Some(9), Some(4), None]);
 }
+
+/// A fact keeps the revision of the step that last moved it.
+///
+/// Scenario: three steps of the plane on a schema in memory: the first makes the fact `f`, the
+/// second moves no fact, and the third moves `f` again (§1.2); read from the table of facts, since
+/// no call of the port reads a fact's revision yet.
+///
+/// Expected behavior:
+/// - each lands, at revisions 1, 2 and 3;
+/// - after each, the fact's revision is 1, then 1, then 3.
+#[test]
+fn a_fact_keeps_the_revision_of_the_step_that_last_moved_it() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    schema::make(&mut connection).unwrap();
+    let revision = |connection: &Connection| -> i64 {
+        connection
+            .query_row("SELECT revision FROM fact WHERE id = 'f'", [], |row| {
+                row.get(0)
+            })
+            .unwrap()
+    };
+    let mut still = step(at(1), "two", b"");
+    still.facts.clear();
+
+    let mut landed = Vec::new();
+    let mut kept = Vec::new();
+    for made in [step(EMPTY, "one", b""), still, step(at(2), "three", b"")] {
+        landed.push(commit(&mut connection, &made));
+        kept.push(revision(&connection));
+    }
+
+    assert_eq!(
+        landed,
+        [
+            Ok(Commit::Landed(at(1))),
+            Ok(Commit::Landed(at(2))),
+            Ok(Commit::Landed(at(3)))
+        ]
+    );
+    assert_eq!(kept, [1, 1, 3]);
+}
