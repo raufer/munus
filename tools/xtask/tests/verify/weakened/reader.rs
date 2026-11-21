@@ -7,7 +7,7 @@
 
 use xtask::finding::Exit;
 
-use crate::fake::{Answer, Fake, exits, heads, run, tool_lines};
+use crate::fake::{Answer, Fake, exits, run, tool_lines};
 use crate::known::{recorded, replayed};
 
 /// A root file named like an option is a file, and the test the change skips beside it is found.
@@ -33,26 +33,20 @@ fn a_root_file_named_like_an_option_is_a_file_and_the_skip_beside_it_is_found() 
 /// `languageGlobs` read every `*.rs` file as HTML, and marks the same test
 /// to be skipped, with no trailer.
 ///
-/// The real run also counted every long file of the tool with its tests'
-/// docstrings, since the size rule's scan reads that configuration; the
-/// case holds those files cut, so the replay reports no size.
-///
 /// Expected behavior:
-/// - the real run printed the `TEST-016` finding at the skipped test's line
-///   of `finding.rs`;
-/// - the replay exits 1 and prints that finding, and every other line it
-///   prints the real run printed too.
+/// - the replay prints what the real run printed, and exits 1;
+/// - its findings are the stage `ast-grep`'s at `sgconfig.yml:1`, a
+///   configuration beside the tool's own, and `TEST-016` at the skipped
+///   test's line of `finding.rs`.
 #[test]
 fn the_project_s_configuration_of_ast_grep_is_not_read_and_the_skip_is_found() {
-    let (fake, args, printed) = recorded(include_str!("../cases/known/reader-sgconfig.txt"));
-
-    let run = run(&args, &fake);
-
-    let skipped = "[TEST-016] tools/xtask/src/finding.rs:300";
-    assert!(heads(&printed).contains(&skipped.to_owned()), "{printed:?}");
-    assert_eq!(run.exit, Exit::Findings);
-    assert_eq!(heads(&run.out), [skipped]);
-    assert!(run.out.iter().all(|line| printed.contains(line)));
+    assert_eq!(
+        replayed(include_str!("../cases/known/reader-sgconfig.txt")),
+        [
+            "[ast-grep] sgconfig.yml:1",
+            "[TEST-016] tools/xtask/src/finding.rs:315"
+        ]
+    );
 }
 
 /// A comment that silences the reader is refused, and the test it would hide is found.
@@ -197,9 +191,9 @@ fn a_file_that_ast_grep_gives_no_answer_for_is_its_failure_and_never_no_test() {
     let copies = "/r/target/xtask/known/07d65407b49cb8e4";
     let scans = fake.lines("id: rust-file");
     assert_eq!(scans.len(), 1);
-    assert!(scans[0].starts_with(&format!(
-        "ast-grep scan --config {copies}/sgconfig.yml --inline-rules "
-    )));
+    assert!(scans[0].starts_with(
+        "ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --inline-rules "
+    ));
     assert!(scans[0].ends_with(&format!("--json=stream -- {copies}/head/tools/xtask/src/finding.rs {copies}/base/tools/xtask/src/finding.rs")));
 }
 

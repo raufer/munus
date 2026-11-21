@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# A program that the tool starts is named as a string literal, so that
+# `parser-start` and `parser-name` see every start of ast-grep: a start by a
+# value (the pin's name, a constant, a field) would go round
+# `Invocation::parser` unseen. Cargo and the compiler alone are named by a
+# value, the path the tool resolves for each: `cargo`, `context.cargo` or
+# `rustc`. Outside `src/system.rs`, which defines it, no `Invocation` is built
+# field by field and none has its program set again. What it does not see: a
+# value named `cargo` or `rustc` that holds another program, and an
+# `Invocation` made by a function of `system.rs` from a value; review holds
+# both. The findings carry the stage's own id, which its `metadata` names.
+id: parser-program
+language: Rust
+severity: error
+message: The program is named by a value, so no rule can see which program the tool starts, and ast-grep started so goes round `Invocation::parser`.
+note: Name the program as a string literal, or start ast-grep with `Invocation::parser`; only cargo and the compiler are named by their resolved path, `cargo`, `context.cargo` or `rustc`.
+files:
+  - "**/tools/xtask/src/**/*.rs"
+ignores:
+  - "**/tools/xtask/src/system.rs"
+rule:
+  any:
+    - kind: call_expression
+      all:
+        - has: { field: function, regex: '(^|::)Invocation\s*::\s*new$' }
+        - has:
+            field: arguments
+            has:
+              nthChild: 1
+              not:
+                any:
+                  - kind: string_literal
+                  - regex: '^&?(context\s*\.\s*)?(cargo|rustc)$'
+    - kind: struct_expression
+      has: { field: name, regex: '(^|::)Invocation$' }
+    - kind: assignment_expression
+      has: { field: left, kind: field_expression, regex: '\.\s*program$' }
+metadata:
+  lint: ast-grep

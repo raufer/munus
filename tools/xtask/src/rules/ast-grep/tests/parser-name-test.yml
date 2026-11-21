@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match the rule that the program's name stands in no
+# string outside the files that may hold it, and each of `invalid` must:
+# each as a module of the tool other than those files would hold it.
+id: parser-name
+valid:
+  - |
+    let tool = parser::tool(context);
+  - |
+    let version = context.pin(Pinned::AstGrep.name());
+  - |
+    const DISREGARD: &str = "ast-grep-ignore";
+  - |
+    let line = "`ast-grep scan` gave no answer.";
+invalid:
+  - |
+    const SCANNER: &str = "ast-grep";
+  - |
+    let scan = Invocation::new(SCANNER, &["scan", "--json=stream", "crates"], root);
+    const SCANNER: &str = "ast-grep";
+  - |
+    let tool = Tool::new("ast-grep", "Install it.");
+  - |
+    let name = r#"ast-grep"#;
+  - |
+    let name = format!("{}", "ast-grep");

@@ -30,17 +30,17 @@ use serde_json::Value;
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, relative};
-use crate::rules::{crate_folders, docstring};
-use crate::stage::tool::{Tool, at_file, rust_decision};
+use crate::rules::{crate_folders, docstring, parser};
+use crate::stage::tool::at_file;
 use crate::stage::{Decision, Kind, Stage};
-use crate::system::{Invocation, System};
+use crate::system::{Invocation, PARSER_FOLDER, Parser, System};
 
 /// The folder of the rules' configuration, under this crate's folder.
-pub const FOLDER: &str = "src/rules/ast-grep";
+pub const FOLDER: &str = PARSER_FOLDER;
 
 /// The id of a finding about the rules themselves: a rule with no case that
 /// must fail, or a case that does not hold.
-pub const LINT: &str = "ast-grep";
+pub const LINT: &str = parser::LINT;
 
 /// The id of a comment that silences a structural rule: the rule that a
 /// suppression names its lint and its reason in place, which `LINTS-002`'s
@@ -65,7 +65,7 @@ pub struct Structural;
 
 impl Stage for Structural {
     fn name(&self) -> &'static str {
-        "ast-grep"
+        LINT
     }
 
     fn kind(&self) -> Kind {
@@ -73,21 +73,18 @@ impl Stage for Structural {
     }
 
     fn decide(&self, context: &Context) -> Decision {
-        rust_decision(context)
+        parser::decide(context)
     }
 
     fn run(&self, context: &Context, system: &dyn System) -> Outcome {
-        let version = context.pin("ast-grep").unwrap_or("its pinned version");
-        let tool = Tool::new(
-            "ast-grep",
-            &format!("Install it with `cargo install --locked ast-grep --version {version}`."),
-        );
+        let tool = parser::tool(context);
         let folder = format!("{}/{FOLDER}", context.home);
-        let config = format!("{folder}/sgconfig.yml");
         let mut outcome = Outcome::found(uncovered(system, &context.root, &folder));
-        let test = Invocation::new(
-            "ast-grep",
-            &["test", "--config", &config, "--skip-snapshot-tests"],
+        outcome.absorb(Outcome::found(parser::findings(context, system)));
+        let test = Invocation::parser(
+            Parser::Test,
+            &context.home,
+            &["--skip-snapshot-tests"],
             &context.root,
         );
         outcome.absorb(match tool.launch(system, &test) {
@@ -95,9 +92,12 @@ impl Stage for Structural {
             Err(failed) => failed,
         });
         let crates = crate_folders(context);
-        let mut args = vec!["scan", "--config", config.as_str(), "--json=stream"];
+        if crates.is_empty() {
+            return outcome.noted(parser::ALONE.to_owned());
+        }
+        let mut args = vec!["--json=stream"];
         args.extend(crates.iter().map(String::as_str));
-        let scan = Invocation::new("ast-grep", &args, &context.root);
+        let scan = Invocation::parser(Parser::Scan, &context.home, &args, &context.root);
         outcome.absorb(match tool.launch(system, &scan) {
             Ok(output) => {
                 let lints = lints(system, &context.root, &folder);
@@ -116,9 +116,9 @@ impl Stage for Structural {
             &docstring::RUST,
             &crates,
         ));
-        let mut args = vec!["run", "--lang", "rust", "--kind", COMMENTS, "--json=stream"];
+        let mut args = vec!["--lang", "rust", "--kind", COMMENTS, "--json=stream"];
         args.extend(crates.iter().map(String::as_str));
-        let comments = Invocation::new("ast-grep", &args, &context.root);
+        let comments = Invocation::parser(Parser::Run, &context.home, &args, &context.root);
         outcome.absorb(match tool.launch(system, &comments) {
             // `ast-grep run` exits 1 when nothing matches, as grep does, and
             // says nothing: crates with no comment.

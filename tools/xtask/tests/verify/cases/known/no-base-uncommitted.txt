@@ -55,7 +55,7 @@ test result: ok. 5 passed; 0 failed;
 === $ git ls-tree -z --name-only 89e0290d73df -- known.toml
 exit 0
 known.toml 
-=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --json=stream crates/hosts/munus crates/cli/cli crates/wire crates/contexts/plane/domain/kernel tools/replay tools/xtask
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --json=stream crates/hosts/munus crates/cli/cli crates/wire crates/contexts/plane/domain/kernel tools/replay tools/xtask
 exit 1
 {"file":"tools/xtask/src/rules/planted/tests.rs","message":"The test asserts nothing, so it passes whatever the code does.","note":"Assert the value that the code produces with `assert_eq!`, `assert_ne!`, `assert!` or `assert_matches!`, in the test's own body.","range":{"byteOffset":{"end":191,"start":156},"start":{"line":6}},"ruleId":"TEST-017"}
 
@@ -69,7 +69,7 @@ exit 0
 # `"<path>: <the finding's line, trimmed>" = "<reason>"`. The list only
 # shrinks: `tools/AGENTS.md` says how a row is admitted.
 
-=== $ ast-grep run --lang rust --kind line_comment, block_comment --json=stream crates/hosts/munus crates/cli/cli crates/wire crates/contexts/plane/domain/kernel tools/replay tools/xtask
+=== $ ast-grep run --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --lang rust --kind line_comment, block_comment --json=stream crates/hosts/munus crates/cli/cli crates/wire crates/contexts/plane/domain/kernel tools/replay tools/xtask
 exit 0
 
 === /r/known.toml

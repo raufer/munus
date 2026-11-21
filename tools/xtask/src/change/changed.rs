@@ -10,7 +10,7 @@
 
 use std::path::Path;
 
-use crate::context::{Change, Changed};
+use crate::context::{Change, Changed, Context};
 use crate::finding::ToolFailure;
 use crate::system::{Invocation, Output, RunError, System};
 
@@ -205,6 +205,47 @@ pub fn name_status(text: &str) -> Vec<Changed> {
             _ => None,
         })
         .collect()
+}
+
+/// Returns the paths that a lint over the tree's files judges: each path of
+/// the change that it does not delete ([`Context::against`]), or every file
+/// that git tracks or would track at the root when the change is unknown.
+#[must_use]
+pub fn judged(context: &Context, system: &dyn System) -> Vec<String> {
+    match context.against() {
+        Change::Known { paths, .. } => paths
+            .iter()
+            .filter(|changed| !changed.deleted)
+            .map(|changed| changed.path.clone())
+            .collect(),
+        Change::Unknown(_) => tracked(context, system),
+    }
+}
+
+/// Every file that git tracks, or would track, at the root; none outside a
+/// git repository.
+fn tracked(context: &Context, system: &dyn System) -> Vec<String> {
+    let invocation = Invocation::new(
+        "git",
+        &[
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ],
+        &context.root,
+    );
+    system
+        .run(&invocation)
+        .ok()
+        .filter(Output::succeeded)
+        .map_or_default(|output| {
+            untracked(&output.stdout)
+                .into_iter()
+                .map(|changed| changed.path)
+                .collect()
+        })
 }
 
 /// Reads `git ls-files -z`: one path a field, none of them deleted.
