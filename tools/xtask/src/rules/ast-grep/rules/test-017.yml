@@ -2,37 +2,83 @@
 # TEST-017: every test asserts something. A test with no assertion passes
 # whatever the code does, so it counts as coverage and holds nothing. A test is
 # a function under `#[test]` or `#[<path>::test]`, with or without arguments,
-# which may span lines, as `#[tokio::test(flavor = "multi_thread")]`. Its
-# `should_panic` is an assertion, read by the attribute's syntax as the facts
-# of `known` read it (`known::facts::RULES`, rule `rust-oracle`): the
-# attribute's own name, or a name among `cfg_attr`'s own arguments; a word in
-# a string, a comment, a nested group or a longer name is none. The `has:`
-# block below is that rule's text, which `tests/verify/rules.rs` holds equal.
+# which may span lines, as `#[tokio::test(flavor = "multi_thread")]`, or under
+# a `cfg_attr` one of whose attributes, after its condition, makes a test, and
+# so on down, three deep (`cfg-attr-test-1` to `-3`): a fourth `cfg_attr` is
+# not read. It stands where the harness collects it, never inside a block, a
+# function's body or a `const` one. TEST-005 and the facts of `known` read a
+# test by the same text, which `tests/verify/weakened.rs` holds equal. An
+# assertion is a macro named alone or by its path. Its `should_panic` is an
+# assertion, read by the attribute's syntax as the facts of `known` read it
+# (`known::facts::RULES`, rule `rust-oracle`): the attribute's own name, or a
+# name among `cfg_attr`'s own arguments; a word in a string, a comment, a
+# nested group or a longer name is none. The `has:` block below is that
+# rule's text, which `tests/verify/rules.rs` holds equal.
 id: TEST-017
 language: Rust
 severity: error
 message: The test asserts nothing, so it passes whatever the code does.
 note: Assert the value that the code produces with `assert_eq!`, `assert_ne!`, `assert!` or `assert_matches!`, in the test's own body.
+utils:
+  cfg-attr-test-3:
+    kind: token_tree
+    has:
+      kind: identifier
+      regex: ^test$
+      follows: { stopBy: end, regex: '^,$' }
+      not: { precedes: { regex: '^::$' } }
+  cfg-attr-test-2:
+    kind: token_tree
+    any:
+      - matches: cfg-attr-test-3
+      - has:
+          kind: token_tree
+          matches: cfg-attr-test-3
+          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }
+  cfg-attr-test-1:
+    kind: token_tree
+    any:
+      - matches: cfg-attr-test-3
+      - has:
+          kind: token_tree
+          matches: cfg-attr-test-2
+          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }
 rule:
   kind: function_item
-  follows:
-    stopBy:
-      not:
-        any:
-          - kind: attribute_item
-          - kind: line_comment
-          - kind: block_comment
-    kind: attribute_item
-    regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$
+  any:
+    - kind: function_item
+      follows:
+        stopBy:
+          not:
+            any:
+              - kind: attribute_item
+              - kind: line_comment
+              - kind: block_comment
+        kind: attribute_item
+        regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$
+    - kind: function_item
+      follows:
+        stopBy:
+          not:
+            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
+        kind: attribute_item
+        has:
+          kind: attribute
+          all:
+            - has: { kind: identifier, regex: ^cfg_attr$ }
+            - has: { field: arguments, matches: cfg-attr-test-1 }
   not:
     any:
+      - inside:
+          kind: block
+          stopBy: end
       - has:
           field: body
           stopBy: end
           kind: macro_invocation
           has:
             field: macro
-            regex: ^(debug_)?assert(_eq|_ne|_matches)?$
+            regex: ^(::)?([A-Za-z0-9_]+::)*(debug_)?assert(_eq|_ne|_matches)?$
       - follows:
           stopBy:
             not:

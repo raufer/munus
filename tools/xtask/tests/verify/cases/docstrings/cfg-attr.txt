@@ -1,0 +1,184 @@
+=== case cfg-attr: `cargo xtask verify --fast` exited 1
+
+=== verify
+[TEST-005] tools/xtask/src/rules/planted/cfg_attr.rs:10: The test `a_test_under_one_cfg_attr` has no doc, so nothing states its scenario or what it expects. — fix: Write the doc in three parts, in this order: a first line that says what the test holds, a paragraph that opens with `Scenario:`, and `Expected behavior:` followed by a list of what must come of it, each item on a line that opens with `- `. As `///` lines above the test: `/// <what the test holds>`, `///`, `/// Scenario: <what is set up>`, `///`, `/// Expected behavior:`, `/// - <an outcome>`.
+[TEST-005] tools/xtask/src/rules/planted/cfg_attr.rs:15: The test `a_test_under_two_cfg_attr` has no doc, so nothing states its scenario or what it expects. — fix: Write the doc in three parts, in this order: a first line that says what the test holds, a paragraph that opens with `Scenario:`, and `Expected behavior:` followed by a list of what must come of it, each item on a line that opens with `- `. As `///` lines above the test: `/// <what the test holds>`, `///`, `/// Scenario: <what is set up>`, `///`, `/// Expected behavior:`, `/// - <an outcome>`.
+[TEST-005] tools/xtask/src/rules/planted/cfg_attr.rs:20: The test `a_test_under_three_cfg_attr` has no doc, so nothing states its scenario or what it expects. — fix: Write the doc in three parts, in this order: a first line that says what the test holds, a paragraph that opens with `Scenario:`, and `Expected behavior:` followed by a list of what must come of it, each item on a line that opens with `- `. As `///` lines above the test: `/// <what the test holds>`, `///`, `/// Scenario: <what is set up>`, `///`, `/// Expected behavior:`, `/// - <an outcome>`.
+
+=== $ ast-grep scan --rule tools/xtask/src/rules/docstring.yml --json=stream tools/xtask
+exit 0
+{"text":"fn a_test_under_one_cfg_attr() {\n        assert_eq!(1 + 1, 2);\n    }","range":{"byteOffset":{"start":366,"end":434},"start":{"line":9,"column":4},"end":{"line":11,"column":5}},"file":"tools/xtask/src/rules/planted/cfg_attr.rs","lines":"    fn a_test_under_one_cfg_attr() {\n        assert_eq!(1 + 1, 2);\n    }","charCount":{"leading":4,"trailing":0},"language":"Rust","metaVariables":{"single":{"NAME":{"text":"a_test_under_one_cfg_attr","range":{"byteOffset":{"start":369,"end":394},"start":{"line":9,"column":7},"end":{"line":9,"column":32}}}},"multi":{"secondary":[{"text":"cfg_attr","range":{"byteOffset":{"start":335,"end":343},"start":{"line":8,"column":6},"end":{"line":8,"column":14}}},{"text":",","range":{"byteOffset":{"start":353,"end":354},"start":{"line":8,"column":24},"end":{"line":8,"column":25}}},{"text":"test","range":{"byteOffset":{"start":355,"end":359},"start":{"line":8,"column":26},"end":{"line":8,"column":30}}},{"text":"(not(miri), test)","range":{"byteOffset":{"start":343,"end":360},"start":{"line":8,"column":14},"end":{"line":8,"column":31}}},{"text":"cfg_attr(not(miri), test)","range":{"byteOffset":{"start":335,"end":360},"start":{"line":8,"column":6},"end":{"line":8,"column":31}}},{"text":"#[cfg_attr(not(miri), test)]","range":{"byteOffset":{"start":333,"end":361},"start":{"line":8,"column":4},"end":{"line":8,"column":32}}},{"text":"a_test_under_one_cfg_attr","range":{"byteOffset":{"start":369,"end":394},"start":{"line":9,"column":7},"end":{"line":9,"column":32}}}]},"transformed":{}},"ruleId":"docstring-test","severity":"hint","note":null,"message":"","labels":[{"text":"fn a_test_under_one_cfg_attr() {\n        assert_eq!(1 + 1, 2);\n    }","range":{"byteOffset":{"start":366,"end":434},"start":{"line":9,"column":4},"end":{"line":11,"column":5}},"style":"primary"},{"text":"cfg_attr","range":{"byteOffset":{"start":335,"end":343},"start":{"line":8,"column":6},"end":{"line":8,"column":14}},"style":"secondary"},{"text":",","range":{"byteOffset":{"start":353,"end":354},"start":{"line":8,"column":24},"end":{"line":8,"column":25}},"style":"secondary"},{"text":"test","range":{"byteOffset":{"start":355,"end":359},"start":{"line":8,"column":26},"end":{"line":8,"column":30}},"style":"secondary"},{"text":"(not(miri), test)","range":{"byteOffset":{"start":343,"end":360},"start":{"line":8,"column":14},"end":{"line":8,"column":31}},"style":"secondary"},{"text":"cfg_attr(not(miri), test)","range":{"byteOffset":{"start":335,"end":360},"start":{"line":8,"column":6},"end":{"line":8,"column":31}},"style":"secondary"},{"text":"#[cfg_attr(not(miri), test)]","range":{"byteOffset":{"start":333,"end":361},"start":{"line":8,"column":4},"end":{"line":8,"column":32}},"style":"secondary"},{"text":"a_test_under_one_cfg_attr","range":{"byteOffset":{"start":369,"end":394},"start":{"line":9,"column":7},"end":{"line":9,"column":32}},"style":"secondary"}]}
+{"text":"fn a_test_under_two_cfg_attr() {\n        assert_eq!(1 + 1, 2);\n    }","range":{"byteOffset":{"start":496,"end":564},"start":{"line":14,"column":4},"end":{"line":16,"column":5}},"file":"tools/xtask/src/rules/planted/cfg_attr.rs","lines":"    fn a_test_under_two_cfg_attr() {\n        assert_eq!(1 + 1, 2);\n    }","charCount":{"leading":4,"trailing":0},"language":"Rust","metaVariables":{"single":{"NAME":{"text":"a_test_under_two_cfg_attr","range":{"byteOffset":{"start":499,"end":524},"start":{"line":14,"column":7},"end":{"line":14,"column":32}}}},"multi":{"secondary":[{"text":"cfg_attr","range":{"byteOffset":{"start":442,"end":450},"start":{"line":13,"column":6},"end":{"line":13,"column":14}}},{"text":",","range":{"byteOffset":{"start":482,"end":483},"start":{"line":13,"column":46},"end":{"line":13,"column":47}}},{"text":"test","range":{"byteOffset":{"start":484,"end":488},"start":{"line":13,"column":48},"end":{"line":13,"column":52}}},{"text":",","range":{"byteOffset":{"start":467,"end":468},"start":{"line":13,"column":31},"end":{"line":13,"column":32}}},{"text":"cfg_attr","range":{"byteOffset":{"start":469,"end":477},"start":{"line":13,"column":33},"end":{"line":13,"column":41}}},{"text":"(unix, test)","range":{"byteOffset":{"start":477,"end":489},"start":{"line":13,"column":41},"end":{"line":13,"column":53}}},{"text":"(feature = \"slow\", cfg_attr(unix, test))","range":{"byteOffset":{"start":450,"end":490},"start":{"line":13,"column":14},"end":{"line":13,"column":54}}},{"text":"cfg_attr(feature = \"slow\", cfg_attr(unix, test))","range":{"byteOffset":{"start":442,"end":490},"start":{"line":13,"column":6},"end":{"line":13,"column":54}}},{"text":"#[cfg_attr(feature = \"slow\", cfg_attr(unix, test))]","range":{"byteOffset":{"start":440,"end":491},"start":{"line":13,"column":4},"end":{"line":13,"column":55}}},{"text":"a_test_under_two_cfg_attr","range":{"byteOffset":{"start":499,"end":524},"start":{"line":14,"column":7},"end":{"line":14,"column":32}}}]},"transformed":{}},"ruleId":"docstring-test","severity":"hint","note":null,"message":"","labels":[{"text":"fn a_test_under_two_cfg_attr() {\n        assert_eq!(1 + 1, 2);\n    }","range":{"byteOffset":{"start":496,"end":564},"start":{"line":14,"column":4},"end":{"line":16,"column":5}},"style":"primary"},{"text":"cfg_attr","range":{"byteOffset":{"start":442,"end":450},"start":{"line":13,"column":6},"end":{"line":13,"column":14}},"style":"secondary"},{"text":",","range":{"byteOffset":{"start":482,"end":483},"start":{"line":13,"column":46},"end":{"line":13,"column":47}},"style":"secondary"},{"text":"test","range":{"byteOffset":{"start":484,"end":488},"start":{"line":13,"column":48},"end":{"line":13,"column":52}},"style":"secondary"},{"text":",","range":{"byteOffset":{"start":467,"end":468},"start":{"line":13,"column":31},"end":{"line":13,"column":32}},"style":"secondary"},{"text":"cfg_attr","range":{"byteOffset":{"start":469,"end":477},"start":{"line":13,"column":33},"end":{"line":13,"column":41}},"style":"secondary"},{"text":"(unix, test)","range":{"byteOffset":{"start":477,"end":489},"start":{"line":13,"column":41},"end":{"line":13,"column":53}},"style":"secondary"},{"text":"(feature = \"slow\", cfg_attr(unix, test))","range":{"byteOffset":{"start":450,"end":490},"start":{"line":13,"column":14},"end":{"line":13,"column":54}},"style":"secondary"},{"text":"cfg_attr(feature = \"slow\", cfg_attr(unix, test))","range":{"byteOffset":{"start":442,"end":490},"start":{"line":13,"column":6},"end":{"line":13,"column":54}},"style":"secondary"},{"text":"#[cfg_attr(feature = \"slow\", cfg_attr(unix, test))]","range":{"byteOffset":{"start":440,"end":491},"start":{"line":13,"column":4},"end":{"line":13,"column":55}},"style":"secondary"},{"text":"a_test_under_two_cfg_attr","range":{"byteOffset":{"start":499,"end":524},"start":{"line":14,"column":7},"end":{"line":14,"column":32}},"style":"secondary"}]}
+{"text":"fn a_test_under_three_cfg_attr() {\n        assert_eq!(1 + 1, 2);\n    }","range":{"byteOffset":{"start":621,"end":691},"start":{"line":19,"column":4},"end":{"line":21,"column":5}},"file":"tools/xtask/src/rules/planted/cfg_attr.rs","lines":"    fn a_test_under_three_cfg_attr() {\n        assert_eq!(1 + 1, 2);\n    }","charCount":{"leading":4,"trailing":0},"language":"Rust","metaVariables":{"single":{"NAME":{"text":"a_test_under_three_cfg_attr","range":{"byteOffset":{"start":624,"end":651},"start":{"line":19,"column":7},"end":{"line":19,"column":34}}}},"multi":{"secondary":[{"text":"cfg_attr","range":{"byteOffset":{"start":572,"end":580},"start":{"line":18,"column":6},"end":{"line":18,"column":14}}},{"text":",","range":{"byteOffset":{"start":606,"end":607},"start":{"line":18,"column":40},"end":{"line":18,"column":41}}},{"text":"test","range":{"byteOffset":{"start":608,"end":612},"start":{"line":18,"column":42},"end":{"line":18,"column":46}}},{"text":",","range":{"byteOffset":{"start":594,"end":595},"start":{"line":18,"column":28},"end":{"line":18,"column":29}}},{"text":"cfg_attr","range":{"byteOffset":{"start":596,"end":604},"start":{"line":18,"column":30},"end":{"line":18,"column":38}}},{"text":"(c, test)","range":{"byteOffset":{"start":604,"end":613},"start":{"line":18,"column":38},"end":{"line":18,"column":47}}},{"text":",","range":{"byteOffset":{"start":582,"end":583},"start":{"line":18,"column":16},"end":{"line":18,"column":17}}},{"text":"cfg_attr","range":{"byteOffset":{"start":584,"end":592},"start":{"line":18,"column":18},"end":{"line":18,"column":26}}},{"text":"(b, cfg_attr(c, test))","range":{"byteOffset":{"start":592,"end":614},"start":{"line":18,"column":26},"end":{"line":18,"column":48}}},{"text":"(a, cfg_attr(b, cfg_attr(c, test)))","range":{"byteOffset":{"start":580,"end":615},"start":{"line":18,"column":14},"end":{"line":18,"column":49}}},{"text":"cfg_attr(a, cfg_attr(b, cfg_attr(c, test)))","range":{"byteOffset":{"start":572,"end":615},"start":{"line":18,"column":6},"end":{"line":18,"column":49}}},{"text":"#[cfg_attr(a, cfg_attr(b, cfg_attr(c, test)))]","range":{"byteOffset":{"start":570,"end":616},"start":{"line":18,"column":4},"end":{"line":18,"column":50}}},{"text":"a_test_under_three_cfg_attr","range":{"byteOffset":{"start":624,"end":651},"start":{"line":19,"column":7},"end":{"line":19,"column":34}}}]},"transformed":{}},"ruleId":"docstring-test","severity":"hint","note":null,"message":"","labels":[{"text":"fn a_test_under_three_cfg_attr() {\n        assert_eq!(1 + 1, 2);\n    }","range":{"byteOffset":{"start":621,"end":691},"start":{"line":19,"column":4},"end":{"line":21,"column":5}},"style":"primary"},{"text":"cfg_attr","range":{"byteOffset":{"start":572,"end":580},"start":{"line":18,"column":6},"end":{"line":18,"column":14}},"style":"secondary"},{"text":",","range":{"byteOffset":{"start":606,"end":607},"start":{"line":18,"column":40},"end":{"line":18,"column":41}},"style":"secondary"},{"text":"test","range":{"byteOffset":{"start":608,"end":612},"start":{"line":18,"column":42},"end":{"line":18,"column":46}},"style":"secondary"},{"text":",","range":{"byteOffset":{"start":594,"end":595},"start":{"line":18,"column":28},"end":{"line":18,"column":29}},"style":"secondary"},{"text":"cfg_attr","range":{"byteOffset":{"start":596,"end":604},"start":{"line":18,"column":30},"end":{"line":18,"column":38}},"style":"secondary"},{"text":"(c, test)","range":{"byteOffset":{"start":604,"end":613},"start":{"line":18,"column":38},"end":{"line":18,"column":47}},"style":"secondary"},{"text":",","range":{"byteOffset":{"start":582,"end":583},"start":{"line":18,"column":16},"end":{"line":18,"column":17}},"style":"secondary"},{"text":"cfg_attr","range":{"byteOffset":{"start":584,"end":592},"start":{"line":18,"column":18},"end":{"line":18,"column":26}},"style":"secondary"},{"text":"(b, cfg_attr(c, test))","range":{"byteOffset":{"start":592,"end":614},"start":{"line":18,"column":26},"end":{"line":18,"column":48}},"style":"secondary"},{"text":"(a, cfg_attr(b, cfg_attr(c, test)))","range":{"byteOffset":{"start":580,"end":615},"start":{"line":18,"column":14},"end":{"line":18,"column":49}},"style":"secondary"},{"text":"cfg_attr(a, cfg_attr(b, cfg_attr(c, test)))","range":{"byteOffset":{"start":572,"end":615},"start":{"line":18,"column":6},"end":{"line":18,"column":49}},"style":"secondary"},{"text":"#[cfg_attr(a, cfg_attr(b, cfg_attr(c, test)))]","range":{"byteOffset":{"start":570,"end":616},"start":{"line":18,"column":4},"end":{"line":18,"column":50}},"style":"secondary"},{"text":"a_test_under_three_cfg_attr","range":{"byteOffset":{"start":624,"end":651},"start":{"line":19,"column":7},"end":{"line":19,"column":34}},"style":"secondary"}]}
+
+=== /r/tools/xtask/src/rules/docstring.yml
+# SPDX-License-Identifier: Apache-2.0
+# The rules by which ast-grep reads Rust's tests and their docs for TEST-005,
+# which `docstring.rs` beside this file judges. `docstring-test` matches each
+# test and names it: a function under an attribute whose path ends in `test`,
+# or under a `cfg_attr` one of whose attributes, after its condition, makes a
+# test, and so on down, three deep (`cfg-attr-test-1` to `-3`), never a
+# fourth; read by the text by which TEST-017 and the facts of `known` read
+# one, which `tests/verify/rules/docstring.rs` and `tests/verify/weakened.rs`
+# hold equal, and never inside a block, a function's body or a `const` one.
+# `docstring-line` matches each `///` line in the run of attributes and
+# comments that holds a test's attribute, before it or after it. A test that
+# a macro makes is no function to ast-grep, and is not seen.
+id: docstring-test
+language: Rust
+utils:
+  cfg-attr-test-3:
+    kind: token_tree
+    has:
+      kind: identifier
+      regex: ^test$
+      follows: { stopBy: end, regex: '^,$' }
+      not: { precedes: { regex: '^::$' } }
+  cfg-attr-test-2:
+    kind: token_tree
+    any:
+      - matches: cfg-attr-test-3
+      - has:
+          kind: token_tree
+          matches: cfg-attr-test-3
+          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }
+  cfg-attr-test-1:
+    kind: token_tree
+    any:
+      - matches: cfg-attr-test-3
+      - has:
+          kind: token_tree
+          matches: cfg-attr-test-2
+          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }
+rule:
+  kind: function_item
+  has:
+    field: name
+    pattern: $NAME
+  any:
+    - kind: function_item
+      follows:
+        stopBy:
+          not:
+            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
+        kind: attribute_item
+        regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$
+    - kind: function_item
+      follows:
+        stopBy:
+          not:
+            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
+        kind: attribute_item
+        has:
+          kind: attribute
+          all:
+            - has: { kind: identifier, regex: ^cfg_attr$ }
+            - has: { field: arguments, matches: cfg-attr-test-1 }
+  not:
+    inside:
+      kind: block
+      stopBy: end
+---
+id: docstring-line
+language: Rust
+utils:
+  cfg-attr-test-3:
+    kind: token_tree
+    has:
+      kind: identifier
+      regex: ^test$
+      follows: { stopBy: end, regex: '^,$' }
+      not: { precedes: { regex: '^::$' } }
+  cfg-attr-test-2:
+    kind: token_tree
+    any:
+      - matches: cfg-attr-test-3
+      - has:
+          kind: token_tree
+          matches: cfg-attr-test-3
+          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }
+  cfg-attr-test-1:
+    kind: token_tree
+    any:
+      - matches: cfg-attr-test-3
+      - has:
+          kind: token_tree
+          matches: cfg-attr-test-2
+          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }
+rule:
+  kind: line_comment
+  regex: ^///([^/]|$)
+  any:
+    - precedes:
+        stopBy:
+          not:
+            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
+        kind: attribute_item
+        regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$
+    - follows:
+        stopBy:
+          not:
+            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
+        kind: attribute_item
+        regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$
+    - precedes:
+        stopBy:
+          not:
+            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
+        kind: attribute_item
+        has:
+          kind: attribute
+          all:
+            - has: { kind: identifier, regex: ^cfg_attr$ }
+            - has: { field: arguments, matches: cfg-attr-test-1 }
+    - follows:
+        stopBy:
+          not:
+            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
+        kind: attribute_item
+        has:
+          kind: attribute
+          all:
+            - has: { kind: identifier, regex: ^cfg_attr$ }
+            - has: { field: arguments, matches: cfg-attr-test-1 }
+  not:
+    inside:
+      kind: block
+      stopBy: end
+
+=== /r/tools/xtask/src/rules/planted/cfg_attr.rs
+// SPDX-License-Identifier: Apache-2.0
+//! A planted module, not compiled: tests under a `cfg_attr` that gives
+//! `test`, one, two and three deep, none with a doc; a function under a
+//! fourth `cfg_attr`, past the rule's limit; and a function whose `cfg_attr`
+//! holds `test` in its condition alone.
+
+#[cfg(test)]
+mod tests {
+    #[cfg_attr(not(miri), test)]
+    fn a_test_under_one_cfg_attr() {
+        assert_eq!(1 + 1, 2);
+    }
+
+    #[cfg_attr(feature = "slow", cfg_attr(unix, test))]
+    fn a_test_under_two_cfg_attr() {
+        assert_eq!(1 + 1, 2);
+    }
+
+    #[cfg_attr(a, cfg_attr(b, cfg_attr(c, test)))]
+    fn a_test_under_three_cfg_attr() {
+        assert_eq!(1 + 1, 2);
+    }
+
+    #[cfg_attr(a, cfg_attr(b, cfg_attr(c, cfg_attr(d, test))))]
+    fn a_function_under_a_fourth_cfg_attr() {
+        assert_eq!(1 + 1, 2);
+    }
+
+    #[cfg_attr(test, inline)]
+    fn a_function_whose_cfg_attr_holds_test_in_its_condition_alone() {
+        assert_eq!(1 + 1, 2);
+    }
+}
+
+=== end
