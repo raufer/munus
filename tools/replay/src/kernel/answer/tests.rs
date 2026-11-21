@@ -4,7 +4,7 @@
 
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{Fact, Generation, Id, Name, Time};
-use kernel::shape::parties::{Capacity, Principal};
+use kernel::shape::parties::{Capacity, Chain, Principal};
 use kernel::shape::seats::{Ending, Hold, Holder, Live, Region, Seat, Token};
 use serde_json::Map;
 
@@ -433,17 +433,11 @@ fn among_bindings_that_cover_a_seat_the_chain_names_the_exact_one_else_the_first
             ana.clone(),
             Some(Capacity::Seat(seat("team", "a/x"))),
         );
+        let question = Question::Chain(key.clone());
         let mut into = Answers::default();
-        answer(
-            &space,
-            &mut Handed::new(),
-            &Question::Chain(key.clone()),
-            &mut into,
-        )
-        .unwrap();
-        into.get::<kind::Chain>(&key)
-            .cloned()
-            .flatten()
+        answer(&space, &mut Handed::new(), &question, &mut into).unwrap();
+        let found: Option<Chain> = into.get::<kind::Chain>(&key).cloned().flatten();
+        found
             .and_then(|chain| chain.binding)
             .map(|binding| binding.id.0)
     };
