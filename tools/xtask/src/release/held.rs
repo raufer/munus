@@ -79,8 +79,34 @@ pub fn lock_view(text: &str) -> Value {
     Value::Object(packages)
 }
 
+/// Returns `value` with each map's keys sorted, at every level, and each
+/// list in its own order.
+fn sorted(value: Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut entries: Vec<(String, Value)> = map
+                .into_iter()
+                .map(|(key, inner)| (key, sorted(inner)))
+                .collect();
+            entries.sort_by(|left, right| left.0.cmp(&right.0));
+            Value::Object(entries.into_iter().collect())
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(sorted).collect()),
+        other @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_)) => other,
+    }
+}
+
+/// The record's text for `view`: the header, then the view as indented JSON.
+#[must_use]
+pub fn text(view: &Value) -> String {
+    format!(
+        "{HEADER}{}\n",
+        serde_json::to_string_pretty(view).unwrap_or_default()
+    )
+}
+
 /// The view of what the release holds, from the workflow's text and the
-/// locks' texts.
+/// locks' texts, each map's keys sorted.
 ///
 /// # Errors
 ///
@@ -107,7 +133,13 @@ pub fn view(workflow: &str, locks: &[(&str, String)]) -> Result<Value, String> {
             Some((image.to_owned(), digest))
         })
         .collect();
-    Ok(json!({"workflow": top, "jobs": jobs, "locks": locks, "images": images}))
+    // Sorted at every level, since the record is a file that people copy
+    // and read: GitHub runs a workflow whatever order its keys are written
+    // in, so a reorder that changes nothing it runs changes no byte of the
+    // record.
+    Ok(sorted(
+        json!({"workflow": top, "jobs": jobs, "locks": locks, "images": images}),
+    ))
 }
 
 /// The parts of `view` that differ from `record`, each as its section and
@@ -174,11 +206,7 @@ pub fn held(context: &Context, system: &dyn System) -> Outcome {
         return Outcome::default();
     }
     let written = context.scratch(LINT).join("held.yml");
-    let text = format!(
-        "{HEADER}{}\n",
-        serde_json::to_string_pretty(&view).unwrap_or_default()
-    );
-    if let Err(why) = system.write(&written, &text) {
+    if let Err(why) = system.write(&written, &text(&view)) {
         return unwritten(&why);
     }
     let shown = written.display();
@@ -204,7 +232,7 @@ pub fn held(context: &Context, system: &dyn System) -> Outcome {
 
 #[cfg(test)]
 mod tests {
-    use super::{differences, lock_view, view};
+    use super::{LOCKS, RECORD, differences, lock_view, text, view};
 
     const WORKFLOW: &str = "on:\n  workflow_dispatch:\npermissions: {}\njobs:\n  build:\n    permissions:\n      contents: read\n    steps:\n      - run: make\n  publish:\n    environment: release\n    permissions:\n      id-token: write\n    steps:\n      - run: upload\n";
     const LOCK: &str = "# a lock\nhatchling==1.33.0 \\\n    --hash=sha256:aa \\\n    --hash=sha256:bb\n    # via x\n";
@@ -276,5 +304,62 @@ mod tests {
         );
         assert_eq!(changed(&token, LOCK), ["jobs.build"]);
         assert_eq!(lock_view("").as_object().map(serde_json::Map::len), Some(0));
+    }
+
+    /// The view sorts every map's keys, at every level, and keeps each list
+    /// in its order.
+    ///
+    /// Scenario: a workflow that writes `permissions` before `on`, the job
+    /// `publish` before `check`, `publish`'s `steps` before its `permissions`
+    /// and `environment`, `id-token` before `contents`, and a step's `run`
+    /// before its `name`, with two steps, `upload` then `attest`; and a lock
+    /// that holds `zipp` before `hatchling`, whose hashes are `bb` then `aa`.
+    ///
+    /// Expected behavior:
+    /// - the view, as JSON, holds every map's keys sorted, at each level, and
+    ///   the steps and the hashes in the order written, the whole text equal.
+    #[test]
+    fn the_view_sorts_every_map_s_keys_and_keeps_each_list_s_order() {
+        let workflow = "permissions: {}\non:\n  workflow_dispatch:\njobs:\n  publish:\n    steps:\n      - run: upload\n        name: Upload\n      - run: attest\n    permissions:\n      id-token: write\n      contents: read\n    environment: release\n  check:\n    environment: release\n    steps:\n      - run: check\n";
+        let lock = "zipp==3.0 \\\n    --hash=sha256:zz\nhatchling==1.33.0 \\\n    --hash=sha256:bb \\\n    --hash=sha256:aa\n";
+
+        let held = view(workflow, &[("lock.txt", lock.to_owned())]).unwrap_or_default();
+
+        assert_eq!(
+            held.to_string(),
+            r#"{"images":{},"jobs":{"check":{"environment":"release","steps":[{"run":"check"}]},"publish":{"environment":"release","permissions":{"contents":"read","id-token":"write"},"steps":[{"name":"Upload","run":"upload"},{"run":"attest"}]}},"locks":{"lock.txt":{"hatchling":{"hashes":["sha256:bb","sha256:aa"],"line":"hatchling==1.33.0","version":"1.33.0"},"zipp":{"hashes":["sha256:zz"],"line":"zipp==3.0","version":"3.0"}}},"workflow":{"on":{"workflow_dispatch":null},"permissions":{}}}"#
+        );
+    }
+
+    /// The view of the tree's release is the committed record, byte for
+    /// byte.
+    ///
+    /// Scenario: the release's workflow and the two locks of `packaging/`
+    /// that the record holds, as the tree holds them, read into the view
+    /// that the stage writes when it finds a difference.
+    ///
+    /// Expected behavior:
+    /// - the record's text written from that view is `held.yml` as
+    ///   committed, every byte.
+    #[test]
+    fn the_view_of_the_tree_s_release_is_the_committed_record_byte_for_byte() {
+        let locks = [
+            (
+                LOCKS[0],
+                include_str!("../../../../packaging/wheel/build.txt").to_owned(),
+            ),
+            (
+                LOCKS[1],
+                include_str!("../../../../packaging/musl/uv.txt").to_owned(),
+            ),
+        ];
+
+        let held = view(
+            include_str!("../../../../.github/workflows/release.yml"),
+            &locks,
+        )
+        .unwrap_or_default();
+
+        assert_eq!(text(&held), RECORD);
     }
 }

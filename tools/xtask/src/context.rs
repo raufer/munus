@@ -328,8 +328,8 @@ fn read_pins(member: &Value) -> Vec<Pin> {
             })
         })
         .collect();
-    // Sorted here, since `serde_json`'s map keeps the manifest's order when a
-    // crate of the workspace builds it with `preserve_order`.
+    // Sorted by tool, the order in which `doctor` names them, since the map
+    // keeps whatever order the manifest lists them in.
     pins.sort_by(|left, right| left.tool.cmp(&right.tool));
     pins
 }

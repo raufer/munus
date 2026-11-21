@@ -223,7 +223,87 @@ pub fn line_of_job(text: &str, id: &str) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::{Map, Value, json};
+    use toml::de::DeTable;
+
     use super::{document, executed, jobs, names, spans, strings};
+
+    /// The tool's own manifest, as the tree holds it.
+    const MANIFEST: &str = include_str!("../../Cargo.toml");
+
+    /// A map built in one order reads back in that order.
+    ///
+    /// Scenario: a JSON map built by inserting `b`, `a` and `c`, in that
+    /// order; and a workflow whose jobs are written `b`, `a`, `c`, read as the
+    /// stage `release` reads every workflow.
+    ///
+    /// Expected behavior:
+    /// - the built map's keys read `b`, `a`, `c`;
+    /// - its text is `{"b":1,"a":2,"c":3}`;
+    /// - the workflow's jobs read `b`, `a`, `c`.
+    #[test]
+    fn a_map_built_in_one_order_reads_back_in_that_order() {
+        let mut built = Map::new();
+        for (key, value) in [("b", 1), ("a", 2), ("c", 3)] {
+            built.insert(key.to_owned(), json!(value));
+        }
+        let workflow = "jobs:\n  b:\n    steps: []\n  a:\n    steps: []\n  c:\n    steps: []\n";
+
+        let parsed = document(workflow).unwrap_or_default();
+
+        assert_eq!(built.keys().collect::<Vec<_>>(), ["b", "a", "c"]);
+        assert_eq!(Value::Object(built).to_string(), r#"{"b":1,"a":2,"c":3}"#);
+        assert_eq!(
+            jobs(&parsed)
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect::<Vec<_>>(),
+            ["b", "a", "c"]
+        );
+    }
+
+    /// The tool's manifest states the order of its maps itself, under
+    /// `[dependencies]`.
+    ///
+    /// Scenario: the tool's own `Cargo.toml`. A test reads the manifest
+    /// because the test of a map's order cannot see every build: built with
+    /// the workspace, the tool's JSON library takes `preserve_order` from
+    /// `munus-wire` and `replay`, and a feature stated under
+    /// `[dev-dependencies]` alone reaches the build of the tool's tests but
+    /// not the build that `cargo xtask` runs. The manifest alone says which
+    /// order the tool that judges a change holds.
+    ///
+    /// Expected behavior:
+    /// - `serde_json` under `[dependencies]` names the feature
+    ///   `preserve_order`.
+    #[test]
+    fn the_tool_s_manifest_states_the_order_of_its_maps_itself() {
+        let features: Vec<String> = DeTable::parse(MANIFEST)
+            .ok()
+            .and_then(|manifest| {
+                let listed = manifest
+                    .get_ref()
+                    .get("dependencies")?
+                    .get_ref()
+                    .as_table()?
+                    .get("serde_json")?
+                    .get_ref()
+                    .as_table()?
+                    .get("features")?
+                    .get_ref()
+                    .as_array()?
+                    .iter()
+                    .filter_map(|feature| feature.get_ref().as_str().map(str::to_owned))
+                    .collect();
+                Some(listed)
+            })
+            .unwrap_or_default();
+
+        assert!(
+            features.iter().any(|feature| feature == "preserve_order"),
+            "the tool's `serde_json` under `[dependencies]` names `preserve_order`; its features are {features:?}"
+        );
+    }
 
     /// A step's executed lines leave out comments and blank lines.
     ///
