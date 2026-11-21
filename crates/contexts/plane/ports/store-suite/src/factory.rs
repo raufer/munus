@@ -178,7 +178,7 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::task::{Context, Poll, Wake, Waker};
 
-    use super::give_way;
+    use super::{Attended, give_way};
 
     /// A waker that keeps whether it was woken.
     struct Woken(AtomicBool);
@@ -210,5 +210,53 @@ mod tests {
 
         assert_eq!((first, was_woken), (Poll::Pending, true));
         assert_eq!(second, Poll::Ready(()));
+    }
+
+    /// Returns what a future gives, polled until it is ready, at most `polls` times.
+    fn polled<F: Future>(future: F, polls: usize) -> Option<F::Output> {
+        let mut future = pin!(future);
+        let mut context = Context::from_waker(Waker::noop());
+        (0..polls).find_map(|_| match future.as_mut().poll(&mut context) {
+            Poll::Ready(given) => Some(given),
+            Poll::Pending => None,
+        })
+    }
+
+    /// A writer waits for each reader's next read only as long as its patience, and then names
+    /// the reader that made none.
+    ///
+    /// Scenario: two readers beside a writer, given three looks each: after commit 4 the first
+    /// reads once more and the second does not; then the second reads, and then the second
+    /// stops while the first does not read.
+    ///
+    /// Expected behavior:
+    /// - with the second unread, the wait ends after its looks and names reader 1 and commit 4;
+    /// - once both read, the wait ends at once;
+    /// - a reader that stopped is not waited on.
+    #[test]
+    fn a_writer_waits_for_each_reader_only_as_long_as_its_patience() {
+        let attended = Attended::new(2, 3);
+        let before = attended.counts();
+        attended.read(0);
+
+        let unread = polled(attended.after(&before, 4), 10);
+        attended.read(1);
+        let both = polled(attended.after(&before, 5), 10);
+        let after_both = attended.counts();
+        attended.stop(1);
+        attended.read(0);
+        let stopped = polled(attended.after(&after_both, 6), 10);
+
+        assert_eq!(
+            unread,
+            Some(Err(
+                "reader 1 beside the writer made no read after commit 4, in 3 looks of the \
+                 writer giving way: its read did not return; if the store is right and slow, \
+                 raise `Factory::patience`"
+                    .to_owned()
+            ))
+        );
+        assert_eq!(both, Some(Ok(())));
+        assert_eq!(stopped, Some(Ok(())));
     }
 }
