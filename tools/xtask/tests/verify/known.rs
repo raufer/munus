@@ -206,7 +206,7 @@ fn the_same_change_passes_once_the_stale_entry_is_removed() {
 /// - `verify --tests` exits 0 and prints no finding;
 /// - a note says that `ast-grep` did not run, since `--tests` runs the tests
 ///   alone;
-/// - ast-grep's scan never ran.
+/// - the stage's scan by the structural rules never ran.
 #[test]
 fn a_run_that_does_not_run_the_stage_of_an_entry_does_not_call_it_stale() {
     let case = include_str!("cases/known/known-stale-unjudged.txt");
@@ -219,7 +219,9 @@ fn a_run_that_does_not_run_the_stage_of_an_entry_does_not_call_it_stale() {
         run.err
             .contains(&"note: `ast-grep` did not run. `--tests` runs the tests alone.".to_owned())
     );
-    assert!(!fake.ran("ast-grep scan --config"));
+    assert!(!fake.ran(
+        "ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --json=stream"
+    ));
 }
 
 /// A raised size is `KNOWN-001` without a trailer.

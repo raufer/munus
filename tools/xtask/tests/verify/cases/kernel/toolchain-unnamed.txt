@@ -41,11 +41,11 @@ PASS TEST-002  ......
 
 test result: ok. 5 passed; 0 failed;
 
-=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --json=stream crates/hosts/munus crates/cli/cli crates/wire crates/contexts/plane/domain/kernel tools/replay tools/xtask
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --json=stream crates/hosts/munus crates/cli/cli crates/wire crates/contexts/plane/domain/kernel tools/replay tools/xtask
 exit 0
 
 
-=== $ ast-grep run --lang rust --kind line_comment, block_comment --json=stream crates/hosts/munus crates/cli/cli crates/wire crates/contexts/plane/domain/kernel tools/replay tools/xtask
+=== $ ast-grep run --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --lang rust --kind line_comment, block_comment --json=stream crates/hosts/munus crates/cli/cli crates/wire crates/contexts/plane/domain/kernel tools/replay tools/xtask
 exit 0
 
 === $ cargo shear --offline --format json

@@ -98,8 +98,9 @@ impl Clause {
                  visible behind one already served (§9, clause 2)"
             }
             Self::AFollowerSCursorIsSavedAndReadBack => {
-                "a follower's cursor is kept in place of the one before, whatever it is, for each \
-                 follower and each space, and takes no revision"
+                "a follower's cursor is kept in place of the one before, whatever it is, the \
+                 empty cursor among them, for each follower and each space, one past 2^63 is \
+                 refused whole, and it takes no revision"
             }
         }
     }

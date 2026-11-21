@@ -39,8 +39,7 @@
 //! by [`kills::Ends`].
 //!
 //! What the suite does not hold yet: the seats whose head a step advances, which a step writes
-//! and no call of the port reads back; overlap of a prefix or an
-//! interval of seats; that an entry's time is not after the store's own; how a signal's due time
+//! and no call of the port reads back; that an entry's time is not after the store's own; how a signal's due time
 //! and a fact's combine for one thing, which is not settled; what takes no revision, and a
 //! follower's cursor, across a backup, a restore, an export and an import, which the port does
 //! not say; that no revision issued before a restore is issued again, which is the plane's; and

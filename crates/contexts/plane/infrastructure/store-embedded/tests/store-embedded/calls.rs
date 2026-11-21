@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the store answers that the suite does not ask: a first entry at generation 0, a number
-//! past what SQLite's integer holds in a step, a read over a window or a feed's cursor, a step or
-//! a read it has not built, the calls it has not built, a read by id that stays in its space, and
-//! the time a head keeps.
+//! past what SQLite's integer holds in a step, a read over a window or a feed's cursor, a seat
+//! numbered past it, the calls it has not built, a read by id that stays in its space, and the time
+//! a head keeps.
 
 use std::future::ready;
 
 use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Space, Time, Window};
-use kernel::shape::seats::Region;
+use kernel::shape::seats::{Region, Seat};
 use munus_store_embedded::{Embedded, Memory};
 use store::{
     By, Commit, Courier, Era, Error, Fact, Followers, Keys, Ledger, Operator, Read, Row, Sink,
@@ -131,96 +131,89 @@ fn at_a_later_generation_an_entry_takes_a_later_revision_and_never_the_same_or_a
     assert_eq!(past, Ok(Commit::Landed(at(2, 42))));
 }
 
-/// A step whose fact covers a prefix or an interval of seats is not built, and writes nothing.
+/// A seat numbered past 2^63 is kept and found by itself and by its prefixes, and by no interval.
 ///
-/// Scenario: two steps on the empty head, each of one entry and one fact: the fact of one covers
-/// the seats of the role `lock` whose point begins with `x`, and that of the other the seats of
-/// the type `slot` from 0 up to 12; what overlaps either waits for the store's next change,
-/// which takes it from the kernel's function (§3.1).
+/// Scenario: one step of one entry and two facts: one covers the seat of the role `lock` at
+/// `slot/9223372036854775808`, a number of the type `slot` past what SQLite's integer holds, and
+/// one the seat at `slot/9223372036854775807`, the largest it holds; the store keeps the first
+/// with no number, since no interval it keeps can hold it (§3.1).
 ///
 /// Expected behavior:
-/// - each is answered `not_built`;
-/// - no entry and no fact reads back, and the head is still the empty one.
+/// - the step lands at (1, 1);
+/// - a read by the first seat finds it alone, and a read by the prefix `slot` finds both;
+/// - a read by the interval of `slot` from 0 up to 2^63 - 1 finds neither, and one from 2^63 - 1
+///   up to 2^63 is too large.
 #[test]
-fn a_step_whose_fact_covers_a_prefix_or_an_interval_of_seats_is_not_built_and_writes_nothing() {
-    let store = opened("prefix and interval");
-    let covering = |id: &str, region: Region| {
-        let mut keyed = one(at(0, 0), at(1, 1), 1, id);
-        keyed.facts = vec![Fact {
+fn a_seat_numbered_past_2_63_is_kept_and_found_by_itself_and_its_prefixes_and_by_no_interval() {
+    let store = opened("numbered past");
+    let lock = Name("lock".to_owned());
+    let at_point = |point: &str| {
+        Region::Seat(Seat {
+            space: space(),
+            role: lock.clone(),
+            point: Name(point.to_owned()),
+        })
+    };
+    let (past, largest) = (
+        at_point("slot/9223372036854775808"),
+        at_point("slot/9223372036854775807"),
+    );
+    let slots = |from: u64, to: u64| Region::Interval {
+        space: space(),
+        role: lock.clone(),
+        within: Name("slot".to_owned()),
+        from,
+        to,
+    };
+    let mut both = one(at(0, 0), at(1, 1), 1, "both");
+    both.facts = [("past", &past), ("largest", &largest)]
+        .map(|(id, region)| Fact {
             id: Id(id.to_owned()),
             written: id.as_bytes().to_vec(),
             keys: Keys {
-                regions: vec![region],
+                regions: vec![region.clone()],
                 ..Keys::default()
             },
-        }];
-        keyed
+        })
+        .to_vec();
+    let found = |region: Region| -> Result<Vec<String>, Error> {
+        drive(store.read(&space(), By::Region(region)))
+            .map(|read| read.rows.into_iter().map(|row| row.id.0).collect())
     };
-    let lock = Name("lock".to_owned());
-    let prefix = Region::Prefix {
+    let under = Region::Prefix {
         space: space(),
         role: lock.clone(),
-        prefix: Name("x".to_owned()),
+        prefix: Name("slot".to_owned()),
     };
-    let interval = Region::Interval {
-        space: space(),
-        role: lock,
-        within: Name("slot".to_owned()),
-        from: 0,
-        to: 12,
-    };
+    let top = i64::MAX.unsigned_abs();
 
-    let answered = [
-        drive(store.commit(covering("prefix", prefix))),
-        drive(store.commit(covering("interval", interval))),
-    ];
+    let landed = drive(store.commit(both));
 
-    assert_eq!(answered, [Err(Error::NotBuilt), Err(Error::NotBuilt)]);
-    for id in ["prefix", "interval"] {
-        assert_eq!(entries(&store, id), (at(0, 0), 0), "{id}");
-        let fact = drive(store.read(&space(), By::Fact(Id(id.to_owned())))).unwrap();
-        assert_eq!(fact.rows, [], "{id}");
-    }
+    assert_eq!(landed, Ok(Commit::Landed(at(1, 1))));
+    assert_eq!(found(past), Ok(vec!["past".to_owned()]));
+    assert_eq!(
+        found(under),
+        Ok(vec!["largest".to_owned(), "past".to_owned()])
+    );
+    assert_eq!(found(slots(0, top)), Ok(Vec::new()));
+    assert_eq!(found(slots(top, top + 1)), Err(Error::TooLarge));
 }
 
-/// The reads by a prefix, by an interval and by due time, what is due, a follower's saved cursor
-/// and every call of the operator are not built.
+/// The read by due time, what is due and every call of the operator are not built.
 ///
-/// Scenario: a store in memory asked to read by the seats of a role whose point begins with `x`,
-/// by those of the type `slot` from 0 up to 12, and by a due time, for what is due, to save and
-/// read a follower's cursor, and for a backup, a restore, an export and an import. The feed is
-/// built, and the storage suite's group of followers holds it.
+/// Scenario: a store in memory asked to read by a due time, for what is due, and for a backup, a
+/// restore, an export and an import. The feed and a follower's saved cursor are built, and the
+/// storage suite's group of followers holds them.
 ///
 /// Expected behavior:
-/// - each of the ten answers `not_built`.
+/// - each of the six answers `not_built`.
 #[test]
-fn the_reads_the_courier_a_saved_cursor_and_the_operator_that_are_not_built_answer_so() {
+fn the_read_by_due_time_the_courier_and_the_operator_that_are_not_built_answer_so() {
     let store = opened("unbuilt");
-    let (a, follower, lock) = (
-        space(),
-        Name("follower".to_owned()),
-        Name("lock".to_owned()),
-    );
-    let prefix = Region::Prefix {
-        space: space(),
-        role: lock.clone(),
-        prefix: Name("x".to_owned()),
-    };
-    let interval = Region::Interval {
-        space: space(),
-        role: lock,
-        within: Name("slot".to_owned()),
-        from: 0,
-        to: 12,
-    };
 
     let reads = [
-        drive(store.read(&a, By::Region(prefix))).err(),
-        drive(store.read(&a, By::Region(interval))).err(),
-        drive(store.read(&a, By::Due(Time(5)))).err(),
+        drive(store.read(&space(), By::Due(Time(5)))).err(),
         drive(store.due(Time(5), 10)).err(),
-        drive(store.save(&follower, &a, at(0, 0))).err(),
-        drive(store.cursor(&follower, &a)).err(),
     ];
     let operator = [
         drive(store.backup(&mut Nowhere)).err(),
@@ -229,7 +222,7 @@ fn the_reads_the_courier_a_saved_cursor_and_the_operator_that_are_not_built_answ
         drive(store.import(&mut Nowhere, Era(1))).err(),
     ];
 
-    assert_eq!(reads, [Some(Error::NotBuilt); 6]);
+    assert_eq!(reads, [Some(Error::NotBuilt); 2]);
     assert_eq!(operator, [Some(Error::NotBuilt); 4]);
 }
 

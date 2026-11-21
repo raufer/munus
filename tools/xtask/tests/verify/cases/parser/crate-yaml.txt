@@ -1,0 +1,673 @@
+=== case parser-crate-yaml: `cargo xtask verify --fast` exited 1
+
+=== verify
+[ast-grep] crates/wire/sgconfig.yaml:1: `crates/wire/sgconfig.yaml` is a configuration that ast-grep reads, and the tool reads the tree under its own alone, `tools/xtask/src/rules/ast-grep/sgconfig.yml`, so ast-grep run in its folder or below reads the tree otherwise than `verify` does. — fix: Remove the file; a structural rule goes in `tools/xtask/src/rules/ast-grep/rules/`, with its cases in `tools/xtask/src/rules/ast-grep/tests/`.
+
+=== $ cargo metadata --format-version 1 --no-deps
+exit 0
+{"packages":[{"name":"munus","version":"0.1.0","id":"path+file:///r/crates/hosts/munus#0.1.0","license":"Apache-2.0","license_file":null,"description":"The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.","source":null,"dependencies":[{"name":"munus-cli","source":null,"req":"^0.0.1","kind":null,"rename":"cli","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/cli/cli"},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":"dev","rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/tests/munus/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/hosts/munus/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-cli","version":"0.0.1","id":"path+file:///r/crates/cli/cli#munus-cli@0.0.1","license":"Apache-2.0","license_file":null,"description":"The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.","source":null,"dependencies":[{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":null,"rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_cli","src_path":"/r/crates/cli/cli/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"words","src_path":"/r/crates/cli/cli/examples/words.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"cli","src_path":"/r/crates/cli/cli/tests/cli/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/cli/cli/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-wire","version":"0.1.0","id":"path+file:///r/crates/wire#munus-wire@0.1.0","license":"Apache-2.0","license_file":null,"description":"The published language: the shapes that the command line speaks, with their schemas.","source":null,"dependencies":[{"name":"hmac-sha256","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.1.15","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null},{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","preserve_order","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_jcs","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.3.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["float_roundtrip","preserve_order","std"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_wire","src_path":"/r/crates/wire/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schemas","src_path":"/r/crates/wire/examples/schemas.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"wire","src_path":"/r/crates/wire/tests/wire/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/wire/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-store-embedded","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/infrastructure/store-embedded#munus-store-embedded@0.0.1","license":"Apache-2.0","license_file":null,"description":"The embedded store: the store's port kept in SQLite, the one crate that reaches it.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"},{"name":"rusqlite","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.43.0","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["bundled"],"target":null,"registry":null},{"name":"munus-store","source":null,"req":"^0.0.1","kind":null,"rename":"store","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/ports/store"},{"name":"munus-store-suite","source":null,"req":"^0.0.1","kind":"dev","rename":"store-suite","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/ports/store-suite"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_store_embedded","src_path":"/r/crates/contexts/plane/infrastructure/store-embedded/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"store-embedded","src_path":"/r/crates/contexts/plane/infrastructure/store-embedded/tests/store-embedded/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/infrastructure/store-embedded/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-kernel","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","license":"Apache-2.0","license_file":null,"description":"The kernel: the specification's nouns, and how the kernel is asked and what it asks back.","source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_kernel","src_path":"/r/crates/contexts/plane/domain/kernel/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"kernel","src_path":"/r/crates/contexts/plane/domain/kernel/tests/kernel/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-store","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","license":"Apache-2.0","license_file":null,"description":"The store's port: what the plane asks of a store, call by call in its groups, and the anchor kept outside what a backup restores.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_store","src_path":"/r/crates/contexts/plane/ports/store/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"store","src_path":"/r/crates/contexts/plane/ports/store/tests/store/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/ports/store/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-store-suite","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/ports/store-suite#munus-store-suite@0.0.1","license":"Apache-2.0","license_file":null,"description":"The storage suite: a function for each clause of what a store must give, which each store's tests run, and the wrapper that injects faults at the port's edge.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"},{"name":"munus-store","source":null,"req":"^0.0.1","kind":null,"rename":"store","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/ports/store"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_store_suite","src_path":"/r/crates/contexts/plane/ports/store-suite/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"store-suite","src_path":"/r/crates/contexts/plane/ports/store-suite/tests/store-suite/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/ports/store-suite/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"replay","version":"0.1.0","id":"path+file:///r/tools/replay#0.1.0","license":"Apache-2.0","license_file":null,"description":"Replays the conformance kit's vectors against a driver of three calls.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"},{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["preserve_order","std"],"target":null,"registry":null},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"replay","src_path":"/r/tools/replay/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schema","src_path":"/r/tools/replay/examples/schema.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/tests/replay/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/replay/Cargo.toml","metadata":null,"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"xtask","version":"0.1.0","id":"path+file:///r/tools/xtask#0.1.0","license":"Apache-2.0","license_file":null,"description":"The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools.","source":null,"dependencies":[{"name":"quick-xml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.42.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde-saphyr","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^2.1.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["deserialize"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["preserve_order","std"],"target":null,"registry":null},{"name":"toml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std","parse"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"xtask","src_path":"/r/tools/xtask/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"xtask","src_path":"/r/tools/xtask/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"copies","src_path":"/r/tools/xtask/examples/copies.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["example"],"crate_types":["bin"],"name":"hubs","src_path":"/r/tools/xtask/examples/hubs.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"ci","src_path":"/r/tools/xtask/tests/ci/main.rs","edition":"2024","doc":false,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"release","src_path":"/r/tools/xtask/tests/release/main.rs","edition":"2024","doc":false,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"verify","src_path":"/r/tools/xtask/tests/verify/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/xtask/Cargo.toml","metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0","zizmor":"1.32.0","betterleaks":"1.10.0","cargo-cyclonedx":"0.5.10","cargo-about":"0.9.3","twine":"7.0.0","check-wheel-contents":"0.6.3","wheel":"0.48.0","pypi-attestations":"0.0.31"},"checksums":{"cargo-nextest":"sha256:d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a","cargo-deny":"sha256:a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903","cargo-shear":"sha256:1d7d860fdbd0d95857ff1f2643cc70d20c5d31236159ad51be7ce436eb3e5bf4","ast-grep":"sha256:22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47","zizmor":"sha256:bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b","jscpd":"sha256:a19d719331b21a047a7537f982566dabcf6d6e5f51581c3b80d9c420979cc92c","pnpm":"sha256:d4ac2a22e45b50da881855ea6a3734cf83f984eb5fba7163c3f07492fa43c2b0","uv":"sha256:f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645","betterleaks":"sha256:9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"}},"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"}],"workspace_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.0.1","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/infrastructure/store-embedded#munus-store-embedded@0.0.1","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","path+file:///r/crates/contexts/plane/ports/store-suite#munus-store-suite@0.0.1","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"workspace_default_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.0.1","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/infrastructure/store-embedded#munus-store-embedded@0.0.1","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","path+file:///r/crates/contexts/plane/ports/store-suite#munus-store-suite@0.0.1","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"resolve":null,"target_directory":"/r/target","build_directory":"/r/target","version":1,"workspace_root":"/r","metadata":null}
+
+=== $ git rev-parse --show-toplevel
+exit 0
+/r
+
+=== $ git rev-parse --verify --quiet origin/main^{commit}
+exit 1
+
+=== $ git rev-parse --verify --quiet main^{commit}
+exit 0
+4e56ba0d797eedf52145aacb7032134f3fca42ca
+
+=== $ git merge-base 4e56ba0d797eedf52145aacb7032134f3fca42ca HEAD
+exit 0
+4e56ba0d797eedf52145aacb7032134f3fca42ca
+
+=== $ git diff --name-status -z --no-renames --relative 4e56ba0d797eedf52145aacb7032134f3fca42ca
+exit 0
+A crates/wire/sgconfig.yaml 
+=== $ git ls-files -z --others --exclude-standard
+exit 0
+
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --inline-rules id: reads-include\nlanguage: Rust\nrule:\n  kind: macro_invocation\n  all:\n    - has: { field: macro, regex: ^(include_str|include_bytes|include)$ }\n    - has: { kind: token_tree, has: { kind: string_literal, pattern: $PATH } }\n---\nid: reads-folder\nlanguage: Rust\nrule:\n  kind: call_expression\n  all:\n    - has:\n        field: function\n        kind: field_expression\n        all:\n          - has: { field: field, regex: ^join$ }\n          - has: { field: value, stopBy: end, kind: macro_invocation, regex: CARGO_MANIFEST_DIR }\n    - has: { field: arguments, has: { kind: string_literal, pattern: $PATH } }\n --json=stream -- crates/cli/cli crates/contexts/plane/domain/kernel crates/contexts/plane/infrastructure/store-embedded crates/contexts/plane/ports/store crates/contexts/plane/ports/store-suite crates/hosts/munus crates/wire tools/replay tools/xtask
+exit 0
+{"ruleId":"reads-folder","file":"crates/hosts/munus/tests/munus/main.rs","range":{"byteOffset":{"start":4872,"end":4943},"start":{"line":118}}}
+{"ruleId":"reads-include","file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","range":{"byteOffset":{"start":909,"end":965},"start":{"line":20}}}
+{"ruleId":"reads-include","file":"crates/wire/src/lib.rs","range":{"byteOffset":{"start":3573,"end":3614},"start":{"line":85}}}
+{"ruleId":"reads-include","file":"crates/wire/src/lib.rs","range":{"byteOffset":{"start":4026,"end":4072},"start":{"line":98}}}
+{"ruleId":"reads-include","file":"crates/wire/src/lib.rs","range":{"byteOffset":{"start":4378,"end":4416},"start":{"line":109}}}
+{"ruleId":"reads-include","file":"crates/wire/src/lib.rs","range":{"byteOffset":{"start":4744,"end":4784},"start":{"line":120}}}
+{"ruleId":"reads-include","file":"crates/wire/src/lib.rs","range":{"byteOffset":{"start":5105,"end":5147},"start":{"line":131}}}
+{"ruleId":"reads-include","file":"crates/wire/src/lib.rs","range":{"byteOffset":{"start":5485,"end":5525},"start":{"line":142}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/parsed.rs","range":{"byteOffset":{"start":8020,"end":8052},"start":{"line":231}}}
+{"ruleId":"reads-include","file":"crates/cli/cli/tests/cli/words.rs","range":{"byteOffset":{"start":601,"end":635},"start":{"line":14}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/form.rs","range":{"byteOffset":{"start":437,"end":479},"start":{"line":9}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/form.rs","range":{"byteOffset":{"start":502,"end":546},"start":{"line":10}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":951,"end":1001},"start":{"line":30}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":1068,"end":1130},"start":{"line":34}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":1213,"end":1291},"start":{"line":38}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":1375,"end":1454},"start":{"line":42}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":1513,"end":1567},"start":{"line":46}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":1630,"end":1688},"start":{"line":50}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":1738,"end":1783},"start":{"line":54}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":1848,"end":1908},"start":{"line":58}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":1977,"end":2041},"start":{"line":62}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":2108,"end":2170},"start":{"line":66}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":2241,"end":2307},"start":{"line":70}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":2387,"end":2462},"start":{"line":74}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walked.rs","range":{"byteOffset":{"start":604,"end":689},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walked.rs","range":{"byteOffset":{"start":852,"end":917},"start":{"line":18}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"start":1033,"end":1057},"start":{"line":21}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"start":14779,"end":14832},"start":{"line":348}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"start":14916,"end":14965},"start":{"line":352}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"start":15042,"end":15099},"start":{"line":357}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/kernel.rs","range":{"byteOffset":{"start":1271,"end":1430},"start":{"line":26}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/guarded/stated.rs","range":{"byteOffset":{"start":1442,"end":1468},"start":{"line":25}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/map/table.rs","range":{"byteOffset":{"start":7058,"end":7101},"start":{"line":211}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/map/check.rs","range":{"byteOffset":{"start":9089,"end":9132},"start":{"line":236}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":770,"end":814},"start":{"line":17}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":854,"end":903},"start":{"line":20}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":924,"end":965},"start":{"line":22}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":982,"end":1025},"start":{"line":23}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":1044,"end":1089},"start":{"line":24}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":1106,"end":1149},"start":{"line":25}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":1218,"end":1256},"start":{"line":29}}}
+{"ruleId":"reads-folder","file":"crates/cli/cli/tests/cli/spec.rs","range":{"byteOffset":{"start":501,"end":579},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1057,"end":1107},"start":{"line":18}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1203,"end":1253},"start":{"line":21}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1282,"end":1330},"start":{"line":22}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1361,"end":1411},"start":{"line":23}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1445,"end":1500},"start":{"line":24}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1534,"end":1587},"start":{"line":25}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1623,"end":1678},"start":{"line":26}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/digests.rs","range":{"byteOffset":{"start":417,"end":460},"start":{"line":10}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":540,"end":587},"start":{"line":13}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":613,"end":658},"start":{"line":14}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":686,"end":733},"start":{"line":15}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":761,"end":810},"start":{"line":16}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":838,"end":885},"start":{"line":17}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":915,"end":964},"start":{"line":18}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":994,"end":1045},"start":{"line":19}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":1075,"end":1124},"start":{"line":20}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":1156,"end":1207},"start":{"line":21}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":1235,"end":1284},"start":{"line":22}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":1312,"end":1359},"start":{"line":23}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":1389,"end":1438},"start":{"line":24}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1042,"end":1099},"start":{"line":34}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1172,"end":1220},"start":{"line":38}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1296,"end":1346},"start":{"line":42}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1421,"end":1471},"start":{"line":46}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1634,"end":1687},"start":{"line":52}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1746,"end":1795},"start":{"line":56}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"start":17522,"end":17562},"start":{"line":478}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"start":17572,"end":17614},"start":{"line":479}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"start":17624,"end":17668},"start":{"line":480}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"start":18343,"end":18380},"start":{"line":500}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/numbers.rs","range":{"byteOffset":{"start":14596,"end":14634},"start":{"line":341}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map.rs","range":{"byteOffset":{"start":13124,"end":13161},"start":{"line":328}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map.rs","range":{"byteOffset":{"start":15021,"end":15058},"start":{"line":381}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/swallowed.rs","range":{"byteOffset":{"start":451,"end":503},"start":{"line":10}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":1005,"end":1059},"start":{"line":23}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":2035,"end":2082},"start":{"line":47}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":2110,"end":2163},"start":{"line":48}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":2311,"end":2358},"start":{"line":54}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":3292,"end":3345},"start":{"line":76}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":580,"end":612},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":683,"end":714},"start":{"line":14}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":799,"end":832},"start":{"line":16}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":915,"end":948},"start":{"line":18}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":1036,"end":1070},"start":{"line":20}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":1154,"end":1192},"start":{"line":22}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":1255,"end":1294},"start":{"line":24}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/changes.rs","range":{"byteOffset":{"start":12409,"end":12450},"start":{"line":347}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"start":7866,"end":7903},"start":{"line":218}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"start":16351,"end":16388},"start":{"line":410}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"start":19894,"end":19939},"start":{"line":509}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"start":19988,"end":20047},"start":{"line":512}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/replay.rs","range":{"byteOffset":{"start":5113,"end":5172},"start":{"line":107}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/replay.rs","range":{"byteOffset":{"start":8694,"end":8747},"start":{"line":181}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/guides.rs","range":{"byteOffset":{"start":9073,"end":9121},"start":{"line":231}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":2883,"end":2920},"start":{"line":67}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":4019,"end":4065},"start":{"line":92}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":6063,"end":6100},"start":{"line":146}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":7162,"end":7205},"start":{"line":175}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":8758,"end":8796},"start":{"line":220}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":9795,"end":9834},"start":{"line":246}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":11006,"end":11045},"start":{"line":273}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":12152,"end":12192},"start":{"line":303}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":20408,"end":20448},"start":{"line":506}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":21386,"end":21425},"start":{"line":530}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":22907,"end":22948},"start":{"line":574}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":23830,"end":23877},"start":{"line":600}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":24482,"end":24528},"start":{"line":619}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":26694,"end":26735},"start":{"line":674}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":28453,"end":28494},"start":{"line":719}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":958,"end":1032},"start":{"line":18}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":1111,"end":1158},"start":{"line":20}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":13092,"end":13150},"start":{"line":319}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":13160,"end":13229},"start":{"line":320}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":13239,"end":13306},"start":{"line":321}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":13316,"end":13379},"start":{"line":322}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15270,"end":15324},"start":{"line":359}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15391,"end":15442},"start":{"line":363}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15509,"end":15566},"start":{"line":367}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15632,"end":15686},"start":{"line":371}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15754,"end":15808},"start":{"line":375}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15875,"end":15929},"start":{"line":379}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15996,"end":16049},"start":{"line":383}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/reader.rs","range":{"byteOffset":{"start":4287,"end":4338},"start":{"line":103}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":6193,"end":6242},"start":{"line":141}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":11024,"end":11079},"start":{"line":258}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":11146,"end":11195},"start":{"line":262}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":19235,"end":19284},"start":{"line":460}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":19351,"end":19400},"start":{"line":464}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":19813,"end":19861},"start":{"line":477}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":2152,"end":2203},"start":{"line":50}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":2979,"end":3030},"start":{"line":70}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":4012,"end":4063},"start":{"line":92}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":5183,"end":5234},"start":{"line":118}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":7831,"end":7887},"start":{"line":198}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":8808,"end":8865},"start":{"line":225}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/order.rs","range":{"byteOffset":{"start":496,"end":531},"start":{"line":14}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":3148,"end":3196},"start":{"line":71}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":4168,"end":4213},"start":{"line":94}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":4223,"end":4275},"start":{"line":95}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":5153,"end":5200},"start":{"line":116}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":6243,"end":6296},"start":{"line":142}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":7636,"end":7695},"start":{"line":173}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":9439,"end":9491},"start":{"line":215}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":10531,"end":10577},"start":{"line":241}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":11675,"end":11721},"start":{"line":269}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":11758,"end":11803},"start":{"line":271}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":11857,"end":11904},"start":{"line":274}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":11976,"end":12031},"start":{"line":278}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":12101,"end":12154},"start":{"line":282}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":12230,"end":12289},"start":{"line":286}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":12358,"end":12410},"start":{"line":290}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":12473,"end":12519},"start":{"line":294}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":12583,"end":12630},"start":{"line":298}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":13758,"end":13804},"start":{"line":330}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"start":1131,"end":1179},"start":{"line":22}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"start":2072,"end":2120},"start":{"line":44}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"start":3049,"end":3097},"start":{"line":69}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"start":3889,"end":3937},"start":{"line":89}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"start":867,"end":916},"start":{"line":17}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"start":1016,"end":1059},"start":{"line":19}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"start":1141,"end":1185},"start":{"line":21}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"start":2498,"end":2536},"start":{"line":58}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"start":2601,"end":2644},"start":{"line":61}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"start":2799,"end":2844},"start":{"line":67}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"start":3912,"end":3962},"start":{"line":93}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/reads.rs","range":{"byteOffset":{"start":558,"end":607},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/shape.rs","range":{"byteOffset":{"start":447,"end":499},"start":{"line":9}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/shape.rs","range":{"byteOffset":{"start":528,"end":595},"start":{"line":10}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"start":8167,"end":8219},"start":{"line":211}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"start":13899,"end":13950},"start":{"line":359}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"start":15316,"end":15357},"start":{"line":397}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"start":17706,"end":17743},"start":{"line":455}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/modules.rs","range":{"byteOffset":{"start":573,"end":613},"start":{"line":14}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":8545,"end":8590},"start":{"line":206}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":9269,"end":9325},"start":{"line":224}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":9425,"end":9481},"start":{"line":227}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":10455,"end":10508},"start":{"line":247}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":11889,"end":11927},"start":{"line":288}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":12926,"end":12977},"start":{"line":313}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":13504,"end":13557},"start":{"line":324}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/required.rs","range":{"byteOffset":{"start":476,"end":528},"start":{"line":10}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/main.rs","range":{"byteOffset":{"start":12180,"end":12232},"start":{"line":351}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/scanned.rs","range":{"byteOffset":{"start":402,"end":454},"start":{"line":9}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"start":552,"end":598},"start":{"line":14}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"start":617,"end":669},"start":{"line":15}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"start":698,"end":765},"start":{"line":16}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":590,"end":624},"start":{"line":14}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":708,"end":741},"start":{"line":16}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":842,"end":879},"start":{"line":18}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":2356,"end":2415},"start":{"line":56}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":7854,"end":7892},"start":{"line":193}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":8143,"end":8185},"start":{"line":197}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":16950,"end":16986},"start":{"line":401}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":17091,"end":17132},"start":{"line":403}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":17208,"end":17242},"start":{"line":405}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":2756,"end":2802},"start":{"line":60}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":3278,"end":3324},"start":{"line":77}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":4461,"end":4506},"start":{"line":100}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":6281,"end":6328},"start":{"line":145}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":8341,"end":8387},"start":{"line":183}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":10315,"end":10363},"start":{"line":231}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":11473,"end":11519},"start":{"line":260}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":12321,"end":12367},"start":{"line":281}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":12384,"end":12429},"start":{"line":282}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":12448,"end":12495},"start":{"line":283}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":12513,"end":12559},"start":{"line":284}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":12600,"end":12652},"start":{"line":287}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":12678,"end":12726},"start":{"line":289}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":13187,"end":13235},"start":{"line":302}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":14214,"end":14262},"start":{"line":327}}}
+
+=== $ cargo metadata --format-version 1 --no-deps
+exit 0
+{"packages":[{"name":"munus","version":"0.1.0","id":"path+file:///r/crates/hosts/munus#0.1.0","license":"Apache-2.0","license_file":null,"description":"The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.","source":null,"dependencies":[{"name":"munus-cli","source":null,"req":"^0.0.1","kind":null,"rename":"cli","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/cli/cli"},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":"dev","rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/tests/munus/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/hosts/munus/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-cli","version":"0.0.1","id":"path+file:///r/crates/cli/cli#munus-cli@0.0.1","license":"Apache-2.0","license_file":null,"description":"The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.","source":null,"dependencies":[{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":null,"rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_cli","src_path":"/r/crates/cli/cli/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"words","src_path":"/r/crates/cli/cli/examples/words.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"cli","src_path":"/r/crates/cli/cli/tests/cli/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/cli/cli/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-wire","version":"0.1.0","id":"path+file:///r/crates/wire#munus-wire@0.1.0","license":"Apache-2.0","license_file":null,"description":"The published language: the shapes that the command line speaks, with their schemas.","source":null,"dependencies":[{"name":"hmac-sha256","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.1.15","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null},{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","preserve_order","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_jcs","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.3.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["float_roundtrip","preserve_order","std"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_wire","src_path":"/r/crates/wire/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schemas","src_path":"/r/crates/wire/examples/schemas.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"wire","src_path":"/r/crates/wire/tests/wire/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/wire/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-store-embedded","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/infrastructure/store-embedded#munus-store-embedded@0.0.1","license":"Apache-2.0","license_file":null,"description":"The embedded store: the store's port kept in SQLite, the one crate that reaches it.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"},{"name":"rusqlite","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.43.0","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["bundled"],"target":null,"registry":null},{"name":"munus-store","source":null,"req":"^0.0.1","kind":null,"rename":"store","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/ports/store"},{"name":"munus-store-suite","source":null,"req":"^0.0.1","kind":"dev","rename":"store-suite","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/ports/store-suite"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_store_embedded","src_path":"/r/crates/contexts/plane/infrastructure/store-embedded/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"store-embedded","src_path":"/r/crates/contexts/plane/infrastructure/store-embedded/tests/store-embedded/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/infrastructure/store-embedded/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-kernel","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","license":"Apache-2.0","license_file":null,"description":"The kernel: the specification's nouns, and how the kernel is asked and what it asks back.","source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_kernel","src_path":"/r/crates/contexts/plane/domain/kernel/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"kernel","src_path":"/r/crates/contexts/plane/domain/kernel/tests/kernel/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-store","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","license":"Apache-2.0","license_file":null,"description":"The store's port: what the plane asks of a store, call by call in its groups, and the anchor kept outside what a backup restores.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_store","src_path":"/r/crates/contexts/plane/ports/store/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"store","src_path":"/r/crates/contexts/plane/ports/store/tests/store/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/ports/store/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-store-suite","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/ports/store-suite#munus-store-suite@0.0.1","license":"Apache-2.0","license_file":null,"description":"The storage suite: a function for each clause of what a store must give, which each store's tests run, and the wrapper that injects faults at the port's edge.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"},{"name":"munus-store","source":null,"req":"^0.0.1","kind":null,"rename":"store","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/ports/store"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_store_suite","src_path":"/r/crates/contexts/plane/ports/store-suite/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"store-suite","src_path":"/r/crates/contexts/plane/ports/store-suite/tests/store-suite/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/ports/store-suite/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"replay","version":"0.1.0","id":"path+file:///r/tools/replay#0.1.0","license":"Apache-2.0","license_file":null,"description":"Replays the conformance kit's vectors against a driver of three calls.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"},{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["preserve_order","std"],"target":null,"registry":null},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"replay","src_path":"/r/tools/replay/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schema","src_path":"/r/tools/replay/examples/schema.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/tests/replay/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/replay/Cargo.toml","metadata":null,"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"xtask","version":"0.1.0","id":"path+file:///r/tools/xtask#0.1.0","license":"Apache-2.0","license_file":null,"description":"The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools.","source":null,"dependencies":[{"name":"quick-xml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.42.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde-saphyr","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^2.1.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["deserialize"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["preserve_order","std"],"target":null,"registry":null},{"name":"toml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std","parse"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"xtask","src_path":"/r/tools/xtask/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"xtask","src_path":"/r/tools/xtask/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"copies","src_path":"/r/tools/xtask/examples/copies.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["example"],"crate_types":["bin"],"name":"hubs","src_path":"/r/tools/xtask/examples/hubs.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"ci","src_path":"/r/tools/xtask/tests/ci/main.rs","edition":"2024","doc":false,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"release","src_path":"/r/tools/xtask/tests/release/main.rs","edition":"2024","doc":false,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"verify","src_path":"/r/tools/xtask/tests/verify/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/xtask/Cargo.toml","metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0","zizmor":"1.32.0","betterleaks":"1.10.0","cargo-cyclonedx":"0.5.10","cargo-about":"0.9.3","twine":"7.0.0","check-wheel-contents":"0.6.3","wheel":"0.48.0","pypi-attestations":"0.0.31"},"checksums":{"cargo-nextest":"sha256:d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a","cargo-deny":"sha256:a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903","cargo-shear":"sha256:1d7d860fdbd0d95857ff1f2643cc70d20c5d31236159ad51be7ce436eb3e5bf4","ast-grep":"sha256:22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47","zizmor":"sha256:bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b","jscpd":"sha256:a19d719331b21a047a7537f982566dabcf6d6e5f51581c3b80d9c420979cc92c","pnpm":"sha256:d4ac2a22e45b50da881855ea6a3734cf83f984eb5fba7163c3f07492fa43c2b0","uv":"sha256:f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645","betterleaks":"sha256:9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"}},"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"}],"workspace_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.0.1","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/infrastructure/store-embedded#munus-store-embedded@0.0.1","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","path+file:///r/crates/contexts/plane/ports/store-suite#munus-store-suite@0.0.1","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"workspace_default_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.0.1","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/infrastructure/store-embedded#munus-store-embedded@0.0.1","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","path+file:///r/crates/contexts/plane/ports/store-suite#munus-store-suite@0.0.1","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"resolve":null,"target_directory":"/r/target","build_directory":"/r/target","version":1,"workspace_root":"/r","metadata":null}
+
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --inline-rules id: test-docstring\nlanguage: Rust\nutils:\n  cfg-attr-test-3:\n    kind: token_tree\n    has:\n      kind: identifier\n      regex: ^test$\n      follows: { stopBy: end, regex: '^,$' }\n      not: { precedes: { regex: '^::$' } }\n  cfg-attr-test-2:\n    kind: token_tree\n    any:\n      - matches: cfg-attr-test-3\n      - has:\n          kind: token_tree\n          matches: cfg-attr-test-3\n          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }\n  cfg-attr-test-1:\n    kind: token_tree\n    any:\n      - matches: cfg-attr-test-3\n      - has:\n          kind: token_tree\n          matches: cfg-attr-test-2\n          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }\nrule:\n  kind: line_comment\n  regex: ^///([^/]|$)\n  precedes:\n    stopBy:\n      not:\n        any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n    kind: function_item\n    any:\n      - kind: function_item\n        follows:\n          stopBy:\n            not:\n              any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n          kind: attribute_item\n          regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$\n      - kind: function_item\n        follows:\n          stopBy:\n            not:\n              any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n          kind: attribute_item\n          has:\n            kind: attribute\n            all:\n              - has: { kind: identifier, regex: ^cfg_attr$ }\n              - has: { field: arguments, matches: cfg-attr-test-1 }\n  not:\n    inside:\n      kind: block\n      stopBy: end\n --json=stream crates/wire/src/expect.rs crates/wire/tests/wire/breaks.rs
+exit 0
+
+
+=== $ git ls-files -z --cached --ignored --exclude-standard
+exit 0
+
+=== $ ast-grep test --config tools/xtask/src/rules/ast-grep/sgconfig.yml --skip-snapshot-tests
+exit 0
+Running 11 tests
+
+----------- Case Details -----------
+PASS MAP-009  ..........................
+PASS MAP-009-shape-root  ............
+PASS SUM-001  .........
+PASS parser-start  .......
+PASS PORT-001  .........
+PASS TEST-017  ................................
+PASS parser-name  .........
+PASS LINTS-002  ......
+PASS MAP-009-sections  ..........................
+PASS MAP-009-root  .............................
+PASS TEST-002  ......
+
+test result: ok. 11 passed; 0 failed;
+
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --json=stream crates/wire
+exit 0
+
+
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --rule tools/xtask/src/rules/docstring.yml --json=stream crates/wire
+exit 0
+
+
+=== $ ast-grep run --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --lang rust --kind line_comment, block_comment --json=stream crates/wire
+exit 0
+
+=== $ cargo clippy -p munus-wire --all-targets --message-format json -- -D warnings
+exit 0
+
+=== $ cargo shear --offline --format json -p munus-wire
+exit 0
+{
+  "summary": {
+    "errors": 0,
+    "warnings": 0,
+    "fixed": 0
+  },
+  "findings": []
+}
+
+=== $ cargo run --quiet --message-format json -p munus-wire --example schemas -- --check
+exit 0
+
+=== $ cargo run --quiet --message-format json -p xtask --example hubs -- --check
+exit 0
+
+=== $ cargo run --quiet --message-format json -p xtask --example copies -- --check
+exit 0
+
+=== $ cargo package -p munus -p munus-cli -p munus-wire -p munus-store-embedded -p munus-kernel -p munus-store -p munus-store-suite --offline --allow-dirty
+exit 0
+
+=== stderr of $ cargo package -p munus -p munus-cli -p munus-wire -p munus-store-embedded -p munus-kernel -p munus-store -p munus-store-suite --offline --allow-dirty
+    Blocking waiting for file lock on package cache
+   Packaging munus-wire v0.1.0 (/r/crates/wire)
+warning: ignoring example `schemas` as `examples/schemas.rs` is not included in the published package
+warning: ignoring test `wire` as `tests/wire/main.rs` is not included in the published package
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Packaged 39 files, 311.9KiB (65.4KiB compressed)
+   Packaging munus-cli v0.0.1 (/r/crates/cli/cli)
+warning: ignoring example `words` as `examples/words.rs` is not included in the published package
+warning: ignoring test `cli` as `tests/cli/main.rs` is not included in the published package
+    Packaged 24 files, 201.9KiB (53.5KiB compressed)
+   Packaging munus v0.1.0 (/r/crates/hosts/munus)
+warning: ignoring test `munus` as `tests/munus/main.rs` is not included in the published package
+    Packaged 8 files, 20.9KiB (7.5KiB compressed)
+   Packaging munus-kernel v0.0.1 (/r/crates/contexts/plane/domain/kernel)
+warning: ignoring test `kernel` as `tests/kernel/main.rs` is not included in the published package
+    Packaged 61 files, 229.2KiB (62.6KiB compressed)
+   Packaging munus-store v0.0.1 (/r/crates/contexts/plane/ports/store)
+warning: ignoring test `store` as `tests/store/main.rs` is not included in the published package
+    Packaged 16 files, 57.0KiB (16.3KiB compressed)
+   Packaging munus-store-suite v0.0.1 (/r/crates/contexts/plane/ports/store-suite)
+warning: ignoring test `store-suite` as `tests/store-suite/main.rs` is not included in the published package
+    Blocking waiting for file lock on package cache
+    Packaged 50 files, 365.9KiB (87.7KiB compressed)
+   Packaging munus-store-embedded v0.0.1 (/r/crates/contexts/plane/infrastructure/store-embedded)
+warning: ignoring test `store-embedded` as `tests/store-embedded/main.rs` is not included in the published package
+    Packaged 20 files, 91.6KiB (26.4KiB compressed)
+   Verifying munus-wire v0.1.0 (/r/crates/wire)
+   Compiling munus-wire v0.1.0 (/r/target/package/munus-wire-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.44s
+   Verifying munus-cli v0.0.1 (/r/crates/cli/cli)
+   Compiling munus-cli v0.0.1 (/r/target/package/munus-cli-0.0.1)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.71s
+   Verifying munus v0.1.0 (/r/crates/hosts/munus)
+   Compiling munus v0.1.0 (/r/target/package/munus-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.84s
+   Verifying munus-kernel v0.0.1 (/r/crates/contexts/plane/domain/kernel)
+   Compiling munus-kernel v0.0.1 (/r/target/package/munus-kernel-0.0.1)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.18s
+   Verifying munus-store v0.0.1 (/r/crates/contexts/plane/ports/store)
+   Compiling munus-store v0.0.1 (/r/target/package/munus-store-0.0.1)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.26s
+   Verifying munus-store-suite v0.0.1 (/r/crates/contexts/plane/ports/store-suite)
+   Compiling munus-store-suite v0.0.1 (/r/target/package/munus-store-suite-0.0.1)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.51s
+   Verifying munus-store-embedded v0.0.1 (/r/crates/contexts/plane/infrastructure/store-embedded)
+   Compiling munus-store-embedded v0.0.1 (/r/target/package/munus-store-embedded-0.0.1)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.67s
+
+=== $ cargo package -p munus --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/main.rs
+
+=== stderr of $ cargo package -p munus --list --offline --allow-dirty
+
+=== $ cargo package -p munus-cli --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/answer.rs
+src/bound.rs
+src/command.rs
+src/describe/lookup.rs
+src/describe/mod.rs
+src/error.rs
+src/form.rs
+src/lib.rs
+src/line/mod.rs
+src/line/options.rs
+src/line/refused.rs
+src/line/tests.rs
+src/nearest.rs
+src/render.rs
+src/shell.rs
+src/words.rs
+src/write.rs
+
+=== stderr of $ cargo package -p munus-cli --list --offline --allow-dirty
+
+=== $ cargo package -p munus-wire --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+REUSE.toml
+registry.v1.json
+schemas/act.v1.json
+schemas/description.v1.json
+schemas/entry.v1.json
+schemas/field.v1.json
+schemas/output.v1.json
+schemas/receipt.v1.json
+src/describe.rs
+src/entry.rs
+src/error.rs
+src/exit.rs
+src/expect.rs
+src/leaf.rs
+src/ledger/act.rs
+src/ledger/content.rs
+src/ledger/digest.rs
+src/ledger/entry.rs
+src/ledger/field.rs
+src/ledger/mod.rs
+src/ledger/party.rs
+src/ledger/receipt.rs
+src/ledger/sums.rs
+src/lib.rs
+src/line.rs
+src/open.rs
+src/output.rs
+src/pairing.rs
+src/read.rs
+src/reason.rs
+src/refusal.rs
+src/text.rs
+
+=== stderr of $ cargo package -p munus-wire --list --offline --allow-dirty
+
+=== $ cargo package -p munus-store-embedded --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/beside.rs
+src/commit/tests.rs
+src/commit.rs
+src/courier.rs
+src/fault.rs
+src/followers.rs
+src/keys/tests.rs
+src/keys.rs
+src/ledger.rs
+src/lib.rs
+src/memory.rs
+src/operator.rs
+src/schema.rs
+
+=== stderr of $ cargo package -p munus-store-embedded --list --offline --allow-dirty
+
+=== $ cargo package -p munus-kernel --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/acts/AGENTS.md
+src/acts/mod.rs
+src/acts/rule.rs
+src/admit/AGENTS.md
+src/admit/entry.rs
+src/admit/mod.rs
+src/admit/nearest.rs
+src/admit/rule.rs
+src/admit/send.rs
+src/admit/take.rs
+src/ledger/AGENTS.md
+src/ledger/budget/tree.rs
+src/ledger/budget.rs
+src/ledger/measure.rs
+src/ledger/meter.rs
+src/ledger/mod.rs
+src/ledger/order.rs
+src/ledger/signal.rs
+src/ledger/state.rs
+src/lib.rs
+src/parties/AGENTS.md
+src/parties/acting.rs
+src/parties/capacity.rs
+src/parties/mod.rs
+src/project/AGENTS.md
+src/project/mod.rs
+src/rules/AGENTS.md
+src/rules/guards.rs
+src/rules/mod.rs
+src/saying/AGENTS.md
+src/saying/mod.rs
+src/saying/send.rs
+src/saying/task.rs
+src/seats/AGENTS.md
+src/seats/declare.rs
+src/seats/mod.rs
+src/seats/read.rs
+src/seats/region.rs
+src/seats/take.rs
+src/shape/AGENTS.md
+src/shape/act.rs
+src/shape/ask.rs
+src/shape/envelope.rs
+src/shape/hand.rs
+src/shape/ledger.rs
+src/shape/machine.rs
+src/shape/mod.rs
+src/shape/parties.rs
+src/shape/rules.rs
+src/shape/saying.rs
+src/shape/seats.rs
+src/shape/task.rs
+src/shape/tests.rs
+src/shape/turn.rs
+
+=== stderr of $ cargo package -p munus-kernel --list --offline --allow-dirty
+
+=== $ cargo package -p munus-store --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/anchor.rs
+src/beside.rs
+src/capability.rs
+src/courier.rs
+src/error.rs
+src/followers.rs
+src/ledger.rs
+src/lib.rs
+src/operator.rs
+
+=== stderr of $ cargo package -p munus-store --list --offline --allow-dirty
+
+=== $ cargo package -p munus-store-suite --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/beside/bound.rs
+src/beside/counts.rs
+src/beside/signals.rs
+src/beside.rs
+src/calls.rs
+src/courier/plan/tests.rs
+src/courier/plan.rs
+src/courier.rs
+src/factory.rs
+src/faults.rs
+src/fixture/tests.rs
+src/fixture.rs
+src/followers/following.rs
+src/followers.rs
+src/judge/due/tests.rs
+src/judge/due.rs
+src/judge/feed/tests.rs
+src/judge/feed.rs
+src/judge/held/tests.rs
+src/judge/held.rs
+src/judge/kills/tests.rs
+src/judge/kills.rs
+src/judge/tests.rs
+src/judge/words/tests.rs
+src/judge/words.rs
+src/judge.rs
+src/kills/ending.rs
+src/kills.rs
+src/ledger/ids.rs
+src/ledger/kept.rs
+src/ledger/order.rs
+src/ledger/reads.rs
+src/ledger/sums.rs
+src/ledger/writers.rs
+src/ledger.rs
+src/lib.rs
+src/operator/bytes.rs
+src/operator/export.rs
+src/operator/restore.rs
+src/operator.rs
+src/ran.rs
+src/said/tests.rs
+src/said.rs
+
+=== stderr of $ cargo package -p munus-store-suite --list --offline --allow-dirty
+
+=== /r/crates/wire/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "munus-wire"
+description = "The published language: the shapes that the command line speaks, with their schemas."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests, examples and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "REUSE.toml", "src/**", "schemas/*.json", "registry.v1.json"]
+
+[lints]
+workspace = true
+
+# `preserve_order` keeps an object's keys in the order they came, so that a
+# value is written back byte for byte, and a derived schema lists a type's
+# fields in their order on the wire. `float_roundtrip` reads a number with a
+# fraction as exactly the value it names, so that no number changes when read.
+# `serde_jcs` writes a value in its hashed form, RFC 8785, and `hmac-sha256`
+# takes the digest of that form, SHA-256, with no dependency of its own.
+[dependencies]
+hmac-sha256 = { version = "1.1.15", default-features = false }
+schemars = { version = "1.2.3", default-features = false, features = ["derive", "preserve_order", "std"] }
+serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
+serde_jcs = "0.3.0"
+serde_json = { version = "1.0.154", default-features = false, features = ["float_roundtrip", "preserve_order", "std"] }
+
+=== /r/crates/wire/src/ledger/mod.rs
+//! The kernel's words as they travel: an act, an entry of the ledger, a receipt and a declared field, the sums they name, and the digests the kernel compares.
+
+=== /r/crates/wire/src/lib.rs
+//! The published language: the shapes that the command line speaks, with their schemas.
+
+=== /r/known.toml
+# SPDX-License-Identifier: Apache-2.0
+# The known findings, each a finding that `cargo xtask verify` does not report
+# while its row is here: a table for each lint, a row for each key, the reason
+# beside it. A row of `STRUCT-001` or `STRUCT-006` is
+# `"<path>" = { size = <n>, reason = "..." }`, any other
+# `"<path>: <the finding's line, trimmed>" = "<reason>"`. The list only
+# shrinks: `tools/AGENTS.md` says how a row is admitted.
+
+[MAP-011]
+"crates/cli/cli/src/command.rs: use crate::{Error, describe};" = "a use in the knot of `command` and `describe` of `cli`; the command line's next piece breaks the knot, and drops this row"
+"crates/cli/cli/src/describe/lookup.rs: use crate::command::Ran;" = "a use in the knot of `command` and `describe` of `cli`; the command line's next piece breaks the knot, and drops this row"
+"crates/cli/cli/src/describe/lookup.rs: use crate::{Command, Error, Tree, nearest, shell};" = "a use in the knot of `command` and `describe` of `cli`; the command line's next piece breaks the knot, and drops this row"
+"crates/cli/cli/src/describe/mod.rs: use crate::command::{Ran, SHARED_REASONS};" = "a use in the knot of `command` and `describe` of `cli`; the command line's next piece breaks the knot, and drops this row"
+"crates/cli/cli/src/describe/mod.rs: use crate::{Command, Error, Tree, shell};" = "a use in the knot of `command` and `describe` of `cli`; the command line's next piece breaks the knot, and drops this row"
+
+[features]
+"crates/cli/cli/Cargo.toml: jsonschema = { version = \"=0.60.2\", default-features = false }" = "`referencing`, which the tests of `cli` reach through `jsonschema`, turns on five features of `hashbrown` that the product build does not hold: `allocator-api2`, `default-hasher`, `equivalent`, `inline-more` and `raw-entry`; each changes nothing for code that does not use it"
+
+=== end
+

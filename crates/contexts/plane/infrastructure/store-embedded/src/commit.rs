@@ -2,15 +2,16 @@
 //! The one write: a step committed in one `BEGIN IMMEDIATE` transaction, which takes the write
 //! lock before its first read, so that what it checks is what it writes on.
 //!
-//! Before any statement, each number the step names is held below 2^63, and a step that names a
-//! greater one is refused whole. Then it checks in the port's order, and writes nothing on any
-//! answer but a landing: the era, compared in the statement that reads the space's head; the
-//! head against the one the step expects; each signal the step rests on, every changed one named
-//! in the step's order; then the step's form, one check at a time over the whole step: an entry,
-//! each entry next, no time behind, no id recorded (§9, clauses 2, 3 and 9). A fact that covers a
-//! prefix or an interval of seats is not built. Then it writes the entries and their content, the
-//! facts with their due times and their rows by party and by region, what the step adds to each
-//! measure, the seats whose head it advances, and last the space's head, and commits.
+//! Before any statement, each number the step names is held below 2^63, the first and last
+//! point of an interval a fact covers among them, and a step that names a greater one is refused
+//! whole. Then it checks in the port's order, and writes nothing on any answer but a landing: the
+//! era, compared in the statement that reads the space's head; the head against the one the step
+//! expects; each signal the step rests on, every changed one named in the step's order; then the
+//! step's form, one check at a time over the whole step: an entry, each entry next, no time
+//! behind, no id recorded (§9, clauses 2, 3 and 9). Then it writes the entries and their content,
+//! the facts with their due times, their rows by party and what each covers (`cover`), what the
+//! step adds to each measure, the seats whose head it advances, and last the space's head, and
+//! commits.
 //!
 //! This store needs no fence in the statement that moves the head, because the write lock is
 //! taken before the first read, so no writer comes between that read and the move; a store that
@@ -24,11 +25,12 @@ use kernel::shape::ledger::{Bookmark, Generation, Id, Revision, Signal, Space, T
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use store::{Commit, Era, Error, Moved, Recorded, Step};
 
+use crate::cover::{self, Cover, Covering};
 use crate::fault::fault;
 use crate::keys::{self, natural, number};
 
-/// The kept form of each region of each fact of a step, in the order of the facts.
-type Regions = Vec<Vec<(String, String)>>;
+/// The rows of each region of each fact of a step, in the order of the facts.
+type Regions = Vec<Vec<Cover>>;
 
 /// Commits a step if its numbers are below 2^63, its era is the store's, the space's head the one
 /// it expects and each signal it rests on unchanged.
@@ -48,6 +50,7 @@ pub(crate) fn committed(
     written: impl FnOnce(&Transaction<'_>) -> Result<(), Error>,
 ) -> Result<Commit, Error> {
     bounded(step)?;
+    let regions = regions(step)?;
     let commit = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(fault)?;
@@ -67,7 +70,6 @@ pub(crate) fn committed(
         return Err(Error::EmptyStep);
     };
     checked(&commit, step, &now)?;
-    let regions = regions(step)?;
     write(&commit, step, last, &regions)?;
     written(&commit)?;
     commit
@@ -206,21 +208,18 @@ fn recorded(commit: &Transaction<'_>, space: &Space, entries: &[Recorded]) -> Re
     Ok(false)
 }
 
-/// Returns the kept form of each region each fact covers, in the order of the facts.
+/// Returns the rows of each region each fact covers, in the order of the facts.
 ///
 /// # Errors
 ///
-/// [`Error::NotBuilt`] when a fact covers a prefix or an interval of seats, whose overlap waits
-/// for the kernel's own function of it.
+/// [`Error::TooLarge`] when a fact covers an interval whose first or last point is not below
+/// 2^63.
 fn regions(step: &Step) -> Result<Regions, Error> {
     step.facts
         .iter()
         .map(|fact| {
-            fact.keys
-                .regions
-                .iter()
-                .map(|region| keys::region(region).ok_or(Error::NotBuilt))
-                .collect()
+            let rows: Result<Vec<_>, Error> = fact.keys.regions.iter().map(cover::cover).collect();
+            Ok(rows?.into_iter().flatten().collect())
         })
         .collect()
 }
@@ -321,35 +320,21 @@ fn facts(
     let mut cleared = commit
         .prepare("DELETE FROM fact_party WHERE space = ?1 AND fact = ?2")
         .map_err(fault)?;
-    let mut uncovered = commit
-        .prepare("DELETE FROM fact_region WHERE space = ?1 AND fact = ?2")
-        .map_err(fault)?;
     let mut named = commit
         .prepare("INSERT OR IGNORE INTO fact_party (space, party, fact) VALUES (?1, ?2, ?3)")
         .map_err(fault)?;
-    let mut covered = commit
-        .prepare(
-            "INSERT OR IGNORE INTO fact_region (space, role, point, fact) VALUES (?1, ?2, ?3, ?4)",
-        )
-        .map_err(fault)?;
+    let mut covering = Covering::on(commit)?;
     for (moved, covers) in step.facts.iter().zip(regions) {
         let due = moved.keys.due.map(|due| number(due.0)).transpose()?;
         fact.execute(params![space, moved.id.0, moved.written, revision, due])
             .map_err(fault)?;
         cleared.execute(params![space, moved.id.0]).map_err(fault)?;
-        uncovered
-            .execute(params![space, moved.id.0])
-            .map_err(fault)?;
         for party in &moved.keys.parties {
             named
                 .execute(params![space, keys::party(party), moved.id.0])
                 .map_err(fault)?;
         }
-        for (role, point) in covers {
-            covered
-                .execute(params![space, role, point, moved.id.0])
-                .map_err(fault)?;
-        }
+        covering.write(space, &moved.id.0, covers)?;
     }
     Ok(())
 }

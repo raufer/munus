@@ -45,6 +45,25 @@
 //! |---|---|
 //! | `clock` | the latest time the store gave, in one row: the store's time is never before it |
 //!
+//! The fifth keeps each follower's saved cursor:
+//!
+//! | Table | What it serves |
+//! |---|---|
+//! | `cursor` | each follower's cursor in each space, kept in place of the one before |
+//!
+//! The sixth keeps what each fact covers, a table for each kind of region, each keyed first by its
+//! space and its fact so that a fact's rows are replaced by its key, and each with the index its
+//! reads seek by (`cover` says what each read seeks):
+//!
+//! | Table | What it serves |
+//! |---|---|
+//! | `cover_seat` | a seat a fact covers: its point, and the type and number it names |
+//! | `cover_prefix` | a prefix a fact covers: its text, and the type and number it names |
+//! | `cover_interval` | an interval a fact covers: its type, its first and last numbers, and its fork |
+//! | `cover_every` | every seat of a role, which a fact covers |
+//!
+//! It replaces what the second's `fact_region` served, which nothing writes any more.
+//!
 //! A file holds the schema at the version it was made at, and a store opens only a file at the
 //! version it reads; moving a file forward is a command of the host's.
 
@@ -133,8 +152,49 @@ CREATE TABLE clock (one INTEGER PRIMARY KEY CHECK (one = 1), latest INTEGER NOT 
 INSERT INTO clock (one, latest) VALUES (1, 0);
 ";
 
+/// The fifth migration: each follower's saved cursor.
+const CURSOR: &str = "
+CREATE TABLE cursor (
+    space TEXT NOT NULL, follower TEXT NOT NULL, generation INTEGER NOT NULL,
+    revision INTEGER NOT NULL,
+    PRIMARY KEY (space, follower)
+) STRICT, WITHOUT ROWID;
+";
+
+/// The sixth migration: what each fact covers, a table for each kind of region.
+const COVER: &str = "
+CREATE TABLE cover_seat (
+    space TEXT NOT NULL, fact TEXT NOT NULL, role TEXT NOT NULL, point TEXT NOT NULL,
+    within TEXT, number INTEGER,
+    PRIMARY KEY (space, fact, role, point)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX cover_seat_point ON cover_seat (space, role, point);
+CREATE INDEX cover_seat_number ON cover_seat (space, role, within, number)
+    WHERE number IS NOT NULL;
+CREATE TABLE cover_prefix (
+    space TEXT NOT NULL, fact TEXT NOT NULL, role TEXT NOT NULL, prefix TEXT NOT NULL,
+    within TEXT, number INTEGER,
+    PRIMARY KEY (space, fact, role, prefix)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX cover_prefix_prefix ON cover_prefix (space, role, prefix);
+CREATE INDEX cover_prefix_number ON cover_prefix (space, role, within, number)
+    WHERE number IS NOT NULL;
+CREATE TABLE cover_interval (
+    space TEXT NOT NULL, fact TEXT NOT NULL, role TEXT NOT NULL, within TEXT NOT NULL,
+    fork INTEGER NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL,
+    PRIMARY KEY (space, fact, role, within, first, last)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX cover_interval_last ON cover_interval (space, role, within, fork, last);
+CREATE INDEX cover_interval_first ON cover_interval (space, role, within, fork, first);
+CREATE TABLE cover_every (
+    space TEXT NOT NULL, fact TEXT NOT NULL, role TEXT NOT NULL,
+    PRIMARY KEY (space, fact, role)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX cover_every_role ON cover_every (space, role);
+";
+
 /// Every migration, in the order it is applied.
-const MIGRATIONS: [&str; 4] = [LEDGER, BESIDE, APPENDED, CLOCK];
+const MIGRATIONS: [&str; 6] = [LEDGER, BESIDE, APPENDED, CLOCK, CURSOR, COVER];
 
 /// Returns the version of the schema the store reads: the number of its migrations.
 pub(crate) fn version() -> i64 {
@@ -178,11 +238,13 @@ mod tests {
     /// A file keeps what its migrations made, so a migration that has landed never changes: a
     /// change to its text, a space or a comment included, changes its hash here and fails the
     /// test that holds it. A migration added at the end of the list adds its hash here.
-    const LANDED: [u64; 4] = [
+    const LANDED: [u64; 6] = [
         0x3636_16c9_c39b_01a5,
         0x1e41_0348_3bf9_ef81,
         0xb41e_309e_616f_44bf,
         0x1015_ef38_4f84_d0bb,
+        0xe705_84a6_59a5_6c0e,
+        0x1eca_2071_c627_52f3,
     ];
 
     /// How many migrations landed while the store had only been opened in memory; each after
@@ -241,8 +303,8 @@ mod tests {
     /// to make it again.
     ///
     /// Expected behavior:
-    /// - after the first, `user_version` is 4, the number of migrations;
-    /// - the second answers `unavailable`, and the version is still 4.
+    /// - after the first, `user_version` is 6, the number of migrations;
+    /// - the second answers `unavailable`, and the version is still 6.
     #[test]
     fn the_schema_s_version_is_the_number_of_migrations_and_a_schema_is_made_once() {
         let mut connection = Connection::open_in_memory().unwrap();
@@ -256,8 +318,8 @@ mod tests {
         let after_first = version(&connection);
         let second = make(&mut connection);
 
-        assert_eq!((first, after_first), (Ok(()), 4));
-        assert_eq!((second, version(&connection)), (Err(Error::Unavailable), 4));
+        assert_eq!((first, after_first), (Ok(()), 6));
+        assert_eq!((second, version(&connection)), (Err(Error::Unavailable), 6));
     }
 
     /// An entry is never updated nor removed, whatever asks it of the database.

@@ -32,7 +32,8 @@ pub trait Followers {
     ///
     /// # Errors
     ///
-    /// [`Error::Unavailable`] when the store does not answer; [`Error::NotBuilt`] when the
+    /// [`Error::TooLarge`] when the cursor's generation or revision is not below 2^63, and
+    /// nothing is saved; [`Error::Unavailable`] when the store does not answer; [`Error::NotBuilt`] when the
     /// store has not built the call.
     fn save(
         &self,

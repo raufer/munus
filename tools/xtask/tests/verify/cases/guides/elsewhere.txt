@@ -44,14 +44,14 @@ PASS TEST-002  ......
 
 test result: ok. 5 passed; 0 failed;
 
-=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --json=stream crates/hosts/munus
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --json=stream crates/hosts/munus
 exit 0
 
 
 === $ git ls-tree -z --name-only 019b6eb693fa -- crates/hosts/munus/AGENTS.md
 exit 0
 crates/hosts/munus/AGENTS.md 
-=== $ ast-grep run --lang rust --kind line_comment, block_comment --json=stream crates/hosts/munus
+=== $ ast-grep run --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --lang rust --kind line_comment, block_comment --json=stream crates/hosts/munus
 exit 0
 
 === $ git show 019b6eb693fa:./crates/hosts/munus/AGENTS.md

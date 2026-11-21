@@ -24,19 +24,21 @@
 //! | `ledger` | the group of a step: the reads and the store's time |
 //! | `commit` | the one write |
 //! | `beside` | what takes no revision: a signal's last value, a refusal's count, the last time the plane could admit |
-//! | `followers` | the feed from a cursor |
+//! | `cover` | the index by overlap of regions: what each fact covers, and what overlaps a region |
+//! | `followers` | the feed from a cursor, and a follower's saved cursor |
 //! | `courier`, `operator` | the other groups |
 //! | `fault` | what a failure of SQLite answers |
 //!
 //! A number of the kernel is kept as SQLite's integer, so a call that names a generation, a
-//! revision, a time or an era not below 2^63 is refused whole with [`store::Error::TooLarge`].
-//! What the store has not built answers [`store::Error::NotBuilt`] and writes nothing: the read by
-//! due time; the read by a prefix or an interval of seats, and a step whose facts cover one; a
-//! follower's saved cursor; and every call of the courier and of the operator.
+//! revision, a time, an era, or an interval of seats whose first or last point is not below 2^63
+//! is refused whole with [`store::Error::TooLarge`]. What the store has not built answers
+//! [`store::Error::NotBuilt`] and writes nothing: the read by due time, and every call of the
+//! courier and of the operator.
 
 mod beside;
 mod commit;
 mod courier;
+mod cover;
 mod fault;
 mod file;
 mod followers;

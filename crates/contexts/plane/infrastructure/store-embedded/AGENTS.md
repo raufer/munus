@@ -11,6 +11,7 @@ The crate `store-embedded`, an adapter of the plane: it imports `store` and `ker
 - **A call runs at its first poll on the caller's thread, boxes nothing and has no thread of its own,** so a host calls it where blocking is allowed.
 - **A commit holds its numbers below 2^63, then is one `BEGIN IMMEDIATE` in the port's order, writing only on a landing; the unbuilt answer `not_built`.** Held by the suite and `tests/store-embedded/calls.rs`.
 - **What takes no revision is one statement a call; a count adds in the statement that returns it.** Held by the suite.
+- **A read by overlap answers as `seats::region::overlaps`, by index searches and never a scan,** as `src/cover.rs` says. Held by the suite and `src/cover/tests.rs`.
 - **A migration that landed never changes, none after the third drops, and a file at another version is refused,** because a file keeps what it made. Held by `src/schema.rs`.
 - **Keys keep the form `src/keys.rs` writes; the time is the clock's, never back of the latest the database keeps.** Held by their tests.
 
