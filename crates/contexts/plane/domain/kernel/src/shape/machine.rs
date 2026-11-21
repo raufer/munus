@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 
 use crate::shape::ledger::{Amount, Id, Name, Outcome, Revision};
 use crate::shape::parties::Party;
-use crate::shape::seats::Seat;
+use crate::shape::seats::{Holder, Seat};
 
 /// What admission returns for an act it did not admit: the code, the rule, and the values that
 /// §8.1 asks for where its case has them (§8.1, §13). It makes no entry (§1.1).
@@ -32,8 +32,9 @@ pub enum Values {
     Recorded(Id),
     /// What is left of the budget a send would draw on, where its sum is more.
     Left(Amount),
-    /// The seats that hold a full seat's places, where a take finds no place free.
-    Holders(Vec<Seat>),
+    /// Who holds a full seat's places, each as it holds, where a take finds no place free: a
+    /// principal for a registration, the agent's seat its taker acted as for a binding.
+    Holders(Vec<Holder>),
 }
 
 /// What an act answers its author: what it opened or holds, and the outcome recorded with it,

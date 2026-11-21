@@ -126,10 +126,7 @@ fn values(values: &Values) -> Option<(&'static str, Value)> {
         }
         Values::Recorded(id) => Some(("recorded", json!(id.0))),
         Values::Left(left) => Some(("left", json!(left.0))),
-        Values::Holders(seats) => Some((
-            "holders",
-            seats.iter().map(|seat| json!(text(seat))).collect(),
-        )),
+        Values::Holders(holders) => Some(("holders", holders.iter().map(holder).collect())),
     }
 }
 
@@ -320,10 +317,7 @@ fn hold_read(
             "the kit's words for a hold of a region are not spelled".to_owned(),
         ));
     };
-    let holder = match holder {
-        Holder::Principal(principal) => json!(principal.0.0),
-        Holder::Seat(seat) => json!(text(seat)),
-    };
+    let holder = self::holder(holder);
     let (live, ended, ended_at) = match hold {
         Hold::Live(_) => (true, Value::Null, Value::Null),
         Hold::Ended(ended) => (false, json!(ending(&ended.ending)?), json!(ended.ended.0)),
@@ -346,6 +340,14 @@ fn hold_read(
         fields.insert("token".to_owned(), Value::Object(token));
     }
     Ok(read)
+}
+
+/// Who holds, as the kit writes it: a principal by its name, a seat as `<role>/<point>`.
+fn holder(holder: &Holder) -> Value {
+    match holder {
+        Holder::Principal(principal) => json!(principal.0.0),
+        Holder::Seat(seat) => json!(text(seat)),
+    }
 }
 
 /// How a hold ended, as the kit writes it.
