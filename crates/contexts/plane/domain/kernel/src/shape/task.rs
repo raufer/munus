@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The task (§4.2 to §4.5): the one record of what is owed about a message, in its position.
-//! `input-required` and `set aside` are read off other facts, and are no positions.
+//! `input-required` and `set aside` are read off other facts, and are no positions. Whatever its
+//! position, a task carries its [`History`]: how it opened and what has happened to it since.
+
+use alloc::boxed::Box;
+use alloc::vec::Vec;
 
 use crate::shape::envelope::Envelope;
-use crate::shape::ledger::{Id, Time};
-use crate::shape::parties::Runtime;
+use crate::shape::ledger::{Generation, Id, Meter, Name, Revision, Time};
+use crate::shape::parties::{Principal, Runtime};
 use crate::shape::seats::Seat;
 
 /// A task, in its position (§4.5). It ends exactly once.
@@ -33,6 +37,8 @@ pub struct Gated {
     pub message: Id,
     /// The address it is owed to.
     pub to: Seat,
+    /// What it holds whatever its position.
+    pub history: Box<History>,
 }
 
 /// A task the plane has (§4.4).
@@ -48,6 +54,11 @@ pub struct Waiting {
     pub to: Seat,
     /// When the seat took it on, where it did before it returned to the seat (§4.2).
     pub taken_on: Option<Time>,
+    /// When the plane set it aside at one of its two lines, where no redrive has offered it
+    /// again since (§4.5).
+    pub aside: Option<Time>,
+    /// What it holds whatever its position.
+    pub history: Box<History>,
 }
 
 /// A task a holder has in hand, owing nothing yet (§4.4).
@@ -63,6 +74,11 @@ pub struct Taken {
     pub to: Seat,
     /// Its custody.
     pub custody: Custody,
+    /// When the seat took it on, where it did under an earlier custody: from then attention no
+    /// longer completes it (§4.4).
+    pub taken_on: Option<Time>,
+    /// What it holds whatever its position.
+    pub history: Box<History>,
 }
 
 /// A task a holder has, which the seat has taken on (§4.4).
@@ -80,6 +96,8 @@ pub struct Working {
     pub custody: Custody,
     /// When the seat took it on.
     pub taken_on: Time,
+    /// What it holds whatever its position.
+    pub history: Box<History>,
 }
 
 /// A task that has ended (§4.5).
@@ -97,6 +115,84 @@ pub struct Closed {
     pub ended: Time,
     /// How it ended.
     pub ending: Ending,
+    /// What it holds whatever its position.
+    pub history: Box<History>,
+}
+
+/// What a task holds whatever its position (§4.2, §4.5, §10): what it was stamped with and the
+/// turn its send named, and what has happened to it since: each former custody, its releases and
+/// redrives, the offer an `amend` left, and each act its custodian made on it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct History {
+    /// What it was stamped with when it opened.
+    pub stamp: Stamp,
+    /// The turn its send named; none for a send that said `turn: none` or said nothing (§10).
+    pub turn: Option<Name>,
+    /// Each custody it was under that has ended, in order.
+    pub formers: Vec<Former>,
+    /// How often it was given back by `release` since it was last offered again (§4.5).
+    pub releases: u32,
+    /// How often it was offered again after it was set aside (§4.5).
+    pub redrives: u32,
+    /// The earlier deadline that an `amend` offered and its custodian has not taken (§7).
+    pub offer: Option<Time>,
+    /// The messages that joined it, an answer among them, in order (§4.3).
+    pub joined: Vec<Id>,
+    /// Each act its custodian made on it under a registration, which says whether a turn that
+    /// fetched it finished (§4.5).
+    pub acts: Vec<Acted>,
+}
+
+/// What a task is stamped with when it opens (§1.5, §6.7, §10), so that neither is a walk of
+/// questions: its depth in the chain of parents, and on each meter the task that carries the
+/// nearest budget at or above its parent.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct Stamp {
+    /// Its depth: 1 for a task with no parent, one more than its parent's otherwise.
+    pub depth: u32,
+    /// On each meter, the task that carries the nearest budget at or above its parent.
+    pub nearest: Vec<(Meter, Id)>,
+}
+
+/// An act a custodian made on a task, by the registration and incarnation it was made under, and
+/// its place in the order (§4.5).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Acted {
+    /// The registration.
+    pub registration: Id,
+    /// Its incarnation.
+    pub incarnation: Generation,
+    /// The revision of the act's entry.
+    pub revision: Revision,
+    /// When it was made.
+    pub time: Time,
+}
+
+/// A custody of a task that has ended, and how it changed (§4.4).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Former {
+    /// The custody.
+    pub custody: Custody,
+    /// When it ended.
+    pub ended: Time,
+    /// How it changed.
+    pub changed: Changed,
+}
+
+/// How a custody of a task ended: custody changes in these ways and no others, but by a take,
+/// which begins one (§4.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Changed {
+    /// Its custodian's `release` returned the task to its seat.
+    Released,
+    /// A successor took the task that its custodian offered by `transfer`.
+    Transferred,
+    /// The hold it was taken under ended, or a `revoke` returned the task (§3.3, rule 5).
+    Returned,
+    /// The plane took the task back.
+    TakenBack,
+    /// The task ended.
+    Ended,
 }
 
 /// Custody of a task: who holds it, under which hold, and its milestones (§3.1, §4.4, §4.5).
@@ -115,8 +211,14 @@ pub struct Custody {
 pub enum Custodian {
     /// At an agent's seat, the runtime that took it, at its incarnation, under the seat.
     Runtime(Runtime),
-    /// At a seat that parties hold, the agent's seat of the holder that took it.
-    Seat(Seat),
+    /// At a seat that parties hold, the agent's seat of the holder that took it, with the
+    /// principal that took it, which one copy each counts (§4.7).
+    Seat {
+        /// The agent's seat that holds the seat the task is at.
+        seat: Seat,
+        /// The principal that took it.
+        principal: Principal,
+    },
 }
 
 /// The first time a task was handed, taken and shown under one custody; none reads

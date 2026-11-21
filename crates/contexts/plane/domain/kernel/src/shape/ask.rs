@@ -123,6 +123,8 @@ questions! {
     /// The chain of holds at the seat a principal acts as, in the capacity it names (§2): none
     /// where it holds no live registration of the seat; else that registration, and the live
     /// binding of the seat that is the hold named, or covers the seat named, where there is one.
+    /// Where several cover the seat named, it is the one of exactly that seat, else the one taken
+    /// first.
     Chain, chain: (crate::shape::parties::Principal, crate::shape::seats::Seat, Option<crate::shape::parties::Capacity>)
         => Option<crate::shape::parties::Chain>;
     /// A hold, by its id (§3.3, rule 3).
@@ -172,6 +174,9 @@ questions! {
         => i64;
     /// A task, by its id (§4.2).
     Task, task: crate::shape::ledger::Id => Option<crate::shape::task::Task>;
+    /// The tasks a holder has in hand under a hold, whose custody's source it is: those its end
+    /// returns to their seat (§3.3, rule 5; §4.4).
+    Sourced, sourced: crate::shape::ledger::Id => alloc::vec::Vec<crate::shape::task::Task>;
     /// A message, by its id (§4.1).
     Message, message: crate::shape::ledger::Id => Option<crate::shape::saying::Message>;
     /// What has been served to a seat's head, in the order served (§4.6).
@@ -192,8 +197,12 @@ questions! {
     /// A meter as the space declares it: the parties that may record usage against it; none
     /// where it is not declared (§1.5).
     Meter, meter: crate::shape::ledger::Meter => Option<alloc::vec::Vec<crate::shape::parties::Party>>;
-    /// A turn, by the registration that pulled it and its name (§4.6).
-    Turn, turn: (crate::shape::ledger::Id, crate::shape::ledger::Name) => Option<crate::shape::turn::Turn>;
+    /// A turn, by the registration that pulled it, at its incarnation, and its name (§4.6).
+    Turn, turn: (crate::shape::ledger::Id, crate::shape::ledger::Generation, crate::shape::ledger::Name)
+        => Option<crate::shape::turn::Turn>;
+    /// The turns that fetched a task since it was last offered again, open or ended, in the
+    /// order of their first pull of it: its showings (§4.5).
+    Shown, shown: crate::shape::ledger::Id => alloc::vec::Vec<crate::shape::turn::Turn>;
     /// The turn a registration has open at a seat, where it has one (§10).
     OpenTurn, open_turn: (crate::shape::ledger::Id, crate::shape::seats::Seat)
         => Option<crate::shape::ledger::Name>;

@@ -88,7 +88,6 @@ pub fn binding_world(role: Option<Role>, holders: Vec<Hold>, begun: u64) -> Answ
         Some(Chain {
             registration: registration("bo", &bo, 3),
             binding: None,
-            custody: None,
         }),
     );
     world.put::<kind::Chain>((principal("cy"), bo, None), None);
@@ -96,6 +95,10 @@ pub fn binding_world(role: Option<Role>, holders: Vec<Hold>, begun: u64) -> Answ
     world.put::<kind::Role>(name("agent"), Some(crate::talk::agent()));
     world.put::<kind::Roles>((), vec![name("agent"), name("team")]);
     world.put::<kind::Holders>(x.clone(), holders.clone());
+    let registered = Hold::Live(registration("bo", &seat("agent", "bo"), 3));
+    for hold in holders.iter().chain(std::iter::once(&registered)) {
+        world.put::<kind::Sourced>(crate::talk::held(hold).clone(), Vec::new());
+    }
     world.put::<kind::Overlapping>(Region::Seat(x.clone()), holders);
     for who in ["bo", "cy"] {
         world.put::<kind::Revoked>((principal(who), scope()), false);
@@ -467,7 +470,6 @@ fn a_binding_read_as_a_seat_that_does_not_hold_it_stops_as_not_built() {
         Some(Chain {
             registration: registration("cy", &cy, 2),
             binding: None,
-            custody: None,
         }),
     );
     world.put::<kind::Hold>(

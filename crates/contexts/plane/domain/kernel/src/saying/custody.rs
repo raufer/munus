@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Custody (§4.4): a take moves it, a holder's own act at a seat that parties hold takes the task
+//! on, and a custodian's `release` or the end of the hold it was taken under gives the task back
+//! to its seat. Each transition takes the position it leaves by value and names every field of
+//! it; a custody that ends becomes a [`Former`] of the task's history, with how it changed.
+
+use alloc::vec::Vec;
+
+use crate::saying::turn::RELEASES;
+use crate::shape::ask::Fault;
+use crate::shape::ledger::Time;
+use crate::shape::task::{Changed, Custody, Former, Taken, Task, Waiting, Working};
+
+/// A take of a task as it lands (§4.4): at an agent's seat it moves custody and lays no duty;
+/// at a seat that parties hold it is the holder's own act, and takes the task on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Landing {
+    /// At an agent's seat: the task is `taken`.
+    Moves,
+    /// At a seat that parties hold: the task is `working`.
+    TakesOn,
+}
+
+/// Returns the task that a take under `custody` leaves at `now` (§4.4): one the plane had is
+/// `taken`, or `working` where the take takes it on; the time the seat first took it on stays.
+///
+/// # Errors
+///
+/// A [`Fault`] for a task that is not with the plane: whether it may be taken is admission's.
+pub fn took(task: Task, custody: Custody, landing: Landing, now: Time) -> Result<Task, Fault> {
+    match task {
+        Task::Waiting(Waiting {
+            id,
+            envelope,
+            message,
+            to,
+            taken_on,
+            aside: _,
+            history,
+        }) => Ok(match landing {
+            Landing::Moves => Task::Taken(Taken {
+                id,
+                envelope,
+                message,
+                to,
+                custody,
+                taken_on,
+                history,
+            }),
+            Landing::TakesOn => Task::Working(Working {
+                id,
+                envelope,
+                message,
+                to,
+                custody,
+                taken_on: taken_on.unwrap_or(now),
+                history,
+            }),
+        }),
+        Task::Gated(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => {
+            Err(Fault("a take of a task the plane does not have"))
+        }
+    }
+}
+
+/// Returns a task its custodian has taken on at `now`, by a report on it (§4.4): from then
+/// attention no longer completes it. One already taken on stays as it is.
+///
+/// # Errors
+///
+/// A [`Fault`] for a task that no holder has in hand.
+pub fn taken_on(task: Task, now: Time) -> Result<Task, Fault> {
+    match task {
+        Task::Taken(Taken {
+            id,
+            envelope,
+            message,
+            to,
+            custody,
+            taken_on,
+            history,
+        }) => Ok(Task::Working(Working {
+            id,
+            envelope,
+            message,
+            to,
+            custody,
+            taken_on: taken_on.unwrap_or(now),
+            history,
+        })),
+        Task::Working(working) => Ok(Task::Working(working)),
+        Task::Gated(_) | Task::Waiting(_) | Task::Closed(_) => {
+            Err(Fault("a task taken on that no holder has"))
+        }
+    }
+}
+
+/// Returns a task that was set aside offered again by a redrive (§4.5): with the plane, no longer
+/// set aside, its redrives counted and its releases started again; none for a task that is not
+/// set aside.
+#[must_use]
+pub fn redriven(task: Task) -> Option<Task> {
+    match task {
+        Task::Waiting(Waiting {
+            id,
+            envelope,
+            message,
+            to,
+            taken_on,
+            aside: Some(_),
+            mut history,
+        }) => {
+            history.redrives = history.redrives.saturating_add(1);
+            history.releases = 0;
+            Some(Task::Waiting(Waiting {
+                id,
+                envelope,
+                message,
+                to,
+                taken_on,
+                aside: None,
+                history,
+            }))
+        }
+        Task::Gated(_) | Task::Waiting(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => {
+            None
+        }
+    }
+}
+
+/// Returns a task whose custody `changed` at `now`, back with the plane at its seat (§4.4): by
+/// its custodian's `release`, which counts once towards the line of releases (§4.5), or by the
+/// end of the hold it was taken under (§3.3, rule 5). Whether the seat had taken it on stays.
+///
+/// # Errors
+///
+/// A [`Fault`] for a task that no holder has in hand.
+pub fn back(task: Task, changed: Changed, now: Time) -> Result<Task, Fault> {
+    let (id, envelope, message, to, custody, taken_on, mut history) = match task {
+        Task::Taken(Taken {
+            id,
+            envelope,
+            message,
+            to,
+            custody,
+            taken_on,
+            history,
+        }) => (id, envelope, message, to, custody, taken_on, history),
+        Task::Working(Working {
+            id,
+            envelope,
+            message,
+            to,
+            custody,
+            taken_on,
+            history,
+        }) => (id, envelope, message, to, custody, Some(taken_on), history),
+        Task::Gated(_) | Task::Waiting(_) | Task::Closed(_) => {
+            return Err(Fault("a custody given back of a task that no holder has"));
+        }
+    };
+    if changed == Changed::Released {
+        history.releases = history.releases.saturating_add(1);
+    }
+    history.formers.push(Former {
+        custody,
+        ended: now,
+        changed,
+    });
+    Ok(Task::Waiting(Waiting {
+        id,
+        envelope,
+        message,
+        to,
+        taken_on,
+        aside: None,
+        history,
+    }))
+}
+
+/// Returns each of `tasks`, held under a hold that ended at `at`, back with the plane at its seat,
+/// its custody ended as returned (§3.3, rule 5; §4.4): what was owed stays at the thing.
+///
+/// # Errors
+///
+/// A [`Fault`] for a task that no holder has in hand.
+pub fn returned(tasks: &[Task], at: Time) -> Result<Vec<Task>, Fault> {
+    tasks
+        .iter()
+        .map(|task| back(task.clone(), Changed::Returned, at))
+        .collect()
+}
+
+/// Returns a task the plane takes back at one of its two lines at `now`, set aside: with the
+/// plane, not handed again by itself, its custody, where it had one, ended as taken back (§4.5).
+///
+/// # Errors
+///
+/// A [`Fault`] for a task that has ended or waits at a cap: no line sets either aside.
+pub fn aside(task: Task, now: Time) -> Result<Task, Fault> {
+    let waiting = match task {
+        Task::Taken(_) | Task::Working(_) => back(task, Changed::TakenBack, now)?,
+        Task::Waiting(waiting) => Task::Waiting(waiting),
+        Task::Gated(_) | Task::Closed(_) => {
+            return Err(Fault("a task set aside that has ended or waits at a cap"));
+        }
+    };
+    match waiting {
+        Task::Waiting(Waiting {
+            id,
+            envelope,
+            message,
+            to,
+            taken_on,
+            aside: _,
+            history,
+        }) => Ok(Task::Waiting(Waiting {
+            id,
+            envelope,
+            message,
+            to,
+            taken_on,
+            aside: Some(now),
+            history,
+        })),
+        Task::Gated(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => {
+            Err(Fault("a task given back that is not with the plane"))
+        }
+    }
+}
+
+/// What a custodian's `release` of a task leaves (§4.4, §4.5): the task back with the plane at its
+/// seat, and whether its line of releases set it aside in the same step.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Released {
+    /// The task, back with the plane, or set aside.
+    pub task: Task,
+    /// Whether this release met the line of releases, and set the task aside.
+    pub aside: bool,
+}
+
+/// Returns what a custodian's `release` of `task` leaves at `now` (§4.5): it counts once towards
+/// the line of releases, [`RELEASES`] by default, and the release that meets the line sets the task
+/// aside in the step that records it.
+///
+/// # Errors
+///
+/// A [`Fault`] for a task that no holder has in hand.
+pub fn released(task: Task, now: Time) -> Result<Released, Fault> {
+    let back = back(task, Changed::Released, now)?;
+    let met = crate::saying::task::history(&back).releases >= RELEASES;
+    if !met {
+        return Ok(Released {
+            task: back,
+            aside: false,
+        });
+    }
+    Ok(Released {
+        task: aside(back, now)?,
+        aside: true,
+    })
+}

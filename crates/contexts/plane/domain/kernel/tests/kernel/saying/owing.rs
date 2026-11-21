@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The acts of the party a task is owed to, a redrive, and a cost's record, decided by admission
+//! over a space that answers from its own state (§1.5, §4.5, §7, §8.1).
+
+use munus_kernel::acts::{Assigned, Stated, Taking, Witnessed};
+use munus_kernel::saying::amend::Amend;
+use munus_kernel::saying::cost::Cost;
+use munus_kernel::saying::parent::Said;
+use munus_kernel::saying::task;
+use munus_kernel::shape::act::Act;
+use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Time};
+use munus_kernel::shape::machine::Reaction;
+use munus_kernel::shape::task::{Ending, Task};
+
+use crate::saying::acts::{AGENTS, bare, by, one, refusal, send, sent, words};
+use crate::saying::world::World;
+use crate::talk::{name, seat};
+
+/// The party a task is owed to cancels it and amends its deadline; no one else may, nothing is
+/// done to a task that has ended, and an amendment that changes nothing is refused.
+///
+/// Scenario: ana sends `x` to bo with no deadline, so fourteen days (§4.2, §7). bo cancels it;
+/// ana amends it to the same deadline, to a later one, to an earlier one; bo takes it and takes
+/// the amendment offered; cy takes an amendment of it; then ana cancels it, and cancels it again,
+/// and amends it.
+///
+/// Expected behavior:
+/// - bo's cancel is refused `not_owed`, and ana's amendment to the same deadline `no_change`;
+/// - the later deadline holds at once under generation 2, and leaves a message to bo about the
+///   task; the earlier one is an offer, and the deadline stays;
+/// - bo's take of the amendment makes it its deadline under generation 3, and cy's is refused
+///   `no_offer`;
+/// - ana's cancel records `cancel` stating `canceled` and the task ends `canceled`; her second
+///   cancel and a later amendment are refused `closed`.
+#[test]
+fn the_party_a_task_is_owed_to_cancels_and_amends_it() {
+    let mut world = sent(&seat("agent", "bo"));
+    let fourteen = 14 * 24 * 60 * 60;
+    let amend = |deadline| {
+        Stated::Amend(Amend {
+            task: one(),
+            deadline: Time(deadline),
+        })
+    };
+    let state = |world: &World| {
+        let found = world.task(&one()).cloned().unwrap();
+        let envelope = task::envelope(&found);
+        (
+            task::deadline(envelope),
+            envelope.lifetime.generation.0,
+            task::history(&found).offer,
+        )
+    };
+    assert_eq!(
+        by(&mut world, "bo", Stated::Cancel(one())),
+        Ok(Err(refusal("not_owed")))
+    );
+    assert_eq!(
+        by(&mut world, "ana", amend(fourteen)),
+        Ok(Err(refusal("no_change")))
+    );
+    let later = by(&mut world, "ana", amend(fourteen + 10))
+        .unwrap()
+        .unwrap();
+    assert_eq!(state(&world), (Some(Time(fourteen + 10)), 2, None));
+    let message = later.facts.iter().find_map(|fact| match fact {
+        Fact::Message(message) => Some(message.clone()),
+        Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) => None,
+    });
+    assert_eq!(
+        message.map(|message| (message.to, message.envelope.about.map(|about| about.fact))),
+        Some((
+            munus_kernel::shape::parties::Party::Seat(seat("agent", "bo")),
+            Some(one())
+        ))
+    );
+    by(&mut world, "ana", amend(500)).unwrap().unwrap();
+    assert_eq!(
+        state(&world),
+        (Some(Time(fourteen + 10)), 2, Some(Time(500)))
+    );
+    by(&mut world, "bo", Stated::Take(Taking::Task(one())))
+        .unwrap()
+        .unwrap();
+    by(&mut world, "bo", Stated::Take(Taking::Amendment(one())))
+        .unwrap()
+        .unwrap();
+    assert_eq!(state(&world), (Some(Time(500)), 3, None));
+    assert_eq!(
+        by(&mut world, "cy", Stated::Take(Taking::Amendment(one()))),
+        Ok(Err(refusal("no_offer")))
+    );
+    assert_eq!(
+        words(&by(&mut world, "ana", Stated::Cancel(one()))),
+        [(Act::Cancel, vec![bare("canceled")])]
+    );
+    assert!(
+        matches!(world.task(&one()), Some(Task::Closed(closed)) if closed.ending == Ending::Canceled)
+    );
+    assert_eq!(
+        by(&mut world, "ana", Stated::Cancel(one())),
+        Ok(Err(refusal("closed")))
+    );
+    assert_eq!(by(&mut world, "ana", amend(9)), Ok(Err(refusal("closed"))));
+}
+
+/// A redrive is refused of a task that was not set aside, and of a party without the power.
+///
+/// Scenario: ana sends `x` to bo; bo assigns `task-1` again; then the owner does, acting with no
+/// seat (§4.5, §12).
+///
+/// Expected behavior:
+/// - bo's assign is refused `no_power`;
+/// - the owner's is refused `not_set_aside`.
+#[test]
+fn a_redrive_is_refused_of_a_task_not_set_aside_and_by_a_party_without_the_power() {
+    let mut world = sent(&seat("agent", "bo"));
+    assert_eq!(
+        by(&mut world, "bo", Stated::Assign(Assigned::Task(one()))),
+        Ok(Err(refusal("no_power")))
+    );
+    assert_eq!(
+        world.act("owner", None, Stated::Assign(Assigned::Task(one()))),
+        Ok(Err(refusal("not_set_aside")))
+    );
+}
+
+/// A cost is recorded by a party that held custody of its task, in §8.1's order, counts against
+/// the nearest budget at or above the task, and records an overrun at a budget it passes.
+///
+/// Scenario: ana sends to bo with a budget of 10 on `money`, and bo takes the task (§1.5). bo
+/// records costs on `money` of -5 and of 4; on `apples`, a meter not declared; on `task-9`, which
+/// does not exist; cy records one, never having held it; then bo records 7.
+///
+/// Expected behavior:
+/// - -5 is refused `negative_cost`, `apples` `undeclared_meter`, `task-9` `no_such_fact`, and cy's
+///   `no_power`;
+/// - bo's 4 records a `witness` stating `cost`, by `custodian`, and the budget has used 4;
+/// - bo's 7 passes it: the plane's `overrun` stating `money` follows, and the budget has used 11
+///   and records its overrun.
+#[test]
+fn a_cost_is_recorded_by_a_custodian_and_counts_against_its_task_s_budget() {
+    let mut world = World::new(&AGENTS, &AGENTS[..2]);
+    let money = || Meter(name("money"));
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Send(send(&seat("agent", "bo"), vec![(money(), Amount(10))])),
+    );
+    by(&mut world, "bo", Stated::Take(Taking::Task(one())))
+        .unwrap()
+        .unwrap();
+    let cost = |task: &str, meter: &str, amount: i64| {
+        Stated::Witness(Witnessed::Cost(Cost {
+            task: Id(task.to_owned()),
+            meter: Meter(name(meter)),
+            amount: Amount(amount),
+        }))
+    };
+    assert_eq!(
+        by(&mut world, "bo", cost("task-1", "money", -5)),
+        Ok(Err(refusal("negative_cost")))
+    );
+    assert_eq!(
+        by(&mut world, "bo", cost("task-1", "apples", 1)),
+        Ok(Err(refusal("undeclared_meter")))
+    );
+    assert_eq!(
+        by(&mut world, "bo", cost("task-9", "money", 1)),
+        Ok(Err(refusal("no_such_fact")))
+    );
+    assert_eq!(
+        by(&mut world, "cy", cost("task-1", "money", 1)),
+        Ok(Err(refusal("no_power")))
+    );
+    let recorded = by(&mut world, "bo", cost("task-1", "money", 4))
+        .unwrap()
+        .unwrap();
+    let entry = recorded.act.as_ref().unwrap();
+    assert_eq!(entry.declared.said, [bare("cost")]);
+    assert!(
+        entry
+            .declared
+            .fields
+            .contains(&(name("by"), bare("custodian")))
+    );
+    let kept = |world: &World| {
+        world
+            .state
+            .budgets
+            .get(&(one(), money()))
+            .map(|carried| (carried.used.0, carried.overrun))
+    };
+    assert_eq!(kept(&world), Some((4, false)));
+    let passed = by(&mut world, "bo", cost("task-1", "money", 7));
+    assert_eq!(
+        words(&passed),
+        [
+            (Act::Witness, vec![bare("cost")]),
+            (Act::Reaction(Reaction::Overrun), vec![bare("money")])
+        ]
+    );
+    assert_eq!(kept(&world), Some((11, true)));
+}
+
+/// A cost that passes a budget above its task carries that task in the verdict, whose overrun
+/// entry names it.
+///
+/// Scenario: ana sends bo `x` with 10 on `money`; bo takes it, pulls it in its turn `u`, and sends
+/// `y` to cy under `u` with no budget of its own, so its nearest budget is `task-1`'s (§1.5, §10).
+/// cy takes `task-2` and records a cost of 11 on it.
+///
+/// Expected behavior:
+/// - the plane's `overrun` stating `money` follows the witness;
+/// - the verdict carries `task-1` as it stood, the task the overrun names.
+#[test]
+fn a_cost_that_passes_a_budget_above_carries_the_task_of_that_budget() {
+    let money = || Meter(name("money"));
+    let mut world = World::new(&AGENTS, &AGENTS[..2]);
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Send(send(&seat("agent", "bo"), vec![(money(), Amount(10))])),
+    );
+    world.must(
+        "bo",
+        Some(seat("agent", "bo")),
+        Stated::Take(Taking::Task(one())),
+    );
+    world.pull("bo", &seat("agent", "bo"), "u", &[&one()]);
+    let mut under = send(&seat("agent", "cy"), Vec::new());
+    under.turn = Some(Said::Turn(name("u")));
+    under.content = Digest("y".to_owned());
+    world.must("bo", Some(seat("agent", "bo")), Stated::Send(under));
+    let two = Id("task-2".to_owned());
+    world.must(
+        "cy",
+        Some(seat("agent", "cy")),
+        Stated::Take(Taking::Task(two.clone())),
+    );
+    let above = world.task(&one()).cloned().map(Fact::Task);
+
+    let passed = by(
+        &mut world,
+        "cy",
+        Stated::Witness(Witnessed::Cost(Cost {
+            task: two,
+            meter: money(),
+            amount: Amount(11),
+        })),
+    );
+
+    assert_eq!(
+        words(&passed),
+        [
+            (Act::Witness, vec![bare("cost")]),
+            (Act::Reaction(Reaction::Overrun), vec![bare("money")])
+        ]
+    );
+    let carried = match &passed {
+        Ok(Ok(verdict)) => above.is_some_and(|above| verdict.facts.contains(&above)),
+        Ok(Err(_)) | Err(_) => false,
+    };
+    assert!(carried);
+}

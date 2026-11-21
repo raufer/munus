@@ -12,8 +12,10 @@
 //! entry's, in the space's one generation.
 
 use kernel::ledger;
+use kernel::saying;
 use kernel::saying::task;
 use kernel::seats::region::{covers, overlaps};
+use kernel::shape::act::Act;
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{
     Bookmark, Digest, Entry, Fact, Generation, Grouped, Id, Measure, Name, Revision, Time, Window,
@@ -22,6 +24,7 @@ use kernel::shape::parties::{Attributes, Author, Capacity, Chain, Party, Princip
 use kernel::shape::rules::Scope;
 use kernel::shape::seats::{Ending, Hold, Holder, Live, Region, Seat};
 use kernel::shape::task::Task;
+use kernel::shape::turn::{Cursor, Turn};
 
 use crate::driver::Fault;
 use crate::kernel::Kernel;
@@ -85,12 +88,16 @@ pub fn answer(
         }
         Question::Meter(named) => into.put::<kind::Meter>(named.clone(), None),
         Question::Task(id) => into.put::<kind::Task>(id.clone(), found_task(space, id).cloned()),
+        Question::Sourced(id) => into.put::<kind::Sourced>(id.clone(), sourced(space, id)),
         Question::Message(id) => into.put::<kind::Message>(id.clone(), message(space, id).cloned()),
         Question::Head(seat) => into.put::<kind::Head>(
             seat.clone(),
             state.heads.get(seat).cloned().unwrap_or_default(),
         ),
-        Question::OpenTurn(key) => into.put::<kind::OpenTurn>(key.clone(), None),
+        Question::OpenTurn(key) => into.put::<kind::OpenTurn>(key.clone(), open_turn(space, key)),
+        Question::Turn(key) => into.put::<kind::Turn>(key.clone(), state.turns.get(key).cloned()),
+        Question::Shown(id) => into.put::<kind::Shown>(id.clone(), shown(space, id)),
+        Question::Cursor(key) => into.put::<kind::Cursor>(key.clone(), cursor(space, key)),
         Question::Door(id) => into.put::<kind::Door>(id.clone(), None),
         Question::Revision(()) => into.put::<kind::Revision>((), head(space)),
         Question::Made(key) => {
@@ -104,8 +111,6 @@ pub fn answer(
         | Question::Set(_)
         | Question::Gated(_)
         | Question::Waiting(_)
-        | Question::Turn(_)
-        | Question::Cursor(_)
         | Question::Due(_)
         | Question::Hands(_)
         | Question::Live(_)
@@ -157,20 +162,90 @@ fn chain(
 ) -> Option<Chain> {
     let holder = Holder::Seat(seat.clone());
     let binding = capacity.and_then(|capacity| {
-        holds(space).filter_map(live).find(|binding| {
-            binding.holder == holder
-                && match capacity {
-                    Capacity::Hold(id) => binding.id == *id,
-                    Capacity::Seat(named) => covers(&binding.region, named),
-                    Capacity::Grant(_) => false,
-                }
-        })
+        let mut held = holds(space)
+            .filter_map(live)
+            .filter(|binding| binding.holder == holder);
+        match capacity {
+            Capacity::Hold(id) => held.find(|binding| binding.id == *id),
+            Capacity::Seat(named) => covering(held, named),
+            Capacity::Grant(_) => None,
+        }
     });
     registration(space, principal, seat).map(|registration| Chain {
         registration: registration.clone(),
         binding: binding.cloned(),
-        custody: None,
     })
+}
+
+/// The binding among `held` that an act in the capacity of the seat `named` is made under: of those
+/// that cover it, the one of exactly that seat, else the one taken first.
+fn covering<'a>(held: impl Iterator<Item = &'a Live>, named: &Seat) -> Option<&'a Live> {
+    let exact = Region::Seat(named.clone());
+    held.filter(|binding| covers(&binding.region, named))
+        .min_by_key(|binding| (binding.region != exact, binding.taken))
+}
+
+/// The name of a turn that the registration `id`, at the incarnation it now holds, has open at
+/// `seat`, where it has one; the first by its name where it has several.
+fn open_turn(space: &Kernel, (id, seat): &(Id, Seat)) -> Option<Name> {
+    let incarnation = holds(space)
+        .filter_map(live)
+        .find(|live| live.id == *id)?
+        .generation;
+    space
+        .state
+        .turns
+        .iter()
+        .find_map(|((registration, at, name), turn)| match turn {
+            Turn::Open(open)
+                if registration == id
+                    && *at == incarnation
+                    && open.seat == *seat
+                    && saying::turn::open(turn, space.now) =>
+            {
+                Some(name.clone())
+            }
+            Turn::Open(_) | Turn::Ended(_) => None,
+        })
+}
+
+/// A registration's two cursors at a seat: taken through, which no signal reports yet, and shown
+/// through, the furthest it reported.
+fn cursor(space: &Kernel, key: &(Id, Seat)) -> (Option<Cursor>, Option<Cursor>) {
+    let shown = space.state.cursors.get(key).map(|position| Cursor {
+        generation: head(space).generation,
+        position: *position,
+    });
+    (None, shown)
+}
+
+/// The turns that fetched the task `id` since it was last offered again by a redrive, in the order
+/// of their pulls of it.
+fn shown(space: &Kernel, id: &Id) -> Vec<Turn> {
+    let redriven = space
+        .state
+        .entries
+        .iter()
+        .filter(|entry| {
+            entry.act == Act::Assign && entry.effects.iter().any(|effect| effect.fact == *id)
+        })
+        .map(|entry| entry.revision)
+        .max();
+    let mut fetched: Vec<(Revision, Turn)> = space
+        .state
+        .turns
+        .values()
+        .filter_map(|turn| {
+            saying::turn::fetched(turn)
+                .iter()
+                .find(|fetched| {
+                    fetched.task == *id && redriven.is_none_or(|at| fetched.revision > at)
+                })
+                .map(|fetched| (fetched.revision, turn.clone()))
+        })
+        .collect();
+    fetched.sort_by_key(|(revision, _)| *revision);
+    fetched.into_iter().map(|(_, turn)| turn).collect()
 }
 
 /// The live holds that `seat` holds.
@@ -262,6 +337,22 @@ fn hold<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Hold> {
         Some(Fact::Hold(hold)) => Some(hold),
         Some(Fact::Role(_) | Fact::Message(_) | Fact::Task(_)) | None => None,
     }
+}
+
+/// The tasks a holder has in hand under the hold `id`, whose custody's source it is, in the order
+/// of their ids.
+fn sourced(space: &Kernel, id: &Id) -> Vec<Task> {
+    space
+        .state
+        .facts
+        .values()
+        .filter_map(|fact| match fact {
+            Fact::Task(found) => Some(found),
+            Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) => None,
+        })
+        .filter(|found| task::custody(found).is_some_and(|custody| custody.source == *id))
+        .cloned()
+        .collect()
 }
 
 /// A task by its id.
@@ -362,7 +453,7 @@ fn counted(space: &Kernel, name: &Name, group: &[Grouped], now: Time) -> Option<
                         let envelope = task::envelope(found);
                         task::unattended(found)
                             && task::sender(envelope) == Some(from)
-                            && *to == Party::Seat(at(found).clone())
+                            && *to == Party::Seat(task::to(found).clone())
                             && content_of(space, task::message(found)) == Some(content)
                             && envelope.about.as_ref().map(|about| &about.fact) == about.as_ref()
                             && envelope.lifetime.started.0.saturating_add(window.0) > now.0
@@ -372,7 +463,7 @@ fn counted(space: &Kernel, name: &Name, group: &[Grouped], now: Time) -> Option<
         }
         ("unattended" | "gated", [Grouped::Party(Party::Seat(seat))]) => count(
             tasks
-                .filter(|found| at(found) == seat)
+                .filter(|found| task::to(found) == seat)
                 .filter(|found| {
                     if name.0 == "gated" {
                         task::position(found) == task::Position::Gated
@@ -391,17 +482,6 @@ fn content_of<'a>(space: &'a Kernel, message: &Id) -> Option<&'a Digest> {
     match space.state.facts.get(message) {
         Some(Fact::Message(message)) => Some(&message.content),
         Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_)) | None => None,
-    }
-}
-
-/// The address a task is owed to.
-const fn at(found: &Task) -> &Seat {
-    match found {
-        Task::Gated(gated) => &gated.to,
-        Task::Waiting(waiting) => &waiting.to,
-        Task::Taken(taken) => &taken.to,
-        Task::Working(working) => &working.to,
-        Task::Closed(closed) => &closed.to,
     }
 }
 

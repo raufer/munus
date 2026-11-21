@@ -94,7 +94,6 @@ fn a_principal_reads_its_registration_of_a_region_as_a_seat_it_covers() {
         Some(Chain {
             registration: hold.clone(),
             binding: None,
-            custody: None,
         }),
     );
     answers.put::<kind::Hold>(hold.id.clone(), Some(Hold::Live(hold.clone())));
@@ -107,7 +106,6 @@ fn a_principal_reads_its_registration_of_a_region_as_a_seat_it_covers() {
                 ..registration("ana", &bo, 3)
             },
             binding: None,
-            custody: None,
         }),
     );
     let reading = |at: &Seat| Read {

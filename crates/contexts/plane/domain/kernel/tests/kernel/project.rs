@@ -27,6 +27,8 @@ fn opened() -> send::Opened {
             content: Digest("x".to_owned()),
             deadline: None,
             budget: Vec::new(),
+            turn: None,
+            parent: None,
         },
         Sent {
             act: Id("s1".to_owned()),
@@ -40,6 +42,11 @@ fn opened() -> send::Opened {
             message: Id("message-1".to_owned()),
             task: Id("task-1".to_owned()),
             budgets: Vec::new(),
+            parent: None,
+            stamp: munus_kernel::shape::task::Stamp {
+                depth: 1,
+                nearest: Vec::new(),
+            },
         },
         Time(0),
     )
@@ -57,13 +64,14 @@ fn reading() -> Answers {
             Some(Chain {
                 registration: registration(who, at, 2),
                 binding: None,
-                custody: None,
             }),
         );
     }
     world.put::<kind::Chain>((principal("cy"), ana.clone(), None), None);
     world.put::<kind::Task>(Id("task-1".to_owned()), Some(opened.task));
+    world.put::<kind::Shown>(Id("task-1".to_owned()), Vec::new());
     world.put::<kind::Task>(Id("task-9".to_owned()), None);
+    world.put::<kind::Shown>(Id("task-9".to_owned()), Vec::new());
     world.put::<kind::Message>(Id("message-1".to_owned()), Some(opened.message));
     world.put::<kind::Hold>(
         Id("ana's hold".to_owned()),
@@ -105,8 +113,9 @@ fn read(who: &str, thing: Thing) -> Read {
 /// `agent/ana` (§8.3).
 ///
 /// Expected behavior:
-/// - the rounds are, by kind, `Principal`, then `Chain` and `Task`;
-/// - she sees the task whole, its position `waiting`, unattended.
+/// - the rounds are, by kind, `Principal`, then `Chain`, `Task` and `Shown`, the turns that
+///   fetched it;
+/// - she sees the task whole, its position `waiting`, unattended, shown in no turn.
 #[test]
 fn a_task_s_sender_sees_it_waiting_and_unattended_in_two_rounds() {
     let (seen, rounds) = converse::<Project>(
@@ -114,13 +123,14 @@ fn a_task_s_sender_sees_it_waiting_and_unattended_in_two_rounds() {
         &reading(),
     );
 
-    assert_eq!(kinds(&rounds), ["Principal", "Chain Task"]);
+    assert_eq!(kinds(&rounds), ["Principal", "Chain Task Shown"]);
     assert_eq!(
         seen,
         Ok(Seen::Task {
             task: opened().task,
             position: Position::Waiting,
             unattended: true,
+            showings: 0,
         })
     );
 }
@@ -217,6 +227,8 @@ fn sent(name: &str, sender: &Seat, to: &Seat) -> send::Opened {
             content: Digest("x".to_owned()),
             deadline: None,
             budget: Vec::new(),
+            turn: None,
+            parent: None,
         },
         Sent {
             act: Id(format!("{name}-act")),
@@ -230,6 +242,11 @@ fn sent(name: &str, sender: &Seat, to: &Seat) -> send::Opened {
             message: Id(format!("{name}-message")),
             task: Id(format!("{name}-task")),
             budgets: Vec::new(),
+            parent: None,
+            stamp: munus_kernel::shape::task::Stamp {
+                depth: 1,
+                nearest: Vec::new(),
+            },
         },
         Time(0),
     )
@@ -267,7 +284,6 @@ fn lending() -> Answers {
         Some(Chain {
             registration: registration("ana", &ana, 2),
             binding: Some(binding.clone()),
-            custody: None,
         }),
     );
     let team = declare::role(
@@ -308,6 +324,7 @@ fn lending() -> Answers {
         ),
     ] {
         world.put::<kind::Task>(Id(format!("{id}-task")), Some(opened.task));
+        world.put::<kind::Shown>(Id(format!("{id}-task")), Vec::new());
         world.put::<kind::Message>(Id(format!("{id}-message")), Some(opened.message));
     }
     world
@@ -384,6 +401,7 @@ fn a_reader_in_a_capacity_reads_what_names_either_of_its_seats_and_nothing_else(
                 task: opened.task,
                 position: Position::Waiting,
                 unattended: true,
+                showings: 0,
             })
         );
         assert_eq!(

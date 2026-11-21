@@ -25,6 +25,8 @@ mod project;
 #[cfg(test)]
 mod rule;
 #[cfg(test)]
+mod saying;
+#[cfg(test)]
 mod seats;
 #[cfg(test)]
 mod send;

@@ -67,7 +67,6 @@ fn ending(hold: Option<Hold>, role: Role) -> Answers {
         Some(Chain {
             registration: registration("ana", &ana, 3),
             binding: None,
-            custody: None,
         }),
     );
     world.put::<kind::Chain>((principal("bo"), ana, None), None);
@@ -76,6 +75,7 @@ fn ending(hold: Option<Hold>, role: Role) -> Answers {
     world.put::<kind::Role>(name("agent"), Some(agent()));
     world.put::<kind::Role>(name("team"), Some(role));
     world.put::<kind::Hold>(Id("hold-7".to_owned()), hold);
+    world.put::<kind::Sourced>(Id("hold-7".to_owned()), Vec::new());
     world.put::<kind::Signal>((Signal::Heartbeat, Id("hold-7".to_owned())), None);
     world.put::<kind::Revision>((), at(6));
     world
@@ -175,6 +175,32 @@ fn a_release_ends_its_hold_at_its_entry_and_a_revoke_by_the_owner_ends_it_as_a_l
         revoked.facts,
         [Fact::Hold(ended(Ending::Lapse(Lapse::Revoke)))]
     );
+}
+
+/// A release names the tasks held under its hold among its reads, in the round that names the
+/// hold, before any check asks for them.
+///
+/// Scenario: `agent/ana` binds `team/x` by `hold-7`, and ana, as `agent/ana`, releases it; its
+/// end returns each task held under it to its seat (§3.3, rules 4 and 5; §8.1).
+///
+/// Expected behavior:
+/// - the questions of the round that names `hold-7` name the tasks held under it too, and no
+///   later round names them alone.
+#[test]
+fn a_release_names_the_tasks_held_under_its_hold_with_the_hold() {
+    let world = ending(Some(Hold::Live(binding("ana"))), team());
+
+    let (_, rounds) = converse::<Admit>(&release("ana"), &world);
+
+    let named: Vec<(bool, bool)> = crate::talk::kinds(&rounds)
+        .iter()
+        .map(|round| {
+            let kinds: Vec<&str> = round.split(' ').collect();
+            (kinds.contains(&"Hold"), kinds.contains(&"Sourced"))
+        })
+        .filter(|(hold, sourced)| *hold || *sourced)
+        .collect();
+    assert_eq!(named, [(true, true)]);
 }
 
 /// A release by no holder of the hold, and a revoke by a party without the power or of a hold

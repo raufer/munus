@@ -141,6 +141,29 @@ pub enum Signalled {
         /// Its value.
         kept: Kept,
     },
+    /// A pull (§4.6): the registration that pulled, and the turn it opened or added to, at its
+    /// new value.
+    Pull {
+        /// The registration that pulled.
+        registration: Id,
+        /// The turn.
+        turn: alloc::boxed::Box<crate::shape::turn::Turn>,
+        /// Its value.
+        kept: Kept,
+    },
+    /// A cursor shown through (§4.6): the registration that reported it, the seat whose head it is
+    /// a position on, and the position: a position alone, as the model keeps it; a restore clears
+    /// them.
+    Cursor {
+        /// The registration that reported it.
+        registration: Id,
+        /// The seat.
+        seat: crate::shape::seats::Seat,
+        /// How far the seat's head was shown through.
+        position: crate::shape::turn::Head,
+        /// Its value.
+        kept: Kept,
+    },
 }
 
 impl Signalled {
@@ -149,6 +172,17 @@ impl Signalled {
     pub const fn signal(&self) -> Signal {
         match self {
             Self::Heartbeat { hold: _, kept: _ } => Signal::Heartbeat,
+            Self::Pull {
+                registration: _,
+                turn: _,
+                kept: _,
+            } => Signal::Pull,
+            Self::Cursor {
+                registration: _,
+                seat: _,
+                position: _,
+                kept: _,
+            } => Signal::Cursor,
         }
     }
 
@@ -157,6 +191,17 @@ impl Signalled {
     pub const fn about(&self) -> &Id {
         match self {
             Self::Heartbeat { hold, kept: _ } => hold,
+            Self::Pull {
+                registration,
+                turn: _,
+                kept: _,
+            }
+            | Self::Cursor {
+                registration,
+                seat: _,
+                position: _,
+                kept: _,
+            } => registration,
         }
     }
 
@@ -164,7 +209,18 @@ impl Signalled {
     #[must_use]
     pub const fn kept(&self) -> Kept {
         match self {
-            Self::Heartbeat { hold: _, kept } => *kept,
+            Self::Heartbeat { hold: _, kept }
+            | Self::Pull {
+                registration: _,
+                turn: _,
+                kept,
+            }
+            | Self::Cursor {
+                registration: _,
+                seat: _,
+                position: _,
+                kept,
+            } => *kept,
         }
     }
 }

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The driver's answers to the chain in a capacity and to the holds a seat holds.
+//! The driver's answers to the chain in a capacity, to the holds a seat holds, and to the tasks
+//! held under a hold.
 
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{Fact, Generation, Id, Name, Time};
-use kernel::shape::parties::{Capacity, Principal};
+use kernel::shape::parties::{Capacity, Chain, Principal};
 use kernel::shape::seats::{Ending, Hold, Holder, Live, Region, Seat, Token};
 use serde_json::Map;
 
@@ -136,6 +137,80 @@ fn principal() -> Principal {
     Principal(Name("ana".to_owned()))
 }
 
+/// The turn a registration has open at a seat is one of its incarnation now, within its hour, at
+/// that seat; a turn of another incarnation, an ended one or one at another seat is none.
+///
+/// Scenario: a space where ana registers `agent/ana` by `hold-1` at incarnation 1, and turns are
+/// kept under `hold-1`: `old` at incarnation 0, `there` at `agent/bo`, and `done`, ended by its
+/// `attend`; then `now`, open at `agent/ana` at incarnation 1 (§4.6, §10).
+///
+/// Expected behavior:
+/// - before `now` is kept, the driver answers that `hold-1` has no turn open at `agent/ana`;
+/// - once it is, it answers `now`.
+#[test]
+fn the_turn_open_at_a_seat_is_one_of_its_registration_s_incarnation_now() {
+    use kernel::shape::turn::{By, Ended, Open, Turn};
+    let Ok(Built::Answered(mut space)) = new(&Map::new()) else {
+        panic!("no space");
+    };
+    let ana = seat("agent", "ana");
+    let registration = live("hold-1", Holder::Principal(principal()), ana.clone());
+    space.state.facts.insert(
+        Id("hold-1".to_owned()),
+        Fact::Hold(Hold::Live(registration)),
+    );
+    let open = |named: &str, incarnation: u64, at: &Seat| Open {
+        name: Name(named.to_owned()),
+        registration: Id("hold-1".to_owned()),
+        incarnation: Generation(incarnation),
+        seat: at.clone(),
+        opened: Time(0),
+        fetched: Vec::new(),
+    };
+    let done = Turn::Ended(Ended {
+        name: Name("done".to_owned()),
+        registration: Id("hold-1".to_owned()),
+        incarnation: Generation(1),
+        seat: ana.clone(),
+        opened: Time(0),
+        fetched: Vec::new(),
+        ended: Time(0),
+        by: By::Attend(kernel::shape::ledger::Revision(1)),
+    });
+    for turn in [
+        Turn::Open(open("old", 0, &ana)),
+        Turn::Open(open("there", 1, &seat("agent", "bo"))),
+        done,
+    ] {
+        space
+            .state
+            .turns
+            .insert(kernel::saying::turn::key(&turn), turn);
+    }
+    let asked = |space: &Kernel| {
+        let key = (Id("hold-1".to_owned()), ana.clone());
+        let mut into = Answers::default();
+        answer(
+            space,
+            &mut Handed::new(),
+            &Question::OpenTurn(key.clone()),
+            &mut into,
+        )
+        .map(|()| into.get::<kind::OpenTurn>(&key).cloned())
+    };
+
+    let before = asked(&space);
+    let now = Turn::Open(open("now", 1, &ana));
+    space
+        .state
+        .turns
+        .insert(kernel::saying::turn::key(&now), now);
+    let after = asked(&space);
+
+    assert_eq!(before, Ok(Some(None)));
+    assert_eq!(after, Ok(Some(Some(Name("now".to_owned())))));
+}
+
 /// The driver answers the store's read by overlap of regions with every live hold and every
 /// lapsed one, and counts the holds begun at one exact region.
 ///
@@ -215,4 +290,167 @@ fn the_holds_a_region_meets_keep_each_lapse_and_a_count_is_of_one_exact_region()
         .map(|region| into.get::<kind::Begun>(region).copied())
         .collect();
     assert_eq!(begun, [Some(1), Some(1), Some(0)]);
+}
+
+/// Returns a space where ana and bo register their agents' seats, ana binds `review/space` as
+/// `agent/ana`, bo sends `x` to `agent/ana` and `y` to `review/space` with a deadline of 30, and
+/// ana takes both: `task-1` under her registration and `task-2` under her binding.
+fn held_under_two() -> Kernel {
+    use crate::kernel::tests::{after, unlined};
+    after(
+        &unlined(),
+        &[
+            serde_json::json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "agent", "declaration": {"scope": "key", "eligible": "any"}}),
+            serde_json::json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "review", "declaration": {"eligible": "any"}}),
+            serde_json::json!({"do": "act", "act": "take", "by": "ana", "as": null, "seat": "agent/ana"}),
+            serde_json::json!({"do": "act", "act": "take", "by": "bo", "as": null, "seat": "agent/bo"}),
+            serde_json::json!({"do": "act", "act": "take", "by": "ana", "as": "agent/ana", "seat": "review/space"}),
+            serde_json::json!({"do": "act", "act": "send", "by": "bo", "as": "agent/bo", "to": "agent/ana", "content": "x"}),
+            serde_json::json!({"do": "act", "act": "send", "by": "bo", "as": "agent/bo", "to": "review/space", "content": "y", "deadline": 30}),
+            serde_json::json!({"do": "act", "act": "take", "by": "ana", "as": "agent/ana", "task": "task-1"}),
+            serde_json::json!({"do": "act", "act": "take", "by": "ana", "as": "agent/ana", "task": "task-2"}),
+        ],
+    )
+}
+
+/// Returns the id of the live hold whose region is the seat `role/point`.
+fn hold_of(space: &Kernel, role: &str, point: &str) -> Id {
+    space
+        .state
+        .facts
+        .values()
+        .find_map(|fact| match fact {
+            Fact::Hold(Hold::Live(live)) if live.region == Region::Seat(seat(role, point)) => {
+                Some(live.id.clone())
+            }
+            Fact::Hold(_) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+        })
+        .unwrap()
+}
+
+/// The driver answers the tasks held under a hold with those whose custody's source it is, and
+/// no task held under another.
+///
+/// Scenario: ana holds `task-1` under her registration of `agent/ana` and `task-2` under her
+/// binding of `review/space` (§3.3, rule 5; §4.4). The driver is asked the tasks held under each.
+///
+/// Expected behavior:
+/// - under the registration, `task-1` alone;
+/// - under the binding, `task-2` alone.
+#[test]
+fn the_tasks_held_under_a_hold_are_those_whose_custody_s_source_it_is() {
+    let space = held_under_two();
+    let ids = |under: &Id| {
+        let mut into = Answers::default();
+        answer(
+            &space,
+            &mut Handed::new(),
+            &Question::Sourced(under.clone()),
+            &mut into,
+        )
+        .unwrap();
+        into.get::<kind::Sourced>(under).map(|tasks| {
+            tasks
+                .iter()
+                .map(|found| kernel::saying::task::id(found).0.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+
+    let registration = ids(&hold_of(&space, "agent", "ana"));
+    let binding = ids(&hold_of(&space, "review", "space"));
+
+    assert_eq!(registration, Some(vec!["task-1".to_owned()]));
+    assert_eq!(binding, Some(vec!["task-2".to_owned()]));
+}
+
+/// A task past its deadline among the tasks held under a hold stops the driver after a step of
+/// time, as one that any other answer names does.
+///
+/// Scenario: ana holds `task-2`, whose deadline is 30, under her binding of `review/space`, and
+/// `task-1`, whose deadline is the default of fourteen days, under her registration; the clock
+/// moves on by 40 (§5; §8.1, step 4). The driver looks at its answer of the tasks held under each.
+///
+/// Expected behavior:
+/// - under the binding, it gives the words of a task past its deadline;
+/// - under the registration, it gives none.
+#[test]
+fn a_task_past_its_deadline_among_those_held_under_a_hold_is_looked_at() {
+    let mut space = held_under_two();
+    space.now = Time(space.now.0 + 40);
+    let looked = |under: Id| {
+        let mut known = Answers::default();
+        let question = Question::Sourced(under);
+        answer(&space, &mut Handed::new(), &question, &mut known).unwrap();
+        crate::kernel::due::past(&space, &question, &known)
+    };
+
+    let binding = looked(hold_of(&space, "review", "space"));
+    let registration = looked(hold_of(&space, "agent", "ana"));
+
+    assert_eq!(binding, Some(crate::kernel::due::TASK));
+    assert_eq!(registration, None);
+}
+
+/// Among several bindings of the seat acted as that cover the seat named as a capacity, the chain
+/// names the one of exactly that seat, and else the one taken first, whatever their ids.
+///
+/// Scenario: ana registers `agent/ana` by `hold-0`, and `agent/ana` binds, of `team`, the seat
+/// `a/x` by `hold-5`, taken at revision 5, and the prefix `a` by `hold-1`, taken at revision 1; in
+/// a second space alike, `agent/ana` binds the prefix `a` by `hold-1`, taken at revision 3, and by
+/// `hold-9`, taken at revision 2 (§2; §3.1). The driver answers ana's chain at `agent/ana` in the
+/// capacity of the seat `team/a/x` in each.
+///
+/// Expected behavior:
+/// - with a binding of exactly `team/a/x`, the chain names `hold-5`;
+/// - with two that only cover it, the chain names `hold-9`, taken first.
+#[test]
+fn among_bindings_that_cover_a_seat_the_chain_names_the_exact_one_else_the_first_taken() {
+    let ana = seat("agent", "ana");
+    let prefix = Region::Prefix {
+        space: kernel::shape::ledger::Space(Name("kit".to_owned())),
+        role: Name("team".to_owned()),
+        prefix: Name("a".to_owned()),
+    };
+    let bound = |id: &str, region: &Region, taken: u64| Live {
+        region: region.clone(),
+        taken: kernel::shape::ledger::Revision(taken),
+        ..live(id, Holder::Seat(ana.clone()), seat("team", "a/x"))
+    };
+    let named = |holds: Vec<Live>| {
+        let Ok(Built::Answered(mut space)) = new(&Map::new()) else {
+            panic!("no space");
+        };
+        let registration = live("hold-0", Holder::Principal(principal()), ana.clone());
+        for hold in holds.into_iter().chain([registration]) {
+            space
+                .state
+                .facts
+                .insert(hold.id.clone(), Fact::Hold(Hold::Live(hold)));
+        }
+        let key = (
+            principal(),
+            ana.clone(),
+            Some(Capacity::Seat(seat("team", "a/x"))),
+        );
+        let question = Question::Chain(key.clone());
+        let mut into = Answers::default();
+        answer(&space, &mut Handed::new(), &question, &mut into).unwrap();
+        let found: Option<Chain> = into.get::<kind::Chain>(&key).cloned().flatten();
+        found
+            .and_then(|chain| chain.binding)
+            .map(|binding| binding.id.0)
+    };
+
+    let exact = named(vec![
+        bound("hold-5", &Region::Seat(seat("team", "a/x")), 5),
+        bound("hold-1", &prefix, 1),
+    ]);
+    let covering = named(vec![
+        bound("hold-1", &prefix, 3),
+        bound("hold-9", &prefix, 2),
+    ]);
+
+    assert_eq!(exact, Some("hold-5".to_owned()));
+    assert_eq!(covering, Some("hold-9".to_owned()));
 }

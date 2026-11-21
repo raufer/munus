@@ -225,6 +225,29 @@ def test_a_release_with_something_due_on_what_it_names_is_known():
     assert WALK.known(early, release) is None
 
 
+def test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_known():
+    """An act on a task at another agent's seat its principal attends, made as the seat it names, is a known
+    difference; made as the task's own seat, or by a principal that attends only the seat it names, it is not.
+
+    Scenario: `agent` declared; p1 registers `agent/k1` and `agent/k2`, p2 `agent/k3` and p3 `agent/k4`; p2 sends to
+    `agent/k2`; then a refusal of that task by p1 as `agent/k1`, by p1 as `agent/k2`, and by p3 as `agent/k4` (§2).
+
+    Expected behavior:
+    - p1's refusal as `agent/k1` is known, by the clause of §2;
+    - p1's as `agent/k2`, the task's own seat, is not;
+    - p3's, who attends only `agent/k4`, is not.
+    """
+    w = state([rule("agent", {"scope": "key", "eligible": "any"}), take("p1", "agent/k1"), take("p1", "agent/k2"),
+               take("p2", "agent/k3"), take("p3", "agent/k4"),
+               {"do": "act", "act": "send", "by": "p2", "as": "agent/k3", "to": "agent/k2", "content": "x"}])
+    task = next(iter(w.tasks))
+    refuse = {"do": "act", "act": "refuse", "task": task}
+
+    assert WALK.known(w, dict(refuse, by="p1", **{"as": "agent/k1"})) == WALK.OTHER_SEAT
+    assert WALK.known(w, dict(refuse, by="p1", **{"as": "agent/k2"})) is None
+    assert WALK.known(w, dict(refuse, by="p3", **{"as": "agent/k4"})) is None
+
+
 def test_a_take_that_ends_a_hold_by_its_lease_after_its_term_ran_out_is_known():
     """A step on whose way the model ends a hold by its lease, though its term ran out first, is a known difference.
 
