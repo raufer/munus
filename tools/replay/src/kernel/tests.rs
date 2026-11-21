@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Where the driver stops a vector because the text forbids what the model does.
+//! Where the driver stops a vector because the text forbids what the model does, and which acts
+//! apply what falls due on their chain themselves.
 
 use kernel::admit::Admit;
 use serde_json::{Map, Value, json};
