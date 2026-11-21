@@ -77,7 +77,7 @@ fn judged(fake: Fake, tracked: &str, base: &str, held: &str) -> (Vec<String>, Fa
 /// - each time the stage read the base's `packaging/approval.py` and ran it
 ///   from under the target directory, and never ran the tree's.
 #[test]
-fn a_change_to_the_signers_is_judged_by_the_base_s_script() {
+fn a_change_to_the_signers_is_judged_against_the_base_s_file() {
     let (refused, refusing) = judged(
         tree().answering(BASE_S, exits(1, UNSIGNED)),
         SIGNERS,
