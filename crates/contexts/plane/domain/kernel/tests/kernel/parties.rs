@@ -63,7 +63,7 @@ fn chain(binding: Option<Live>) -> Chain {
 }
 
 /// ana's send of `x` to bo, as `agent/ana`, in the capacity `capacity`.
-fn send_in(capacity: Capacity) -> munus_kernel::acts::Made {
+pub fn send_in(capacity: Capacity) -> munus_kernel::acts::Made {
     let mut act = made(
         "ana",
         Some(seat("agent", "ana")),
@@ -83,7 +83,7 @@ fn send_in(capacity: Capacity) -> munus_kernel::acts::Made {
 /// `hold-7` and `team/y` by `hold-9`, bo's seat binds `team/x` by `hold-3`, and an ended hold of
 /// ana's seat is `hold-1`; the chain at `agent/ana` in the capacity of `hold-7`, or of `team/x`,
 /// is ana's registration with `hold-7`, and in any other capacity it is her registration alone.
-fn lending() -> Answers {
+pub fn lending() -> Answers {
     let ana = seat("agent", "ana");
     let mut world = sending(vec![line("repeats")], 0);
     let seven = binding("hold-7", "ana", "x");

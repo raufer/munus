@@ -21,7 +21,7 @@ use crate::shape::ledger::{Budget, Fact, Grouped, Id, Measure, Name, Outcome, Ti
 use crate::shape::machine::Receipt;
 use crate::shape::parties::{Chain, Principal};
 use crate::shape::rules::Scope;
-use crate::shape::seats::{Hold, Holder, Seat};
+use crate::shape::seats::{Breaks, Hold, Holder, Lease, Seat};
 
 /// The words of the kinds of fact whose ids the plane makes for a send.
 const MESSAGE: &str = "message";
@@ -218,12 +218,15 @@ fn lent(made: &Made, seat: &Seat, chain: &Chain, round: &mut Round<'_>) {
 /// Holds that nothing has fallen due on the send's chain (§8.1, step 4): its registration of the
 /// seat it is made as, by that seat's role, and the binding it names as its capacity, by its own.
 /// An end there returns to its seat each task it was the source of custody for, which is the
-/// section on saying's to build; so where one has fallen due the send stops as not built.
+/// section on saying's to build; so where one has fallen due the send stops as not built. A send
+/// in the capacity of a binding whose lease work breaks is work under it, which starts its
+/// silence again (§3.2); the kernel keeps no time of work yet, so that send stops as not built.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] where something
-/// has fallen due; [`Stop::Fault`] for a chain whose roles are not declared.
+/// has fallen due, and for work under a binding whose lease work breaks; [`Stop::Fault`] for a
+/// chain whose roles are not declared.
 fn due(
     acting: &Attending<'_>,
     lent: Option<&InCapacity<'_>>,
@@ -238,6 +241,7 @@ fn due(
     };
     let registration = [Hold::Live(acting.registration().clone())];
     let mut fallen = due::fallen(held, &registration, due::Fallen::default(), at, now, round)?;
+    let mut worked = false;
     if let Some(InCapacity::Held {
         named: _,
         binding,
@@ -251,14 +255,25 @@ fn due(
         };
         let bound = [Hold::Live((*binding).clone())];
         fallen = due::fallen(role, &bound, fallen, at, now, round)?;
+        worked = matches!(
+            role.lease,
+            Some(Lease {
+                breaks: Breaks::Work,
+                silence: _,
+            })
+        );
     }
-    if fallen.due.is_empty() {
-        Ok(())
-    } else {
-        Err(Stop::NotBuilt(NotBuilt(
+    if !fallen.due.is_empty() {
+        return Err(Stop::NotBuilt(NotBuilt(
             "what falls due on the author's chain, and the custody its end returns",
-        )))
+        )));
     }
+    if worked {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "work under a hold whose lease work breaks",
+        )));
+    }
+    Ok(())
 }
 
 /// Returns the refusal of a send whose capacity is no live hold of the seat it is made as:

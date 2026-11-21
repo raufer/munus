@@ -10,7 +10,8 @@
 //! [`held`] the properties on walks drawn from a seed, and the two takes of a last place searched
 //! in both orders; [`token`] P10 at a resource. [`taking`] a take beyond a free place, and [`fallen`] what falls due on its way; [`covered`]
 //! what a registration of a region holds up to; [`due`] when a hold next falls due by the clock;
-//! [`ended`] a release and a revoke of a hold; and [`beat`] the decider of a heartbeat.
+//! [`ended`] a release and a revoke of a hold; [`beat`] the decider of a heartbeat; and [`work`]
+//! an act in the capacity of a binding whose lease work breaks.
 
 mod beat;
 mod covered;
@@ -24,3 +25,4 @@ mod region;
 pub mod taking;
 mod token;
 pub mod walk;
+mod work;
