@@ -7,14 +7,14 @@
 //! gives way between reads, so that it holds no runtime of one thread for itself.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use kernel::shape::ledger::{Bookmark, Space};
 use store::{By, Capability, Commit, Era, Ledger, Moved, Step, Store};
 
 use super::Clause;
 use crate::calls::{Clock, commit, found, head, head_is, opened, read, steps};
-use crate::factory::{again, answered, fresh, give_way};
+use crate::factory::{Attended, again, answered, fresh, give_way};
 use crate::fixture::{
     EMPTY, WIDE, at, author, entry, id, ids, next, party, space, step, wide, wide_party,
 };
@@ -57,56 +57,6 @@ enum Watch {
     Wide,
 }
 
-/// Holds, for each reader beside a writer, how many reads it has made and whether it has
-/// stopped, so that the writer waits after each commit until each reader still reading has made
-/// one more read: by a count, and no clock.
-#[derive(Debug)]
-struct Attended {
-    /// Each reader's reads so far.
-    reads: Vec<AtomicU64>,
-    /// Whether each reader has stopped, however it ended.
-    stopped: Vec<AtomicBool>,
-}
-
-impl Attended {
-    /// Returns the count of readers that have read nothing yet.
-    fn new() -> Self {
-        Self {
-            reads: (0..READERS).map(|_| AtomicU64::new(0)).collect(),
-            stopped: (0..READERS).map(|_| AtomicBool::new(false)).collect(),
-        }
-    }
-
-    /// Returns each reader's reads so far.
-    fn counts(&self) -> Vec<u64> {
-        self.reads
-            .iter()
-            .map(|reads| reads.load(Ordering::SeqCst))
-            .collect()
-    }
-
-    /// Waits until each reader has made more reads than the counts given, or has stopped.
-    async fn after(&self, before: &[u64]) {
-        let attended = || {
-            self.reads
-                .iter()
-                .zip(&self.stopped)
-                .zip(before)
-                .all(|((reads, stopped), was)| {
-                    stopped.load(Ordering::SeqCst) || reads.load(Ordering::SeqCst) > *was
-                })
-        };
-        while !attended() {
-            give_way().await;
-        }
-    }
-
-    /// Returns every reader's reads.
-    fn total(&self) -> u64 {
-        self.counts().iter().sum()
-    }
-}
-
 /// Runs a writer and readers at once, each on a handle of its own: the writer commits steps 1
 /// to `commits` of what `watch` names and, after each, waits until each reader still reading has
 /// read once more; each reader reads until the writer has stopped, judging each read. Holds that
@@ -126,7 +76,7 @@ where
         handles.push(again(factory, place).await?);
     }
     let stopped = Arc::new(AtomicBool::new(false));
-    let attended = Arc::new(Attended::new());
+    let attended = Arc::new(Attended::new(READERS));
     let reading: Vec<_> = handles
         .into_iter()
         .enumerate()
@@ -134,10 +84,10 @@ where
             let (s, stopped) = (s.clone(), Arc::clone(&stopped));
             let attended = Arc::clone(&attended);
             factory.apart(async move {
-                let read = reads(handle, s, stopped, watch, (&attended, n)).await;
-                if let Some(ended) = attended.stopped.get(n) {
-                    ended.store(true, Ordering::SeqCst);
-                }
+                let read = reads(handle, s, stopped, watch, (&attended, n))
+                    .await
+                    .map_err(|found| format!("reader {n} beside the writer: {found}"));
+                attended.stop(n);
                 read
             })
         })
@@ -153,7 +103,7 @@ where
     for read in reading {
         judge::equal("the last step a reader saw", &read.await?, &commits)?;
     }
-    judge::attended(attended.total(), commits, READERS)
+    Ok(())
 }
 
 /// Commits steps 1 to `commits` of what `watch` names, each landing at its head, and waits after
@@ -171,7 +121,7 @@ async fn writes<L: Ledger>(
             Watch::Steps => steps(writer, s, era, k, k).await.map(drop)?,
             Watch::Wide => judge::landed(&commit(writer, wide(s, era, k)).await, at(1, k))?,
         }
-        attended.after(&before).await;
+        attended.after(&before, k).await?;
     }
     Ok(())
 }
@@ -201,9 +151,7 @@ async fn reads<L: Ledger>(
                 judge::one_revision(&read(&reader, &s, By::Party(wide_party())).await?, WIDE)?
             }
         };
-        if let Some(reads) = attended.reads.get(n) {
-            reads.fetch_add(1, Ordering::SeqCst);
-        }
+        attended.read(n);
         if last {
             return Ok(k);
         }

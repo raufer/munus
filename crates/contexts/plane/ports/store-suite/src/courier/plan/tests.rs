@@ -25,7 +25,7 @@ fn plans() -> [(&'static str, Vec<Stage>); 4] {
 /// whether any limit asked cuts between two items due at one time.
 fn replayed(plan: &[Stage]) -> Vec<(Vec<Vec<Due>>, bool)> {
     let mut facts: BTreeMap<(&str, &str), Option<u64>> = BTreeMap::new();
-    let mut signals: BTreeMap<(&str, &str), Option<u64>> = BTreeMap::new();
+    let mut signals: BTreeMap<(&str, &str, bool), Option<u64>> = BTreeMap::new();
     let mut stages = Vec::new();
     for stage in plan {
         if !stage.refused {
@@ -34,15 +34,20 @@ fn replayed(plan: &[Stage]) -> Vec<(Vec<Vec<Due>>, bool)> {
             }
         }
         for timed in &stage.signals {
-            signals.insert((timed.space, timed.id), timed.due);
+            signals.insert((timed.space, timed.id, true), timed.due);
+        }
+        for timed in &stage.progress {
+            signals.insert((timed.space, timed.id, false), timed.due);
         }
         let mut answers = Vec::new();
         let mut cut = false;
         for ask in &stage.asks {
+            let kept = signals.iter().map(|((s, about, _), at)| ((*s, *about), at));
             let mut due: Vec<(u64, &str, &str)> = facts
                 .iter()
-                .chain(&signals)
-                .filter_map(|((s, about), at)| at.map(|at| (at, *s, *about)))
+                .map(|(thing, at)| (*thing, at))
+                .chain(kept)
+                .filter_map(|((s, about), at)| at.map(|at| (at, s, about)))
                 .filter(|(at, _, _)| *at <= ask.by)
                 .collect();
             due.sort_unstable();
@@ -105,7 +110,7 @@ fn no_plan_names_one_thing_by_a_due_fact_and_by_a_signal() {
             plan.iter()
                 .flat_map(|stage| {
                     if of_signals {
-                        stage.signals.clone()
+                        [stage.signals.clone(), stage.progress.clone()].concat()
                     } else {
                         stage.facts.clone()
                     }

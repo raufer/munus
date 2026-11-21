@@ -14,9 +14,15 @@ use store::{Commit, Error, Moved, Read, Recorded};
 use crate::fixture::{EMPTY, at, head_after, next, size};
 
 mod due;
+mod feed;
+mod held;
+mod kills;
 mod words;
 
 pub(crate) use due::due;
+pub(crate) use feed::{ended, fed, page, too_old};
+pub(crate) use held::{Held, heads, held};
+pub(crate) use kills::{enough, in_order, inside, kept, last_said, not_stopped};
 pub(crate) use words::{about, bytes, few, first_difference, shown};
 
 /// Holds what a commit answered, with the step it answered, in words.
@@ -336,18 +342,13 @@ pub(crate) fn never_back(what: &str, earlier: Time, later: Time) -> Result<(), S
     }
 }
 
-/// Holds that readers beside a writer made at least one read each after every commit, so that a
-/// clause of readers never holds by reading nothing.
-pub(crate) fn attended(reads: u64, commits: u64, readers: usize) -> Result<(), String> {
-    let floor = commits.saturating_mul(u64::try_from(readers).unwrap_or(u64::MAX));
-    if reads >= floor {
-        Ok(())
-    } else {
-        Err(format!(
-            "{readers} readers beside a writer made {reads} reads across {commits} commits, where \
-             at least {floor} were due, one by each reader after each commit"
-        ))
-    }
+/// Returns what a writer found of a reader beside it that made no read after a commit, however
+/// long it was given: which reader, after which commit, and how many looks.
+pub(crate) fn unread(reader: usize, commit: u64, looks: u64) -> String {
+    format!(
+        "reader {reader} beside the writer made no read after commit {commit}, in {looks} looks \
+         of the writer giving way: its read did not return"
+    )
 }
 
 #[cfg(test)]

@@ -10,9 +10,12 @@
 //! store's tests give with whatever drives the store.
 
 use std::future::poll_fn;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::task::Poll;
 
 use store::{Error, Store};
+
+use crate::judge;
 
 /// Names how a store's tests hand the suite a store: a new place, handles on it, and a way to
 /// run work at once.
@@ -81,6 +84,78 @@ pub(crate) async fn give_way() {
     })
     .await;
 }
+
+/// Holds, for each reader beside a writer, how many reads it has made and whether it has
+/// stopped, so that the writer waits after each commit until each reader still reading has made
+/// one more read: by a count, and no clock.
+#[derive(Debug)]
+pub(crate) struct Attended {
+    /// Each reader's reads so far.
+    reads: Vec<AtomicU64>,
+    /// Whether each reader has stopped, however it ended.
+    stopped: Vec<AtomicBool>,
+}
+
+impl Attended {
+    /// Returns the counts of `readers` that have read nothing yet.
+    pub(crate) fn new(readers: usize) -> Self {
+        Self {
+            reads: (0..readers).map(|_| AtomicU64::new(0)).collect(),
+            stopped: (0..readers).map(|_| AtomicBool::new(false)).collect(),
+        }
+    }
+
+    /// Counts one more read of reader `n`.
+    pub(crate) fn read(&self, n: usize) {
+        if let Some(reads) = self.reads.get(n) {
+            reads.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    /// Says that reader `n` has stopped, however it ended.
+    pub(crate) fn stop(&self, n: usize) {
+        if let Some(stopped) = self.stopped.get(n) {
+            stopped.store(true, Ordering::SeqCst);
+        }
+    }
+
+    /// Returns each reader's reads so far.
+    pub(crate) fn counts(&self) -> Vec<u64> {
+        self.reads
+            .iter()
+            .map(|reads| reads.load(Ordering::SeqCst))
+            .collect()
+    }
+
+    /// Returns the first reader still reading that has made no more reads than the counts given.
+    fn waited_on(&self, before: &[u64]) -> Option<usize> {
+        self.reads
+            .iter()
+            .zip(&self.stopped)
+            .zip(before)
+            .position(|((reads, stopped), was)| {
+                !stopped.load(Ordering::SeqCst) && reads.load(Ordering::SeqCst) <= *was
+            })
+    }
+
+    /// Waits until each reader has made more reads than the counts given, or has stopped, giving
+    /// way between looks; after commit `commit`, a reader that made no read in [`POLLS`] looks
+    /// breaks the clause, so that a read that never returns ends in words and not in a hang.
+    pub(crate) async fn after(&self, before: &[u64], commit: u64) -> Result<(), String> {
+        for _ in 0..POLLS {
+            if self.waited_on(before).is_none() {
+                return Ok(());
+            }
+            give_way().await;
+        }
+        self.waited_on(before)
+            .map_or(Ok(()), |reader| Err(judge::unread(reader, commit, POLLS)))
+    }
+}
+
+/// How many times a writer looks, giving way between looks, for each reader's next read after a
+/// commit, before the reader that made none breaks the clause.
+const POLLS: u64 = 10_000_000;
 
 #[cfg(test)]
 mod tests {

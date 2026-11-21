@@ -7,7 +7,8 @@
 //! own, and an item is gone from the list once a step moves what it names.
 //!
 //! What falls due by a time falls due at or before it, here and in a read by due time
-//! ([`By::Due`](crate::By::Due)).
+//! ([`By::Due`](crate::By::Due)). The last value of each kind of signal kept about one thing
+//! with a due time is an item of its own, so one thing may come once for each kind.
 
 use kernel::shape::ledger::{Id, Space, Time};
 
@@ -16,7 +17,8 @@ use crate::Error;
 /// Names what the courier asks of a store: what is due by a time.
 pub trait Courier {
     /// Returns what falls due at or before a time, in every space, the earliest first and in
-    /// any order among those due at one time, at most `limit` of them.
+    /// any order among those due at one time, at most `limit` of them, for a limit of at least
+    /// one.
     ///
     /// # Errors
     ///

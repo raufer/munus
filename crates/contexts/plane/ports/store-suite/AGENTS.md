@@ -11,12 +11,13 @@ The crate `store-suite`, the store port's suite: it imports `store` and `kernel`
 - **A clause makes its calls, then judges the answers in `src/judge.rs`,** so that each judgment is tested over answers built by hand and by the fixture, with no store. Held by `src/judge/tests.rs`.
 - **The suite's own tests run on a store that has built nothing,** because there is no fake of the store. Held by `tests/store-suite/unbuilt.rs`.
 - **The wrapper faults at two points of the commit, and passes every other call,** so that a test names where a fault falls. Held by `tests/store-suite/faults.rs`.
+- **Durability is held by ending a child process inside its commits,** and two cases that must fail (`docs/store.md`). Held by `tests/store-suite/kills.rs`.
 - **A store that takes its clock is run with one that runs back on every read,** so that its own guard is what is held. Held by each store's tests.
 
 ## Commands
 
 ```sh
-cargo nextest run -p munus-store-suite                           # the proof, the wrapper, the run and the judgments
+cargo nextest run -p munus-store-suite                           # the proof, the wrapper, the harness and the judgments
 cargo test --doc -p munus-store-suite                            # the examples
 cargo clippy -p munus-store-suite --all-targets -- -D warnings   # the workspace's lints
 ```

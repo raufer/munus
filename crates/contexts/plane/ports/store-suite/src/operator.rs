@@ -1,0 +1,396 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The clauses of the operator, which is no act: a backup at one revision, a restore that begins
+//! an era and puts back what the backup holds, and an export and an import that keep revisions,
+//! generations, heads and ids (§9, clause 4; §1.1).
+//!
+//! The bytes are the suite's own, kept in memory (`bytes`), and given back cut otherwise than
+//! they were written, as well as as written. An import goes into a new place of the factory. The
+//! clauses of a backup and a restore are not run on a store that lacks a backup; those of an
+//! export and an import are run on every store, so that every store's era moves and a step of the
+//! era before it is tried.
+//!
+//! | Module | Its clauses |
+//! |---|---|
+//! | `restore` | a restore, a backup beside a writer, the order and time across a restore, a stale era, what the sink or the supply answers |
+//! | `export` | an export and an import, the era after an import, an import refused, an export beside a writer |
+
+mod bytes;
+
+use bytes::Kept;
+mod export;
+mod restore;
+
+pub use export::{
+    after_an_import_a_step_of_any_other_era_is_refused,
+    an_export_and_an_import_keep_revisions_generations_heads_and_ids,
+    an_export_beside_a_writer_is_whole_at_the_heads_it_gives,
+    an_import_into_a_ledger_or_at_a_stale_era_is_refused,
+};
+pub use restore::{
+    a_backup_is_at_one_revision_beside_a_writer,
+    a_restore_of_an_era_not_after_the_store_s_is_refused_and_puts_nothing_back,
+    a_restore_puts_back_what_a_backup_holds_and_begins_its_era,
+    after_a_restore_the_order_and_the_time_go_on_and_never_back,
+    what_the_sink_or_the_supply_answers_stops_a_backup_or_a_restore,
+};
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use kernel::shape::ledger::{Bookmark, Space};
+use store::{By, Capability, Courier, Era, Followers, Ledger, Operator, Sink, Store, Supply};
+
+use crate::calls::{fed_whole, head, opened, read, steps};
+use crate::factory::{answered, fresh, give_way};
+use crate::fixture::{head_after, party, space};
+use crate::judge::Held;
+use crate::{Broken, Factory, Ran, Run};
+
+/// Names each clause of the operator, as its function is named.
+///
+/// # Examples
+///
+/// ```
+/// use munus_store_suite::operator::Clause;
+///
+/// assert_eq!(Clause::ALL.len(), 9);
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clause {
+    /// [`a_restore_puts_back_what_a_backup_holds_and_begins_its_era`].
+    ARestorePutsBackWhatABackupHoldsAndBeginsItsEra,
+    /// [`a_backup_is_at_one_revision_beside_a_writer`].
+    ABackupIsAtOneRevisionBesideAWriter,
+    /// [`after_a_restore_the_order_and_the_time_go_on_and_never_back`].
+    AfterARestoreTheOrderAndTheTimeGoOnAndNeverBack,
+    /// [`a_restore_of_an_era_not_after_the_store_s_is_refused_and_puts_nothing_back`].
+    ARestoreOfAnEraNotAfterTheStoreSIsRefusedAndPutsNothingBack,
+    /// [`what_the_sink_or_the_supply_answers_stops_a_backup_or_a_restore`].
+    WhatTheSinkOrTheSupplyAnswersStopsABackupOrARestore,
+    /// [`an_export_and_an_import_keep_revisions_generations_heads_and_ids`].
+    AnExportAndAnImportKeepRevisionsGenerationsHeadsAndIds,
+    /// [`after_an_import_a_step_of_any_other_era_is_refused`].
+    AfterAnImportAStepOfAnyOtherEraIsRefused,
+    /// [`an_import_into_a_ledger_or_at_a_stale_era_is_refused`].
+    AnImportIntoALedgerOrAtAStaleEraIsRefused,
+    /// [`an_export_beside_a_writer_is_whole_at_the_heads_it_gives`].
+    AnExportBesideAWriterIsWholeAtTheHeadsItGives,
+}
+
+impl Clause {
+    /// Every member, in the order the clauses run.
+    pub const ALL: &'static [Self] = &[
+        Self::ARestorePutsBackWhatABackupHoldsAndBeginsItsEra,
+        Self::ABackupIsAtOneRevisionBesideAWriter,
+        Self::AfterARestoreTheOrderAndTheTimeGoOnAndNeverBack,
+        Self::ARestoreOfAnEraNotAfterTheStoreSIsRefusedAndPutsNothingBack,
+        Self::WhatTheSinkOrTheSupplyAnswersStopsABackupOrARestore,
+        Self::AnExportAndAnImportKeepRevisionsGenerationsHeadsAndIds,
+        Self::AfterAnImportAStepOfAnyOtherEraIsRefused,
+        Self::AnImportIntoALedgerOrAtAStaleEraIsRefused,
+        Self::AnExportBesideAWriterIsWholeAtTheHeadsItGives,
+    ];
+
+    /// Returns the clause's name, which is its function's.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::ARestorePutsBackWhatABackupHoldsAndBeginsItsEra => {
+                "a_restore_puts_back_what_a_backup_holds_and_begins_its_era"
+            }
+            Self::ABackupIsAtOneRevisionBesideAWriter => {
+                "a_backup_is_at_one_revision_beside_a_writer"
+            }
+            Self::AfterARestoreTheOrderAndTheTimeGoOnAndNeverBack => {
+                "after_a_restore_the_order_and_the_time_go_on_and_never_back"
+            }
+            Self::ARestoreOfAnEraNotAfterTheStoreSIsRefusedAndPutsNothingBack => {
+                "a_restore_of_an_era_not_after_the_store_s_is_refused_and_puts_nothing_back"
+            }
+            Self::WhatTheSinkOrTheSupplyAnswersStopsABackupOrARestore => {
+                "what_the_sink_or_the_supply_answers_stops_a_backup_or_a_restore"
+            }
+            Self::AnExportAndAnImportKeepRevisionsGenerationsHeadsAndIds => {
+                "an_export_and_an_import_keep_revisions_generations_heads_and_ids"
+            }
+            Self::AfterAnImportAStepOfAnyOtherEraIsRefused => {
+                "after_an_import_a_step_of_any_other_era_is_refused"
+            }
+            Self::AnImportIntoALedgerOrAtAStaleEraIsRefused => {
+                "an_import_into_a_ledger_or_at_a_stale_era_is_refused"
+            }
+            Self::AnExportBesideAWriterIsWholeAtTheHeadsItGives => {
+                "an_export_beside_a_writer_is_whole_at_the_heads_it_gives"
+            }
+        }
+    }
+
+    /// Returns the sentence the clause holds.
+    #[must_use]
+    pub const fn holds(self) -> &'static str {
+        match self {
+            Self::ARestorePutsBackWhatABackupHoldsAndBeginsItsEra => {
+                "a restore puts back what the backup holds, each space at the head the backup \
+                 gave, its ids with it, and begins the era it is given (§9, clause 4)"
+            }
+            Self::ABackupIsAtOneRevisionBesideAWriter => {
+                "a backup taken beside a writer is of each space at one revision, the head it \
+                 gives"
+            }
+            Self::AfterARestoreTheOrderAndTheTimeGoOnAndNeverBack => {
+                "after a restore a step of the old era is refused, the revision goes on past \
+                 every revision issued before it, and time and the pair never run back (§1.1; \
+                 P8, §11)"
+            }
+            Self::ARestoreOfAnEraNotAfterTheStoreSIsRefusedAndPutsNothingBack => {
+                "a restore of an era not after the store's is refused, and puts nothing back"
+            }
+            Self::WhatTheSinkOrTheSupplyAnswersStopsABackupOrARestore => {
+                "what a sink or a supply answers stops a backup or a restore, bytes that are no \
+                 backup are unreadable, and a restore that fails puts nothing back"
+            }
+            Self::AnExportAndAnImportKeepRevisionsGenerationsHeadsAndIds => {
+                "an export and an import keep revisions, generations, heads, ids, times, keys \
+                 and content, and the import begins the era it is given"
+            }
+            Self::AfterAnImportAStepOfAnyOtherEraIsRefused => {
+                "after an import a step of any era but the one it began is refused, the era \
+                 before it included"
+            }
+            Self::AnImportIntoALedgerOrAtAStaleEraIsRefused => {
+                "an import is refused into a store that holds a ledger, at an era not after its \
+                 own, or from bytes that are no export, and a failed import leaves no ledger"
+            }
+            Self::AnExportBesideAWriterIsWholeAtTheHeadsItGives => {
+                "an export taken beside a writer imports as a ledger that was: each space whole \
+                 at the head the export gives"
+            }
+        }
+    }
+
+    // jscpd:ignore-start: every group judges a clause and runs it by its member in the same words
+    /// Returns how the clause went, from what its body found.
+    fn judged(self, found: Result<Ran, String>) -> Result<Ran, Broken> {
+        crate::ran::judged(self.name(), self.holds(), found)
+    }
+}
+
+/// Runs one clause of the operator on the stores the factory makes.
+///
+/// # Errors
+///
+/// [`Broken`] when the store does not hold the clause.
+// jscpd:ignore-end
+pub async fn run<F: Factory>(clause: Clause, factory: &F) -> Result<Ran, Broken>
+where
+    F::Opened: Ledger + Followers + Courier + Operator,
+{
+    match clause {
+        Clause::ARestorePutsBackWhatABackupHoldsAndBeginsItsEra => {
+            a_restore_puts_back_what_a_backup_holds_and_begins_its_era(factory).await
+        }
+        Clause::ABackupIsAtOneRevisionBesideAWriter => {
+            a_backup_is_at_one_revision_beside_a_writer(factory).await
+        }
+        Clause::AfterARestoreTheOrderAndTheTimeGoOnAndNeverBack => {
+            after_a_restore_the_order_and_the_time_go_on_and_never_back(factory).await
+        }
+        Clause::ARestoreOfAnEraNotAfterTheStoreSIsRefusedAndPutsNothingBack => {
+            a_restore_of_an_era_not_after_the_store_s_is_refused_and_puts_nothing_back(factory)
+                .await
+        }
+        Clause::WhatTheSinkOrTheSupplyAnswersStopsABackupOrARestore => {
+            what_the_sink_or_the_supply_answers_stops_a_backup_or_a_restore(factory).await
+        }
+        Clause::AnExportAndAnImportKeepRevisionsGenerationsHeadsAndIds => {
+            an_export_and_an_import_keep_revisions_generations_heads_and_ids(factory).await
+        }
+        Clause::AfterAnImportAStepOfAnyOtherEraIsRefused => {
+            after_an_import_a_step_of_any_other_era_is_refused(factory).await
+        }
+        Clause::AnImportIntoALedgerOrAtAStaleEraIsRefused => {
+            an_import_into_a_ledger_or_at_a_stale_era_is_refused(factory).await
+        }
+        Clause::AnExportBesideAWriterIsWholeAtTheHeadsItGives => {
+            an_export_beside_a_writer_is_whole_at_the_heads_it_gives(factory).await
+        }
+    }
+}
+
+/// Runs every clause of the operator, in the order of [`Clause::ALL`], on the stores the factory
+/// makes.
+pub async fn every<F: Factory>(factory: &F) -> Run
+where
+    F::Opened: Ledger + Followers + Courier + Operator,
+{
+    let mut ran = Run::default();
+    for clause in Clause::ALL {
+        ran.push(clause.name(), run(*clause, factory).await);
+    }
+    ran
+}
+
+/// Returns the era after the one given.
+pub(crate) const fn after(era: Era) -> Era {
+    Era(era.0.wrapping_add(1))
+}
+
+/// Returns what a store holds, with another era.
+fn at_era(held: &Held, era: Era) -> Held {
+    Held {
+        era,
+        spaces: held.spaces.clone(),
+    }
+}
+
+/// Returns a new place and a handle on it, with the space `a` and the store's era; or none where
+/// the store lacks a backup, which is asked before any call of the port.
+async fn backed<F: Factory>(
+    factory: &F,
+) -> Result<Option<(F::Place, F::Opened, Space, Era)>, String>
+where
+    F::Opened: Ledger,
+{
+    let (place, store) = fresh(factory).await?;
+    if store.lacks().contains(&Capability::Backup) {
+        return Ok(None);
+    }
+    let home = space("a");
+    let era = head(&store, &home).await?.era;
+    Ok(Some((place, store, home, era)))
+}
+
+/// Returns what a store holds of the spaces named, as its reads give it: its era, and each
+/// space's head, whole feed and the facts a read by the workload's party finds, by their ids.
+async fn holding<S: Ledger + Followers>(store: &S, names: &[&str]) -> Result<Held, String> {
+    let mut held = Held {
+        era: head(store, &space("a")).await?.era,
+        spaces: Vec::new(),
+    };
+    for name in names {
+        let s = space(name);
+        let at = head(store, &s).await?.head;
+        let fed = fed_whole(store, &s, 100).await?;
+        let mut facts = read(store, &s, By::Party(party())).await?.rows;
+        facts.sort_by(|one, other| one.id.cmp(&other.id));
+        held.spaces.push((s, at, fed, facts));
+    }
+    Ok(held)
+}
+
+/// Returns the heads a backup gave, or what the store answered in place of them.
+async fn backup<S: Operator, K: Sink + Send>(
+    store: &S,
+    into: &mut K,
+) -> Result<Vec<(Space, Bookmark)>, String> {
+    answered("backup", store.backup(into).await)
+}
+
+/// Returns the heads a restore gave, or what the store answered in place of them.
+async fn restore<S: Operator, K: Supply + Send>(
+    store: &S,
+    from: &mut K,
+    era: Era,
+) -> Result<Vec<(Space, Bookmark)>, String> {
+    answered("restore", store.restore(from, era).await)
+}
+
+/// Returns the heads an export gave, or what the store answered in place of them.
+async fn export<S: Operator, K: Sink + Send>(
+    store: &S,
+    into: &mut K,
+) -> Result<Vec<(Space, Bookmark)>, String> {
+    answered("export", store.export(into).await)
+}
+
+/// Returns the heads an import gave, or what the store answered in place of them.
+async fn import<S: Operator, K: Supply + Send>(
+    store: &S,
+    from: &mut K,
+    era: Era,
+) -> Result<Vec<(Space, Bookmark)>, String> {
+    answered("import", store.import(from, era).await)
+}
+
+/// Names what a clause takes of a store beside a writer: a backup or an export.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Taken {
+    /// A backup.
+    Backup,
+    /// An export.
+    Export,
+}
+
+/// Commits sixty workload steps on `writer`, through [`Factory::apart`]; once ten have landed,
+/// takes a backup or an export on `other` while it writes; returns the heads it gave and its
+/// bytes, once the writer has ended.
+async fn taken_beside_a_writer<F: Factory>(
+    factory: &F,
+    (writer, other): (F::Opened, &F::Opened),
+    (a, era): (&Space, Era),
+    taken: Taken,
+) -> Result<(Vec<(Space, Bookmark)>, Kept), String>
+where
+    F::Opened: Ledger + Operator,
+{
+    const STEPS: u64 = 60;
+    let done = Arc::new(AtomicBool::new(false));
+    let (ended, written) = (Arc::clone(&done), a.clone());
+    let writing = factory.apart(async move {
+        let wrote = steps(&writer, &written, era, 1, STEPS).await;
+        ended.store(true, Ordering::SeqCst);
+        wrote
+    });
+    once_written(other, a, head_after(10), &done).await?;
+    let mut kept = Kept::default();
+    let heads = match taken {
+        Taken::Backup => backup(other, &mut kept).await,
+        Taken::Export => export(other, &mut kept).await,
+    };
+    writing.await?;
+    Ok((heads?, kept))
+}
+
+/// Returns a new place holding workload steps 1 to `last` in `a`, a handle on it, and the
+/// store's era; or none where the store lacks a backup.
+async fn backed_after<F: Factory>(
+    factory: &F,
+    last: u64,
+) -> Result<Option<(F::Place, F::Opened, Space, Era)>, String>
+where
+    F::Opened: Ledger,
+{
+    let Some((place, store, a, era)) = backed(factory).await? else {
+        return Ok(None);
+    };
+    steps(&store, &a, era, 1, last).await?;
+    Ok(Some((place, store, a, era)))
+}
+
+/// Returns a new place holding workload steps 1 and 2 in `a`, a handle on it, the store's era,
+/// and its export.
+async fn exported<F: Factory>(
+    factory: &F,
+) -> Result<(F::Place, F::Opened, Space, Era, Kept), String>
+where
+    F::Opened: Ledger + Operator,
+{
+    let (place, from, a, era) = opened(factory).await?;
+    steps(&from, &a, era, 1, 2).await?;
+    let mut kept = Kept::default();
+    export(&from, &mut kept).await?;
+    Ok((place, from, a, era, kept))
+}
+
+/// Waits until a space's head is at `least` or past it, or the writer is done.
+async fn once_written<L: Ledger>(
+    store: &L,
+    s: &Space,
+    least: Bookmark,
+    done: &AtomicBool,
+) -> Result<(), String> {
+    while !done.load(Ordering::SeqCst) && head(store, s).await?.head < least {
+        give_way().await;
+    }
+    Ok(())
+}

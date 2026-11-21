@@ -39,7 +39,7 @@ A store that takes its clock as a parameter is run under the storage suite with 
 
 ## What is due, the feed and the operator's calls
 
-What falls due by a time falls due at or before it, in `due` and in a read by due time alike. `due` gives the earliest first, and in any order among those due at one time.
+What falls due by a time falls due at or before it, in `due` and in a read by due time alike. `due` is asked for at least one item, and gives the earliest first, in any order among those due at one time. The last value of each kind of signal kept about one thing with a due time is an item of its own, so one thing may come once for each kind.
 
 A feed is asked for at least one entry. It gives none where the cursor is at the head, and at least one where it is not. A cursor is too old when it is not the empty cursor and names no entry the space's ledger holds. The empty cursor stands before every entry and is never too old. After a restore, a cursor past the restored head names no entry; refusing a cursor of an earlier generation that still names one is the plane's (§9, clause 4).
 

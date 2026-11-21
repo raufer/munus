@@ -232,8 +232,10 @@ where
 ///
 /// A heartbeat about a thing that no fact makes due is kept falling due at 5, then at 50, then at
 /// 30, then with no due time, beside another in another space; after each, what is due names the
-/// thing at its last value's due time alone, and none after the last. How a signal's due time and
-/// a fact's combine for one thing is not settled, so no thing here carries a due fact.
+/// thing at its last value's due time alone, and none after the last. A heartbeat and a progress
+/// about one thing, each with a due time, are each an item, until each is kept with none. How a
+/// signal's due time and a fact's combine for one thing is not settled, so no thing here carries
+/// a due fact.
 ///
 /// # Errors
 ///

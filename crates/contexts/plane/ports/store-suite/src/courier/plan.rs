@@ -42,12 +42,17 @@ pub(crate) struct Ask {
 /// step would move; the signals kept; and the questions asked after them.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub(crate) struct Stage {
+    /// What happens in the stage, in words: a broken clause names the stage by it.
+    pub(crate) what: &'static str,
     /// The facts moved, each in its space.
     pub(crate) facts: Vec<Timed>,
     /// Whether the steps that would move them are refused, so that they move nothing.
     pub(crate) refused: bool,
     /// The heartbeats kept, each with the due time of its value.
     pub(crate) signals: Vec<Timed>,
+    /// The progress kept, each with the due time of its value: another kind of signal, which
+    /// may name a thing a heartbeat names.
+    pub(crate) progress: Vec<Timed>,
     /// What is asked after the stage.
     pub(crate) asks: Vec<Ask>,
 }
@@ -83,6 +88,7 @@ fn ask(by: u64, limit: usize, due: &[(&'static str, &'static str, u64)]) -> Ask 
 /// 2 and 3, one due `far` ahead of the store's time, and one never due.
 pub(crate) fn asked(far: u64) -> Vec<Stage> {
     vec![Stage {
+        what: "facts due at 1, 2 and 3, one far ahead and one never were written",
         facts: vec![
             at("a", "d1", 1),
             at("a", "d2", 2),
@@ -121,6 +127,7 @@ pub(crate) fn spread() -> Vec<Stage> {
         ("a", "a4", 60),
     ];
     vec![Stage {
+        what: "seven facts due at interleaved times were written in two spaces",
         facts: all.iter().map(|(s, i, t)| at(s, i, *t)).collect(),
         asks: vec![
             ask(1000, 100, &all),
@@ -139,11 +146,13 @@ pub(crate) fn spread() -> Vec<Stage> {
 pub(crate) fn moved() -> Vec<Stage> {
     vec![
         Stage {
+            what: "`d1` and `d2` were made due at 10 and 20",
             facts: vec![at("a", "d1", 10), at("a", "d2", 20)],
             asks: vec![ask(100, 100, &[("a", "d1", 10), ("a", "d2", 20)])],
             ..Stage::default()
         },
         Stage {
+            what: "a step moved `d1` to 40",
             facts: vec![at("a", "d1", 40)],
             asks: vec![
                 ask(100, 100, &[("a", "d2", 20), ("a", "d1", 40)]),
@@ -152,17 +161,20 @@ pub(crate) fn moved() -> Vec<Stage> {
             ..Stage::default()
         },
         Stage {
+            what: "a step cleared the due time of `d2`",
             facts: vec![never("a", "d2")],
             asks: vec![ask(100, 100, &[("a", "d1", 40)])],
             ..Stage::default()
         },
         Stage {
+            what: "a refused step would have made `d3` due and cleared `d1`",
             facts: vec![at("a", "d3", 5), never("a", "d1")],
             refused: true,
             asks: vec![ask(100, 100, &[("a", "d1", 40)])],
             ..Stage::default()
         },
         Stage {
+            what: "a step in `b` made `e1` due at 1",
             facts: vec![at("b", "e1", 1)],
             asks: vec![ask(100, 100, &[("b", "e1", 1), ("a", "d1", 40)])],
             ..Stage::default()
@@ -173,17 +185,51 @@ pub(crate) fn moved() -> Vec<Stage> {
 /// Returns the plan of a heartbeat's next due time about things that carry no due fact: kept at
 /// 5, then at 50, then at 30, then with none; and another's in another space.
 pub(crate) fn signalled() -> Vec<Stage> {
-    let kept = |signals: Vec<Timed>, asks: Vec<Ask>| Stage {
+    let kept = |what, signals: Vec<Timed>, asks: Vec<Ask>| Stage {
+        what,
         signals,
         asks,
         ..Stage::default()
     };
     vec![
         kept(
+            "heartbeats about `t1` due at 5 and about `t2` in `b` due at 7 were kept",
             vec![at("a", "t1", 5), at("b", "t2", 7)],
             vec![ask(100, 100, &[("a", "t1", 5), ("b", "t2", 7)])],
         ),
+        Stage {
+            what: "a heartbeat about `t3` due at 11 and its progress due at 9 were kept",
+            signals: vec![at("a", "t3", 11)],
+            progress: vec![at("a", "t3", 9)],
+            asks: vec![ask(
+                100,
+                100,
+                &[
+                    ("a", "t1", 5),
+                    ("b", "t2", 7),
+                    ("a", "t3", 9),
+                    ("a", "t3", 11),
+                ],
+            )],
+            ..Stage::default()
+        },
         kept(
+            "the heartbeat about `t3` was kept with no due time, and its progress at 9 stays",
+            vec![never("a", "t3")],
+            vec![ask(
+                100,
+                100,
+                &[("a", "t1", 5), ("b", "t2", 7), ("a", "t3", 9)],
+            )],
+        ),
+        Stage {
+            what: "the progress about `t3` was kept with no due time",
+            progress: vec![never("a", "t3")],
+            asks: vec![ask(100, 100, &[("a", "t1", 5), ("b", "t2", 7)])],
+            ..Stage::default()
+        },
+        kept(
+            "a heartbeat about `t1` due at 50 was kept",
             vec![at("a", "t1", 50)],
             vec![
                 ask(100, 100, &[("b", "t2", 7), ("a", "t1", 50)]),
@@ -191,10 +237,12 @@ pub(crate) fn signalled() -> Vec<Stage> {
             ],
         ),
         kept(
+            "a heartbeat about `t1` due at 30 was kept",
             vec![at("a", "t1", 30)],
             vec![ask(100, 100, &[("b", "t2", 7), ("a", "t1", 30)])],
         ),
         kept(
+            "a heartbeat about `t1` was kept with no due time",
             vec![never("a", "t1")],
             vec![ask(100, 100, &[("b", "t2", 7)])],
         ),
@@ -234,21 +282,26 @@ pub(crate) async fn carried<S: Ledger + Beside + Courier>(
                 heads.insert(name, next(on));
             }
         }
-        for timed in &stage.signals {
-            let kept = Kept {
-                at: Time(time.0.saturating_add(n)),
-                value: b"beat".to_vec(),
-                due: timed.due.map(Time),
-            };
-            let (s, about) = (space(timed.space), id(timed.id));
-            let kept = store.keep(&s, Signal::Heartbeat, &about, kept);
-            answered("keep", kept.await)?;
+        let kinds = [
+            (Signal::Heartbeat, &stage.signals),
+            (Signal::Progress, &stage.progress),
+        ];
+        for (signal, kept) in kinds {
+            for timed in kept {
+                let value = Kept {
+                    at: Time(time.0.saturating_add(n)),
+                    value: b"beat".to_vec(),
+                    due: timed.due.map(Time),
+                };
+                let (s, about) = (space(timed.space), id(timed.id));
+                answered("keep", store.keep(&s, signal, &about, value).await)?;
+            }
         }
         for question in &stage.asks {
             for asking in ["", ", asked again"] {
                 let what = format!(
-                    "what is due by {}, at most {}, after stage {n} of the plan{asking}",
-                    question.by, question.limit
+                    "what is due by {}, at most {}, once {}{asking}",
+                    question.by, question.limit, stage.what
                 );
                 let found = store.due(Time(question.by), question.limit).await;
                 judge::due(&what, &answered("due", found)?, &answer(question))?;

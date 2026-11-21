@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The harness's run: each kill aimed, the child ended, and the place checked after it.
+
+use store::{By, Capability, Followers, Ledger, Store};
+
+use super::{Acknowledges, Child, Ends, Harness, Word};
+use crate::Ran;
+use crate::calls::{entries_read_back, fed_whole, read, unwritten};
+use crate::factory::{answered, fresh};
+use crate::fixture::{entries_of, fed_of, ids, party, space};
+use crate::judge::{self, last_said};
+
+/// How many kills, of every eight, spin from the child's start without waiting for a word, so
+/// that they may fall while the store opens and recovers.
+const AT_START: u64 = 1;
+
+/// The most steps a kill waits for the child to begin before it spins.
+const FIRST: u64 = 40;
+
+/// Draws numbers from a seed: splitmix64.
+struct Draws(u64);
+
+impl Draws {
+    /// Returns a number below `bound`, 0 where it is 0.
+    fn below(&mut self, bound: u64) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        (z ^ (z >> 31)) % bound.max(1)
+    }
+}
+
+/// Holds what stands between kills on one place: the last step acknowledged and the last that
+/// landed.
+#[derive(Clone, Copy, Debug, Default)]
+struct Standing {
+    /// The last step a child said was acknowledged.
+    acked: u64,
+    /// The last step the store held after a kill.
+    landed: u64,
+}
+
+/// Runs the harness: gated on durability, then each kill, then how many fell inside a step.
+pub(super) async fn ended<F: Ends>(
+    factory: &F,
+    harness: &Harness,
+    acknowledges: Acknowledges,
+) -> Result<Ran, String>
+where
+    F::Opened: Ledger + Followers,
+{
+    let (mut place, first) = fresh(factory).await?;
+    if first.lacks().contains(&Capability::Durability) {
+        return Ok(Ran::Lacked(Capability::Durability));
+    }
+    drop(first);
+    if harness.inside == 0 || harness.kills == 0 || harness.per_place == 0 {
+        return Err(format!(
+            "the harness asks {} kills, {} on each place, {} inside a step: none may be 0, or \
+             nothing is held",
+            harness.kills, harness.per_place, harness.inside
+        ));
+    }
+    let mut draws = Draws(harness.seed);
+    let (mut standing, mut inside) = (Standing::default(), 0_u64);
+    for kill in 0..harness.kills {
+        if kill > 0 && kill % harness.per_place == 0 {
+            place = answered("place", factory.place().await)?;
+            standing = Standing::default();
+        }
+        let aim = if draws.below(8) < AT_START {
+            0
+        } else {
+            1 + draws.below(FIRST)
+        };
+        let spins = draws.below(harness.spins.saturating_add(1));
+        let said = ended_once(factory, &place, acknowledges, (aim, spins)).await;
+        let named = |found: String, said: &[Word]| {
+            format!(
+                "kill {kill} of {}, seed {}, aimed at step {aim} with {spins} spins, after the \
+                 child said {}: {found}",
+                harness.kills,
+                harness.seed,
+                last_said(said)
+            )
+        };
+        let said = said.map_err(|(found, said)| named(found, &said))?;
+        standing = checked(factory, &place, &said, standing)
+            .await
+            .map_err(|found| named(found, &said))?;
+        inside += u64::from(judge::inside(&said, acknowledges));
+    }
+    judge::enough(inside, harness.kills, harness.inside)?;
+    Ok(Ran::Held)
+}
+
+/// Starts a child, waits for it to begin the step it is aimed at, spins and ends it; returns
+/// every word it said, or what was wrong with what was said so far.
+async fn ended_once<F: Ends>(
+    factory: &F,
+    place: &F::Place,
+    acknowledges: Acknowledges,
+    (aim, spins): (u64, u64),
+) -> Result<Vec<Word>, (String, Vec<Word>)> {
+    let mut child = factory
+        .start(place, acknowledges)
+        .await
+        .map_err(|error| (format!("`start` answered `{}`", error.code()), Vec::new()))?;
+    let mut said = Vec::new();
+    let mut begun = 0;
+    while begun < aim {
+        match child.said().await {
+            Ok(Some(word)) => {
+                begun += u64::from(matches!(word, Word::Begun(_)));
+                let stopped = matches!(word, Word::Stopped(_));
+                said.push(word);
+                if stopped {
+                    break;
+                }
+            }
+            Ok(None) => break,
+            Err(error) => return Err((format!("`said` answered `{}`", error.code()), said)),
+        }
+    }
+    let ended = match child.end(spins).await {
+        Ok(ended) => ended,
+        Err(error) => return Err((format!("`end` answered `{}`", error.code()), said)),
+    };
+    said.extend(ended.said);
+    if let Err(found) = judge::not_stopped(&said) {
+        return Err((found, said));
+    }
+    if !ended.killed {
+        return Err((
+            "the child ended by itself before it was ended".to_owned(),
+            said,
+        ));
+    }
+    judge::in_order(&said).map_err(|found| (found, said.clone()))?;
+    Ok(said)
+}
+
+/// Checks the place after a kill: the store's own check, then on a new handle a whole workload
+/// step within what the child said, its whole feed, its last entries by id and nothing of the
+/// step after; returns what stands for the next kill.
+async fn checked<F: Ends>(
+    factory: &F,
+    place: &F::Place,
+    said: &[Word],
+    before: Standing,
+) -> Result<Standing, String>
+where
+    F::Opened: Ledger + Followers,
+{
+    answered("sound", factory.sound(place).await)?;
+    let store = answered("open", factory.open(place).await)?;
+    let s = space("a");
+    let found = read(&store, &s, By::Party(party())).await?;
+    let (k, era) = (judge::step_whole(&found)?, found.era);
+    let acked = judge::kept(said, (before.acked, before.landed), k)?;
+    let fed = fed_whole(&store, &s, 1000).await?;
+    judge::fed(
+        "the feed after the kill",
+        &fed,
+        &fed_of(&entries_of(&s, era, 1, k)),
+    )?;
+    if k > 0 {
+        entries_read_back(&store, &s, era, k.saturating_sub(1).max(1), k).await?;
+    }
+    unwritten(&store, &s, &ids(k + 1)).await?;
+    Ok(Standing { acked, landed: k })
+}

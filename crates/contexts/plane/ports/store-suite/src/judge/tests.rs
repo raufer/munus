@@ -6,8 +6,8 @@ use kernel::shape::ledger::{Bookmark, Id, Signal, Time};
 use store::{Commit, Era, Error, Moved, Read, Recorded, Row};
 
 use super::{
-    Answered, attended, chained, entry_seen_whole, equal, head, landed, moved_head, moved_signals,
-    never_back, one_landed, one_revision, refused, rows, step_whole,
+    Answered, chained, entry_seen_whole, equal, head, landed, moved_head, moved_signals,
+    never_back, one_landed, one_revision, refused, rows, step_whole, unread,
 };
 use crate::fixture::{EMPTY, at, author, entry, head_after, linked};
 
@@ -472,26 +472,21 @@ fn what_one_read_at_one_revision_found_is_said_in_words_that_do_not_grow() {
     assert!(said.len() < 400, "{}", said.len());
 }
 
-/// Readers beside a writer are held to a read each after every commit.
+/// A reader that made no read after a commit is named, with the commit and the looks.
 ///
-/// Scenario: two readers beside a writer of forty commits, which made eighty reads, ninety
-/// reads, and nine reads.
+/// Scenario: reader 1 beside a writer made no read after commit 7 while the writer looked for it
+/// ten million times.
 ///
 /// Expected behavior:
-/// - eighty and ninety are held;
-/// - nine is found, in words that say the reads, the commits and the floor.
+/// - what is found names the reader, the commit and the looks, and says its read did not
+///   return.
 #[test]
-fn readers_beside_a_writer_are_held_to_a_read_each_after_every_commit() {
-    let held = [attended(80, 40, 2), attended(90, 40, 2)];
-    let found = attended(9, 40, 2);
+fn a_reader_that_made_no_read_after_a_commit_is_named() {
+    let found = unread(1, 7, 10_000_000);
 
-    assert_eq!(held, [Ok(()), Ok(())]);
     assert_eq!(
         found,
-        Err(
-            "2 readers beside a writer made 9 reads across 40 commits, where at least 80 were \
-             due, one by each reader after each commit"
-                .to_owned()
-        )
+        "reader 1 beside the writer made no read after commit 7, in 10000000 looks of the writer \
+         giving way: its read did not return"
     );
 }
