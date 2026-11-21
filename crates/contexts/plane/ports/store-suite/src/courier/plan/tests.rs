@@ -186,7 +186,10 @@ impl Kept {
                         *standing = (*standing).max(*due);
                     }
                 }
-                later.into_iter().map(|((s, about), due)| (due, s, about)).collect()
+                later
+                    .into_iter()
+                    .map(|((s, about), due)| (due, s, about))
+                    .collect()
             }
             Rule::Right
             | Rule::Makes
@@ -200,7 +203,13 @@ impl Kept {
             | Rule::EverySpace
             | Rule::BeforeTime => facts.map(|((s, about), due)| (due, s, about)).collect(),
         };
-        items.retain(|(due, _, _)| if rule == Rule::BeforeTime { *due < by } else { *due <= by });
+        items.retain(|(due, _, _)| {
+            if rule == Rule::BeforeTime {
+                *due < by
+            } else {
+                *due <= by
+            }
+        });
         items.sort_unstable();
         items.truncate(limit);
         items
@@ -279,20 +288,21 @@ fn what_each_plan_asks_is_what_a_right_store_answers_from_what_it_wrote() {
 /// - for each wrong rule, the judgment of what is due finds at least one answer.
 #[test]
 fn each_wrong_rule_of_the_due_list_gives_an_answer_that_some_plan_finds() {
-    let unseen: Vec<Rule> = WRONG
-        .into_iter()
-        .filter(|rule| {
-            plans().iter().all(|(_, plan)| {
-                plan.iter()
-                    .zip(replayed(plan, *rule))
-                    .all(|(stage, (answers, _))| {
-                        stage.asks.iter().zip(&answers).all(|(ask, wrong)| {
-                            judge::due("wrong", wrong, &answer(ask)).is_ok()
+    let unseen: Vec<Rule> =
+        WRONG
+            .into_iter()
+            .filter(|rule| {
+                plans().iter().all(|(_, plan)| {
+                    plan.iter()
+                        .zip(replayed(plan, *rule))
+                        .all(|(stage, (answers, _))| {
+                            stage.asks.iter().zip(&answers).all(|(ask, wrong)| {
+                                judge::due("wrong", wrong, &answer(ask)).is_ok()
+                            })
                         })
-                    })
+                })
             })
-        })
-        .collect();
+            .collect();
 
     assert_eq!(unseen, Vec::<Rule>::new());
 }

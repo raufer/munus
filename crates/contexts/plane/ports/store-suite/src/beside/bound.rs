@@ -95,7 +95,10 @@ where
             judge::equal("the value kept before one past 2^63", &last, &Some(kept))?;
             let below = value(LARGEST, "largest", Some(LARGEST));
             let decided = at(LARGEST, LARGEST);
-            answered("keep", store.keep(&s, beat, &t, below.clone(), decided).await)?;
+            answered(
+                "keep",
+                store.keep(&s, beat, &t, below.clone(), decided).await,
+            )?;
             let last = answered("signal", store.signal(&s, beat, &t).await)?;
             judge::equal("the value kept at 2^63 - 1", &last, &Some(below))?;
             last_able(&store, &s).await

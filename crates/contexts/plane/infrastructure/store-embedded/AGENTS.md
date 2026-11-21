@@ -10,9 +10,8 @@ The crate `store-embedded`, an adapter of the plane: it imports `store` and `ker
 - **Each handle is a connection; in memory a store lacks durability, failover and a backup, on a file the last two.** Held by the suite's groups and `src/kills.rs`.
 - **A call runs at its first poll on the caller's thread, boxes nothing and has no thread of its own,** so a host calls it where blocking is allowed.
 - **A commit holds its numbers below 2^63, then is one `BEGIN IMMEDIATE` in the port's order, writing only on a landing; the operator answers `not_built`.** Held by the suite and `tests/store-embedded/calls.rs`.
-- **A keep is one transaction, the value and the due time it moves; each other call that takes no revision is one statement, and a count adds in it.** Held by the suite and `src/courier/tests.rs`.
-- **A fact's one due time is its column `due`: a step writes it, a signal moves only one that stands, and both reads use the seventh migration's index,** as `src/courier.rs` says. Held by the suite and `src/courier/tests.rs`.
-- **A read by overlap answers as `seats::region::overlaps`, by index searches and never a scan,** as `src/cover.rs` says. Held by the suite and `src/cover/tests.rs`.
+- **A keep is one transaction, which may move a fact's one due time; each other call that takes no revision is one statement.** Held by the suite and `src/courier/tests.rs`.
+- **A read by overlap or by due time searches an index, never scans,** as `src/cover.rs` and `src/courier.rs` say. Held by the suite and their tests.
 - **A migration that landed never changes, none after the third drops, and a file at another version is refused,** because a file keeps what it made. Held by `src/schema.rs`.
 - **Keys keep the form `src/keys.rs` writes; the time is the clock's, never back of the latest the database keeps.** Held by their tests.
 

@@ -67,8 +67,8 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
     let mut connection = Connection::open_in_memory().unwrap();
     schema::make(&mut connection).unwrap();
     let key = |table: &str, index: &str, columns: &[&str]| {
-        let columns = columns.iter().map(|column| (*column).to_owned()).collect();
-        Some((table.to_owned(), index.to_owned(), columns))
+        let searching: Vec<String> = columns.iter().map(ToString::to_string).collect();
+        Some((table.to_owned(), index.to_owned(), searching))
     };
     let written = [
         (DUE, vec![key("fact", "fact_due", &["due"])]),
@@ -97,7 +97,10 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
         assert_eq!(found, due, "{query}: {steps:?}");
     }
     let covering = plan(&connection, DUE);
-    assert_eq!(covering, ["SEARCH fact USING COVERING INDEX fact_due (due<?)"]);
+    assert_eq!(
+        covering,
+        ["SEARCH fact USING COVERING INDEX fact_due (due<?)"]
+    );
     assert_eq!(plan(&connection, MOVES)[1], "CORRELATED SCALAR SUBQUERY 1");
 }
 
@@ -171,7 +174,10 @@ fn a_keep_whose_move_of_a_due_time_fails_keeps_no_value() {
     let refused = answered(store.keep(&s, beat, &f, value(6, Some(20)), first()));
     let kept = answered(store.signal(&s, beat, &f));
     let listed = answered(store.due(Time(100), 10));
-    store.connection().execute_batch("DROP TRIGGER held;").unwrap();
+    store
+        .connection()
+        .execute_batch("DROP TRIGGER held;")
+        .unwrap();
     let landed = answered(store.keep(&s, beat, &f, value(6, Some(20)), first()));
 
     assert_eq!(refused, Err(Error::Unavailable));

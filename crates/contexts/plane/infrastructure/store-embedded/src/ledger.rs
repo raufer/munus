@@ -24,8 +24,8 @@ use store::{By, Commit, Error, Ledger, Read, Row, Step, Summed};
 use crate::commit::{self, era, head};
 use crate::fault::fault;
 use crate::keys::{self, number};
-use crate::{courier, cover};
 use crate::{Clock, Embedded};
+use crate::{courier, cover};
 
 #[expect(
     clippy::unused_async_trait_impl,
@@ -58,9 +58,10 @@ impl<C: Clock> Ledger for Embedded<C> {
 
 /// Reads a space by an index, in one transaction, with the era and the head it was read at.
 fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Error> {
-    if let By::Due(by) = &by {
-        number(by.0)?;
-    }
+    let due_by = match &by {
+        By::Due(time) => Some(number(time.0)?),
+        By::Fact(_) | By::Entry(_) | By::Party(_) | By::Region(_) => None,
+    };
     let at = connection
         .transaction_with_behavior(TransactionBehavior::Deferred)
         .map_err(fault)?;
@@ -86,7 +87,7 @@ fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Erro
             params![kept, keys::party(&party)],
         )?,
         By::Region(region) => overlapping(&at, kept, &region)?,
-        By::Due(by) => rows(&at, courier::DUE_IN_SPACE, params![kept, number(by.0)?])?,
+        By::Due(_) => rows(&at, courier::DUE_IN_SPACE, params![kept, due_by])?,
     };
     at.commit().map_err(fault)?;
     Ok(Read { era, head, rows })

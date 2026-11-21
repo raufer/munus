@@ -10,8 +10,7 @@ use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Space, Time, W
 use kernel::shape::seats::{Region, Seat};
 use munus_store_embedded::{Embedded, Memory};
 use store::{
-    By, Commit, Era, Error, Fact, Followers, Keys, Ledger, Operator, Read, Row, Sink,
-    Supply,
+    By, Commit, Era, Error, Fact, Followers, Keys, Ledger, Operator, Read, Row, Sink, Supply,
 };
 
 use crate::factory::{Backward, drive};
