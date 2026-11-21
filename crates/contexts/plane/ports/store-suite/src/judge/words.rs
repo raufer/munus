@@ -32,7 +32,7 @@ pub(crate) fn about(step: &Step) -> String {
 }
 
 /// Returns an author in words: the principal, the seat it acted as, and the capacity and the
-/// chain of holds it named where it named them; or the plane.
+/// chain of holds it named where it named them; or the scope's owner; or the plane.
 pub(crate) fn who(author: &Author) -> String {
     match author {
         Author::Principal {
@@ -57,6 +57,7 @@ pub(crate) fn who(author: &Author) -> String {
             };
             format!("`{}` at {}{named}{under}", principal.0.0, seat_of(seat))
         }
+        Author::Owner(principal) => format!("`{}` as the scope's owner", principal.0.0),
         Author::Plane(_) => "the plane".to_owned(),
     }
 }

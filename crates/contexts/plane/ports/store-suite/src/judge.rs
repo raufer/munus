@@ -21,7 +21,7 @@ mod words;
 
 pub(crate) use due::due;
 pub(crate) use feed::{ended, fed, page, too_old};
-pub(crate) use held::{Held, heads, held};
+pub(crate) use held::{Held, heads, held, refused as refused_heads};
 pub(crate) use kills::{enough, in_order, inside, kept, last_said, not_stopped};
 pub(crate) use words::{about, bytes, few, first_difference, shown};
 
@@ -347,7 +347,17 @@ pub(crate) fn never_back(what: &str, earlier: Time, later: Time) -> Result<(), S
 pub(crate) fn unread(reader: usize, commit: u64, looks: u64) -> String {
     format!(
         "reader {reader} beside the writer made no read after commit {commit}, in {looks} looks \
-         of the writer giving way: its read did not return"
+         of the writer giving way: its read did not return; if the store is right and slow, \
+         raise `Factory::patience`"
+    )
+}
+
+/// Returns what a writer found of a copy beside it that did not begin, however long it was
+/// given: after which commit, and how many looks.
+pub(crate) fn unbegun(commit: u64, looks: u64) -> String {
+    format!(
+        "the copy beside the writer did not begin after commit {commit}, in {looks} looks of the \
+         writer giving way; if the store is right and slow, raise `Factory::patience`"
     )
 }
 

@@ -50,7 +50,19 @@ pub trait Factory {
     where
         T: Send + 'static,
         W: Future<Output = T> + Send + 'static;
+
+    /// Returns how many times a clause looks, giving way between looks, for work beside it to
+    /// move before it calls that work lost and breaks: a reader's next read after a commit, a
+    /// writer's next commit while a copy is taken, a copy that has not begun. Each look costs what
+    /// the store's runtime makes a turn cost, so a store whose calls are right and slow, such as
+    /// one over a network, gives more.
+    fn patience(&self) -> u64 {
+        PATIENCE
+    }
 }
+
+/// How many looks a clause gives work beside it, unless the factory gives another number.
+const PATIENCE: u64 = 10_000_000;
 
 /// Returns what a call answered, or what it answered in place of it, in words.
 pub(crate) fn answered<T>(call: &str, answer: Result<T, Error>) -> Result<T, String> {
@@ -92,14 +104,18 @@ pub(crate) async fn give_way() {
 pub(crate) struct Attended {
     /// Each reader's reads so far.
     reads: Vec<AtomicU64>,
+    /// How many looks the writer gives each reader's next read.
+    patience: u64,
     /// Whether each reader has stopped, however it ended.
     stopped: Vec<AtomicBool>,
 }
 
 impl Attended {
-    /// Returns the counts of `readers` that have read nothing yet.
-    pub(crate) fn new(readers: usize) -> Self {
+    /// Returns the counts of `readers` that have read nothing yet, each given `patience` looks
+    /// for its next read.
+    pub(crate) fn new(readers: usize, patience: u64) -> Self {
         Self {
+            patience,
             reads: (0..readers).map(|_| AtomicU64::new(0)).collect(),
             stopped: (0..readers).map(|_| AtomicBool::new(false)).collect(),
         }
@@ -139,23 +155,21 @@ impl Attended {
     }
 
     /// Waits until each reader has made more reads than the counts given, or has stopped, giving
-    /// way between looks; after commit `commit`, a reader that made no read in [`POLLS`] looks
+    /// way between looks; after commit `commit`, a reader that made no read in the factory's
+    /// patience
     /// breaks the clause, so that a read that never returns ends in words and not in a hang.
     pub(crate) async fn after(&self, before: &[u64], commit: u64) -> Result<(), String> {
-        for _ in 0..POLLS {
+        for _ in 0..self.patience {
             if self.waited_on(before).is_none() {
                 return Ok(());
             }
             give_way().await;
         }
-        self.waited_on(before)
-            .map_or(Ok(()), |reader| Err(judge::unread(reader, commit, POLLS)))
+        self.waited_on(before).map_or(Ok(()), |reader| {
+            Err(judge::unread(reader, commit, self.patience))
+        })
     }
 }
-
-/// How many times a writer looks, giving way between looks, for each reader's next read after a
-/// commit, before the reader that made none breaks the clause.
-const POLLS: u64 = 10_000_000;
 
 #[cfg(test)]
 mod tests {

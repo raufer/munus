@@ -57,6 +57,29 @@ pub struct Harness {
     pub seed: u64,
 }
 
+/// Holds how the kills of a run fell, as far as the run went: how many were made, how many fell
+/// inside a step, how many spun from the child's start, and after how many the store held a step
+/// that landed and was never acknowledged. A store sets its harness's `inside` from it.
+///
+/// # Examples
+///
+/// ```
+/// use munus_store_suite::kills::Tally;
+///
+/// assert_eq!(Tally::default().kills, 0);
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tally {
+    /// How many kills were made and checked.
+    pub kills: u64,
+    /// How many fell inside a step, after its child began it and before it was acknowledged.
+    pub inside: u64,
+    /// How many spun from the child's start, without waiting for a word.
+    pub at_start: u64,
+    /// After how many the store held a step that landed and was never acknowledged.
+    pub landed_unacknowledged: u64,
+}
+
 /// Holds what a child said after it was told to end, and whether the signal ended it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ended {
@@ -222,9 +245,26 @@ pub async fn acknowledged_steps_outlive_the_end_of_their_process<F: Ends>(
 where
     F::Opened: Ledger + store::Followers,
 {
+    tallied(factory, harness, acknowledges).await.0
+}
+
+/// Runs the harness's one clause, as [`acknowledged_steps_outlive_the_end_of_their_process`]
+/// does, and returns with how it went the tally of how its kills fell.
+pub async fn tallied<F: Ends>(
+    factory: &F,
+    harness: &Harness,
+    acknowledges: Acknowledges,
+) -> (Result<Ran, Broken>, Tally)
+where
+    F::Opened: Ledger + store::Followers,
+{
     let clause = Clause::AcknowledgedStepsOutliveTheEndOfTheirProcess;
-    let found = ending::ended(factory, harness, acknowledges).await;
-    crate::ran::judged(clause.name(), clause.holds(), found)
+    let mut tally = Tally::default();
+    let found = ending::ended(factory, harness, acknowledges, &mut tally).await;
+    (
+        crate::ran::judged(clause.name(), clause.holds(), found),
+        tally,
+    )
 }
 
 /// Runs the harness's one clause on the stores the factory makes, with children that say a step

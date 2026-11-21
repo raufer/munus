@@ -3,7 +3,7 @@
 //! gives, and what a store holds, read back whole, against what was due.
 
 use kernel::shape::ledger::{Bookmark, Space};
-use store::{Era, Fed, Row};
+use store::{Era, Error, Fed, Row};
 
 use super::{bytes, fed, few, shown};
 
@@ -44,6 +44,27 @@ pub(crate) fn heads(
             listed(found),
             listed(due)
         ))
+    }
+}
+
+/// Holds that an operator's call was refused with the error given; `what` says which call.
+pub(crate) fn refused(
+    what: &str,
+    found: &Result<Vec<(Space, Bookmark)>, Error>,
+    due: Error,
+) -> Result<(), String> {
+    match found {
+        Err(error) if *error == due => Ok(()),
+        Err(error) => Err(format!(
+            "{what} answered `{}`, where `{}` was due",
+            error.code(),
+            due.code()
+        )),
+        Ok(heads) => Err(format!(
+            "{what} gave the heads {}, where `{}` was due",
+            listed(heads),
+            due.code()
+        )),
     }
 }
 

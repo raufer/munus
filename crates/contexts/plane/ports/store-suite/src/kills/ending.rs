@@ -3,7 +3,7 @@
 
 use store::{By, Capability, Followers, Ledger, Store};
 
-use super::{Acknowledges, Child, Ends, Harness, Word};
+use super::{Acknowledges, Child, Ends, Harness, Tally, Word};
 use crate::Ran;
 use crate::calls::{entries_read_back, fed_whole, read, unwritten};
 use crate::factory::{answered, fresh};
@@ -41,11 +41,13 @@ struct Standing {
     landed: u64,
 }
 
-/// Runs the harness: gated on durability, then each kill, then how many fell inside a step.
+/// Runs the harness: gated on durability, then each kill, then how many fell inside a step;
+/// counts in `tally` how the kills fell, as far as the run went.
 pub(super) async fn ended<F: Ends>(
     factory: &F,
     harness: &Harness,
     acknowledges: Acknowledges,
+    tally: &mut Tally,
 ) -> Result<Ran, String>
 where
     F::Opened: Ledger + Followers,
@@ -63,7 +65,7 @@ where
         ));
     }
     let mut draws = Draws(harness.seed);
-    let (mut standing, mut inside) = (Standing::default(), 0_u64);
+    let mut standing = Standing::default();
     for kill in 0..harness.kills {
         if kill > 0 && kill % harness.per_place == 0 {
             place = answered("place", factory.place().await)?;
@@ -89,9 +91,12 @@ where
         standing = checked(factory, &place, &said, standing)
             .await
             .map_err(|found| named(found, &said))?;
-        inside += u64::from(judge::inside(&said, acknowledges));
+        tally.kills += 1;
+        tally.at_start += u64::from(aim == 0);
+        tally.inside += u64::from(judge::inside(&said, acknowledges));
+        tally.landed_unacknowledged += u64::from(standing.landed > standing.acked);
     }
-    judge::enough(inside, harness.kills, harness.inside)?;
+    judge::enough(tally.inside, harness.kills, harness.inside)?;
     Ok(Ran::Held)
 }
 

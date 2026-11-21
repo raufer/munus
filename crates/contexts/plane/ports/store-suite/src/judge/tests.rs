@@ -487,6 +487,7 @@ fn a_reader_that_made_no_read_after_a_commit_is_named() {
     assert_eq!(
         found,
         "reader 1 beside the writer made no read after commit 7, in 10000000 looks of the writer \
-         giving way: its read did not return"
+         giving way: its read did not return; if the store is right and slow, raise \
+         `Factory::patience`"
     );
 }

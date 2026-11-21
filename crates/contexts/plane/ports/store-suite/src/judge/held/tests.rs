@@ -3,9 +3,9 @@
 //! writes.
 
 use kernel::shape::ledger::Id;
-use store::{Era, Row};
+use store::{Era, Error, Row};
 
-use super::{Held, heads, held};
+use super::{Held, heads, held, refused};
 use crate::fixture::{EMPTY, at, entries_of, fed_of, head_after, space};
 
 /// Returns what a store holds of space `a` after workload steps 1 to `k`, at the era given, as
@@ -125,5 +125,36 @@ fn a_space_with_no_entry_is_held_at_the_empty_head() {
     assert_eq!(
         written,
         Err("a new place, the head of `a` is at (1, 2), where (0, 0) was due".to_owned())
+    );
+}
+
+/// An operator's call is judged refused only by the error due, and what is found says the
+/// heads in words.
+///
+/// Scenario: a restore that answered `stale_era`, `unreadable`, and the heads of one space,
+/// each held against `stale_era` being due.
+///
+/// Expected behavior:
+/// - `stale_era` is held;
+/// - `unreadable` is found, naming both codes;
+/// - the heads are found, said as spaces and bookmarks.
+#[test]
+fn an_operator_s_call_is_judged_refused_only_by_the_error_due() {
+    let stale = refused("the restore", &Err(Error::StaleEra), Error::StaleEra);
+    let other = refused("the restore", &Err(Error::Unreadable), Error::StaleEra);
+    let landed = refused(
+        "the restore",
+        &Ok(vec![(space("a"), at(1, 3))]),
+        Error::StaleEra,
+    );
+
+    assert_eq!(stale, Ok(()));
+    assert_eq!(
+        other,
+        Err("the restore answered `unreadable`, where `stale_era` was due".to_owned())
+    );
+    assert_eq!(
+        landed,
+        Err("the restore gave the heads [`a` at (1, 3)], where `stale_era` was due".to_owned())
     );
 }

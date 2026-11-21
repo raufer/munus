@@ -25,7 +25,13 @@
 //! every clause that broke and every clause that was not run. A store lacking a backup is not run
 //! on the backup's clauses, one lacking durability not on [`kills`], one lacking several writers
 //! not on the three clauses of writers at once; no clause needs failover, which no call of the
-//! port makes.
+//! port makes. A store's tests assert that no clause broke and which were not run, `broken()`
+//! empty and `lacked()` as the store says, rather than the names that held, so that a clause
+//! the suite gains fails a store only where the store does not hold it.
+//!
+//! Work beside a writer that does not move, a reader's next read or a copy that does not begin,
+//! breaks its clause after [`Factory::patience`] looks; a call of the store that never returns
+//! hangs the clause that makes it, so a store's tests run the suite under a limit of time.
 //!
 //! [`Faults`] wraps a store and injects a fault at one of two points of the commit, a
 //! [`Point`]: before it, or after it and before its answer. Every other call passes through.

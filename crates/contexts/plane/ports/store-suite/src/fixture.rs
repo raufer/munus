@@ -70,6 +70,12 @@ pub(crate) fn at_seat(name: &str, point: &str) -> Author {
     }
 }
 
+/// Returns the author that is the scope's owner, a principal of the given name acting with no
+/// seat: another author of an id and a count than the same principal at a seat.
+pub(crate) fn owner(name: &str) -> Author {
+    Author::Owner(Principal(Name(name.to_owned())))
+}
+
 /// Returns the author of the given name at its own agent's seat, as [`author`] does, but in the
 /// capacity of another seat and under a chain of holds: the same author of an id and of a count.
 pub(crate) fn in_capacity(name: &str) -> Author {

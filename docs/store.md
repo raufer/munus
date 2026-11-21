@@ -35,7 +35,7 @@ No call holds a transaction open after it returns. A store also says, through `S
 
 A signal's last value, and the last time the plane could admit anything, are each kept in place of the one before, whatever its time: a store keeps what it is given. A refusal is counted by its code, its rule and its author, and not by its nearest names.
 
-A store that takes its clock as a parameter is run under the storage suite with a clock that runs back on every read, so that the store's own guard against a time that runs back is what the suite holds.
+A store that takes its clock as a parameter is run under the storage suite with a clock that runs back on every read, so that the store's own guard against a time that runs back is what the suite holds. A call of the store that never returns hangs the clause that makes it, so a store's tests run the suite under a limit of time; work beside a writer that does not move breaks its clause after the factory's `patience`, which a store whose calls are right and slow raises.
 
 ## What is due, the feed and the operator's calls
 
@@ -43,7 +43,7 @@ What falls due by a time falls due at or before it, in `due` and in a read by du
 
 A feed is asked for at least one entry. It gives none where the cursor is at the head, and at least one where it is not. A cursor is too old when it is not the empty cursor and names no entry the space's ledger holds. The empty cursor stands before every entry and is never too old. After a restore, a cursor past the restored head names no entry; refusing a cursor of an earlier generation that still names one is the plane's (§9, clause 4).
 
-When a restore or an import answers any error, nothing is put back and the era does not begin: the store holds what it held. A supply may cut the bytes at other places than the sink was given them.
+A backup and an export give the head of each space that holds an entry, and a store holds a ledger, which an import refuses, when any space of it holds an entry. When a restore or an import answers any error, nothing is put back and the era does not begin: the store holds what it held. A supply may cut the bytes at other places than the sink was given them.
 
 ## Ending a process in the middle of a commit
 
@@ -81,7 +81,7 @@ A step is also refused when:
 - an entry takes a time before that of the entry it follows;
 - an entry's author already has an entry under its id.
 
-These are checked in that order, each over the whole step before the next. An entry's author, for an id and for a count, is the principal and the seat it named, or the plane, and never the capacity or the chain of holds it named.
+These are checked in that order, each over the whole step before the next. An entry's author, for an id and for a count, is the principal and the seat it named, the scope's owner, or the plane, and never the capacity or the chain of holds it named; the owner is an author apart from the same principal at a seat.
 
 ## The anchor
 

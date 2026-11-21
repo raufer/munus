@@ -197,7 +197,7 @@ where
             let before = holding(&from, &["a"]).await?;
             let into_itself = from.import(&mut kept.cut(ODD), after(era)).await;
             let what = "an import into a store that holds a ledger";
-            judge::equal(what, &into_itself, &Err(Error::NotEmpty))?;
+            judge::refused_heads(what, &into_itself, Error::NotEmpty)?;
             judge::held(
                 &format!("after {what}"),
                 &holding(&from, &["a"]).await?,
@@ -227,7 +227,7 @@ where
             ];
             for (how, mut supply, at_era, error) in refused {
                 let what = format!("an import {how}");
-                judge::equal(&what, &into.import(&mut supply, at_era).await, &Err(error))?;
+                judge::refused_heads(&what, &into.import(&mut supply, at_era).await, error)?;
                 let now = holding(&into, &["a"]).await?;
                 judge::held(&format!("after {what}"), &now, &empty)?;
             }
@@ -246,8 +246,9 @@ where
 /// Holds that an export taken beside a writer imports as a ledger that was: each space whole at
 /// the head the export gives.
 ///
-/// One writer commits sixty workload steps; once ten have landed, an export is taken on another
-/// handle while it writes. Imported into a new place, the store holds the step that the export's
+/// One writer commits sixty workload steps; once ten have landed, it waits for an export to
+/// begin on another handle, and the export's first chunk waits for the writer's next commit, so
+/// that the export overlaps it, each wait bounded by the factory's patience. Imported into a new place, the store holds the step that the export's
 /// head ends: its facts whole at that head, and its feed exactly the entries of the steps up to
 /// it.
 ///

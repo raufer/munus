@@ -42,7 +42,7 @@ where
             let (place, writer, s, era) = opened(factory).await?;
             let follower = again(factory, &place).await?;
             let stopped = Arc::new(AtomicBool::new(false));
-            let attended = Arc::new(Attended::new(1));
+            let attended = Arc::new(Attended::new(1, factory.patience()));
             let (counted, writer_stopped) = (Arc::clone(&attended), Arc::clone(&stopped));
             let fed = s.clone();
             let following = factory.apart(async move {

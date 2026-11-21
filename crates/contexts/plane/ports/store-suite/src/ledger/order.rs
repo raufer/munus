@@ -71,8 +71,9 @@ where
 /// repeats a revision is refused (§1.1).
 ///
 /// Forty steps of one to four entries land at contiguous revisions, each read back by its id;
-/// an entry two past the head, one at the head, and two of one step at one revision are each
-/// refused as not next, and leave nothing.
+/// an entry two past the head, one at the head, two of one step at one revision, and one of the
+/// next generation at the head's revision or the one before it are each refused as not next,
+/// and leave nothing. One of the next generation at the next revision then lands.
 ///
 /// # Errors
 ///
@@ -88,22 +89,28 @@ where
             let (_place, store, s, era) = opened(factory).await?;
             let last = steps(&store, &s, era, 1, STEPS).await?;
             head_is(&store, &s, last).await?;
-            let p = author("p");
+            let (p, r) = (author("p"), last.revision.0);
             let refused = [
-                vec![entry(at(1, last.revision.0 + 2), STEPS, &p, "gap", b"gap")],
+                vec![entry(at(1, r + 2), STEPS, &p, "gap", b"gap")],
                 vec![entry(last, STEPS, &p, "repeat", b"repeat")],
                 vec![
                     entry(next(last), STEPS, &p, "one", b"one"),
                     entry(next(last), STEPS, &p, "two", b"two"),
                 ],
+                vec![entry(at(2, r), STEPS, &p, "same", b"same")],
+                vec![entry(at(2, r - 1), STEPS, &p, "earlier", b"earlier")],
             ];
             for entries in refused {
                 let answer = commit(&store, step(&s, era, last, entries, Vec::new())).await;
                 judge::refused(&answer, Error::NotNext)?;
             }
             head_is(&store, &s, last).await?;
-            unwritten(&store, &s, &["gap", "repeat", "one", "two"]).await?;
+            let named = ["gap", "repeat", "one", "two", "same", "earlier"];
+            unwritten(&store, &s, &named).await?;
             entries_read_back(&store, &s, era, 1, STEPS).await?;
+            let later = vec![entry(at(2, r + 1), STEPS, &p, "later", b"later")];
+            let answer = commit(&store, step(&s, era, last, later, Vec::new())).await;
+            judge::landed(&answer, at(2, r + 1))?;
             Ok(Ran::Held)
         }
         .await,

@@ -6,8 +6,12 @@
 
 use std::collections::VecDeque;
 use std::future::{Ready, ready};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use store::{Error, Sink, Supply};
+
+use crate::factory::give_way;
 
 /// The size at which a supply cuts the bytes otherwise than they were written: odd, so that it
 /// falls inside whatever a store writes at once.
@@ -22,9 +26,22 @@ pub(crate) struct Kept {
     writes: usize,
     /// The write that answers `unavailable`, or none.
     failing: Option<usize>,
+    /// The writer beside which the bytes are taken, the commits it had made when they began, and
+    /// how many looks the first chunk waits for its next commit; or none.
+    holding: Option<(Arc<Overlap>, u64, u64)>,
 }
 
 impl Kept {
+    /// Returns a sink whose first chunk waits, for at most `patience` looks, until the writer
+    /// beside it has committed once more than it had when the sink was made.
+    pub(crate) fn holding(overlap: Arc<Overlap>, patience: u64) -> Self {
+        let before = overlap.commits.load(Ordering::SeqCst);
+        Self {
+            holding: Some((overlap, before, patience)),
+            ..Self::default()
+        }
+    }
+
     /// Returns a sink whose `n`-th write, from 0, answers that the bytes cannot be kept.
     pub(crate) fn failing(n: usize) -> Self {
         Self {
@@ -35,13 +52,19 @@ impl Kept {
 
     /// Returns a supply of every byte kept, cut as it was written.
     pub(crate) fn as_written(&self) -> Given {
-        Given::of(self.chunks.clone())
+        Given {
+            how: "cut as the sink was given them",
+            ..Given::of(self.chunks.clone())
+        }
     }
 
     /// Returns a supply of every byte kept, cut every `size` bytes.
     pub(crate) fn cut(&self, size: usize) -> Given {
         let all: Vec<u8> = self.chunks.concat();
-        Given::of(all.chunks(size.max(1)).map(<[u8]>::to_vec).collect())
+        Given {
+            how: "cut at another size than the sink was given them",
+            ..Given::of(all.chunks(size.max(1)).map(<[u8]>::to_vec).collect())
+        }
     }
 }
 
@@ -49,11 +72,70 @@ impl Sink for Kept {
     fn write(&mut self, chunk: &[u8]) -> impl Future<Output = Result<(), Error>> + Send {
         let n = self.writes;
         self.writes += 1;
-        if self.failing == Some(n) {
-            return ready(Err(Error::Unavailable));
+        let holding = if n == 0 { self.holding.take() } else { None };
+        let answer = if self.failing == Some(n) {
+            Err(Error::Unavailable)
+        } else {
+            self.chunks.push(chunk.to_vec());
+            Ok(())
+        };
+        async move {
+            if let Some((overlap, before, patience)) = holding {
+                overlap.committed_within(before + 1, patience).await;
+            }
+            answer
         }
-        self.chunks.push(chunk.to_vec());
-        ready(Ok(()))
+    }
+}
+
+/// Holds what a writer and a copy taken beside it say to each other: whether the copy has begun,
+/// how many commits the writer has made, and whether it has ended.
+#[derive(Debug, Default)]
+pub(crate) struct Overlap {
+    /// Whether the copy has begun.
+    begun: AtomicBool,
+    /// How many commits the writer has made.
+    commits: AtomicU64,
+    /// Whether the writer has ended, however it ended.
+    ended: AtomicBool,
+}
+
+impl Overlap {
+    /// Says that the copy has begun.
+    pub(crate) fn begin(&self) {
+        self.begun.store(true, Ordering::SeqCst);
+    }
+
+    /// Counts one more commit of the writer.
+    pub(crate) fn committed(&self) {
+        self.commits.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Says that the writer has ended.
+    pub(crate) fn end(&self) {
+        self.ended.store(true, Ordering::SeqCst);
+    }
+
+    /// Waits, for at most `patience` looks, until the copy has begun; returns whether it has.
+    pub(crate) async fn begun_within(&self, patience: u64) -> bool {
+        for _ in 0..patience {
+            if self.begun.load(Ordering::SeqCst) {
+                return true;
+            }
+            give_way().await;
+        }
+        self.begun.load(Ordering::SeqCst)
+    }
+
+    /// Waits, for at most `patience` looks, until the writer has made `commits` commits or has
+    /// ended.
+    pub(crate) async fn committed_within(&self, commits: u64, patience: u64) {
+        for _ in 0..patience {
+            if self.ended.load(Ordering::SeqCst) || self.commits.load(Ordering::SeqCst) >= commits {
+                return;
+            }
+            give_way().await;
+        }
     }
 }
 
@@ -66,9 +148,16 @@ pub(crate) struct Given {
     reads: usize,
     /// The read that answers `unavailable`, or none.
     failing: Option<usize>,
+    /// How the bytes are cut, or what they are, in words.
+    how: &'static str,
 }
 
 impl Given {
+    /// Returns how the bytes are cut, or what they are, in words.
+    pub(crate) const fn how(&self) -> &'static str {
+        self.how
+    }
+
     /// Returns a supply of these chunks, in their order.
     pub(crate) fn of(chunks: Vec<Vec<u8>>) -> Self {
         Self {
@@ -79,7 +168,10 @@ impl Given {
 
     /// Returns a supply of bytes that are no backup and no export.
     pub(crate) fn nothing_kept() -> Self {
-        Self::of(vec![b"these bytes are no backup and no export".to_vec()])
+        Self {
+            how: "that are no backup and no export",
+            ..Self::of(vec![b"these bytes are no backup and no export".to_vec()])
+        }
     }
 
     /// Returns this supply, whose `n`-th read, from 0, answers that the bytes cannot be read.
@@ -109,7 +201,9 @@ mod tests {
 
     use store::{Error, Sink, Supply};
 
-    use super::{Given, Kept};
+    use std::sync::Arc;
+
+    use super::{Given, Kept, Overlap};
 
     /// Returns what a future gave at its first poll; every future here answers at once.
     fn now<F: Future>(future: F) -> Option<F::Output> {
@@ -199,5 +293,41 @@ mod tests {
             [Ok(b"one".to_vec()), Ok(b"three".to_vec())]
         );
         assert_eq!(read, [Ok(b"x".to_vec()), Err(Error::Unavailable)]);
+    }
+
+    /// A sink held beside a writer answers its first write once the writer has committed again,
+    /// or has ended.
+    ///
+    /// Scenario: a sink made beside a writer that has made two commits, its first write polled
+    /// before and after the writer's next commit; and a sink beside a writer that ended with no
+    /// further commit.
+    ///
+    /// Expected behavior:
+    /// - before the next commit, the first write is not yet answered;
+    /// - after it, the same write is answered, and its chunk is kept;
+    /// - beside a writer that ended, the first write is answered at once.
+    #[test]
+    fn a_sink_held_beside_a_writer_answers_its_first_write_once_the_writer_commits_again() {
+        let overlap = Arc::new(Overlap::default());
+        overlap.committed();
+        overlap.committed();
+        let mut kept = Kept::holding(Arc::clone(&overlap), 1_000);
+        let ended = Arc::new(Overlap::default());
+        ended.end();
+        let mut beside_ended = Kept::holding(Arc::clone(&ended), 1_000);
+        let mut context = Context::from_waker(Waker::noop());
+
+        let (before, after) = {
+            let mut writing = pin!(kept.write(b"one"));
+            let before = writing.as_mut().poll(&mut context);
+            overlap.committed();
+            (before, writing.as_mut().poll(&mut context))
+        };
+        let at_end = now(beside_ended.write(b"two"));
+
+        assert_eq!(before, Poll::Pending);
+        assert_eq!(after, Poll::Ready(Ok(())));
+        assert_eq!(drained(kept.as_written()), [Ok(b"one".to_vec())]);
+        assert_eq!(at_end, Some(Ok(())));
     }
 }

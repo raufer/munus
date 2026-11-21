@@ -21,11 +21,11 @@ use crate::{Broken, Factory, Ran};
 /// its ids with it, and begins the era it is given (§9, clause 4).
 ///
 /// Five workload steps in one space and three in another are backed up, the backup giving each
-/// space's head; five more steps follow in the first. The restore, of the bytes cut otherwise
-/// than they were written, at the era after the store's, gives the backup's heads; the store
-/// then reads at that era, each space at its head with its feed and its facts as they were at the
-/// backup; the ids of the later steps are unwritten, and the sixth step lands again at that era.
-/// It is not run on a store that lacks a backup.
+/// space's head; five more steps follow in the first, and two in the second. The restore, of the
+/// bytes cut otherwise than they were written, at the era after the store's, gives the backup's
+/// heads; the store then reads at that era, each space at its head with its feed and its facts as
+/// they were at the backup; the ids of the later steps in both are unwritten, and the sixth step
+/// lands again at that era. It is not run on a store that lacks a backup.
 ///
 /// # Errors
 ///
@@ -51,12 +51,16 @@ where
             let due = [(a.clone(), head_after(5)), (b.clone(), head_after(3))];
             judge::heads("the backup", &heads, &due)?;
             steps(&store, &a, era, 6, 10).await?;
+            steps(&store, &b, era, 4, 5).await?;
             let restored = restore(&store, &mut kept.cut(ODD), after(era)).await?;
             judge::heads("the restore", &restored, &due)?;
             let now = holding(&store, &["a", "b"]).await?;
             judge::held("after the restore", &now, &at_era(&before, after(era)))?;
             for k in 6..=10 {
                 unwritten(&store, &a, &ids(k)).await?;
+            }
+            for k in 4..=5 {
+                unwritten(&store, &b, &ids(k)).await?;
             }
             steps(&store, &a, after(era), 6, 6).await?;
             Ok(Ran::Held)
@@ -68,8 +72,9 @@ where
 /// Holds that a backup taken beside a writer is of each space at one revision, the head it
 /// gives.
 ///
-/// One writer commits sixty workload steps; once ten have landed, a backup is taken on another
-/// handle while it writes. Restored after the writer has ended, the store holds the step that
+/// One writer commits sixty workload steps; once ten have landed, it waits for a backup to begin
+/// on another handle, and the backup's first chunk waits for the writer's next commit, so that
+/// the backup overlaps it, each wait bounded by the factory's patience. Restored after the writer has ended, the store holds the step that
 /// the backup's head ends: its facts whole at that head, and its feed exactly the entries of the
 /// steps up to it. It is not run on a store that lacks a backup.
 ///
@@ -208,7 +213,7 @@ where
             let before = holding(&store, &["a"]).await?;
             for stale in [moved, after(era)] {
                 let answer = store.restore(&mut kept.cut(ODD), stale).await;
-                judge::equal("the restore at a stale era", &answer, &Err(Error::StaleEra))?;
+                judge::refused_heads("the restore at a stale era", &answer, Error::StaleEra)?;
                 let now = holding(&store, &["a"]).await?;
                 judge::held("after a restore at a stale era", &now, &before)?;
             }
@@ -245,11 +250,7 @@ where
             };
             // jscpd:ignore-end
             let failed = store.backup(&mut Kept::failing(0)).await;
-            judge::equal(
-                "a backup into a failing sink",
-                &failed,
-                &Err(Error::Unavailable),
-            )?;
+            judge::refused_heads("a backup into a failing sink", &failed, Error::Unavailable)?;
             let mut kept = Kept::default();
             backup(&store, &mut kept).await?;
             steps(&store, &a, era, 4, 5).await?;
@@ -269,7 +270,7 @@ where
             ];
             for (what, mut supply, error) in supplies {
                 let answer = store.restore(&mut supply, after(era)).await;
-                judge::equal(&format!("a restore from {what}"), &answer, &Err(error))?;
+                judge::refused_heads(&format!("a restore from {what}"), &answer, error)?;
                 let now = holding(&store, &["a"]).await?;
                 judge::held(&format!("after a restore from {what}"), &now, &before)?;
             }

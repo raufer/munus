@@ -43,8 +43,9 @@ pub trait Beside {
     ) -> impl Future<Output = Result<Option<Kept>, Error>> + Send;
 
     /// Counts a refusal, by its code, its rule and its author, and returns the count after. Its
-    /// author is the principal and the seat it named, or the plane, and never the capacity or
-    /// the chain of holds it named; the nearest names are not counted by.
+    /// author is the principal and the seat it named, the scope's owner, or the plane, and never
+    /// the capacity or the chain of holds it named; the owner is an author apart from the same
+    /// principal at a seat, and the nearest names are not counted by.
     ///
     /// # Errors
     ///

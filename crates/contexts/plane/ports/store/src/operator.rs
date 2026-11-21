@@ -20,8 +20,8 @@ use crate::{Era, Error};
 /// Names what the operator asks of a store, which is no act: a backup, a restore, an export
 /// and an import.
 pub trait Operator {
-    /// Writes a backup of every space, each at one revision, and returns each space's head in
-    /// it.
+    /// Writes a backup of every space, each at one revision, and returns the head in it of each
+    /// space that holds an entry.
     ///
     /// # Errors
     ///
@@ -47,7 +47,8 @@ pub trait Operator {
         era: Era,
     ) -> impl Future<Output = Result<Vec<(Space, Bookmark)>, Error>> + Send;
 
-    /// Writes an export of every space, and returns each space's head in it.
+    /// Writes an export of every space, and returns the head in it of each space that holds an
+    /// entry.
     ///
     /// # Errors
     ///
@@ -63,7 +64,8 @@ pub trait Operator {
     ///
     /// # Errors
     ///
-    /// [`Error::NotEmpty`] when the store holds a ledger; [`Error::StaleEra`] when `era` is not
+    /// [`Error::NotEmpty`] when the store holds a ledger, which it does when any space of it
+    /// holds an entry; [`Error::StaleEra`] when `era` is not
     /// after the store's; [`Error::Unreadable`] when the supply holds no export; what the
     /// supply answers; [`Error::Unavailable`] when the store does not answer;
     /// [`Error::NotBuilt`] when the store has not built the call.

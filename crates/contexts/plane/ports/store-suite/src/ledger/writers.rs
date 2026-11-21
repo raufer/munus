@@ -76,7 +76,7 @@ where
         handles.push(again(factory, place).await?);
     }
     let stopped = Arc::new(AtomicBool::new(false));
-    let attended = Arc::new(Attended::new(READERS));
+    let attended = Arc::new(Attended::new(READERS, factory.patience()));
     let reading: Vec<_> = handles
         .into_iter()
         .enumerate()

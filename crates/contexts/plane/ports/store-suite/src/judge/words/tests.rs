@@ -6,7 +6,7 @@ use kernel::shape::parties::{Author, Plane};
 use store::Era;
 
 use super::{about, few};
-use crate::fixture::{EMPTY, at, at_seat, author, entry, in_capacity, space, step};
+use crate::fixture::{EMPTY, at, at_seat, author, entry, in_capacity, owner, space, step};
 
 /// Returns a step of one entry `x`, by the author given.
 fn by(who: &Author) -> String {
@@ -17,20 +17,21 @@ fn by(who: &Author) -> String {
 /// A step's words name each entry's author, so that two steps that differ in the author alone
 /// read apart.
 ///
-/// Scenario: four steps of one entry under the id `x`, the same but for its author: a principal
+/// Scenario: five steps of one entry under the id `x`, the same but for its author: a principal
 /// at its own agent's seat; the same principal and seat in the capacity of another seat and
 /// under a chain of holds, which is the same author of an id; the same principal at another
-/// seat; and the plane.
+/// seat; the same principal as the scope's owner; and the plane.
 ///
 /// Expected behavior:
 /// - each step's words are given whole, its entry with its author;
-/// - the four read apart.
+/// - the five read apart.
 #[test]
 fn a_step_s_words_name_each_entry_s_author() {
     let words = [
         by(&author("p")),
         by(&in_capacity("p")),
         by(&at_seat("p", "elsewhere")),
+        by(&owner("p")),
         by(&Author::Plane(Plane)),
     ];
 
@@ -44,12 +45,13 @@ fn a_step_s_words_name_each_entry_s_author() {
                  generations [3]]"
             ),
             format!("{start}`p` at `a/agent/elsewhere`]"),
+            format!("{start}`p` as the scope's owner]"),
             format!("{start}the plane]"),
         ]
     );
     let mut apart = words.to_vec();
     apart.dedup();
-    assert_eq!(apart.len(), 4);
+    assert_eq!(apart.len(), 5);
 }
 
 /// A list says its first eight items and how many more, however long it is.

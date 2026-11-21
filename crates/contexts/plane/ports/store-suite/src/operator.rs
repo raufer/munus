@@ -16,7 +16,7 @@
 
 mod bytes;
 
-use bytes::Kept;
+use bytes::{Given, Kept, Overlap};
 mod export;
 mod restore;
 
@@ -35,15 +35,14 @@ pub use restore::{
 };
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use kernel::shape::ledger::{Bookmark, Space};
-use store::{By, Capability, Courier, Era, Followers, Ledger, Operator, Sink, Store, Supply};
+use store::{By, Capability, Courier, Era, Followers, Ledger, Operator, Sink, Store};
 
 use crate::calls::{fed_whole, head, opened, read, steps};
-use crate::factory::{answered, fresh, give_way};
-use crate::fixture::{head_after, party, space};
-use crate::judge::Held;
+use crate::factory::{answered, fresh};
+use crate::fixture::{party, space};
+use crate::judge::{self, Held};
 use crate::{Broken, Factory, Ran, Run};
 
 /// Names each clause of the operator, as its function is named.
@@ -287,12 +286,28 @@ async fn backup<S: Operator, K: Sink + Send>(
 }
 
 /// Returns the heads a restore gave, or what the store answered in place of them.
-async fn restore<S: Operator, K: Supply + Send>(
+async fn restore<S: Operator>(
     store: &S,
-    from: &mut K,
+    from: &mut Given,
     era: Era,
 ) -> Result<Vec<(Space, Bookmark)>, String> {
-    answered("restore", store.restore(from, era).await)
+    put(store, Taken::Backup, from, era).await
+}
+
+/// Returns the heads a restore of a backup, or an import of an export, gave, or what the store
+/// answered in place of them, saying how the bytes were cut.
+async fn put<S: Operator>(
+    store: &S,
+    taken: Taken,
+    from: &mut Given,
+    era: Era,
+) -> Result<Vec<(Space, Bookmark)>, String> {
+    let how = from.how();
+    let (call, answer) = match taken {
+        Taken::Backup => ("restore", store.restore(from, era).await),
+        Taken::Export => ("import", store.import(from, era).await),
+    };
+    answer.map_err(|error| format!("`{call}` of bytes {how} answered `{}`", error.code()))
 }
 
 /// Returns the heads an export gave, or what the store answered in place of them.
@@ -304,12 +319,12 @@ async fn export<S: Operator, K: Sink + Send>(
 }
 
 /// Returns the heads an import gave, or what the store answered in place of them.
-async fn import<S: Operator, K: Supply + Send>(
+async fn import<S: Operator>(
     store: &S,
-    from: &mut K,
+    from: &mut Given,
     era: Era,
 ) -> Result<Vec<(Space, Bookmark)>, String> {
-    answered("import", store.import(from, era).await)
+    put(store, Taken::Export, from, era).await
 }
 
 /// Names what a clause takes of a store beside a writer: a backup or an export.
@@ -321,9 +336,11 @@ enum Taken {
     Export,
 }
 
-/// Commits sixty workload steps on `writer`, through [`Factory::apart`]; once ten have landed,
-/// takes a backup or an export on `other` while it writes; returns the heads it gave and its
-/// bytes, once the writer has ended.
+/// Commits sixty workload steps on `writer`, through [`Factory::apart`], and takes a backup or
+/// an export on `other` that overlaps at least one of its commits: once ten have landed, the
+/// writer waits until the copy has begun, and the copy's first chunk waits until the writer has
+/// committed once more. Each wait is bounded by the factory's patience. Returns the heads the
+/// copy gave and its bytes, once the writer has ended.
 async fn taken_beside_a_writer<F: Factory>(
     factory: &F,
     (writer, other): (F::Opened, &F::Opened),
@@ -334,20 +351,33 @@ where
     F::Opened: Ledger + Operator,
 {
     const STEPS: u64 = 60;
-    let done = Arc::new(AtomicBool::new(false));
-    let (ended, written) = (Arc::clone(&done), a.clone());
-    let writing = factory.apart(async move {
-        let wrote = steps(&writer, &written, era, 1, STEPS).await;
-        ended.store(true, Ordering::SeqCst);
+    const BEGIN: u64 = 10;
+    let (overlap, patience) = (Arc::new(Overlap::default()), factory.patience());
+    let (writing, written) = (Arc::clone(&overlap), a.clone());
+    let wrote = factory.apart(async move {
+        let mut wrote = Ok(());
+        for k in 1..=STEPS {
+            wrote = steps(&writer, &written, era, k, k).await.map(drop);
+            if wrote.is_err() {
+                break;
+            }
+            writing.committed();
+            if k == BEGIN && !writing.begun_within(patience).await {
+                wrote = Err(judge::unbegun(BEGIN, patience));
+                break;
+            }
+        }
+        writing.end();
         wrote
     });
-    once_written(other, a, head_after(10), &done).await?;
-    let mut kept = Kept::default();
+    overlap.committed_within(BEGIN, patience).await;
+    overlap.begin();
+    let mut kept = Kept::holding(Arc::clone(&overlap), patience);
     let heads = match taken {
         Taken::Backup => backup(other, &mut kept).await,
         Taken::Export => export(other, &mut kept).await,
     };
-    writing.await?;
+    wrote.await?;
     Ok((heads?, kept))
 }
 
@@ -380,17 +410,4 @@ where
     let mut kept = Kept::default();
     export(&from, &mut kept).await?;
     Ok((place, from, a, era, kept))
-}
-
-/// Waits until a space's head is at `least` or past it, or the writer is done.
-async fn once_written<L: Ledger>(
-    store: &L,
-    s: &Space,
-    least: Bookmark,
-    done: &AtomicBool,
-) -> Result<(), String> {
-    while !done.load(Ordering::SeqCst) && head(store, s).await?.head < least {
-        give_way().await;
-    }
-    Ok(())
 }

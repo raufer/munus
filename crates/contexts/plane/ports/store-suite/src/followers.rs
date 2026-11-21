@@ -170,7 +170,7 @@ async fn page<S: Followers>(
     after: Bookmark,
     limit: usize,
 ) -> Result<Vec<store::Fed>, String> {
-    let what = format!("the feed of `{}` from {}", space.0.0, judge::shown(after));
+    let what = format!("the feed of `{}`", space.0.0);
     judge::page(&what, feed(store, space, after, limit).await?, after, limit)
 }
 
