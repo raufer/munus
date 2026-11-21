@@ -420,14 +420,14 @@ fn a_binding_that_is_not_the_capacity_named_is_a_fault_each_way_it_differs() {
     for (found, named, expected) in cases {
         let chain = chain(Some(found.clone()));
         let attending = acting::attending(&ana, &at, Some(&chain)).unwrap().unwrap();
-        let held = capacity::held(&attending, Some(&named)).map(|held| {
-            held == Some(capacity::InCapacity::Held {
+        let fits = capacity::held(&attending, Some(&named)).map(|lent| {
+            lent == Some(capacity::InCapacity::Held {
                 named: &named,
                 binding: &found,
                 seat: &seat("team", "x"),
             })
         });
-        assert_eq!(held, expected, "{named:?}");
+        assert_eq!(fits, expected, "{named:?}");
     }
 }
 
