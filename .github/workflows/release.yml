@@ -413,6 +413,21 @@ jobs:
           mkdir bundles
           cp "$PROVENANCE" "bundles/$NAME.provenance.sigstore.json"
           cp "$SBOM" "bundles/$NAME.sbom.sigstore.json"
+      # The check that the release on GitHub runs on every bundle before it
+      # attaches one, run here first, before anything is published.
+      - name: Check both bundles against each subject and this workflow's identity
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ matrix.name }}
+          WORKFLOW: ${{ github.repository }}/.github/workflows/release.yml
+          # This run's commit: a bundle of another run, on `main` or not, is refused.
+          SHA: ${{ github.sha }}
+        run: |
+          while read -r subject; do
+            gh attestation verify "$subject" --bundle "bundles/$NAME.provenance.sigstore.json" --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SHA" --signer-digest "$SHA" --predicate-type https://slsa.dev/provenance/v1
+            gh attestation verify "$subject" --bundle "bundles/$NAME.sbom.sigstore.json" --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SHA" --signer-digest "$SHA" --predicate-type https://cyclonedx.org/bom
+          done <<< "$SUBJECTS"
       - if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -714,9 +729,6 @@ jobs:
       contents: read
       actions: read # to read the environment `release`
       id-token: write # to exchange the run's identity for a short-lived publishing credential
-    env:
-      npm_config_registry: https://registry.npmjs.org/
-      npm_config_offline: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -753,6 +765,9 @@ jobs:
           shopt -s nullglob
           python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload artefacts/*.tgz
       - name: Stage each platform's package, then the package that chooses, for the owner's approval
+        env:
+          npm_config_registry: https://registry.npmjs.org/
+          npm_config_offline: "false"
         run: |
           python3 -I packaging/package.py npm-can-stage "$(npm --version)"
           # Every platform's package first, the package that chooses last.
@@ -776,34 +791,72 @@ jobs:
     permissions:
       contents: write # to make the release and attach its assets
       actions: read # to read the environment `release`
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: ${{ fromJSON(needs.plan.outputs.names).tag }}
-      SHA: ${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Refuse unless the environment `release` is a gate
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 -I packaging/gate.py
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: digests
           path: sums
+      # Only the artefacts the release attaches, or whose bundles it checks,
+      # each by its name: nothing another job uploads lands beside them.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: platform-*
           path: artefacts
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: crates
+          path: artefacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: chooser
+          path: artefacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notices
+          path: artefacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: boms
+          path: artefacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: attestation-*
+          path: artefacts
+          merge-multiple: true
+      - name: Check every bundle against each subject and this workflow's identity, and that the bundles are the release's own
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ github.repository }}/.github/workflows/release.yml
+          # This run's commit: a bundle of another run, on `main` or not, is refused.
+          SHA: ${{ github.sha }}
+        run: |
+          python3 -I packaging/package.py attestations --bundles artefacts --subjects artefacts > checks.txt
+          while read -r predicate bundle subject; do
+            gh attestation verify "$subject" --bundle "$bundle" --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SHA" --signer-digest "$SHA" --predicate-type "$predicate"
+          done < checks.txt
       - name: Check the signed approval, and what this job uploads against the signed sums
         env:
           APPROVAL: ${{ inputs.approval }}
           EXPIRES: ${{ inputs.expires }}
         run: |
           shopt -s nullglob
-          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json
+          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload artefacts/*.tar.gz artefacts/*.whl artefacts/*.tgz artefacts/*.crate artefacts/*-third-party-notices.txt artefacts/*.cdx.json
       - name: Make the release as a draft, attach each asset it does not hold, then publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ fromJSON(needs.plan.outputs.names).tag }}
+          SHA: ${{ github.sha }}
         run: |
-          assets=(artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json artefacts/*.sigstore.json artefacts/SHA256SUMS)
+          # The bundles checked above, and the sums the signature covers.
+          assets=(artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json artefacts/*.sigstore.json sums/SHA256SUMS)
           python3 -I packaging/published.py github "$TAG" "${assets[@]}" > left.txt
           if ! gh release view "$TAG" > /dev/null 2>&1; then
             gh release create "$TAG" --draft --target "$SHA" --title "$TAG" --notes "The release $TAG: what it holds and how to verify each artefact is docs/release.md."

@@ -6,13 +6,15 @@
 //! An entry is judged inside the run of the stage that produces its lint, and
 //! only there: a run that did not run that stage cannot call it stale. Inside
 //! that run it is judged when its path lies in what the stage covered
-//! ([`Covers`]), and when the stage reported no failed tool and no fault of
+//! ([`Covers`]), every path in a run over the whole workspace, and when the
+//! stage reported no failed tool and no fault of
 //! its own inputs, a finding under its own name, such as `[map]`. A change
 //! to the list itself runs each such stage over the whole workspace, so that
 //! every entry is judged, and a removed one shows its finding again.
 
 use std::collections::BTreeMap;
 
+use crate::affected::{self, Scope};
 use crate::context::{Change, Context};
 use crate::finding::{Finding, Outcome};
 use crate::known::list::{self, Covers, Entry, List, PATH, Producer, fault};
@@ -118,9 +120,11 @@ pub fn judge(
             .findings
             .iter()
             .any(|found| found.lint == producer.stage);
-    let folders = match producer.covers {
-        Covers::Crates => Some(crate_folders(context)),
-        Covers::Workspace => None,
+    // A run over the whole workspace covers every path, so that an entry of
+    // a path in no crate is judged there, and found stale.
+    let folders = match (producer.covers, affected::scope(context)) {
+        (Covers::Workspace, _) | (Covers::Crates, Scope::Workspace) => None,
+        (Covers::Crates, Scope::Nothing | Scope::Crates(_)) => Some(crate_folders(context)),
     };
     let covered = |path: &str| {
         folders.as_ref().is_none_or(|folders| {

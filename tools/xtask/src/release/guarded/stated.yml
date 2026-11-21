@@ -1,0 +1,692 @@
+# SPDX-License-Identifier: Apache-2.0
+# The forms that the stage `release` states for the release's workflow
+# (`guarded/stated.rs`): its own `defaults` and `env`, which reach every job,
+# and, step by step, each job that holds a credential or makes and checks
+# the sums, every job one of those reads, by its outputs or an artefact
+# (`guarded/reach.rs`), and `review`, for what it shows the person who signs:
+# all of the workflow but `prove`, `prove-musl` and `verify`, which only read
+# and fail a run. A step's `name` is free text and an action is compared up
+# to its `@`, whose commit the record of the held jobs holds; every other
+# key is held as written. A change to one of these jobs changes this file
+# in the same change.
+defaults:
+  run:
+    # A failed command stops its step, in a pipe too, and so does an unset
+    # variable.
+    shell: bash --noprofile --norc -euo pipefail {0}
+env:
+  CARGO_TERM_COLOR: never
+  # No job but a publishing one reaches a registry of ours: npm's registry is
+  # an address that nothing listens on, and npm runs offline.
+  npm_config_registry: http://127.0.0.1:9/
+  npm_config_offline: "true"
+  npm_config_update_notifier: "false"
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      platforms: ${{ steps.plan.outputs.platforms }}
+      musl: ${{ steps.plan.outputs.musl }}
+      bundles: ${{ steps.plan.outputs.bundles }}
+      names: ${{ steps.plan.outputs.names }}
+    steps:
+      - name: Refuse to publish from any ref but `main`, or from a private repository
+        env:
+          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+          REF: ${{ github.ref }}
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$PUBLISH" = true ] && [ "$REF" != refs/heads/main ]; then
+            echo "A release publishes from \`refs/heads/main\` alone, and this run was started on \`$REF\`: start it from \`main\`, or untick \`publish\` for a dry run."
+            exit 1
+          fi
+          if [ "$PUBLISH" = true ] && [ "$PRIVATE" = true ]; then
+            echo "A release publishes from a public repository alone, and this one is private: untick \`publish\` for a dry run."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        name: Read the platforms and the artefacts from packaging/release.toml
+        run: |
+          python3 --version
+          platforms=$(python3 -I packaging/package.py matrix)
+          musl=$(python3 -I packaging/package.py matrix --musl)
+          bundles=$(python3 -I packaging/package.py bundles --within artefacts)
+          names=$(python3 -I packaging/package.py version)
+          {
+            echo "platforms=$platforms"
+            echo "musl=$musl"
+            echo "bundles=$bundles"
+            echo "names=$names"
+          } >> "$GITHUB_OUTPUT"
+          python3 -I packaging/package.py files
+  review:
+    name: what the release changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # to read the environment `release`, as the publishing jobs do
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Write the commits, the paths and the crates that changed since the last published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I packaging/review.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Say whether the environment `release` is a gate, as a publishing job will
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I packaging/gate.py --report | tee -a "$GITHUB_STEP_SUMMARY"
+  build:
+    name: build ${{ matrix.target }}
+    needs: [plan, boms]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.platforms) }}
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned toolchain and the target
+        run: |
+          rustup toolchain install
+          rustup target add "$TARGET"
+          rustc --version
+      - name: Build the program
+        run: cargo build --release --locked -p munus --target "$TARGET"
+      - id: pins
+        name: Read uv's pin
+        run: |
+          uv=$(python3 -I packaging/package.py pin uv)
+          echo "uv=$uv" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ steps.pins.outputs.uv }}
+          enable-cache: false
+      - name: Install hatchling and what it needs, each by its hash in the lock, and check their licences
+        run: |
+          uv venv --no-config --python "$(python3 -I packaging/package.py runtime python)" wheel-env
+          uv pip install --no-config --python wheel-env --require-hashes --only-binary :all: -r packaging/wheel/build.txt
+          wheel-env/bin/python -I packaging/package.py build-licences
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notices
+          path: notices
+      - name: Pack the archive, the wheel (by hatchling) and the npm package, each with the one binary
+        run: |
+          wheel-env/bin/python --version
+          wheel-env/bin/python -I packaging/package.py platform --target "$TARGET" --binary "target/$TARGET/release/munus" --notices "notices/$(python3 -I packaging/package.py notices-name)" --out out
+          shasum -a 256 "target/$TARGET/release/munus" out/*.tar.gz out/*.whl out/*.tgz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: platform-${{ matrix.target }}
+          path: |
+            out/*.tar.gz
+            out/*.whl
+            out/*.tgz
+          if-no-files-found: error
+          retention-days: 14
+  crates:
+    name: crates
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - name: Fetch the dependencies that Cargo.lock names
+        run: cargo fetch --locked
+      # `cargo package` verifies each crate by building it from its package,
+      # as `cargo publish --dry-run` does, offline: the dry run asks no
+      # registry about this project's crates. The publishing job does not
+      # build them again (`--no-verify`).
+      - name: Package each published crate, in the order of their dependencies, and verify each by building it, offline
+        run: |
+          args=()
+          while read -r crate; do args+=(-p "$crate"); done < <(python3 -I packaging/package.py crates)
+          cargo package --locked --offline "${args[@]}"
+          mkdir out
+          cp target/package/*.crate out/
+          shasum -a 256 out/*.crate
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crates
+          path: out/*.crate
+          if-no-files-found: error
+          retention-days: 14
+  chooser:
+    name: npm package that chooses
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notices
+          path: notices
+      - id: node
+        name: Read the release's Node, exactly
+        run: echo "version=$(python3 -I packaging/package.py runtime node)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: platform-*
+          path: platforms
+          merge-multiple: true
+      - name: Pack the package, and write its bill of materials with npm, listing the four platforms' packages
+        run: |
+          npm --version
+          file=$(python3 -I packaging/package.py chooser --notices "notices/$(python3 -I packaging/package.py notices-name)" --out out)
+          # A folder that is never packed: the package's manifest with its
+          # optional dependencies at this run's own platform packages, so
+          # that npm writes a lockfile of all four, offline, whatever this
+          # runner's platform, and `npm sbom` reads it.
+          python3 -I packaging/package.py bom-folder --platforms platforms --out bom/munus
+          (cd bom/munus && npm install --package-lock-only --ignore-scripts > /dev/null)
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          (cd bom/munus && npm sbom --package-lock-only --sbom-format cyclonedx) > "$file.cdx.json"
+          (cd bom/munus && npm sbom --package-lock-only --sbom-format cyclonedx) > again.cdx.json
+          python3 -I packaging/package.py steady-bom "$file.cdx.json" again.cdx.json
+          cmp "$file.cdx.json" again.cdx.json
+          python3 -c 'import json,sys; print([c["name"] for c in json.load(open(sys.argv[1]))["components"]])' "$file.cdx.json"
+          shasum -a 256 out/*.tgz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chooser
+          path: |
+            out/*.tgz
+            out/*.cdx.json
+          if-no-files-found: error
+          retention-days: 14
+  boms:
+    name: bills of materials
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pins
+        name: Read uv's pin
+        run: |
+          uv=$(python3 -I packaging/package.py pin uv)
+          echo "uv=$uv" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ steps.pins.outputs.uv }}
+          enable-cache: false
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - name: Install cargo-cyclonedx at its pin
+        run: |
+          pin=$(python3 -I packaging/package.py pin cargo-cyclonedx)
+          cargo install --locked cargo-cyclonedx --version "$pin"
+      - name: Install cargo-about at its pin
+        run: |
+          pin=$(python3 -I packaging/package.py pin cargo-about)
+          cargo install --locked --features cli cargo-about --version "$pin"
+      - name: Check the release's tools against their pins
+        run: cargo xtask doctor --release
+      - name: Write a bill of materials for the program on each platform, and for each crate, twice, the same bytes from the commit
+        run: |
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          python3 -I packaging/package.py boms --out out
+          python3 -I packaging/package.py boms --out again
+          diff -r out again
+      - name: Write the notices of every crate the program links, and hold them against the bills
+        run: |
+          mkdir -p notices
+          notices="notices/$(python3 -I packaging/package.py notices-name)"
+          cargo about generate --locked --config packaging/notices/about.toml --manifest-path crates/hosts/munus/Cargo.toml -o "$notices" packaging/notices/notices.hbs
+          cargo tree --locked -p munus -e normal --target all --prefix none -f '{p}' > tree.txt
+          python3 -I packaging/package.py notices-cover --notices "$notices" --boms out --tree tree.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notices
+          path: notices/*-third-party-notices.txt
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: boms
+          path: out/*.cdx.json
+          if-no-files-found: error
+          retention-days: 14
+  digests:
+    name: digests
+    needs: [build, crates, chooser, boms]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artefacts
+          merge-multiple: true
+      - name: Check that the run made every artefact the release names, and nothing else
+        run: |
+          python3 -I packaging/package.py files > expected.txt
+          (cd artefacts && ls -1) | sort > made.txt
+          diff -u expected.txt made.txt
+      - name: List each artefact with its size and digest
+        run: |
+          {
+            echo "## Artefacts"
+            echo
+            echo "| Artefact | Bytes | SHA-256 |"
+            echo "|---|---:|---|"
+            for file in artefacts/*; do
+              echo "| \`$(basename "$file")\` | $(stat -c %s "$file") | \`$(sha256sum "$file" | cut -d' ' -f1)\` |"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd artefacts && sha256sum -- *) > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests
+          path: SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+  attest:
+    name: attest ${{ matrix.name }}
+    needs: [plan, digests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # to sign the attestations with the run's identity
+      attestations: write # to store them with the repository
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.bundles) }}
+    env:
+      SUBJECTS: ${{ matrix.subjects }}
+      BOM: ${{ matrix.bom }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artefacts
+          merge-multiple: true
+      - name: Name the subjects and their bill of materials
+        run: |
+          echo "subjects:"
+          while read -r subject; do sha256sum "$subject"; done <<< "$SUBJECTS"
+          echo "bill of materials: $BOM"
+          head -c 400 "$BOM"; echo
+      # Only a real release is attested: a dry run, and any run of a private
+      # repository, names the subjects and their digests above and attests
+      # nothing.
+      - id: provenance
+        name: Attest the build's provenance
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ matrix.subjects }}
+      - id: bom
+        name: Attest the bill of materials
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ matrix.subjects }}
+          sbom-path: ${{ matrix.bom }}
+      - name: Keep both bundles, for the release on GitHub
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
+        env:
+          NAME: ${{ matrix.name }}
+          PROVENANCE: ${{ steps.provenance.outputs.bundle-path }}
+          SBOM: ${{ steps.bom.outputs.bundle-path }}
+        run: |
+          mkdir bundles
+          cp "$PROVENANCE" "bundles/$NAME.provenance.sigstore.json"
+          cp "$SBOM" "bundles/$NAME.sbom.sigstore.json"
+      # The check that the release on GitHub runs on every bundle before it
+      # attaches one, run here first, before anything is published.
+      - name: Check both bundles against each subject and this workflow's identity
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ matrix.name }}
+          WORKFLOW: ${{ github.repository }}/.github/workflows/release.yml
+          # This run's commit: a bundle of another run, on `main` or not, is refused.
+          SHA: ${{ github.sha }}
+        run: |
+          while read -r subject; do
+            gh attestation verify "$subject" --bundle "bundles/$NAME.provenance.sigstore.json" --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SHA" --signer-digest "$SHA" --predicate-type https://slsa.dev/provenance/v1
+            gh attestation verify "$subject" --bundle "bundles/$NAME.sbom.sigstore.json" --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SHA" --signer-digest "$SHA" --predicate-type https://cyclonedx.org/bom
+          done <<< "$SUBJECTS"
+      - if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: attestation-${{ matrix.name }}
+          path: bundles/*.sigstore.json
+          if-no-files-found: error
+          retention-days: 14
+  approval:
+    name: the signed approval
+    needs: [plan, digests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: digests
+          path: sums
+      - name: Check the signed approval against this run's own facts
+        env:
+          APPROVAL: ${{ inputs.approval }}
+          EXPIRES: ${{ inputs.expires }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          ssh -V
+          if [ "$PUBLISH" = true ]; then
+            python3 -I packaging/approval.py gate --sums sums/SHA256SUMS
+          else
+            python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --report | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+  publish-crates:
+    name: publish to crates.io
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
+    needs: [publish-npm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+      actions: read # to read the environment `release`
+      id-token: write # to exchange the run's identity for a short-lived publishing credential
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Refuse unless the environment `release` is a gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I packaging/gate.py
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: digests
+          path: sums
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: crates
+          path: attested
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      # `--no-verify`, here and below: the job `crates` built each crate from
+      # its package already, and the bytes do not change (the check below).
+      # Verifying again would compile every dependency's build script and
+      # procedural macro beside the right to mint a publishing credential.
+      - name: Package the crates again, without building them, and check each is the file that was attested
+        run: |
+          cargo fetch --locked
+          args=()
+          while read -r crate; do args+=(-p "$crate"); done < <(python3 -I packaging/package.py crates)
+          cargo package --locked --offline --no-verify "${args[@]}"
+          for file in attested/*.crate; do
+            cmp "$file" "target/package/$(basename "$file")"
+          done
+      - id: left
+        name: Ask crates.io which crates of this release it holds
+        run: |
+          python3 -I packaging/published.py crates attested > left.txt
+          cat left.txt
+          count=$(wc -l < left.txt | tr -d ' ')
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+      - name: Check the signed approval, and what this job uploads against the signed sums
+        env:
+          APPROVAL: ${{ inputs.approval }}
+          EXPIRES: ${{ inputs.expires }}
+        run: |
+          shopt -s nullglob
+          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload attested/*.crate
+      - id: auth
+        if: ${{ steps.left.outputs.count != '0' }}
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Publish each crate that crates.io does not hold, in the order of their dependencies, without building them
+        if: ${{ steps.left.outputs.count != '0' }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          args=()
+          while read -r flag name; do args+=("$flag" "$name"); done < left.txt
+          cargo publish --locked --no-verify "${args[@]}"
+  publish-pypi:
+    name: publish to PyPI
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
+    needs: [publish-crates]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      actions: read # to read the environment `release`
+      id-token: write # to exchange the run's identity for a short-lived publishing credential
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Refuse unless the environment `release` is a gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I packaging/gate.py
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: digests
+          path: sums
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: platform-*
+          path: artefacts
+          merge-multiple: true
+      - id: left
+        name: Keep the wheels that PyPI does not hold
+        run: |
+          mkdir wheels
+          python3 -I packaging/published.py pypi artefacts > left.txt
+          while read -r wheel; do mv "$wheel" wheels/; done < left.txt
+          ls -l wheels
+          if [ -s left.txt ]; then python3 -I packaging/package.py check-wheel wheels/*.whl; fi
+          count=$(wc -l < left.txt | tr -d ' ')
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+      - name: Check the signed approval, and what this job uploads against the signed sums
+        env:
+          APPROVAL: ${{ inputs.approval }}
+          EXPIRES: ${{ inputs.expires }}
+        run: |
+          shopt -s nullglob
+          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload wheels/*.whl
+      - name: Check the PyPI action's image by its digest, seconds before the action pulls the same tag
+        env:
+          IMAGE: ghcr.io/pypa/gh-action-pypi-publish:7245906fb61fa33a13554f9d5fb856fe61758086
+          IMAGE_DIGEST: sha256:411241df99067c98b6d08fd8e26d14e86740a22460599c2af571e6dc26e27ffc
+        run: python3 -I packaging/package.py image-digest
+      - if: ${{ steps.left.outputs.count != '0' }}
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: wheels/
+  publish-npm:
+    name: stage on npm
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
+    needs: [review, attest, prove, prove-musl, approval]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      actions: read # to read the environment `release`
+      id-token: write # to exchange the run's identity for a short-lived publishing credential
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Refuse unless the environment `release` is a gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I packaging/gate.py
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: digests
+          path: sums
+      - id: node
+        name: Read the release's Node, exactly
+        run: echo "version=$(python3 -I packaging/package.py runtime node)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: platform-*
+          path: artefacts
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: chooser
+          path: artefacts
+      - name: Check the signed approval, and what this job uploads against the signed sums
+        env:
+          APPROVAL: ${{ inputs.approval }}
+          EXPIRES: ${{ inputs.expires }}
+        run: |
+          shopt -s nullglob
+          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload artefacts/*.tgz
+      - name: Stage each platform's package, then the package that chooses, for the owner's approval
+        env:
+          npm_config_registry: https://registry.npmjs.org/
+          npm_config_offline: "false"
+        run: |
+          python3 -I packaging/package.py npm-can-stage "$(npm --version)"
+          # Every platform's package first, the package that chooses last.
+          order=$(python3 -I packaging/package.py npm-order --within artefacts)
+          mapfile -t files <<< "$order"
+          python3 -I packaging/published.py npm "${files[@]}" > left.txt
+          if [ ! -s left.txt ]; then echo "npm holds every package of this release."; exit 0; fi
+          # The job runs only on a public repository, from which npm makes
+          # provenance.
+          while read -r file; do npm stage publish --provenance "$file"; done < left.txt
+  publish-github:
+    name: release on GitHub
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
+    needs: [plan, publish-pypi]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write # to make the release and attach its assets
+      actions: read # to read the environment `release`
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Refuse unless the environment `release` is a gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I packaging/gate.py
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: digests
+          path: sums
+      # Only the artefacts the release attaches, or whose bundles it checks,
+      # each by its name: nothing another job uploads lands beside them.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: platform-*
+          path: artefacts
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: crates
+          path: artefacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: chooser
+          path: artefacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notices
+          path: artefacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: boms
+          path: artefacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: attestation-*
+          path: artefacts
+          merge-multiple: true
+      - name: Check every bundle against each subject and this workflow's identity, and that the bundles are the release's own
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ github.repository }}/.github/workflows/release.yml
+          # This run's commit: a bundle of another run, on `main` or not, is refused.
+          SHA: ${{ github.sha }}
+        run: |
+          python3 -I packaging/package.py attestations --bundles artefacts --subjects artefacts > checks.txt
+          while read -r predicate bundle subject; do
+            gh attestation verify "$subject" --bundle "$bundle" --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SHA" --signer-digest "$SHA" --predicate-type "$predicate"
+          done < checks.txt
+      - name: Check the signed approval, and what this job uploads against the signed sums
+        env:
+          APPROVAL: ${{ inputs.approval }}
+          EXPIRES: ${{ inputs.expires }}
+        run: |
+          shopt -s nullglob
+          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload artefacts/*.tar.gz artefacts/*.whl artefacts/*.tgz artefacts/*.crate artefacts/*-third-party-notices.txt artefacts/*.cdx.json
+      - name: Make the release as a draft, attach each asset it does not hold, then publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ fromJSON(needs.plan.outputs.names).tag }}
+          SHA: ${{ github.sha }}
+        run: |
+          # The bundles checked above, and the sums the signature covers.
+          assets=(artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json artefacts/*.sigstore.json sums/SHA256SUMS)
+          python3 -I packaging/published.py github "$TAG" "${assets[@]}" > left.txt
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --draft --target "$SHA" --title "$TAG" --notes "The release $TAG: what it holds and how to verify each artefact is docs/release.md."
+          fi
+          if [ -s left.txt ]; then
+            mapfile -t left < left.txt
+            gh release upload "$TAG" "${left[@]}"
+          fi
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ]; then
+            gh release edit "$TAG" --draft=false
+          fi

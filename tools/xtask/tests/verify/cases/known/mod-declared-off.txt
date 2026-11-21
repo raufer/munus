@@ -1,0 +1,1790 @@
+=== case mod-declared-off: `cargo xtask verify --fast` exited 1
+
+=== verify
+[TEST-016] tools/replay/tests/replay/form.rs:22: The change marks `mod form;` of `tools/replay/tests/replay/main.rs` to be skipped, so the test `the_committed_schemas_are_what_the_types_give` of this file may not be compiled, and no commit of the branch carries a `Test-Change` trailer that names it. — fix: Keep the test and change the code, or add the trailer `Test-Change: tools/replay/tests/replay/form.rs::the_committed_schemas_are_what_the_types_give <reason>` to a commit of the branch.
+[TEST-016] tools/replay/tests/replay/form.rs:43: The change marks `mod form;` of `tools/replay/tests/replay/main.rs` to be skipped, so the test `every_line_of_the_tool_s_own_vectors_meets_the_schema_but_the_one_written_to_break_it` of this file may not be compiled, and no commit of the branch carries a `Test-Change` trailer that names it. — fix: Keep the test and change the code, or add the trailer `Test-Change: tools/replay/tests/replay/form.rs::every_line_of_the_tool_s_own_vectors_meets_the_schema_but_the_one_written_to_break_it <reason>` to a commit of the branch.
+[TEST-016] tools/replay/tests/replay/form.rs:78: The change marks `mod form;` of `tools/replay/tests/replay/main.rs` to be skipped, so the test `a_line_not_in_the_form_is_refused_with_its_line_and_what_is_wrong` of this file may not be compiled, and no commit of the branch carries a `Test-Change` trailer that names it. — fix: Keep the test and change the code, or add the trailer `Test-Change: tools/replay/tests/replay/form.rs::a_line_not_in_the_form_is_refused_with_its_line_and_what_is_wrong <reason>` to a commit of the branch.
+[TEST-016] tools/replay/tests/replay/form.rs:135: The change marks `mod form;` of `tools/replay/tests/replay/main.rs` to be skipped, so the test `every_answer_that_the_table_of_reads_gives_is_in_the_form` of this file may not be compiled, and no commit of the branch carries a `Test-Change` trailer that names it. — fix: Keep the test and change the code, or add the trailer `Test-Change: tools/replay/tests/replay/form.rs::every_answer_that_the_table_of_reads_gives_is_in_the_form <reason>` to a commit of the branch.
+[TEST-016] tools/replay/tests/replay/form.rs:161: The change marks `mod form;` of `tools/replay/tests/replay/main.rs` to be skipped, so the test `a_field_the_format_gains_is_passed_on_to_the_driver_as_it_is` of this file may not be compiled, and no commit of the branch carries a `Test-Change` trailer that names it. — fix: Keep the test and change the code, or add the trailer `Test-Change: tools/replay/tests/replay/form.rs::a_field_the_format_gains_is_passed_on_to_the_driver_as_it_is <reason>` to a commit of the branch.
+
+=== $ cargo metadata --format-version 1 --no-deps
+exit 0
+{"packages":[{"name":"munus","version":"0.1.0","id":"path+file:///r/crates/hosts/munus#0.1.0","license":"Apache-2.0","license_file":null,"description":"The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.","source":null,"dependencies":[{"name":"munus-cli","source":null,"req":"^0.0.1","kind":null,"rename":"cli","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/cli/cli"},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":"dev","rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/tests/munus/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/hosts/munus/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-cli","version":"0.0.1","id":"path+file:///r/crates/cli/cli#munus-cli@0.0.1","license":"Apache-2.0","license_file":null,"description":"The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.","source":null,"dependencies":[{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":null,"rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_cli","src_path":"/r/crates/cli/cli/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"words","src_path":"/r/crates/cli/cli/examples/words.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"cli","src_path":"/r/crates/cli/cli/tests/cli/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/cli/cli/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-wire","version":"0.1.0","id":"path+file:///r/crates/wire#munus-wire@0.1.0","license":"Apache-2.0","license_file":null,"description":"The published language: the shapes that the command line speaks, with their schemas.","source":null,"dependencies":[{"name":"hmac-sha256","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.1.15","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null},{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","preserve_order","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_jcs","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.3.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["float_roundtrip","preserve_order","std"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_wire","src_path":"/r/crates/wire/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schemas","src_path":"/r/crates/wire/examples/schemas.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"wire","src_path":"/r/crates/wire/tests/wire/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/wire/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-store","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","license":"Apache-2.0","license_file":null,"description":"The store's port: what the plane asks of a store, call by call in its groups, and the anchor kept outside what a backup restores.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_store","src_path":"/r/crates/contexts/plane/ports/store/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"store","src_path":"/r/crates/contexts/plane/ports/store/tests/store/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/ports/store/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-kernel","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","license":"Apache-2.0","license_file":null,"description":"The kernel: the specification's nouns, and how the kernel is asked and what it asks back.","source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_kernel","src_path":"/r/crates/contexts/plane/domain/kernel/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"kernel","src_path":"/r/crates/contexts/plane/domain/kernel/tests/kernel/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"replay","version":"0.1.0","id":"path+file:///r/tools/replay#0.1.0","license":"Apache-2.0","license_file":null,"description":"Replays the conformance kit's vectors against a driver of three calls.","source":null,"dependencies":[{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["preserve_order","std"],"target":null,"registry":null},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"replay","src_path":"/r/tools/replay/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schema","src_path":"/r/tools/replay/examples/schema.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/tests/replay/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/replay/Cargo.toml","metadata":null,"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"xtask","version":"0.1.0","id":"path+file:///r/tools/xtask#0.1.0","license":"Apache-2.0","license_file":null,"description":"The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools.","source":null,"dependencies":[{"name":"quick-xml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.42.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde-saphyr","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^2.1.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["deserialize"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"toml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std","parse"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"xtask","src_path":"/r/tools/xtask/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"xtask","src_path":"/r/tools/xtask/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"copies","src_path":"/r/tools/xtask/examples/copies.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["example"],"crate_types":["bin"],"name":"hubs","src_path":"/r/tools/xtask/examples/hubs.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"ci","src_path":"/r/tools/xtask/tests/ci/main.rs","edition":"2024","doc":false,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"release","src_path":"/r/tools/xtask/tests/release/main.rs","edition":"2024","doc":false,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"verify","src_path":"/r/tools/xtask/tests/verify/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/xtask/Cargo.toml","metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0","zizmor":"1.32.0","betterleaks":"1.10.0","cargo-cyclonedx":"0.5.10","cargo-about":"0.9.3","twine":"7.0.0","check-wheel-contents":"0.6.3","wheel":"0.48.0","pypi-attestations":"0.0.31"},"checksums":{"cargo-nextest":"sha256:d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a","cargo-deny":"sha256:a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903","cargo-shear":"sha256:1d7d860fdbd0d95857ff1f2643cc70d20c5d31236159ad51be7ce436eb3e5bf4","ast-grep":"sha256:22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47","zizmor":"sha256:bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b","jscpd":"sha256:a19d719331b21a047a7537f982566dabcf6d6e5f51581c3b80d9c420979cc92c","pnpm":"sha256:d4ac2a22e45b50da881855ea6a3734cf83f984eb5fba7163c3f07492fa43c2b0","uv":"sha256:f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645","betterleaks":"sha256:9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"}},"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"}],"workspace_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.0.1","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"workspace_default_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.0.1","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"resolve":null,"target_directory":"/r/target","build_directory":"/r/target","version":1,"workspace_root":"/r","metadata":null}
+
+=== $ git rev-parse --show-toplevel
+exit 0
+/r
+
+=== $ git rev-parse --verify --quiet origin/main^{commit}
+exit 1
+
+=== $ git rev-parse --verify --quiet main^{commit}
+exit 0
+8348ec079e18884dd1fa4f9385b492f64c0babc5
+
+=== $ git merge-base 8348ec079e18884dd1fa4f9385b492f64c0babc5 HEAD
+exit 0
+8348ec079e18884dd1fa4f9385b492f64c0babc5
+
+=== $ git diff --name-status -z --no-renames --relative 8348ec079e18884dd1fa4f9385b492f64c0babc5
+exit 0
+M tools/replay/tests/replay/main.rs 
+=== $ git ls-files -z --others --exclude-standard
+exit 0
+
+=== $ ast-grep scan --inline-rules id: reads-include\nlanguage: Rust\nrule:\n  kind: macro_invocation\n  all:\n    - has: { field: macro, regex: ^(include_str|include_bytes|include)$ }\n    - has: { kind: token_tree, has: { kind: string_literal, pattern: $PATH } }\n---\nid: reads-folder\nlanguage: Rust\nrule:\n  kind: call_expression\n  all:\n    - has:\n        field: function\n        kind: field_expression\n        all:\n          - has: { field: field, regex: ^join$ }\n          - has: { field: value, stopBy: end, kind: macro_invocation, regex: CARGO_MANIFEST_DIR }\n    - has: { field: arguments, has: { kind: string_literal, pattern: $PATH } }\n --json=stream -- crates/cli/cli crates/contexts/plane/domain/kernel crates/contexts/plane/ports/store crates/hosts/munus crates/wire tools/replay tools/xtask
+exit 0
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","range":{"byteOffset":{"end":806,"start":750},"start":{"line":17}},"ruleId":"reads-include"}
+{"file":"tools/xtask/src/map/table.rs","range":{"byteOffset":{"end":7101,"start":7058},"start":{"line":211}},"ruleId":"reads-include"}
+{"file":"crates/hosts/munus/tests/munus/main.rs","range":{"byteOffset":{"end":4943,"start":4872},"start":{"line":118}},"ruleId":"reads-folder"}
+{"file":"tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":479,"start":437},"start":{"line":9}},"ruleId":"reads-include"}
+{"file":"tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":546,"start":502},"start":{"line":10}},"ruleId":"reads-include"}
+{"file":"tools/xtask/src/map/check.rs","range":{"byteOffset":{"end":9132,"start":9089},"start":{"line":236}},"ruleId":"reads-include"}
+{"file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":695,"start":645},"start":{"line":20}},"ruleId":"reads-include"}
+{"file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":824,"start":762},"start":{"line":24}},"ruleId":"reads-include"}
+{"file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":985,"start":907},"start":{"line":28}},"ruleId":"reads-include"}
+{"file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":1148,"start":1069},"start":{"line":32}},"ruleId":"reads-include"}
+{"file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":1261,"start":1207},"start":{"line":36}},"ruleId":"reads-include"}
+{"file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":1382,"start":1324},"start":{"line":40}},"ruleId":"reads-include"}
+{"file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":1477,"start":1432},"start":{"line":44}},"ruleId":"reads-include"}
+{"file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":1602,"start":1542},"start":{"line":48}},"ruleId":"reads-include"}
+{"file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":1735,"start":1671},"start":{"line":52}},"ruleId":"reads-include"}
+{"file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":1864,"start":1802},"start":{"line":56}},"ruleId":"reads-include"}
+{"file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":2001,"start":1935},"start":{"line":60}},"ruleId":"reads-include"}
+{"file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":2156,"start":2081},"start":{"line":64}},"ruleId":"reads-include"}
+{"file":"crates/cli/cli/tests/cli/words.rs","range":{"byteOffset":{"end":635,"start":601},"start":{"line":14}},"ruleId":"reads-include"}
+{"file":"crates/wire/src/lib.rs","range":{"byteOffset":{"end":3614,"start":3573},"start":{"line":85}},"ruleId":"reads-include"}
+{"file":"crates/wire/src/lib.rs","range":{"byteOffset":{"end":4072,"start":4026},"start":{"line":98}},"ruleId":"reads-include"}
+{"file":"crates/wire/src/lib.rs","range":{"byteOffset":{"end":4416,"start":4378},"start":{"line":109}},"ruleId":"reads-include"}
+{"file":"crates/wire/src/lib.rs","range":{"byteOffset":{"end":4784,"start":4744},"start":{"line":120}},"ruleId":"reads-include"}
+{"file":"crates/wire/src/lib.rs","range":{"byteOffset":{"end":5147,"start":5105},"start":{"line":131}},"ruleId":"reads-include"}
+{"file":"crates/wire/src/lib.rs","range":{"byteOffset":{"end":5525,"start":5485},"start":{"line":142}},"ruleId":"reads-include"}
+{"file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"end":1057,"start":1033},"start":{"line":21}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"end":814,"start":770},"start":{"line":17}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"end":903,"start":854},"start":{"line":20}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"end":965,"start":924},"start":{"line":22}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"end":1025,"start":982},"start":{"line":23}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"end":1089,"start":1044},"start":{"line":24}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"end":1149,"start":1106},"start":{"line":25}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"end":1256,"start":1218},"start":{"line":29}},"ruleId":"reads-include"}
+{"file":"crates/cli/cli/tests/cli/spec.rs","range":{"byteOffset":{"end":579,"start":501},"start":{"line":12}},"ruleId":"reads-folder"}
+{"file":"crates/wire/tests/wire/digests.rs","range":{"byteOffset":{"end":460,"start":417},"start":{"line":10}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"end":587,"start":540},"start":{"line":13}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"end":658,"start":613},"start":{"line":14}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"end":733,"start":686},"start":{"line":15}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"end":810,"start":761},"start":{"line":16}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"end":885,"start":838},"start":{"line":17}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"end":964,"start":915},"start":{"line":18}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"end":1045,"start":994},"start":{"line":19}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"end":1124,"start":1075},"start":{"line":20}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"end":1207,"start":1156},"start":{"line":21}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"end":1284,"start":1235},"start":{"line":22}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"end":1359,"start":1312},"start":{"line":23}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"end":1438,"start":1389},"start":{"line":24}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"end":1107,"start":1057},"start":{"line":18}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"end":1253,"start":1203},"start":{"line":21}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"end":1330,"start":1282},"start":{"line":22}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"end":1411,"start":1361},"start":{"line":23}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"end":1500,"start":1445},"start":{"line":24}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"end":1587,"start":1534},"start":{"line":25}},"ruleId":"reads-include"}
+{"file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"end":1678,"start":1623},"start":{"line":26}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/release/numbers.rs","range":{"byteOffset":{"end":14634,"start":14596},"start":{"line":341}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/swallowed.rs","range":{"byteOffset":{"end":503,"start":451},"start":{"line":10}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"end":598,"start":552},"start":{"line":14}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"end":669,"start":617},"start":{"line":15}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"end":765,"start":698},"start":{"line":16}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/required.rs","range":{"byteOffset":{"end":528,"start":476},"start":{"line":10}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/scanned.rs","range":{"byteOffset":{"end":454,"start":402},"start":{"line":9}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/map/modules.rs","range":{"byteOffset":{"end":613,"start":573},"start":{"line":14}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"end":1179,"start":1131},"start":{"line":22}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"end":2120,"start":2072},"start":{"line":44}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"end":3097,"start":3049},"start":{"line":69}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"end":3937,"start":3889},"start":{"line":89}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/map/order.rs","range":{"byteOffset":{"end":531,"start":496},"start":{"line":14}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":612,"start":580},"start":{"line":12}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":714,"start":683},"start":{"line":14}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":832,"start":799},"start":{"line":16}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":948,"start":915},"start":{"line":18}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":1070,"start":1036},"start":{"line":20}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":1192,"start":1154},"start":{"line":22}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":1294,"start":1255},"start":{"line":24}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"end":1059,"start":1005},"start":{"line":23}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"end":2082,"start":2035},"start":{"line":47}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"end":2163,"start":2110},"start":{"line":48}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"end":2358,"start":2311},"start":{"line":54}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"end":3345,"start":3292},"start":{"line":76}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/shape.rs","range":{"byteOffset":{"end":499,"start":447},"start":{"line":9}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/shape.rs","range":{"byteOffset":{"end":595,"start":528},"start":{"line":10}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/replay.rs","range":{"byteOffset":{"end":5172,"start":5113},"start":{"line":107}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/replay.rs","range":{"byteOffset":{"end":8747,"start":8694},"start":{"line":181}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"end":8194,"start":8142},"start":{"line":211}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"end":13804,"start":13753},"start":{"line":357}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"end":15211,"start":15170},"start":{"line":395}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"end":17597,"start":17560},"start":{"line":453}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":3196,"start":3148},"start":{"line":71}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":4213,"start":4168},"start":{"line":94}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":4275,"start":4223},"start":{"line":95}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":5200,"start":5153},"start":{"line":116}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":6296,"start":6243},"start":{"line":142}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":7695,"start":7636},"start":{"line":173}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":9491,"start":9439},"start":{"line":215}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":10577,"start":10531},"start":{"line":241}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":11721,"start":11675},"start":{"line":269}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":11803,"start":11758},"start":{"line":271}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":11904,"start":11857},"start":{"line":274}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":12031,"start":11976},"start":{"line":278}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":12154,"start":12101},"start":{"line":282}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":12289,"start":12230},"start":{"line":286}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":12410,"start":12358},"start":{"line":290}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":12519,"start":12473},"start":{"line":294}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":12630,"start":12583},"start":{"line":298}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":13804,"start":13758},"start":{"line":330}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/map.rs","range":{"byteOffset":{"end":13161,"start":13124},"start":{"line":328}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/map.rs","range":{"byteOffset":{"end":15058,"start":15021},"start":{"line":381}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/reads.rs","range":{"byteOffset":{"end":607,"start":558},"start":{"line":12}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"end":957,"start":883},"start":{"line":17}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"end":1083,"start":1036},"start":{"line":19}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":6242,"start":6193},"start":{"line":141}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":11079,"start":11024},"start":{"line":258}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":11195,"start":11146},"start":{"line":262}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":19284,"start":19235},"start":{"line":460}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":19400,"start":19351},"start":{"line":464}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":19861,"start":19813},"start":{"line":477}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/changes.rs","range":{"byteOffset":{"end":12450,"start":12409},"start":{"line":347}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":7419,"start":7374},"start":{"line":181}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":8154,"start":8098},"start":{"line":199}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":8310,"start":8254},"start":{"line":202}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":9337,"start":9284},"start":{"line":222}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":10756,"start":10718},"start":{"line":263}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":11806,"start":11755},"start":{"line":288}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":12386,"start":12333},"start":{"line":299}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"end":916,"start":867},"start":{"line":17}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"end":1059,"start":1016},"start":{"line":19}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"end":1185,"start":1141},"start":{"line":21}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/guides.rs","range":{"byteOffset":{"end":9121,"start":9073},"start":{"line":231}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"end":2536,"start":2498},"start":{"line":58}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"end":2644,"start":2601},"start":{"line":61}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"end":2844,"start":2799},"start":{"line":67}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"end":3962,"start":3912},"start":{"line":93}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":624,"start":590},"start":{"line":14}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":741,"start":708},"start":{"line":16}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":879,"start":842},"start":{"line":18}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":2415,"start":2356},"start":{"line":56}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":7892,"start":7854},"start":{"line":193}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":8185,"start":8143},"start":{"line":197}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":16816,"start":16780},"start":{"line":399}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":16962,"start":16921},"start":{"line":401}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":17072,"start":17038},"start":{"line":403}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":2920,"start":2883},"start":{"line":67}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":4065,"start":4019},"start":{"line":92}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":6100,"start":6063},"start":{"line":146}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":7205,"start":7162},"start":{"line":175}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":8796,"start":8758},"start":{"line":220}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":9834,"start":9795},"start":{"line":246}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":11045,"start":11006},"start":{"line":273}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":12192,"start":12152},"start":{"line":303}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":20448,"start":20408},"start":{"line":506}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":21425,"start":21386},"start":{"line":530}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":22948,"start":22907},"start":{"line":574}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":23877,"start":23830},"start":{"line":600}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":24528,"start":24482},"start":{"line":619}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":26735,"start":26694},"start":{"line":674}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":28494,"start":28453},"start":{"line":719}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"end":1079,"start":1022},"start":{"line":32}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"end":1200,"start":1152},"start":{"line":36}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"end":1326,"start":1276},"start":{"line":40}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"end":1451,"start":1401},"start":{"line":44}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"end":1667,"start":1614},"start":{"line":50}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"end":1775,"start":1726},"start":{"line":54}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":2704,"start":2658},"start":{"line":61}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":3226,"start":3180},"start":{"line":78}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":4408,"start":4363},"start":{"line":101}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":6230,"start":6183},"start":{"line":146}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":8289,"start":8243},"start":{"line":184}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":10265,"start":10217},"start":{"line":232}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":11421,"start":11375},"start":{"line":261}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":12269,"start":12223},"start":{"line":282}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":12331,"start":12286},"start":{"line":283}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":12397,"start":12350},"start":{"line":284}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":12461,"start":12415},"start":{"line":285}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":12554,"start":12502},"start":{"line":288}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":12628,"start":12580},"start":{"line":290}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":13137,"start":13089},"start":{"line":303}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":14164,"start":14116},"start":{"line":328}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"end":7960,"start":7923},"start":{"line":217}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"end":16445,"start":16408},"start":{"line":409}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"end":19996,"start":19951},"start":{"line":508}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"end":20104,"start":20045},"start":{"line":511}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/main.rs","range":{"byteOffset":{"end":12232,"start":12180},"start":{"line":351}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"end":17562,"start":17522},"start":{"line":478}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"end":17614,"start":17572},"start":{"line":479}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"end":17668,"start":17624},"start":{"line":480}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"end":18380,"start":18343},"start":{"line":500}},"ruleId":"reads-include"}
+
+=== $ cargo metadata --format-version 1 --no-deps
+exit 0
+{"packages":[{"name":"munus","version":"0.1.0","id":"path+file:///r/crates/hosts/munus#0.1.0","license":"Apache-2.0","license_file":null,"description":"The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.","source":null,"dependencies":[{"name":"munus-cli","source":null,"req":"^0.0.1","kind":null,"rename":"cli","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/cli/cli"},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":"dev","rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/tests/munus/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/hosts/munus/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-cli","version":"0.0.1","id":"path+file:///r/crates/cli/cli#munus-cli@0.0.1","license":"Apache-2.0","license_file":null,"description":"The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.","source":null,"dependencies":[{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":null,"rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_cli","src_path":"/r/crates/cli/cli/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"words","src_path":"/r/crates/cli/cli/examples/words.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"cli","src_path":"/r/crates/cli/cli/tests/cli/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/cli/cli/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-wire","version":"0.1.0","id":"path+file:///r/crates/wire#munus-wire@0.1.0","license":"Apache-2.0","license_file":null,"description":"The published language: the shapes that the command line speaks, with their schemas.","source":null,"dependencies":[{"name":"hmac-sha256","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.1.15","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null},{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","preserve_order","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_jcs","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.3.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["float_roundtrip","preserve_order","std"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_wire","src_path":"/r/crates/wire/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schemas","src_path":"/r/crates/wire/examples/schemas.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"wire","src_path":"/r/crates/wire/tests/wire/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/wire/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-store","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","license":"Apache-2.0","license_file":null,"description":"The store's port: what the plane asks of a store, call by call in its groups, and the anchor kept outside what a backup restores.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_store","src_path":"/r/crates/contexts/plane/ports/store/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"store","src_path":"/r/crates/contexts/plane/ports/store/tests/store/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/ports/store/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-kernel","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","license":"Apache-2.0","license_file":null,"description":"The kernel: the specification's nouns, and how the kernel is asked and what it asks back.","source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_kernel","src_path":"/r/crates/contexts/plane/domain/kernel/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"kernel","src_path":"/r/crates/contexts/plane/domain/kernel/tests/kernel/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"replay","version":"0.1.0","id":"path+file:///r/tools/replay#0.1.0","license":"Apache-2.0","license_file":null,"description":"Replays the conformance kit's vectors against a driver of three calls.","source":null,"dependencies":[{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["preserve_order","std"],"target":null,"registry":null},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"replay","src_path":"/r/tools/replay/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schema","src_path":"/r/tools/replay/examples/schema.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/tests/replay/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/replay/Cargo.toml","metadata":null,"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"xtask","version":"0.1.0","id":"path+file:///r/tools/xtask#0.1.0","license":"Apache-2.0","license_file":null,"description":"The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools.","source":null,"dependencies":[{"name":"quick-xml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.42.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde-saphyr","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^2.1.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["deserialize"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"toml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std","parse"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"xtask","src_path":"/r/tools/xtask/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"xtask","src_path":"/r/tools/xtask/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"copies","src_path":"/r/tools/xtask/examples/copies.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["example"],"crate_types":["bin"],"name":"hubs","src_path":"/r/tools/xtask/examples/hubs.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"ci","src_path":"/r/tools/xtask/tests/ci/main.rs","edition":"2024","doc":false,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"release","src_path":"/r/tools/xtask/tests/release/main.rs","edition":"2024","doc":false,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"verify","src_path":"/r/tools/xtask/tests/verify/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/xtask/Cargo.toml","metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0","zizmor":"1.32.0","betterleaks":"1.10.0","cargo-cyclonedx":"0.5.10","cargo-about":"0.9.3","twine":"7.0.0","check-wheel-contents":"0.6.3","wheel":"0.48.0","pypi-attestations":"0.0.31"},"checksums":{"cargo-nextest":"sha256:d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a","cargo-deny":"sha256:a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903","cargo-shear":"sha256:1d7d860fdbd0d95857ff1f2643cc70d20c5d31236159ad51be7ce436eb3e5bf4","ast-grep":"sha256:22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47","zizmor":"sha256:bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b","jscpd":"sha256:a19d719331b21a047a7537f982566dabcf6d6e5f51581c3b80d9c420979cc92c","pnpm":"sha256:d4ac2a22e45b50da881855ea6a3734cf83f984eb5fba7163c3f07492fa43c2b0","uv":"sha256:f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645","betterleaks":"sha256:9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"}},"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"}],"workspace_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.0.1","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"workspace_default_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.0.1","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"resolve":null,"target_directory":"/r/target","build_directory":"/r/target","version":1,"workspace_root":"/r","metadata":null}
+
+=== $ ast-grep test --config tools/xtask/src/rules/ast-grep/sgconfig.yml --skip-snapshot-tests
+exit 0
+Running 5 tests
+
+----------- Case Details -----------
+PASS SUM-001  .........
+PASS PORT-001  .........
+PASS TEST-017  ................................
+PASS LINTS-002  ......
+PASS TEST-002  ......
+
+test result: ok. 5 passed; 0 failed;
+
+=== $ git log --format=%(trailers:key=Known-Finding,key=Test-Change,unfold) 8348ec079e18..HEAD
+exit 0
+
+
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --json=stream tools/replay
+exit 0
+
+
+=== $ git ls-tree -z --name-only 8348ec079e18 -- tools/replay/tests/replay/main.rs
+exit 0
+tools/replay/tests/replay/main.rs 
+=== $ ast-grep scan --rule tools/xtask/src/rules/docstring.yml --json=stream tools/replay
+exit 0
+
+
+=== $ ast-grep run --lang rust --kind line_comment, block_comment --json=stream tools/replay
+exit 0
+
+=== $ git show 8348ec079e18:./tools/replay/tests/replay/main.rs
+exit 0
+(cut by the recorder: the base's text, which the tool writes for ast-grep to read and reads no further)
+
+=== $ ast-grep scan --config /r/target/xtask/known/07d65407b49cb8e4/sgconfig.yml --inline-rules id: rust-file\nlanguage: Rust\nrule:\n  any: [{ kind: source_file }, { kind: ERROR }]\n  not:\n    inside:\n      stopBy: end\n      any: [{ kind: source_file }, { kind: ERROR }]\n---\nid: rust-test\nlanguage: Rust\nutils:\n  cfg-attr-test-3:\n    kind: token_tree\n    has:\n      kind: identifier\n      regex: ^test$\n      follows: { stopBy: end, regex: '^,$' }\n      not: { precedes: { regex: '^::$' } }\n  cfg-attr-test-2:\n    kind: token_tree\n    any:\n      - matches: cfg-attr-test-3\n      - has:\n          kind: token_tree\n          matches: cfg-attr-test-3\n          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }\n  cfg-attr-test-1:\n    kind: token_tree\n    any:\n      - matches: cfg-attr-test-3\n      - has:\n          kind: token_tree\n          matches: cfg-attr-test-2\n          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }\nrule:\n  kind: function_item\n  has:\n    field: name\n    pattern: $NAME\n  any:\n    - kind: function_item\n      follows:\n        stopBy:\n          not:\n            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n        kind: attribute_item\n        regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$\n    - kind: function_item\n      follows:\n        stopBy:\n          not:\n            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n        kind: attribute_item\n        has:\n          kind: attribute\n          all:\n            - has: { kind: identifier, regex: ^cfg_attr$ }\n            - has: { field: arguments, matches: cfg-attr-test-1 }\n  not:\n    inside:\n      kind: block\n      stopBy: end\n---\nid: rust-scope\nlanguage: Rust\nrule:\n  kind: mod_item\n  has:\n    field: name\n    pattern: $NAME\n---\nid: rust-declared\nlanguage: Rust\nrule:\n  kind: mod_item\n  not:\n    has: { field: body, kind: declaration_list }\n  has:\n    field: name\n    pattern: $NAME\n---\nid: rust-deep\nlanguage: Rust\nrule:\n  kind: mod_item\n  not:\n    has: { field: body, kind: declaration_list }\n  inside:\n    stopBy: end\n    not:\n      any: [{ kind: source_file }, { kind: ERROR }]\n---\nid: rust-skip\nlanguage: Rust\nrule:\n  any: [{ kind: function_item }, { kind: mod_item }]\n  follows:\n    stopBy:\n      not:\n        any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n    kind: attribute_item\n    has:\n      kind: attribute\n      any:\n        - has: { kind: identifier, regex: ^ignore$ }\n        - all:\n            - has: { kind: identifier, regex: ^cfg_attr$ }\n            - has: { field: arguments, has: { kind: identifier, regex: ^ignore$ } }\n        - all:\n            - has: { kind: identifier, regex: ^cfg$ }\n            - has: { field: arguments, kind: token_tree }\n    not:\n      regex: ^#\[cfg\(test\)\]$\n---\nid: rust-skip-file\nlanguage: Rust\nrule:\n  kind: inner_attribute_item\n  inside: { kind: source_file }\n  has:\n    kind: attribute\n    any:\n      - all:\n          - has: { kind: identifier, regex: ^cfg_attr$ }\n          - has: { field: arguments, has: { kind: identifier, regex: ^cfg$ } }\n      - all:\n          - has: { kind: identifier, regex: ^cfg$ }\n          - has: { field: arguments, kind: token_tree }\n  not:\n    regex: ^#!\[cfg\(test\)\]$\n---\nid: rust-skip-inner\nlanguage: Rust\nrule:\n  kind: inner_attribute_item\n  any:\n    - inside: { kind: declaration_list, inside: { kind: mod_item } }\n    - inside: { kind: block, inside: { kind: function_item } }\n  has:\n    kind: attribute\n    any:\n      - has: { kind: identifier, regex: ^ignore$ }\n      - all:\n          - has: { kind: identifier, regex: ^cfg_attr$ }\n          - has: { field: arguments, has: { kind: identifier, regex: ^(ignore|cfg)$ } }\n      - all:\n          - has: { kind: identifier, regex: ^cfg$ }\n          - has: { field: arguments, kind: token_tree }\n  not:\n    regex: ^#!\[cfg\(test\)\]$\n---\nid: rust-oracle\nlanguage: Rust\nrule:\n  any:\n    - kind: macro_invocation\n      has:\n        field: macro\n        regex: ^(::)?([A-Za-z0-9_]+::)*(debug_)?assert(_eq|_ne|_matches)?$\n    - kind: function_item\n      follows:\n        stopBy:\n          not:\n            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n        kind: attribute_item\n        has:\n          kind: attribute\n          any:\n            - has: { kind: identifier, regex: ^should_panic$ }\n            - all:\n                - has: { kind: identifier, regex: ^cfg_attr$ }\n                - has: { field: arguments, has: { kind: identifier, regex: ^should_panic$ } }\n---\nid: rust-expected\nlanguage: Rust\nrule:\n  kind: function_item\n  follows:\n    stopBy:\n      not:\n        any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n    kind: attribute_item\n    has:\n      kind: attribute\n      any:\n        - all:\n            - has: { kind: identifier, regex: ^should_panic$ }\n            - has:\n                field: arguments\n                regex: 'expected\s*=\s*r?#*"[^"]'\n                has: { kind: identifier, regex: ^expected$ }\n        - all:\n            - has: { kind: identifier, regex: ^cfg_attr$ }\n            - has:\n                field: arguments\n                has:\n                  kind: token_tree\n                  regex: 'expected\s*=\s*r?#*"[^"]'\n                  follows: { kind: identifier, regex: ^should_panic$ }\n                  has: { kind: identifier, regex: ^expected$ }\n---\nid: rust-ignored\nlanguage: Rust\nrule:\n  any: [{ kind: line_comment }, { kind: block_comment }]\n  regex: ^[^\p{Alphabetic}]*ast-grep-ign0re\n---\nid: python-file\nlanguage: Python\nrule:\n  kind: module\n---\nid: python-test\nlanguage: Python\nrule:\n  kind: function_definition\n  has:\n    field: name\n    regex: ^test\n    pattern: $NAME\n---\nid: python-scope\nlanguage: Python\nrule:\n  kind: class_definition\n  has:\n    field: name\n    pattern: $NAME\n---\nid: python-skip\nlanguage: Python\nrule:\n  any:\n    - kind: decorated_definition\n      has:\n        kind: decorator\n        regex: ^@(\w+\.)*(skip|skipif|skipIf|skipUnless|xfail|expectedFailure)\b\n    - kind: call\n      has:\n        field: function\n        regex: (^|\.)(skip|xfail|importorskip|skipTest)$\n---\nid: python-skip-file\nlanguage: Python\nrule:\n  kind: expression_statement\n  regex: \b(skip|skipif|xfail)\b\n  inside:\n    kind: module\n  has:\n    kind: assignment\n    has:\n      field: left\n      regex: ^pytestmark$\n---\nid: python-oracle\nlanguage: Python\nrule:\n  any:\n    - kind: assert_statement\n    - kind: call\n      has:\n        field: function\n        regex: (^|\.)(assert\w*|raises|warns)$\n    - kind: keyword_argument\n      has:\n        field: name\n        regex: ^match$\n      inside:\n        stopBy: end\n        kind: call\n        has:\n          field: function\n          regex: (^|\.)(raises|warns)$\n --json=stream -- /r/target/xtask/known/07d65407b49cb8e4/head/tools/replay/tests/replay/main.rs /r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/main.rs
+exit 0
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":2401,"start":0},"start":{"line":0}},"ruleId":"rust-file"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/main.rs","metaVariables":{"single":{"NAME":{"text":"form"}}},"range":{"byteOffset":{"end":394,"start":385},"start":{"line":7}},"ruleId":"rust-declared"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/main.rs","metaVariables":{"single":{"NAME":{"text":"said"}}},"range":{"byteOffset":{"end":417,"start":408},"start":{"line":9}},"ruleId":"rust-declared"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/main.rs","metaVariables":{"single":{"NAME":{"text":"stand_in"}}},"range":{"byteOffset":{"end":444,"start":431},"start":{"line":11}},"ruleId":"rust-declared"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/main.rs","metaVariables":{"single":{"NAME":{"text":"vectors"}}},"range":{"byteOffset":{"end":470,"start":458},"start":{"line":13}},"ruleId":"rust-declared"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/main.rs","metaVariables":{"single":{"NAME":{"text":"form"}}},"range":{"byteOffset":{"end":394,"start":385},"start":{"line":7}},"ruleId":"rust-scope"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/main.rs","metaVariables":{"single":{"NAME":{"text":"said"}}},"range":{"byteOffset":{"end":417,"start":408},"start":{"line":9}},"ruleId":"rust-scope"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/main.rs","metaVariables":{"single":{"NAME":{"text":"stand_in"}}},"range":{"byteOffset":{"end":444,"start":431},"start":{"line":11}},"ruleId":"rust-scope"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/main.rs","metaVariables":{"single":{"NAME":{"text":"vectors"}}},"range":{"byteOffset":{"end":470,"start":458},"start":{"line":13}},"ruleId":"rust-scope"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/head/tools/replay/tests/replay/main.rs","metaVariables":{"single":{"NAME":{"text":"form"}}},"range":{"byteOffset":{"end":395,"start":386},"start":{"line":7}},"ruleId":"rust-scope"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/head/tools/replay/tests/replay/main.rs","metaVariables":{"single":{"NAME":{"text":"said"}}},"range":{"byteOffset":{"end":418,"start":409},"start":{"line":9}},"ruleId":"rust-scope"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/head/tools/replay/tests/replay/main.rs","metaVariables":{"single":{"NAME":{"text":"stand_in"}}},"range":{"byteOffset":{"end":445,"start":432},"start":{"line":11}},"ruleId":"rust-scope"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/head/tools/replay/tests/replay/main.rs","metaVariables":{"single":{"NAME":{"text":"vectors"}}},"range":{"byteOffset":{"end":471,"start":459},"start":{"line":13}},"ruleId":"rust-scope"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/head/tools/replay/tests/replay/main.rs","metaVariables":{"single":{"NAME":{"text":"form"}}},"range":{"byteOffset":{"end":395,"start":386},"start":{"line":7}},"ruleId":"rust-declared"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/head/tools/replay/tests/replay/main.rs","metaVariables":{"single":{"NAME":{"text":"said"}}},"range":{"byteOffset":{"end":418,"start":409},"start":{"line":9}},"ruleId":"rust-declared"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/head/tools/replay/tests/replay/main.rs","metaVariables":{"single":{"NAME":{"text":"stand_in"}}},"range":{"byteOffset":{"end":445,"start":432},"start":{"line":11}},"ruleId":"rust-declared"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/head/tools/replay/tests/replay/main.rs","metaVariables":{"single":{"NAME":{"text":"vectors"}}},"range":{"byteOffset":{"end":471,"start":459},"start":{"line":13}},"ruleId":"rust-declared"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/head/tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":395,"start":386},"start":{"line":7}},"ruleId":"rust-skip"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/head/tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":2402,"start":0},"start":{"line":0}},"ruleId":"rust-file"}
+
+=== $ git ls-tree -z --name-only 8348ec079e18 -- tools/replay/tests/replay/form.rs tools/replay/tests/replay/form/mod.rs
+exit 0
+tools/replay/tests/replay/form.rs 
+=== $ git show 8348ec079e18:./tools/replay/tests/replay/form.rs
+exit 0
+(cut by the recorder: the base's text, which the tool writes for ast-grep to read and reads no further)
+
+=== $ ast-grep scan --config /r/target/xtask/known/07d65407b49cb8e4/sgconfig.yml --inline-rules id: rust-file\nlanguage: Rust\nrule:\n  any: [{ kind: source_file }, { kind: ERROR }]\n  not:\n    inside:\n      stopBy: end\n      any: [{ kind: source_file }, { kind: ERROR }]\n---\nid: rust-test\nlanguage: Rust\nutils:\n  cfg-attr-test-3:\n    kind: token_tree\n    has:\n      kind: identifier\n      regex: ^test$\n      follows: { stopBy: end, regex: '^,$' }\n      not: { precedes: { regex: '^::$' } }\n  cfg-attr-test-2:\n    kind: token_tree\n    any:\n      - matches: cfg-attr-test-3\n      - has:\n          kind: token_tree\n          matches: cfg-attr-test-3\n          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }\n  cfg-attr-test-1:\n    kind: token_tree\n    any:\n      - matches: cfg-attr-test-3\n      - has:\n          kind: token_tree\n          matches: cfg-attr-test-2\n          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }\nrule:\n  kind: function_item\n  has:\n    field: name\n    pattern: $NAME\n  any:\n    - kind: function_item\n      follows:\n        stopBy:\n          not:\n            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n        kind: attribute_item\n        regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$\n    - kind: function_item\n      follows:\n        stopBy:\n          not:\n            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n        kind: attribute_item\n        has:\n          kind: attribute\n          all:\n            - has: { kind: identifier, regex: ^cfg_attr$ }\n            - has: { field: arguments, matches: cfg-attr-test-1 }\n  not:\n    inside:\n      kind: block\n      stopBy: end\n---\nid: rust-scope\nlanguage: Rust\nrule:\n  kind: mod_item\n  has:\n    field: name\n    pattern: $NAME\n---\nid: rust-declared\nlanguage: Rust\nrule:\n  kind: mod_item\n  not:\n    has: { field: body, kind: declaration_list }\n  has:\n    field: name\n    pattern: $NAME\n---\nid: rust-deep\nlanguage: Rust\nrule:\n  kind: mod_item\n  not:\n    has: { field: body, kind: declaration_list }\n  inside:\n    stopBy: end\n    not:\n      any: [{ kind: source_file }, { kind: ERROR }]\n---\nid: rust-skip\nlanguage: Rust\nrule:\n  any: [{ kind: function_item }, { kind: mod_item }]\n  follows:\n    stopBy:\n      not:\n        any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n    kind: attribute_item\n    has:\n      kind: attribute\n      any:\n        - has: { kind: identifier, regex: ^ignore$ }\n        - all:\n            - has: { kind: identifier, regex: ^cfg_attr$ }\n            - has: { field: arguments, has: { kind: identifier, regex: ^ignore$ } }\n        - all:\n            - has: { kind: identifier, regex: ^cfg$ }\n            - has: { field: arguments, kind: token_tree }\n    not:\n      regex: ^#\[cfg\(test\)\]$\n---\nid: rust-skip-file\nlanguage: Rust\nrule:\n  kind: inner_attribute_item\n  inside: { kind: source_file }\n  has:\n    kind: attribute\n    any:\n      - all:\n          - has: { kind: identifier, regex: ^cfg_attr$ }\n          - has: { field: arguments, has: { kind: identifier, regex: ^cfg$ } }\n      - all:\n          - has: { kind: identifier, regex: ^cfg$ }\n          - has: { field: arguments, kind: token_tree }\n  not:\n    regex: ^#!\[cfg\(test\)\]$\n---\nid: rust-skip-inner\nlanguage: Rust\nrule:\n  kind: inner_attribute_item\n  any:\n    - inside: { kind: declaration_list, inside: { kind: mod_item } }\n    - inside: { kind: block, inside: { kind: function_item } }\n  has:\n    kind: attribute\n    any:\n      - has: { kind: identifier, regex: ^ignore$ }\n      - all:\n          - has: { kind: identifier, regex: ^cfg_attr$ }\n          - has: { field: arguments, has: { kind: identifier, regex: ^(ignore|cfg)$ } }\n      - all:\n          - has: { kind: identifier, regex: ^cfg$ }\n          - has: { field: arguments, kind: token_tree }\n  not:\n    regex: ^#!\[cfg\(test\)\]$\n---\nid: rust-oracle\nlanguage: Rust\nrule:\n  any:\n    - kind: macro_invocation\n      has:\n        field: macro\n        regex: ^(::)?([A-Za-z0-9_]+::)*(debug_)?assert(_eq|_ne|_matches)?$\n    - kind: function_item\n      follows:\n        stopBy:\n          not:\n            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n        kind: attribute_item\n        has:\n          kind: attribute\n          any:\n            - has: { kind: identifier, regex: ^should_panic$ }\n            - all:\n                - has: { kind: identifier, regex: ^cfg_attr$ }\n                - has: { field: arguments, has: { kind: identifier, regex: ^should_panic$ } }\n---\nid: rust-expected\nlanguage: Rust\nrule:\n  kind: function_item\n  follows:\n    stopBy:\n      not:\n        any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n    kind: attribute_item\n    has:\n      kind: attribute\n      any:\n        - all:\n            - has: { kind: identifier, regex: ^should_panic$ }\n            - has:\n                field: arguments\n                regex: 'expected\s*=\s*r?#*"[^"]'\n                has: { kind: identifier, regex: ^expected$ }\n        - all:\n            - has: { kind: identifier, regex: ^cfg_attr$ }\n            - has:\n                field: arguments\n                has:\n                  kind: token_tree\n                  regex: 'expected\s*=\s*r?#*"[^"]'\n                  follows: { kind: identifier, regex: ^should_panic$ }\n                  has: { kind: identifier, regex: ^expected$ }\n---\nid: rust-ignored\nlanguage: Rust\nrule:\n  any: [{ kind: line_comment }, { kind: block_comment }]\n  regex: ^[^\p{Alphabetic}]*ast-grep-ign0re\n---\nid: python-file\nlanguage: Python\nrule:\n  kind: module\n---\nid: python-test\nlanguage: Python\nrule:\n  kind: function_definition\n  has:\n    field: name\n    regex: ^test\n    pattern: $NAME\n---\nid: python-scope\nlanguage: Python\nrule:\n  kind: class_definition\n  has:\n    field: name\n    pattern: $NAME\n---\nid: python-skip\nlanguage: Python\nrule:\n  any:\n    - kind: decorated_definition\n      has:\n        kind: decorator\n        regex: ^@(\w+\.)*(skip|skipif|skipIf|skipUnless|xfail|expectedFailure)\b\n    - kind: call\n      has:\n        field: function\n        regex: (^|\.)(skip|xfail|importorskip|skipTest)$\n---\nid: python-skip-file\nlanguage: Python\nrule:\n  kind: expression_statement\n  regex: \b(skip|skipif|xfail)\b\n  inside:\n    kind: module\n  has:\n    kind: assignment\n    has:\n      field: left\n      regex: ^pytestmark$\n---\nid: python-oracle\nlanguage: Python\nrule:\n  any:\n    - kind: assert_statement\n    - kind: call\n      has:\n        field: function\n        regex: (^|\.)(assert\w*|raises|warns)$\n    - kind: keyword_argument\n      has:\n        field: name\n        regex: ^match$\n      inside:\n        stopBy: end\n        kind: call\n        has:\n          field: function\n          regex: (^|\.)(raises|warns)$\n --json=stream -- /r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs
+exit 0
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":8399,"start":0},"start":{"line":0}},"ruleId":"rust-file"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","metaVariables":{"single":{"NAME":{"text":"the_committed_schemas_are_what_the_types_give"}}},"range":{"byteOffset":{"end":1545,"start":992},"start":{"line":21}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","metaVariables":{"single":{"NAME":{"text":"every_line_of_the_tool_s_own_vectors_meets_the_schema_but_the_one_written_to_break_it"}}},"range":{"byteOffset":{"end":2530,"start":1937},"start":{"line":42}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","metaVariables":{"single":{"NAME":{"text":"a_line_not_in_the_form_is_refused_with_its_line_and_what_is_wrong"}}},"range":{"byteOffset":{"end":5244,"start":3596},"start":{"line":77}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","metaVariables":{"single":{"NAME":{"text":"every_answer_that_the_table_of_reads_gives_is_in_the_form"}}},"range":{"byteOffset":{"end":6884,"start":5817},"start":{"line":134}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","metaVariables":{"single":{"NAME":{"text":"a_field_the_format_gains_is_passed_on_to_the_driver_as_it_is"}}},"range":{"byteOffset":{"end":8398,"start":7474},"start":{"line":160}},"ruleId":"rust-test"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":1165,"start":1120},"start":{"line":24}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":1220,"start":1171},"start":{"line":25}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":1542,"start":1226},"start":{"line":26}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":2527,"start":2483},"start":{"line":56}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":4015,"start":3814},"start":{"line":85}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":4343,"start":4021},"start":{"line":92}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":4457,"start":4349},"start":{"line":102}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":4631,"start":4463},"start":{"line":106}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":5241,"start":4843},"start":{"line":114}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":6643,"start":6612},"start":{"line":139}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":6762,"start":6711},"start":{"line":141}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":6881,"start":6768},"start":{"line":142}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":8044,"start":8011},"start":{"line":165}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":8258,"start":8094},"start":{"line":167}},"ruleId":"rust-oracle"}
+{"file":"/r/target/xtask/known/07d65407b49cb8e4/base/tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":8395,"start":8264},"start":{"line":171}},"ruleId":"rust-oracle"}
+
+=== $ git ls-tree -z --name-only 8348ec079e18 -- tools/replay/tests/replay/form/mod.rs
+exit 0
+
+=== $ cargo clippy -p replay --all-targets --message-format json -- -D warnings
+exit 0
+
+=== $ cargo shear --offline --format json -p replay
+exit 0
+{
+  "summary": {
+    "errors": 0,
+    "warnings": 0,
+    "fixed": 0
+  },
+  "findings": []
+}
+
+=== $ cargo run --quiet --message-format json -p replay --example schema -- --check
+exit 0
+
+=== $ cargo run --quiet --message-format json -p xtask --example hubs -- --check
+exit 0
+
+=== $ cargo package -p munus -p munus-cli -p munus-wire -p munus-store -p munus-kernel --offline --allow-dirty
+exit 0
+
+=== stderr of $ cargo package -p munus -p munus-cli -p munus-wire -p munus-store -p munus-kernel --offline --allow-dirty
+    Blocking waiting for file lock on package cache
+   Packaging munus-wire v0.1.0 (/r/crates/wire)
+warning: ignoring example `schemas` as `examples/schemas.rs` is not included in the published package
+warning: ignoring test `wire` as `tests/wire/main.rs` is not included in the published package
+    Blocking waiting for file lock on package cache
+    Packaged 39 files, 311.9KiB (65.4KiB compressed)
+   Packaging munus-cli v0.0.1 (/r/crates/cli/cli)
+warning: ignoring example `words` as `examples/words.rs` is not included in the published package
+warning: ignoring test `cli` as `tests/cli/main.rs` is not included in the published package
+    Blocking waiting for file lock on package cache
+    Packaged 24 files, 201.9KiB (53.5KiB compressed)
+   Packaging munus v0.1.0 (/r/crates/hosts/munus)
+warning: ignoring test `munus` as `tests/munus/main.rs` is not included in the published package
+    Packaged 8 files, 20.9KiB (7.5KiB compressed)
+   Packaging munus-kernel v0.0.1 (/r/crates/contexts/plane/domain/kernel)
+warning: ignoring test `kernel` as `tests/kernel/main.rs` is not included in the published package
+    Packaged 22 files, 88.2KiB (25.0KiB compressed)
+   Packaging munus-store v0.0.1 (/r/crates/contexts/plane/ports/store)
+warning: ignoring test `store` as `tests/store/main.rs` is not included in the published package
+    Packaged 16 files, 51.8KiB (14.9KiB compressed)
+   Verifying munus-wire v0.1.0 (/r/crates/wire)
+   Compiling munus-wire v0.1.0 (/r/target/package/munus-wire-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.14s
+   Verifying munus-cli v0.0.1 (/r/crates/cli/cli)
+   Compiling munus-cli v0.0.1 (/r/target/package/munus-cli-0.0.1)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.49s
+   Verifying munus v0.1.0 (/r/crates/hosts/munus)
+   Compiling munus v0.1.0 (/r/target/package/munus-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.83s
+   Verifying munus-kernel v0.0.1 (/r/crates/contexts/plane/domain/kernel)
+   Compiling munus-kernel v0.0.1 (/r/target/package/munus-kernel-0.0.1)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.49s
+   Verifying munus-store v0.0.1 (/r/crates/contexts/plane/ports/store)
+   Compiling munus-store v0.0.1 (/r/target/package/munus-store-0.0.1)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.61s
+
+=== $ cargo package -p munus --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/main.rs
+
+=== stderr of $ cargo package -p munus --list --offline --allow-dirty
+
+=== $ cargo package -p munus-cli --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/answer.rs
+src/bound.rs
+src/command.rs
+src/describe/lookup.rs
+src/describe/mod.rs
+src/error.rs
+src/form.rs
+src/lib.rs
+src/line/mod.rs
+src/line/options.rs
+src/line/refused.rs
+src/line/tests.rs
+src/nearest.rs
+src/render.rs
+src/shell.rs
+src/words.rs
+src/write.rs
+
+=== stderr of $ cargo package -p munus-cli --list --offline --allow-dirty
+
+=== $ cargo package -p munus-wire --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+REUSE.toml
+registry.v1.json
+schemas/act.v1.json
+schemas/description.v1.json
+schemas/entry.v1.json
+schemas/field.v1.json
+schemas/output.v1.json
+schemas/receipt.v1.json
+src/describe.rs
+src/entry.rs
+src/error.rs
+src/exit.rs
+src/expect.rs
+src/leaf.rs
+src/ledger/act.rs
+src/ledger/content.rs
+src/ledger/digest.rs
+src/ledger/entry.rs
+src/ledger/field.rs
+src/ledger/mod.rs
+src/ledger/party.rs
+src/ledger/receipt.rs
+src/ledger/sums.rs
+src/lib.rs
+src/line.rs
+src/open.rs
+src/output.rs
+src/pairing.rs
+src/read.rs
+src/reason.rs
+src/refusal.rs
+src/text.rs
+
+=== stderr of $ cargo package -p munus-wire --list --offline --allow-dirty
+
+=== $ cargo package -p munus-store --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/anchor.rs
+src/beside.rs
+src/capability.rs
+src/courier.rs
+src/error.rs
+src/followers.rs
+src/ledger.rs
+src/lib.rs
+src/operator.rs
+
+=== stderr of $ cargo package -p munus-store --list --offline --allow-dirty
+
+=== $ cargo package -p munus-kernel --list --offline --allow-dirty
+exit 0
+.cargo_vcs_info.json
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE
+NOTICE
+README.md
+src/lib.rs
+src/shape/act.rs
+src/shape/ask.rs
+src/shape/envelope.rs
+src/shape/hand.rs
+src/shape/ledger.rs
+src/shape/machine.rs
+src/shape/mod.rs
+src/shape/parties.rs
+src/shape/rules.rs
+src/shape/saying.rs
+src/shape/seats.rs
+src/shape/task.rs
+src/shape/tests.rs
+src/shape/turn.rs
+
+=== stderr of $ cargo package -p munus-kernel --list --offline --allow-dirty
+
+=== /r/crates/cli/cli/src/describe/mod.rs
+//! The leaf `describe`: everything a reader meets, each as the wire's
+
+=== /r/crates/cli/cli/src/lib.rs
+//! The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.
+
+=== /r/crates/cli/cli/src/line/mod.rs
+//! Reads a line: the path that names a leaf, the flags that every leaf takes,
+
+=== /r/crates/contexts/plane/ports/store/src/lib.rs
+//! The store's port: what the plane asks of a store, call by call in its groups, and the anchor kept outside what a backup restores.
+
+=== /r/crates/hosts/munus/src/main.rs
+//! The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.
+
+=== /r/crates/wire/src/ledger/mod.rs
+//! The kernel's words as they travel: an act, an entry of the ledger, a receipt and a declared field, the sums they name, and the digests the kernel compares.
+
+=== /r/crates/wire/src/lib.rs
+//! The published language: the shapes that the command line speaks, with their schemas.
+
+=== /r/tools/replay/Cargo.toml
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "replay"
+version.workspace = true
+description = "Replays the conformance kit's vectors against a driver of three calls."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+schemars = { version = "1.2.3", default-features = false, features = ["derive", "std"] }
+serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
+# `preserve_order` keeps an object's keys in the order the vector gives them, so
+# that the first difference inside an answer is the one the kit's own replayer
+# reports first.
+serde_json = { version = "1.0.154", default-features = false, features = ["preserve_order", "std"] }
+
+# The tests hold the committed schemas to the vectors: each of the tool's own
+# vectors meets them, and the one written to break them does not. No program
+# ships the validator; it is pinned exactly, as `cli`'s tests pin it, and takes
+# no feature: the schemas carry no reference to fetch.
+[dev-dependencies]
+jsonschema = { version = "=0.60.2", default-features = false }
+
+=== /r/tools/replay/src/lib.rs
+//! Replays the conformance kit's vectors against a driver of three calls.
+
+=== /r/tools/replay/src/main.rs
+//! `replay [--format text|json] <vector files or folders...>`: replays each vector against the
+
+=== /r/tools/xtask/src/ci/mod.rs
+SHA-256
+
+=== /r/tools/xtask/src/ci/plan.rs
+OUT-003
+TEST-016
+
+=== /r/tools/xtask/src/ci/shape/fetched.rs
+SHA-256
+
+=== /r/tools/xtask/src/ci/shape/required/stated.rs
+SHA-256
+
+=== /r/tools/xtask/src/doctor.rs
+PIN-001
+
+=== /r/tools/xtask/src/doctor/toolchain.rs
+PIN-001
+
+=== /r/tools/xtask/src/gen/base.rs
+OUT-003
+
+=== /r/tools/xtask/src/gen/mod.rs
+OUT-003
+
+=== /r/tools/xtask/src/gen/report.rs
+OUT-003
+
+=== /r/tools/xtask/src/known/branch.rs
+KNOWN-001
+STRUCT-001
+TEST-016
+TEST-017
+
+=== /r/tools/xtask/src/known/configured.rs
+TEST-016
+
+=== /r/tools/xtask/src/known/facts.rs
+TEST-005
+TEST-016
+TEST-017
+
+=== /r/tools/xtask/src/known/facts/rules.rs
+TEST-005
+TEST-017
+
+=== /r/tools/xtask/src/known/growth.rs
+KNOWN-001
+PORT-001
+STRUCT-001
+TEST-017
+
+=== /r/tools/xtask/src/known/list.rs
+GUIDE-002
+KNOWN-001
+LINTS-001
+LINTS-002
+MAP-001
+MAP-002
+MAP-003
+MAP-004
+MAP-005
+MAP-007
+MAP-011
+MAP-012
+PORT-001
+STRUCT-001
+STRUCT-006
+TEST-002
+TEST-005
+TEST-016
+TEST-017
+
+=== /r/tools/xtask/src/known/listed.rs
+STRUCT-001
+STRUCT-006
+
+=== /r/tools/xtask/src/known/mod.rs
+KNOWN-001
+LINTS-002
+TEST-016
+
+=== /r/tools/xtask/src/known/reader.rs
+TEST-016
+
+=== /r/tools/xtask/src/known/weakened.rs
+LINTS-002
+TEST-016
+
+=== /r/tools/xtask/src/lib.rs
+//! Judges a change to the repository with `cargo xtask verify`, writes every generated file with `cargo xtask gen`, and checks the pinned tools with `cargo xtask doctor`.
+//! composes them all. `MAP-011` refuses a use that closes a circle; the test
+
+=== /r/tools/xtask/src/main.rs
+//! Runs `cargo xtask <command>` on the machine itself.
+    reason = "OUT-001: the command's one output, and its notes on standard error"
+
+=== /r/tools/xtask/src/map/check.rs
+MAP-003
+
+=== /r/tools/xtask/src/map/judge.rs
+MAP-001
+MAP-002
+MAP-003
+MAP-004
+MAP-005
+MAP-007
+MAP-012
+
+=== /r/tools/xtask/src/map/mod.rs
+MAP-001
+MAP-002
+MAP-003
+MAP-004
+MAP-005
+MAP-007
+MAP-011
+MAP-012
+
+=== /r/tools/xtask/src/map/modules/mod.rs
+MAP-011
+
+=== /r/tools/xtask/src/map/place.rs
+MAP-002
+
+=== /r/tools/xtask/src/map/table.rs
+MAP-001
+MAP-003
+MAP-004
+MAP-005
+MAP-007
+MAP-012
+
+=== /r/tools/xtask/src/release/cases.rs
+STRUCT-001
+
+=== /r/tools/xtask/src/rules/docstring.rs
+PORT-001
+TEST-005
+TEST-017
+
+=== /r/tools/xtask/src/rules/inherit.rs
+LINTS-001
+
+=== /r/tools/xtask/src/rules/size.rs
+STRUCT-001
+STRUCT-006
+TEST-017
+
+=== /r/tools/xtask/src/rules/structural.rs
+LINTS-002
+PORT-001
+SUM-001
+TEST-002
+TEST-005
+TEST-017
+
+=== /r/tools/xtask/src/rules/time.rs
+TEST-027
+
+=== /r/tools/xtask/src/stages/dependencies/deny.rs
+MAP-006
+
+=== /r/tools/xtask/src/stages/dependencies/mod.rs
+MAP-004
+MAP-006
+
+=== /r/tools/xtask/src/stages/dependencies/no_std.rs
+MAP-004
+PIN-001
+
+=== /r/tools/xtask/src/stages/guides/budget.rs
+GUIDE-002
+
+=== /r/tools/xtask/src/stages/guides/claims.rs
+GUIDE-001
+
+=== /r/tools/xtask/src/stages/guides/markdown.rs
+KNOWN-001
+MAP-001
+TEST-016
+
+=== /r/tools/xtask/src/stages/guides/mod.rs
+GUIDE-001
+GUIDE-002
+GUIDE-003
+
+=== /r/tools/xtask/src/stages/guides/shape.rs
+GUIDE-003
+
+=== /r/tools/xtask/src/stages/nextest.rs
+TEST-027
+
+=== /r/tools/xtask/src/stages/pytest/held.rs
+TEST-016
+
+=== /r/tools/replay/tests/replay/main.rs
+(cut by the recorder: the change's text, which the tool writes for ast-grep to read and reads no further)
+
+=== /r/crates/cli/cli/src/command.rs
+// SPDX-License-Identifier: Apache-2.0
+//! The command tree: each leaf as its description declares it, with how its words become arguments and how it runs.
+
+use serde_json::{Map, Value};
+use wire::{Leaf, NextAction, Outcome, Reason, Refusal, Text};
+
+use crate::{Error, describe};
+
+/// The reasons that every leaf lists and that no line of a leaf's own
+/// provokes: a fault of the program, the time limit, and a setting the
+/// program does not take. The census provokes each once, for every leaf.
+///
+/// # Examples
+///
+/// ```
+/// assert!(munus_cli::SHARED_REASONS.contains(&wire::Reason::TimedOut));
+/// ```
+pub const SHARED_REASONS: [Reason; 3] = [
+    Reason::InternalError,
+    Reason::TimedOut,
+    Reason::InvalidSetting,
+];
+
+/// What a leaf's run gives: whether it did what was asked, with the arguments
+/// it ran with, and the commands that may follow; or the fault that stopped it.
+pub type Ran = Result<(Outcome, Vec<NextAction>), Error>;
+
+/// How a leaf reads the words that follow its path, its options aside, into
+/// its arguments by name, or refuses them with a reason of usage made from its
+/// declaration. The line's reader reads the options that the leaf's template
+/// and `parameters` declare, and checks every argument against them.
+pub type Resolve = fn(&Leaf, &[&str]) -> Result<Map<String, Value>, Box<Refusal>>;
+
+/// How a leaf runs: on the tree it belongs to, with the arguments its words resolved to.
+///
+/// A run must be safe to cut at any point: a leaf that passes its time limit
+/// is left unfinished while the program prints its refusal and exits.
+pub type Run = fn(&Tree, Map<String, Value>) -> Ran;
+
+/// A leaf of the tree: what it declares, the two functions that read its
+/// words and run it, and a line that provokes each refusal it lists.
+///
+/// Its examples, in its declaration, are lines that succeed; its refusing
+/// lines are lines that refuse, each with its reason, for every reason it
+/// lists but [`SHARED_REASONS`]. The census runs both.
+///
+/// # Examples
+///
+/// ```
+/// let tree = munus_cli::tree()?;
+/// let describe = tree.command("describe").ok_or("the tree has `describe`")?;
+/// assert_eq!(describe.leaf().path.as_str(), "describe");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Debug)]
+pub struct Command {
+    leaf: Leaf,
+    resolve: Resolve,
+    run: Run,
+    refusing: Vec<(Reason, Text)>,
+}
+
+impl Command {
+    /// Returns the leaf that `leaf` declares, whose words `resolve` reads and
+    /// which `run` runs, with no refusing line yet.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let tree = munus_cli::tree()?;
+    /// let describe = tree.command("describe").ok_or("the tree has `describe`")?;
+    /// let again = munus_cli::Command::new(describe.leaf().clone(), describe.resolver(), describe.runner());
+    /// assert_eq!(again.leaf(), describe.leaf());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn new(leaf: Leaf, resolve: Resolve, run: Run) -> Self {
+        Self {
+            leaf,
+            resolve,
+            run,
+            refusing: Vec::new(),
+        }
+    }
+
+    /// Returns the leaf with `line`, a literal command, as the line that provokes `reason`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use wire::{Reason, Text};
+    ///
+    /// let tree = munus_cli::tree()?;
+    /// let describe = tree.command("describe").ok_or("the tree has `describe`")?;
+    /// let again = munus_cli::Command::new(describe.leaf().clone(), describe.resolver(), describe.runner())
+    ///     .refusing(Reason::UnknownName, Text::new("munus describe refsued")?);
+    /// assert_eq!(again.refusing_lines().len(), 1);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn refusing(mut self, reason: Reason, line: Text) -> Self {
+        self.refusing.push((reason, line));
+        self
+    }
+
+    /// Returns each line that the leaf states will refuse, with its reason.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let tree = munus_cli::tree()?;
+    /// let describe = tree.command("describe").ok_or("the tree has `describe`")?;
+    /// assert!(describe.refusing_lines().iter().any(|(reason, _)| *reason == wire::Reason::UnknownName));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn refusing_lines(&self) -> &[(Reason, Text)] {
+        &self.refusing
+    }
+
+    /// Returns what the leaf declares: what `describe <path>` and `<path> --help` print.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let tree = munus_cli::tree()?;
+    /// let describe = tree.command("describe").ok_or("the tree has `describe`")?;
+    /// assert!(describe.leaf().timeout_seconds.get() > 0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn leaf(&self) -> &Leaf {
+        &self.leaf
+    }
+
+    /// Returns how the leaf reads its words into its arguments.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let tree = munus_cli::tree()?;
+    /// let describe = tree.command("describe").ok_or("the tree has `describe`")?;
+    /// let args = (describe.resolver())(describe.leaf(), &["grant"]).map_err(|_| "refused")?;
+    /// assert_eq!(args["name"], "grant");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn resolver(&self) -> Resolve {
+        self.resolve
+    }
+
+    /// Returns how the leaf runs.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let tree = munus_cli::tree()?;
+    /// let describe = tree.command("describe").ok_or("the tree has `describe`")?;
+    /// let (outcome, _) = (describe.runner())(&tree, serde_json::Map::new())?;
+    /// assert!(matches!(outcome, wire::Outcome::Result { .. }));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn runner(&self) -> Run {
+        self.run
+    }
+}
+
+/// The command tree: every leaf that a line can name, by its path.
+///
+/// # Examples
+///
+/// ```
+/// let tree = munus_cli::tree()?;
+/// let paths: Vec<&str> = tree.commands().iter().map(|command| command.leaf().path.as_str()).collect();
+/// assert_eq!(paths, ["describe"]);
+/// # Ok::<(), munus_cli::Error>(())
+/// ```
+#[derive(Clone, Debug)]
+pub struct Tree {
+    commands: Vec<Command>,
+}
+
+impl Tree {
+    /// Returns the tree of `commands`, in the order `describe` lists them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let tree = munus_cli::tree()?;
+    /// let again = munus_cli::Tree::new(tree.commands().to_vec());
+    /// assert_eq!(again.commands().len(), 1);
+    /// # Ok::<(), munus_cli::Error>(())
+    /// ```
+    #[must_use]
+    pub const fn new(commands: Vec<Command>) -> Self {
+        Self { commands }
+    }
+
+    /// Returns every leaf, in order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert!(!munus_cli::tree()?.commands().is_empty());
+    /// # Ok::<(), munus_cli::Error>(())
+    /// ```
+    #[must_use]
+    pub fn commands(&self) -> &[Command] {
+        &self.commands
+    }
+
+    /// Returns how many words the tree's longest path holds: as far as a search for a path reads a line.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(munus_cli::tree()?.longest(), 1);
+    /// # Ok::<(), munus_cli::Error>(())
+    /// ```
+    #[must_use]
+    pub fn longest(&self) -> usize {
+        self.commands
+            .iter()
+            .map(|command| command.leaf.path.as_str().split(' ').count())
+            .max()
+            .unwrap_or(1)
+    }
+
+    /// Returns the leaf at `path`, if the tree has one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let tree = munus_cli::tree()?;
+    /// assert!(tree.command("describe").is_some());
+    /// assert!(tree.command("clam").is_none());
+    /// # Ok::<(), munus_cli::Error>(())
+    /// ```
+    #[must_use]
+    pub fn command(&self, path: &str) -> Option<&Command> {
+        self.commands
+            .iter()
+            .find(|command| command.leaf.path.as_str() == path)
+    }
+}
+
+/// Returns the program's tree: every leaf that exists today.
+///
+/// # Errors
+///
+/// [`Error`] when a leaf's declaration is one that the wire refuses, which is a fault of the program.
+///
+/// # Examples
+///
+/// ```
+/// assert!(munus_cli::tree()?.command("describe").is_some());
+/// # Ok::<(), munus_cli::Error>(())
+/// ```
+pub fn tree() -> Result<Tree, Error> {
+    Ok(Tree::new(vec![describe::command()?]))
+}
+
+=== /r/crates/cli/cli/src/describe/lookup.rs
+// SPDX-License-Identifier: Apache-2.0
+//! What a name names: a leaf by its path, a reason, a code or a word, in that
+//! order, or the one of the kind its key names; and, when it names nothing,
+//! the names near it, or the listing of the tree when none is.
+
+use serde_json::{Map, Value};
+use wire::{
+    Code, CodeEntry, Description, NextAction, Reason, ReasonEntry, Refusal, Section, Text, Word,
+};
+
+use super::{PATH, refusal, success};
+use crate::command::Ran;
+use crate::words::{SECTION, WORDS};
+use crate::{Command, Error, Tree, nearest, shell};
+
+/// What a key names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Kind {
+    /// A leaf, by its path.
+    Leaf,
+    /// The leaves at or under a path.
+    Tree,
+    /// A word of the specification.
+    Word,
+    /// A reason of the registry.
+    Reason,
+    /// A code.
+    Code,
+}
+
+impl Kind {
+    /// What a name may name, in the order a name with no key is answered.
+    pub(super) const ANSWERED: [Self; 4] = [Self::Leaf, Self::Reason, Self::Code, Self::Word];
+
+    /// Returns the key that names the kind, which its description carries.
+    pub(super) const fn key(self) -> &'static str {
+        match self {
+            Self::Leaf => Description::LEAF,
+            Self::Tree => Description::TREE,
+            Self::Word => Description::WORD,
+            Self::Reason => Description::REASON,
+            Self::Code => Description::CODE,
+        }
+    }
+
+    /// Returns the kind that `key` names.
+    pub(super) fn named(key: &str) -> Option<Self> {
+        [Self::Leaf, Self::Tree, Self::Word, Self::Reason, Self::Code]
+            .into_iter()
+            .find(|kind| kind.key() == key)
+    }
+
+    /// Returns every name of the kind on `tree`, in order.
+    fn names(self, tree: &Tree) -> Vec<&str> {
+        match self {
+            Self::Leaf | Self::Tree => tree
+                .commands()
+                .iter()
+                .map(|command| command.leaf().path.as_str())
+                .collect(),
+            Self::Word => WORDS.iter().map(|(word, _)| *word).collect(),
+            Self::Reason => Reason::ALL.iter().map(|reason| reason.name()).collect(),
+            Self::Code => Code::ALL.iter().map(|code| code.name()).collect(),
+        }
+    }
+}
+
+/// Answers `describe [<key>] <name>`: the first thing the name names, or the one of the kind its key names.
+pub(super) fn lookup(tree: &Tree, args: Map<String, Value>, key: Option<Kind>, name: &str) -> Ran {
+    let mut named = Vec::new();
+    for kind in Kind::ANSWERED {
+        if let Some(found) = described(tree, kind, name)? {
+            named.push((kind, found));
+        }
+    }
+    let chosen = key.map_or(named.first().map(|(kind, _)| *kind), |key| {
+        named.iter().any(|(kind, _)| *kind == key).then_some(key)
+    });
+    let mut others = Vec::new();
+    for (kind, _) in named.iter().filter(|(kind, _)| Some(*kind) != chosen) {
+        others.push(NextAction::new(
+            Text::new(&shell::line([PATH, kind.key(), name]))?,
+            Text::new(&format!("Describe the {} of the same name", kind.key()))?,
+        ));
+    }
+    let Some((_, (description, mut next_actions))) =
+        named.into_iter().find(|(kind, _)| Some(*kind) == chosen)
+    else {
+        others.extend(nearest_names(tree, name, key)?);
+        if others.is_empty() {
+            others.push(listing()?);
+        }
+        return Ok(refusal(
+            args,
+            Refusal::unknown_name(&Text::new(name)?),
+            others,
+        ));
+    };
+    next_actions.extend(others);
+    success(args, &description, next_actions)
+}
+
+/// Returns the description of what `name` names of `kind`, with the commands
+/// that may follow it, or none when it names nothing of that kind.
+fn described(
+    tree: &Tree,
+    kind: Kind,
+    name: &str,
+) -> Result<Option<(Description, Vec<NextAction>)>, Error> {
+    let mut next_actions = Vec::new();
+    let description = match kind {
+        Kind::Leaf => {
+            let Some(leaf) = tree.command(name).map(Command::leaf) else {
+                return Ok(None);
+            };
+            for example in &leaf.examples {
+                let run = format!("Run an example of `{name}`");
+                next_actions.push(NextAction::new(example.clone(), Text::new(&run)?));
+            }
+            Description::Leaf(Box::new(leaf.clone()))
+        }
+        Kind::Reason => {
+            let Some(reason) = Reason::ALL.iter().find(|reason| reason.name() == name) else {
+                return Ok(None);
+            };
+            next_actions.push(NextAction::new(
+                Text::new(&shell::line([PATH, Kind::Code.key(), reason.code().name()]))?,
+                Text::new("Describe the code of this reason")?,
+            ));
+            Description::Reason(ReasonEntry::from(*reason))
+        }
+        Kind::Code => {
+            let Some(code) = Code::ALL.into_iter().find(|code| code.name() == name) else {
+                return Ok(None);
+            };
+            for reason in Reason::ALL.iter().filter(|reason| reason.code() == code) {
+                next_actions.push(NextAction::new(
+                    Text::new(&shell::line([PATH, Kind::Reason.key(), reason.name()]))?,
+                    Text::new("Describe a reason of this code")?,
+                ));
+            }
+            Description::Code(CodeEntry::from(code))
+        }
+        Kind::Word => {
+            let Some((word, meaning)) = WORDS.iter().find(|(word, _)| *word == name) else {
+                return Ok(None);
+            };
+            let section = Section::new(SECTION)?;
+            Description::Word(Word::new(Text::new(word)?, Text::new(meaning)?, section))
+        }
+        Kind::Tree => return Ok(None),
+    };
+    Ok(Some((description, next_actions)))
+}
+
+/// Returns the next action that lists every command of the tree.
+pub(super) fn listing() -> Result<NextAction, Error> {
+    Ok(NextAction::new(
+        Text::new(&shell::line([PATH]))?,
+        Text::new("List every command of the tree")?,
+    ))
+}
+
+/// Returns the commands that describe the names near `name`, among those of
+/// `key`'s kind, or of every kind; none when none is near.
+pub(super) fn nearest_names(
+    tree: &Tree,
+    name: &str,
+    key: Option<Kind>,
+) -> Result<Vec<NextAction>, Error> {
+    let kinds: Vec<Kind> = key.map_or(Kind::ANSWERED.to_vec(), |key| vec![key]);
+    let candidates: Vec<&str> = kinds.iter().flat_map(|kind| kind.names(tree)).collect();
+    let mut next_actions = Vec::new();
+    for found in nearest::nearest(name, candidates) {
+        let line = match key {
+            Some(kind) => shell::line([PATH, kind.key(), found]),
+            None => shell::line([PATH, found]),
+        };
+        next_actions.push(NextAction::new(
+            Text::new(&line)?,
+            Text::new(&format!("Describe `{found}`, a name near the one asked"))?,
+        ));
+    }
+    Ok(next_actions)
+}
+
+#[cfg(test)]
+mod tests {
+    use wire::{
+        Code, CodeEntry, Description, Outcome, Path, Reason, ReasonEntry, Section, Text, Word,
+    };
+
+    use super::Kind;
+    use crate::describe::{command, resolve};
+    use crate::{Command, Tree};
+
+    /// Returns the tree of `describe`, with a leaf at each of `paths`.
+    fn tree(paths: &[&str]) -> Tree {
+        let describe = command().unwrap();
+        let mut commands = vec![describe.clone()];
+        for path in paths {
+            let mut leaf = describe.leaf().clone();
+            leaf.path = Path::new(path).unwrap();
+            commands.push(Command::new(leaf, describe.resolver(), describe.runner()));
+        }
+        Tree::new(commands)
+    }
+
+    /// Returns what `describe` answers to `words` on `tree`: the result's one key or the refusal's reason, and the next commands.
+    fn answered(tree: &Tree, words: &[&str]) -> (String, Vec<String>) {
+        let describe = tree.command("describe").unwrap();
+        let args = resolve(describe.leaf(), words).unwrap();
+        let (outcome, next_actions) = (describe.runner())(tree, args).unwrap();
+        let next = next_actions
+            .iter()
+            .map(|next| next.command.to_string())
+            .collect();
+        match outcome {
+            Outcome::Result { result, .. } => (
+                result.as_object().unwrap().keys().next().unwrap().clone(),
+                next,
+            ),
+            Outcome::Refusal { refusal, .. } => (
+                serde_json::to_value(refusal.reason())
+                    .unwrap()
+                    .as_str()
+                    .unwrap()
+                    .to_owned(),
+                next,
+            ),
+        }
+    }
+
+    /// Each kind's key is the one key its description carries on the wire.
+    ///
+    /// Scenario: the five kinds of what a name names, each with a description of its kind:
+    /// the leaf `describe`, an empty tree, the word `grant` of §12, the reason `timed_out`
+    /// and the code `usage`.
+    ///
+    /// Expected behavior:
+    /// - the kinds' keys, in order, are `Description::KEYS`;
+    /// - each description, written as JSON, is an object whose one key is its kind's key.
+    #[test]
+    fn each_key_is_the_one_its_description_carries_on_the_wire() {
+        let text = |text: &str| Text::new(text).unwrap();
+        let leaf = Box::new(command().unwrap().leaf().clone());
+        let word = Word::new(text("grant"), text("a power"), Section::new("§12").unwrap());
+        let described = [
+            (Kind::Leaf, Description::Leaf(leaf)),
+            (Kind::Tree, Description::Tree(wire::Tree::new(Vec::new()))),
+            (Kind::Word, Description::Word(word)),
+            (
+                Kind::Reason,
+                Description::Reason(ReasonEntry::from(Reason::TimedOut)),
+            ),
+            (Kind::Code, Description::Code(CodeEntry::from(Code::Usage))),
+        ];
+        let keys: Vec<&str> = described.iter().map(|(kind, _)| kind.key()).collect();
+        assert_eq!(keys, Description::KEYS);
+        for (kind, description) in described {
+            let value = serde_json::to_value(description).unwrap();
+            assert_eq!(
+                value.as_object().unwrap().keys().collect::<Vec<_>>(),
+                [kind.key()]
+            );
+        }
+    }
+
+    /// A name is answered as a leaf, then a reason, then a code, then a word.
+    ///
+    /// Scenario: a tree that holds the leaf `describe` alone, asked through `describe` for
+    /// `describe`, a leaf; `timed_out`, a reason; `refused`, a code; `grant`, a word of §12;
+    /// and for no name at all.
+    ///
+    /// Expected behavior:
+    /// - `describe` is described as a leaf;
+    /// - `timed_out` is described as a reason, and its one next action is
+    ///   `munus describe code transient`;
+    /// - `refused` is described as a code, with no next action;
+    /// - `grant` is described as a word, with no next action;
+    /// - no name is answered with the tree.
+    #[test]
+    fn a_name_is_answered_as_a_leaf_then_a_reason_then_a_code_then_a_word() {
+        let tree = tree(&[]);
+        assert_eq!(answered(&tree, &["describe"]).0, "leaf");
+        assert_eq!(
+            answered(&tree, &["timed_out"]),
+            (
+                "reason".to_owned(),
+                vec!["munus describe code transient".to_owned()]
+            )
+        );
+        assert_eq!(
+            answered(&tree, &["refused"]),
+            ("code".to_owned(), Vec::new())
+        );
+        assert_eq!(answered(&tree, &["grant"]), ("word".to_owned(), Vec::new()));
+        assert_eq!(answered(&tree, &[]).0, "tree");
+    }
+
+    /// A name of two things is answered as the first, with the literal command for the other.
+    ///
+    /// Scenario: a tree that holds `describe` and two more leaves at the paths `grant`, also
+    /// a word, and `refused`, also a code; each name asked with no key, and again with the
+    /// key of the thing it names second.
+    ///
+    /// Expected behavior:
+    /// - `grant` is described as a leaf, and its last next action is
+    ///   `munus describe word grant`;
+    /// - `word grant` is described as a word, and its one next action is
+    ///   `munus describe leaf grant`;
+    /// - `refused` is described as a leaf, and its last next action is
+    ///   `munus describe code refused`;
+    /// - `code refused` is described as a code, and its one next action is
+    ///   `munus describe leaf refused`.
+    #[test]
+    fn a_name_of_two_things_answers_the_first_and_gives_the_command_for_the_other() {
+        let tree = tree(&["grant", "refused"]);
+        let (key, next) = answered(&tree, &["grant"]);
+        assert_eq!(
+            (key.as_str(), next.last().map(String::as_str)),
+            ("leaf", Some("munus describe word grant"))
+        );
+        let (key, next) = answered(&tree, &["word", "grant"]);
+        assert_eq!(
+            (key.as_str(), next),
+            ("word", vec!["munus describe leaf grant".to_owned()])
+        );
+        let (key, next) = answered(&tree, &["refused"]);
+        assert_eq!(
+            (key.as_str(), next.last().map(String::as_str)),
+            ("leaf", Some("munus describe code refused"))
+        );
+        assert_eq!(
+            answered(&tree, &["code", "refused"]),
+            (
+                "code".to_owned(),
+                vec!["munus describe leaf refused".to_owned()]
+            )
+        );
+    }
+
+    /// A name that names nothing is offered the names near it, or the listing when none is
+    /// near.
+    ///
+    /// Scenario: a tree that holds the leaf `describe` alone, asked through `describe` for
+    /// names that name nothing: `refsued`, near the code `refused`; `seat`, near the word
+    /// `seam`; `zzzzqqqqxxxx`, near nothing; under the key `word`, `zzzzqqqq`, near nothing;
+    /// under the key `code`, `grant`, a word; and under the key `tree`, `descibe`, near the
+    /// path `describe`. A name is near within the command line's own bound of nearness, a
+    /// third of its length and never less than 1.
+    ///
+    /// Expected behavior:
+    /// - each is refused `unknown_name`;
+    /// - `refsued`'s one next action is `munus describe refused`;
+    /// - `seat`'s one next action is `munus describe seam`;
+    /// - `zzzzqqqqxxxx`'s and `word zzzzqqqq`'s one next action is the listing,
+    ///   `munus describe`;
+    /// - `code grant`'s first next action is `munus describe word grant`;
+    /// - `tree descibe`'s one next action is `munus describe tree describe`.
+    #[test]
+    fn a_name_that_names_nothing_is_offered_the_names_near_it_or_the_listing() {
+        let tree = tree(&[]);
+        assert_eq!(
+            answered(&tree, &["refsued"]),
+            (
+                "unknown_name".to_owned(),
+                vec!["munus describe refused".to_owned()]
+            )
+        );
+        assert_eq!(
+            answered(&tree, &["seat"]),
+            (
+                "unknown_name".to_owned(),
+                vec!["munus describe seam".to_owned()]
+            )
+        );
+        assert_eq!(
+            answered(&tree, &["zzzzqqqqxxxx"]),
+            ("unknown_name".to_owned(), vec!["munus describe".to_owned()])
+        );
+        assert_eq!(
+            answered(&tree, &["word", "zzzzqqqq"]),
+            ("unknown_name".to_owned(), vec!["munus describe".to_owned()])
+        );
+        let (reason, next) = answered(&tree, &["code", "grant"]);
+        assert_eq!(
+            (reason.as_str(), next.first().map(String::as_str)),
+            ("unknown_name", Some("munus describe word grant"))
+        );
+        let (reason, next) = answered(&tree, &["tree", "descibe"]);
+        assert_eq!(
+            (reason.as_str(), next),
+            (
+                "unknown_name",
+                vec!["munus describe tree describe".to_owned()]
+            )
+        );
+    }
+}
+
+=== /r/crates/cli/cli/src/describe/mod.rs
+// SPDX-License-Identifier: Apache-2.0
+//! The leaf `describe`: everything a reader meets, each as the wire's
+//! description gives it.
+//!
+//! With no name it gives the tree. A name is answered with the first thing it
+//! names, in this order: a leaf by its path, a reason, a code, a word of the
+//! specification. When the name names more than one thing, the next actions
+//! give the literal command for each other one, and a first word that is the
+//! key of a description (`leaf`, `tree`, `word`, `reason`, `code`) says which
+//! is meant: `describe word grant`. A name that names nothing is refused
+//! `unknown_name`, with the names near it as next actions, or, where none is
+//! near, the listing of the tree, `munus describe`. A name holds at most
+//! [`ARGUMENT`](crate::bound::ARGUMENT) characters, which its declaration
+//! states, so that the reader refuses a longer one before any search.
+
+mod lookup;
+
+use std::num::NonZeroU32;
+
+use lookup::{Kind, listing, lookup, nearest_names};
+use serde_json::{Map, Value, json};
+use wire::{
+    Description, Effect, Leaf, LeafError, NextAction, Outcome, Path, Reason, Refusal, Text,
+    TreeEntry,
+};
+
+use crate::bound::ARGUMENT;
+use crate::command::{Ran, SHARED_REASONS};
+use crate::{Command, Error, Tree, shell};
+
+/// The leaf's path.
+pub(crate) const PATH: &str = "describe";
+
+/// The longest that `describe` runs, in seconds: it reads only what the program holds.
+const TIMEOUT: NonZeroU32 = match NonZeroU32::new(5) {
+    Some(seconds) => seconds,
+    None => NonZeroU32::MIN,
+};
+
+/// Returns the leaf `describe`, with how it reads its words and runs.
+///
+/// # Errors
+///
+/// [`Error`] when its declaration is one that the wire refuses, a fault of the program.
+pub(crate) fn command() -> Result<Command, Error> {
+    let mut leaf = Leaf::new(
+        Path::new(PATH)?,
+        Text::new(
+            "Describes a command of the tree, a reason, a code or a word of the specification.",
+        )?,
+        Text::new("munus describe [<key>] [<name>]")?,
+        Effect::Read,
+        TIMEOUT,
+    );
+    leaf.parameters = serde_json::from_value(json!({
+        "type": "object",
+        "properties": {
+            "key": {
+                "description": "What the name is meant to name, when it names more than one thing; `tree` alone gives the tree.",
+                "enum": Description::KEYS
+            },
+            "name": {
+                "description": "A path of the tree, a reason, a code or a word; its words may be given apart.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": ARGUMENT
+            }
+        },
+        "additionalProperties": false
+    }))?;
+    leaf.result = serde_json::from_str(wire::DESCRIPTION_SCHEMA)?;
+    for example in [
+        "munus describe",
+        "munus describe describe",
+        "munus describe unknown_name",
+        "munus describe word grant",
+    ] {
+        leaf.examples.push(Text::new(example)?);
+    }
+    let refusing = [
+        (Reason::UnknownName, "munus describe refsued".to_owned()),
+        (Reason::InvalidUsage, "munus describe word".to_owned()),
+        (
+            Reason::UnknownOption,
+            "munus describe --undeclared".to_owned(),
+        ),
+        (
+            Reason::InvalidValue,
+            format!("munus describe {0} {0}", "a".repeat(ARGUMENT - 1)),
+        ),
+    ];
+    leaf.errors = refusing
+        .iter()
+        .map(|(reason, _)| *reason)
+        .chain(SHARED_REASONS)
+        .map(LeafError::from)
+        .collect();
+    let mut command = Command::new(leaf, resolve, run);
+    for (reason, line) in refusing {
+        command = command.refusing(reason, Text::new(&line)?);
+    }
+    Ok(command)
+}
+
+/// Reads the words after the path: a key, if the first word is one, then the name.
+fn resolve(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
+    let mut args = Map::new();
+    let (key, name) = match words.split_first() {
+        Some((first, rest)) if Kind::named(first).is_some() => (Kind::named(first), rest),
+        Some(_) | None => (None, words),
+    };
+    let name = name.join(" ");
+    if let Some(kind) = key {
+        args.insert("key".to_owned(), Value::from(kind.key()));
+    }
+    match (key, name.is_empty()) {
+        (None, true) if words.is_empty() => Ok(args),
+        (Some(Kind::Tree), true) => Ok(args),
+        (Some(_) | None, true) => Err(Box::new(Refusal::invalid_usage(&leaf.template))),
+        (Some(_) | None, false) => {
+            args.insert("name".to_owned(), Value::from(name));
+            Ok(args)
+        }
+    }
+}
+
+/// Answers `args` on `tree`. With no name it gives the tree, since `resolve`
+/// refuses a key with no name but `tree`.
+fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
+    let key = args
+        .get("key")
+        .and_then(Value::as_str)
+        .and_then(Kind::named);
+    let name = args.get("name").and_then(Value::as_str).map(str::to_owned);
+    match (key, name) {
+        (_, None) => {
+            let entries = tree.commands().iter().map(|command| {
+                TreeEntry::new(
+                    command.leaf().path.clone(),
+                    command.leaf().description.clone(),
+                )
+            });
+            let description = Description::Tree(wire::Tree::new(entries.collect()));
+            success(args, &description, each_leaf(tree)?)
+        }
+        (Some(Kind::Tree), Some(path)) => subtree(tree, args, &path),
+        (key, Some(name)) => lookup(tree, args, key, &name),
+    }
+}
+
+/// Returns, for each leaf of `tree`, the command that describes it.
+fn each_leaf(tree: &Tree) -> Result<Vec<NextAction>, Error> {
+    let mut next_actions = Vec::new();
+    for command in tree.commands() {
+        let path = command.leaf().path.as_str();
+        next_actions.push(NextAction::new(
+            Text::new(&shell::line([PATH].into_iter().chain(path.split(' '))))?,
+            Text::new(&format!(
+                "Describe `{path}`: its form, its options and its refusals"
+            ))?,
+        ));
+    }
+    Ok(next_actions)
+}
+
+/// Answers `describe tree <path>`: the leaves at or under `path`.
+fn subtree(tree: &Tree, args: Map<String, Value>, path: &str) -> Ran {
+    let under = format!("{path} ");
+    let entries: Vec<TreeEntry> = tree
+        .commands()
+        .iter()
+        .map(Command::leaf)
+        .filter(|leaf| leaf.path.as_str() == path || leaf.path.as_str().starts_with(&under))
+        .map(|leaf| TreeEntry::new(leaf.path.clone(), leaf.description.clone()))
+        .collect();
+    if entries.is_empty() {
+        let mut next_actions = nearest_names(tree, path, Some(Kind::Tree))?;
+        if next_actions.is_empty() {
+            next_actions.push(listing()?);
+        }
+        return Ok(refusal(
+            args,
+            Refusal::unknown_name(&Text::new(path)?),
+            next_actions,
+        ));
+    }
+    success(
+        args,
+        &Description::Tree(wire::Tree::new(entries)),
+        Vec::new(),
+    )
+}
+
+/// Returns what a success gives: `description` as the result, with `args` and `next_actions`.
+pub(super) fn success(
+    args: Map<String, Value>,
+    description: &Description,
+    next_actions: Vec<NextAction>,
+) -> Ran {
+    let result = serde_json::to_value(description)?;
+    Ok((Outcome::Result { args, result }, next_actions))
+}
+
+/// Returns what a refusal gives, with the arguments it was given.
+pub(super) fn refusal(
+    args: Map<String, Value>,
+    refusal: Refusal,
+    next_actions: Vec<NextAction>,
+) -> (Outcome, Vec<NextAction>) {
+    let args = Some(args);
+    (Outcome::Refusal { args, refusal }, next_actions)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Map, Value, json};
+    use wire::Outcome;
+
+    use super::{command, resolve};
+    use crate::Tree;
+
+    /// The words after `describe` become a key and a name, or a refusal gives the template
+    /// back.
+    ///
+    /// Scenario: the leaf `describe` reading six sets of words: none; `tree`, a key alone
+    /// that needs no name; `legal hold`, a name in two words; `word legal hold`, a key and
+    /// that name; `word`, a key with no name; and one empty word.
+    ///
+    /// Expected behavior:
+    /// - no words give no arguments;
+    /// - `tree` gives the key `tree` alone;
+    /// - `legal hold` gives the name `legal hold`;
+    /// - `word legal hold` gives the key `word` and the name `legal hold`;
+    /// - `word` and the empty word are each refused with details that hold the template
+    ///   alone, `usage` as `munus describe [<key>] [<name>]`, asserted whole.
+    #[test]
+    fn the_words_become_a_key_and_a_name_or_the_template_is_given_back() {
+        let leaf = command().unwrap().leaf().clone();
+        let resolved = |words: &[&str]| {
+            resolve(&leaf, words)
+                .map(Value::Object)
+                .map_err(|refusal| refusal.details().clone())
+        };
+        assert_eq!(resolved(&[]), Ok(json!({})));
+        assert_eq!(resolved(&["tree"]), Ok(json!({ "key": "tree" })));
+        assert_eq!(
+            resolved(&["legal", "hold"]),
+            Ok(json!({ "name": "legal hold" }))
+        );
+        assert_eq!(
+            resolved(&["word", "legal", "hold"]),
+            Ok(json!({ "key": "word", "name": "legal hold" }))
+        );
+        let mut template = Map::new();
+        template.insert("usage".to_owned(), json!("munus describe [<key>] [<name>]"));
+        assert_eq!(resolved(&["word"]), Err(template.clone()));
+        assert_eq!(resolved(&[""]), Err(template));
+    }
+
+    /// A word is answered with its meaning and the section of the table of words.
+    ///
+    /// Scenario: a tree that holds the leaf `describe` alone, run on the words `legal hold`,
+    /// a word of the table of words of §12.
+    ///
+    /// Expected behavior:
+    /// - the outcome is a result;
+    /// - the result's word is `legal hold`;
+    /// - its section is `§12`;
+    /// - its meaning begins `an owner's instruction`.
+    #[test]
+    fn a_word_is_answered_with_its_meaning_and_the_section_of_the_table() {
+        let describe = command().unwrap();
+        let tree = Tree::new(vec![describe.clone()]);
+        let args = resolve(describe.leaf(), &["legal", "hold"]).unwrap();
+        let (Outcome::Result { result, .. }, _) = (describe.runner())(&tree, args).unwrap() else {
+            panic!("`legal hold` is a word");
+        };
+        assert_eq!(result["word"]["word"], "legal hold");
+        assert_eq!(result["word"]["section"], "§12");
+        assert!(
+            result["word"]["meaning"]
+                .as_str()
+                .unwrap()
+                .starts_with("an owner's instruction")
+        );
+    }
+}
+
+=== /r/crates/cli/cli/src/lib.rs
+// SPDX-License-Identifier: Apache-2.0
+//! The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.
+//!
+//! A line is read against the [`Tree`] ([`read`]): its path names a
+//! [`Command`], the leaf that its [`wire::Leaf`] declares, and the words after
+//! it become the leaf's arguments. The leaf runs within its time limit, kept
+//! by a [`Clock`] ([`answer`]), and gives one [`wire::Output`], which
+//! [`print()`] writes as one line of JSON, or renders for a person when the line
+//! says `--human` or the variable `MUNUS_OUTPUT` says `human` ([`Form`]).
+//! [`run`] is the outermost writer and [`main`] the program: nothing else
+//! writes to standard output, and the exit status is the output's exit class,
+//! or `1` when the program met a fault of its own. Every refusal is made by
+//! the wire's own constructors, and the bounds on what a line gives and a
+//! refusal echoes are [`bound`]'s.
+//!
+//! # Examples
+//!
+//! ```
+//! let tree = munus_cli::tree()?;
+//! let words = ["describe".to_owned(), "unknown_name".to_owned()];
+//! let answered = munus_cli::answer(&tree, &words, &munus_cli::Settings::default(), &munus_cli::SystemClock)?;
+//! let line = answered.output().line()?;
+//! assert!(line.starts_with(r#"{"ok":true,"command":"describe","args":{"name":"unknown_name"},"result":{"reason":"#));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+
+mod answer;
+pub mod bound;
+mod command;
+mod describe;
+mod error;
+mod form;
+mod line;
+mod nearest;
+mod render;
+mod shell;
+mod words;
+mod write;
+
+pub use answer::{Answered, Clock, SystemClock, answer};
+pub use command::{Command, Ran, Resolve, Run, SHARED_REASONS, Tree, tree};
+pub use error::Error;
+pub use form::{Colour, Form, NO_COLOR, OUTPUT, Settings, Stream};
+pub use line::{HELP, HUMAN, Read, read};
+pub use write::{Streams, main, print, run};
+
+=== /r/known.toml
+# SPDX-License-Identifier: Apache-2.0
+# The known findings, each a finding that `cargo xtask verify` does not report
+# while its row is here: a table for each lint, a row for each key, the reason
+# beside it. A row of `STRUCT-001` or `STRUCT-006` is
+# `"<path>" = { size = <n>, reason = "..." }`, any other
+# `"<path>: <the finding's line, trimmed>" = "<reason>"`. The list only
+# shrinks: `tools/AGENTS.md` says how a row is admitted.
+
+[MAP-011]
+"crates/cli/cli/src/command.rs: use crate::{Error, describe};" = "a use in the knot of `command` and `describe` of `cli`; the command line's next piece breaks the knot, and drops this row"
+"crates/cli/cli/src/describe/lookup.rs: use crate::command::Ran;" = "a use in the knot of `command` and `describe` of `cli`; the command line's next piece breaks the knot, and drops this row"
+"crates/cli/cli/src/describe/lookup.rs: use crate::{Command, Error, Tree, nearest, shell};" = "a use in the knot of `command` and `describe` of `cli`; the command line's next piece breaks the knot, and drops this row"
+"crates/cli/cli/src/describe/mod.rs: use crate::command::{Ran, SHARED_REASONS};" = "a use in the knot of `command` and `describe` of `cli`; the command line's next piece breaks the knot, and drops this row"
+"crates/cli/cli/src/describe/mod.rs: use crate::{Command, Error, Tree, shell};" = "a use in the knot of `command` and `describe` of `cli`; the command line's next piece breaks the knot, and drops this row"
+
+[features]
+"crates/cli/cli/Cargo.toml: jsonschema = { version = \"=0.60.2\", default-features = false }" = "`referencing`, which the tests of `cli` reach through `jsonschema`, turns on five features of `hashbrown` that the product build does not hold: `allocator-api2`, `default-hasher`, `equivalent`, `inline-more` and `raw-entry`; each changes nothing for code that does not use it"
+
+=== end
+

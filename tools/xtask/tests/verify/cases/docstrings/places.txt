@@ -25,37 +25,76 @@ exit 0
 {"text":"///\n","range":{"byteOffset":{"start":853,"end":857},"start":{"line":32,"column":0},"end":{"line":33,"column":0}},"file":"tools/xtask/src/rules/planted/places.rs","lines":"///\n/// Expected behavior:","charCount":{"leading":0,"trailing":22},"language":"Rust","metaVariables":{"single":{},"multi":{"secondary":[{"text":"#[test]","range":{"byteOffset":{"start":845,"end":852},"start":{"line":31,"column":0},"end":{"line":31,"column":7}}}]},"transformed":{}},"ruleId":"docstring-line","severity":"hint","note":null,"message":"","labels":[{"text":"///\n","range":{"byteOffset":{"start":853,"end":857},"start":{"line":32,"column":0},"end":{"line":33,"column":0}},"style":"primary"},{"text":"#[test]","range":{"byteOffset":{"start":845,"end":852},"start":{"line":31,"column":0},"end":{"line":31,"column":7}},"style":"secondary"}]}
 {"text":"/// Expected behavior:\n","range":{"byteOffset":{"start":857,"end":880},"start":{"line":33,"column":0},"end":{"line":34,"column":0}},"file":"tools/xtask/src/rules/planted/places.rs","lines":"/// Expected behavior:\n/// - no finding.","charCount":{"leading":0,"trailing":17},"language":"Rust","metaVariables":{"single":{},"multi":{"secondary":[{"text":"#[test]","range":{"byteOffset":{"start":845,"end":852},"start":{"line":31,"column":0},"end":{"line":31,"column":7}}}]},"transformed":{}},"ruleId":"docstring-line","severity":"hint","note":null,"message":"","labels":[{"text":"/// Expected behavior:\n","range":{"byteOffset":{"start":857,"end":880},"start":{"line":33,"column":0},"end":{"line":34,"column":0}},"style":"primary"},{"text":"#[test]","range":{"byteOffset":{"start":845,"end":852},"start":{"line":31,"column":0},"end":{"line":31,"column":7}},"style":"secondary"}]}
 {"text":"/// - no finding.\n","range":{"byteOffset":{"start":880,"end":898},"start":{"line":34,"column":0},"end":{"line":35,"column":0}},"file":"tools/xtask/src/rules/planted/places.rs","lines":"/// - no finding.\nfn a_doc_split_by_an_attribute() {","charCount":{"leading":0,"trailing":34},"language":"Rust","metaVariables":{"single":{},"multi":{"secondary":[{"text":"#[test]","range":{"byteOffset":{"start":845,"end":852},"start":{"line":31,"column":0},"end":{"line":31,"column":7}}}]},"transformed":{}},"ruleId":"docstring-line","severity":"hint","note":null,"message":"","labels":[{"text":"/// - no finding.\n","range":{"byteOffset":{"start":880,"end":898},"start":{"line":34,"column":0},"end":{"line":35,"column":0}},"style":"primary"},{"text":"#[test]","range":{"byteOffset":{"start":845,"end":852},"start":{"line":31,"column":0},"end":{"line":31,"column":7}},"style":"secondary"}]}
-{"text":"fn a_doc_above_the_attributes() {\n    assert_eq!(one(), 1);\n}","range":{"byteOffset":{"start":430,"end":491},"start":{"line":13,"column":0},"end":{"line":15,"column":1}},"file":"tools/xtask/src/rules/planted/places.rs","lines":"fn a_doc_above_the_attributes() {\n    assert_eq!(one(), 1);\n}","charCount":{"leading":0,"trailing":0},"language":"Rust","metaVariables":{"single":{"NAME":{"text":"a_doc_above_the_attributes","range":{"byteOffset":{"start":433,"end":459},"start":{"line":13,"column":3},"end":{"line":13,"column":29}}}},"multi":{"secondary":[{"text":"a_doc_above_the_attributes","range":{"byteOffset":{"start":433,"end":459},"start":{"line":13,"column":3},"end":{"line":13,"column":29}}},{"text":"#[test]","range":{"byteOffset":{"start":339,"end":346},"start":{"line":10,"column":0},"end":{"line":10,"column":7}}}]},"transformed":{}},"ruleId":"docstring-test","severity":"hint","note":null,"message":"","labels":[{"text":"fn a_doc_above_the_attributes() {\n    assert_eq!(one(), 1);\n}","range":{"byteOffset":{"start":430,"end":491},"start":{"line":13,"column":0},"end":{"line":15,"column":1}},"style":"primary"},{"text":"a_doc_above_the_attributes","range":{"byteOffset":{"start":433,"end":459},"start":{"line":13,"column":3},"end":{"line":13,"column":29}},"style":"secondary"},{"text":"#[test]","range":{"byteOffset":{"start":339,"end":346},"start":{"line":10,"column":0},"end":{"line":10,"column":7}},"style":"secondary"}]}
-{"text":"fn a_doc_between_the_attributes_and_fn() {\n    assert_eq!(one(), 1);\n}","range":{"byteOffset":{"start":674,"end":744},"start":{"line":24,"column":0},"end":{"line":26,"column":1}},"file":"tools/xtask/src/rules/planted/places.rs","lines":"fn a_doc_between_the_attributes_and_fn() {\n    assert_eq!(one(), 1);\n}","charCount":{"leading":0,"trailing":0},"language":"Rust","metaVariables":{"single":{"NAME":{"text":"a_doc_between_the_attributes_and_fn","range":{"byteOffset":{"start":677,"end":712},"start":{"line":24,"column":3},"end":{"line":24,"column":38}}}},"multi":{"secondary":[{"text":"a_doc_between_the_attributes_and_fn","range":{"byteOffset":{"start":677,"end":712},"start":{"line":24,"column":3},"end":{"line":24,"column":38}}},{"text":"#[test]","range":{"byteOffset":{"start":493,"end":500},"start":{"line":17,"column":0},"end":{"line":17,"column":7}}}]},"transformed":{}},"ruleId":"docstring-test","severity":"hint","note":null,"message":"","labels":[{"text":"fn a_doc_between_the_attributes_and_fn() {\n    assert_eq!(one(), 1);\n}","range":{"byteOffset":{"start":674,"end":744},"start":{"line":24,"column":0},"end":{"line":26,"column":1}},"style":"primary"},{"text":"a_doc_between_the_attributes_and_fn","range":{"byteOffset":{"start":677,"end":712},"start":{"line":24,"column":3},"end":{"line":24,"column":38}},"style":"secondary"},{"text":"#[test]","range":{"byteOffset":{"start":493,"end":500},"start":{"line":17,"column":0},"end":{"line":17,"column":7}},"style":"secondary"}]}
-{"text":"fn a_doc_split_by_an_attribute() {\n    assert_eq!(one(), 1);\n}","range":{"byteOffset":{"start":898,"end":960},"start":{"line":35,"column":0},"end":{"line":37,"column":1}},"file":"tools/xtask/src/rules/planted/places.rs","lines":"fn a_doc_split_by_an_attribute() {\n    assert_eq!(one(), 1);\n}","charCount":{"leading":0,"trailing":0},"language":"Rust","metaVariables":{"single":{"NAME":{"text":"a_doc_split_by_an_attribute","range":{"byteOffset":{"start":901,"end":928},"start":{"line":35,"column":3},"end":{"line":35,"column":30}}}},"multi":{"secondary":[{"text":"a_doc_split_by_an_attribute","range":{"byteOffset":{"start":901,"end":928},"start":{"line":35,"column":3},"end":{"line":35,"column":30}}},{"text":"#[test]","range":{"byteOffset":{"start":845,"end":852},"start":{"line":31,"column":0},"end":{"line":31,"column":7}}}]},"transformed":{}},"ruleId":"docstring-test","severity":"hint","note":null,"message":"","labels":[{"text":"fn a_doc_split_by_an_attribute() {\n    assert_eq!(one(), 1);\n}","range":{"byteOffset":{"start":898,"end":960},"start":{"line":35,"column":0},"end":{"line":37,"column":1}},"style":"primary"},{"text":"a_doc_split_by_an_attribute","range":{"byteOffset":{"start":901,"end":928},"start":{"line":35,"column":3},"end":{"line":35,"column":30}},"style":"secondary"},{"text":"#[test]","range":{"byteOffset":{"start":845,"end":852},"start":{"line":31,"column":0},"end":{"line":31,"column":7}},"style":"secondary"}]}
-{"text":"async fn a_test_under_a_path_that_ends_in_test() {\n    assert_eq!(answer().await, 1);\n}","range":{"byteOffset":{"start":1008,"end":1095},"start":{"line":42,"column":0},"end":{"line":44,"column":1}},"file":"tools/xtask/src/rules/planted/places.rs","lines":"async fn a_test_under_a_path_that_ends_in_test() {\n    assert_eq!(answer().await, 1);\n}","charCount":{"leading":0,"trailing":0},"language":"Rust","metaVariables":{"single":{"NAME":{"text":"a_test_under_a_path_that_ends_in_test","range":{"byteOffset":{"start":1017,"end":1054},"start":{"line":42,"column":9},"end":{"line":42,"column":46}}}},"multi":{"secondary":[{"text":"a_test_under_a_path_that_ends_in_test","range":{"byteOffset":{"start":1017,"end":1054},"start":{"line":42,"column":9},"end":{"line":42,"column":46}}},{"text":"#[tokio::test(\n    flavor = \"multi_thread\"\n)]","range":{"byteOffset":{"start":962,"end":1007},"start":{"line":39,"column":0},"end":{"line":41,"column":2}}}]},"transformed":{}},"ruleId":"docstring-test","severity":"hint","note":null,"message":"","labels":[{"text":"async fn a_test_under_a_path_that_ends_in_test() {\n    assert_eq!(answer().await, 1);\n}","range":{"byteOffset":{"start":1008,"end":1095},"start":{"line":42,"column":0},"end":{"line":44,"column":1}},"style":"primary"},{"text":"a_test_under_a_path_that_ends_in_test","range":{"byteOffset":{"start":1017,"end":1054},"start":{"line":42,"column":9},"end":{"line":42,"column":46}},"style":"secondary"},{"text":"#[tokio::test(\n    flavor = \"multi_thread\"\n)]","range":{"byteOffset":{"start":962,"end":1007},"start":{"line":39,"column":0},"end":{"line":41,"column":2}},"style":"secondary"}]}
-{"text":"fn a_test_in_a_mod_with_a_body() {\n        assert_eq!(one(), 1);\n    }","range":{"byteOffset":{"start":1138,"end":1208},"start":{"line":49,"column":4},"end":{"line":51,"column":5}},"file":"tools/xtask/src/rules/planted/places.rs","lines":"    fn a_test_in_a_mod_with_a_body() {\n        assert_eq!(one(), 1);\n    }","charCount":{"leading":4,"trailing":0},"language":"Rust","metaVariables":{"single":{"NAME":{"text":"a_test_in_a_mod_with_a_body","range":{"byteOffset":{"start":1141,"end":1168},"start":{"line":49,"column":7},"end":{"line":49,"column":34}}}},"multi":{"secondary":[{"text":"a_test_in_a_mod_with_a_body","range":{"byteOffset":{"start":1141,"end":1168},"start":{"line":49,"column":7},"end":{"line":49,"column":34}}},{"text":"#[test]","range":{"byteOffset":{"start":1126,"end":1133},"start":{"line":48,"column":4},"end":{"line":48,"column":11}}}]},"transformed":{}},"ruleId":"docstring-test","severity":"hint","note":null,"message":"","labels":[{"text":"fn a_test_in_a_mod_with_a_body() {\n        assert_eq!(one(), 1);\n    }","range":{"byteOffset":{"start":1138,"end":1208},"start":{"line":49,"column":4},"end":{"line":51,"column":5}},"style":"primary"},{"text":"a_test_in_a_mod_with_a_body","range":{"byteOffset":{"start":1141,"end":1168},"start":{"line":49,"column":7},"end":{"line":49,"column":34}},"style":"secondary"},{"text":"#[test]","range":{"byteOffset":{"start":1126,"end":1133},"start":{"line":48,"column":4},"end":{"line":48,"column":11}},"style":"secondary"}]}
-{"text":"fn a_test_in_a_mod_inside_it() {\n            assert_eq!(one(), 1);\n        }","range":{"byteOffset":{"start":1251,"end":1327},"start":{"line":55,"column":8},"end":{"line":57,"column":9}},"file":"tools/xtask/src/rules/planted/places.rs","lines":"        fn a_test_in_a_mod_inside_it() {\n            assert_eq!(one(), 1);\n        }","charCount":{"leading":8,"trailing":0},"language":"Rust","metaVariables":{"single":{"NAME":{"text":"a_test_in_a_mod_inside_it","range":{"byteOffset":{"start":1254,"end":1279},"start":{"line":55,"column":11},"end":{"line":55,"column":36}}}},"multi":{"secondary":[{"text":"a_test_in_a_mod_inside_it","range":{"byteOffset":{"start":1254,"end":1279},"start":{"line":55,"column":11},"end":{"line":55,"column":36}}},{"text":"#[test]","range":{"byteOffset":{"start":1235,"end":1242},"start":{"line":54,"column":8},"end":{"line":54,"column":15}}}]},"transformed":{}},"ruleId":"docstring-test","severity":"hint","note":null,"message":"","labels":[{"text":"fn a_test_in_a_mod_inside_it() {\n            assert_eq!(one(), 1);\n        }","range":{"byteOffset":{"start":1251,"end":1327},"start":{"line":55,"column":8},"end":{"line":57,"column":9}},"style":"primary"},{"text":"a_test_in_a_mod_inside_it","range":{"byteOffset":{"start":1254,"end":1279},"start":{"line":55,"column":11},"end":{"line":55,"column":36}},"style":"secondary"},{"text":"#[test]","range":{"byteOffset":{"start":1235,"end":1242},"start":{"line":54,"column":8},"end":{"line":54,"column":15}},"style":"secondary"}]}
+{"text":"fn a_doc_above_the_attributes() {\n    assert_eq!(one(), 1);\n}","range":{"byteOffset":{"start":430,"end":491},"start":{"line":13,"column":0},"end":{"line":15,"column":1}},"file":"tools/xtask/src/rules/planted/places.rs","lines":"fn a_doc_above_the_attributes() {\n    assert_eq!(one(), 1);\n}","charCount":{"leading":0,"trailing":0},"language":"Rust","metaVariables":{"single":{"NAME":{"text":"a_doc_above_the_attributes","range":{"byteOffset":{"start":433,"end":459},"start":{"line":13,"column":3},"end":{"line":13,"column":29}}}},"multi":{"secondary":[{"text":"#[test]","range":{"byteOffset":{"start":339,"end":346},"start":{"line":10,"column":0},"end":{"line":10,"column":7}}},{"text":"a_doc_above_the_attributes","range":{"byteOffset":{"start":433,"end":459},"start":{"line":13,"column":3},"end":{"line":13,"column":29}}}]},"transformed":{}},"ruleId":"docstring-test","severity":"hint","note":null,"message":"","labels":[{"text":"fn a_doc_above_the_attributes() {\n    assert_eq!(one(), 1);\n}","range":{"byteOffset":{"start":430,"end":491},"start":{"line":13,"column":0},"end":{"line":15,"column":1}},"style":"primary"},{"text":"#[test]","range":{"byteOffset":{"start":339,"end":346},"start":{"line":10,"column":0},"end":{"line":10,"column":7}},"style":"secondary"},{"text":"a_doc_above_the_attributes","range":{"byteOffset":{"start":433,"end":459},"start":{"line":13,"column":3},"end":{"line":13,"column":29}},"style":"secondary"}]}
+{"text":"fn a_doc_between_the_attributes_and_fn() {\n    assert_eq!(one(), 1);\n}","range":{"byteOffset":{"start":674,"end":744},"start":{"line":24,"column":0},"end":{"line":26,"column":1}},"file":"tools/xtask/src/rules/planted/places.rs","lines":"fn a_doc_between_the_attributes_and_fn() {\n    assert_eq!(one(), 1);\n}","charCount":{"leading":0,"trailing":0},"language":"Rust","metaVariables":{"single":{"NAME":{"text":"a_doc_between_the_attributes_and_fn","range":{"byteOffset":{"start":677,"end":712},"start":{"line":24,"column":3},"end":{"line":24,"column":38}}}},"multi":{"secondary":[{"text":"#[test]","range":{"byteOffset":{"start":493,"end":500},"start":{"line":17,"column":0},"end":{"line":17,"column":7}}},{"text":"a_doc_between_the_attributes_and_fn","range":{"byteOffset":{"start":677,"end":712},"start":{"line":24,"column":3},"end":{"line":24,"column":38}}}]},"transformed":{}},"ruleId":"docstring-test","severity":"hint","note":null,"message":"","labels":[{"text":"fn a_doc_between_the_attributes_and_fn() {\n    assert_eq!(one(), 1);\n}","range":{"byteOffset":{"start":674,"end":744},"start":{"line":24,"column":0},"end":{"line":26,"column":1}},"style":"primary"},{"text":"#[test]","range":{"byteOffset":{"start":493,"end":500},"start":{"line":17,"column":0},"end":{"line":17,"column":7}},"style":"secondary"},{"text":"a_doc_between_the_attributes_and_fn","range":{"byteOffset":{"start":677,"end":712},"start":{"line":24,"column":3},"end":{"line":24,"column":38}},"style":"secondary"}]}
+{"text":"fn a_doc_split_by_an_attribute() {\n    assert_eq!(one(), 1);\n}","range":{"byteOffset":{"start":898,"end":960},"start":{"line":35,"column":0},"end":{"line":37,"column":1}},"file":"tools/xtask/src/rules/planted/places.rs","lines":"fn a_doc_split_by_an_attribute() {\n    assert_eq!(one(), 1);\n}","charCount":{"leading":0,"trailing":0},"language":"Rust","metaVariables":{"single":{"NAME":{"text":"a_doc_split_by_an_attribute","range":{"byteOffset":{"start":901,"end":928},"start":{"line":35,"column":3},"end":{"line":35,"column":30}}}},"multi":{"secondary":[{"text":"#[test]","range":{"byteOffset":{"start":845,"end":852},"start":{"line":31,"column":0},"end":{"line":31,"column":7}}},{"text":"a_doc_split_by_an_attribute","range":{"byteOffset":{"start":901,"end":928},"start":{"line":35,"column":3},"end":{"line":35,"column":30}}}]},"transformed":{}},"ruleId":"docstring-test","severity":"hint","note":null,"message":"","labels":[{"text":"fn a_doc_split_by_an_attribute() {\n    assert_eq!(one(), 1);\n}","range":{"byteOffset":{"start":898,"end":960},"start":{"line":35,"column":0},"end":{"line":37,"column":1}},"style":"primary"},{"text":"#[test]","range":{"byteOffset":{"start":845,"end":852},"start":{"line":31,"column":0},"end":{"line":31,"column":7}},"style":"secondary"},{"text":"a_doc_split_by_an_attribute","range":{"byteOffset":{"start":901,"end":928},"start":{"line":35,"column":3},"end":{"line":35,"column":30}},"style":"secondary"}]}
+{"text":"async fn a_test_under_a_path_that_ends_in_test() {\n    assert_eq!(answer().await, 1);\n}","range":{"byteOffset":{"start":1008,"end":1095},"start":{"line":42,"column":0},"end":{"line":44,"column":1}},"file":"tools/xtask/src/rules/planted/places.rs","lines":"async fn a_test_under_a_path_that_ends_in_test() {\n    assert_eq!(answer().await, 1);\n}","charCount":{"leading":0,"trailing":0},"language":"Rust","metaVariables":{"single":{"NAME":{"text":"a_test_under_a_path_that_ends_in_test","range":{"byteOffset":{"start":1017,"end":1054},"start":{"line":42,"column":9},"end":{"line":42,"column":46}}}},"multi":{"secondary":[{"text":"#[tokio::test(\n    flavor = \"multi_thread\"\n)]","range":{"byteOffset":{"start":962,"end":1007},"start":{"line":39,"column":0},"end":{"line":41,"column":2}}},{"text":"a_test_under_a_path_that_ends_in_test","range":{"byteOffset":{"start":1017,"end":1054},"start":{"line":42,"column":9},"end":{"line":42,"column":46}}}]},"transformed":{}},"ruleId":"docstring-test","severity":"hint","note":null,"message":"","labels":[{"text":"async fn a_test_under_a_path_that_ends_in_test() {\n    assert_eq!(answer().await, 1);\n}","range":{"byteOffset":{"start":1008,"end":1095},"start":{"line":42,"column":0},"end":{"line":44,"column":1}},"style":"primary"},{"text":"#[tokio::test(\n    flavor = \"multi_thread\"\n)]","range":{"byteOffset":{"start":962,"end":1007},"start":{"line":39,"column":0},"end":{"line":41,"column":2}},"style":"secondary"},{"text":"a_test_under_a_path_that_ends_in_test","range":{"byteOffset":{"start":1017,"end":1054},"start":{"line":42,"column":9},"end":{"line":42,"column":46}},"style":"secondary"}]}
+{"text":"fn a_test_in_a_mod_with_a_body() {\n        assert_eq!(one(), 1);\n    }","range":{"byteOffset":{"start":1138,"end":1208},"start":{"line":49,"column":4},"end":{"line":51,"column":5}},"file":"tools/xtask/src/rules/planted/places.rs","lines":"    fn a_test_in_a_mod_with_a_body() {\n        assert_eq!(one(), 1);\n    }","charCount":{"leading":4,"trailing":0},"language":"Rust","metaVariables":{"single":{"NAME":{"text":"a_test_in_a_mod_with_a_body","range":{"byteOffset":{"start":1141,"end":1168},"start":{"line":49,"column":7},"end":{"line":49,"column":34}}}},"multi":{"secondary":[{"text":"#[test]","range":{"byteOffset":{"start":1126,"end":1133},"start":{"line":48,"column":4},"end":{"line":48,"column":11}}},{"text":"a_test_in_a_mod_with_a_body","range":{"byteOffset":{"start":1141,"end":1168},"start":{"line":49,"column":7},"end":{"line":49,"column":34}}}]},"transformed":{}},"ruleId":"docstring-test","severity":"hint","note":null,"message":"","labels":[{"text":"fn a_test_in_a_mod_with_a_body() {\n        assert_eq!(one(), 1);\n    }","range":{"byteOffset":{"start":1138,"end":1208},"start":{"line":49,"column":4},"end":{"line":51,"column":5}},"style":"primary"},{"text":"#[test]","range":{"byteOffset":{"start":1126,"end":1133},"start":{"line":48,"column":4},"end":{"line":48,"column":11}},"style":"secondary"},{"text":"a_test_in_a_mod_with_a_body","range":{"byteOffset":{"start":1141,"end":1168},"start":{"line":49,"column":7},"end":{"line":49,"column":34}},"style":"secondary"}]}
+{"text":"fn a_test_in_a_mod_inside_it() {\n            assert_eq!(one(), 1);\n        }","range":{"byteOffset":{"start":1251,"end":1327},"start":{"line":55,"column":8},"end":{"line":57,"column":9}},"file":"tools/xtask/src/rules/planted/places.rs","lines":"        fn a_test_in_a_mod_inside_it() {\n            assert_eq!(one(), 1);\n        }","charCount":{"leading":8,"trailing":0},"language":"Rust","metaVariables":{"single":{"NAME":{"text":"a_test_in_a_mod_inside_it","range":{"byteOffset":{"start":1254,"end":1279},"start":{"line":55,"column":11},"end":{"line":55,"column":36}}}},"multi":{"secondary":[{"text":"#[test]","range":{"byteOffset":{"start":1235,"end":1242},"start":{"line":54,"column":8},"end":{"line":54,"column":15}}},{"text":"a_test_in_a_mod_inside_it","range":{"byteOffset":{"start":1254,"end":1279},"start":{"line":55,"column":11},"end":{"line":55,"column":36}}}]},"transformed":{}},"ruleId":"docstring-test","severity":"hint","note":null,"message":"","labels":[{"text":"fn a_test_in_a_mod_inside_it() {\n            assert_eq!(one(), 1);\n        }","range":{"byteOffset":{"start":1251,"end":1327},"start":{"line":55,"column":8},"end":{"line":57,"column":9}},"style":"primary"},{"text":"#[test]","range":{"byteOffset":{"start":1235,"end":1242},"start":{"line":54,"column":8},"end":{"line":54,"column":15}},"style":"secondary"},{"text":"a_test_in_a_mod_inside_it","range":{"byteOffset":{"start":1254,"end":1279},"start":{"line":55,"column":11},"end":{"line":55,"column":36}},"style":"secondary"}]}
 
 === /r/tools/xtask/src/rules/docstring.yml
 # SPDX-License-Identifier: Apache-2.0
 # The rules by which ast-grep reads Rust's tests and their docs for TEST-005,
 # which `docstring.rs` beside this file judges. `docstring-test` matches each
 # test and names it: a function under an attribute whose path ends in `test`,
-# read by the text by which TEST-017 and the facts of `known` read one, which
-# `tests/verify/rules/docstring.rs` holds equal, and never inside a block, a
-# function's body or a `const` one. `docstring-line` matches each `///` line in
-# the run of attributes and comments that holds a test's attribute, before it
-# or after it. A test that a macro makes is no function to ast-grep, and is not
-# seen.
+# or under a `cfg_attr` one of whose attributes, after its condition, makes a
+# test, and so on down, three deep (`cfg-attr-test-1` to `-3`), never a
+# fourth; read by the text by which TEST-017 and the facts of `known` read
+# one, which `tests/verify/rules/docstring.rs` and `tests/verify/weakened.rs`
+# hold equal, and never inside a block, a function's body or a `const` one.
+# `docstring-line` matches each `///` line in the run of attributes and
+# comments that holds a test's attribute, before it or after it. A test that
+# a macro makes is no function to ast-grep, and is not seen.
 id: docstring-test
 language: Rust
+utils:
+  cfg-attr-test-3:
+    kind: token_tree
+    has:
+      kind: identifier
+      regex: ^test$
+      follows: { stopBy: end, regex: '^,$' }
+      not: { precedes: { regex: '^::$' } }
+  cfg-attr-test-2:
+    kind: token_tree
+    any:
+      - matches: cfg-attr-test-3
+      - has:
+          kind: token_tree
+          matches: cfg-attr-test-3
+          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }
+  cfg-attr-test-1:
+    kind: token_tree
+    any:
+      - matches: cfg-attr-test-3
+      - has:
+          kind: token_tree
+          matches: cfg-attr-test-2
+          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }
 rule:
   kind: function_item
   has:
     field: name
     pattern: $NAME
-  follows:
-    stopBy:
-      not:
-        any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
-    kind: attribute_item
-    regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$
+  any:
+    - kind: function_item
+      follows:
+        stopBy:
+          not:
+            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
+        kind: attribute_item
+        regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$
+    - kind: function_item
+      follows:
+        stopBy:
+          not:
+            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
+        kind: attribute_item
+        has:
+          kind: attribute
+          all:
+            - has: { kind: identifier, regex: ^cfg_attr$ }
+            - has: { field: arguments, matches: cfg-attr-test-1 }
   not:
     inside:
       kind: block
@@ -63,6 +102,30 @@ rule:
 ---
 id: docstring-line
 language: Rust
+utils:
+  cfg-attr-test-3:
+    kind: token_tree
+    has:
+      kind: identifier
+      regex: ^test$
+      follows: { stopBy: end, regex: '^,$' }
+      not: { precedes: { regex: '^::$' } }
+  cfg-attr-test-2:
+    kind: token_tree
+    any:
+      - matches: cfg-attr-test-3
+      - has:
+          kind: token_tree
+          matches: cfg-attr-test-3
+          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }
+  cfg-attr-test-1:
+    kind: token_tree
+    any:
+      - matches: cfg-attr-test-3
+      - has:
+          kind: token_tree
+          matches: cfg-attr-test-2
+          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }
 rule:
   kind: line_comment
   regex: ^///([^/]|$)
@@ -79,6 +142,26 @@ rule:
             any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
         kind: attribute_item
         regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$
+    - precedes:
+        stopBy:
+          not:
+            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
+        kind: attribute_item
+        has:
+          kind: attribute
+          all:
+            - has: { kind: identifier, regex: ^cfg_attr$ }
+            - has: { field: arguments, matches: cfg-attr-test-1 }
+    - follows:
+        stopBy:
+          not:
+            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
+        kind: attribute_item
+        has:
+          kind: attribute
+          all:
+            - has: { kind: identifier, regex: ^cfg_attr$ }
+            - has: { field: arguments, matches: cfg-attr-test-1 }
   not:
     inside:
       kind: block
