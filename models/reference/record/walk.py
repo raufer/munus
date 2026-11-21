@@ -147,6 +147,8 @@ REFUSED = ("§1.1: a refused act changes nothing, where the model answers it fro
            "standing")
 SEAT = ("§8.1, steps 3 and 4: an act made as a seat its principal does not attend is refused before anything is "
         "brought up to date, where the model first ends a hold the act names")
+MESSAGE = ("§1.1: an answer's entry names its task or set alone, where its message is a fact it made, so a read of "
+           "that message binds nothing")
 
 
 def seat_of(text):
@@ -217,6 +219,9 @@ def known(w, raw):
         return None
     if observed.get("outcome") == "refused" and len(after.entries) < len(w.entries):
         return REFUSED
+    named = {effect.get("id") for entry in observed.get("entries", []) for effect in entry.get("effects", [])}
+    if raw.get("act") == "answer" and any(m not in w.messages and m not in named for m in after.messages):
+        return MESSAGE
     acting = seat_of(raw.get("as"))
     if acting is not None and not H.acts_as(w, raw["by"], acting) and any(
             w.bindings.get(bid, {}).get("live") and not after.bindings[bid]["live"]

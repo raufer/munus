@@ -385,3 +385,25 @@ def test_an_act_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_kno
     assert WALK.known(late, dict(send, by="p2")) is None
     assert WALK.known(w, send) is None
     assert WALK.known(lapsing, dict(send, capacity=lapsing_binding)) is None
+
+
+def test_a_step_whose_answer_made_a_message_no_entry_names_is_known_and_a_send_s_is_not():
+    """An answer, whose message no entry of its step names, is a known difference; a send, whose entry names the
+    message it made, is not.
+
+    Scenario: `agent` declared; p1 registers `agent/k1` and p2 `agent/k2`; p2 sends `x` to `agent/k1`, and then p1,
+    as `agent/k1`, answers the task it opened (§1.1: the table's rows for an answer name its task or set alone, while
+    an answer makes its message).
+
+    Expected behavior:
+    - p2's send, whose entry names its message, is not known;
+    - p1's answer is known, by the clause of §1.1.
+    """
+    w = state([rule("agent", {"scope": "key", "eligible": "any"}), take("p1", "agent/k1"), take("p2", "agent/k2")])
+    send = {"do": "act", "act": "send", "by": "p2", "as": "agent/k2", "to": "agent/k1", "content": "x"}
+    sent = state([rule("agent", {"scope": "key", "eligible": "any"}), take("p1", "agent/k1"), take("p2", "agent/k2"),
+                  send])
+    answer = {"do": "act", "act": "answer", "by": "p1", "as": "agent/k1", "to": next(iter(sent.tasks))}
+
+    assert WALK.known(w, send) is None
+    assert WALK.known(sent, answer) == WALK.MESSAGE
