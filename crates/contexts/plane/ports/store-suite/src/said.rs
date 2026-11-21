@@ -3,8 +3,8 @@
 //! step was acknowledged: below both the harness and the judgments of what it said.
 
 /// Names what a child says, one line each: the step the store held when it opened, each step
-/// it begins, each step acknowledged, that it stopped and why, or, said only by a child of a case
-/// that must fail, that it holds itself inside its fault.
+/// it begins, each step acknowledged, that it stopped and why, or, said only by a child that a
+/// store's tests hold at an instant they chose, that it holds itself there.
 ///
 /// # Examples
 ///
@@ -25,8 +25,9 @@ pub enum Word {
     Acknowledged(u64),
     /// The child stopped, and says why.
     Stopped(String),
-    /// The child holds itself inside this step, its fault, and waits to be ended: said only by
-    /// a child of a case that must fail, as its last word.
+    /// The child holds itself inside this step and waits to be ended: said only by a child that
+    /// a store's tests hold at an instant they chose, a fault of a case that must fail among them,
+    /// as its last word.
     Held(u64),
 }
 

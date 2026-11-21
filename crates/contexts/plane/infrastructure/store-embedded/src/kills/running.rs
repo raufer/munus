@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The parent's side of a child: each word as its line is read, through the harness's own
-//! parser, and the end of the process. A child of the control with no journal is ended only once
-//! it has said that it holds inside its step; one that ends its output, or begins a step past it,
-//! before it says so is found in words, as a stop, and never waited for.
+//! parser, and the end of the process. A child of the pair is ended only once it has said that it
+//! holds inside its step; one that ends its output, or begins a step past it, before it says so is
+//! found in words, as a stop, and never waited for.
+//!
+//! What the held step had left in the store's files is read here, by the files' bytes alone: once
+//! when the child begins that step, while it waits at the commit's first point before any row is
+//! written, and once when it says that it holds. The child waits there until the parent has read
+//! the files and writes it one byte; read without that wait, the files at the step's beginning
+//! would hold whatever the child had written before the parent woke.
 
-use std::io::{BufRead, BufReader};
-use std::process::Child as Process;
+use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
+use std::process::{Child as Process, ChildStdin};
 use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
 use store::Error;
@@ -18,10 +26,28 @@ use super::held::HOLDS_AT;
 /// so.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Holds {
-    /// It holds inside its fourth step, as the child with no journal does.
+    /// It holds inside its fourth step, as each half of the pair's child does.
     InsideAStep,
     /// It never holds.
     Never,
+}
+
+/// Names what the step a child holds inside had left in the store's files when it said so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Reached {
+    /// Part of the step: the files had changed since the child began it.
+    Part(u64),
+    /// Nothing: the files were as they stood when the child began it, or were never read then.
+    Nothing(u64),
+}
+
+/// Holds where a child's place is and where what each of its holds reached is kept.
+#[derive(Clone, Debug)]
+pub(super) struct Watched {
+    /// The path of the place's database file.
+    pub(super) place: PathBuf,
+    /// What each hold reached, in the order the children held.
+    pub(super) reached: Arc<Mutex<Vec<Reached>>>,
 }
 
 /// A child started on a place, with what it said that is not read yet.
@@ -38,12 +64,16 @@ pub(super) struct Running {
     opened: Option<u64>,
     /// The last step it began.
     begun: u64,
+    /// Its place and what its hold reached.
+    watched: Watched,
+    /// The store's files as they stood when it began the step it holds inside.
+    began: Option<Vec<u8>>,
 }
 
 impl Running {
     /// Returns the parent's side of `process`, reading its standard output on a thread of its
     /// own.
-    pub(super) fn new(mut process: Process, holds: Holds) -> Self {
+    pub(super) fn new(mut process: Process, holds: Holds, watched: Watched) -> Self {
         let (says, words) = channel();
         let out = process.stdout.take();
         thread::spawn(move || {
@@ -64,17 +94,39 @@ impl Running {
             held: false,
             opened: None,
             begun: 0,
+            watched,
+            began: None,
         }
     }
 
     /// Returns the next word, keeping where the child stands, or none once its output has
-    /// ended.
+    /// ended. A child that holds and begins the step it holds inside has the store's files read
+    /// and is told to go on; when it says that it holds, what the step reached is kept.
     fn next(&mut self) -> Option<Word> {
         let word = self.words.recv().ok()?;
         match word {
             Word::Opened(k) => self.opened = Some(k),
-            Word::Begun(k) => self.begun = k,
-            Word::Held(_) => self.held = true,
+            Word::Begun(k) => {
+                self.begun = k;
+                let inside = self.opened.map(|opened| opened + HOLDS_AT);
+                if self.holds == Holds::InsideAStep && inside == Some(k) {
+                    self.began = Some(stored(&self.watched.place));
+                    go(self.process.stdin.as_mut());
+                }
+            }
+            Word::Held(k) => {
+                self.held = true;
+                let now = stored(&self.watched.place);
+                let reached = match &self.began {
+                    Some(began) if *began != now => Reached::Part(k),
+                    Some(_) | None => Reached::Nothing(k),
+                };
+                self.watched
+                    .reached
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(reached);
+            }
             Word::Acknowledged(_) | Word::Stopped(_) => {}
         }
         Some(word)
@@ -103,6 +155,25 @@ impl Running {
             }
         }
         None
+    }
+}
+
+/// Returns the bytes of the store's files at `place`, the database's and its write-ahead log's
+/// one after the other; a file that is not there reads as none.
+fn stored(place: &std::path::Path) -> Vec<u8> {
+    let mut log = place.as_os_str().to_owned();
+    log.push("-wal");
+    let mut bytes = std::fs::read(place).unwrap_or_default();
+    bytes.extend(std::fs::read(log).unwrap_or_default());
+    bytes
+}
+
+/// Tells a child waiting at the first point of the step it holds inside to go on: one byte on its
+/// standard input.
+fn go(stdin: Option<&mut ChildStdin>) {
+    if let Some(stdin) = stdin {
+        // A child that is gone cannot be told; its output ends, which the parent reads.
+        let _ = stdin.write_all(&[1]);
     }
 }
 
