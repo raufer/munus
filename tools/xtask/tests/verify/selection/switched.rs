@@ -138,7 +138,7 @@ fn a_key_that_the_held_list_admits_is_not_refused_and_another_key_is() {
     let found = switched::refused(
         &context,
         &fake,
-        "nextest",
+        xtask::finding::lints::Staged::Nextest,
         &["test", "harness"],
         &[("tools/xtask/Cargo.toml", "test")],
     );

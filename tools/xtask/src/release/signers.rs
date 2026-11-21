@@ -83,7 +83,7 @@ pub fn held(context: &Context, system: &dyn System) -> Outcome {
         )]);
     };
     let read = |path: &str| system.read(&context.root.join(path)).unwrap_or_default();
-    let folder = context.scratch(LINT).join("signers");
+    let folder = context.scratch(LINT.id()).join("signers");
     let files = [
         ("base", base),
         ("new", read(SIGNERS)),

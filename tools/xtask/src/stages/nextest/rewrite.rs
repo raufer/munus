@@ -29,6 +29,7 @@ use toml::de::{DeTable, DeValue};
 use crate::change::reads::joined;
 use crate::context::Context;
 use crate::finding::Finding;
+use crate::finding::lints::Staged;
 use crate::map::table::{line_of, quoted};
 use crate::stage::{Kind, Note, Stage};
 use crate::system::{Invocation, System};
@@ -47,7 +48,7 @@ pub const CONFIGURATIONS: [&str; 2] = [".cargo/config.toml", ".cargo/config"];
 
 /// The id of the finding for a variable of [`VARIABLES`] that the tree's
 /// cargo configuration sets.
-pub const LINT: &str = "rewrite";
+pub const LINT: Staged = Staged::Rewrite;
 
 /// What a stage that runs tests adds to its note when it started none for a
 /// `[rewrite]` finding.

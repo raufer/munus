@@ -462,7 +462,7 @@ impl Stage for Planted {
 
     fn run(&self, _context: &Context, _system: &dyn System) -> Outcome {
         Outcome::found(vec![Finding::new(
-            "FAKE-001",
+            xtask::finding::Code::foreign("FAKE-001"),
             "crates/planted.rs",
             3,
             "a planted fault was found",

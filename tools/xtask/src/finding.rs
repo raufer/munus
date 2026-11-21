@@ -4,12 +4,94 @@
 //!
 //! A finding prints as one line, `[LINT-ID] path:line: what — fix: how`. A
 //! finding outranks a tool's failure: a run with both exits `1`.
+//!
+//! A finding's id is a [`Code`]: a lint of the tool's own, which only an
+//! entry of [`lints`] gives, or another tool's code as its report gives it.
 
+pub mod lints;
+
+use std::cmp::Ordering;
 use std::fmt;
 use std::path::Path;
 
+use lints::{House, Lint, Staged};
+
 /// Separates what happened from what to do, in every printed line.
 const FIX: &str = " — fix: ";
+
+/// Names a finding's id: a lint of the tool's own, or another tool's code.
+#[derive(Clone, Debug)]
+pub enum Code {
+    /// A lint of the tool's own, which an entry of [`lints`] holds.
+    Lint(Lint),
+    /// Another tool's code, as its report gives it: the compiler's, Clippy's,
+    /// rustdoc's, cargo's, cargo-deny's or cargo-shear's, or the tool's name
+    /// where its report gives none. No entry holds it.
+    Foreign(String),
+}
+
+impl Code {
+    /// Returns another tool's code, as its report gives it.
+    #[must_use]
+    pub fn foreign(code: &str) -> Self {
+        Self::Foreign(code.to_owned())
+    }
+
+    /// Returns the id as a finding prints it.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Lint(lint) => lint.id(),
+            Self::Foreign(code) => code,
+        }
+    }
+}
+
+impl fmt::Display for Code {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+// Two codes are one when they print one text, and order as their texts do,
+// so that findings sort and drop repeats by what is printed.
+impl PartialEq for Code {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl Eq for Code {}
+
+impl PartialOrd for Code {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Code {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.as_str().cmp(other.as_str())
+    }
+}
+
+impl From<Lint> for Code {
+    fn from(lint: Lint) -> Self {
+        Self::Lint(lint)
+    }
+}
+
+impl From<House> for Code {
+    fn from(lint: House) -> Self {
+        Self::Lint(Lint::House(lint))
+    }
+}
+
+impl From<Staged> for Code {
+    fn from(lint: Staged) -> Self {
+        Self::Lint(Lint::Staged(lint))
+    }
+}
 
 /// Holds one thing wrong with the change, where it is, and what to do.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -19,7 +101,7 @@ pub struct Finding {
     /// The line, counted from 1; 1 when the finding is about a whole file.
     pub line: u32,
     /// The lint's id, or the tool's own code when the tool gives one.
-    pub lint: String,
+    pub lint: Code,
     /// What happened, as one or more full sentences.
     pub message: String,
     /// What to do, as an instruction in full sentences.
@@ -33,19 +115,20 @@ impl Finding {
     ///
     /// ```
     /// use xtask::finding::Finding;
+    /// use xtask::finding::lints::Staged;
     ///
-    /// let finding = Finding::new("rustfmt", "src/lib.rs", 3, "the file is not formatted", "run `cargo fmt --all`");
+    /// let finding = Finding::new(Staged::Rustfmt, "src/lib.rs", 3, "the file is not formatted", "run `cargo fmt --all`");
     /// assert_eq!(
     ///     finding.to_string(),
     ///     "[rustfmt] src/lib.rs:3: The file is not formatted. — fix: Run `cargo fmt --all`."
     /// );
     /// ```
     #[must_use]
-    pub fn new(id: &str, path: &str, line: u32, message: &str, fix: &str) -> Self {
+    pub fn new(id: impl Into<Code>, path: &str, line: u32, message: &str, fix: &str) -> Self {
         Self {
             path: path.replace('\\', "/"),
             line: line.max(1),
-            lint: id.to_owned(),
+            lint: id.into(),
             message: sentence(message),
             fix: sentence(fix),
         }
@@ -216,11 +299,12 @@ pub fn relative(path: &str, root: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Exit, Finding, Outcome, ToolFailure, relative, sentence};
+    use super::{Code, Exit, Finding, Outcome, ToolFailure, relative, sentence};
+    use crate::finding::lints::Staged;
     use std::path::Path;
 
     fn finding(path: &str) -> Finding {
-        Finding::new("rustfmt", path, 1, "not formatted", "run `cargo fmt`")
+        Finding::new(Staged::Rustfmt, path, 1, "not formatted", "run `cargo fmt`")
     }
 
     fn failure() -> ToolFailure {
@@ -238,7 +322,14 @@ mod tests {
     ///   `x`.``, its message and its fix each made a sentence.
     #[test]
     fn a_finding_prints_in_the_one_format() {
-        let line = Finding::new("E0425", "a/b.rs", 7, "cannot find `x`", "declare `x`").to_string();
+        let line = Finding::new(
+            Code::foreign("E0425"),
+            "a/b.rs",
+            7,
+            "cannot find `x`",
+            "declare `x`",
+        )
+        .to_string();
 
         assert_eq!(
             line,
@@ -256,7 +347,10 @@ mod tests {
     #[test]
     fn a_line_of_zero_is_shown_as_the_first_line() {
         assert_eq!(finding("a.rs").line, 1);
-        assert_eq!(Finding::new("x", "a.rs", 0, "m", "f").line, 1);
+        assert_eq!(
+            Finding::new(Code::foreign("x"), "a.rs", 0, "m", "f").line,
+            1
+        );
     }
 
     /// A tool failure prints on one line, with its fix.

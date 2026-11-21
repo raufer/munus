@@ -10,7 +10,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::finding::{Finding, relative};
+use crate::finding::{Code, Finding, relative};
 
 /// Names which levels of a compiler's message become findings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,7 +98,7 @@ fn compiler_finding(value: &Value, root: &Path, levels: Levels, fallback: &str) 
     let id = code.unwrap_or(fallback);
     let fix = help(message).unwrap_or_else(|| explain(id));
     Some(Finding::new(
-        id,
+        Code::foreign(id),
         &relative(&path, root),
         // A file of more than four billion lines is past every allowance.
         u32::try_from(line).unwrap_or(u32::MAX),
@@ -231,7 +231,7 @@ not json"#;
         let findings = compiler_findings(CLIPPY, Path::new("/r"), Levels::Errors, "rustc");
 
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].lint, "clippy::map_identity");
+        assert_eq!(findings[0].lint.as_str(), "clippy::map_identity");
     }
 
     /// A message with no code takes the stage's id.
@@ -248,7 +248,7 @@ not json"#;
 
         let findings = compiler_findings(line, Path::new("/r"), Levels::Errors, "rustdoc");
 
-        assert_eq!(findings[0].lint, "rustdoc");
+        assert_eq!(findings[0].lint.as_str(), "rustdoc");
         assert!(
             findings[0]
                 .fix

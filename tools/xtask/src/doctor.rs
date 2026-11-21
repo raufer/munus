@@ -15,6 +15,7 @@
 //! checks those tools alone, and `doctor` all the others.
 
 use crate::context::Context;
+use crate::finding::lints::House;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::system::{Invocation, RunError, System};
 use pins::ENGINES;
@@ -30,7 +31,7 @@ pub use version::{channel, version};
 pub(crate) use version::{entry, line_of};
 
 /// The id of every finding of `doctor`: the pins and the tools in use agree.
-pub const LINT: &str = "PIN-001";
+pub const LINT: House = House::Pin001;
 
 /// The file that pins the compiler, from the repository's root.
 pub const TOOLCHAIN: &str = "rust-toolchain.toml";

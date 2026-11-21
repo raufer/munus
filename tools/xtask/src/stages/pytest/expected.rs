@@ -14,6 +14,7 @@ use quick_xml::XmlVersion;
 use quick_xml::events::{BytesStart, Event};
 
 use crate::finding::Finding;
+use crate::finding::lints::Staged;
 use crate::stage::tool::at_file;
 
 /// The type of a `<skipped>` that pytest writes for an expected failure.
@@ -126,7 +127,7 @@ pub fn findings(model: &str, xml: &str, stdout: &str) -> Result<Vec<Finding>, St
             );
             let name = &expected.name;
             Finding::new(
-                "pytest",
+                Staged::Pytest,
                 &path,
                 line,
                 &format!("The test `{name}` is expected to fail, so the run holds no result of it"),
@@ -137,7 +138,7 @@ pub fn findings(model: &str, xml: &str, stdout: &str) -> Result<Vec<Finding>, St
     let passed = xpassed(stdout);
     if passed > 0 {
         found.push(at_file(
-            "pytest",
+            Staged::Pytest,
             &format!("{model}/pyproject.toml"),
             &format!(
                 "The suite of `{model}` holds {passed} test(s) that passed though expected to fail, so the run holds no result of them"

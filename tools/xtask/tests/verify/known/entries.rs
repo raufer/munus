@@ -123,7 +123,13 @@ fn an_entry_admits_a_finding_of_its_own_lint_alone() {
     let list = xtask::known::list::read(
         "[TEST-017]\n\"a.rs: fn f() {}\" = \"kept\"\n\n[PORT-001]\n\"a.rs: fn g() {}\" = \"kept\"\n",
     );
-    let found = xtask::finding::Finding::new("PORT-001", "a.rs", 1, "A slot.", "Pass it in.");
+    let found = xtask::finding::Finding::new(
+        xtask::finding::lints::House::Port001,
+        "a.rs",
+        1,
+        "A slot.",
+        "Pass it in.",
+    );
     let producer = xtask::known::list::producer("ast-grep").expect("a producer");
 
     let judged = xtask::known::listed::judge(
@@ -138,7 +144,7 @@ fn an_entry_admits_a_finding_of_its_own_lint_alone() {
     let faults: Vec<u32> = judged
         .findings
         .iter()
-        .filter(|finding| finding.lint == "known")
+        .filter(|finding| finding.lint.as_str() == "known")
         .map(|fault| fault.line)
         .collect();
     assert_eq!(faults, [2, 5]);

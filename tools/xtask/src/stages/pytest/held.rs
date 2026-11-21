@@ -23,6 +23,7 @@ use std::path::Path;
 use toml::de::{DeTable, DeValue};
 
 use crate::context::Context;
+use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
 use crate::junit;
 use crate::known::configured::table;
@@ -56,7 +57,7 @@ pub fn others(context: &Context, system: &dyn System, model: &str) -> Vec<Findin
                 }
             };
             Some(Finding::new(
-                "pytest",
+                Staged::Pytest,
                 &format!("{model}/{name}"),
                 line,
                 &format!(
@@ -155,7 +156,7 @@ fn unparametrised(name: &str) -> &str {
 fn finding(model: &str, file: &str, line: u32, name: &str) -> Finding {
     let inner = file.strip_prefix(&format!("{model}/")).unwrap_or(file);
     Finding::new(
-        "pytest",
+        Staged::Pytest,
         file,
         line,
         &format!("The suite of `{model}` holds the test `{name}`, and the run did not run it"),

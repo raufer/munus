@@ -25,6 +25,7 @@ use std::time::Duration;
 
 use crate::affected;
 use crate::context::Context;
+use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
 use crate::junit::{self, Failed, Timed};
 use crate::rules::time;
@@ -91,7 +92,7 @@ impl Stage for Nextest {
         outcome.absorb(Outcome::found(switched::manifest_keys(
             context,
             system,
-            "nextest",
+            Staged::Nextest,
             &["autotests", "test", "harness"],
         )));
         outcome
@@ -265,7 +266,7 @@ pub fn finding(case: &Failed, context: &Context) -> Finding {
         |said| format!("The test `{}` failed: {said}", case.name),
     );
     Finding::new(
-        "nextest",
+        Staged::Nextest,
         &relative(&path, &context.root),
         line,
         &message,

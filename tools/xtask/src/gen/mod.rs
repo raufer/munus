@@ -40,15 +40,16 @@ pub mod report;
 use crate::affected::WORKSPACE_FILES;
 use crate::context::{Change, Context, NO_COMMIT};
 use crate::finding::Outcome;
+use crate::finding::lints::{House, Staged};
 use crate::stage::tool::{CARGO_INSTALL, Tool, cargo};
 use crate::stage::{Decision, Kind, Stage};
 use crate::system::{Invocation, System};
 
 /// The id of a stale generated file.
-pub const STALE: &str = "gen";
+pub const STALE: Staged = Staged::Gen;
 
 /// The id of a change that an older client could not read.
-pub const OUT_003: &str = "OUT-003";
+pub const OUT_003: House = House::Out003;
 
 /// Holds one generator: what runs it, what concerns it, and which of its
 /// files a change is held to against the base.
