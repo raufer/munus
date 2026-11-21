@@ -102,7 +102,7 @@ fn an_approval_of_a_gated_act_stops_as_not_built_once_its_id_is_looked_up() {
 #[test]
 fn a_read_of_a_gated_act_stops_as_not_built() {
     let cy = seat("agent", "cy");
-    let mut world = crate::talk::world(&["cy"], "r1", &[cy.clone()]);
+    let mut world = crate::talk::world(&["cy"], "r1", std::slice::from_ref(&cy));
     world.put::<kind::Chain>(
         (principal("cy"), cy.clone(), None),
         Some(Chain {
