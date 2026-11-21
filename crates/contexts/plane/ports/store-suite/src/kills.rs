@@ -150,7 +150,7 @@ pub trait Ends: Factory {
 ///
 /// Each step is acknowledged after its commit answered. A child that acknowledges before the
 /// commit does so for its first three steps too; the fourth it acknowledges and never commits,
-/// and it waits, committing nothing more, until it is ended.
+/// says that it holds there, and waits, committing nothing more, until it is ended.
 ///
 /// # Errors
 ///
@@ -176,6 +176,7 @@ pub async fn child<L: Ledger>(
         say(Word::Begun(k));
         if acknowledges == Acknowledges::BeforeTheCommit && k == opened + EARLY {
             say(Word::Acknowledged(k));
+            say(Word::Held(k));
             // It waits to be ended: nothing wakes a future that never resolves.
             match std::future::pending::<Infallible>().await {}
         }
@@ -240,8 +241,10 @@ impl Clause {
 /// A child is started on a place and ended, as many times as the harness says, a new place
 /// taking over after each run of kills on one: most kills wait for the child to begin a step
 /// drawn from its first forty and spin a drawn count; one in eight spins from its start, so that
-/// it may fall while the store opens and recovers. A child that acknowledges before the commit
-/// is ended, at every kill, once it has acknowledged the step it never commits. After each kill the child must have been
+/// it may fall while the store opens and recovers. A child that says it holds itself inside a
+/// step is ended there; one that acknowledges before the commit is ended, at every kill, once it
+/// has acknowledged the step it never commits and said that it holds there, and a word in place
+/// of that, or the end of its output, is broken. After each kill the child must have been
 /// ended by the signal, said its words in order and not stopped; the store's own check passes;
 /// on a new handle the store holds a whole workload step, no fewer than the last acknowledged or
 /// the last that landed and no more than the last begun, its whole feed as committed, its last

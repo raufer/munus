@@ -194,64 +194,86 @@ fn a_child_that_stops_ends_by_itself_or_says_its_words_out_of_order_is_broken() 
 }
 
 /// A child is ended at its drawn aim, and one that acknowledges before the commit once it has
-/// acknowledged its fourth step, whatever was drawn.
+/// acknowledged its fourth step and said that it holds there, whatever was drawn.
 ///
-/// Scenario: children of a factory of stores that have built nothing, each saying its opening,
-/// four steps begun and acknowledged and a fifth begun, and ended by the signal; the harness of
-/// ten kills with the seed 1, whose first kill draws the step 40 and no spin. What varies is when
-/// the children acknowledge.
+/// Scenario: children of a factory of stores that have built nothing, ended by the signal; the
+/// harness of ten kills with the seed 1, whose first kill draws the step 40 and no spin. One
+/// child that acknowledges after the commit says its opening, four steps begun and acknowledged
+/// and a fifth begun. Two that acknowledge before it say the same up to `acknowledged 4`, and
+/// then one says that it holds inside step 4, and the other begins step 5 in its place. What
+/// varies is the child.
 ///
 /// Expected behavior:
-/// - a child that acknowledges after the commit is ended once it has said all ten words, aimed at
-///   step 40;
-/// - one that acknowledges before it is ended once it has said nine, the last its fourth
-///   acknowledgment, aimed at step 4;
-/// - each then meets the store's own check, at the first kill.
+/// - the child that acknowledges after the commit is ended once it has said all ten words,
+///   aimed at step 40, and meets the store's own check;
+/// - the one that holds is ended once it has said it holds, aimed at step 4, and meets the
+///   store's own check;
+/// - the one that begins step 5 in its place is broken, saying so, before the store is checked.
 #[test]
-fn a_child_is_ended_at_its_drawn_aim_and_one_that_acknowledges_first_at_its_fourth_step() {
-    let mut said = vec![Word::Opened(0)];
+fn a_child_is_ended_at_its_drawn_aim_and_one_that_acknowledges_first_once_it_holds() {
+    let mut opened = vec![Word::Opened(0)];
     for k in 1..=4 {
-        said.extend([Word::Begun(k), Word::Acknowledged(k)]);
+        opened.extend([Word::Begun(k), Word::Acknowledged(k)]);
     }
-    said.push(Word::Begun(5));
+    let then = |word: Word| {
+        let mut said = opened.clone();
+        said.push(word);
+        said
+    };
+    let children = [
+        (Acknowledges::AfterTheCommit, then(Word::Begun(5))),
+        (Acknowledges::BeforeTheCommit, then(Word::Held(4))),
+        (Acknowledges::BeforeTheCommit, then(Word::Begun(5))),
+    ];
 
-    let ended: Vec<(String, Vec<&str>)> =
-        [Acknowledges::AfterTheCommit, Acknowledges::BeforeTheCommit]
-            .into_iter()
-            .map(|acknowledges| {
-                let factory = Unbuilt::scripted(Ended {
-                    said: said.clone(),
-                    killed: true,
-                });
-                let ran = ready(kills::acknowledged_steps_outlive_the_end_of_their_process(
-                    &factory,
-                    &HARNESS,
-                    acknowledges,
-                ));
-                let asked = factory
-                    .asked()
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .clone();
-                (
-                    ran.map_or_else(|broken| broken.found, |held| format!("{held:?}")),
-                    asked,
-                )
-            })
-            .collect();
+    let ended: Vec<(String, Vec<&str>)> = children
+        .into_iter()
+        .map(|(acknowledges, said)| {
+            let factory = Unbuilt::scripted(Ended { said, killed: true });
+            let ran = ready(kills::acknowledged_steps_outlive_the_end_of_their_process(
+                &factory,
+                &HARNESS,
+                acknowledges,
+            ));
+            let asked = factory
+                .asked()
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            (
+                ran.map_or_else(|broken| broken.found, |held| format!("{held:?}")),
+                asked,
+            )
+        })
+        .collect();
 
-    let calls = |words: usize| {
+    let calls = |words: usize, checked: bool| {
         let mut calls = vec!["start"];
         calls.extend(std::iter::repeat_n("said", words));
-        calls.extend(["end", "sound"]);
+        calls.push("end");
+        calls.extend(checked.then_some("sound"));
         calls
     };
-    let found = |aim: u64| {
+    let found = |aim: u64, last: &str, end: &str| {
         format!(
             "kill 0 of 10, seed 1, aimed at step {aim} with 0 spins, after the child said \
-             [`acknowledged 3`, `begun 4`, `acknowledged 4`, `begun 5`]: `sound` answered \
-             `not_built`"
+             [`acknowledged 3`, `begun 4`, `acknowledged 4`, `{last}`]: {end}"
         )
     };
-    assert_eq!(ended, [(found(40), calls(10)), (found(4), calls(9))]);
+    let unbuilt = "`sound` answered `not_built`";
+    assert_eq!(
+        ended,
+        [
+            (found(40, "begun 5", unbuilt), calls(10, true)),
+            (found(4, "held 4", unbuilt), calls(10, true)),
+            (
+                found(
+                    4,
+                    "begun 5",
+                    "the child said `begun 5` after `acknowledged 4`, where it holds"
+                ),
+                calls(10, false)
+            ),
+        ]
+    );
 }

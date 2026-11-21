@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The child of the control with no journal, held inside its fault: it commits as the store
 //! does, through the one write, and inside its fourth step, once the step's rows are written and
-//! before the space's head moves, it says the line `held` and waits until it is ended.
+//! before the space's head moves, it says the harness's word that it holds there and waits until
+//! it is ended; the parent ends it only once it has said so.
 //!
 //! With the cache of one page that spills, all but the last pages the step made dirty are on the
 //! file there, and the head is not; so the file a kill leaves holds a step half-written, whatever
-//! page SQLite still keeps. `held` is this crate's own line, no word of the harness: the parent
-//! reads it beside the words, and ends the child only once it has said it.
+//! page SQLite still keeps.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 
 use kernel::shape::ledger::{Grouped, Measure, Space, Time, Window};
 use store::{By, Commit, Error, Ledger, Read, Step, Summed};
+use store_suite::kills::Word;
 
-use super::{Still, line};
+use super::{Still, say};
 use crate::Embedded;
 use crate::commit::committed;
-
-/// The line a child with no journal says once it holds inside a step.
-pub(super) const HELD: &str = "held";
 
 /// The step, counted from the child's opening, inside which a child with no journal holds.
 pub(super) const HOLDS_AT: u64 = 4;
@@ -31,8 +29,8 @@ pub(super) struct Holding<'a> {
     store: &'a Embedded<Still>,
     /// How many commits it was asked.
     asked: AtomicU64,
-    /// MEASURING: whether it marks each step's rows written, in place of holding.
-    marks: bool,
+    /// The last step its child began.
+    begun: AtomicU64,
 }
 
 impl<'a> Holding<'a> {
@@ -41,24 +39,21 @@ impl<'a> Holding<'a> {
         Self {
             store,
             asked: AtomicU64::new(0),
-            marks: false,
+            begun: AtomicU64::new(0),
         }
     }
 
-    /// MEASURING: returns a handle on `store` that never holds and says `written` once each
-    /// step's rows are written.
-    pub(super) const fn marking(store: &'a Embedded<Still>) -> Self {
-        Self {
-            store,
-            asked: AtomicU64::new(0),
-            marks: true,
+    /// Keeps the word its child said, so that it says which step it holds inside.
+    pub(super) fn heard(&self, word: &Word) {
+        if let &Word::Begun(k) = word {
+            self.begun.store(k, Ordering::SeqCst);
         }
     }
 }
 
-/// Says that the child holds, and waits until it is ended.
-fn hold() -> ! {
-    line(HELD);
+/// Says that the child holds inside step `k`, and waits until it is ended.
+fn hold(k: u64) -> ! {
+    say(&Word::Held(k));
     loop {
         // A thread parked with no one to wake it waits until the process is ended; a spurious
         // wake parks it again.
@@ -95,10 +90,8 @@ impl Ledger for Holding<'_> {
             &step,
             |_| Ok(()),
             |_| {
-                if self.marks {
-                    line("written");
-                } else if asked == HOLDS_AT {
-                    hold();
+                if asked == HOLDS_AT {
+                    hold(self.begun.load(Ordering::SeqCst));
                 }
                 Ok(())
             },

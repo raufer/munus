@@ -107,7 +107,9 @@ where
 }
 
 /// Starts a child, waits for it to begin the step it is aimed at, spins and ends it; returns
-/// every word it said, or what was wrong with what was said so far.
+/// every word it said, or what was wrong with what was said so far. A child that says it holds
+/// is ended there; one that acknowledges before the commit must say so right after the step it
+/// is aimed at.
 async fn ended_once<F: Ends>(
     factory: &F,
     place: &F::Place,
@@ -127,9 +129,9 @@ async fn ended_once<F: Ends>(
                     Acknowledges::AfterTheCommit => matches!(word, Word::Begun(_)),
                     Acknowledges::BeforeTheCommit => matches!(word, Word::Acknowledged(_)),
                 });
-                let stopped = matches!(word, Word::Stopped(_));
+                let ends = matches!(word, Word::Stopped(_) | Word::Held(_));
                 said.push(word);
-                if stopped {
+                if ends {
                     break;
                 }
             }
@@ -137,12 +139,16 @@ async fn ended_once<F: Ends>(
             Err(error) => return Err((format!("`said` answered `{}`", error.code()), said)),
         }
     }
+    let held = match acknowledges {
+        Acknowledges::BeforeTheCommit if heard == aim => holds(&mut child, &mut said).await,
+        Acknowledges::AfterTheCommit | Acknowledges::BeforeTheCommit => Ok(()),
+    };
     let ended = match child.end(spins).await {
         Ok(ended) => ended,
         Err(error) => return Err((format!("`end` answered `{}`", error.code()), said)),
     };
     said.extend(ended.said);
-    if let Err(found) = judge::not_stopped(&said) {
+    if let Err(found) = judge::not_stopped(&said).and(held) {
         return Err((found, said));
     }
     if !ended.killed {
@@ -153,6 +159,30 @@ async fn ended_once<F: Ends>(
     }
     judge::in_order(&said).map_err(|found| (found, said.clone()))?;
     Ok(said)
+}
+
+/// Reads the word a child that acknowledges before the commit says right after it acknowledged
+/// the step it never commits, into `said`: that it holds, or what it said in its place.
+async fn holds<C: Child>(child: &mut C, said: &mut Vec<Word>) -> Result<(), String> {
+    let acknowledged = said.last().map_or_else(String::new, Word::line);
+    match child.said().await {
+        Ok(Some(Word::Held(k))) => {
+            said.push(Word::Held(k));
+            Ok(())
+        }
+        Ok(Some(word)) => {
+            let found = format!(
+                "the child said `{}` after `{acknowledged}`, where it holds",
+                word.line()
+            );
+            said.push(word);
+            Err(found)
+        }
+        Ok(None) => Err(format!(
+            "the child's output ended after `{acknowledged}`, where it holds"
+        )),
+        Err(error) => Err(format!("`said` answered `{}`", error.code())),
+    }
 }
 
 /// Checks the place after a kill: the store's own check, then on a new handle a whole workload

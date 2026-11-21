@@ -12,7 +12,8 @@
 //!
 //! Each case's child holds itself inside its fault until it is ended, and the parent ends it
 //! there: the child that acknowledges first once it has acknowledged the step it never commits,
-//! the child with no journal once it says `held` inside its fourth step (`src/kills/held.rs`). So
+//! the child with no journal once it says it holds inside its fourth step (`src/kills/held.rs`),
+//! each saying so in the harness's one word for it. So
 //! each breaks at its first kill on any machine, and proves that what the harness reads after a
 //! kill finds its fault where a kill falls inside it; neither says where in a step the drawn kills
 //! of the run that must hold land.
@@ -40,7 +41,7 @@ use store_suite::Factory;
 use store_suite::kills::{self, Acknowledges, Ends, Harness, Word};
 
 use self::held::Holding;
-use self::running::{Fell, Holds, Running};
+use self::running::{Holds, Running};
 use crate::scratch::Scratch;
 use crate::{Clock, Embedded, File};
 
@@ -100,8 +101,6 @@ struct Files {
     opened: Journal,
     /// The exact name of the test a child runs.
     test: &'static str,
-    /// MEASURING: where each kill fell.
-    fell: Fell,
 }
 
 impl Files {
@@ -112,7 +111,6 @@ impl Files {
             made: AtomicU64::new(0),
             opened,
             test,
-            fell: Fell::default(),
         }
     }
 }
@@ -179,8 +177,7 @@ impl Ends for Files {
             Journal::Kept => Holds::Never,
             Journal::Off => Holds::InsideAStep,
         };
-        let fell = Arc::clone(&self.fell);
-        let running = started.map(|process| Running::new(process, holds, fell));
+        let running = started.map(|process| Running::new(process, holds));
         std::future::ready(running.map_err(|_| Error::Unavailable))
     }
 
@@ -200,19 +197,14 @@ impl Ends for Files {
 }
 
 /// Writes one word of the child to its standard output, as the one line the parent reads.
-fn say(word: &Word) {
-    line(&word.line());
-}
-
-/// Writes one line of the child to its standard output: a word, or this crate's own line.
 #[expect(
     clippy::disallowed_methods,
     reason = "OUT-001: the harness's child speaks to its parent through its standard output alone, one word a line, which the parent reads back as words"
 )]
-fn line(said: &str) {
+fn say(word: &Word) {
     let mut out = std::io::stdout().lock();
-    // A line the parent cannot read is lost with the child, which is being ended.
-    let _ = writeln!(out, "{said}").and_then(|()| out.flush());
+    // A word the parent cannot read is lost with the child, which is being ended.
+    let _ = writeln!(out, "{}", word.line()).and_then(|()| out.flush());
 }
 
 /// Runs as the harness's child when this process was started as one, opening its place as
@@ -236,17 +228,18 @@ fn child_held(opened: Journal, holds: Holds) -> bool {
         Ok("before") => Acknowledges::BeforeTheCommit,
         _ => Acknowledges::AfterTheCommit,
     };
-    let says = |word| say(&word);
     match handle(PathBuf::from(path).as_path(), opened) {
         // Whatever stopped the child, it has said why.
-        Ok(store) if matches!(opened, Journal::Kept) => {
-            let _ = drive(kills::child(&Holding::marking(&store), acknowledges, says));
-        }
         Ok(store) if holds == Holds::InsideAStep => {
-            let _ = drive(kills::child(&Holding::new(&store), acknowledges, says));
+            let holding = Holding::new(&store);
+            let says = |word| {
+                holding.heard(&word);
+                say(&word);
+            };
+            let _ = drive(kills::child(&holding, acknowledges, says));
         }
         Ok(store) => {
-            let _ = drive(kills::child(&store, acknowledges, says));
+            let _ = drive(kills::child(&store, acknowledges, |word| say(&word)));
         }
         Err(error) => say(&Word::Stopped(format!(
             "`open` answered `{}`",
@@ -314,26 +307,6 @@ fn the_kill_harness_holds_on_a_file() {
 
     assert!(run.broken().is_empty(), "{run}");
     assert_eq!(run.lacked(), [], "{run}");
-    let fell = factory
-        .fell
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    let count = |what: &str| fell.iter().filter(|each| **each == what).count();
-    let each: String = fell
-        .iter()
-        .map(|each| each.chars().next().unwrap_or('?'))
-        .collect();
-    let measured = format!(
-        "MEASURE fell kills={} nothing={} opened={} begun={} written={} acknowledged={} each={each}",
-        fell.len(),
-        count("nothing"),
-        count("opened"),
-        count("begun"),
-        count("written"),
-        count("acknowledged"),
-    );
-    assert_eq!(measured, "", "{measured}");
 }
 
 /// Returns what broke the harness's one clause in a run, or none where nothing broke.
@@ -371,14 +344,14 @@ fn a_child_that_ends_by_itself_is_judged_so() {
 ///
 /// Scenario: the run on every change, 60 kills with the seed 1, on a store on a file whose child
 /// acknowledges its first three steps after their commits, then acknowledges the fourth, never
-/// commits it and waits; the harness ends it once it has said so: one of the suite's two cases
+/// commits it, says that it holds there and waits; the harness ends it once it has said so: one of the suite's two cases
 /// that must fail. It proves that what the harness reads after a kill finds a step acknowledged
 /// and not kept, where a kill falls inside that fault; it says nothing of where in a step the
 /// drawn kills of the run that must hold land.
 ///
 /// Expected behavior:
 /// - the harness's clause breaks at its first kill, aimed at the fourth step;
-/// - the child said nothing after `acknowledged 4`;
+/// - the child's last words are `acknowledged 4` and `held 4`, and it said nothing after them;
 /// - what it found is that the store holds step 3, where step 4 was acknowledged.
 #[test]
 fn a_child_that_acknowledges_before_its_commit_breaks_the_kill_harness() {
@@ -398,9 +371,9 @@ fn a_child_that_acknowledges_before_its_commit_breaks_the_kill_harness() {
 
     assert_eq!(
         broke(&run).unwrap_or_default(),
-        "kill 0 of 60, seed 1, aimed at step 4 with 15804 spins, after the child said [`begun 3`, \
-         `acknowledged 3`, `begun 4`, `acknowledged 4`]: the store holds step 3, where step 4 was \
-         acknowledged",
+        "kill 0 of 60, seed 1, aimed at step 4 with 15804 spins, after the child said \
+         [`acknowledged 3`, `begun 4`, `acknowledged 4`, `held 4`]: the store holds step 3, where \
+         step 4 was acknowledged",
         "{run}"
     );
 }
@@ -411,17 +384,17 @@ fn a_child_that_acknowledges_before_its_commit_breaks_the_kill_harness() {
 /// each connection with its journal off and a page cache of one page that spills at once, by an
 /// opener only this crate's tests have: the other of the suite's two cases that must fail. The
 /// child commits its first three steps through the one write, and inside its fourth, once the
-/// step's rows are written and before the space's head moves, says `held` and waits; the harness
+/// step's rows are written and before the space's head moves, says that it holds and waits; the harness
 /// ends it once it has said so. It runs with the seed 1, whose first kill waits for step 40, and
 /// with the seed 6, whose first kill spins from the child's start, so that the parent's wait for
-/// `held` is what ends the child there. It proves that what the harness reads after a kill finds
+/// it to say so is what ends the child there. It proves that what the harness reads after a kill finds
 /// a step half-written, where a kill falls inside it; it says nothing of where in a step the
 /// drawn kills of the run that must hold land. A connection of that opener is read first.
 ///
 /// Expected behavior:
 /// - the opener's connection keeps no journal, a cache of one page, and spills its cache;
-/// - under each seed the harness's clause breaks at its first kill, the child's last word
-///   `begun 4`;
+/// - under each seed the harness's clause breaks at its first kill, the child's last words
+///   `begun 4` and `held 4`;
 /// - what each found is the place's own: SQLite's check of the file, or a read by party that is no
 ///   whole step, as the page SQLite still keeps decides.
 #[test]
@@ -463,7 +436,7 @@ fn a_store_that_keeps_no_journal_breaks_the_kill_harness() {
         .into();
 
     assert_eq!(settings, ["off", "1", "1"]);
-    let said = "after the child said [`acknowledged 2`, `begun 3`, `acknowledged 3`, `begun 4`";
+    let said = "after the child said [`begun 3`, `acknowledged 3`, `begun 4`, `held 4`";
     let kills = [
         format!("kill 0 of 60, seed 1, aimed at step 40 with 15804 spins, {said}"),
         format!("kill 0 of 60, seed 6, aimed at step 0 with 12143 spins, {said}"),
@@ -479,18 +452,18 @@ fn a_store_that_keeps_no_journal_breaks_the_kill_harness() {
 }
 
 /// A child of the store with no journal that ends, or begins a step past the one it holds
-/// inside, before it says `held` is judged so.
+/// inside, before it says that it holds is judged so.
 ///
 /// Scenario: the run on every change on a store on a file whose connections keep no journal, its
-/// children ended only once they say `held`: in one, the children are this binary asked for a
+/// children ended only once they say that they hold: in one, the children are this binary asked for a
 /// test of no name it holds, so each runs no test and its output ends at once; in the other they
 /// are this test's own, which commit through the store itself and so never hold. What varies is
 /// the child.
 ///
 /// Expected behavior:
 /// - each breaks at its first kill, saying that the child stopped before it was ended;
-/// - the first, that its output ended before it said `held`;
-/// - the second, that it began step 40 without saying `held` inside step 4.
+/// - the first, that its output ended before it said that it holds;
+/// - the second, that it began step 40 without saying that it holds inside step 4.
 #[test]
 fn a_child_with_no_journal_that_never_holds_is_judged_so() {
     if child_held(Journal::Off, Holds::Never) {
@@ -513,9 +486,10 @@ fn a_child_with_no_journal_that_never_holds_is_judged_so() {
     .collect();
 
     let ends = [
-        "the child stopped before it was ended: the child's output ended before it said `held`",
-        "the child stopped before it was ended: the child began step 40 without saying `held` \
-         inside step 4",
+        "the child stopped before it was ended: the child's output ended before it said that it \
+         holds",
+        "the child stopped before it was ended: the child began step 40 without saying that it \
+         holds inside step 4",
     ];
     for (found, end) in found.iter().zip(ends) {
         assert!(found.starts_with("kill 0 of 60"), "{found}");
