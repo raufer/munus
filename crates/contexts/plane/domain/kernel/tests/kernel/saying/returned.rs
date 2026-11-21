@@ -87,9 +87,12 @@ fn second() -> Id {
     Id("task-2".to_owned())
 }
 
-/// The position of each task a verdict carries, by its id, with how and when its last former
-/// custody ended where it has one.
-fn returned(verdict: &Verdict) -> Vec<(Id, Position, Option<(Changed, Time)>)> {
+/// A task by its id, its position, and how and when its last former custody ended where it has
+/// one.
+type Standing = (Id, Position, Option<(Changed, Time)>);
+
+/// The standing of each task a verdict carries.
+fn returned(verdict: &Verdict) -> Vec<Standing> {
     verdict
         .facts
         .iter()

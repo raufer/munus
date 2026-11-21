@@ -10,7 +10,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
-use crate::saying::custody;
+use crate::saying::custody::returned;
 use crate::seats::end;
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
@@ -167,8 +167,9 @@ pub fn fallen(
         });
         fallen.holds.push(end::ended(live, when, ending));
         let held = round.need::<kind::Sourced>(live.id.clone())?;
-        let returned = custody::returned(held, when).map_err(Stop::Fault)?;
-        fallen.returned.extend(returned);
+        fallen
+            .returned
+            .extend(returned(held, when).map_err(Stop::Fault)?);
     }
     Ok(fallen)
 }

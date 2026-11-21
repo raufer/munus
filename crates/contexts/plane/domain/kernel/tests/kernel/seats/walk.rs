@@ -201,6 +201,22 @@ impl Walk {
             })
     }
 
+    /// The tasks a holder has in hand under the hold `id`: the walk opens none.
+    fn sourced(&self, id: &Id) -> Vec<munus_kernel::shape::task::Task> {
+        self.state
+            .facts
+            .values()
+            .filter_map(|fact| match fact {
+                Fact::Task(found) => Some(found),
+                Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) => None,
+            })
+            .filter(|found| {
+                munus_kernel::saying::task::custody(found).is_some_and(|held| held.source == *id)
+            })
+            .cloned()
+            .collect()
+    }
+
     /// Puts the answer to `question`, read from the space, into `known`.
     fn answer(&self, question: &Question, known: &mut Answers) {
         match question {
@@ -247,23 +263,7 @@ impl Walk {
                 known.put::<kind::Roles>((), self.state.roles.keys().cloned().collect());
             }
             Question::Signal(key) => known.put::<kind::Signal>(key.clone(), None),
-            Question::Sourced(id) => {
-                let held = self
-                    .state
-                    .facts
-                    .values()
-                    .filter_map(|fact| match fact {
-                        Fact::Task(found) => Some(found),
-                        Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) => None,
-                    })
-                    .filter(|found| {
-                        munus_kernel::saying::task::custody(found)
-                            .is_some_and(|held| held.source == *id)
-                    })
-                    .cloned()
-                    .collect();
-                known.put::<kind::Sourced>(id.clone(), held);
-            }
+            Question::Sourced(id) => known.put::<kind::Sourced>(id.clone(), self.sourced(id)),
             Question::Revision(()) => known.put::<kind::Revision>((), self.head()),
             Question::Made((word, n)) => known.put::<kind::Made>(
                 (word.clone(), *n),

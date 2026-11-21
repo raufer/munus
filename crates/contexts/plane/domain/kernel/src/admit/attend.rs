@@ -28,10 +28,10 @@ pub fn reads(made: &Made, named: &Name, principal: &Principal, round: &mut Round
     let Some(seat) = &made.seat else {
         return;
     };
-    let chain = round.read::<kind::Chain>((principal.clone(), seat.clone(), None));
-    round.read::<kind::Role>(seat.role.clone());
+    task::seat_reads(made, principal, round);
     round.read::<kind::Revision>(());
-    let Some(Some(chain)) = chain else {
+    let Some(Some(chain)) = round.read::<kind::Chain>((principal.clone(), seat.clone(), None))
+    else {
         return;
     };
     let registration = &chain.registration;

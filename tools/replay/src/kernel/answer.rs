@@ -331,14 +331,6 @@ fn hold<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Hold> {
     }
 }
 
-/// A task by its id.
-fn found_task<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Task> {
-    match space.state.facts.get(id) {
-        Some(Fact::Task(task)) => Some(task),
-        Some(Fact::Role(_) | Fact::Message(_) | Fact::Hold(_)) | None => None,
-    }
-}
-
 /// The tasks a holder has in hand under the hold `id`, whose custody's source it is, in the order
 /// of their ids.
 fn sourced(space: &Kernel, id: &Id) -> Vec<Task> {
@@ -353,6 +345,14 @@ fn sourced(space: &Kernel, id: &Id) -> Vec<Task> {
         .filter(|found| task::custody(found).is_some_and(|custody| custody.source == *id))
         .cloned()
         .collect()
+}
+
+/// A task by its id.
+fn found_task<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Task> {
+    match space.state.facts.get(id) {
+        Some(Fact::Task(task)) => Some(task),
+        Some(Fact::Role(_) | Fact::Message(_) | Fact::Hold(_)) | None => None,
+    }
 }
 
 /// A hold, where it is live.
