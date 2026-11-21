@@ -7,6 +7,7 @@ use alloc::vec::Vec;
 
 use crate::seats::region;
 use crate::seats::take::units;
+use crate::shape::ledger::Time;
 use crate::shape::parties::Principal;
 use crate::shape::seats::{Hold, Holder, Live, Region, Role, Token};
 
@@ -16,6 +17,26 @@ use crate::shape::seats::{Hold, Holder, Live, Region, Role, Token};
 #[must_use]
 pub fn vacant(role: &Role, holders: &[Hold]) -> bool {
     units(holders) < role.places.lower
+}
+
+/// Returns when a live hold of `role` next falls due by the clock (§3.2): the earlier of its
+/// lease's silence counted from when it was last renewed and its term counted from its take;
+/// none for a role that states neither. A lease broken by presence is counted as if work broke
+/// it, from when it was last renewed: its silence cannot have run out earlier, so whoever reads
+/// this may stop early and never misses an end that has passed.
+#[must_use]
+pub fn due(role: &Role, live: &Live) -> Option<Time> {
+    let lease = role
+        .lease
+        .map(|lease| Time(live.renewed.0.saturating_add(lease.silence.0)));
+    let term = role
+        .term
+        .map(|term| Time(live.began.0.saturating_add(term.0)));
+    match (lease, term) {
+        (Some(lease), Some(term)) => Some(lease.min(term)),
+        (Some(at), None) | (None, Some(at)) => Some(at),
+        (None, None) => None,
+    }
 }
 
 /// Returns who holds a hold and the seats it covers, live or ended.

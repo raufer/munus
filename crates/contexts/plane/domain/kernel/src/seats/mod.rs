@@ -9,6 +9,7 @@
 //! under a hold shows.
 
 pub mod declare;
+pub mod end;
 pub mod read;
 pub mod region;
 pub mod take;
