@@ -19,10 +19,11 @@ ignore = []
 # carries it and it is permissive; nothing copyleft. An expression is met when
 # one of its choices is allowed. The crates that carry each, today:
 allow = [
-    # The workspace's own crates, and 21 dependencies, most as
+    # The workspace's own crates, and 49 dependencies, most as
     # `MIT OR Apache-2.0`.
     "Apache-2.0",
-    # Those 21, and memchr, quick-xml, schemars, schemars_derive, winnow, zmij.
+    # Those 49 but ryu-js, and libsqlite3-sys, memchr, quick-xml, rusqlite,
+    # schemars, schemars_derive, winnow, zmij.
     "MIT",
     # encoding_rs, as `(Apache-2.0 OR MIT) AND BSD-3-Clause`, through the
     # workflows' parser, serde-saphyr.
@@ -48,7 +49,11 @@ include-dev = false
 # connector. A supplier is one line, its one adapter or connector named as its
 # wrapper; a direct dependency on it from any other crate is a finding:
 #     { crate = "<supplier>", wrappers = ["<adapter>"], reason = "MAP-006: <the system it speaks to>" },
-deny = []
+deny = [
+    { crate = "rusqlite", wrappers = ["munus-store-embedded"], reason = "MAP-006: SQLite" },
+    # SQLite's C binding enters through its Rust binding alone, so that no crate goes round it.
+    { crate = "libsqlite3-sys", wrappers = ["rusqlite"], reason = "MAP-006: SQLite" },
+]
 
 [sources]
 # The crates.io registry alone, and no git dependency.
