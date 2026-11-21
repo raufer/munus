@@ -9,7 +9,7 @@ use munus_kernel::shape::ask::{Answers, NotBuilt, kind};
 use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{Fact, Revision};
 use munus_kernel::shape::parties::{Author, Capacity, Chain};
-use munus_kernel::shape::seats::{Eligible, Lands, OnFull, Places, Role};
+use munus_kernel::shape::seats::{Eligible, Lands, Match, OnFull, Places, Role};
 
 use crate::talk::{
     agent, at, converse, declaration, kinds, made, name, principal, refusal, refused_whole,
@@ -95,6 +95,8 @@ fn the_owner_s_rule_declares_a_role_with_its_defaults_and_names_no_fact() {
     assert_eq!(
         verdict.facts,
         [Fact::Role(Role {
+            matching: Match::Exact,
+            keepalive: true,
             name: name("agent"),
             declarer: principal("owner"),
             keys: true,
@@ -153,35 +155,98 @@ fn a_rule_made_as_a_seat_its_author_does_not_attend_is_refused_not_holder() {
 /// Each check that a rule meets and that is not built stops it as not built, and never
 /// passes it.
 ///
-/// Scenario: a table of a rule that declares `agent`, each with one thing changed: ana makes
-/// it as her agent's seat, which she attends; the owner makes it in a capacity; or `agent` is
-/// already declared. What varies is that thing.
+/// Scenario: the owner's rule that declares `agent`, made in a capacity (§2).
 ///
 /// Expected behavior:
-/// - each stops as not built, at the check it changed, in the specification's words, and
-///   gives no verdict.
+/// - it stops as not built, as an act in a capacity, and gives no verdict.
 #[test]
 fn each_check_a_rule_meets_and_that_is_not_built_stops_it_and_never_passes_it() {
     let mut in_capacity = rule("owner", None);
     in_capacity.capacity = Some(Capacity::Seat(seat("review", "space")));
-    let cases = [
-        (
-            rule("ana", Some(seat("agent", "ana"))),
-            attended(ruling(None)),
-            "a rule made by a party as a seat",
-        ),
-        (in_capacity, ruling(None), "an act in a capacity"),
-        (
-            rule("owner", None),
-            ruling(Some(agent())),
-            "a role declared again",
-        ),
-    ];
 
-    for (act, world, why) in cases {
-        let (decided, _) = converse::<Admit>(&act, &world);
-        assert_eq!(decided.map(|_| ()), Err(NotBuilt(why)), "{why}");
-    }
+    let (decided, _) = converse::<Admit>(&in_capacity, &ruling(None));
+
+    assert_eq!(decided.map(|_| ()), Err(NotBuilt("an act in a capacity")));
+}
+
+/// A party declares a role as a seat it attends, and is its declarer.
+///
+/// Scenario: ana, attending `agent/ana`, declares `agent` as that seat, where it is not yet
+/// declared (§2, §3.2).
+///
+/// Expected behavior:
+/// - its entry is admitted, by ana as `agent/ana`, stating `agent`;
+/// - it declares `agent` with ana as its declarer.
+#[test]
+fn a_party_declares_a_role_as_a_seat_it_attends_and_is_its_declarer() {
+    let (verdict, _) = converse::<Admit>(
+        &rule("ana", Some(seat("agent", "ana"))),
+        &attended(ruling(None)),
+    );
+
+    let verdict = verdict.unwrap();
+    let entry = verdict.act.unwrap();
+    assert_eq!(
+        (entry.author, entry.declared.said),
+        (
+            Author::Principal {
+                principal: principal("ana"),
+                seat: seat("agent", "ana"),
+                capacity: None,
+                chain: Vec::new(),
+            },
+            vec![Said::Name(name("agent"))]
+        )
+    );
+    let [Fact::Role(declared)] = verdict.facts.as_slice() else {
+        panic!("no role declared");
+    };
+    assert_eq!(declared.declarer, principal("ana"));
+}
+
+/// A role declared again is amended at once by its declarer or the owner, and refused to any
+/// other party.
+///
+/// Scenario: `agent` is declared by the owner with one place; the owner declares it again with
+/// two places; ana, attending `agent/ana`, does the same (§3.2; §3.3, a change to a role revokes
+/// nobody; §12, the power to amend a role).
+///
+/// Expected behavior:
+/// - the owner's is admitted, stating `agent` and `amend`, and the role has two places and is
+///   otherwise unchanged;
+/// - ana's is refused `no_power`, with no rule.
+#[test]
+fn a_role_declared_again_is_amended_by_its_declarer_or_the_owner_and_refused_to_others() {
+    let mut two = rule("owner", None);
+    two.stated = Stated::Rule(Rule::Role {
+        name: name("agent"),
+        declaration: munus_kernel::seats::declare::Declaration {
+            places: Some(Places {
+                lower: 1,
+                upper: Some(2),
+            }),
+            ..declaration()
+        },
+    });
+    let mut by_ana = two.clone();
+    by_ana.credential = munus_kernel::shape::parties::Credential("ana".to_owned());
+    by_ana.seat = Some(seat("agent", "ana"));
+
+    let (owner, _) = converse::<Admit>(&two, &ruling(Some(agent())));
+    let (ana, _) = converse::<Admit>(&by_ana, &attended(ruling(Some(agent()))));
+
+    let owner = owner.unwrap();
+    assert_eq!(
+        owner.act.unwrap().declared.said,
+        vec![Said::Name(name("agent")), Said::Name(name("amend"))]
+    );
+    let mut amended = agent();
+    amended.places = Places {
+        lower: 1,
+        upper: Some(2),
+    };
+    assert_eq!(owner.facts, [Fact::Role(amended)]);
+    assert_eq!(refusal(&ana.unwrap()), Some(("no_power", None)));
 }
 
 /// A refused rule's verdict carries nothing of its own.
