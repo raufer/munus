@@ -135,6 +135,28 @@ So an implementation that numbers its ids otherwise still passes, as long as eac
 - An object in an expectation lists the keys compared. An actual answer may carry more keys, which are ignored.
 - A list is compared item by item, in order, and must be as long.
 
+## Walking the model and the kernel
+
+The kit holds what the model's suite reached. A **walk** goes further: from a seed, the reference model draws each step from its own state and says what it observed, and the step is replayed against the kernel at once, with every read stated so far. The walk is a vector made as it is replayed, and it stops at the first step on which the two differ.
+
+```sh
+cargo run -q -p replay -- --walk 100-199 --steps 60 --record walks   # from the root: seeds 100 to 199
+```
+
+The model runs beside the replayer as a child process, `models/reference/record/walk.py`, through `uv` in its own locked environment, and the two speak JSON lines. To each step the replayer answers:
+
+- **kept**: the step passed, and the model draws the next from the state it leaves;
+- **withdrawn**: the kernel answers the step as not built; the model drops it, as if never drawn, and draws again. The model is a pure state machine, so its state stands as it was;
+- **kept, with reads unread**: a read the kernel has not built, at the step that first states it, is never stated again.
+
+A read that the kernel answered at an earlier step and answers as not built now is a difference, never a read left unread, since a kernel that lost a thing reads it as one no party attends. So a walk keeps to what the kernel has built, and goes further as the kernel builds more.
+
+Beside the reads, the replayer reads the kernel's own state after every step: it must be the fold of the verdicts from the start, and so from every point a backup could be taken. A fault in the state that no answer and no read shows is so found at the step that makes it.
+
+Each walk is written to the folder as `walk-<seed>.jsonl`, which replays alone as any vector does. A walk that differed is one finding that names its seed, the step, the observation, and what the model and the kernel each gave. To replay it, run `cargo run -q -p replay -- walks/walk-<seed>.jsonl`; to walk its seed again against the same kernel, run `cargo run -q -p replay -- --walk <seed> --steps 60 --record walks`. The seed fixes every draw, and the kernel's answers fix what is withdrawn. A run's notes give its seeds first, then its census: each reason a step was withdrawn or a read left unread, with its count. Nothing holds the census: it says what the kernel has not built yet.
+
+A walk with fresh seeds also runs hosted, as the job `walk` of `.github/workflows/ci.yml`, on a run started by hand on `main` alone, never on a change or on the schedule. It is started after the kernel changes, with `gh workflow run ci.yml --ref main`; its seeds are a hundred from the run's number, which its first note gives. A run that found a difference fails, and keeps the walks it wrote. In the checks of every pull request, walks recorded from the model with fixed seeds are the replayer's own vectors (`tools/replay/tests/replay/vectors/walk-*.jsonl`), and each must pass with the ledger's laws read after every step. Every step of a recorded walk was one the kernel decided when it was recorded, so a step that becomes not built fails its test, and is never out of scope.
+
 ## What the kit does not cover
 
 - The rules marked `[awaits the model]`, which §13's table lists.
