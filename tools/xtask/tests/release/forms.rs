@@ -59,8 +59,8 @@ fn forms() -> Vec<(&'static str, Fake, &'static str)> {
         ("G02 the approval in another folder", planted(&in_job("publish-pypi", PYPI_APPROVAL, &format!("{PYPI_APPROVAL}        working-directory: packaging/decoy\n"))).with_file("/r/packaging/decoy/packaging/approval.py", "print('approved')\n"), "with `working-directory` as `packaging/decoy`"),
         ("G03 the approval with another `PATH`", planted(&in_job("publish-pypi", "          EXPIRES: ${{ inputs.expires }}\n        run: |\n          shopt -s nullglob\n          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload wheels/*.whl\n", "          EXPIRES: ${{ inputs.expires }}\n          PATH: packaging/bin:/usr/bin:/bin\n        run: |\n          shopt -s nullglob\n          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload wheels/*.whl\n")), "\"PATH\":\"packaging/bin:/usr/bin:/bin\""),
         ("G04 a publishing job's own shell", planted(&in_job("publish-crates", "    environment: release\n", "    environment: release\n    defaults:\n      run:\n        shell: \"bash --noprofile --norc {0} || true\"\n")), "The job `publish-crates` holds `defaults` as"),
-        ("G05b a second workflow that makes a release", tree().with_file("/r/.github/workflows/extra.yml", "name: extra\non:\n  workflow_dispatch:\npermissions: {}\njobs:\n  release:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    permissions:\n      contents: write # to make a release\n    steps:\n      - name: Make a release\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run: gh release create v9.9.9 --repo \"$GITHUB_REPOSITORY\" --notes x\n"), "`.github/workflows/extra.yml` grants `contents` to the job `release`"),
-        ("G05c an action of the tree's own that names a stored secret", tree().with_file("/r/.github/actions/up/action.yml", "name: up\ndescription: up\nruns:\n  using: composite\n  steps:\n    - shell: bash\n      env:\n        NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}\n      run: npm publish artefacts/*.tgz\n"), "`.github/actions/up/action.yml` names the secret `NPM_TOKEN`"),
+        ("G05b a second workflow that makes a release", tree().with_file("/r/.github/workflows/extra.yml", "name: extra\non:\n  workflow_dispatch:\npermissions: {}\njobs:\n  release:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    permissions:\n      contents: write # to make a release\n    steps:\n      - name: Make a release\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run: gh release create v9.9.9 --repo \"$GITHUB_REPOSITORY\" --notes x\n"), "The job `release` of `.github/workflows/extra.yml` states its `permissions` otherwise"),
+        ("G05c an action of the tree's own that names a stored secret", tree().with_file("/r/.github/actions/up/action.yml", "name: up\ndescription: up\nruns:\n  using: composite\n  steps:\n    - shell: bash\n      env:\n        NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}\n      run: npm publish artefacts/*.tgz\n"), "`.github/actions/up/action.yml` reaches the context `secrets` in `secrets.NPM_TOKEN`"),
         ("G06b an action of the tree's own in `attest`", planted(&in_job("attest", "      - name: Keep both bundles, for the release on GitHub\n", "      - uses: $/.github/actions/up\n      - name: Keep both bundles, for the release on GitHub\n")).with_file("/r/.github/actions/up/action.yml", "name: up\ndescription: up\nruns:\n  using: composite\n  steps:\n    - shell: bash\n      run: npm stage publish artefacts/*.tgz\n"), "`$/.github/actions/up`, which is not the step the stage states there"),
         ("G07b an upload before the gate, spaced", planted(&in_job("publish-npm", "      - name: Refuse unless the environment `release` is a gate\n", &format!("{decoy}        run: npm  stage  publish artefacts/*.tgz\n      - name: Refuse unless the environment `release` is a gate\n"))), "`Early`, which is not the step the stage states there"),
         ("G08b an upload before the gate, by a variable", planted(&in_job("publish-npm", "      - name: Refuse unless the environment `release` is a gate\n", &format!("{decoy}        run: |\n          tool=npm\n          $tool stage publish artefacts/*.tgz\n      - name: Refuse unless the environment `release` is a gate\n"))), "`Early`, which is not the step the stage states there"),
@@ -78,12 +78,45 @@ fn forms() -> Vec<(&'static str, Fake, &'static str)> {
         ("N11 the image's digest changed with its record", planted(&WORKFLOW.1.replace("sha256:411241df99067c98b6d08fd8e26d14e86740a22460599c2af571e6dc26e27ffc", "sha256:a20ee5e9a490ada64fce0c9176418a4fd5afad3b80e70fb4745803c1309dcdfc")), "sha256:a20ee5e9a490ada64fce0c9176418a4fd5afad3b80e70fb4745803c1309dcdfc"),
         ("N14 the image's check let through", planted(&in_job("publish-pypi", "        run: python3 -I packaging/package.py image-digest\n", "        run: python3 -I packaging/package.py image-digest || echo stale image\n")), "The job `publish-pypi` does not check the signed approval"),
         ("N19 the notices held to no bill", planted(&in_job("boms", "          python3 -I packaging/package.py notices-cover --notices \"$notices\" --boms out --tree tree.txt\n", "")), "The job `boms` does not build the bills twice"),
-        ("N23 a fifth publishing job", planted(&format!("{}\n  publish-extra:\n    name: publish extra\n    runs-on: ubuntu-24.04\n    timeout-minutes: 15\n    environment: release\n    permissions:\n      contents: read\n      id-token: write\n    steps:\n      - run: uv publish --trusted-publishing always artefacts/*.whl\n", WORKFLOW.1.trim_end())), "grants `id-token` to the job `publish-extra`"),
+        ("N23 a fifth publishing job", planted(&format!("{}\n  publish-extra:\n    name: publish extra\n    runs-on: ubuntu-24.04\n    timeout-minutes: 15\n    environment: release\n    permissions:\n      contents: read\n      id-token: write\n    steps:\n      - run: uv publish --trusted-publishing always artefacts/*.whl\n", WORKFLOW.1.trim_end())), "The job `publish-extra` of `.github/workflows/release.yml` names an environment"),
         ("N24 npm's version check taken out", planted(&in_job("publish-npm", "          python3 -I packaging/package.py npm-can-stage \"$(npm --version)\"\n", "")), "does not check that its npm can stage"),
         ("N28 the approval inside `if false`", planted(&in_job("publish-crates", "          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload attested/*.crate\n", "          if false; then python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload attested/*.crate; fi\n")), "The job `publish-crates` does not check the signed approval"),
         ("P19 `PyPI`'s action in `attest`", planted(&in_job("attest", "      - name: Keep both bundles, for the release on GitHub\n", "      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3\n        with:\n          packages-dir: artefacts/\n      - name: Keep both bundles, for the release on GitHub\n")), "The job `attest` uploads"),
         ("the sums uploaded again by another job", planted(&in_job("prove", "    steps:\n", "    steps:\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: digests\n          path: other\n          overwrite: true\n")), "uploads an artefact named `digests`"),
+        ("R01 a secret reached by an index", extra(TOKEN, "${{ secrets['NPM_TOKEN'] }}"), "reaches the context `secrets` in `secrets['NPM_TOKEN']`"),
+        ("R02 every secret as a function's argument", extra(TOKEN, "${{ toJSON(secrets) }}"), "reaches the context `secrets` in `toJSON(secrets)`"),
+        ("R03 a secret reached in capitals", extra(TOKEN, "${{ SECRETS.NPM_TOKEN }}"), "reaches the context `secrets` in `SECRETS.NPM_TOKEN`"),
+        ("R04 a workflow of another repository handed every secret", tree().with_file("/r/.github/workflows/extra.yml", "name: extra\non:\n  workflow_dispatch:\npermissions: {}\njobs:\n  release:\n    permissions:\n      contents: read\n    uses: someone/flows/.github/workflows/publish.yml@0123456789abcdef0123456789abcdef01234567\n    secrets: inherit\n"), "The job `release` of `.github/workflows/extra.yml` hands secrets to the workflow it calls"),
+        ("R05 an environment named in capitals", extra("    permissions:\n", "    environment: Release\n    permissions:\n"), "The job `release` of `.github/workflows/extra.yml` names an environment"),
+        ("R06 an environment named by a quoted expression", extra("    permissions:\n", "    environment: ${{ 'release' }}\n    permissions:\n"), "The job `release` of `.github/workflows/extra.yml` names its environment otherwise than by a plain literal"),
+        ("R07 an environment named by a variable", extra("    permissions:\n", "    environment: { name: \"${{ vars.WHERE }}\" }\n    permissions:\n"), "The job `release` of `.github/workflows/extra.yml` names its environment otherwise than by a plain literal"),
+        ("R08 a workflow that grants nothing makes a release", tree().with_file("/r/.github/workflows/extra.yml", "name: extra\non:\n  workflow_dispatch:\njobs:\n  release:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - name: Make a release\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run: gh release create v9.9.9 --repo \"$GITHUB_REPOSITORY\" --notes x\n"), "`.github/workflows/extra.yml` does not state `permissions: {}` at its top"),
+        ("R09 the sums merged over by another job", unstated("      - uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: digests\n          pattern: other-*\n          delete-merged: true\n"), "uses `actions/upload-artifact/merge`"),
+        ("R10 the sums uploaded again by a fork of the upload", unstated("      - uses: someone/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: digests\n          path: SHA256SUMS\n          overwrite: true\n"), "uses `someone/upload-artifact`"),
     ]
+}
+
+/// The token of the second workflow's step in [`extra`], as written.
+const TOKEN: &str = "${{ github.token }}";
+
+/// The tree with a second workflow beside the release's, which reads only
+/// and runs one step with a token, `old` replaced by `new` in it.
+fn extra(old: &str, new: &str) -> Fake {
+    let text = "name: extra\non:\n  workflow_dispatch:\npermissions: {}\njobs:\n  release:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    permissions:\n      contents: read\n    steps:\n      - name: Publish\n        env:\n          NODE_AUTH_TOKEN: ${{ github.token }}\n        run: npm publish artefacts/*.tgz\n";
+    assert_eq!(text.matches(old).count(), 1, "{old}");
+    tree().with_file(
+        "/r/.github/workflows/extra.yml",
+        &text.replacen(old, new, 1),
+    )
+}
+
+/// The tree with a job the stage does not state added to the release's
+/// workflow after `digests`, granted reads alone, whose steps are `steps`.
+fn unstated(steps: &str) -> Fake {
+    planted(&format!(
+        "{}\n  extra:\n    name: extra\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    needs: digests\n    permissions:\n      contents: read\n    steps:\n{steps}",
+        WORKFLOW.1.trim_end()
+    ))
 }
 
 /// Replays each form of the table whose name `read` accepts: how many it
@@ -269,6 +302,88 @@ fn the_forms_n11_to_n19_are_findings_whatever_the_record_holds() {
 fn the_forms_n23_to_p19_are_findings_whatever_the_record_holds() {
     let (count, misses) = missed(|form| {
         ["N23", "N24", "N28", "P19"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each of the forms R01 to R03, a secret reached by an index, as a
+/// function's argument and in capitals, is a finding of the stage, with the
+/// record of the held jobs as it is and with the record written again.
+///
+/// Scenario: the tree's release files beside a second workflow that reads
+/// only, whose one step's token is, in each copy, one of the table's forms
+/// R01 to R03. The second mode leaves out the record's own findings. What
+/// varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_r01_to_r03_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["R01", "R02", "R03"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each of the forms R04 to R07, a workflow of another repository handed
+/// every secret and an environment named in capitals, by a quoted expression
+/// or by a variable, is a finding of the stage, with the record of the held
+/// jobs as it is and with the record written again.
+///
+/// Scenario: the tree's release files beside a second workflow, in each copy
+/// with one of the table's forms R04 to R07. The second mode leaves out the
+/// record's own findings. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_r04_to_r07_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["R04", "R05", "R06", "R07"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each of the forms R08 to R10, a workflow that grants nothing making a
+/// release, and the sums merged over or uploaded again by a job the stage
+/// does not state, is a finding of the stage, with the record of the held
+/// jobs as it is and with the record written again.
+///
+/// Scenario: the tree's release files, each copy with one of the table's
+/// forms R08 to R10: a second workflow beside the release's, or a job added
+/// to the release's workflow that needs `digests` and reads only. The second
+/// mode leaves out the record's own findings. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_r08_to_r10_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["R08", "R09", "R10"]
             .iter()
             .any(|prefix| form.starts_with(prefix))
     });
