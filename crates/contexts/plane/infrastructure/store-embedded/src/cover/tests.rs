@@ -280,77 +280,117 @@ fn plan(connection: &Connection, query: &str) -> Vec<String> {
         .collect()
 }
 
-/// Every statement of the index is a search by the index it is written for, and none scans.
+/// Returns the table, the index and the columns a step of a plan searches by, in their order and
+/// each once, from SQLite's words `SEARCH <table> USING [COVERING] INDEX <index> (<column>=? AND
+/// …)` or `… USING PRIMARY KEY (…)`; none for a step that searches nothing.
+fn searched(step: &str) -> Option<(String, String, Vec<String>)> {
+    let rest = step.strip_prefix("SEARCH ")?;
+    let (table, rest) = rest.split_once(" USING ")?;
+    let rest = rest.strip_prefix("COVERING ").unwrap_or(rest);
+    let (index, rest) = rest.split_once(" (")?;
+    let index = index.strip_prefix("INDEX ").unwrap_or(index);
+    let mut columns: Vec<String> = Vec::new();
+    for term in rest.strip_suffix(')')?.split(" AND ") {
+        let column = term.split(['=', '<', '>']).next()?.to_owned();
+        if !columns.contains(&column) {
+            columns.push(column);
+        }
+    }
+    Some((table.to_owned(), index.to_owned(), columns))
+}
+
+/// Every statement of the index is a search by the index it is written for, on the columns it is
+/// written for, and none scans.
 ///
 /// Scenario: SQLite's plan of each statement that reads what a fact covers, finds a fact by its
 /// id, clears a fact's rows, and reads a follower's cursor, on a database with the store's schema
-/// made; what is held is that no step is a scan and the index each names, not the plan's words.
+/// made. What is held is the table, the index and the columns each step searches by, and that no
+/// step scans; not the rest of the plan's words.
 ///
 /// Expected behavior:
 /// - no step of any plan is a scan;
-/// - each plan searches its table by the index it is written for: the role's every seat, a seat's
-///   point, a seat's number, a prefix's text, a prefix's number, an interval's fork and first
-///   number, an interval's fork and last number, or the primary key.
+/// - each plan's one step searches its table by the index it is written for, on every column of
+///   that index the statement constrains: the role's every seat, a seat's point, a seat's number,
+///   a prefix's text, a prefix's number, an interval's type and fork with its first or its last
+///   number, or the primary key.
 #[test]
 fn every_statement_of_the_index_is_a_search_by_the_index_it_is_written_for() {
     let mut connection = Connection::open_in_memory().unwrap();
     schema::make(&mut connection).unwrap();
     let [seats, prefixes, intervals] = ALL;
     let [no_seat, no_prefix, no_interval, no_every] = CLEARED;
+    let key = |table: &str, index: &str, columns: &[&str]| {
+        let columns = columns.iter().map(|column| (*column).to_owned()).collect();
+        Some((table.to_owned(), index.to_owned(), columns))
+    };
+    let role = ["space", "role"];
+    let point = ["space", "role", "point"];
+    let numbered = ["space", "role", "within", "number"];
+    let text = ["space", "role", "prefix"];
+    let within = ["space", "role", "within"];
+    let forked = ["space", "role", "within", "fork"];
+    let reaching = ["space", "role", "within", "fork", "last"];
+    let starting = ["space", "role", "within", "fork", "first"];
+    let fact = ["space", "fact"];
     let written = [
-        (EVERY, "cover_every", "INDEX cover_every_role ("),
-        (SEAT, "cover_seat", "INDEX cover_seat_point ("),
-        (SEATS_FROM, "cover_seat", "INDEX cover_seat_point ("),
-        (SEATS_NUMBERED, "cover_seat", "INDEX cover_seat_number ("),
-        (PREFIX, "cover_prefix", "INDEX cover_prefix_prefix ("),
-        (PREFIXES_FROM, "cover_prefix", "INDEX cover_prefix_prefix ("),
+        (EVERY, key("cover_every", "cover_every_role", &role)),
+        (SEAT, key("cover_seat", "cover_seat_point", &point)),
+        (SEATS_FROM, key("cover_seat", "cover_seat_point", &point)),
+        (
+            SEATS_NUMBERED,
+            key("cover_seat", "cover_seat_number", &numbered),
+        ),
+        (PREFIX, key("cover_prefix", "cover_prefix_prefix", &text)),
+        (
+            PREFIXES_FROM,
+            key("cover_prefix", "cover_prefix_prefix", &text),
+        ),
         (
             PREFIXES_NUMBERED,
-            "cover_prefix",
-            "INDEX cover_prefix_number (",
+            key("cover_prefix", "cover_prefix_number", &numbered),
         ),
         (
             INTERVALS_OF,
-            "cover_interval",
-            "INDEX cover_interval_first (",
+            key("cover_interval", "cover_interval_first", &within),
         ),
         (
             INTERVALS_FROM,
-            "cover_interval",
-            "INDEX cover_interval_first (",
-        ),
-        (REACHING, "cover_interval", "INDEX cover_interval_last ("),
-        (STARTING, "cover_interval", "INDEX cover_interval_first ("),
-        (FORKED, "cover_interval", "INDEX cover_interval_first ("),
-        (seats, "cover_seat", "INDEX cover_seat_point ("),
-        (prefixes, "cover_prefix", "INDEX cover_prefix_prefix ("),
-        (intervals, "cover_interval", "INDEX cover_interval_first ("),
-        (FACT, "fact", "PRIMARY KEY (space=? AND id=?)"),
-        (no_seat, "cover_seat", "PRIMARY KEY (space=? AND fact=?)"),
-        (
-            no_prefix,
-            "cover_prefix",
-            "PRIMARY KEY (space=? AND fact=?)",
+            key("cover_interval", "cover_interval_first", &within),
         ),
         (
-            no_interval,
-            "cover_interval",
-            "PRIMARY KEY (space=? AND fact=?)",
+            REACHING,
+            key("cover_interval", "cover_interval_last", &reaching),
         ),
-        (no_every, "cover_every", "PRIMARY KEY (space=? AND fact=?)"),
-        (CURSOR, "cursor", "PRIMARY KEY (space=? AND follower=?)"),
+        (
+            STARTING,
+            key("cover_interval", "cover_interval_first", &starting),
+        ),
+        (
+            FORKED,
+            key("cover_interval", "cover_interval_first", &forked),
+        ),
+        (seats, key("cover_seat", "cover_seat_point", &role)),
+        (prefixes, key("cover_prefix", "cover_prefix_prefix", &role)),
+        (
+            intervals,
+            key("cover_interval", "cover_interval_first", &role),
+        ),
+        (FACT, key("fact", "PRIMARY KEY", &["space", "id"])),
+        (no_seat, key("cover_seat", "PRIMARY KEY", &fact)),
+        (no_prefix, key("cover_prefix", "PRIMARY KEY", &fact)),
+        (no_interval, key("cover_interval", "PRIMARY KEY", &fact)),
+        (no_every, key("cover_every", "PRIMARY KEY", &fact)),
+        (CURSOR, key("cursor", "PRIMARY KEY", &["space", "follower"])),
     ];
 
-    for (query, table, index) in written {
+    for (query, due) in written {
         let steps = plan(&connection, query);
         let scans: Vec<&String> = steps
             .iter()
             .filter(|step| step.starts_with("SCAN"))
             .collect();
-        let searched = steps
-            .iter()
-            .any(|step| step.starts_with(&format!("SEARCH {table} USING")) && step.contains(index));
+        let found: Vec<_> = steps.iter().map(|step| searched(step)).collect();
         assert_eq!(scans, Vec::<&String>::new(), "{query}");
-        assert!(searched, "{query}: {steps:?}");
+        assert_eq!(found, [due], "{query}: {steps:?}");
     }
 }

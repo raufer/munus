@@ -23,6 +23,11 @@
 //! signed integers in `rtree_i32`, rounds a box outward, and does not normally give the exact
 //! answer, where these numbers run to 2^63 and the answer must be exact.
 //!
+//! A commit clears each fact's rows in the four tables before it writes them again, a search by
+//! the primary key in each, since no record of where a fact's rows are is kept beside the rows
+//! themselves: in memory, measured on a loaded machine, that is about 0.6 µs a fact with no
+//! region, about 0.6 ms on a step of a thousand.
+//!
 //! Each read is a few statements, each a search by an index that `src/cover/tests.rs` holds to
 //! its plan, each prepared once for the read. What a read seeks, by the kind asked:
 //!
