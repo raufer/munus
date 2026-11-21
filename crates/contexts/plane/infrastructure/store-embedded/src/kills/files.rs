@@ -40,12 +40,10 @@ impl Opened {
     }
 }
 
-/// A place on a file of the factory's folder.
+/// A place on a file of the factory's folder, where [`File::new`] made a store.
 pub(super) struct Place {
     /// The file's path.
     pub(super) path: PathBuf,
-    /// The store made on it.
-    file: File<Still>,
 }
 
 /// A factory of places on files in a folder of the test's own, whose children are this binary
@@ -99,15 +97,12 @@ impl Factory for Files {
     fn place(&self) -> impl Future<Output = Result<Place, Error>> + Send {
         let made = self.made.fetch_add(1, Ordering::SeqCst);
         let path = self.scratch.path(&format!("{made}.db"));
-        let place = File::new(&path, Still).map(|file| Place { path, file });
+        let place = File::new(&path, Still).map(|_| Place { path });
         std::future::ready(place)
     }
 
     fn open(&self, place: &Place) -> impl Future<Output = Result<Self::Opened, Error>> + Send {
-        std::future::ready(match self.opened {
-            Opened::Shipped => place.file.open(),
-            Opened::Held(_) => handle(&place.path, self.opened),
-        })
+        std::future::ready(handle(&place.path, self.opened))
     }
 
     fn apart<T, W>(&self, work: W) -> impl Future<Output = T> + Send

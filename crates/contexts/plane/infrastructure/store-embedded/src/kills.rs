@@ -378,13 +378,13 @@ fn a_store_that_keeps_no_journal_breaks_the_kill_harness() {
 /// connection of the opener is read first.
 ///
 /// Expected behavior:
-/// - the opener's connection is in the write-ahead log, with a cache of one page that spills;
+/// - at each of the 30 holds, in steps 4, 7, 10 and on by three, part of the step had reached
+///   the store's files, so that the case did not hold by having written nothing;
 /// - the harness's clause holds: every acknowledged step is there, nothing of a held step is,
 ///   SQLite's check passes, and each held step but the last is taken again and lands;
 /// - all 30 kills fell inside a step, 6 of them spun from the child's start, and after none
 ///   did the store hold a step that landed and was never acknowledged;
-/// - at each of the 30 holds, in steps 4, 7, 10 and on by three, part of the step had reached
-///   the store's files.
+/// - the opener's connection is in the write-ahead log, with a cache of one page that spills.
 #[test]
 fn a_store_that_keeps_its_journal_holds_where_the_store_with_no_journal_breaks() {
     if child(Opened::Held(file::spilling)) {
@@ -396,7 +396,12 @@ fn a_store_that_keeps_its_journal_holds_where_the_store_with_no_journal_breaks()
         file::spilling,
     );
 
-    assert_eq!(pair.settings, ["wal", "1", "1"]);
+    let held: Vec<Reached> = (0..30).map(|n| Reached::Part(4 + 3 * n)).collect();
+    assert_eq!(
+        pair.reached, held,
+        "a hold at which nothing of its step had reached the store's files shows nothing: {:?}",
+        pair.ran
+    );
     assert_eq!(pair.ran, Ok(Ran::Held), "{:?}", pair.ran);
     let tally = Tally {
         kills: 30,
@@ -405,8 +410,7 @@ fn a_store_that_keeps_its_journal_holds_where_the_store_with_no_journal_breaks()
         landed_unacknowledged: 0,
     };
     assert_eq!(pair.tally, tally);
-    let held: Vec<Reached> = (0..30).map(|n| Reached::Part(4 + 3 * n)).collect();
-    assert_eq!(pair.reached, held);
+    assert_eq!(pair.settings, ["wal", "1", "1"]);
 }
 
 /// A child of the store with no journal that ends, or begins a step past the one it holds

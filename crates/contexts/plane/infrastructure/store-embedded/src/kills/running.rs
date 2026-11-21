@@ -66,8 +66,8 @@ pub(super) struct Running {
     begun: u64,
     /// Its place and what its hold reached.
     watched: Watched,
-    /// The store's files as they stood when it began the step it holds inside.
-    began: Option<Vec<u8>>,
+    /// The step it holds inside, and the store's files as they stood when it began it.
+    began: Option<(u64, Vec<u8>)>,
 }
 
 impl Running {
@@ -110,14 +110,18 @@ impl Running {
                 self.begun = k;
                 let inside = self.opened.map(|opened| opened + HOLDS_AT);
                 if self.holds == Holds::InsideAStep && inside == Some(k) {
-                    self.began = Some(stored(&self.watched.place));
+                    self.began = Some((k, stored(&self.watched.place)));
                     go(self.process.stdin.as_mut());
                 }
             }
             Word::Held(k) => {
                 self.held = true;
                 let now = stored(&self.watched.place);
-                let reached = reached(self.began.as_deref(), &now, k);
+                let began = self
+                    .began
+                    .as_ref()
+                    .map(|(at, files)| (*at, files.as_slice()));
+                let reached = reached(began, &now, k);
                 self.watched
                     .reached
                     .lock()
@@ -156,11 +160,11 @@ impl Running {
 }
 
 /// Returns what step `k` had left in the store's files: part of it where the files `now` differ
-/// from the files as they stood when it `began`, and nothing where they do not or were never read
-/// then.
-fn reached(began: Option<&[u8]>, now: &[u8], k: u64) -> Reached {
+/// from the files as they stood when step `k` began, and nothing where they do not, or where the
+/// files were read at the beginning of another step or never.
+fn reached(began: Option<(u64, &[u8])>, now: &[u8], k: u64) -> Reached {
     match began {
-        Some(began) if began != now => Reached::Part(k),
+        Some((at, began)) if at == k && began != now => Reached::Part(k),
         Some(_) | None => Reached::Nothing(k),
     }
 }
@@ -219,25 +223,33 @@ mod tests {
     /// A held step reached the store's files only where they changed since it began.
     ///
     /// Scenario: the bytes of a place's files when a child began step 4, and when it held inside
-    /// it: once grown by a frame, once the same, and once with no reading at the step's
-    /// beginning, from a child that never began the step it holds inside.
+    /// it: once grown by a frame, once the same, once with no reading at the step's beginning,
+    /// from a child that never began the step it holds inside, and once grown since a reading at
+    /// the beginning of step 3, the step before it.
     ///
     /// Expected behavior:
     /// - the grown files show part of step 4;
-    /// - the same files, and files never read at the beginning, show nothing of it.
+    /// - the same files, files never read at the beginning, and files read at the beginning of
+    ///   another step show nothing of it.
     #[test]
     fn a_held_step_reached_the_files_only_where_they_changed_since_it_began() {
         let (began, grown) = (b"pages".as_slice(), b"pages and a frame".as_slice());
 
         let judged = [
-            reached(Some(began), grown, 4),
-            reached(Some(began), began, 4),
+            reached(Some((4, began)), grown, 4),
+            reached(Some((4, began)), began, 4),
             reached(None, grown, 4),
+            reached(Some((3, began)), grown, 4),
         ];
 
         assert_eq!(
             judged,
-            [Reached::Part(4), Reached::Nothing(4), Reached::Nothing(4)]
+            [
+                Reached::Part(4),
+                Reached::Nothing(4),
+                Reached::Nothing(4),
+                Reached::Nothing(4)
+            ]
         );
     }
 }
