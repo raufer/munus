@@ -3,7 +3,7 @@
 
 use store::{By, Capability, Followers, Ledger, Store};
 
-use super::{Acknowledges, Child, Ends, Harness, Tally, Word};
+use super::{Acknowledges, Child, EARLY, Ends, Harness, Tally, Word};
 use crate::Ran;
 use crate::calls::{entries_read_back, fed_whole, read, unwritten};
 use crate::factory::{answered, fresh};
@@ -71,12 +71,18 @@ where
             place = answered("place", factory.place().await)?;
             standing = Standing::default();
         }
-        let aim = if draws.below(8) < AT_START {
+        let drawn_step = if draws.below(8) < AT_START {
             0
         } else {
             1 + draws.below(FIRST)
         };
         let spins = draws.below(harness.spins.saturating_add(1));
+        // A child that acknowledges before the commit waits to be ended once it has acknowledged
+        // the step it never commits, so every kill is aimed there, past every draw.
+        let aim = match acknowledges {
+            Acknowledges::AfterTheCommit => drawn_step,
+            Acknowledges::BeforeTheCommit => EARLY,
+        };
         let said = ended_once(factory, &place, acknowledges, (aim, spins)).await;
         let named = |found: String, said: &[Word]| {
             format!(
@@ -101,7 +107,9 @@ where
 }
 
 /// Starts a child, waits for it to begin the step it is aimed at, spins and ends it; returns
-/// every word it said, or what was wrong with what was said so far.
+/// every word it said, or what was wrong with what was said so far. A child that says it holds
+/// is ended there; one that acknowledges before the commit must say so right after the step it
+/// is aimed at.
 async fn ended_once<F: Ends>(
     factory: &F,
     place: &F::Place,
@@ -113,14 +121,17 @@ async fn ended_once<F: Ends>(
         .await
         .map_err(|error| (format!("`start` answered `{}`", error.code()), Vec::new()))?;
     let mut said = Vec::new();
-    let mut begun = 0;
-    while begun < aim {
+    let mut heard = 0;
+    while heard < aim {
         match child.said().await {
             Ok(Some(word)) => {
-                begun += u64::from(matches!(word, Word::Begun(_)));
-                let stopped = matches!(word, Word::Stopped(_));
+                heard += u64::from(match acknowledges {
+                    Acknowledges::AfterTheCommit => matches!(word, Word::Begun(_)),
+                    Acknowledges::BeforeTheCommit => matches!(word, Word::Acknowledged(_)),
+                });
+                let ends = matches!(word, Word::Stopped(_) | Word::Held(_));
                 said.push(word);
-                if stopped {
+                if ends {
                     break;
                 }
             }
@@ -128,12 +139,16 @@ async fn ended_once<F: Ends>(
             Err(error) => return Err((format!("`said` answered `{}`", error.code()), said)),
         }
     }
+    let held = match acknowledges {
+        Acknowledges::BeforeTheCommit if heard == aim => holds(&mut child, &mut said).await,
+        Acknowledges::AfterTheCommit | Acknowledges::BeforeTheCommit => Ok(()),
+    };
     let ended = match child.end(spins).await {
         Ok(ended) => ended,
         Err(error) => return Err((format!("`end` answered `{}`", error.code()), said)),
     };
     said.extend(ended.said);
-    if let Err(found) = judge::not_stopped(&said) {
+    if let Err(found) = judge::not_stopped(&said).and(held) {
         return Err((found, said));
     }
     if !ended.killed {
@@ -144,6 +159,30 @@ async fn ended_once<F: Ends>(
     }
     judge::in_order(&said).map_err(|found| (found, said.clone()))?;
     Ok(said)
+}
+
+/// Reads the word a child that acknowledges before the commit says right after it acknowledged
+/// the step it never commits, into `said`: that it holds, or what it said in its place.
+async fn holds<C: Child>(child: &mut C, said: &mut Vec<Word>) -> Result<(), String> {
+    let acknowledged = said.last().map_or_else(String::new, Word::line);
+    match child.said().await {
+        Ok(Some(Word::Held(k))) => {
+            said.push(Word::Held(k));
+            Ok(())
+        }
+        Ok(Some(word)) => {
+            let found = format!(
+                "the child said `{}` after `{acknowledged}`, where it holds",
+                word.line()
+            );
+            said.push(word);
+            Err(found)
+        }
+        Ok(None) => Err(format!(
+            "the child's output ended after `{acknowledged}`, where it holds"
+        )),
+        Err(error) => Err(format!("`said` answered `{}`", error.code())),
+    }
 }
 
 /// Checks the place after a kill: the store's own check, then on a new handle a whole workload

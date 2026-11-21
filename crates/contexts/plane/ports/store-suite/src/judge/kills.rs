@@ -20,8 +20,8 @@ pub(crate) fn last_said(said: &[Word]) -> String {
 }
 
 /// Holds that a child said its words in order: it opened first, then began each step after the
-/// one it opened at and had each acknowledged, one step at a time; a word saying it stopped
-/// may come last.
+/// one it opened at and had each acknowledged, one step at a time; a word saying it stopped may
+/// come last, and so may one saying it holds inside the last step it began, and nothing after.
 pub(crate) fn in_order(said: &[Word]) -> Result<(), String> {
     let mut words = said.iter();
     let Some(first) = words.next() else {
@@ -35,15 +35,26 @@ pub(crate) fn in_order(said: &[Word]) -> Result<(), String> {
     };
     let mut k = opened;
     let mut begun = false;
+    let mut held = false;
     for word in words {
+        if held {
+            return Err(format!(
+                "the child said `{}` after it said it held inside step {k}, out of order",
+                word.line()
+            ));
+        }
         let next = match (word, begun) {
             (Word::Begun(step), false) if *step == k + 1 => {
                 k = *step;
                 Some(true)
             }
             (Word::Acknowledged(step), true) if *step == k => Some(false),
+            (Word::Held(step), _) if *step == k && k > opened => {
+                held = true;
+                Some(begun)
+            }
             (Word::Stopped(_), _) => None,
-            (Word::Opened(_) | Word::Begun(_) | Word::Acknowledged(_), _) => {
+            (Word::Opened(_) | Word::Begun(_) | Word::Acknowledged(_) | Word::Held(_), _) => {
                 return Err(format!(
                     "the child said `{}` after step {k} {}, out of order",
                     word.line(),
@@ -63,7 +74,7 @@ pub(crate) fn in_order(said: &[Word]) -> Result<(), String> {
 pub(crate) fn not_stopped(said: &[Word]) -> Result<(), String> {
     match said.iter().find_map(|word| match word {
         Word::Stopped(why) => Some(why),
-        Word::Opened(_) | Word::Begun(_) | Word::Acknowledged(_) => None,
+        Word::Opened(_) | Word::Begun(_) | Word::Acknowledged(_) | Word::Held(_) => None,
     }) {
         Some(why) => Err(format!("the child stopped before it was ended: {why}")),
         None => Ok(()),
@@ -84,11 +95,11 @@ pub(crate) fn kept(said: &[Word], (acked, landed): (u64, u64), found: u64) -> Re
     }
     let acknowledged = said.iter().fold(acked, |most, word| match word {
         Word::Acknowledged(k) => most.max(*k),
-        Word::Opened(_) | Word::Begun(_) | Word::Stopped(_) => most,
+        Word::Opened(_) | Word::Begun(_) | Word::Stopped(_) | Word::Held(_) => most,
     });
     let begun = said.iter().fold(landed, |most, word| match word {
         Word::Begun(k) => most.max(*k),
-        Word::Opened(_) | Word::Acknowledged(_) | Word::Stopped(_) => most,
+        Word::Opened(_) | Word::Acknowledged(_) | Word::Stopped(_) | Word::Held(_) => most,
     });
     if found < acknowledged {
         Err(format!(
