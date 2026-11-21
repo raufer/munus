@@ -50,14 +50,14 @@ Known-Finding: STRUCT-001 "tools/xtask/src/rules/planted/big.rs" planted for the
 Known-Finding: TEST-017 "tools/xtask/src/rules/planted/tests.rs: fn a_test_that_asserts_nothing() {}" planted for the case
 
 
-=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --json=stream crates/hosts/munus crates/cli/cli crates/wire crates/contexts/plane/domain/kernel tools/replay tools/xtask
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --json=stream crates/hosts/munus crates/cli/cli crates/wire crates/contexts/plane/domain/kernel tools/replay tools/xtask
 exit 1
 {"file":"tools/xtask/src/rules/planted/tests.rs","message":"The test asserts nothing, so it passes whatever the code does.","note":"Assert the value that the code produces with `assert_eq!`, `assert_ne!`, `assert!` or `assert_matches!`, in the test's own body.","range":{"byteOffset":{"end":191,"start":156},"start":{"line":6}},"ruleId":"TEST-017"}
 
 === $ git ls-tree -z --name-only dbb183c832bb -- known.toml
 exit 0
 known.toml 
-=== $ ast-grep run --lang rust --kind line_comment, block_comment --json=stream crates/hosts/munus crates/cli/cli crates/wire crates/contexts/plane/domain/kernel tools/replay tools/xtask
+=== $ ast-grep run --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --lang rust --kind line_comment, block_comment --json=stream crates/hosts/munus crates/cli/cli crates/wire crates/contexts/plane/domain/kernel tools/replay tools/xtask
 exit 0
 
 === $ git show dbb183c832bb:./known.toml

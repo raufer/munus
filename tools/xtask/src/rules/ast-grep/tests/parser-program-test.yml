@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match the rule that a program is named as a string
+# literal or as the resolved path of cargo or the compiler, and each of
+# `invalid` must: each as a module of the tool other than `system.rs` would
+# hold it.
+id: parser-program
+valid:
+  - |
+    let status = Invocation::new("git", &["status"], root);
+  - |
+    let metadata = Invocation::new(&cargo, &["metadata"], root);
+  - |
+    let build = Invocation::new(&context.cargo, &["build"], &context.root);
+  - |
+    let version = Invocation::new(&rustc, &["--version"], root);
+  - |
+    let scan = Invocation::parser(Parser::Scan, &context.home, &args, &context.root);
+invalid:
+  - |
+    let scan = Invocation::new(Pinned::AstGrep.name(), &all, &context.root);
+  - |
+    let scan = Invocation::new(SCANNER, &all, root);
+  - |
+    let scan = crate::system::Invocation::new(&self.program, &all, root);
+  - |
+    let scan = Invocation {
+        program: name.to_owned(),
+        args: Vec::new(),
+        cwd: root.to_path_buf(),
+        env: Vec::new(),
+        unset: Vec::new(),
+    };
+  - |
+    invocation.program = Pinned::AstGrep.name().to_owned();

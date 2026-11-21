@@ -2,9 +2,11 @@
 //! The stages of `xtask/src/rules`, each with a case that must fail: a crate
 //! that does not inherit the workspace's lints, the sizes, the structural
 //! rules, a comment that silences one, the time allowance, and the compiler's
-//! pin in its one home; a test's docstring in [`docstring`].
+//! pin in its one home; a test's docstring in [`docstring`]; what would
+//! change what ast-grep reads in [`parser`].
 
 mod docstring;
+mod parser;
 
 use xtask::finding::Exit;
 
@@ -387,11 +389,13 @@ fn each_structural_rule_finds_its_planted_fault_once() {
         let text = PLANTED.lines().nth(line - 1).unwrap_or_default();
         assert!(text.contains(planted), "{line}: {text}");
     }
-    let scans = fake.lines("ast-grep scan --config");
+    // Every scan names the configuration; the structural rules' alone gives
+    // `--json=stream` first of its own words.
+    let scans = fake.lines("!.git --json=stream");
     assert_eq!(
         scans,
         [
-            "ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --json=stream tools/xtask"
+            "ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --json=stream tools/xtask"
         ]
     );
 }
@@ -445,7 +449,9 @@ fn each_comment_that_silences_a_structural_rule_is_lints_002_whatever_it_names()
     }
     assert_eq!(
         fake.lines("ast-grep run"),
-        ["ast-grep run --lang rust --kind line_comment, block_comment --json=stream tools/xtask"]
+        [
+            "ast-grep run --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --lang rust --kind line_comment, block_comment --json=stream tools/xtask"
+        ]
     );
 }
 

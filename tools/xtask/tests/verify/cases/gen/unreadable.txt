@@ -48,14 +48,14 @@ test result: ok. 5 passed; 0 failed;
 exit 0
 
 
-=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --json=stream crates/wire
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --json=stream crates/wire
 exit 0
 
 
 === $ git ls-tree -z --name-only cae41348e622 -- crates/wire/src/describe.rs crates/wire/tests/wire/fixtures.rs
 exit 0
 crates/wire/src/describe.rs crates/wire/tests/wire/fixtures.rs 
-=== $ ast-grep run --lang rust --kind line_comment, block_comment --json=stream crates/wire
+=== $ ast-grep run --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --lang rust --kind line_comment, block_comment --json=stream crates/wire
 exit 0
 
 === $ git show cae41348e622:./crates/wire/src/describe.rs

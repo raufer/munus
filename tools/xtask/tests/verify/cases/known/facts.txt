@@ -299,7 +299,7 @@ mod tests_here {
 fn compiled_out_with_its_file() {
     assert!(true);
 }
-=== $ ast-grep scan --config sgconfig.yml --inline-rules <RULES> --json=stream -- facts.rs test_facts.py test_marked.py forms.rs harness.rs off.rs
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --inline-rules <RULES> --json=stream -- facts.rs test_facts.py test_marked.py forms.rs harness.rs off.rs
 {"ruleId": "python-file", "file": "test_marked.py", "range": {"byteOffset": {"start": 0, "end": 250}, "start": {"line": 0}}}
 {"ruleId": "python-file", "file": "test_facts.py", "range": {"byteOffset": {"start": 0, "end": 942}, "start": {"line": 0}}}
 {"ruleId": "rust-skip-file", "file": "off.rs", "range": {"byteOffset": {"start": 97, "end": 111}, "start": {"line": 2}}}
