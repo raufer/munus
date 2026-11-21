@@ -10,7 +10,16 @@
 //! jobs. `digests` writes `SHA256SUMS` from the artefacts the run made.
 //! `boms` builds its bills twice and compares them, then holds the
 //! notices to them; `chooser` makes its bill steady; `publish-npm` checks
-//! that its npm can stage before it stages.
+//! that its npm can stage before it stages. [`stated`] holds the jobs that
+//! hold a credential or the sums step by step to the forms the stage
+//! states, [`reach`] that every job a stated job reads is stated too,
+//! [`sums`] that the sums are uploaded once, and [`configured`] what
+//! configures a credentialed job from beyond `packaging/` and `.github/`.
+
+pub mod configured;
+pub mod reach;
+pub mod stated;
+pub mod sums;
 
 use serde_json::Value;
 
@@ -48,7 +57,7 @@ const UPLOADS: [(&str, &str, &str); 4] = [
     (
         "publish-github",
         "gh release create",
-        "artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json",
+        "artefacts/*.tar.gz artefacts/*.whl artefacts/*.tgz artefacts/*.crate artefacts/*-third-party-notices.txt artefacts/*.cdx.json",
     ),
 ];
 
@@ -273,7 +282,9 @@ mod tests {
             approve("attested/*.crate"),
             approve("wheels/*.whl"),
             approve("artefacts/*.tgz"),
-            approve("artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json"),
+            approve(
+                "artefacts/*.tar.gz artefacts/*.whl artefacts/*.tgz artefacts/*.crate artefacts/*-third-party-notices.txt artefacts/*.cdx.json"
+            ),
         )
     }
 

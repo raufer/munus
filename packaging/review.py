@@ -21,6 +21,8 @@ import sys
 if sys.version_info < (3, 11):
     sys.exit("review.py needs Python 3.11 or later, which reads TOML.")
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -87,6 +89,23 @@ def holds(pattern: str, path: str) -> bool:
     return path.startswith(pattern.rstrip("*"))
 
 
+def every_path_printed() -> bool:
+    """Whether `main`, as it runs, prints each path that git says changed
+    since the last release: git and GitHub answered by stand-ins."""
+    def answered(*args: str) -> str:
+        if args[0] == "diff":
+            return "M\t.github/workflows/release.yml\nA\tpackaging/producer/extra.py\nM\tREADME.md\n"
+        if args[0] == "show":
+            return (ROOT / "Cargo.lock").read_text(encoding="utf-8")
+        return "- abc a commit"
+
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        main([], answered, lambda: ("v0.0.1", ""))
+    lines = printed.getvalue().splitlines()
+    return all(line in lines for line in ["- M `.github/workflows/release.yml` **held**", "- A `packaging/producer/extra.py` **held**", "- M `README.md`"])
+
+
 def check() -> None:
     """The cases of `last_published`, on recorded answers of GitHub."""
     def release(tag: str, published: str | None, draft: bool = False, pre: bool = False) -> dict:
@@ -101,6 +120,7 @@ def check() -> None:
         ("with no release published there is no last release", last_published("[]") is None and last_published("") is None),
         ("the approver reads every changed path, the workflow and `packaging/` among them, the held ones marked", listed("M\t.github/workflows/release.yml\nA\tpackaging/approval.py\nM\tREADME.md\n", [".github/", "packaging/"]) == ["- M `.github/workflows/release.yml` **held**", "- A `packaging/approval.py` **held**", "- M `README.md`"]),
         ("the tree's held paths mark the release's files, a lint's configuration in any folder, and nothing else", listed("M\tpackaging/package.py\nM\tcrates/kernel/clippy.toml\nA\tsite/conftest.py\nM\tdocs/spec/language.md\nM\tcrates/kernel/src/lib.rs\n", held()) == ["- M `packaging/package.py` **held**", "- M `crates/kernel/clippy.toml` **held**", "- A `site/conftest.py` **held**", "- M `docs/spec/language.md` **held**", "- M `crates/kernel/src/lib.rs`"]),
+        ("the review that runs prints every changed path, the workflow and `packaging/` among them, the held ones marked", every_path_printed()),
         ("pages joined by a line are read as one answer", last_published(json.dumps([release("v9.1.0", "2026-11-01T10:00:00Z")]) + "\n" + json.dumps([release("v9.2.0", "2026-12-01T10:00:00Z")]) + "\n") == "v9.2.0"),
     ]
     for what, passed in cases:
@@ -128,10 +148,12 @@ def held() -> list[str]:
     return [pattern.lstrip("/") for pattern in patterns if pattern not in ("*", "/*", "/")]
 
 
-def main() -> None:
-    if sys.argv[1:] == ["check"]:
+def main(argv: list[str] | None = None, git=git, release=last_release) -> None:
+    """Prints the review; `git` and `release` answer what it asks of git and
+    of GitHub, so that a case runs this path with answers of its own."""
+    if (sys.argv[1:] if argv is None else argv) == ["check"]:
         return check()
-    since, said = last_release()
+    since, said = release()
     print("## Before you approve\n")
     now = locked((ROOT / "Cargo.lock").read_text(encoding="utf-8"))
     if since is None:

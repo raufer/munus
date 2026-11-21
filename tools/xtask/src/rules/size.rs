@@ -44,13 +44,38 @@ const DEPTH: usize = 32;
 
 /// The rule by which ast-grep finds each line of a test's docstring: a `///`
 /// line that stands above a function under an attribute whose path ends in
-/// `test`, as `TEST-017` reads one, above its attributes or between them and
-/// `fn`, with other comments among them. A function inside a block, a
-/// function's body or a `const` one, is no test, since the harness does not
-/// collect it, so its doc counts.
-// jscpd:ignore-start: a test is read by one text here and in the facts of `known`, which `rules.rs` of the tests holds equal
+/// `test`, or under a `cfg_attr` that gives one, three deep, as `TEST-017`
+/// reads one, above its attributes or between them and `fn`, with other
+/// comments among them. A function inside a block, a function's body or a
+/// `const` one, is no test, since the harness does not collect it, so its doc
+/// counts.
+// jscpd:ignore-start: a test is read by one text here and in the facts of `known`, which `rules.rs` and `weakened.rs` of the tests hold equal
 pub const DOCSTRINGS: &str = r"id: test-docstring
 language: Rust
+utils:
+  cfg-attr-test-3:
+    kind: token_tree
+    has:
+      kind: identifier
+      regex: ^test$
+      follows: { stopBy: end, regex: '^,$' }
+      not: { precedes: { regex: '^::$' } }
+  cfg-attr-test-2:
+    kind: token_tree
+    any:
+      - matches: cfg-attr-test-3
+      - has:
+          kind: token_tree
+          matches: cfg-attr-test-3
+          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }
+  cfg-attr-test-1:
+    kind: token_tree
+    any:
+      - matches: cfg-attr-test-3
+      - has:
+          kind: token_tree
+          matches: cfg-attr-test-2
+          follows: { kind: identifier, regex: ^cfg_attr$, follows: { stopBy: end, regex: '^,$' } }
 rule:
   kind: line_comment
   regex: ^///([^/]|$)
@@ -59,12 +84,25 @@ rule:
       not:
         any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
     kind: function_item
-    follows:
-      stopBy:
-        not:
-          any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
-      kind: attribute_item
-      regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$
+    any:
+      - kind: function_item
+        follows:
+          stopBy:
+            not:
+              any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
+          kind: attribute_item
+          regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$
+      - kind: function_item
+        follows:
+          stopBy:
+            not:
+              any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]
+          kind: attribute_item
+          has:
+            kind: attribute
+            all:
+              - has: { kind: identifier, regex: ^cfg_attr$ }
+              - has: { field: arguments, matches: cfg-attr-test-1 }
   not:
     inside:
       kind: block

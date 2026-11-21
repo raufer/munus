@@ -30,6 +30,16 @@ fn entry(path: &str, line: u32) -> String {
     )
 }
 
+/// The findings of `[rewrite]` among `out`, in order: a configuration of
+/// `.cargo/` beyond its one table `alias` is also a finding of the stage
+/// `release`, which these cases do not judge.
+fn rewrites(out: &[String]) -> Vec<String> {
+    out.iter()
+        .filter(|line| line.starts_with("[rewrite]"))
+        .cloned()
+        .collect()
+}
+
 /// The note that `verify` adds when `SNAPSHOTS` was set and tests ran.
 const NOTE: &str = "note: the tests ran without `SNAPSHOTS`, set in the environment, so that `verify` rewrites no file. To rewrite the files that a test compares with, run the test's own command.";
 
@@ -202,7 +212,7 @@ fn with_the_variable_set_and_no_test_run_verify_adds_no_note() {
 ///
 /// Expected behavior:
 /// - in each case `verify --tests` exits 1;
-/// - in each case it prints one finding, `[rewrite]` at
+/// - in each case it prints one finding of `[rewrite]`, at
 ///   `.cargo/config.toml:7`, which says that the file sets `SNAPSHOTS` for every
 ///   program that cargo starts, so no test was started;
 /// - in each case neither nextest nor `cargo test` ran;
@@ -219,7 +229,11 @@ fn an_entry_for_the_variable_in_the_tree_s_cargo_configuration_is_a_finding_and_
             let run = run("verify --tests", &fake);
 
             assert_eq!(run.exit, Exit::Findings, "{form}");
-            assert_eq!(run.out, [entry(".cargo/config.toml", 7)], "{form}");
+            assert_eq!(
+                rewrites(&run.out),
+                [entry(".cargo/config.toml", 7)],
+                "{form}"
+            );
             assert!(
                 !fake.ran("nextest run") && !fake.ran("cargo test"),
                 "{form}"
@@ -245,7 +259,10 @@ fn an_entry_for_the_variable_in_the_tree_s_cargo_configuration_is_a_finding_and_
 /// the configuration.
 ///
 /// Expected behavior:
-/// - in each case `verify --tests` exits 0 and prints no finding;
+/// - with the tree's own, `verify --tests` exits 0 and prints no finding;
+/// - in each case it prints no finding of `[rewrite]` (the other variables'
+///   `[env]` is the stage `release`'s finding, which holds `.cargo/` to its
+///   one table `alias`);
 /// - in each case nextest ran once;
 /// - in each case the doc tests ran once.
 #[test]
@@ -258,8 +275,11 @@ fn a_configuration_that_sets_no_listed_variable_gives_no_finding() {
 
         let run = run("verify --tests", &fake);
 
-        assert_eq!(run.exit, Exit::Clean, "{which}");
-        assert_eq!(run.out, Vec::<String>::new(), "{which}");
+        if configuration == OWN {
+            assert_eq!(run.exit, Exit::Clean, "{which}");
+            assert_eq!(run.out, Vec::<String>::new(), "{which}");
+        }
+        assert_eq!(rewrites(&run.out), Vec::<String>::new(), "{which}");
         assert_eq!(fake.lines("nextest run").len(), 1, "{which}");
         assert_eq!(fake.lines("cargo test --doc").len(), 1, "{which}");
     }
@@ -273,10 +293,10 @@ fn a_configuration_that_sets_no_listed_variable_gives_no_finding() {
 /// forced table at its seventh line.
 ///
 /// Expected behavior:
-/// - with the older name alone, `verify --tests` exits 1, with one finding,
-///   `[rewrite]` at `.cargo/config:7`;
+/// - with the older name alone, `verify --tests` exits 1, with one finding
+///   of `[rewrite]`, at `.cargo/config:7`;
 /// - with the older name alone, neither nextest nor `cargo test` ran;
-/// - with both files, it prints two findings, in order: `[rewrite]` at
+/// - with both files, it prints two findings of `[rewrite]`, in order: at
 ///   `.cargo/config:7` and at `.cargo/config.toml:7`.
 #[test]
 fn the_older_name_of_the_configuration_is_read_too() {
@@ -289,10 +309,10 @@ fn the_older_name_of_the_configuration_is_read_too() {
     let each = run("verify --tests", &both);
 
     assert_eq!(older.exit, Exit::Findings);
-    assert_eq!(older.out, [entry(".cargo/config", 7)]);
+    assert_eq!(rewrites(&older.out), [entry(".cargo/config", 7)]);
     assert!(!alone.ran("nextest run") && !alone.ran("cargo test"));
     assert_eq!(
-        each.out,
+        rewrites(&each.out),
         [entry(".cargo/config", 7), entry(".cargo/config.toml", 7)]
     );
 }
@@ -305,7 +325,7 @@ fn the_older_name_of_the_configuration_is_read_too() {
 ///
 /// Expected behavior:
 /// - `verify --tests` exits 1;
-/// - it prints one finding, `[rewrite]` at `.cargo/more.toml:3`;
+/// - it prints one finding of `[rewrite]`, at `.cargo/more.toml:3`;
 /// - neither nextest nor `cargo test` ran.
 #[test]
 fn an_entry_in_a_file_that_the_configuration_includes_is_a_finding_too() {
@@ -319,6 +339,6 @@ fn an_entry_in_a_file_that_the_configuration_includes_is_a_finding_too() {
     let run = run("verify --tests", &fake);
 
     assert_eq!(run.exit, Exit::Findings);
-    assert_eq!(run.out, [entry(".cargo/more.toml", 3)]);
+    assert_eq!(rewrites(&run.out), [entry(".cargo/more.toml", 3)]);
     assert!(!fake.ran("nextest run") && !fake.ran("cargo test"));
 }

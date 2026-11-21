@@ -1,37 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `TEST-016`: a test that the change removes, marks to be skipped, or
 //! loosens is a finding, unless a commit of the branch carries a
-//! `Test-Change` trailer that names that test.
+//! `Test-Change` trailer that names that test and says why.
 //!
 //! Every changed Rust file is read, and every changed Python file that pytest
 //! would collect (`test_*.py`, `*_test.py`), each in the base and in the
-//! change, through [`facts`]. A test is matched by its name in its file. One
-//! that the base holds and the change does not is removed: a test moved to
-//! another file or renamed is a removal there and an addition elsewhere.
-//! Loosened is what a machine can see of it: fewer oracles in a test that
-//! remains.
+//! change, through [`Reader`]; [`crate::known::facts`] says what is read of each. A test is
+//! matched by its name in its file, two of one name in their order. One that
+//! the base holds and the change does not is removed: a test moved to another
+//! file or renamed is a removal there and an addition elsewhere. Loosened is
+//! what a machine can see of it: fewer oracles in a test that remains.
 //!
-//! A trailer names a test when its value's first word is the test's path,
-//! `::`, and its name in the file, such as
-//! `tools/xtask/src/finding.rs::tests::a_finding_exits_one`; the reason
-//! follows.
+//! A file that the change leaves with no `mod` line that stands takes every
+//! test in it ([`declared`]): each is a finding at its own file, read at the
+//! base. A comment in a changed file that would silence the reader is
+//! refused as `LINTS-002`, in the words of the stage `ast-grep`, whatever
+//! trailer the branch carries.
+//!
+//! A trailer names a test when its value is the test's path, `::`, and its
+//! name in the file, such as
+//! `tools/xtask/src/finding.rs::tests::a_finding_exits_one`, and then the
+//! reason.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use serde_json::json;
+
 use crate::context::{Changed, Context};
-use crate::finding::{Finding, Outcome, relative};
-use crate::known::branch::{TEST_CHANGE, Trailer, at_base};
-use crate::known::facts::{self, Test};
-use crate::stage::tool::Tool;
-use crate::system::{Invocation, System};
+use crate::finding::{Finding, Outcome};
+use crate::known::branch::{self, Spelling, TEST_CHANGE, Trailer};
+use crate::known::declared::{self, Roots, Taken, Unhooked};
+use crate::known::facts::Test;
+use crate::known::reader::{DISREGARD, Reader};
+use crate::rules::structural;
+use crate::system::System;
+
+/// The reader's scan, for the stages that read tests as `TEST-016` does.
+pub use crate::known::reader::{given, scanned};
 
 /// The id of a test removed, skipped or loosened without its trailer.
 pub const LINT: &str = "TEST-016";
-
-/// The folder under the target directory where the base's copies are kept,
-/// for ast-grep to read.
-pub const BASE_COPIES: &str = "xtask/known/base";
 
 /// Returns whether a file at `path` holds tests that `TEST-016` reads.
 #[must_use]
@@ -62,6 +71,8 @@ pub enum Weakening {
         /// The change's count.
         after: usize,
     },
+    /// The change takes away the `mod` line that leads to its file.
+    Unhooked(Unhooked),
 }
 
 /// Holds one test that promises less, and how.
@@ -112,15 +123,17 @@ fn weakened(test: &Test, line: u32, how: Weakening) -> Weakened {
 }
 
 /// Returns the finding for each test of the file at `path` that promises
-/// less and that no `Test-Change` trailer names.
+/// less and that no `Test-Change` trailer names with its reason.
 #[must_use]
 pub fn findings(path: &str, weakened: &[Weakened], trailers: &[Trailer]) -> Vec<Finding> {
     weakened
         .iter()
-        .filter(|weakened| !named(&format!("{path}::{}", weakened.test), trailers))
-        .map(|weakened| {
+        .filter_map(|weakened| {
             let test = &weakened.test;
-            let what = match weakened.how {
+            let id = format!("{path}::{test}");
+            let named = branch::named(trailers, TEST_CHANGE, &id, Spelling::Flat);
+            let unanswered = branch::unanswered(named, TEST_CHANGE)?;
+            let what = match &weakened.how {
                 Weakening::Removed => {
                     format!("The change removes the test `{test}`, which the base holds")
                 }
@@ -130,30 +143,38 @@ pub fn findings(path: &str, weakened: &[Weakened], trailers: &[Trailer]) -> Vec<
                 Weakening::Loosened { before, after } => format!(
                     "The test `{test}` holds {after} oracle(s) where the base holds {before}"
                 ),
+                Weakening::Unhooked(Unhooked { name, parent, how }) => {
+                    let taken = match how {
+                        Taken::Removed => format!("removes `mod {name};` from `{parent}`"),
+                        Taken::Deleted => {
+                            format!("deletes `{parent}`, which declares `mod {name};`")
+                        }
+                        Taken::Skipped => {
+                            format!("marks `mod {name};` of `{parent}` to be skipped")
+                        }
+                    };
+                    format!(
+                        "The change {taken}, so the test `{test}` of this file may not be compiled"
+                    )
+                }
             };
-            Finding::new(
+            Some(Finding::new(
                 LINT,
                 path,
                 weakened.line,
-                &format!("{what}, and no commit of the branch carries a `{TEST_CHANGE}` trailer that names it."),
+                &format!("{what}, and {unanswered}."),
                 &format!(
-                    "Keep the test and change the code, or add the trailer `{TEST_CHANGE}: {path}::{test} <reason>` to a commit of the branch."
+                    "Keep the test and change the code, or add the trailer `{TEST_CHANGE}: {id} <reason>` to a commit of the branch."
                 ),
-            )
+            ))
         })
         .collect()
 }
 
-/// Returns whether a `Test-Change` trailer names the test `id`.
-#[must_use]
-pub fn named(id: &str, trailers: &[Trailer]) -> bool {
-    trailers.iter().any(|trailer| {
-        trailer.is(TEST_CHANGE) && trailer.value.split_whitespace().next() == Some(id)
-    })
-}
-
 /// Reads the tests of each changed file that holds tests, in the base at
-/// `from` and in the change, and returns what `TEST-016` finds.
+/// `from` and in the change, and returns what `TEST-016` finds, and the
+/// `LINTS-002` finding of each comment in the change that would silence the
+/// reader.
 #[must_use]
 pub fn judge(
     context: &Context,
@@ -162,126 +183,86 @@ pub fn judge(
     changed: &[&Changed],
     trailers: &[Trailer],
 ) -> Outcome {
-    let paths: Vec<&str> = changed
-        .iter()
-        .map(|changed| changed.path.as_str())
-        .collect();
-    let base = match from {
-        Some(from) => match at_base(system, &context.root, from, &paths) {
-            Ok(base) => base,
-            Err(failed) => return Outcome::failed(failed),
-        },
-        None => Vec::new(),
-    };
-    if base.is_empty() {
+    let Some(from) = from else {
         return Outcome::default();
-    }
-    let copies = context.target.join(BASE_COPIES);
-    let mut args = match written(context, system, &base) {
-        Ok(written) => written,
-        Err(failed) => return failed,
     };
-    args.extend(
-        changed
-            .iter()
-            .filter(|changed| !changed.deleted)
-            .map(|changed| changed.path.clone()),
-    );
-    let read = match scan(context, system, &args) {
-        Ok(read) => read,
-        Err(failed) => return failed,
+    let mut reader = Reader::new(context, system, from);
+    let mut outcome = match weakenings(&mut reader, &Roots::new(context), changed) {
+        Ok(found) => Outcome::found(
+            found
+                .iter()
+                .flat_map(|(path, weakened)| findings(path, weakened, trailers))
+                .collect(),
+        ),
+        Err(failed) => failed,
     };
-    let mut found = Vec::new();
-    for (path, _) in &base {
-        let side = |file: &Path| read.get(&file.to_string_lossy().into_owned()).cloned();
-        let was = side(&copies.join(path)).unwrap_or_default();
-        let now = side(Path::new(path)).unwrap_or_default();
-        found.extend(findings(path, &compare(&was, &now), trailers));
-    }
-    Outcome::found(found)
+    outcome.findings.extend(silencing(&reader, context));
+    // A file that could not be read is a failure beside what the rest gave.
+    outcome.failures.extend(reader.failures);
+    outcome
 }
 
-/// Writes the base's copy of each `(path, text)` under [`BASE_COPIES`], and
-/// returns where each was written, in order.
-///
-/// # Errors
-///
-/// Returns the failure of `xtask` when a copy cannot be written.
-pub fn written(
-    context: &Context,
-    system: &dyn System,
-    base: &[(String, String)],
-) -> Result<Vec<String>, Outcome> {
-    let copies = context.target.join(BASE_COPIES);
-    let mut written = Vec::new();
-    for (path, text) in base {
-        let copy = copies.join(path);
-        if let Err(why) = system.write(&copy, text) {
-            return Err(Outcome::failed(crate::finding::ToolFailure::new(
-                "xtask",
-                &format!("The base's copy of `{path}` cannot be written: {why}"),
-                &format!(
-                    "Make `{}` writable, and run `cargo xtask verify` again.",
-                    copies.display()
-                ),
-            )));
+/// Every test that promises less, by its file: those of the changed files,
+/// then those of the files that the change leaves with no `mod` line.
+fn weakenings(
+    reader: &mut Reader<'_>,
+    roots: &Roots,
+    changed: &[&Changed],
+) -> Result<BTreeMap<String, Vec<Weakened>>, Outcome> {
+    let paths: Vec<&str> = changed.iter().map(|file| file.path.as_str()).collect();
+    let deleted: Vec<&str> = changed
+        .iter()
+        .filter(|file| file.deleted)
+        .map(|file| file.path.as_str())
+        .collect();
+    let read = reader.read(&paths, &deleted)?;
+    let added: Vec<String> = paths
+        .iter()
+        .filter(|path| !read.iter().any(|held| held == *path) && !deleted.contains(path))
+        .map(|path| (*path).to_owned())
+        .collect();
+    let mut found: BTreeMap<String, Vec<Weakened>> = BTreeMap::new();
+    for path in &read {
+        let was = reader.base.get(path).map_or(&[][..], |facts| &facts.tests);
+        let now = reader.head.get(path).map_or(&[][..], |facts| &facts.tests);
+        found.insert(path.clone(), compare(was, now));
+    }
+    for (file, line) in declared::orphaned(reader, roots, &deleted, &added)? {
+        let tests = reader.base.get(&file).map_or(&[][..], |facts| &facts.tests);
+        let known = found.entry(file).or_default();
+        for test in tests {
+            // A test that the change also removes is told once, as removed.
+            if !known.iter().any(|weakened| weakened.test == test.name) {
+                let how = Weakening::Unhooked(line.clone());
+                known.push(weakened(test, test.line, how));
+            }
         }
-        written.push(copy.to_string_lossy().into_owned());
     }
-    Ok(written)
+    Ok(found)
 }
 
-/// Runs ast-grep with the rules of the facts over `files`, and returns the
-/// tests of each, by the path it was given ([`given`]).
-fn scan(
-    context: &Context,
-    system: &dyn System,
-    files: &[String],
-) -> Result<BTreeMap<String, Vec<Test>>, Outcome> {
-    let stdout = scanned(context, system, facts::RULES, files)?;
-    Ok(facts::tests(&stdout)
-        .into_iter()
-        .map(|(file, tests)| (given(file, files, context), tests))
-        .collect())
-}
-
-/// Runs ast-grep with the inline `rules` over `files`, and returns what it
-/// printed, one match a line as JSON.
-///
-/// # Errors
-///
-/// Returns the failure of ast-grep when it cannot run or fails.
-pub fn scanned(
-    context: &Context,
-    system: &dyn System,
-    rules: &str,
-    files: &[String],
-) -> Result<String, Outcome> {
-    let version = context.pin("ast-grep").unwrap_or("its pinned version");
-    let tool = Tool::new(
-        "ast-grep",
-        &format!("Install it with `cargo install --locked ast-grep --version {version}`."),
-    );
-    let mut args = vec!["scan", "--inline-rules", rules, "--json=stream"];
-    args.extend(files.iter().map(String::as_str));
-    let invocation = Invocation::new("ast-grep", &args, &context.root);
-    let output = tool.launch(system, &invocation)?;
-    let judged = tool.judge(&invocation, &output, Vec::new());
-    if !judged.failures.is_empty() {
-        return Err(judged);
+/// The `LINTS-002` finding of each comment of a changed file, as the change
+/// holds it, that tells ast-grep to disregard its matches: the stage
+/// `ast-grep` gives the same one for a file of a crate it reads, so a run
+/// prints it once.
+fn silencing(reader: &Reader<'_>, context: &Context) -> Vec<Finding> {
+    let mut stream: Vec<String> = Vec::new();
+    for (path, facts) in &reader.head {
+        let Some(text) = reader.texts.get(path) else {
+            continue;
+        };
+        for (line, start, end) in &facts.ignored {
+            let at = |byte: &u64| usize::try_from(*byte).unwrap_or(usize::MAX);
+            let comment = text.get(at(start)..at(end)).unwrap_or(DISREGARD);
+            let found = json!({
+                "text": comment,
+                "range": { "start": { "line": line.saturating_sub(1) } },
+                "file": path,
+            });
+            stream.push(found.to_string());
+        }
     }
-    Ok(output.stdout)
-}
-
-/// Returns a file as ast-grep printed it, by the path it was given in
-/// `files`: made relative to the root when it printed it absolute.
-#[must_use]
-pub fn given(file: String, files: &[String], context: &Context) -> String {
-    if files.contains(&file) {
-        file
-    } else {
-        relative(&file, &context.root)
-    }
+    structural::suppressions(&stream.join("\n"), &context.root)
 }
 
 #[cfg(test)]
@@ -413,6 +394,21 @@ mod tests {
             found.first().map(|found| &found.how),
             Some(&Weakening::Removed)
         );
+    }
+
+    /// Two tests of one name are each held against the one at its place in the file's order.
+    ///
+    /// Scenario: a file whose base and change each hold two tests named
+    /// `works`: the first at line 3 with two oracles, the second at line 9
+    /// with one, in both.
+    ///
+    /// Expected behavior:
+    /// - nothing is found.
+    #[test]
+    fn two_tests_of_one_name_are_each_held_against_the_one_at_its_place() {
+        let both = [test("works", 3, 2), test("works", 9, 1)];
+
+        assert_eq!(compare(&both, &both), []);
     }
 
     /// A `Test-Change` trailer names one test by its first word, and admits

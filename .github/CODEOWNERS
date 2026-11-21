@@ -19,13 +19,17 @@
 /packaging/ @raufer
 
 # The policy files: the dependencies, the lints, the licences, the toolchain
-# and the workspace's lint settings.
+# under both its names (rustup prefers the legacy `rust-toolchain`), the
+# workspace's lint settings, and npm's configuration of the root, which
+# `publish-npm` would read.
 /deny.toml @raufer
 /clippy.toml @raufer
 /REUSE.toml @raufer
+/rust-toolchain @raufer
 /rust-toolchain.toml @raufer
 /Cargo.toml @raufer
 /.cargo/ @raufer
+/.npmrc @raufer
 
 # `verify`'s own code and configuration.
 /tools/xtask/ @raufer

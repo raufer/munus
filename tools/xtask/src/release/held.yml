@@ -64,6 +64,17 @@
           "run": "mkdir bundles\ncp \"$PROVENANCE\" \"bundles/$NAME.provenance.sigstore.json\"\ncp \"$SBOM\" \"bundles/$NAME.sbom.sigstore.json\"\n"
         },
         {
+          "env": {
+            "GH_TOKEN": "${{ github.token }}",
+            "NAME": "${{ matrix.name }}",
+            "SHA": "${{ github.sha }}",
+            "WORKFLOW": "${{ github.repository }}/.github/workflows/release.yml"
+          },
+          "if": "${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}",
+          "name": "Check both bundles against each subject and this workflow's identity",
+          "run": "while read -r subject; do\n  gh attestation verify \"$subject\" --bundle \"bundles/$NAME.provenance.sigstore.json\" --repo \"$GITHUB_REPOSITORY\" --signer-workflow \"$WORKFLOW\" --source-ref refs/heads/main --source-digest \"$SHA\" --signer-digest \"$SHA\" --predicate-type https://slsa.dev/provenance/v1\n  gh attestation verify \"$subject\" --bundle \"bundles/$NAME.sbom.sigstore.json\" --repo \"$GITHUB_REPOSITORY\" --signer-workflow \"$WORKFLOW\" --source-ref refs/heads/main --source-digest \"$SHA\" --signer-digest \"$SHA\" --predicate-type https://cyclonedx.org/bom\ndone <<< \"$SUBJECTS\"\n"
+        },
+        {
           "if": "${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}",
           "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
           "with": {
@@ -159,11 +170,6 @@
       "timeout-minutes": 30
     },
     "publish-github": {
-      "env": {
-        "GH_TOKEN": "${{ github.token }}",
-        "SHA": "${{ github.sha }}",
-        "TAG": "${{ fromJSON(needs.plan.outputs.names).tag }}"
-      },
       "environment": "release",
       "if": "${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}",
       "name": "release on GitHub",
@@ -184,6 +190,9 @@
           }
         },
         {
+          "env": {
+            "GH_TOKEN": "${{ github.token }}"
+          },
           "name": "Refuse unless the environment `release` is a gate",
           "run": "python3 -I packaging/gate.py"
         },
@@ -198,8 +207,54 @@
           "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
           "with": {
             "merge-multiple": true,
+            "path": "artefacts",
+            "pattern": "platform-*"
+          }
+        },
+        {
+          "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+          "with": {
+            "name": "crates",
             "path": "artefacts"
           }
+        },
+        {
+          "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+          "with": {
+            "name": "chooser",
+            "path": "artefacts"
+          }
+        },
+        {
+          "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+          "with": {
+            "name": "notices",
+            "path": "artefacts"
+          }
+        },
+        {
+          "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+          "with": {
+            "name": "boms",
+            "path": "artefacts"
+          }
+        },
+        {
+          "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+          "with": {
+            "merge-multiple": true,
+            "path": "artefacts",
+            "pattern": "attestation-*"
+          }
+        },
+        {
+          "env": {
+            "GH_TOKEN": "${{ github.token }}",
+            "SHA": "${{ github.sha }}",
+            "WORKFLOW": "${{ github.repository }}/.github/workflows/release.yml"
+          },
+          "name": "Check every bundle against each subject and this workflow's identity, and that the bundles are the release's own",
+          "run": "python3 -I packaging/package.py attestations --bundles artefacts --subjects artefacts > checks.txt\nwhile read -r predicate bundle subject; do\n  gh attestation verify \"$subject\" --bundle \"$bundle\" --repo \"$GITHUB_REPOSITORY\" --signer-workflow \"$WORKFLOW\" --source-ref refs/heads/main --source-digest \"$SHA\" --signer-digest \"$SHA\" --predicate-type \"$predicate\"\ndone < checks.txt\n"
         },
         {
           "env": {
@@ -207,20 +262,21 @@
             "EXPIRES": "${{ inputs.expires }}"
           },
           "name": "Check the signed approval, and what this job uploads against the signed sums",
-          "run": "shopt -s nullglob\npython3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json\n"
+          "run": "shopt -s nullglob\npython3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload artefacts/*.tar.gz artefacts/*.whl artefacts/*.tgz artefacts/*.crate artefacts/*-third-party-notices.txt artefacts/*.cdx.json\n"
         },
         {
+          "env": {
+            "GH_TOKEN": "${{ github.token }}",
+            "SHA": "${{ github.sha }}",
+            "TAG": "${{ fromJSON(needs.plan.outputs.names).tag }}"
+          },
           "name": "Make the release as a draft, attach each asset it does not hold, then publish it",
-          "run": "assets=(artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json artefacts/*.sigstore.json artefacts/SHA256SUMS)\npython3 -I packaging/published.py github \"$TAG\" \"${assets[@]}\" > left.txt\nif ! gh release view \"$TAG\" > /dev/null 2>&1; then\n  gh release create \"$TAG\" --draft --target \"$SHA\" --title \"$TAG\" --notes \"The release $TAG: what it holds and how to verify each artefact is docs/release.md.\"\nfi\nif [ -s left.txt ]; then\n  mapfile -t left < left.txt\n  gh release upload \"$TAG\" \"${left[@]}\"\nfi\nif [ \"$(gh release view \"$TAG\" --json isDraft --jq .isDraft)\" = true ]; then\n  gh release edit \"$TAG\" --draft=false\nfi\n"
+          "run": "# The bundles checked above, and the sums the signature covers.\nassets=(artefacts/*.tar.gz artefacts/*-third-party-notices.txt artefacts/*.cdx.json artefacts/*.sigstore.json sums/SHA256SUMS)\npython3 -I packaging/published.py github \"$TAG\" \"${assets[@]}\" > left.txt\nif ! gh release view \"$TAG\" > /dev/null 2>&1; then\n  gh release create \"$TAG\" --draft --target \"$SHA\" --title \"$TAG\" --notes \"The release $TAG: what it holds and how to verify each artefact is docs/release.md.\"\nfi\nif [ -s left.txt ]; then\n  mapfile -t left < left.txt\n  gh release upload \"$TAG\" \"${left[@]}\"\nfi\nif [ \"$(gh release view \"$TAG\" --json isDraft --jq .isDraft)\" = true ]; then\n  gh release edit \"$TAG\" --draft=false\nfi\n"
         }
       ],
       "timeout-minutes": 15
     },
     "publish-npm": {
-      "env": {
-        "npm_config_offline": "false",
-        "npm_config_registry": "https://registry.npmjs.org/"
-      },
       "environment": "release",
       "if": "${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}",
       "name": "stage on npm",
@@ -294,6 +350,10 @@
           "run": "shopt -s nullglob\npython3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload artefacts/*.tgz\n"
         },
         {
+          "env": {
+            "npm_config_offline": "false",
+            "npm_config_registry": "https://registry.npmjs.org/"
+          },
           "name": "Stage each platform's package, then the package that chooses, for the owner's approval",
           "run": "python3 -I packaging/package.py npm-can-stage \"$(npm --version)\"\n# Every platform's package first, the package that chooses last.\norder=$(python3 -I packaging/package.py npm-order --within artefacts)\nmapfile -t files <<< \"$order\"\npython3 -I packaging/published.py npm \"${files[@]}\" > left.txt\nif [ ! -s left.txt ]; then echo \"npm holds every package of this release.\"; exit 0; fi\n# The job runs only on a public repository, from which npm makes\n# provenance.\nwhile read -r file; do npm stage publish --provenance \"$file\"; done < left.txt\n"
         }
