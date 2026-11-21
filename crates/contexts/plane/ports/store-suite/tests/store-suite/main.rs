@@ -11,6 +11,8 @@ mod proof;
 #[cfg(test)]
 mod run;
 #[cfg(test)]
+mod second;
+#[cfg(test)]
 mod unbuilt;
 
 /// Polls a future once and returns what it gave; every future of these tests answers at once.

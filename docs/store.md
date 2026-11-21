@@ -35,6 +35,25 @@ No call holds a transaction open after it returns. A store also says, through `S
 
 A signal's last value, and the last time the plane could admit anything, are each kept in place of the one before, whatever its time: a store keeps what it is given. A refusal is counted by its code, its rule and its author, and not by its nearest names.
 
+A store that takes its clock as a parameter is run under the storage suite with a clock that runs back on every read, so that the store's own guard against a time that runs back is what the suite holds.
+
+## What is due, the feed and the operator's calls
+
+What falls due by a time falls due at or before it, in `due` and in a read by due time alike. `due` gives the earliest first, and in any order among those due at one time.
+
+A feed is asked for at least one entry. It gives none where the cursor is at the head, and at least one where it is not. A cursor is too old when it is not the empty cursor and names no entry the space's ledger holds. The empty cursor stands before every entry and is never too old. After a restore, a cursor past the restored head names no entry; refusing a cursor of an earlier generation that still names one is the plane's (§9, clause 4).
+
+When a restore or an import answers any error, nothing is put back and the era does not begin: the store holds what it held. A supply may cut the bytes at other places than the sink was given them.
+
+## Ending a process in the middle of a commit
+
+A store that keeps what it commits past its process is held to it by a harness that ends a process in the middle of a commit, again and again. A child process commits steps and says, before each, that it begins it, and, after it, that it was acknowledged; the harness ends it with a signal it cannot catch, and then checks the store: every acknowledged step is there, nothing half-written is, and the store's own check of its data passes. A store that lacks durability is not run on it.
+
+Two cases must fail on every such store, so that the harness is known to bite:
+
+- a child that says a step was acknowledged before it commits it;
+- the store opened with its journal switched off, or its nearest setting.
+
 ## The one commit
 
 A step carries:

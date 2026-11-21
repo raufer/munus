@@ -20,16 +20,22 @@ use store::{
 /// The names of the calls a store was asked, in their order, shared with whoever reads them.
 pub type Asked = Arc<Mutex<Vec<&'static str>>>;
 
-/// A factory of stores that have built nothing, each lacking the capabilities given.
+/// A factory of stores that have built nothing, each lacking the capabilities given, and every
+/// one keeping the calls it is asked in one list.
 pub struct Unbuilt {
     /// What each store it opens says it lacks.
     lacks: &'static [Capability],
+    /// The calls every store it opened was asked.
+    asked: Asked,
 }
 
 impl Unbuilt {
     /// Returns a factory whose stores lack the capabilities given.
-    pub const fn lacking(lacks: &'static [Capability]) -> Self {
-        Self { lacks }
+    pub fn lacking(lacks: &'static [Capability]) -> Self {
+        Self {
+            lacks,
+            asked: Arc::default(),
+        }
     }
 }
 
@@ -42,7 +48,10 @@ impl Factory for Unbuilt {
     }
 
     fn open(&self, (): &()) -> impl Future<Output = Result<Nothing, Error>> + Send {
-        answer(Ok(Nothing::lacking(self.lacks)))
+        answer(Ok(Nothing {
+            lacks: self.lacks,
+            asked: Arc::clone(&self.asked),
+        }))
     }
 
     fn apart<T, W>(&self, work: W) -> impl Future<Output = T> + Send

@@ -36,7 +36,8 @@ fn single(
 ///
 /// The store's time is read on two handles in turn, before the first commit and after each, and
 /// none is before the one read before it. An entry at the time of the one before lands; one
-/// before it is refused, alone or after another in its own step. An entry at an earlier
+/// before it is refused, alone or after another in its own step, and so is one before the last
+/// entry of a step of two at rising times, which is the head's time. An entry at an earlier
 /// generation is refused as not next; one at a later generation lands at any later revision,
 /// after which the earlier generation is refused too. The store does not hold an entry's time
 /// against its own clock: the plane stamps the time, and the store never decides.
@@ -99,6 +100,15 @@ where
             );
             judge::refused(&commit(&store, behind_within).await, Error::TimeBehind)?;
             head_is(&store, &s, at(2, 10)).await?;
+            let rising = vec![
+                entry(at(2, 11), 12, &p, "g", b"g"),
+                entry(at(2, 12), 13, &p, "h", b"h"),
+            ];
+            let rising = step(&s, era, at(2, 10), rising, Vec::new());
+            judge::landed(&commit(&store, rising).await, at(2, 12))?;
+            let behind_last = single(&s, era, at(2, 12), at(2, 13), 12, &p, "i");
+            judge::refused(&commit(&store, behind_last).await, Error::TimeBehind)?;
+            head_is(&store, &s, at(2, 12)).await?;
             Ok(Ran::Held)
         }
         .await,

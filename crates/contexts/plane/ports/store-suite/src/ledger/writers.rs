@@ -7,7 +7,7 @@
 //! gives way between reads, so that it holds no runtime of one thread for itself.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use kernel::shape::ledger::{Bookmark, Space};
 use store::{By, Capability, Commit, Era, Ledger, Moved, Step, Store};
@@ -57,14 +57,66 @@ enum Watch {
     Wide,
 }
 
-/// Runs a writer and readers at once, each reader on a handle of its own and until the writer
-/// has stopped, judging each read; and holds that each reader's last read saw step `last`.
+/// Holds, for each reader beside a writer, how many reads it has made and whether it has
+/// stopped, so that the writer waits after each commit until each reader still reading has made
+/// one more read: by a count, and no clock.
+#[derive(Debug)]
+struct Attended {
+    /// Each reader's reads so far.
+    reads: Vec<AtomicU64>,
+    /// Whether each reader has stopped, however it ended.
+    stopped: Vec<AtomicBool>,
+}
+
+impl Attended {
+    /// Returns the count of readers that have read nothing yet.
+    fn new() -> Self {
+        Self {
+            reads: (0..READERS).map(|_| AtomicU64::new(0)).collect(),
+            stopped: (0..READERS).map(|_| AtomicBool::new(false)).collect(),
+        }
+    }
+
+    /// Returns each reader's reads so far.
+    fn counts(&self) -> Vec<u64> {
+        self.reads
+            .iter()
+            .map(|reads| reads.load(Ordering::SeqCst))
+            .collect()
+    }
+
+    /// Waits until each reader has made more reads than the counts given, or has stopped.
+    async fn after(&self, before: &[u64]) {
+        let attended = || {
+            self.reads
+                .iter()
+                .zip(&self.stopped)
+                .zip(before)
+                .all(|((reads, stopped), was)| {
+                    stopped.load(Ordering::SeqCst) || reads.load(Ordering::SeqCst) > *was
+                })
+        };
+        while !attended() {
+            give_way().await;
+        }
+    }
+
+    /// Returns every reader's reads.
+    fn total(&self) -> u64 {
+        self.counts().iter().sum()
+    }
+}
+
+/// Runs a writer and readers at once, each on a handle of its own: the writer commits steps 1
+/// to `commits` of what `watch` names and, after each, waits until each reader still reading has
+/// read once more; each reader reads until the writer has stopped, judging each read. Holds that
+/// each reader's last read saw the last step, and that the readers made a read each after every
+/// commit.
 async fn beside_a_writer<F: Factory>(
     factory: &F,
     place: &F::Place,
-    s: &Space,
-    writing: impl Future<Output = Result<(), String>> + Send + 'static,
-    (watch, last): (Watch, u64),
+    (writer, s, era): (F::Opened, &Space, Era),
+    (watch, commits): (Watch, u64),
 ) -> Result<(), String>
 where
     F::Opened: Ledger,
@@ -74,31 +126,64 @@ where
         handles.push(again(factory, place).await?);
     }
     let stopped = Arc::new(AtomicBool::new(false));
+    let attended = Arc::new(Attended::new());
     let reading: Vec<_> = handles
         .into_iter()
-        .map(|handle| factory.apart(reads(handle, s.clone(), Arc::clone(&stopped), watch)))
+        .enumerate()
+        .map(|(n, handle)| {
+            let (s, stopped) = (s.clone(), Arc::clone(&stopped));
+            let attended = Arc::clone(&attended);
+            factory.apart(async move {
+                let read = reads(handle, s, stopped, watch, (&attended, n)).await;
+                if let Some(ended) = attended.stopped.get(n) {
+                    ended.store(true, Ordering::SeqCst);
+                }
+                read
+            })
+        })
         .collect();
-    let stop = Arc::clone(&stopped);
+    let (stop, waited, written) = (Arc::clone(&stopped), Arc::clone(&attended), s.clone());
     let wrote = factory.apart(async move {
+        let wrote = writes(&writer, &written, era, (watch, commits), &waited).await;
         // The readers stop once the writer has, however it ended.
-        let wrote = writing.await;
         stop.store(true, Ordering::SeqCst);
         wrote
     });
     wrote.await?;
     for read in reading {
-        judge::equal("the last step a reader saw", &read.await?, &last)?;
+        judge::equal("the last step a reader saw", &read.await?, &commits)?;
+    }
+    judge::attended(attended.total(), commits, READERS)
+}
+
+/// Commits steps 1 to `commits` of what `watch` names, each landing at its head, and waits after
+/// each until the readers have read once more.
+async fn writes<L: Ledger>(
+    writer: &L,
+    s: &Space,
+    era: Era,
+    (watch, commits): (Watch, u64),
+    attended: &Attended,
+) -> Result<(), String> {
+    for k in 1..=commits {
+        let before = attended.counts();
+        match watch {
+            Watch::Steps => steps(writer, s, era, k, k).await.map(drop)?,
+            Watch::Wide => judge::landed(&commit(writer, wide(s, era, k)).await, at(1, k))?,
+        }
+        attended.after(&before).await;
     }
     Ok(())
 }
 
-/// Reads what `watch` names until the writer has stopped, judging each read, and returns the
-/// step its last read saw.
+/// Reads what `watch` names until the writer has stopped, judging each read and counting it as
+/// reader `n`'s, and returns the step its last read saw.
 async fn reads<L: Ledger>(
     reader: L,
     s: Space,
     stopped: Arc<AtomicBool>,
     watch: Watch,
+    (attended, n): (&Attended, usize),
 ) -> Result<u64, String> {
     let mut clock = Clock::default();
     loop {
@@ -116,6 +201,9 @@ async fn reads<L: Ledger>(
                 judge::one_revision(&read(&reader, &s, By::Party(wide_party())).await?, WIDE)?
             }
         };
+        if let Some(reads) = attended.reads.get(n) {
+            reads.fetch_add(1, Ordering::SeqCst);
+        }
         if last {
             return Ok(k);
         }
@@ -265,10 +353,11 @@ fn one(s: &Space, era: Era, now: Bookmark, time: u64, name: &str) -> Step {
 /// Holds that no reader sees part of a step: its facts and its entries appear with the head at
 /// its end (§9, clause 2).
 ///
-/// One writer commits two hundred workload steps while two readers, each with a handle of its
-/// own, read the workload's facts by party and the first entry of the next step by its id, again
-/// and again: every read sees whole steps alone, and each reader's last read, made after the
-/// writer ended, sees the last step.
+/// One writer commits sixty workload steps while two readers, each with a handle of its own,
+/// read the workload's facts by party and the first entry of the next step by its id, again and
+/// again; after each commit the writer waits until each reader has read once more. Every read
+/// sees whole steps alone, each reader's last read, made after the writer ended, sees the last
+/// step, and the readers made at least one read each after every commit.
 ///
 /// # Errors
 ///
@@ -277,26 +366,28 @@ pub async fn no_reader_sees_part_of_a_step<F: Factory>(factory: &F) -> Result<Ra
 where
     F::Opened: Ledger,
 {
-    const STEPS: u64 = 200;
+    const STEPS: u64 = 60;
     let clause = Clause::NoReaderSeesPartOfAStep;
-    clause.judged(
-        async {
-            let (place, writer, s, era) = opened(factory).await?;
-            let written = s.clone();
-            let writing = async move { steps(&writer, &written, era, 1, STEPS).await.map(drop) };
-            beside_a_writer(factory, &place, &s, writing, (Watch::Steps, STEPS)).await?;
-            Ok(Ran::Held)
-        }
-        .await,
-    )
+    clause.judged(watched(factory, (Watch::Steps, STEPS)).await)
+}
+
+/// Runs a writer of what `watch` names beside readers, on a new place.
+async fn watched<F: Factory>(factory: &F, watching: (Watch, u64)) -> Result<Ran, String>
+where
+    F::Opened: Ledger,
+{
+    let (place, writer, s, era) = opened(factory).await?;
+    beside_a_writer(factory, &place, (writer, &s, era), watching).await?;
+    Ok(Ran::Held)
 }
 
 /// Holds that every read is at one revision: all it finds is of the head it gives.
 ///
-/// One writer commits a hundred steps, each moving fifty facts of one party to its number,
-/// while two readers, each with a handle of its own, read the fifty by party again and again:
-/// every read finds the fifty at one number and gives the head of that step, and each reader's
-/// last read, made after the writer ended, sees the last step.
+/// One writer commits forty steps, each moving fifty facts of one party to its number, while two
+/// readers, each with a handle of its own, read the fifty by party again and again; after each
+/// commit the writer waits until each reader has read once more. Every read finds the fifty at
+/// one number and gives the head of that step, each reader's last read, made after the writer
+/// ended, sees the last step, and the readers made at least one read each after every commit.
 ///
 /// # Errors
 ///
@@ -305,21 +396,7 @@ pub async fn a_reader_sees_one_revision_throughout<F: Factory>(factory: &F) -> R
 where
     F::Opened: Ledger,
 {
-    const STEPS: u64 = 100;
+    const STEPS: u64 = 40;
     let clause = Clause::AReaderSeesOneRevisionThroughout;
-    clause.judged(
-        async {
-            let (place, writer, s, era) = opened(factory).await?;
-            let written = s.clone();
-            let writing = async move {
-                for k in 1..=STEPS {
-                    judge::landed(&commit(&writer, wide(&written, era, k)).await, at(1, k))?;
-                }
-                Ok(())
-            };
-            beside_a_writer(factory, &place, &s, writing, (Watch::Wide, STEPS)).await?;
-            Ok(Ran::Held)
-        }
-        .await,
-    )
+    clause.judged(watched(factory, (Watch::Wide, STEPS)).await)
 }
