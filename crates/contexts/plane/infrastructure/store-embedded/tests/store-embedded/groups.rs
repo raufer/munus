@@ -1,13 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The storage suite's groups of a step, of what takes no revision, of followers and of the
-//! courier, on the store in memory and on a file, each called by its name and its run asserted
-//! whole: no clause broken and none left unrun, since either store serves several writers and
-//! these groups need nothing else it lacks.
+//! The storage suite's groups of a step, of what takes no revision, of followers, of the courier
+//! and of the operator, on the store in memory and on a file, each called by its name and its run
+//! asserted whole: no clause broken and none left unrun, since either store serves several writers
+//! and takes a backup, and these groups need nothing else it lacks.
 
-use store_suite::{beside, courier, followers, ledger};
+use store_suite::{beside, courier, followers, ledger, operator};
 
 use crate::factory::{Places, drive};
 use crate::files::Files;
+
+/// Every clause of the operator holds, in memory and on a file.
+///
+/// Scenario: the storage suite's group of the operator, run whole by its name on places in memory
+/// and on places on files: a backup at one revision, beside a writer among them; a restore that
+/// begins its era, after which a step of the old era is refused and the order and the time go on;
+/// an export and an import that keep revisions, generations, heads and ids; what takes no revision
+/// across both, a count of refusals never going back; and a signal decided at a place a restore
+/// lost (§9, clauses 3 and 4; §1.1).
+///
+/// Expected behavior:
+/// - in each, no clause breaks;
+/// - in each, no clause is left unrun.
+#[test]
+fn every_clause_of_the_operator_holds_in_memory_and_on_a_file() {
+    let (memory, file) = (Places::named("operator"), Files::named("operator"));
+
+    let runs = [
+        drive(operator::every(&memory)),
+        drive(operator::every(&file)),
+    ];
+
+    for run in &runs {
+        assert!(run.broken().is_empty(), "{run}");
+        assert_eq!(run.lacked(), [], "{run}");
+    }
+}
 
 /// Every clause of a step holds on the store on a file.
 ///

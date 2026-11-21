@@ -136,7 +136,7 @@ pub(crate) fn cover(region: &Region) -> Result<Option<Cover>, Error> {
 /// Returns the type a text names a number within, what comes before its last `/`, and the number
 /// the kernel reads it as, where it reads one below 2^63; no interval the store keeps holds a
 /// greater one.
-fn number_of(text: &Name) -> Option<(String, i64)> {
+pub(crate) fn number_of(text: &Name) -> Option<(String, i64)> {
     let (within, _) = text.0.rsplit_once('/')?;
     let named = Name(within.to_owned());
     let at = numbered(text, &named)?;
