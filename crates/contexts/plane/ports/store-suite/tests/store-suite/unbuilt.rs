@@ -5,6 +5,7 @@
 //! It implements no clause, is no store, and leaves these tests for no crate. It is the one
 //! backend against which the suite proves that its clauses fail.
 
+use std::collections::VecDeque;
 use std::future::ready as answer;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -12,6 +13,7 @@ use kernel::shape::ledger::{Bookmark, Id, Name, Signal, Space, Time};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use munus_store_suite::Factory;
+use munus_store_suite::kills::{Acknowledges, Child, Ended, Ends, Word};
 use store::{
     Beside, By, Capability, Commit, Courier, Due, Era, Error, Feed, Followers, Kept, Ledger,
     Operator, Read, Sink, Step, Store, Supply,
@@ -20,16 +22,40 @@ use store::{
 /// The names of the calls a store was asked, in their order, shared with whoever reads them.
 pub type Asked = Arc<Mutex<Vec<&'static str>>>;
 
-/// A factory of stores that have built nothing, each lacking the capabilities given.
+/// A factory of stores that have built nothing, each lacking the capabilities given, and every
+/// one keeping the calls it is asked in one list.
 pub struct Unbuilt {
     /// What each store it opens says it lacks.
     lacks: &'static [Capability],
+    /// The calls every store it opened was asked.
+    asked: Asked,
+    /// What each child it starts says, and whether the signal ends it; or none, where it starts
+    /// no child.
+    script: Option<Ended>,
 }
 
 impl Unbuilt {
     /// Returns a factory whose stores lack the capabilities given.
-    pub const fn lacking(lacks: &'static [Capability]) -> Self {
-        Self { lacks }
+    pub fn lacking(lacks: &'static [Capability]) -> Self {
+        Self {
+            lacks,
+            asked: Arc::default(),
+            script: None,
+        }
+    }
+
+    /// Returns a factory of stores that have built nothing, lacking nothing, whose every child
+    /// says the words of the script and is or is not ended by the signal, as it says.
+    pub fn scripted(script: Ended) -> Self {
+        Self {
+            script: Some(script),
+            ..Self::lacking(&[])
+        }
+    }
+
+    /// Returns the calls every store it opened was asked, as they come.
+    pub fn asked(&self) -> Asked {
+        Arc::clone(&self.asked)
     }
 }
 
@@ -42,7 +68,10 @@ impl Factory for Unbuilt {
     }
 
     fn open(&self, (): &()) -> impl Future<Output = Result<Nothing, Error>> + Send {
-        answer(Ok(Nothing::lacking(self.lacks)))
+        answer(Ok(Nothing {
+            lacks: self.lacks,
+            asked: Arc::clone(&self.asked),
+        }))
     }
 
     fn apart<T, W>(&self, work: W) -> impl Future<Output = T> + Send
@@ -51,6 +80,57 @@ impl Factory for Unbuilt {
         W: Future<Output = T> + Send + 'static,
     {
         work
+    }
+}
+
+impl Ends for Unbuilt {
+    type Child = Script;
+
+    fn start(
+        &self,
+        (): &(),
+        _: Acknowledges,
+    ) -> impl Future<Output = Result<Script, Error>> + Send {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push("start");
+        answer(match &self.script {
+            Some(script) => Ok(Script {
+                said: script.said.clone().into(),
+                killed: script.killed,
+            }),
+            None => Err(Error::NotBuilt),
+        })
+    }
+
+    fn sound(&self, (): &()) -> impl Future<Output = Result<(), Error>> + Send {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push("sound");
+        answer(Err(Error::NotBuilt))
+    }
+}
+
+/// A child that says the words of its script, and is or is not ended by the signal.
+pub struct Script {
+    /// The words still to say.
+    said: VecDeque<Word>,
+    /// Whether the signal ends it.
+    killed: bool,
+}
+
+impl Child for Script {
+    fn said(&mut self) -> impl Future<Output = Result<Option<Word>, Error>> + Send {
+        answer(Ok(self.said.pop_front()))
+    }
+
+    fn end(self, _: u64) -> impl Future<Output = Result<Ended, Error>> + Send {
+        answer(Ok(Ended {
+            said: self.said.into(),
+            killed: self.killed,
+        }))
     }
 }
 

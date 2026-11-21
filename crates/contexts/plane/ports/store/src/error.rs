@@ -40,8 +40,9 @@ pub enum Error {
     /// An entry of the step takes a time before that of the entry it follows (§1.1).
     TimeBehind,
     /// An entry of the step is recorded under an id that its author already has an entry
-    /// under (§9, clause 3). Its author is the principal and the seat it named, or the plane,
-    /// and never the capacity or the chain of holds it named.
+    /// under (§9, clause 3). Its author is the principal and the seat it named, the scope's
+    /// owner, or the plane, and never the capacity or the chain of holds it named; the owner is
+    /// an author apart from the same principal at a seat.
     IdRecorded,
     /// An import was asked of a store that already holds a ledger.
     NotEmpty,

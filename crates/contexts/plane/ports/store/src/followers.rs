@@ -2,8 +2,10 @@
 //! What followers ask of a store: the feed of a space's entries from a cursor, in revision
 //! order, or the one answer that the cursor is too old; and each follower's cursor, saved.
 //!
-//! A cursor is too old when it names no entry the ledger holds, and is not the head of a space
-//! with no entry: a restore lost what it named.
+//! A cursor is too old when it is not the empty cursor and names no entry the space's ledger
+//! holds. The empty cursor stands before every entry and is never too old. After a restore, a
+//! cursor past the restored head names no entry; refusing a cursor of an earlier generation that
+//! still names one is the plane's (§9, clause 4).
 
 use kernel::shape::ledger::{Bookmark, Name, Space};
 
@@ -11,8 +13,9 @@ use crate::Error;
 
 /// Names what a follower asks of a store: the feed from a cursor, and its cursor kept.
 pub trait Followers {
-    /// Returns a space's entries after a cursor, in revision order, at most `limit` of them;
-    /// or says that the cursor is too old.
+    /// Returns a space's entries after a cursor, in revision order, at most `limit` of them,
+    /// for a limit of at least one: none where the cursor is at the head, and at least one where
+    /// it is not; or says that the cursor is too old.
     ///
     /// # Errors
     ///
@@ -54,9 +57,10 @@ pub trait Followers {
 /// Gives a space's entries after a cursor, in revision order, or says the cursor is too old.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Feed {
-    /// The entries after the cursor, none where it is at the head.
+    /// The entries after the cursor, none where it is at the head and at least one where it is
+    /// not.
     Entries(Vec<Fed>),
-    /// The cursor names no entry the ledger holds.
+    /// The cursor is not the empty cursor and names no entry the space's ledger holds.
     TooOld,
 }
 
