@@ -18,6 +18,7 @@ use std::path::Path;
 
 use crate::context::Context;
 use crate::finding::Finding;
+use crate::finding::lints::House;
 use crate::map::workspace::word;
 use crate::stages::guides::Scope;
 use crate::stages::guides::markdown;
@@ -25,7 +26,7 @@ use crate::stages::guides::tree::{HUB, Tree, hub_path};
 use crate::system::System;
 
 /// The lint's id.
-pub const ID: &str = "GUIDE-001";
+pub const ID: House = House::Guide001;
 
 /// The files outside the tool's sources that hold a lint, from the root.
 pub const LINT_FILES: [&str; 2] = ["clippy.toml", "Cargo.toml"];

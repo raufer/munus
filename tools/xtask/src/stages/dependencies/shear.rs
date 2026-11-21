@@ -16,7 +16,7 @@ use serde_json::Value;
 
 use crate::affected;
 use crate::context::Context;
-use crate::finding::{Finding, Outcome, ToolFailure};
+use crate::finding::{Code, Finding, Outcome, ToolFailure};
 use crate::map::table::line_of;
 use crate::stage::tool::{Tool, cargo, rust_decision};
 use crate::stage::{Decision, Kind, Stage};
@@ -109,7 +109,7 @@ impl Reported {
             self.help.clone()
         };
         Finding::new(
-            &self.code,
+            Code::foreign(&self.code),
             &self.file,
             line_of(text, self.offset),
             &self.message,

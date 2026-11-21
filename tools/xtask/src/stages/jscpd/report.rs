@@ -7,10 +7,11 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
 
 /// The id of every finding of the stage: jscpd's name, as it has no codes.
-pub const LINT: &str = "jscpd";
+pub const LINT: Staged = Staged::Jscpd;
 
 /// The name of jscpd's JSON report in the folder it is given.
 pub const NAME: &str = "jscpd-report.json";

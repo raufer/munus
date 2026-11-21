@@ -12,11 +12,12 @@ use std::time::Duration;
 
 use crate::context::Context;
 use crate::finding::Finding;
+use crate::finding::lints::House;
 use crate::junit::Timed;
 use crate::system::System;
 
 /// The id of a test past its allowance.
-pub const LINT: &str = "TEST-027";
+pub const LINT: House = House::Test027;
 
 /// How long a test may run.
 pub const ALLOWED: Duration = Duration::from_secs(4);

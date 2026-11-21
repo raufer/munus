@@ -17,6 +17,7 @@
 pub mod report;
 
 use crate::context::Context;
+use crate::finding::lints::Staged;
 use crate::finding::{Outcome, ToolFailure};
 use crate::stage::tool::{Tool, at_file};
 use crate::stage::{Decision, Kind, Stage};
@@ -109,7 +110,7 @@ fn invocation(args: &[&str], folder: &std::path::Path) -> Invocation {
 fn refused(output: &Output, install: &Invocation) -> Outcome {
     if output.stdout.contains(OUTDATED) || output.stderr.contains(OUTDATED) {
         return Outcome::found(vec![at_file(
-            "pnpm",
+            Staged::Pnpm,
             &format!("{FOLDER}/pnpm-lock.yaml"),
             "The lockfile does not match `package.json`",
             "Run `pnpm install` in `site/` and commit `pnpm-lock.yaml` with `package.json`",

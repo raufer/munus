@@ -13,10 +13,11 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::finding::lints::Staged;
 use crate::finding::{Finding, relative};
 
 /// The id of every finding of the portal's build.
-pub const LINT: &str = "docusaurus";
+pub const LINT: Staged = Staged::Docusaurus;
 
 /// The fix for a link to a page that does not exist.
 const LINK_FIX: &str = "Link to a file under `docs/` that exists, by its relative path with `.md`";

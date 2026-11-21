@@ -296,7 +296,7 @@ pub type Answer = (bool, String);
 /// Returns the outcome of a file that cannot be written, or of `uv` that
 /// cannot start.
 pub fn ask_gate(context: &Context, system: &dyn System) -> Result<(Answer, Answer), Outcome> {
-    let folder = context.scratch(LINT).join("gate");
+    let folder = context.scratch(LINT.id()).join("gate");
     let written = [
         ("closed.json", GATE_ENVIRONMENT),
         ("open.json", OPEN_ENVIRONMENT),

@@ -41,13 +41,14 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::context::Context;
+use crate::finding::lints::House;
 use crate::finding::{Finding, Outcome, relative};
 use crate::rules::form::{self, EXPECTED, SCENARIO};
 use crate::stage::tool::Tool;
 use crate::system::{Invocation, Parser, System};
 
 /// The id of a test whose docstring is missing or not in the form.
-pub const LINT: &str = "TEST-005";
+pub const LINT: House = House::Test005;
 
 /// The fix's sentence that every language shares.
 const FIX: &str = "Write the doc in three parts, in this order: a first line that says what the test holds, a paragraph that opens with `Scenario:`, and `Expected behavior:` followed by a list of what must come of it, each item on a line that opens with `- `.";

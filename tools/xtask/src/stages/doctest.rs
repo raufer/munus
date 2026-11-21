@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 
 use crate::affected::{self, Scope};
 use crate::context::Context;
+use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, relative};
 use crate::map::table::quoted;
 use crate::stage::cargo_lints;
@@ -143,7 +144,7 @@ impl Stage for Doctest {
         outcome.absorb(Outcome::found(switched::manifest_keys(
             context,
             system,
-            "doctest",
+            Staged::Doctest,
             &["doctest"],
         )));
         outcome
@@ -162,7 +163,7 @@ pub fn failures(stdout: &str, root: &Path) -> Vec<Finding> {
             let (item, line) = rest.rsplit_once(" (line ")?;
             let line = line.strip_suffix(')')?.parse::<u32>().ok()?;
             Some(Finding::new(
-                "doctest",
+                Staged::Doctest,
                 &relative(path, root),
                 line,
                 &format!("The example in the documentation of `{item}` failed."),

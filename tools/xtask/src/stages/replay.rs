@@ -24,6 +24,7 @@ use std::collections::BTreeSet;
 
 use crate::affected::WORKSPACE_FILES;
 use crate::context::Context;
+use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome};
 use crate::known::branch;
 use crate::stage::tool::{CARGO_INSTALL, Tool, cargo};
@@ -31,7 +32,7 @@ use crate::stage::{Decision, Kind, Stage};
 use crate::system::System;
 
 /// The id of a vector that failed, the replayer's own.
-pub const LINT: &str = "replay";
+pub const LINT: Staged = Staged::Replay;
 
 /// The folder of the kit's vectors, from the root.
 pub const VECTORS: &str = "spec/vectors";
@@ -110,7 +111,7 @@ impl Stage for Replay {
 /// <how>`.
 #[must_use]
 pub fn finding(line: &str) -> Option<Finding> {
-    let rest = line.strip_prefix(&format!("[{LINT}] "))?;
+    let rest = line.strip_prefix(&format!("[{}] ", LINT.id()))?;
     let (place, said) = rest.split_once(": ")?;
     let (path, number) = place.rsplit_once(':')?;
     let (what, fix) = said.split_once(" — fix: ")?;

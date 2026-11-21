@@ -52,14 +52,14 @@ use crate::system::System;
 /// Every lint of the map stage, in the order the list of known findings has
 /// always named them, the modules' lint last.
 pub const LINTS: [&str; 8] = [
-    judge::IMPORTS,
-    place::LINT,
-    judge::NEVER,
-    judge::NOTHING,
-    judge::NOTHING_OF_THE_WORKSPACE,
-    judge::HOSTS_ALONE,
-    judge::TESTS_ALONE,
-    modules::LINT,
+    judge::IMPORTS.id(),
+    place::LINT.id(),
+    judge::NEVER.id(),
+    judge::NOTHING.id(),
+    judge::NOTHING_OF_THE_WORKSPACE.id(),
+    judge::HOSTS_ALONE.id(),
+    judge::TESTS_ALONE.id(),
+    modules::LINT.id(),
 ];
 
 /// The stage that holds the workspace to its map.
