@@ -2,7 +2,8 @@
 """The walk of this model for the replayer (`record/walk.py`), driven here as the replayer drives it: a seed fixes
 every draw; a recorded walk is what its seed gives today; a step withdrawn leaves the names, the reads stated and the
 state as they were; a read named unread is never stated again; and each known difference holds where its clause says.
-These tests walk the model and record nothing: the recorder leaves this file out, and no vector comes of it."""
+These tests walk the model and are no scenarios: the recorder leaves each out of the recording, and the report
+names each as excluded, with that reason."""
 import copy
 import json
 
