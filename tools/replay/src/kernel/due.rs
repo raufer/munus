@@ -172,6 +172,7 @@ pub fn past(space: &Kernel, question: &Question, known: &Answers) -> Option<&'st
         | Question::OpenTurn(_)
         | Question::Shown(_)
         | Question::Signal(_)
+        | Question::Worked(_)
         | Question::Cursor(_)
         | Question::Due(_)
         | Question::Door(_)
@@ -209,7 +210,8 @@ fn lapsed(space: &Kernel, hold: &Hold) -> Option<&'static str> {
         .signals
         .get(&(Signal::Heartbeat, live.id.clone()))
         .map(|kept| kept.at);
-    read::next(role, live, beat)
+    let work = space.state.worked.get(&live.id).copied();
+    read::next(role, live, read::Broken { beat, work })
         .filter(|at| *at <= space.now)
         .map(|_| HOLD)
 }

@@ -217,6 +217,14 @@ impl Walk {
             .collect()
     }
 
+    /// Returns the hold of the id `id`, where the space holds one.
+    fn hold(&self, id: &Id) -> Option<Hold> {
+        match self.state.facts.get(id) {
+            Some(Fact::Hold(hold)) => Some(hold.clone()),
+            Some(Fact::Role(_) | Fact::Message(_) | Fact::Task(_)) | None => None,
+        }
+    }
+
     /// Puts the answer to `question`, read from the space, into `known`.
     fn answer(&self, question: &Question, known: &mut Answers) {
         match question {
@@ -231,13 +239,7 @@ impl Walk {
             Question::Chain(key) => {
                 known.put::<kind::Chain>(key.clone(), self.chain(&key.0, &key.1));
             }
-            Question::Hold(id) => {
-                let found = match self.state.facts.get(id) {
-                    Some(Fact::Hold(hold)) => Some(hold.clone()),
-                    Some(Fact::Role(_) | Fact::Message(_) | Fact::Task(_)) | None => None,
-                };
-                known.put::<kind::Hold>(id.clone(), found);
-            }
+            Question::Hold(id) => known.put::<kind::Hold>(id.clone(), self.hold(id)),
             Question::Begun(place) => known.put::<kind::Begun>(
                 place.clone(),
                 self.begun.get(place).copied().unwrap_or_default(),
@@ -263,6 +265,7 @@ impl Walk {
                 known.put::<kind::Roles>((), self.state.roles.keys().cloned().collect());
             }
             Question::Signal(key) => known.put::<kind::Signal>(key.clone(), None),
+            Question::Worked(key) => known.put::<kind::Worked>(key.clone(), None),
             Question::Sourced(id) => known.put::<kind::Sourced>(id.clone(), self.sourced(id)),
             Question::Revision(()) => known.put::<kind::Revision>((), self.head()),
             Question::Made((word, n)) => known.put::<kind::Made>(

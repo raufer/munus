@@ -12,6 +12,7 @@ use alloc::vec::Vec;
 use crate::acts::Made;
 use crate::saying::custody::returned;
 use crate::seats::end;
+use crate::seats::read::Broken;
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::envelope::{Declared, Said};
@@ -81,7 +82,8 @@ impl Fallen {
 }
 
 /// Names the reads that what falls due on the live holds `holds` of `role` needs: the last
-/// heartbeat about each, where the role keeps a lease alive by one, and, for a binding whose
+/// heartbeat about each, where the role keeps a lease alive by one; the last work under each, where
+/// work breaks the lease; and, for a binding whose
 /// lease presence breaks, the holds that cover the seat that holds it. The tasks held under a
 /// hold are asked once its end is decided.
 pub fn reads(role: &Role, holds: &[Hold], round: &mut Round<'_>) {
@@ -91,6 +93,9 @@ pub fn reads(role: &Role, holds: &[Hold], round: &mut Round<'_>) {
     for live in holds.iter().filter_map(live) {
         if role.keepalive {
             round.read::<kind::Signal>((Signal::Heartbeat, live.id.clone()));
+        }
+        if let Breaks::Work = lease.breaks {
+            round.read::<kind::Worked>(live.id.clone());
         }
         if let (Breaks::Presence, Holder::Seat(seat)) = (lease.breaks, &live.holder) {
             round.read::<kind::Holders>(seat.clone());
@@ -141,8 +146,14 @@ pub fn fallen(
         } else {
             None
         };
+        let work = match role.lease {
+            Some(lease) if lease.breaks == Breaks::Work => {
+                *round.need::<kind::Worked>(live.id.clone())?
+            }
+            Some(_) | None => None,
+        };
         let attended = attended(role, live, &fallen, round)?;
-        let lapsed = end::due(role, live, beat, attended, now)
+        let lapsed = end::due(role, live, Broken { beat, work }, attended, now)
             .map_err(|what| Stop::NotBuilt(NotBuilt(what)))?;
         let Some((when, lapse)) = lapsed else {
             fallen.holds.push(Hold::Live(live.clone()));

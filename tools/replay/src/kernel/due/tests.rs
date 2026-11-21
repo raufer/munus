@@ -9,6 +9,8 @@ use kernel::shape::task::{
     By, Closed, Custodian, Custody, Ending, Gated, Milestones, Reason, Taken, Task, Waiting,
     Working,
 };
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value, json};
 
 use crate::driver::{Built, Driver};
@@ -454,4 +456,41 @@ fn each_answer_that_names_a_hold_or_a_task_is_looked_at_at_its_instant() {
     }
     let role = Question::Role(Name("desk".to_owned()));
     assert_eq!(super::past(&at(60), &role, &known), None);
+}
+
+/// A hold whose last work is kept is past its due time only once its lease's silence has run out
+/// after that work, and the driver answers the work kept under a hold as the state keeps it.
+///
+/// Scenario: the space of `sent`, cy's registration `hold-3` under a lease of 50, with work under
+/// it kept at 20, asked at 69 and at 70; and the question of the work under `hold-3` and under a
+/// hold with none kept (§3.2; §8.1, step 4).
+///
+/// Expected behavior:
+/// - at 69 the hold names nothing due, and at 70 it is in the words of a hold past its lease or
+///   its term;
+/// - the work under `hold-3` is answered as 20, and under the other hold as none.
+#[test]
+fn a_hold_s_last_work_moves_when_it_is_past_its_due_time() {
+    let hold = Id("hold-3".to_owned());
+    let at = |seconds: u64| {
+        let mut steps = sent();
+        steps.push(json!({"do": "time", "advance": seconds}));
+        let mut space = after(&steps);
+        space.state.worked.insert(hold.clone(), Time(20));
+        space
+    };
+    let (known, ..) = answers(&at(70));
+    let named = Question::Hold(hold.clone());
+    let mut asked = Answers::default();
+    let other = Id("hold-9".to_owned());
+    for id in [&hold, &other] {
+        let question = Question::Worked(id.clone());
+        crate::kernel::answer::answer(&at(0), &mut BTreeMap::new(), &question, &mut asked)
+            .unwrap_or_else(|fault| panic!("{fault:?}"));
+    }
+
+    assert_eq!(super::past(&at(69), &named, &known), None);
+    assert_eq!(super::past(&at(70), &named, &known), Some(super::HOLD));
+    assert_eq!(asked.get::<kind::Worked>(&hold), Some(&Some(Time(20))));
+    assert_eq!(asked.get::<kind::Worked>(&other), Some(&None));
 }

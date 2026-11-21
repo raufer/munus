@@ -98,6 +98,7 @@ pub fn binding_world(role: Option<Role>, holders: Vec<Hold>, begun: u64) -> Answ
     let registered = Hold::Live(registration("bo", &seat("agent", "bo"), 3));
     for hold in holders.iter().chain(std::iter::once(&registered)) {
         world.put::<kind::Sourced>(crate::talk::held(hold).clone(), Vec::new());
+        world.put::<kind::Worked>(crate::talk::held(hold).clone(), None);
     }
     world.put::<kind::Overlapping>(Region::Seat(x.clone()), holders);
     for who in ["bo", "cy"] {

@@ -71,6 +71,9 @@ pub fn answer(
         Question::Signal(key) => {
             into.put::<kind::Signal>(key.clone(), state.signals.get(key).map(|kept| kept.at));
         }
+        Question::Worked(id) => {
+            into.put::<kind::Worked>(id.clone(), state.worked.get(id).copied());
+        }
         Question::Held(seat) => into.put::<kind::Held>(seat.clone(), held(space, seat)),
         Question::Role(name) => {
             into.put::<kind::Role>(name.clone(), state.roles.get(name).cloned());
