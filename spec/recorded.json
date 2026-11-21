@@ -6797,6 +6797,36 @@
   "reason": "calls `wakes.serve_notice`: serves a subscription's notice the model has no subscription for"
  },
  {
+  "test": "tests/test_walk.py::test_a_heartbeat_on_a_binding_from_one_that_attends_its_seat_and_did_not_take_it_is_known",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
+  "test": "tests/test_walk.py::test_a_read_named_unread_is_never_stated_again",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
+  "test": "tests/test_walk.py::test_a_recorded_walk_is_what_its_seed_gives_today",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
+  "test": "tests/test_walk.py::test_a_release_with_something_due_on_what_it_names_is_known",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
+  "test": "tests/test_walk.py::test_a_seed_walked_twice_gives_the_same_lines",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
+  "test": "tests/test_walk.py::test_a_step_withdrawn_leaves_the_names_the_reads_and_the_state_as_they_were",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
   "test": "tests/test_what_the_text_says_plainly.py::test_a_completion_report_or_release_on_a_handed_task_lands_the_take",
   "status": "recorded",
   "vectors": {

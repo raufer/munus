@@ -13,7 +13,7 @@ It is a pure state machine: every event returns a new `World`, and time is an in
 ## Run it
 
 ```
-uv run pytest -q          # 848 tests, about 30 seconds; the random walks take most of it
+uv run pytest -q          # the whole suite: the scenarios, the walks, and the kit's vectors held against the model
 uv run pytest -q -s       # also prints the table of facts and entries
 ```
 
