@@ -5,16 +5,15 @@
 //! as none, in a capacity it names, under the id its client made and the digest of what it says
 //! (§2, §8.1, §9, clause 3). What it states is one case for each act the kernel takes; each
 //! case's fields are its section's: a `take`'s in `seats`, a `send`'s in `saying`, a `rule`'s
-//! in [`rule`]. A `release` and a `revoke` each name what they end as a closed sum, [`release`]
-//! and [`revoke`], since what they may end belongs to more than one section.
+//! in [`rule`]. A word that acts on more than one kind of thing names its target as a closed
+//! sum: [`Taking`], [`Releasing`], [`Revoking`].
 
-pub mod release;
-pub mod revoke;
 pub mod rule;
 
 use alloc::vec;
 
 use crate::saying::send::Send;
+use crate::seats::end::{Release, Revoke};
 use crate::seats::take::Take;
 use crate::shape::act::Act;
 use crate::shape::envelope::{Declared, Said};
@@ -46,14 +45,38 @@ pub struct Made {
 pub enum Stated {
     /// A `rule`.
     Rule(rule::Rule),
-    /// A `take` of a seat in its taker's own name.
-    Take(Take),
+    /// A `take`, of what it names.
+    Take(Taking),
     /// A `send` to one seat.
     Send(Send),
-    /// A `release`, by the holder of what it ends.
-    Release(release::Release),
-    /// A `revoke`, by a party with the power, with its ground.
-    Revoke(revoke::Revoke),
+    /// A `release`, of what it names.
+    Release(Releasing),
+    /// A `revoke`, of what it names.
+    Revoke(Revoking),
+}
+
+/// What a `take` takes, a closed sum of its targets (§3.3, §4.4, §7): a word that acts on more
+/// than one kind of thing names its target. The kernel takes a seat alone so far.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Taking {
+    /// A seat, in its taker's own name or as a seat it attends.
+    Seat(Take),
+}
+
+/// What a `release` releases, a closed sum of its targets (§3.3, rule 4; §4.4; §7): a word that
+/// acts on more than one kind of thing names its target. The kernel releases a hold alone so far.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Releasing {
+    /// A hold, by the holder it covers or the seat that holds it.
+    Hold(Release),
+}
+
+/// What a `revoke` revokes, a closed sum of its targets (§3.3, rule 4; §7; §10): a word that acts
+/// on more than one kind of thing names its target. The kernel revokes a hold alone so far.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Revoking {
+    /// A hold, by a party with the power.
+    Hold(Revoke),
 }
 
 impl Stated {
@@ -79,15 +102,13 @@ impl Stated {
                 name,
                 declaration: _,
             }) => vec![Said::Name(name.clone())],
-            Self::Take(take) => vec![
+            Self::Take(Taking::Seat(take)) => vec![
                 Said::Name(take.seat.role.clone()),
                 Said::Name(take.seat.point.clone()),
             ],
             Self::Send(send) => vec![Said::Seat(send.to.clone())],
-            Self::Release(release::Release::Hold(_)) => vec![Said::Name(Name("released".into()))],
-            Self::Revoke(revoke::Revoke::Hold { hold: _, ground: _ }) => {
-                vec![Said::Name(Name("revoked".into()))]
-            }
+            Self::Release(Releasing::Hold(_)) => vec![Said::Name(Name("released".into()))],
+            Self::Revoke(Revoking::Hold(_)) => vec![Said::Name(Name("revoked".into()))],
         };
         Declared {
             said,

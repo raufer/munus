@@ -25,7 +25,7 @@ use alloc::vec::Vec;
 
 use crate::shape::ledger::{Appended, Carried, Entry, Fact, Id, Signal, Signalled, Time};
 use crate::shape::machine::{Receipt, Refusal};
-use crate::shape::turn::Served;
+use crate::shape::turn::{Served, Turn};
 
 /// One kind of question: what it names, what answers it, and where the table keeps it.
 pub trait Kind {
@@ -376,16 +376,22 @@ pub struct Heard {
     pub heads: Vec<Served>,
 }
 
-/// What a decider of an act decided: what fell due on the way, and the act's entry or its
-/// refusal, with the facts it makes or moves, what it serves to heads, its receipt and the
-/// signals it rested on. It holds everything decided, so that applying it computes nothing.
+/// What a decider of an act decided: what fell due on the way, the take the act lands first, and
+/// the act's entry or its refusal, with the plane's reactions that follow it, the facts it makes
+/// or moves, what it serves to heads, the turns it moves, its receipt and the signals it rested
+/// on. It holds everything decided, so that applying it computes nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Verdict {
     /// What fell due on the way: the plane's own entries, which stay when the act is refused
     /// (§1.1, §8.1, step 4).
     pub due: Vec<Entry>,
+    /// The take the act lands first, where it is made on a task that nobody holds (§8.4, rule
+    /// 3): its author's own entry, before the act's.
+    pub landed: Option<Entry>,
     /// The act's entry, admitted or gated; or its refusal, which makes no entry (§1.1).
     pub act: Result<Entry, Refusal>,
+    /// The plane's reactions that the act makes true, right after its entry, in order (§8.2).
+    pub follows: Vec<Entry>,
     /// Each fact the commit makes or moves, at its new value (§8.1, step 6).
     pub facts: Vec<Fact>,
     /// What the commit adds to each group of a measure over a window, in the same step (§1.4,
@@ -396,9 +402,23 @@ pub struct Verdict {
     pub budgets: Vec<Carried>,
     /// What the commit serves to each seat's head, in order (§4.6).
     pub heads: Vec<Served>,
+    /// Each turn the commit opens, moves or ends, at its new value (§10): a turn is no fact.
+    pub turns: Vec<Turn>,
     /// What the act answers its author, where it answers anything (§13).
     pub receipt: Option<Receipt>,
     /// The last value of each signal the verdict rested on, by what it names: its commit
     /// lands only while each is unchanged, since a signal moves no revision (§1.3).
     pub signals: Vec<(Signal, Id, Time)>,
+}
+
+impl Verdict {
+    /// Returns every entry the verdict appends, in the order of their revisions: what fell due,
+    /// the take the act lands, the act's own entry, and what follows it.
+    pub fn entries(&self) -> impl Iterator<Item = &Entry> {
+        self.due
+            .iter()
+            .chain(self.landed.iter())
+            .chain(self.act.iter())
+            .chain(self.follows.iter())
+    }
 }

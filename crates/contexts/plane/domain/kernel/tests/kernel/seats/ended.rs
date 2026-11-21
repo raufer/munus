@@ -2,10 +2,9 @@
 //! A hold's end by an act (§3.3, rule 4; §7): a `release` and a `revoke` of a hold are taken as
 //! acts, and stop as not built until the section on seats decides them.
 
-use munus_kernel::acts::Stated;
-use munus_kernel::acts::release::Release;
-use munus_kernel::acts::revoke::Revoke;
+use munus_kernel::acts::{Releasing, Revoking, Stated};
 use munus_kernel::admit::Admit;
+use munus_kernel::seats::end::{Release, Revoke};
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::envelope::Said;
@@ -25,11 +24,11 @@ use crate::talk::{converse, made, name, seat, world};
 #[test]
 fn a_release_and_a_revoke_of_a_hold_stop_as_not_built() {
     let hold = Id("hold-1".to_owned());
-    let release = Stated::Release(Release::Hold(hold.clone()));
-    let revoke = Stated::Revoke(Revoke::Hold {
+    let release = Stated::Release(Releasing::Hold(Release { hold: hold.clone() }));
+    let revoke = Stated::Revoke(Revoking::Hold(Revoke {
         hold,
         ground: name("policy"),
-    });
+    }));
     let ana = seat("agent", "ana");
     let answers = world(&["ana", "owner"], "act-1", std::slice::from_ref(&ana));
 

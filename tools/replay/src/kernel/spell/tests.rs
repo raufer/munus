@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kit's `release` and `revoke` of a hold, in the kernel's words.
 
-use kernel::acts::Stated;
-use kernel::acts::release::Release;
-use kernel::acts::revoke::Revoke;
+use kernel::acts::{Releasing, Revoking, Stated};
+use kernel::seats::end::{Release, Revoke};
 use kernel::shape::ledger::{Id, Name, Space};
 use serde_json::{Map, Value, json};
 
@@ -44,14 +43,16 @@ fn a_release_and_a_revoke_of_a_hold_are_the_kernel_s_and_a_release_of_a_task_is_
 
     assert_eq!(
         stated(&release),
-        Ok(Stated::Release(Release::Hold(Id("@hold2".to_owned()))))
+        Ok(Stated::Release(Releasing::Hold(Release {
+            hold: Id("@hold2".to_owned()),
+        })))
     );
     assert_eq!(
         stated(&revoke),
-        Ok(Stated::Revoke(Revoke::Hold {
+        Ok(Stated::Revoke(Revoking::Hold(Revoke {
             hold: Id("@hold7".to_owned()),
             ground: Name("policy".to_owned()),
-        }))
+        })))
     );
     assert_eq!(
         stated(&groundless),

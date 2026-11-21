@@ -160,6 +160,9 @@ impl Walk {
                 fact: hold,
             }],
             receipt: None,
+            landed: None,
+            follows: Vec::new(),
+            turns: Vec::new(),
             signals: Vec::new(),
         });
         Move::Verdict
@@ -245,6 +248,9 @@ impl Walk {
             budgets: Vec::new(),
             heads: Vec::new(),
             receipt: None,
+            landed: None,
+            follows: Vec::new(),
+            turns: Vec::new(),
             signals: Vec::new(),
         });
     }

@@ -10,12 +10,11 @@
 //! what the act states, every field but who made it and its id, with the keys in order: the
 //! kernel compares digests and never makes one, and the kit compares none.
 
-use kernel::acts::release::Release;
-use kernel::acts::revoke::Revoke;
 use kernel::acts::rule::Rule;
-use kernel::acts::{Made, Stated};
+use kernel::acts::{Made, Releasing, Revoking, Stated, Taking};
 use kernel::saying::send::Send;
 use kernel::seats::declare::Declaration;
+use kernel::seats::end::{Release, Revoke};
 use kernel::seats::take::Take;
 use kernel::shape::ledger::{Amount, Digest, Id, Meter, Name, Space, Time};
 use kernel::shape::parties::{Capacity, Credential, Principal};
@@ -230,7 +229,7 @@ fn take(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
         .get("seat")
         .and_then(|value| seat(value, space))
         .ok_or_else(|| "a take of a seat that is no `<role>/<point>`".to_owned())?;
-    Ok(Stated::Take(Take { seat }))
+    Ok(Stated::Take(Taking::Seat(Take { seat })))
 }
 
 /// A `send` to one seat.
@@ -279,7 +278,9 @@ fn release(step: &Map<String, Value>) -> Result<Stated, String> {
         .get("hold")
         .and_then(Value::as_str)
         .ok_or_else(|| "a release of a hold that is no id".to_owned())?;
-    Ok(Stated::Release(Release::Hold(Id(hold.to_owned()))))
+    Ok(Stated::Release(Releasing::Hold(Release {
+        hold: Id(hold.to_owned()),
+    })))
 }
 
 /// A `revoke` of a hold, by its id, with its ground.
@@ -290,10 +291,10 @@ fn revoke(step: &Map<String, Value>) -> Result<Stated, String> {
             .and_then(Value::as_str)
             .ok_or_else(|| format!("a revoke of a hold with no `{key}`"))
     };
-    Ok(Stated::Revoke(Revoke::Hold {
+    Ok(Stated::Revoke(Revoking::Hold(Revoke {
         hold: Id(field("hold")?.to_owned()),
         ground: Name(field("ground")?.to_owned()),
-    }))
+    })))
 }
 
 #[cfg(test)]
