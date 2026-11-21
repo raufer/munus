@@ -300,3 +300,32 @@ fn a_refused_take_s_verdict_carries_nothing_of_its_own() {
         assert_eq!(verdict, Ok(refused_whole(code, None)), "{code}");
     }
 }
+
+/// A registration of a seat whose `places` has no upper end, beside another principal's, stops as
+/// not built where it crosses that hold.
+///
+/// Scenario: ana takes `agent/ana` in her own name, where `agent`'s `places` is `any`, from 0
+/// with no upper end, and bo's registration already covers `agent/ana`; the model serves a
+/// `crossing` to the head of each of the two holders (§3.1, §4.6, §8.1).
+///
+/// Expected behavior:
+/// - the take stops as not built, a take that crosses another hold, and gives no verdict.
+#[test]
+fn a_registration_that_crosses_another_hold_stops_as_not_built() {
+    let any = agent_with(|role| {
+        role.places = Places {
+            lower: 0,
+            upper: None,
+        };
+    });
+    let bo = Hold::Live(registration("bo", &seat("agent", "ana"), 1));
+
+    let (decided, _) = converse::<Admit>(&take(), &taking(Some(any), vec![bo], 1));
+
+    assert_eq!(
+        decided.map(|_| ()),
+        Err(NotBuilt(
+            "a take that crosses another hold, served to each holder as a `crossing`"
+        ))
+    );
+}

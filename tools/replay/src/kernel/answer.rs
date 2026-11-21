@@ -312,8 +312,9 @@ fn head(space: &Kernel) -> Bookmark {
 
 /// The count of one group of the measure `name` at `now`, as the store's index would keep it
 /// with the kernel's predicates: `repeats`, the unattended tasks from a seat to an address with
-/// one content's digest about one fact, opened within its window; `unattended` and `gated`, an
-/// address's tasks of each kind. None for a measure or a group it does not keep.
+/// one content's digest about one fact, opened within its window, where the address is the seat
+/// the task is owed to and never its sender, which its envelope also names; `unattended` and
+/// `gated`, an address's tasks of each kind. None for a measure or a group it does not keep.
 fn counted(space: &Kernel, name: &Name, group: &[Grouped], now: Time) -> Option<i64> {
     let tasks = space.state.facts.values().filter_map(|fact| match fact {
         Fact::Task(task) => Some(task),
@@ -337,7 +338,7 @@ fn counted(space: &Kernel, name: &Name, group: &[Grouped], now: Time) -> Option<
                         let envelope = task::envelope(found);
                         task::unattended(found)
                             && task::sender(envelope) == Some(from)
-                            && envelope.parties.iter().any(|(_, party)| party == to)
+                            && *to == Party::Seat(at(found).clone())
                             && content_of(space, task::message(found)) == Some(content)
                             && envelope.about.as_ref().map(|about| &about.fact) == about.as_ref()
                             && envelope.lifetime.started.0.saturating_add(window.0) > now.0
