@@ -26,9 +26,9 @@ pub trait Ledger {
     /// # Errors
     ///
     /// [`Error::TooLarge`] when the region read by is an interval whose first or last point is
-    /// not below 2^63; [`Error::Unavailable`] when the store does not answer;
-    /// [`Error::Unreadable`] when what it holds does not read back; [`Error::NotBuilt`] when the
-    /// store has not built the call.
+    /// not below 2^63, or the time read by due time is not; [`Error::Unavailable`] when the
+    /// store does not answer; [`Error::Unreadable`] when what it holds does not read back;
+    /// [`Error::NotBuilt`] when the store has not built the call.
     fn read(&self, space: &Space, by: By) -> impl Future<Output = Result<Read, Error>> + Send;
 
     /// Reads one group of a measure over a window at `now` (§1.4): the sum of the amounts the
@@ -103,7 +103,7 @@ pub enum By {
     /// By overlap of regions: the facts whose regions overlap this one (§3.1): the holders of
     /// a seat.
     Region(Region),
-    /// By due time: the facts of the space that fall due by this time (§8.2).
+    /// By due time: the facts of the space whose due time has come by this time (§8.2).
     Due(Time),
 }
 
@@ -223,7 +223,8 @@ pub struct Keys {
     pub parties: Vec<Party>,
     /// The regions it covers, where it is a hold.
     pub regions: Vec<Region>,
-    /// When it next falls due, or none.
+    /// When it next falls due, or none: the step makes, moves or removes the fact's one due
+    /// time by it, whatever signals moved it before.
     pub due: Option<Time>,
 }
 

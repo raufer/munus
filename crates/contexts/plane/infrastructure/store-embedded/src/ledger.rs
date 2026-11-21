@@ -7,7 +7,9 @@
 //! A read's first statement fixes what the transaction sees, so the era, the head and the rows
 //! it gives are of one revision (§8.3). In memory a read holds a writer's commit until it ends.
 //! A read by overlap answers each fact one of whose regions overlaps the region asked, each once,
-//! as `cover` finds them. The read by due time waits for the courier's piece, and is not built.
+//! as `cover` finds them. A read by due time answers each fact of the space whose due time has
+//! come by the time asked, by `courier`'s statement; a time not below 2^63 is refused before the
+//! transaction.
 //!
 //! The read of one group over a window takes every amount appended to the group, each at the
 //! time of its step's last entry and in the order of the steps, and sums them by the kernel's own
@@ -20,10 +22,10 @@ use rusqlite::{Connection, Params, TransactionBehavior, params};
 use store::{By, Commit, Error, Ledger, Read, Row, Step, Summed};
 
 use crate::commit::{self, era, head};
-use crate::cover;
 use crate::fault::fault;
-use crate::keys;
+use crate::keys::{self, number};
 use crate::{Clock, Embedded};
+use crate::{courier, cover};
 
 #[expect(
     clippy::unused_async_trait_impl,
@@ -56,6 +58,10 @@ impl<C: Clock> Ledger for Embedded<C> {
 
 /// Reads a space by an index, in one transaction, with the era and the head it was read at.
 fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Error> {
+    let due_by = match &by {
+        By::Due(time) => Some(number(time.0)?),
+        By::Fact(_) | By::Entry(_) | By::Party(_) | By::Region(_) => None,
+    };
     let at = connection
         .transaction_with_behavior(TransactionBehavior::Deferred)
         .map_err(fault)?;
@@ -81,7 +87,7 @@ fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Erro
             params![kept, keys::party(&party)],
         )?,
         By::Region(region) => overlapping(&at, kept, &region)?,
-        By::Due(_) => return Err(Error::NotBuilt),
+        By::Due(_) => rows(&at, courier::DUE_IN_SPACE, params![kept, due_by])?,
     };
     at.commit().map_err(fault)?;
     Ok(Read { era, head, rows })

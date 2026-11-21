@@ -23,17 +23,17 @@
 //! | `keys` | the form each key of the kernel is kept in |
 //! | `ledger` | the group of a step: the reads and the store's time |
 //! | `commit` | the one write |
-//! | `beside` | what takes no revision: a signal's last value, a refusal's count, the last time the plane could admit |
+//! | `beside` | what takes no revision: a signal's last value, which may move a fact's due time, a refusal's count, the last time the plane could admit |
 //! | `cover` | the index by overlap of regions: what each fact covers, and what overlaps a region |
+//! | `courier` | the due list: each fact's one due time, what falls due by a time, and a signal's move of a due time |
 //! | `followers` | the feed from a cursor, and a follower's saved cursor |
-//! | `courier`, `operator` | the other groups |
+//! | `operator` | the operator's group |
 //! | `fault` | what a failure of SQLite answers |
 //!
 //! A number of the kernel is kept as SQLite's integer, so a call that names a generation, a
-//! revision, a time, an era, or an interval of seats whose first or last point is not below 2^63
-//! is refused whole with [`store::Error::TooLarge`]. What the store has not built answers
-//! [`store::Error::NotBuilt`] and writes nothing: the read by due time, and every call of the
-//! courier and of the operator.
+//! revision, a time, an era, or an interval of seats whose first or last point is not below
+//! 2^63 is refused whole with [`store::Error::TooLarge`]. What the store has not built answers
+//! [`store::Error::NotBuilt`] and writes nothing: every call of the operator.
 
 mod beside;
 mod commit;
