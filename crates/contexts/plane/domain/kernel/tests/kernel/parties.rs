@@ -364,6 +364,73 @@ fn a_chain_that_does_not_fit_is_a_fault_and_a_registration_of_a_region_is_not_bu
     );
 }
 
+/// A binding found that is not the capacity named is a fault, each way it can differ, and a
+/// binding of a region is not built.
+///
+/// Scenario: a table of ana's chain at `agent/ana`, attended, each with the binding the chain's
+/// answer gives for the capacity named. Each fault case differs from a fitting one in one thing:
+/// the binding `hold-7` of `team/x`, named as `hold-7`, held by bo's seat; the binding `hold-9`,
+/// held by ana's seat, named as `hold-7`; the binding `hold-7` of `team/x`, held by ana's seat,
+/// named as the seat `team/z`; and the binding `hold-7`, held by ana's seat, of every seat of
+/// `team`. The two that fit are `hold-7` of `team/x`, held by ana's seat, named as `hold-7` and
+/// as the seat `team/x` (§2; §8.1, step 5). What varies is the binding and the name.
+///
+/// Expected behavior:
+/// - the two that fit are held, as named, under `hold-7`, which covers `team/x`;
+/// - another seat's binding, another hold's id and another seat are each the fault that the
+///   binding found is not the capacity its seat names;
+/// - the binding of a region stops as not built.
+#[test]
+fn a_binding_that_is_not_the_capacity_named_is_a_fault_each_way_it_differs() {
+    let (ana, at) = (principal("ana"), seat("agent", "ana"));
+    let hold = |id: &str| Capacity::Hold(Id(id.to_owned()));
+    let mut of_region = binding("hold-7", "ana", "x");
+    of_region.region = Region::All {
+        space: space(),
+        role: name("team"),
+    };
+    let not_named = || {
+        Err(Stop::Fault(Fault(
+            "a binding found that is not the capacity its seat names",
+        )))
+    };
+    let cases = [
+        (binding("hold-7", "ana", "x"), hold("hold-7"), Ok(true)),
+        (
+            binding("hold-7", "ana", "x"),
+            Capacity::Seat(seat("team", "x")),
+            Ok(true),
+        ),
+        (binding("hold-7", "bo", "x"), hold("hold-7"), not_named()),
+        (binding("hold-9", "ana", "y"), hold("hold-7"), not_named()),
+        (
+            binding("hold-7", "ana", "x"),
+            Capacity::Seat(seat("team", "z")),
+            not_named(),
+        ),
+        (
+            of_region,
+            hold("hold-7"),
+            Err(Stop::NotBuilt(NotBuilt(
+                "a capacity that is a binding of a region",
+            ))),
+        ),
+    ];
+
+    for (found, named, expected) in cases {
+        let chain = chain(Some(found.clone()));
+        let attending = acting::attending(&ana, &at, Some(&chain)).unwrap().unwrap();
+        let held = capacity::held(&attending, Some(&named)).map(|held| {
+            held == Some(capacity::InCapacity::Held {
+                named: &named,
+                binding: &found,
+                seat: &seat("team", "x"),
+            })
+        });
+        assert_eq!(held, expected, "{named:?}");
+    }
+}
+
 /// A reader in the capacity of a seat its seat binds reads that seat; in a capacity it does not
 /// hold, it stops as not built.
 ///

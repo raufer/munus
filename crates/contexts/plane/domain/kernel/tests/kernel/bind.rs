@@ -12,7 +12,7 @@ use munus_kernel::shape::ask::{Answers, NotBuilt, kind};
 use munus_kernel::shape::ledger::{Fact, Generation, Id, Revision, Time};
 use munus_kernel::shape::parties::{Author, Chain, Credential};
 use munus_kernel::shape::seats::{
-    Breaks, Eligible, Hold, Holder, Lease, Live, Places, Region, Role, Token,
+    Breaks, Eligible, Ended, Ending, Hold, Holder, Lease, Live, Places, Region, Role, Token,
 };
 
 use crate::talk::{
@@ -146,6 +146,39 @@ fn a_take_made_as_an_agent_s_seat_begins_a_binding_held_by_that_seat() {
     assert_eq!(verdict.facts, [Fact::Hold(Hold::Live(begun))]);
 }
 
+/// A hold of the seat that has ended is no renewal: a take made as the seat that held it begins
+/// a binding again.
+///
+/// Scenario: bo takes `team/x` as `agent/bo`, where `team` has one place, the binding that
+/// `agent/bo` held of it has ended by its release, and one hold has begun at the seat (§3.3,
+/// rules 1 and 4).
+///
+/// Expected behavior:
+/// - it is admitted, and begins a live binding of `team/x` held by `agent/bo` at generation 2.
+#[test]
+fn a_hold_of_the_seat_that_has_ended_is_no_renewal() {
+    let ended = Hold::Ended(Ended {
+        id: Id("bo's binding".to_owned()),
+        holder: Holder::Seat(seat("agent", "bo")),
+        region: Region::Seat(seat("team", "x")),
+        units: 1,
+        generation: Generation(1),
+        ended: Time(0),
+        ending: Ending::Release,
+    });
+
+    let (verdict, _) = converse::<Admit>(&bind(), &binding_world(Some(team(1)), vec![ended], 1));
+
+    let facts = verdict.unwrap().facts;
+    let [Fact::Hold(Hold::Live(live))] = facts.as_slice() else {
+        panic!("no hold begun");
+    };
+    assert_eq!(
+        (&live.holder, live.generation),
+        (&Holder::Seat(seat("agent", "bo")), Generation(2))
+    );
+}
+
 /// A binding of a seat of more places where a hold has begun before is the next generation, and
 /// its token orders nothing.
 ///
@@ -272,8 +305,9 @@ fn each_check_a_binding_meets_and_that_is_not_built_stops_its_take() {
 /// place, the later of the two takes; of more places, none that orders.
 ///
 /// Scenario: bo reads `bo's binding` as `agent/bo`, whose holders are his registration, taken at
-/// revision 3, and ana's of another seat. The binding was taken at revision 7 of one place, or at
-/// revision 2 of one place, or at revision 7 of more places (§3.3, rule 3; §2).
+/// revision 3; ana's registration of another seat; dan's registration of `agent/bo`, which has
+/// ended; and a hold of `agent/bo` that cy's seat holds. The binding was taken at revision 7 of one
+/// place, or at revision 2 of one place, or at revision 7 of more places (§3.3, rule 3; §2).
 ///
 /// Expected behavior:
 /// - each read sees the binding whole, with bo alone among its principals;
@@ -308,6 +342,20 @@ fn each_principal_under_a_binding_shows_its_chain_s_token() {
             vec![
                 Hold::Live(registration("bo", &bo, 3)),
                 Hold::Live(registration("ana", &seat("agent", "ana"), 1)),
+                Hold::Ended(Ended {
+                    id: Id("dan's hold".to_owned()),
+                    holder: Holder::Principal(principal("dan")),
+                    region: Region::Seat(bo.clone()),
+                    units: 1,
+                    generation: Generation(1),
+                    ended: Time(0),
+                    ending: Ending::Release,
+                }),
+                Hold::Live(Live {
+                    holder: Holder::Seat(seat("agent", "cy")),
+                    region: Region::Seat(bo.clone()),
+                    ..binding("cy", 5)
+                }),
             ],
         );
         let (seen, _) = converse::<Project>(&read, &world);
@@ -325,4 +373,45 @@ fn each_principal_under_a_binding_shows_its_chain_s_token() {
             })
         );
     }
+}
+
+/// A binding is read by the seat that holds it, and a reader as another seat stops as not built.
+///
+/// Scenario: cy, who attends `agent/cy`, reads `bo's binding` of `team/x`, which `agent/bo` holds
+/// and cy's seat does not (§3.1, §8.3).
+///
+/// Expected behavior:
+/// - the read stops as not built, a reader that does not hold the hold it reads.
+#[test]
+fn a_binding_read_as_a_seat_that_does_not_hold_it_stops_as_not_built() {
+    let (bo, cy) = (seat("agent", "bo"), seat("agent", "cy"));
+    let mut world = binding_world(Some(team(1)), vec![], 0);
+    world.put::<kind::Chain>(
+        (principal("cy"), cy.clone(), None),
+        Some(Chain {
+            registration: registration("cy", &cy, 2),
+            binding: None,
+            custody: None,
+        }),
+    );
+    world.put::<kind::Hold>(
+        Id("bo's binding".to_owned()),
+        Some(Hold::Live(binding("bo", 7))),
+    );
+    world.put::<kind::Holders>(bo.clone(), vec![Hold::Live(registration("bo", &bo, 3))]);
+    let read = Read {
+        reader: Reader {
+            credential: Credential("cy".to_owned()),
+            seat: cy,
+            capacity: None,
+        },
+        of: Thing::Hold(Id("bo's binding".to_owned())),
+    };
+
+    let (seen, _) = converse::<Project>(&read, &world);
+
+    assert_eq!(
+        seen,
+        Err(NotBuilt("a reader that does not hold the hold it reads"))
+    );
 }
