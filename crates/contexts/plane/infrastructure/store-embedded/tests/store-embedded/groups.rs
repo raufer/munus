@@ -1,24 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The storage suite's groups of a step, of what takes no revision and of followers, on the store
 //! in memory and on a file, each called by its name and its run asserted whole: no clause broken
-//! but the one on a follower's saved cursor, which the store has not built, and none left unrun,
-//! since either store serves several writers and these groups need nothing else it lacks.
+//! and none left unrun, since either store serves several writers and these groups need nothing
+//! else it lacks.
 
-use store_suite::{Run, beside, followers, ledger};
+use store_suite::{beside, followers, ledger};
 
 use crate::factory::{Places, drive};
 use crate::files::Files;
-
-/// The one clause of followers that the store has not built: a follower's saved cursor.
-const SAVED_CURSOR: &str = "a_follower_s_cursor_is_saved_and_read_back";
-
-/// Returns each broken clause of a run with whether what it found was a call not built.
-fn broken(run: &Run) -> Vec<(&'static str, bool)> {
-    run.broken()
-        .iter()
-        .map(|broken| (broken.clause, broken.found.contains("`not_built`")))
-        .collect()
-}
 
 /// Every clause of a step holds on the store on a file.
 ///
@@ -60,17 +49,17 @@ fn every_clause_of_what_takes_no_revision_holds_on_the_store_on_a_file() {
     assert_eq!(run.lacked(), [], "{run}");
 }
 
-/// Every clause of followers but the saved cursor holds, in memory and on a file.
+/// Every clause of followers holds, in memory and on a file.
 ///
 /// Scenario: the storage suite's group of followers, run whole by its name on places in memory
 /// and on places on files: the feed in revision order, its content byte for byte, a cursor too
-/// old, a follower beside a writer, and a follower's saved cursor, which the store has not built.
+/// old, a follower beside a writer, and a follower's saved cursor, for each follower and space.
 ///
 /// Expected behavior:
-/// - in each, the one clause broken is the saved cursor's, on a call answered `not_built`;
+/// - in each, no clause breaks;
 /// - in each, no clause is left unrun.
 #[test]
-fn every_clause_of_followers_but_the_saved_cursor_holds_in_memory_and_on_a_file() {
+fn every_clause_of_followers_holds_in_memory_and_on_a_file() {
     let (memory, file) = (Places::named("followers"), Files::named("followers"));
 
     let runs = [
@@ -79,7 +68,7 @@ fn every_clause_of_followers_but_the_saved_cursor_holds_in_memory_and_on_a_file(
     ];
 
     for run in &runs {
-        assert_eq!(broken(run), [(SAVED_CURSOR, true)], "{run}");
+        assert!(run.broken().is_empty(), "{run}");
         assert_eq!(run.lacked(), [], "{run}");
     }
 }

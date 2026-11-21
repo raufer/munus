@@ -17,12 +17,14 @@ mod due;
 mod feed;
 mod held;
 mod kills;
+mod regions;
 mod words;
 
 pub(crate) use due::due;
 pub(crate) use feed::{ended, fed, page, too_old};
 pub(crate) use held::{Held, heads, held, refused as refused_heads};
 pub(crate) use kills::{enough, in_order, inside, kept, last_said, not_stopped};
+pub(crate) use regions::overlapping;
 pub(crate) use words::{about, bytes, few, first_difference, shown};
 
 /// Holds what a commit answered, with the step it answered, in words.
