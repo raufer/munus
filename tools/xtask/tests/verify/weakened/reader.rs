@@ -58,8 +58,8 @@ fn the_project_s_configuration_of_ast_grep_is_not_read_and_the_skip_is_found() {
 /// A comment that silences the reader is refused, and the test it would hide is found.
 ///
 /// Scenario: a recorded change marks the same test to be skipped, and puts
-/// `// ast-grep-ignore: rust-skip` between its attributes and `fn`, with no
-/// trailer.
+/// between its attributes and `fn` the parser's own comment that silences
+/// the rule `rust-skip`, with no trailer.
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1;
