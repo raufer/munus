@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match the rule of `shape/mod.rs`, and each of `invalid`
+# must: each as the root file of the kernel's `shape` would hold it.
+id: MAP-009-shape-root
+valid:
+  - |
+    pub mod ledger;
+  - |
+    use crate::shape::ledger::Name;
+  - |
+    impl Word for ledger::Name { const WORD: &'static str = "name"; }
+invalid:
+  - |
+    pub type PlantedState = super::ledger::State;
+  - |
+    use self::super::admit::Admit;
+  - |
+    use super::*;
+  - |
+    use crate as k;
+  - |
+    extern crate self as k;
+  - |
+    use crate::{self as k};
+  - |
+    use {crate as k};
+  - |
+    use super as k;
+  - |
+    use crate::saying::send::Send;

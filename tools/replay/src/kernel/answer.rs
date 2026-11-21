@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The kernel's questions, answered from the driver's space as a store and the seams would
+//! answer them: from the state its verdicts folded, the start it was made with, and the ids it
+//! has made. Nothing here decides: what counts in a measure is the kernel's own predicate, and
+//! a question the state can hold no answer to yet is answered as the state stands.
+//!
+//! The identity seam answers a credential with the principal of that name. No act that revokes
+//! a principal, offers a seat, pulls a turn or opens a door is built, so the state holds none
+//! of those, and each is answered as none. The revision the answers are read at is the last
+//! entry's, in the space's one generation.
+
+use kernel::saying::task;
+use kernel::shape::ask::{Answers, Question, kind};
+use kernel::shape::ledger::{
+    Bookmark, Digest, Entry, Fact, Generation, Grouped, Id, Name, Revision, Time,
+};
+use kernel::shape::parties::{Attributes, Author, Chain, Party, Principal};
+use kernel::shape::rules::Scope;
+use kernel::shape::seats::{Hold, Holder, Live, Region, Seat};
+use kernel::shape::task::Task;
+
+use crate::driver::Fault;
+use crate::kernel::Kernel;
+
+/// The ids the driver hands out while one input is decided: the most of each kind that a
+/// question asked for, which the space's counts move past once the input is taken.
+pub type Handed = std::collections::BTreeMap<String, u32>;
+
+/// Answers `question` from `space` into `into`; `handed` keeps the ids made.
+///
+/// # Errors
+///
+/// A [`Fault`] for a question the kernel asks that the driver does not answer.
+pub fn answer(
+    space: &Kernel,
+    handed: &mut Handed,
+    question: &Question,
+    into: &mut Answers,
+) -> Result<(), Fault> {
+    let state = &space.state;
+    match question {
+        Question::Principal(credential) => into.put::<kind::Principal>(
+            credential.clone(),
+            (Principal(Name(credential.0.clone())), Attributes::new()),
+        ),
+        Question::Entry(key) => {
+            let (principal, seat, id) = key;
+            let found = state
+                .entries
+                .iter()
+                .find(|entry| entry.id == *id && authored(entry, principal, seat.as_ref()));
+            into.put::<kind::Entry>(key.clone(), found.cloned());
+        }
+        Question::Owner(scope) => {
+            let owner = (*scope == Scope::Space(space.start.space.clone()))
+                .then(|| space.start.owner.clone());
+            into.put::<kind::Owner>(scope.clone(), owner);
+        }
+        Question::Chain(key) => {
+            let (principal, seat, capacity) = key;
+            if capacity.is_some() {
+                return Err(unanswered(question));
+            }
+            into.put::<kind::Chain>(key.clone(), chain(space, principal, seat));
+        }
+        Question::Hold(id) => into.put::<kind::Hold>(id.clone(), hold(space, id).cloned()),
+        Question::Begun(seat) => into.put::<kind::Begun>(seat.clone(), begun(space, seat)),
+        Question::Revoked(key) => into.put::<kind::Revoked>(key.clone(), false),
+        Question::Offered(key) => into.put::<kind::Offered>(key.clone(), false),
+        Question::Holders(seat) => into.put::<kind::Holders>(seat.clone(), holders(space, seat)),
+        Question::Role(name) => {
+            into.put::<kind::Role>(name.clone(), state.roles.get(name).cloned());
+        }
+        Question::Rules(key) => into.put::<kind::Rules>(key.clone(), space.start.clauses()),
+        Question::Measure(key) => {
+            let (measure, group, now) = key;
+            let counted =
+                counted(space, &measure.name, group, *now).ok_or_else(|| unanswered(question))?;
+            into.put::<kind::Measure>(key.clone(), counted);
+        }
+        Question::Task(id) => into.put::<kind::Task>(id.clone(), found_task(space, id).cloned()),
+        Question::Message(id) => into.put::<kind::Message>(id.clone(), message(space, id).cloned()),
+        Question::Head(seat) => into.put::<kind::Head>(
+            seat.clone(),
+            state.heads.get(seat).cloned().unwrap_or_default(),
+        ),
+        Question::OpenTurn(key) => into.put::<kind::OpenTurn>(key.clone(), None),
+        Question::Door(id) => into.put::<kind::Door>(id.clone(), None),
+        Question::Revision(()) => into.put::<kind::Revision>((), head(space)),
+        Question::Made(key) => {
+            into.put::<kind::Made>(key.clone(), made(space, handed, &key.0, key.1));
+        }
+        Question::Epochs(_)
+        | Question::Authorization(_)
+        | Question::Members(_)
+        | Question::Grant(_)
+        | Question::Copies(_)
+        | Question::Set(_)
+        | Question::Gated(_)
+        | Question::Waiting(_)
+        | Question::Budget(_)
+        | Question::Turn(_)
+        | Question::Signal(_)
+        | Question::Cursor(_)
+        | Question::Due(_)
+        | Question::Hands(_)
+        | Question::Live(_)
+        | Question::Nearest(_)
+        | Question::Condition(_)
+        | Question::Digest(_)
+        | Question::Draw(_) => return Err(unanswered(question)),
+    }
+    Ok(())
+}
+
+/// The chain of holds `principal` acts under as `seat`: its registration of the seat (§2).
+fn chain(space: &Kernel, principal: &Principal, seat: &Seat) -> Option<Chain> {
+    registration(space, principal, seat).map(|registration| Chain {
+        registration: registration.clone(),
+        binding: None,
+        custody: None,
+    })
+}
+
+/// The id made for the `n`-th fact of the kind `word` that an input makes: the next past the
+/// count of that kind; `handed` keeps the most asked for.
+fn made(space: &Kernel, handed: &mut Handed, word: &Name, n: u32) -> Id {
+    let made = space.made.get(&word.0).copied().unwrap_or_default();
+    let mine = handed.entry(word.0.clone()).or_default();
+    *mine = (*mine).max(n);
+    Id(format!("{}-{}", word.0, made.saturating_add(u64::from(n))))
+}
+
+/// How many holds have begun at `seat`.
+fn begun(space: &Kernel, seat: &Seat) -> u64 {
+    let begun = holds(space)
+        .filter(|hold| region(hold) == &Region::Seat(seat.clone()))
+        .count();
+    u64::try_from(begun).unwrap_or(u64::MAX)
+}
+
+/// The live holds that cover `seat`.
+fn holders(space: &Kernel, seat: &Seat) -> Vec<Hold> {
+    holds(space)
+        .filter(|hold| live(hold).is_some() && region(hold) == &Region::Seat(seat.clone()))
+        .cloned()
+        .collect()
+}
+
+/// A message by its id.
+fn message<'a>(space: &'a Kernel, id: &Id) -> Option<&'a kernel::shape::saying::Message> {
+    match space.state.facts.get(id) {
+        Some(Fact::Message(message)) => Some(message),
+        Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_)) | None => None,
+    }
+}
+
+/// The fault of a question the driver does not answer.
+fn unanswered(question: &Question) -> Fault {
+    Fault(format!("the driver answers no question `{question:?}`"))
+}
+
+/// Whether an entry is the act of `principal` as `seat`, or as none for the scope's owner.
+fn authored(entry: &Entry, principal: &Principal, seat: Option<&Seat>) -> bool {
+    match (&entry.author, seat) {
+        (
+            Author::Principal {
+                principal: who,
+                seat: as_seat,
+                ..
+            },
+            Some(seat),
+        ) => who == principal && as_seat == seat,
+        (Author::Owner(who), None) => who == principal,
+        (Author::Principal { .. } | Author::Plane(_), None)
+        | (Author::Owner(_) | Author::Plane(_), Some(_)) => false,
+    }
+}
+
+/// Every hold the state holds, live or ended.
+fn holds(space: &Kernel) -> impl Iterator<Item = &Hold> {
+    space.state.facts.values().filter_map(|fact| match fact {
+        Fact::Hold(hold) => Some(hold),
+        Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+    })
+}
+
+/// A hold by its id.
+fn hold<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Hold> {
+    match space.state.facts.get(id) {
+        Some(Fact::Hold(hold)) => Some(hold),
+        Some(Fact::Role(_) | Fact::Message(_) | Fact::Task(_)) | None => None,
+    }
+}
+
+/// A task by its id.
+fn found_task<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Task> {
+    match space.state.facts.get(id) {
+        Some(Fact::Task(task)) => Some(task),
+        Some(Fact::Role(_) | Fact::Message(_) | Fact::Hold(_)) | None => None,
+    }
+}
+
+/// A hold, where it is live.
+const fn live(hold: &Hold) -> Option<&Live> {
+    match hold {
+        Hold::Live(live) => Some(live),
+        Hold::Ended(_) => None,
+    }
+}
+
+/// The seats a hold covers.
+const fn region(hold: &Hold) -> &Region {
+    match hold {
+        Hold::Live(live) => &live.region,
+        Hold::Ended(ended) => &ended.region,
+    }
+}
+
+/// The live registration of `principal` at `seat`: the principal attends it (§2).
+#[must_use]
+pub fn registration<'a>(space: &'a Kernel, principal: &Principal, seat: &Seat) -> Option<&'a Live> {
+    holds(space).filter_map(live).find(|live| {
+        live.holder == Holder::Principal(principal.clone())
+            && live.region == Region::Seat(seat.clone())
+    })
+}
+
+/// A principal that attends `seat`, by a live registration of it.
+#[must_use]
+pub fn attending<'a>(space: &'a Kernel, seat: &Seat) -> Option<&'a Principal> {
+    holds(space)
+        .filter_map(live)
+        .filter(|live| live.region == Region::Seat(seat.clone()))
+        .find_map(|live| match &live.holder {
+            Holder::Principal(principal) => Some(principal),
+            Holder::Seat(_) => None,
+        })
+}
+
+/// The place of the last entry in the order: the revision the answers are read at.
+fn head(space: &Kernel) -> Bookmark {
+    space.state.entries.last().map_or(
+        Bookmark {
+            generation: Generation(1),
+            revision: Revision(0),
+        },
+        |entry| Bookmark {
+            generation: entry.generation,
+            revision: entry.revision,
+        },
+    )
+}
+
+/// The count of one group of the measure `name` at `now`, as the store's index would keep it
+/// with the kernel's predicates: `repeats`, the unattended tasks from a seat to an address with
+/// one content's digest about one fact, opened within its window; `unattended` and `gated`, an
+/// address's tasks of each kind. None for a measure or a group it does not keep.
+fn counted(space: &Kernel, name: &Name, group: &[Grouped], now: Time) -> Option<i64> {
+    let tasks = space.state.facts.values().filter_map(|fact| match fact {
+        Fact::Task(task) => Some(task),
+        Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) => None,
+    });
+    let count = |found: usize| i64::try_from(found).ok();
+    match (name.0.as_str(), group) {
+        (
+            "repeats",
+            [
+                Grouped::Party(from),
+                Grouped::Party(to),
+                Grouped::Digest(content),
+                Grouped::About(about),
+            ],
+        ) => {
+            let window = space.start.repeats()?;
+            count(
+                tasks
+                    .filter(|found| {
+                        let envelope = task::envelope(found);
+                        task::unattended(found)
+                            && task::sender(envelope) == Some(from)
+                            && envelope.parties.iter().any(|(_, party)| party == to)
+                            && content_of(space, task::message(found)) == Some(content)
+                            && envelope.about.as_ref().map(|about| &about.fact) == about.as_ref()
+                            && envelope.lifetime.started.0.saturating_add(window.0) > now.0
+                    })
+                    .count(),
+            )
+        }
+        ("unattended" | "gated", [Grouped::Party(Party::Seat(seat))]) => count(
+            tasks
+                .filter(|found| at(found) == seat)
+                .filter(|found| {
+                    if name.0 == "gated" {
+                        task::position(found) == task::Position::Gated
+                    } else {
+                        task::unattended(found)
+                    }
+                })
+                .count(),
+        ),
+        _ => None,
+    }
+}
+
+/// The digest of a message's content.
+fn content_of<'a>(space: &'a Kernel, message: &Id) -> Option<&'a Digest> {
+    match space.state.facts.get(message) {
+        Some(Fact::Message(message)) => Some(&message.content),
+        Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_)) | None => None,
+    }
+}
+
+/// The address a task is owed to.
+const fn at(found: &Task) -> &Seat {
+    match found {
+        Task::Gated(gated) => &gated.to,
+        Task::Waiting(waiting) => &waiting.to,
+        Task::Taken(taken) => &taken.to,
+        Task::Working(working) => &working.to,
+        Task::Closed(closed) => &closed.to,
+    }
+}

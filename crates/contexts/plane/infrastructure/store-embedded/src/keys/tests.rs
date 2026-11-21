@@ -81,6 +81,23 @@ fn an_author_is_kept_as_the_principal_and_its_seat_whatever_its_capacity_and_cha
     );
 }
 
+/// The scope's owner is kept as its principal, apart from the same principal at a seat.
+///
+/// Scenario: the principal `p` as the scope's owner, and `p` at the seat of `agent` at `p`.
+///
+/// Expected behavior:
+/// - the owner is kept as `owner(1:p)`, and the principal at the seat as
+///   `principal(1:p1:a5:agent1:p)`: two authors, kept apart.
+#[test]
+fn the_scope_s_owner_is_kept_as_its_principal_apart_from_the_same_principal_at_a_seat() {
+    let owner = Author::Owner(Principal(Name("p".to_owned())));
+    let at_seat = principal(at("agent", "p"), None, Vec::new());
+
+    let kept = [author(&owner), author(&at_seat)];
+
+    assert_eq!(kept, ["owner(1:p)", "principal(1:p1:a5:agent1:p)"]);
+}
+
 /// Each member of a party is kept as its literal.
 ///
 /// Scenario: a party of each member: a seat; a selection of two seats with its digest; a scope

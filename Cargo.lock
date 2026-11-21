@@ -694,6 +694,7 @@ name = "replay"
 version = "0.1.0"
 dependencies = [
  "jsonschema",
+ "munus-kernel",
  "schemars",
  "serde",
  "serde_json",

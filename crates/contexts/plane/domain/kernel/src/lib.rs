@@ -4,7 +4,13 @@
 //! [`shape`] gives each word of the specification's table of words (§12) its one type, the
 //! positions of an act, a task, a hold, a turn and a hand as closed sums, and the form in
 //! which every decider is written: the questions it asks, the table of answers it is given,
-//! and the verdict it returns. No rule is decided here yet.
+//! and the verdict it returns.
+//!
+//! A clause lives in the folder of the section that states it: [`ledger`] (§1), [`seats`]
+//! (§3), [`saying`] (§4), [`rules`] (§6) and [`acts`] (§7). A decider lives in the folder of
+//! its part of §8: [`admit`] (§8.1) and [`project`] (§8.3). `shape` imports no other folder,
+//! and no section's folder imports a decider's (`MAP-009`). The kernel is built in part: a
+//! check that a decider meets and has not built stops it as not built, and never passes.
 //!
 //! The crate has no dependency, takes no clock, does nothing asynchronous, and builds with no
 //! `std`, for a target that has none.
@@ -17,4 +23,11 @@
 
 extern crate alloc;
 
+pub mod acts;
+pub mod admit;
+pub mod ledger;
+pub mod project;
+pub mod rules;
+pub mod saying;
+pub mod seats;
 pub mod shape;
