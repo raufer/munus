@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-# The one workflow: `cargo xtask verify` on every pull request and on `main`,
-# and `ci-ok`, the one check the repository requires, which answers for the
-# run.
+# The one workflow: `cargo xtask verify` on every pull request and on `main`;
+# `kept` on a pull request, which holds that every test the base's runners
+# run, the change's run; and `ci-ok`, the one check the repository requires,
+# which answers for the run.
 #
 # Each decision is the tool's, with its tests (`tools/xtask/src/ci/`): `plan`
 # says what the run is due, and fails closed; `ci-ok` reads the run's own list
@@ -543,11 +544,149 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  # Every test that the base's runners run is one that the change's run, by
+  # the runners' own lists, so that a test left out with no source changed
+  # is found (`tools/xtask/src/ci/kept.rs`): on a pull request alone. The
+  # lists are the stages' own command lines, `list` in place of `run` and
+  # `--collect-only` in place of the report. The checkout moves to the base
+  # and back in one build folder, so the change's build is only what it
+  # moves; each folder of lists holds the commit it was made at.
+  kept:
+    needs: plan
+    if: ${{ contains(needs.plan.outputs.due, 'kept') }}
+    runs-on: ubuntu-24.04
+    # A build of the workspace's tests from the cache, one of what the change
+    # moves, and each model's environment at each side.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      # The whole history: the base's tree, and the trailers of the change.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the toolchain that rust-toolchain.toml names
+        run: rustup toolchain install
+
+      # `verify`'s build, read and never written here.
+      - name: Restore the build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cache/uv
+            target
+          key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', '**/clippy.toml', 'models/*/uv.lock', 'site/pnpm-lock.yaml') }}
+
+      - name: Fetch the tool that plan built, by its id
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.plan.outputs.artifact }}
+          path: ${{ runner.temp }}/fetched
+
+      - name: Check the tool against the hash that plan took
+        env:
+          SHA256: ${{ needs.plan.outputs.sha256 }}
+        run: |
+          found=$(find "$RUNNER_TEMP/fetched" -type f -name xtask)
+          if [ "$(printf '%s\n' "$found" | grep -c .)" != 1 ] \
+            || ! echo "$SHA256  $found" | sha256sum --check --strict --quiet; then
+            echo "::error title=ci-ok::the tool fetched from the run's artefacts is not the one plan built (its SHA-256 differs, or it is missing): nothing it says can be trusted"
+            exit 1
+          fi
+          install -m 0755 "$found" "$RUNNER_TEMP/judge"
+
+      - name: Read the pins
+        id: pins
+        run: '"$RUNNER_TEMP/judge" ci pins | tee -a "$GITHUB_OUTPUT"'
+
+      # Installed while the checkout is the change's, whose action this is.
+      - name: Install cargo-nextest at its pin
+        uses: $/.github/actions/release-tool
+        with:
+          name: cargo-nextest
+          url: https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${{ steps.pins.outputs.cargo-nextest }}/cargo-nextest-${{ steps.pins.outputs.cargo-nextest }}-x86_64-unknown-linux-gnu.tar.gz
+          sha256: ${{ steps.pins.outputs.cargo-nextest-sha256 }}
+          programs: cargo-nextest
+
+      - name: Install uv at its pin
+        uses: $/.github/actions/release-tool
+        with:
+          name: uv
+          url: https://github.com/astral-sh/uv/releases/download/${{ steps.pins.outputs.uv }}/uv-x86_64-unknown-linux-gnu.tar.gz
+          sha256: ${{ steps.pins.outputs.uv-sha256 }}
+          programs: uv uvx
+
+      - name: List the tests at the base
+        env:
+          BASE: ${{ needs.plan.outputs.against }}
+        run: |
+          git checkout --quiet --detach "$BASE"
+          lists="$RUNNER_TEMP/lists/base"
+          mkdir -p "$lists/models"
+          git rev-parse HEAD > "$lists/commit"
+          env -u SNAPSHOTS cargo nextest list --workspace --profile verify --config-file tools/xtask/nextest.toml --user-config-file none --message-format json --config 'env.SNAPSHOTS=""' > "$lists/nextest.json"
+          for project in models/*/pyproject.toml; do
+            model=$(dirname "$project")
+            (cd "$model" && env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/venv/${model//\//-}" HYPOTHESIS_STORAGE_DIRECTORY="$RUNNER_TEMP/hypothesis/${model//\//-}" PYTHONDONTWRITEBYTECODE=1 uv run --locked pytest -q -p no:cacheprovider -o junit_family=xunit1 --collect-only -c pyproject.toml --rootdir .) > "$lists/$model.txt"
+          done
+
+      - name: List the tests in the change
+        env:
+          CHANGE: ${{ github.sha }}
+        run: |
+          git checkout --quiet --detach "$CHANGE"
+          lists="$RUNNER_TEMP/lists/change"
+          mkdir -p "$lists/models"
+          git rev-parse HEAD > "$lists/commit"
+          env -u SNAPSHOTS cargo nextest list --workspace --profile verify --config-file tools/xtask/nextest.toml --user-config-file none --message-format json --config 'env.SNAPSHOTS=""' > "$lists/nextest.json"
+          for project in models/*/pyproject.toml; do
+            model=$(dirname "$project")
+            (cd "$model" && env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/venv/${model//\//-}" HYPOTHESIS_STORAGE_DIRECTORY="$RUNNER_TEMP/hypothesis/${model//\//-}" PYTHONDONTWRITEBYTECODE=1 uv run --locked pytest -q -p no:cacheprovider -o junit_family=xunit1 --collect-only -c pyproject.toml --rootdir .) > "$lists/$model.txt"
+          done
+
+      - name: Find each test that the base runs and the change does not
+        id: lost
+        env:
+          BASE: ${{ needs.plan.outputs.against }}
+        run: '"$RUNNER_TEMP/judge" ci kept --base "$RUNNER_TEMP/lists/base" --change "$RUNNER_TEMP/lists/change" --against "$BASE" | tee "$RUNNER_TEMP/lost"'
+
+      - name: Keep the lists
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lists-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lists
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Say what to read
+        if: ${{ always() }}
+        env:
+          LOST: ${{ steps.lost.outcome }}
+        run: |
+          {
+            echo "## kept"
+            if [ "$LOST" = success ]; then
+              echo "Every test that the base's runners run, the change's run."
+            elif [ -s "$RUNNER_TEMP/lost" ]; then
+              echo "A test that the base's runners run is one the change's do not run. Each line names it, and the trailer that answers for it:"
+              echo '```'
+              cat "$RUNNER_TEMP/lost"
+              echo '```'
+            else
+              echo "Read the first step that did not succeed: a list that could not be made or read, or a base that did not build, is the job's failure. The lists are kept as the artefact \`lists\`."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # The one required check. It runs whatever happened before it, and answers
   # from the run's own list of jobs: green only when every job the run was due
   # succeeded, and no job that ran failed.
   ci-ok:
-    needs: [plan, verify, advisories, rules, walk]
+    needs: [plan, verify, advisories, rules, walk, kept]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     # Two requests to the API and one judgement.
