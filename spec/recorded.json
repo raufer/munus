@@ -6827,6 +6827,11 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
+  "test": "tests/test_walk.py::test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_known",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
   "test": "tests/test_what_the_text_says_plainly.py::test_a_completion_report_or_release_on_a_handed_task_lands_the_take",
   "status": "recorded",
   "vectors": {
