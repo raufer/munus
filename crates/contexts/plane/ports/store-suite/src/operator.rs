@@ -13,11 +13,13 @@
 //! |---|---|
 //! | `restore` | a restore, a backup beside a writer, the order and time across a restore, a stale era, what the sink or the supply answers |
 //! | `export` | an export and an import, the era after an import, an import refused, an export beside a writer |
+//! | `kept` | what takes no revision across a restore and across an export and an import, a signal decided at a place a restore lost |
 
 mod bytes;
 
 use bytes::{Given, Kept, Overlap};
 mod export;
+mod kept;
 mod restore;
 
 pub use export::{
@@ -25,6 +27,11 @@ pub use export::{
     an_export_and_an_import_keep_revisions_generations_heads_and_ids,
     an_export_beside_a_writer_is_whole_at_the_heads_it_gives,
     an_import_into_a_ledger_or_at_a_stale_era_is_refused,
+};
+pub use kept::{
+    a_restore_puts_back_what_takes_no_revision_but_never_a_count,
+    a_signal_decided_at_a_place_a_restore_lost_moves_no_due_time,
+    an_export_and_an_import_carry_what_takes_no_revision_but_never_take_a_count_back,
 };
 pub use restore::{
     a_backup_is_at_one_revision_beside_a_writer,
@@ -37,7 +44,7 @@ pub use restore::{
 use std::sync::Arc;
 
 use kernel::shape::ledger::{Bookmark, Space};
-use store::{By, Capability, Courier, Era, Followers, Ledger, Operator, Sink, Store};
+use store::{Beside, By, Capability, Courier, Era, Followers, Ledger, Operator, Sink, Store};
 
 use crate::calls::{fed_whole, head, opened, read, steps};
 use crate::factory::{answered, fresh};
@@ -52,7 +59,7 @@ use crate::{Broken, Factory, Ran, Run};
 /// ```
 /// use munus_store_suite::operator::Clause;
 ///
-/// assert_eq!(Clause::ALL.len(), 9);
+/// assert_eq!(Clause::ALL.len(), 12);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
@@ -74,6 +81,12 @@ pub enum Clause {
     AnImportIntoALedgerOrAtAStaleEraIsRefused,
     /// [`an_export_beside_a_writer_is_whole_at_the_heads_it_gives`].
     AnExportBesideAWriterIsWholeAtTheHeadsItGives,
+    /// [`a_restore_puts_back_what_takes_no_revision_but_never_a_count`].
+    ARestorePutsBackWhatTakesNoRevisionButNeverACount,
+    /// [`an_export_and_an_import_carry_what_takes_no_revision_but_never_take_a_count_back`].
+    AnExportAndAnImportCarryWhatTakesNoRevisionButNeverTakeACountBack,
+    /// [`a_signal_decided_at_a_place_a_restore_lost_moves_no_due_time`].
+    ASignalDecidedAtAPlaceARestoreLostMovesNoDueTime,
 }
 
 impl Clause {
@@ -88,6 +101,9 @@ impl Clause {
         Self::AfterAnImportAStepOfAnyOtherEraIsRefused,
         Self::AnImportIntoALedgerOrAtAStaleEraIsRefused,
         Self::AnExportBesideAWriterIsWholeAtTheHeadsItGives,
+        Self::ARestorePutsBackWhatTakesNoRevisionButNeverACount,
+        Self::AnExportAndAnImportCarryWhatTakesNoRevisionButNeverTakeACountBack,
+        Self::ASignalDecidedAtAPlaceARestoreLostMovesNoDueTime,
     ];
 
     /// Returns the clause's name, which is its function's.
@@ -120,6 +136,15 @@ impl Clause {
             }
             Self::AnExportBesideAWriterIsWholeAtTheHeadsItGives => {
                 "an_export_beside_a_writer_is_whole_at_the_heads_it_gives"
+            }
+            Self::ARestorePutsBackWhatTakesNoRevisionButNeverACount => {
+                "a_restore_puts_back_what_takes_no_revision_but_never_a_count"
+            }
+            Self::AnExportAndAnImportCarryWhatTakesNoRevisionButNeverTakeACountBack => {
+                "an_export_and_an_import_carry_what_takes_no_revision_but_never_take_a_count_back"
+            }
+            Self::ASignalDecidedAtAPlaceARestoreLostMovesNoDueTime => {
+                "a_signal_decided_at_a_place_a_restore_lost_moves_no_due_time"
             }
         }
     }
@@ -164,6 +189,19 @@ impl Clause {
                 "an export taken beside a writer imports as a ledger that was: each space whole \
                  at the head the export gives"
             }
+            Self::ARestorePutsBackWhatTakesNoRevisionButNeverACount => {
+                "a restore puts back a signal's last value, the last time the plane could admit \
+                 and a follower's cursor as the backup held them, and never takes a count of \
+                 refusals back (§9, clauses 3 and 4)"
+            }
+            Self::AnExportAndAnImportCarryWhatTakesNoRevisionButNeverTakeACountBack => {
+                "an export and an import carry a signal's last value, the last time the plane \
+                 could admit and a follower's cursor, and never take a count of refusals back"
+            }
+            Self::ASignalDecidedAtAPlaceARestoreLostMovesNoDueTime => {
+                "after a restore each fact falls due as the backup holds it, and a signal decided \
+                 at a place the restore lost moves no due time"
+            }
         }
     }
 
@@ -182,7 +220,7 @@ impl Clause {
 // jscpd:ignore-end
 pub async fn run<F: Factory>(clause: Clause, factory: &F) -> Result<Ran, Broken>
 where
-    F::Opened: Ledger + Followers + Courier + Operator,
+    F::Opened: Ledger + Beside + Followers + Courier + Operator,
 {
     match clause {
         Clause::ARestorePutsBackWhatABackupHoldsAndBeginsItsEra => {
@@ -213,6 +251,18 @@ where
         Clause::AnExportBesideAWriterIsWholeAtTheHeadsItGives => {
             an_export_beside_a_writer_is_whole_at_the_heads_it_gives(factory).await
         }
+        Clause::ARestorePutsBackWhatTakesNoRevisionButNeverACount => {
+            a_restore_puts_back_what_takes_no_revision_but_never_a_count(factory).await
+        }
+        Clause::AnExportAndAnImportCarryWhatTakesNoRevisionButNeverTakeACountBack => {
+            an_export_and_an_import_carry_what_takes_no_revision_but_never_take_a_count_back(
+                factory,
+            )
+            .await
+        }
+        Clause::ASignalDecidedAtAPlaceARestoreLostMovesNoDueTime => {
+            a_signal_decided_at_a_place_a_restore_lost_moves_no_due_time(factory).await
+        }
     }
 }
 
@@ -220,7 +270,7 @@ where
 /// makes.
 pub async fn every<F: Factory>(factory: &F) -> Run
 where
-    F::Opened: Ledger + Followers + Courier + Operator,
+    F::Opened: Ledger + Beside + Followers + Courier + Operator,
 {
     let mut ran = Run::default();
     for clause in Clause::ALL {

@@ -60,8 +60,9 @@ const fn first() -> Bookmark {
 /// - no step of any plan is a scan, and none sorts in a temporary b-tree;
 /// - what falls due in every space is one search of `fact_due` on `due`, the index covering it;
 /// - the read by due time is one search of `fact_space_due` on `space` and `due`;
-/// - the move is a search of `fact` by its primary key on `space` and `id`, then a correlated
-///   subquery that searches `entry` by its primary key on `space` and `revision`.
+/// - the move is a search of `fact` by its primary key on `space` and `id`, then a subquery that
+///   searches `entry` by its primary key on `space` and `revision` for the bookmark it was decided
+///   at, then a correlated subquery that searches `entry` the same way for the fact's last move.
 #[test]
 fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() {
     let mut connection = Connection::open_in_memory().unwrap();
@@ -80,6 +81,8 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
             MOVES,
             vec![
                 key("fact", "PRIMARY KEY", &["space", "id"]),
+                None,
+                key("entry", "PRIMARY KEY", &["space", "revision"]),
                 None,
                 key("entry", "PRIMARY KEY", &["space", "revision"]),
             ],
@@ -101,7 +104,11 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
         covering,
         ["SEARCH fact USING COVERING INDEX fact_due (due<?)"]
     );
-    assert_eq!(plan(&connection, MOVES)[1], "CORRELATED SCALAR SUBQUERY 1");
+    let moves = plan(&connection, MOVES);
+    assert_eq!(
+        (moves[1].as_str(), moves[3].as_str()),
+        ("SCALAR SUBQUERY 2", "CORRELATED SCALAR SUBQUERY 1")
+    );
 }
 
 /// A keep whose move of a due time fails keeps no value, since the two are one transaction.

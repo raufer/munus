@@ -25,7 +25,9 @@ pub trait Beside {
     /// step is at or before `decided` in the order of bookmarks, the fact's due time becomes the
     /// value's, earlier or later, in the same write. Otherwise no due time moves: where the value
     /// states none, where the fact has no due time or there is no such fact, where a step moved
-    /// the fact after `decided`, and where the entry of the fact's last step cannot be found.
+    /// the fact after `decided`, where the entry of the fact's last step cannot be found, and where
+    /// `decided` names no entry the space holds, its generation and revision both, as a place a
+    /// restore lost.
     ///
     /// # Errors
     ///

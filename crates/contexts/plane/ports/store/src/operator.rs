@@ -12,6 +12,15 @@
 //! When a restore or an import answers any error, nothing is put back and the era does not
 //! begin: the store holds what it held. A supply may cut the bytes at other places than the
 //! sink was given them.
+//!
+//! A backup and an export each hold what takes no revision at the heads they give. A restore puts
+//! back a signal's last value, the last time the plane could admit and a follower's saved cursor
+//! as the backup holds them (§9, clause 4); an import takes them as the export holds them, in
+//! place of any the store kept. A count of refusals never goes back: a restore and an import each
+//! keep, for every count, the larger of the store's and the one they bring, as the plane's counts
+//! of ids are kept, so that no restore makes one twice (§9, clause 3). The era is the one given,
+//! and the store's time never goes back across either (§1.1). After a restore each fact falls due
+//! as the backup holds it.
 
 use kernel::shape::ledger::{Bookmark, Space};
 

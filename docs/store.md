@@ -31,7 +31,7 @@ Each group is a trait of its own, so a part of the plane is given one group and 
 | followers | `Followers` | `feed`, a space's entries after a cursor; `save` and `cursor`, a follower's cursor saved and read |
 | the operator | `Operator` | `backup`, `restore`, `export`, `import` |
 
-No call holds a transaction open after it returns. A store also says, through `Store`, which of these it lacks: durability, failover, a backup, several writers at once. That is each store's own word: a store that keeps nothing past its process lacks durability, failover and a backup, and whether it serves several writers at once is for each store to say.
+No call holds a transaction open after it returns. A store also says, through `Store`, which of these it lacks: durability, failover, a backup, several writers at once. That is each store's own word: a store that keeps nothing past its process lacks durability and failover, and whether it serves several writers at once is for each store to say.
 
 `sum` reads one group of a measure over a window as the kernel's own function sums it: each amount a step appended, at the time of the step's last entry, in the order of the steps and, within a step, in the order the step names them. A window holds nothing recorded after the time it is read at; a rolling one what was recorded less than its length before, a fixed one what was recorded from its start and before its end.
 
@@ -43,13 +43,42 @@ A store that takes its clock as a parameter is run under the storage suite with 
 
 ## What is due, the feed and the operator's calls
 
-A fact has one due time at most, so it is one item of the due list. A step makes, moves or removes it: the due time the step states for each fact it moves, or none. A signal's value may state a due time, and `keep` is told the place in the order its decider read at. Where the fact it names has a due time, and no step has moved that fact since that place, the fact's due time becomes the value's, earlier or later. Otherwise the value is kept and no due time moves. So a signal never makes or removes a due time: a late signal cannot bring back what a step ended.
+A fact has one due time at most, so it is one item of the due list. A step makes, moves or removes it: the due time the step states for each fact it moves, or none. A signal's value may state a due time, and `keep` is told the place in the order its decider read at. Where the fact it names has a due time, no step has moved that fact since that place, and that place is an entry the space holds, the fact's due time becomes the value's, earlier or later. Otherwise the value is kept and no due time moves: a place a restore lost was read on a state that is gone. So a signal never makes or removes a due time: a late signal cannot bring back what a step ended.
 
 What falls due by a time falls due at or before it, in `due` and in a read by due time alike. `due` reads every space, against the time asked and never the store's clock; it is asked for at least one item, and gives the earliest first, in any order among those due at one time. A read by due time gives the facts of its space whose due time has come. A time not below 2^63 is refused as too large.
 
 A feed is asked for at least one entry. It gives none where the cursor is at the head, and at least one where it is not. A cursor is too old when it is not the empty cursor and names no entry the space's ledger holds. The empty cursor stands before every entry and is never too old. After a restore, a cursor past the restored head names no entry; refusing a cursor of an earlier generation that still names one is the plane's (§9, clause 4). A follower's saved cursor is kept in place of the one before, whatever it names, for that follower in that space, and takes no revision; where none was saved, there is none.
 
 A backup and an export give the head of each space that holds an entry, and a store holds a ledger, which an import refuses, when any space of it holds an entry. When a restore or an import answers any error, nothing is put back and the era does not begin: the store holds what it held. A supply may cut the bytes at other places than the sink was given them.
+
+What takes no revision crosses the operator's calls so:
+
+| | a backup and a restore | an export and an import |
+|---|---|---|
+| a signal's last value | put back as the backup holds it | taken as the export holds it |
+| the last time the plane could admit | put back as the backup holds it | taken as the export holds it |
+| a follower's saved cursor | put back as the backup holds it | taken as the export holds it |
+| a count of refusals | never goes back: the larger of the store's and the backup's | never goes back: the larger of the store's and the export's |
+
+A count of refusals is kept outside the revision, as the plane's counts of ids are, so that no restore makes one twice (the specification, §9, clause 3). A restore onto a store that never held a count cannot know what was counted after the backup: where the store that counted it is lost, a count may give again a number it gave before. The era is the one given, and the store's time never goes back across a restore or an import. After a restore each fact falls due as the backup holds it.
+
+A backup, a restore, an export and an import each hold the store's contents in memory once. On the embedded store, at a thousand steps of one entry with a kilobyte of content and one fact, the image is 5.3 MB and a restore holds the write lock for 7 to 23 ms; at ten thousand, 51 MB and 108 to 212 ms, measured on a loaded laptop.
+
+A copy taken beside a writer is at one revision on every store, but the storage suite cannot see a store tear one inside a window shorter than a commit: it makes a commit overlap the copy's first chunk, not the store's reading before it. Each store holds its copies to one revision by its own test.
+
+## The bytes of a backup and of an export
+
+A backup is the store's own, and comes back only into a store of the same kind. On the embedded store it is a database file of SQLite with the store's schema. A restore refuses as unreadable bytes that are not SQLite's, whose length is not the one their header states, that fail SQLite's own check, whose schema's version is another than the store's, or whose schema is not the store's own. A byte changed inside a value is not found by these checks; the hash chain over the entries finds it there.
+
+An export is one format for every store, number 1, which may change until the first release:
+
+- it opens with `munus export` and a line feed, then the format's number;
+- a number is 8 bytes, big-endian, below 2^63; an amount is 8 bytes of a signed integer; a text or bytes is its length as a number, then its bytes; a number that may be none is a byte 0, or a byte 1 and the number;
+- then its records, each a byte for its kind and its fields, the kinds in this order, from 1: the store's time; each space's head; each entry with its content; each fact with its last step's revision and its due time; each party a fact names; each seat, prefix, interval and every seat of a role a fact covers, a kind each; each amount a step appended; each seat's head; each signal's last value; each count of refusals; each last time the plane could admit; each follower's saved cursor;
+- a key is kept in the form the embedded store writes it;
+- it ends with a byte 255, the count of records before it, and the 64-bit FNV-1a hash of every byte before the hash.
+
+It carries no era, which an import is given, and none of a store's own index rows, which an import builds again. An import refuses as unreadable another opening, another number, a kind out of order, a field that does not read, another count or another hash. The hash finds an export torn, cut or changed by accident; it is no defence against a change made on purpose.
 
 ## Ending a process in the middle of a commit
 
@@ -119,7 +148,6 @@ It has three calls: `read`; `advance`, which moves forward the values it names; 
 - the retirement of what lies behind a stated horizon;
 - the removal of an entry's content for a redaction;
 - the start of an era at the promotion of a replica;
-- a read of a seat's head, which a step writes and nothing reads back yet;
-- the format of an export, which is one for every store and is stated with the first store that writes it.
+- a read of a seat's head, which a step writes and nothing reads back yet.
 
 Each store carries its own migrations and its schema's version.

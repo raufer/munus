@@ -31,11 +31,15 @@ pub(crate) const DUE_IN_SPACE: &str =
 /// Moves a fact's due time that stands to a signal's, where the fact's last move, the bookmark of
 /// its last step's last entry, is at or before the bookmark its decider read at, in the order of
 /// bookmarks: generation, then revision. Where that entry cannot be found the comparison is
-/// unknown and nothing moves; every fact's last move names an entry while no entry is retired.
+/// unknown and nothing moves; every fact's last move names an entry while no entry is retired. The
+/// bookmark its decider read at must name an entry the space holds, its generation and its
+/// revision both: one a restore lost was read on a state that is gone, and moves nothing.
 pub(crate) const MOVES: &str = "UPDATE fact SET due = ?3
      WHERE space = ?1 AND id = ?2 AND due IS NOT NULL
          AND ((SELECT generation FROM entry WHERE entry.space = ?1 AND entry.revision = fact.revision),
-             revision) <= (?4, ?5)";
+             revision) <= (?4, ?5)
+         AND EXISTS (SELECT 1 FROM entry WHERE entry.space = ?1 AND entry.revision = ?5
+             AND entry.generation = ?4)";
 
 /// Returns what falls due at or before `by` in every space, the earliest first, at most `limit`
 /// items; a limit past what SQLite's integer holds reads every item.
