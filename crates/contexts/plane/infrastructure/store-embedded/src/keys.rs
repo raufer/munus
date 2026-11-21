@@ -9,9 +9,9 @@
 //! file keeps these forms, and a change of one is a change of what the file holds, so the tests
 //! below hold each to a literal.
 //!
-//! An author is kept as the principal and the seat it named, or the plane: the same principal at
-//! the same seat in another capacity, or under another chain of holds, is the same author of an
-//! id (§9, clause 3).
+//! An author is kept as the principal and the seat it named, the scope's owner as its principal,
+//! or the plane: the same principal at the same seat in another capacity, or under another chain
+//! of holds, is the same author of an id (§9, clause 3).
 
 use kernel::shape::ledger::Space;
 use kernel::shape::parties::{Author, Party};
@@ -24,7 +24,8 @@ pub(crate) fn space(space: &Space) -> &str {
     &space.0.0
 }
 
-/// Returns the form an author is kept in: the principal and the seat it named, or the plane.
+/// Returns the form an author is kept in: the principal and the seat it named, the scope's
+/// owner as its principal, or the plane.
 pub(crate) fn author(author: &Author) -> String {
     match author {
         Author::Principal {
@@ -33,6 +34,7 @@ pub(crate) fn author(author: &Author) -> String {
             capacity: _,
             chain: _,
         } => format!("principal({}{})", text(&principal.0.0), seat(at)),
+        Author::Owner(principal) => format!("owner({})", text(&principal.0.0)),
         Author::Plane(_) => "plane()".to_owned(),
     }
 }
