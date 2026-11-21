@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The group of a step on the embedded store: the reads by id and by party, each in one
+//! transaction that gives the era and the head it was read at, as `commit` reads them; the
+//! store's time; and the commit, which `commit` holds.
+//!
+//! A read's first statement fixes what the transaction sees, so the era, the head and the rows
+//! it gives are of one revision (§8.3). In memory a read holds a writer's commit until it ends.
+//! The read by overlap of regions and by due time are not built.
+
+use kernel::shape::ledger::{Id, Space, Time};
+use rusqlite::{Connection, Params, TransactionBehavior, params};
+use store::{By, Commit, Error, Ledger, Read, Row, Step};
+
+use crate::commit::{self, era, head};
+use crate::fault::fault;
+use crate::keys;
+use crate::{Clock, Embedded};
+
+#[expect(
+    clippy::unused_async_trait_impl,
+    reason = "the statements run at the first poll and not at the call, so each body is async with nothing to await"
+)]
+impl<C: Clock> Ledger for Embedded<C> {
+    async fn read(&self, space: &Space, by: By) -> Result<Read, Error> {
+        read(&mut self.connection(), space, by)
+    }
+
+    async fn time(&self) -> Result<Time, Error> {
+        Ok(self.now())
+    }
+
+    async fn commit(&self, step: Step) -> Result<Commit, Error> {
+        commit::commit(&mut self.connection(), &step)
+    }
+}
+
+/// Reads a space by an index, in one transaction, with the era and the head it was read at.
+fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Error> {
+    let at = connection
+        .transaction_with_behavior(TransactionBehavior::Deferred)
+        .map_err(fault)?;
+    let era = era(&at)?;
+    let head = head(&at, space)?.at;
+    let kept = keys::space(space);
+    let rows = match by {
+        By::Fact(id) => rows(
+            &at,
+            "SELECT id, written FROM fact WHERE space = ?1 AND id = ?2",
+            params![kept, id.0],
+        )?,
+        By::Entry(id) => rows(
+            &at,
+            "SELECT id, written FROM entry WHERE space = ?1 AND id = ?2 ORDER BY revision",
+            params![kept, id.0],
+        )?,
+        By::Party(party) => rows(
+            &at,
+            "SELECT fact.id, fact.written FROM fact_party JOIN fact
+                 ON fact.space = fact_party.space AND fact.id = fact_party.fact
+             WHERE fact_party.space = ?1 AND fact_party.party = ?2 ORDER BY fact.id",
+            params![kept, keys::party(&party)],
+        )?,
+        By::Region(_) | By::Due(_) => return Err(Error::NotBuilt),
+    };
+    at.commit().map_err(fault)?;
+    Ok(Read { era, head, rows })
+}
+
+/// Returns the rows a query of ids and what was written of them finds.
+fn rows(connection: &Connection, query: &str, keys: impl Params) -> Result<Vec<Row>, Error> {
+    let mut statement = connection.prepare(query).map_err(fault)?;
+    let found = statement
+        .query_map(keys, |row| {
+            Ok(Row {
+                id: Id(row.get(0)?),
+                written: row.get(1)?,
+            })
+        })
+        .map_err(fault)?;
+    found.collect::<Result<_, _>>().map_err(fault)
+}

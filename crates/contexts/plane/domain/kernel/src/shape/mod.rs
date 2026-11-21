@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The nouns: one type for each word of the specification, and the form in which the kernel
-//! is asked. Types only, each citing the section that defines it.
+//! The nouns: one type for each word of the specification, and the form the kernel is asked in.
+//!
+//! Types only, each citing the section that defines it.
 //!
 //! The words of the table of words (§12) each have exactly one type, named in [`WORDS`] and
 //! nowhere else: a type is a word's by [`Word`], which only the table below implements. A word

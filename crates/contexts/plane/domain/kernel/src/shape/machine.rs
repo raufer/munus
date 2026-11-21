@@ -4,7 +4,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::shape::ledger::{Name, Revision};
+use crate::shape::ledger::{Id, Name, Outcome, Revision};
 use crate::shape::parties::Party;
 use crate::shape::seats::Seat;
 
@@ -18,6 +18,16 @@ pub struct Refusal {
     pub rule: Option<Name>,
     /// The nearest valid values, where a lookup missed.
     pub nearest: Vec<Name>,
+}
+
+/// What an act answers its author: what it opened or holds, and the outcome recorded with it,
+/// where one is (§13).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Receipt {
+    /// What it opened or holds.
+    pub refers: Id,
+    /// The outcome recorded with it: that of a send, for what it opened; none for a take.
+    pub outcome: Option<Outcome>,
 }
 
 /// A reaction of the plane, the courier's closed sum (§8.2). Each is the plane's own entry,

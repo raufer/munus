@@ -152,14 +152,14 @@ fn a_difference_that_comes_before_what_is_not_built_still_fails_the_vector() {
 /// The kernel's driver passes no vector, and puts each one that is in the form out of scope at
 /// its first step.
 ///
-/// Scenario: each of the tool's own twelve vectors, replayed through the kernel's driver,
-/// which answers every input and every read as not built; each begins with a take of a seat,
-/// and one is not in the form.
+/// Scenario: each of the tool's own twelve vectors, replayed through the kernel's driver;
+/// each states in its head the setting `pair`, a name that the kit gives no line, which the
+/// kernel's driver has not built, and one is not in the form.
 ///
 /// Expected behavior:
 /// - the one vector not read is `breaks-the-form`;
-/// - each of the other eleven is out of scope at line 2, `step 1`, where what is not built is
-///   `act take`, its first step's input in that input's own words.
+/// - each of the other eleven is out of scope at line 1, at `new`, where what is not built is
+///   the setting `pair`, named in the words of the space's making.
 #[test]
 fn the_kernel_s_driver_passes_no_vector_and_puts_each_readable_one_out_of_scope_at_its_first_step()
 {
@@ -179,9 +179,9 @@ fn the_kernel_s_driver_passes_no_vector_and_puts_each_readable_one_out_of_scope_
         assert_eq!(
             result,
             Replayed::OutOfScope {
-                line: 2,
-                at: "step 1".to_owned(),
-                not_built: "act take".to_owned()
+                line: 1,
+                at: "new".to_owned(),
+                not_built: "new: the setting `pair`".to_owned()
             },
             "{name}"
         );

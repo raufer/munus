@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match MAP-009, and each of `invalid` must: each as a module
+# of the kernel's `shape` below its root file would hold it.
+id: MAP-009
+valid:
+  - |
+    use crate::shape::ledger::{Id, Time};
+  - |
+    use super::seats::Seat;
+  - |
+    use self::super::seats::Seat;
+  - |
+    fn now() -> crate::shape::ledger::Time { crate::shape::ledger::Time(0) }
+  - |
+    pub(crate) fn inside() {}
+  - |
+    words! { "plane" => crate::shape::parties::Plane, }
+  - |
+    use super::{Answers, Kind, Question};
+  - |
+    use crate::shape::ledger::{self, Id};
+invalid:
+  - |
+    use crate::saying::send::Send;
+  - |
+    use crate::{shape::turn::Turn, admit::Admit};
+  - |
+    use super::super::project::Seen;
+  - |
+    pub const PLANTED: self::super::super::admit::Admit = self::super::super::admit::Admit;
+  - |
+    use super::super::{admit, project};
+  - |
+    fn verdict() -> crate::admit::Admit { made() }
+  - |
+    use crate::*;
+  - |
+    use crate as k;
+  - |
+    pub type PlantedState = crate::ledger::State;
+  - |
+    extern crate self as k;
+  - |
+    use crate::{self as k};
+  - |
+    use {crate as k};
+  - |
+    use super as k;
+  - |
+    use self::super as k;
+  - |
+    use super::{self as k};
+  - |
+    use super::*;
+  - |
+    use super::{self};
+  - |
+    use {super};

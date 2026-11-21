@@ -102,11 +102,12 @@ fn the_summary_counts_each_result_apart_and_each_input_or_read_not_built() {
 /// for what is not built.
 ///
 /// Scenario: the tool's eleven own vectors that are in the form, replayed through the
-/// kernel's driver, which answers every input and every read as not built.
+/// kernel's driver; each states in its head the setting `pair`, which the driver has not
+/// built.
 ///
 /// Expected behavior:
-/// - the summary is `11 vectors, 0 steps: 0 passed, 0 failed, 11 out of scope`, then `out of
-///   scope: 11 vectors at the first input or read not built: act take`;
+/// - the summary is `11 vectors, 0 steps: 0 passed, 0 failed, 11 out of scope`, then the one
+///   line of the 11 out of scope at the space's making, under the setting `pair`;
 /// - the run has not failed.
 #[test]
 fn against_the_kernel_none_passes_none_fails_and_the_run_does_not_fail_for_what_is_not_built() {
@@ -121,7 +122,7 @@ fn against_the_kernel_none_passes_none_fails_and_the_run_does_not_fail_for_what_
         report::summary(&vectors),
         [
             "11 vectors, 0 steps: 0 passed, 0 failed, 11 out of scope",
-            "out of scope: 11 vectors at the first input or read not built: act take",
+            "out of scope: 11 vectors at the first input or read not built: new: the setting `pair`",
         ]
     );
     assert!(!report::failed(&vectors));

@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A space as the driver makes it: its owner, and the lines of §6.7 in force, the
+//! specification's defaults overlaid by a vector's settings. The lines are the grammar's
+//! clauses, which the driver gives the kernel when it asks for the rules that may match; a line
+//! set to `null` is no clause at all. Neither is a fold of verdicts: they are where the space
+//! starts.
+
+use kernel::shape::ledger::{Name, Space, Time};
+use kernel::shape::parties::Principal;
+use kernel::shape::rules::{Clause, Layer, Modal, RolloutState, Scope};
+use serde_json::{Map, Value};
+
+use crate::driver::Built;
+
+/// The one space a vector is replayed in.
+pub const SPACE: &str = "kit";
+
+/// The principal the kit names as the scope's owner, named when the space is made.
+pub const OWNER: &str = "owner";
+
+/// Each line of §6.7 by the name the kit's settings give it, with its default; `null` where the
+/// default is no line.
+const DEFAULTS: [(&str, &str); 19] = [
+    ("rate", "[30, 3600]"),
+    ("burst", "[10, 60]"),
+    ("limit for a pair", "[20, 86400]"),
+    ("hops", "4"),
+    ("unattended", "20"),
+    ("gated", "100"),
+    ("share", "0.5"),
+    ("selections", "10000"),
+    ("showings", "3"),
+    ("releases", "12"),
+    ("turns", "3600"),
+    ("taken, not fetched", "86400"),
+    ("wakes", "12"),
+    ("fold", "900"),
+    ("wakes share", "0.5"),
+    ("repeats", "86400"),
+    ("task deadline", "1209600"),
+    ("attribute", "null"),
+    ("spend on wakes", "null"),
+];
+
+/// The settings that are no line of §6.7, which the driver takes only at their defaults: the
+/// deadline a task has where nothing states one, which the kernel holds as its own (§4.2), and
+/// the attribute the guards count by (§6.7).
+const HELD: [&str; 2] = ["task deadline", "attribute"];
+
+/// Where a space starts: its owner and the lines in force, each by its name and value.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Start {
+    /// The space.
+    pub space: Space,
+    /// Its owner.
+    pub owner: Principal,
+    /// Each line in force, by its name, with its value.
+    pub lines: Vec<(String, Value)>,
+}
+
+impl Start {
+    /// Returns where a space starts under `settings`: the defaults overlaid by them.
+    ///
+    /// A setting that the kit does not name, a deadline a task has where nothing states one
+    /// other than fourteen days, and an attribute the guards count by are not built.
+    #[must_use]
+    pub fn new(settings: &Map<String, Value>) -> Built<Self> {
+        let mut lines = Vec::new();
+        for (name, default) in DEFAULTS {
+            let fallback: Value = serde_json::from_str(default).unwrap_or(Value::Null);
+            let value = settings
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| fallback.clone());
+            if HELD.contains(&name) && value != fallback {
+                return Built::NotBuilt(format!("new: the setting `{name}`"));
+            }
+            if !value.is_null() && !HELD.contains(&name) {
+                lines.push((name.to_owned(), value));
+            }
+        }
+        if let Some(name) = settings
+            .keys()
+            .find(|name| !DEFAULTS.iter().any(|(known, _)| known == *name))
+        {
+            return Built::NotBuilt(format!("new: the setting `{name}`"));
+        }
+        Built::Answered(Self {
+            space: Space(Name(SPACE.to_owned())),
+            owner: Principal(Name(OWNER.to_owned())),
+            lines,
+        })
+    }
+
+    /// Returns each line in force as a clause of the grammar, named for its guard, in the space.
+    #[must_use]
+    pub fn clauses(&self) -> Vec<Clause> {
+        self.lines
+            .iter()
+            .map(|(name, _)| Clause {
+                name: Name(name.clone()),
+                scope: Scope::Space(self.space.clone()),
+                layer: Layer::Grammar,
+                modal: Modal::MustNot,
+                rollout: RolloutState::Enforce,
+            })
+            .collect()
+    }
+
+    /// Returns the window of the repeats guard: what was recorded less than that length before
+    /// counts (§6.2); none where the guard has no line.
+    #[must_use]
+    pub fn repeats(&self) -> Option<Time> {
+        self.lines
+            .iter()
+            .find(|(name, _)| name == "repeats")
+            .and_then(|(_, value)| value.as_u64())
+            .map(Time)
+    }
+}
