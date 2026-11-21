@@ -307,17 +307,19 @@ const GIVEN: &str = "The adapter names `pulldown_cmark` outside a private `use`,
 ///
 /// Scenario: a recorded change plants a second reader beside the adapter,
 /// which names `pulldown_cmark` in a `use`, an `extern crate`, a path in an
-/// expression, a type and a macro's tokens, and in a doc and a string; and it
-/// adds to the adapter a re-export of the reader under another name, which
-/// the second reader reaches through the adapter.
+/// expression, a type and a macro's tokens, and in a doc and a string; a
+/// third among the tool's tests, which names it in a `use`; and it adds to
+/// the adapter a re-export of the reader under another name, which the second
+/// reader reaches through the adapter.
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1;
-/// - its findings are six `[ast-grep]`, each whole: one at the adapter's
+/// - its findings are seven `[ast-grep]`, each whole: one at the adapter's
 ///   re-export, which says the adapter names the reader outside a private
-///   `use`, and five in the second reader, at each line that names the crate
-///   as code, which say it is named outside its one adapter; none at the
-///   doc, the string or the use through the adapter;
+///   `use`; five in the second reader, at each line that names the crate as
+///   code, and one at the third's `use`, which say it is named outside its
+///   one adapter; none at the doc, the string or the use through the
+///   adapter;
 /// - each finding's line of its planted file names `pulldown_cmark`;
 /// - the case holds the two rules as the tree holds them.
 #[test]
@@ -331,6 +333,9 @@ fn the_reader_named_outside_its_one_adapter_or_given_out_by_it_is_a_finding() {
     let reader = "tools/xtask/src/rules/planted/reader.rs";
     let mut expected = vec![format!("[ast-grep] {adapter}:15: {GIVEN}")];
     expected.extend([6, 8, 12, 18, 24].map(|line| format!("[ast-grep] {reader}:{line}: {NAMED}")));
+    expected.push(format!(
+        "[ast-grep] tools/xtask/tests/verify/rules/reader.rs:5: {NAMED}"
+    ));
     let (_, _, printed) = recorded(case);
     assert_eq!(printed, expected);
     for head in heads {
