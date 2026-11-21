@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The state of a space, folded from its verdicts and its signals: the ledger, each fact at its
 //! last value, the roles declared, what each seat's head has been served, each budget's numbers,
-//! what each measure over a window was appended, and each signal's last value.
+//! what each measure over a window was appended, each signal's last value, and each turn.
 
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
@@ -9,9 +9,11 @@ use alloc::vec::Vec;
 use crate::ledger::signal::Kept;
 use crate::saying::task;
 use crate::shape::ask::Verdict;
-use crate::shape::ledger::{Carried, Entry, Fact, Grouped, Id, Measure, Meter, Name, Signal, Time};
+use crate::shape::ledger::{
+    Carried, Entry, Fact, Generation, Grouped, Id, Measure, Meter, Name, Signal, Time,
+};
 use crate::shape::seats::{Hold, Role, Seat};
-use crate::shape::turn::Served;
+use crate::shape::turn::{Served, Turn};
 
 /// One amount appended to a group of a measure over a window, at the time of its step.
 pub type Row = (Time, i64);
@@ -35,26 +37,22 @@ pub struct State {
     pub measures: BTreeMap<(Measure, Vec<Grouped>), Vec<Row>>,
     /// Each signal's last value, by the signal and what it names (§1.3).
     pub signals: BTreeMap<(Signal, Id), Kept>,
+    /// Each turn, by the registration that pulled it, its incarnation and its name, at its last
+    /// value (§4.6): a turn is no fact.
+    pub turns: BTreeMap<(Id, Generation, Name), Turn>,
 }
 
-/// Returns `state` with `verdict` applied: what fell due on the way and the act's entry, where
-/// it was not refused, appended; each fact the verdict carries put at its new value; each budget
-/// put at its new numbers; what it adds to each measure over a window appended at the time of
-/// its last entry; and what it serves appended to each head. Whatever a verdict carries is
-/// applied: a refused act's verdict carries only what fell due on its way (§1.1), which its
-/// decider holds to.
+/// Returns `state` with `verdict` applied: every entry it appends, in the order of their
+/// revisions (what fell due on the way, the take the act lands, the act's entry, where it was not
+/// refused, and the plane's reactions that follow it); each fact the verdict carries put at its
+/// new value; each budget put at its new numbers; what it adds to each measure over a window
+/// appended at the time of its last entry; what it serves appended to each head; and each turn it
+/// moves put at its new value. Whatever a verdict carries is applied: a refused act's verdict
+/// carries only what fell due on its way (§1.1), which its decider holds to.
 #[must_use]
 pub fn apply(mut state: State, verdict: &Verdict) -> State {
-    state.entries.extend(verdict.due.iter().cloned());
-    if let Ok(entry) = &verdict.act {
-        state.entries.push(entry.clone());
-    }
-    let stepped = verdict
-        .due
-        .iter()
-        .chain(verdict.act.iter())
-        .last()
-        .map(|entry| entry.time);
+    state.entries.extend(verdict.entries().cloned());
+    let stepped = verdict.entries().last().map(|entry| entry.time);
     for fact in &verdict.facts {
         match fact {
             Fact::Role(role) => {
@@ -93,6 +91,9 @@ pub fn apply(mut state: State, verdict: &Verdict) -> State {
             .or_default()
             .push(served.clone());
     }
+    for turn in &verdict.turns {
+        state.turns.insert(turned(turn), turn.clone());
+    }
     state
 }
 
@@ -101,5 +102,21 @@ const fn held(hold: &Hold) -> &Id {
     match hold {
         Hold::Live(live) => &live.id,
         Hold::Ended(ended) => &ended.id,
+    }
+}
+
+/// Returns a turn's key: the registration that pulled it, its incarnation and its name (§4.6).
+fn turned(turn: &Turn) -> (Id, Generation, Name) {
+    match turn {
+        Turn::Open(open) => (
+            open.registration.clone(),
+            open.incarnation,
+            open.name.clone(),
+        ),
+        Turn::Ended(ended) => (
+            ended.registration.clone(),
+            ended.incarnation,
+            ended.name.clone(),
+        ),
     }
 }

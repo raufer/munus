@@ -11,7 +11,7 @@
 //! kernel compares digests and never makes one, and the kit compares none.
 
 use kernel::acts::rule::Rule;
-use kernel::acts::{Made, Stated};
+use kernel::acts::{Made, Stated, Taking};
 use kernel::saying::send::Send;
 use kernel::seats::declare::Declaration;
 use kernel::seats::take::Take;
@@ -226,7 +226,7 @@ fn take(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
         .get("seat")
         .and_then(|value| seat(value, space))
         .ok_or_else(|| "a take of a seat that is no `<role>/<point>`".to_owned())?;
-    Ok(Stated::Take(Take { seat }))
+    Ok(Stated::Take(Taking::Seat(Take { seat })))
 }
 
 /// A `send` to one seat.
