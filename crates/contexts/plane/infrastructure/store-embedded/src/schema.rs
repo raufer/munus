@@ -16,6 +16,27 @@
 //! | `fact_party` | the index by party: one row for each party a fact's envelope names |
 //! | `measure` | what each step adds to a measure, which no call reads back yet |
 //! | `seat_head` | how far each seat's head has advanced, which no call reads back yet |
+//!
+//! The second adds what a fact is found by beside its parties, and what takes no revision:
+//!
+//! | Table | What it serves |
+//! |---|---|
+//! | `fact`, its column `due` | a fact's next due time, or none; the read by due time is not built |
+//! | `fact_region` | the read by overlap of regions: one row for each region a fact covers, by its space and role and its point, or every seat of the role |
+//! | `signal` | each signal's last value for what it names: the call that reads it, and the guards of a step |
+//! | `refusal` | each count of refusals, by code, rule and author |
+//! | `last_able` | the last time the plane could admit anything, for each space |
+//!
+//! The third keeps what a step appends to a measure by the time of its step's last entry and by
+//! the kernel's values of a group, for the read of one group over a window:
+//!
+//! | Table | What it serves |
+//! |---|---|
+//! | `appended` | each amount a step adds to one group of a measure, at the time of the step's last entry; the index on the space, the measure and the group, in the order of the steps, serves the read of one group |
+//!
+//! It drops the first migration's `measure`, whose group held parties alone: until it, the store
+//! had only ever been opened in memory, so no database held a row of it. From the store on a file
+//! onward, a migration never drops what may hold data.
 
 use rusqlite::{Connection, TransactionBehavior};
 use store::Error;
@@ -64,8 +85,40 @@ CREATE TABLE seat_head (
 ) STRICT, WITHOUT ROWID;
 ";
 
+/// The second migration: a fact's due time and its regions, and what takes no revision.
+const BESIDE: &str = "
+ALTER TABLE fact ADD COLUMN due INTEGER;
+CREATE TABLE fact_region (
+    space TEXT NOT NULL, role TEXT NOT NULL, point TEXT NOT NULL, fact TEXT NOT NULL,
+    PRIMARY KEY (space, role, point, fact)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX fact_region_fact ON fact_region (space, fact);
+CREATE TABLE signal (
+    space TEXT NOT NULL, signal TEXT NOT NULL, about TEXT NOT NULL, at INTEGER NOT NULL,
+    value BLOB NOT NULL, due INTEGER,
+    PRIMARY KEY (space, signal, about)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE refusal (
+    space TEXT NOT NULL, code TEXT NOT NULL, rule TEXT NOT NULL, author TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (space, code, rule, author)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE last_able (space TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT, WITHOUT ROWID;
+";
+
+/// The third migration: what a step appends to a measure, by its time and its group.
+const APPENDED: &str = "
+DROP TABLE measure;
+CREATE TABLE appended (
+    space TEXT NOT NULL, revision INTEGER NOT NULL, place INTEGER NOT NULL,
+    measure TEXT NOT NULL, grouped TEXT NOT NULL, time INTEGER NOT NULL, amount INTEGER NOT NULL,
+    PRIMARY KEY (space, revision, place)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX appended_group ON appended (space, measure, grouped, revision, place);
+";
+
 /// Every migration, in the order it is applied.
-const MIGRATIONS: [&str; 1] = [LEDGER];
+const MIGRATIONS: [&str; 3] = [LEDGER, BESIDE, APPENDED];
 
 /// Makes the schema in a database that holds none: applies every migration and sets the
 /// schema's version, in one transaction.
@@ -106,8 +159,8 @@ mod tests {
     /// to make it again.
     ///
     /// Expected behavior:
-    /// - after the first, `user_version` is 1, the one migration's number;
-    /// - the second answers `unavailable`, and the version is still 1.
+    /// - after the first, `user_version` is 3, the number of migrations;
+    /// - the second answers `unavailable`, and the version is still 3.
     #[test]
     fn the_schema_s_version_is_the_number_of_migrations_and_a_schema_is_made_once() {
         let mut connection = Connection::open_in_memory().unwrap();
@@ -121,8 +174,8 @@ mod tests {
         let after_first = version(&connection);
         let second = make(&mut connection);
 
-        assert_eq!((first, after_first), (Ok(()), 1));
-        assert_eq!((second, version(&connection)), (Err(Error::Unavailable), 1));
+        assert_eq!((first, after_first), (Ok(()), 3));
+        assert_eq!((second, version(&connection)), (Err(Error::Unavailable), 3));
     }
 
     /// An entry is never updated nor removed, whatever asks it of the database.

@@ -17,13 +17,15 @@
 //! | `keys` | the form each key of the kernel is kept in |
 //! | `ledger` | the group of a step: the reads and the store's time |
 //! | `commit` | the one write |
-//! | `beside`, `courier`, `followers`, `operator` | the other groups |
+//! | `beside` | what takes no revision: a signal's last value, a refusal's count, the last time the plane could admit |
+//! | `courier`, `followers`, `operator` | the other groups |
 //! | `fault` | what a failure of SQLite answers |
 //!
+//! A number of the kernel is kept as SQLite's integer, so a call that names a generation, a
+//! revision, a time or an era not below 2^63 is refused whole with [`store::Error::TooLarge`].
 //! What the store has not built answers [`store::Error::NotBuilt`] and writes nothing: the read by
-//! region and by due time; a step that rests on a signal, or whose facts carry a region or a due
-//! time; a step that names a number past what SQLite's integer holds; and every call of the
-//! groups beside the ledger, of the courier, of followers and of the operator.
+//! due time; the read by a prefix or an interval of seats, and a step whose facts cover one; and
+//! every call of the courier, of followers and of the operator.
 
 mod beside;
 mod commit;

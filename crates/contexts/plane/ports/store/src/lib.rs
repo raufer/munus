@@ -6,7 +6,7 @@
 //!
 //! | Group | Trait | Its calls |
 //! |---|---|---|
-//! | a step | [`Ledger`] | a read by one of the four indexes, which also says the space's head; the store's time; the one conditional commit |
+//! | a step | [`Ledger`] | a read by one of the four indexes, which also says the space's head; one group of a measure over a window; the store's time; the one conditional commit |
 //! | what takes no revision | [`Beside`] | a signal's last value, kept and read; a refusal counted; the last time the plane could admit anything for a space, kept and read |
 //! | the courier | [`Courier`] | what is due by a time |
 //! | followers | [`Followers`] | the feed from a cursor, or the one answer that the cursor is too old; a follower's cursor, saved and read |
@@ -31,8 +31,7 @@
 //! index asked); the retirement of what lies behind a stated horizon (§9, clause 10); the
 //! removal of content for a redaction, for which content is kept apart from what the plane
 //! writes of an entry; a read of content; the start of an era at the promotion of a replica; a
-//! read of one group of a measure and of a seat's head, which a step writes and nothing reads
-//! back yet.
+//! read of a seat's head, which a step writes and nothing reads back yet.
 //! Migrations are no call: each adapter carries its own, with its schema's version. The
 //! format of an export is one for every adapter, and is stated with the first adapter that
 //! writes it.
@@ -53,6 +52,6 @@ pub use courier::{Courier, Due};
 pub use error::Error;
 pub use followers::{Fed, Feed, Followers};
 pub use ledger::{
-    Appended, By, Commit, Fact, Guard, Keys, Ledger, Moved, Read, Recorded, Row, Step,
+    Appended, By, Commit, Fact, Guard, Keys, Ledger, Moved, Read, Recorded, Row, Step, Summed,
 };
 pub use operator::{Operator, Sink, Supply};

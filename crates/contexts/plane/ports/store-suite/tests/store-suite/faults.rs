@@ -4,7 +4,9 @@
 
 use std::sync::PoisonError;
 
-use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Signal, Space, Time};
+use kernel::shape::ledger::{
+    Bookmark, Generation, Grouped, Id, Measure, Name, Revision, Signal, Space, Time, Window,
+};
 use kernel::shape::machine::{Refusal, Values};
 use kernel::shape::parties::{Author, Plane};
 use munus_store_suite::{Faults, Point};
@@ -186,4 +188,33 @@ fn the_wrapper_passes_every_other_call_through_and_says_what_its_store_lacks() {
         ]
     );
     assert_eq!(faults.lacks(), [Capability::Durability]);
+}
+
+/// The wrapper passes the read of one group over a window through to its store, though the port
+/// gives that call a default.
+///
+/// Scenario: a store that has built nothing, behind the wrapper with no point armed, asked to read
+/// one group of a measure over a rolling window; the port's default for the call answers
+/// `NotBuilt` too, so only the calls the store was asked tell the two apart (§1.4).
+///
+/// Expected behavior:
+/// - the read answers the store's `NotBuilt`;
+/// - the store was asked `sum`, once, and nothing else.
+#[test]
+fn the_wrapper_passes_the_read_of_one_group_over_a_window_through_to_its_store() {
+    let (faults, calls) = wrapped(&[]);
+    let measure = Measure {
+        name: Name("sends".to_owned()),
+    };
+
+    let answer = ready(faults.sum(
+        &space(),
+        &measure,
+        &[Grouped::About(None)],
+        Window::Rolling(Time(60)),
+        Time(100),
+    ));
+
+    assert_eq!(answer, Err(Error::NotBuilt));
+    assert_eq!(asked(&calls), ["sum"]);
 }
