@@ -293,3 +293,87 @@ fn an_observation_lists_the_entries_in_the_order_due_landed_act_and_what_follows
         }))
     );
 }
+
+/// A task's read says its custodian at a seat that parties hold by the principal that took it, and
+/// its releases, redrives, joined messages, the turn its send named, its offer and its showings as
+/// its history and the read hold them.
+///
+/// Scenario: a task at `review/space` that p1, attending `agent/k1`, took, whose history holds 2
+/// releases, 1 redrive, one joined message, the turn `u` and an offer of 500, read as `working`,
+/// attended, with 3 showings (§4.5, §13).
+///
+/// Expected behavior:
+/// - its custodian is written `p1`, the principal, and not the seat's point;
+/// - it is written with 2 releases, 1 redrive, 1 joined, the turn `u`, the offer 500 and 3
+///   showings, `working`.
+#[test]
+fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
+    use kernel::saying::send::{self, Send, Sent};
+    use kernel::shape::task::{Custodian, Custody, Milestones, Task, Working};
+    let opened = send::opened(
+        &Send {
+            to: seat("review", "space"),
+            content: Digest("x".to_owned()),
+            deadline: None,
+            budget: Vec::new(),
+            turn: None,
+            parent: None,
+        },
+        Sent {
+            act: Id("act-1".to_owned()),
+            author: Author::Plane(kernel::shape::parties::Plane),
+            sender: seat("agent", "ana"),
+            message: Id("message-1".to_owned()),
+            task: Id("task-1".to_owned()),
+            budgets: Vec::new(),
+            parent: None,
+            stamp: kernel::shape::task::Stamp::default(),
+        },
+        Time(0),
+    );
+    let Task::Waiting(waiting) = opened.task else {
+        panic!("no task waiting");
+    };
+    let mut history = waiting.history;
+    history.releases = 2;
+    history.redrives = 1;
+    history.joined = vec![Id("message-2".to_owned())];
+    history.turn = Some(Name("u".to_owned()));
+    history.offer = Some(Time(500));
+    let working = Task::Working(Working {
+        id: waiting.id,
+        envelope: waiting.envelope,
+        message: waiting.message,
+        to: waiting.to,
+        custody: Custody {
+            custodian: Custodian::Seat {
+                seat: seat("agent", "k1"),
+                principal: Principal(Name("p1".to_owned())),
+            },
+            source: Id("hold-5".to_owned()),
+            milestones: Milestones::default(),
+        },
+        taken_on: Time(0),
+        history,
+    });
+
+    let read = super::task_read(&working, (super::Position::Working, false, 3));
+
+    let field = |key: &str| read.get(key).cloned();
+    assert_eq!(field("custodian"), Some(json!("p1")));
+    assert_eq!(
+        [
+            "releases", "redrives", "joined", "turn", "offer", "showings", "position"
+        ]
+        .map(field),
+        [
+            Some(json!(2)),
+            Some(json!(1)),
+            Some(json!(1)),
+            Some(json!("u")),
+            Some(json!(500)),
+            Some(json!(3)),
+            Some(json!("working")),
+        ]
+    );
+}

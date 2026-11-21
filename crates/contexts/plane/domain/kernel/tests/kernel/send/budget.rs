@@ -26,6 +26,8 @@ fn budgeted(budget: &[(&str, i64)]) -> Made {
                 .iter()
                 .map(|(meter, amount)| (Meter(name(meter)), Amount(*amount)))
                 .collect(),
+            turn: None,
+            parent: None,
         }),
     )
 }

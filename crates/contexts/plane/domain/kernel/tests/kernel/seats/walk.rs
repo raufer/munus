@@ -87,7 +87,21 @@ impl Walk {
         let made: Made = made(who, seat, &format!("act-{}", self.acts), stated.clone());
         let named = match &stated {
             Stated::Take(munus_kernel::acts::Taking::Seat(take)) => Some(take.seat.role.clone()),
-            Stated::Rule(_) | Stated::Send(_) | Stated::Release(_) | Stated::Revoke(_) => None,
+            Stated::Take(
+                munus_kernel::acts::Taking::Task(_) | munus_kernel::acts::Taking::Amendment(_),
+            )
+            | Stated::Rule(_)
+            | Stated::Send(_)
+            | Stated::Release(_)
+            | Stated::Revoke(_)
+            | Stated::Report(_)
+            | Stated::Answer(_)
+            | Stated::Refuse(_)
+            | Stated::Cancel(_)
+            | Stated::Amend(_)
+            | Stated::Attend(_)
+            | Stated::Witness(_)
+            | Stated::Assign(_) => None,
         };
         let role = named.and_then(|name| self.state.roles.get(&name).cloned());
         let mut known = Answers::default();
@@ -184,8 +198,23 @@ impl Walk {
             .map(|registration| Chain {
                 registration: registration.clone(),
                 binding: None,
-                custody: None,
             })
+    }
+
+    /// The tasks a holder has in hand under the hold `id`: the walk opens none.
+    fn sourced(&self, id: &Id) -> Vec<munus_kernel::shape::task::Task> {
+        self.state
+            .facts
+            .values()
+            .filter_map(|fact| match fact {
+                Fact::Task(found) => Some(found),
+                Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) => None,
+            })
+            .filter(|found| {
+                munus_kernel::saying::task::custody(found).is_some_and(|held| held.source == *id)
+            })
+            .cloned()
+            .collect()
     }
 
     /// Puts the answer to `question`, read from the space, into `known`.
@@ -234,6 +263,7 @@ impl Walk {
                 known.put::<kind::Roles>((), self.state.roles.keys().cloned().collect());
             }
             Question::Signal(key) => known.put::<kind::Signal>(key.clone(), None),
+            Question::Sourced(id) => known.put::<kind::Sourced>(id.clone(), self.sourced(id)),
             Question::Revision(()) => known.put::<kind::Revision>((), self.head()),
             Question::Made((word, n)) => known.put::<kind::Made>(
                 (word.clone(), *n),
@@ -258,6 +288,7 @@ impl Walk {
             | Question::Meter(_)
             | Question::Turn(_)
             | Question::OpenTurn(_)
+            | Question::Shown(_)
             | Question::Cursor(_)
             | Question::Due(_)
             | Question::Door(_)

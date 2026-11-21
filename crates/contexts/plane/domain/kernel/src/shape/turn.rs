@@ -3,7 +3,7 @@
 
 use alloc::vec::Vec;
 
-use crate::shape::ledger::{Generation, Id, Name, Time};
+use crate::shape::ledger::{Generation, Id, Name, Revision, Time};
 use crate::shape::seats::Seat;
 
 /// **turn**: one run of an agent's model, from what it is shown to the end of what it does
@@ -30,8 +30,18 @@ pub struct Open {
     pub seat: Seat,
     /// When it opened.
     pub opened: Time,
-    /// The tasks it fetched, each held in custody at the seat when fetched.
-    pub fetched: Vec<Id>,
+    /// The tasks it fetched, each held in custody at the seat when fetched, in the order fetched.
+    pub fetched: Vec<Fetched>,
+}
+
+/// A task a turn fetched, with the revision of the pull that fetched it: a showing's place in the
+/// order, by which the line of showings counts what came since a turn that finished (§4.5).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Fetched {
+    /// The task.
+    pub task: Id,
+    /// The revision the pull saw.
+    pub revision: Revision,
 }
 
 /// A turn that has ended (§4.6, §10).
@@ -45,8 +55,10 @@ pub struct Ended {
     pub incarnation: Generation,
     /// The seat it was pulled at.
     pub seat: Seat,
-    /// The tasks it fetched.
-    pub fetched: Vec<Id>,
+    /// When it opened.
+    pub opened: Time,
+    /// The tasks it fetched, which stay its own.
+    pub fetched: Vec<Fetched>,
     /// When it ended.
     pub ended: Time,
     /// What ended it.
@@ -56,8 +68,9 @@ pub struct Ended {
 /// What ended a turn (§4.6, §10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum By {
-    /// Its runtime's `attend`, naming it: it finished for every task it fetched.
-    Attend,
+    /// Its runtime's `attend`, naming it, at the revision of the attend's entry: it finished for
+    /// every task it fetched.
+    Attend(Revision),
     /// Its stated time, an hour by default, ran out with no `attend`: it ended unfinished.
     Hour,
     /// Its registration ended, or started again: it ended unfinished.
