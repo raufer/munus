@@ -3,7 +3,7 @@
 //! count, the last time the plane could admit anything, and both from several writers at once.
 
 use kernel::shape::ledger::{Name, Signal, Time};
-use kernel::shape::machine::Refusal;
+use kernel::shape::machine::{Refusal, Values};
 use store::{Beside, Capability, Ledger, Store};
 
 use super::{Clause, begun, value};
@@ -17,10 +17,12 @@ fn refusal(code: &str, rule: Option<&str>, nearest: &[&str]) -> Refusal {
     Refusal {
         code: Name(code.to_owned()),
         rule: rule.map(|rule| Name(rule.to_owned())),
-        nearest: nearest
-            .iter()
-            .map(|near| Name((*near).to_owned()))
-            .collect(),
+        values: Values::Nearest(
+            nearest
+                .iter()
+                .map(|near| Name((*near).to_owned()))
+                .collect(),
+        ),
     }
 }
 

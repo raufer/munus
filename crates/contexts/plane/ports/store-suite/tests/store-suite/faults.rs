@@ -7,7 +7,7 @@ use std::sync::PoisonError;
 use kernel::shape::ledger::{
     Bookmark, Generation, Grouped, Id, Measure, Name, Revision, Signal, Space, Time, Window,
 };
-use kernel::shape::machine::Refusal;
+use kernel::shape::machine::{Refusal, Values};
 use kernel::shape::parties::{Author, Plane};
 use munus_store_suite::{Faults, Point};
 use store::{
@@ -143,7 +143,7 @@ fn the_wrapper_passes_every_other_call_through_and_says_what_its_store_lacks() {
     let refusal = Refusal {
         code: Name("full".to_owned()),
         rule: None,
-        nearest: Vec::new(),
+        values: Values::None,
     };
 
     let answers = [

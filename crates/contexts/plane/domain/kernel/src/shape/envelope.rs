@@ -3,7 +3,6 @@
 //! stands is its kind's own position, such as a task's or a hold's, which carries the
 //! envelope; the envelope's `observed` holds what was recorded about it.
 
-use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::shape::ledger::{Budget, Digest, Generation, Id, Name, Time};
@@ -141,24 +140,28 @@ pub enum End {
 }
 
 /// What an author's act stated (§1.1, §1.2): what it stated that is no fact, in the act's own
-/// order; its typed fields, as they were said; and the budget it gives, on each meter (§1.5).
+/// order; each value it named, with its name; and the budget it gives, on each meter (§1.5).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Declared {
     /// What the act stated that is no fact, in its own order: the bare part of `declared`.
     pub said: Vec<Said>,
-    /// Each typed field, by its declared name, as it was said.
-    pub fields: Vec<(Name, String)>,
+    /// Each value it named, as the pair of the name and the value said, which `declared` writes
+    /// after the bare part in the order of the names: a typed field by its declared name among
+    /// them.
+    pub fields: Vec<(Name, Said)>,
     /// The budget given, on each meter.
     pub budgets: Vec<Budget>,
 }
 
-/// One thing an act stated that is no fact, as `declared` writes it bare (§1.1).
+/// One thing an act stated, as `declared` writes it (§1.1): bare, or as the value of a pair.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Said {
-    /// A name: a role's, a point's, a kind's.
+    /// A name: a role's, a point's, a kind's, a field's value as it was said.
     Name(Name),
     /// A seat.
     Seat(Seat),
+    /// A number: a deadline, an amount.
+    Number(i64),
 }
 
 /// What was recorded about a fact, by the plane or a witness (§1.2, §4.5, §6.4).
