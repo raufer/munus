@@ -149,7 +149,7 @@ The model runs beside the replayer as a child process, `models/reference/record/
 - **withdrawn**: the kernel answers the step as not built; the model drops it, as if never drawn, and draws again. The model is a pure state machine, so its state stands as it was;
 - **kept, with reads unread**: a read the kernel has not built, at the step that first states it, is never stated again.
 
-A read that the kernel answered at an earlier step and answers as not built now is a difference, never a read left unread, since a kernel that lost a thing reads it as one no party attends. So a walk keeps to what the kernel has built, and goes further as the kernel builds more.
+A stop as not built is the kernel's declared boundary, by a step's form or by the state it meets. So a read that an earlier step answered and that is not built now, as when the thing it names has fallen due or its seat has no one to read it by, is left unread too, and counted apart: a run's notes say how many of the reads left unread were answered before, so that a read that stops being answered shows even where nothing differed. It is not read again in that walk, even if the state comes back. A step kept before that no longer replays is a difference. So a walk keeps to what the kernel has built, and goes further as the kernel builds more.
 
 Beside the reads, the replayer reads the kernel's own state after every step: it must be the fold of the verdicts from the start, and so from every point a backup could be taken. A fault in the state that no answer and no read shows is so found at the step that makes it.
 

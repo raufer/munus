@@ -10,6 +10,17 @@
 //! the text answers otherwise than the model, by a ruling on the text; it is counted by its
 //! clause, withdrawn, and never walked. A walk that differs asks nothing more: the next `walk`
 //! starts afresh.
+//!
+//! A stop as not built is the driver's declared boundary, by a step's form or by the state it
+//! meets: the walk judges what the kernel answers and counts what it does not. So a read the
+//! driver stops at the newest step is left unread, whether that step states it first or an
+//! earlier step stated and answered it; the second is counted apart, by its words, so that a
+//! read that stops being answered shows in the notes of a run that found no difference. A read
+//! answered before and left unread is taken out of every line the walk kept, which then replay
+//! without it, and the model never states it again. So a read left unread by the state is not
+//! read again in that walk even if the state comes back to one its reader can read: the walk
+//! loses that read's reach from that step to its end. A replay of the lines kept that stops at an
+//! earlier step stays a difference: those lines no longer replay.
 
 use std::collections::BTreeMap;
 
@@ -44,8 +55,10 @@ pub struct Census {
     pub kept: u64,
     /// The steps withdrawn, by what was not built.
     pub withdrawn: BTreeMap<String, u64>,
-    /// The reads left unread, by what was not built.
+    /// The reads left unread that the step stopped at stated first, by what was not built.
     pub unread: BTreeMap<String, u64>,
+    /// The reads left unread that an earlier step had stated and answered, by what was not built.
+    pub answered: BTreeMap<String, u64>,
     /// The steps the model gave as known differences, by their clause, never walked.
     pub known: BTreeMap<String, u64>,
 }
@@ -57,6 +70,7 @@ impl Census {
         for (mine, theirs) in [
             (&mut self.withdrawn, &other.withdrawn),
             (&mut self.unread, &other.unread),
+            (&mut self.answered, &other.answered),
             (&mut self.known, &other.known),
         ] {
             for (what, count) in theirs {
@@ -131,7 +145,7 @@ pub fn walk(
             model.say(&json!({"withdrawn": true}))?;
             continue;
         }
-        match answer(&lines, &mut candidate, judge, &mut census)? {
+        match answer(&mut lines, &mut candidate, judge, &mut census)? {
             Answer::Kept(unread) => {
                 lines.push(candidate);
                 census.kept = census.kept.saturating_add(1);
@@ -158,7 +172,7 @@ pub fn walk(
 /// Replays the lines kept with `candidate` and decides what becomes of it. A read not built at
 /// the step that first states it is taken out of the candidate, and the candidate replayed again.
 fn answer(
-    lines: &[Value],
+    lines: &mut [Value],
     candidate: &mut Value,
     judge: &mut impl FnMut(&Vector) -> Replayed,
     census: &mut Census,
@@ -197,14 +211,19 @@ fn answer(
                         why: format!("an earlier step, kept before, is now not built: {not_built}"),
                     }));
                 };
-                if let Some(earlier) = stated(lines, &query) {
-                    return Ok(Answer::Differed(Ended::Differed {
-                        line,
-                        at,
-                        why: format!(
-                            "the read was answered at step {earlier}, and is now not built: {not_built}"
-                        ),
-                    }));
+                if unread.contains(&query) {
+                    return Err(Fault(format!(
+                        "the read {query} is left unread, and the replay still asks it"
+                    )));
+                }
+                if stated(lines, &query).is_some() {
+                    for kept in lines.iter_mut() {
+                        unstate(kept, &query);
+                    }
+                    unstate(candidate, &query);
+                    count(&mut census.answered, &not_built);
+                    unread.push(query);
+                    continue;
                 }
                 if !unstate(candidate, &query) {
                     return Err(Fault(format!(
