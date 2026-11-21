@@ -8,7 +8,7 @@ use store::{Beside, Guard, Kept, Ledger};
 use super::{Clause, begun, resting, value};
 use crate::calls::{commit, head_is, unwritten};
 use crate::factory::{answered, fresh};
-use crate::fixture::{at, id, space};
+use crate::fixture::{EMPTY, at, id, space};
 use crate::{Broken, Factory, Ran, judge};
 
 /// Returns a signal's last value, or what the store answered in place of it.
@@ -21,7 +21,8 @@ async fn last<B: Beside>(
     answered("signal", store.signal(s, signal, about).await)
 }
 
-/// Keeps a signal's value, or says what the store answered in place of it.
+/// Keeps a signal's value, decided at the empty head, or says what the store answered in place
+/// of it: no thing these clauses name has a due time to move.
 async fn keep<B: Beside>(
     store: &B,
     s: &Space,
@@ -29,7 +30,7 @@ async fn keep<B: Beside>(
     about: &Id,
     kept: Kept,
 ) -> Result<(), String> {
-    answered("keep", store.keep(s, signal, about, kept).await)
+    answered("keep", store.keep(s, signal, about, kept, EMPTY).await)
 }
 
 /// Holds that a signal's last value is kept in place of the one before, whatever its time, for

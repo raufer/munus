@@ -150,7 +150,7 @@ fn the_wrapper_passes_every_other_call_through_and_says_what_its_store_lacks() {
         ready(faults.read(&s, By::Due(Time(0)))).err(),
         ready(faults.time()).err(),
         ready(faults.commit(step())).err(),
-        ready(faults.keep(&s, Signal::Heartbeat, &about, kept)).err(),
+        ready(faults.keep(&s, Signal::Heartbeat, &about, kept, empty())).err(),
         ready(faults.signal(&s, Signal::Heartbeat, &about)).err(),
         ready(faults.count(&s, &refusal, &Author::Plane(Plane))).err(),
         ready(faults.keep_last_able(&s, Time(0))).err(),

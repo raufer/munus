@@ -217,6 +217,7 @@ impl Beside for Nothing {
         _: Signal,
         _: &Id,
         _: Kept,
+        _: Bookmark,
     ) -> impl Future<Output = Result<(), Error>> + Send {
         self.not_built("keep")
     }

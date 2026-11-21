@@ -2,23 +2,29 @@
 //! The clauses of the courier: what is due by a time, in every space and by the index of due
 //! time, against the time asked and never the store's own clock (§8.2).
 //!
-//! Each clause writes facts with their due times, or keeps signals with the next due time of
-//! their value, and asks what is due after each stage, twice, since nothing reserves an item. A
-//! fact falls due by its own key, and a signal by its last value's; how the two combine for one
-//! thing is not settled, so no clause names a thing by both. What the clauses write and ask is
-//! a plan, in `plan`, which the suite's own tests hold against what a right store answers.
+//! A fact has one due time at most, so it is one item of the due list: a step makes, moves or
+//! removes it, and a signal kept with a due time moves one that stands, where the fact's last step
+//! is at or before the bookmark the signal was decided at. Each clause writes facts with their due
+//! times and keeps signals, and asks what is due after each stage, twice, since nothing reserves
+//! an item, and of each space by due time where the answer is whole. What the clauses write and
+//! ask is a plan, in `plan`, which the suite's own tests hold against what a right store answers
+//! and against each wrong rule they name.
 
 mod plan;
 
 use kernel::shape::ledger::Time;
-use store::{Beside, By, Courier, Keys, Ledger};
+use store::{Beside, By, Courier, Error, Keys, Ledger};
 
-use crate::calls::{Clock, commit, found_at, opened};
+use crate::calls::{Clock, commit, found_at, opened, read};
+use crate::factory::answered;
 use crate::fixture::{EMPTY, at, author, entry, fact, space, step};
 use crate::{Broken, Factory, Ran, Run, judge};
 
 /// How far past the store's time the far fact falls due.
 const FAR: u64 = 1_000_000;
+
+/// The least number a store's integer does not hold: 2^63.
+const PAST: u64 = 1 << 63;
 
 /// Names each clause of the courier, as its function is named.
 ///
@@ -27,7 +33,7 @@ const FAR: u64 = 1_000_000;
 /// ```
 /// use munus_store_suite::courier::Clause;
 ///
-/// assert_eq!(Clause::ALL.len(), 5);
+/// assert_eq!(Clause::ALL.len(), 7);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
@@ -37,8 +43,12 @@ pub enum Clause {
     WhatIsDueComesEarliestFirstAcrossSpacesAtMostTheLimit,
     /// [`what_is_due_follows_each_step_that_moves_it_and_nothing_reserves_it`].
     WhatIsDueFollowsEachStepThatMovesItAndNothingReservesIt,
-    /// [`a_signal_s_next_due_time_is_due_until_its_next_value_moves_it`].
-    ASignalSNextDueTimeIsDueUntilItsNextValueMovesIt,
+    /// [`a_signal_moves_its_fact_s_due_time_where_the_fact_has_not_moved_since_it_was_decided`].
+    ASignalMovesItsFactSDueTimeWhereTheFactHasNotMovedSinceItWasDecided,
+    /// [`a_signal_never_makes_or_removes_a_fact_s_due_time`].
+    ASignalNeverMakesOrRemovesAFactSDueTime,
+    /// [`every_kind_of_signal_about_one_fact_moves_its_one_item`].
+    EveryKindOfSignalAboutOneFactMovesItsOneItem,
     /// [`a_read_by_due_time_answers_the_facts_of_the_space_due_by_it`].
     AReadByDueTimeAnswersTheFactsOfTheSpaceDueByIt,
 }
@@ -49,7 +59,9 @@ impl Clause {
         Self::WhatIsDueIsReadByTheTimeAskedAndNeverTheStoreSClock,
         Self::WhatIsDueComesEarliestFirstAcrossSpacesAtMostTheLimit,
         Self::WhatIsDueFollowsEachStepThatMovesItAndNothingReservesIt,
-        Self::ASignalSNextDueTimeIsDueUntilItsNextValueMovesIt,
+        Self::ASignalMovesItsFactSDueTimeWhereTheFactHasNotMovedSinceItWasDecided,
+        Self::ASignalNeverMakesOrRemovesAFactSDueTime,
+        Self::EveryKindOfSignalAboutOneFactMovesItsOneItem,
         Self::AReadByDueTimeAnswersTheFactsOfTheSpaceDueByIt,
     ];
 
@@ -66,8 +78,14 @@ impl Clause {
             Self::WhatIsDueFollowsEachStepThatMovesItAndNothingReservesIt => {
                 "what_is_due_follows_each_step_that_moves_it_and_nothing_reserves_it"
             }
-            Self::ASignalSNextDueTimeIsDueUntilItsNextValueMovesIt => {
-                "a_signal_s_next_due_time_is_due_until_its_next_value_moves_it"
+            Self::ASignalMovesItsFactSDueTimeWhereTheFactHasNotMovedSinceItWasDecided => {
+                "a_signal_moves_its_fact_s_due_time_where_the_fact_has_not_moved_since_it_was_decided"
+            }
+            Self::ASignalNeverMakesOrRemovesAFactSDueTime => {
+                "a_signal_never_makes_or_removes_a_fact_s_due_time"
+            }
+            Self::EveryKindOfSignalAboutOneFactMovesItsOneItem => {
+                "every_kind_of_signal_about_one_fact_moves_its_one_item"
             }
             Self::AReadByDueTimeAnswersTheFactsOfTheSpaceDueByIt => {
                 "a_read_by_due_time_answers_the_facts_of_the_space_due_by_it"
@@ -81,22 +99,32 @@ impl Clause {
         match self {
             Self::WhatIsDueIsReadByTheTimeAskedAndNeverTheStoreSClock => {
                 "what is due is what falls due at or before the time asked, earlier or later than \
-                 the store's own clock (§8.2)"
+                 the store's own clock, and a time past 2^63 is too large (§8.2)"
             }
             Self::WhatIsDueComesEarliestFirstAcrossSpacesAtMostTheLimit => {
                 "what is due comes from every space, the earliest first, at most the limit asked"
             }
             Self::WhatIsDueFollowsEachStepThatMovesItAndNothingReservesIt => {
-                "what is due follows each step that moves a fact's due time, a refused step moves \
-                 none, and nothing reserves or expires an item (§9, clause 10)"
+                "what is due follows each step that makes, moves or removes a fact's due time, a \
+                 refused step moves none, and nothing reserves or expires an item (§9, clause 10)"
             }
-            Self::ASignalSNextDueTimeIsDueUntilItsNextValueMovesIt => {
-                "a signal's next due time, for a thing that carries no due fact, is due until the \
-                 signal's next value moves it (§1.3)"
+            Self::ASignalMovesItsFactSDueTimeWhereTheFactHasNotMovedSinceItWasDecided => {
+                "a signal moves its fact's due time, earlier or later, where the fact's last step \
+                 is at or before the bookmark it was decided at, and otherwise is kept and moves \
+                 nothing (§1.3)"
+            }
+            Self::ASignalNeverMakesOrRemovesAFactSDueTime => {
+                "a signal never makes or removes a fact's due time: one that states none, one \
+                 about a fact with none or about no fact, and a late one about a fact a step \
+                 cleared move nothing (§1.3)"
+            }
+            Self::EveryKindOfSignalAboutOneFactMovesItsOneItem => {
+                "every kind of signal about one fact moves its one item of the due list, the last \
+                 kept standing (§1.3)"
             }
             Self::AReadByDueTimeAnswersTheFactsOfTheSpaceDueByIt => {
-                "a read by due time answers each fact of the space that falls due at or before \
-                 the time, and no other"
+                "a read by due time answers each fact of the space whose due time has come by the \
+                 time, and no other, and a time past 2^63 is too large"
             }
         }
     }
@@ -128,8 +156,17 @@ where
         Clause::WhatIsDueFollowsEachStepThatMovesItAndNothingReservesIt => {
             what_is_due_follows_each_step_that_moves_it_and_nothing_reserves_it(factory).await
         }
-        Clause::ASignalSNextDueTimeIsDueUntilItsNextValueMovesIt => {
-            a_signal_s_next_due_time_is_due_until_its_next_value_moves_it(factory).await
+        Clause::ASignalMovesItsFactSDueTimeWhereTheFactHasNotMovedSinceItWasDecided => {
+            a_signal_moves_its_fact_s_due_time_where_the_fact_has_not_moved_since_it_was_decided(
+                factory,
+            )
+            .await
+        }
+        Clause::ASignalNeverMakesOrRemovesAFactSDueTime => {
+            a_signal_never_makes_or_removes_a_fact_s_due_time(factory).await
+        }
+        Clause::EveryKindOfSignalAboutOneFactMovesItsOneItem => {
+            every_kind_of_signal_about_one_fact_moves_its_one_item(factory).await
         }
         Clause::AReadByDueTimeAnswersTheFactsOfTheSpaceDueByIt => {
             a_read_by_due_time_answers_the_facts_of_the_space_due_by_it(factory).await
@@ -165,12 +202,13 @@ where
 }
 
 /// Holds that what is due is what falls due at or before the time asked, earlier or later than
-/// the store's own clock (§8.2).
+/// the store's own clock, and that a time past 2^63 is too large (§8.2).
 ///
 /// Facts fall due at 1, 2 and 3, one a million seconds past the store's time, and one never.
 /// Asked by 2, the store gives the first two, the one at 2 included; asked by the far time, all
 /// four; asked by 0, none. A store that answers by its own clock in place of the time asked gives
-/// another answer to one of these, whatever its clock reads.
+/// another answer to one of these, whatever its clock reads. Asked by 2^63 - 1 it gives all four,
+/// and by 2^63 it answers `too_large`.
 ///
 /// # Errors
 ///
@@ -182,8 +220,23 @@ where
     F::Opened: Ledger + Beside + Courier,
 {
     let clause = Clause::WhatIsDueIsReadByTheTimeAskedAndNeverTheStoreSClock;
-    let found = planned(factory, |now| plan::asked(now.0.saturating_add(FAR))).await;
-    clause.judged(found)
+    let found = async {
+        let (_place, store, _, era) = opened(factory).await?;
+        let now = Clock::default().read(&store, "before the plan").await?;
+        let far = now.0.saturating_add(FAR);
+        let stages = plan::asked(far);
+        plan::carried(&store, era, now, &stages).await?;
+        let all = stages
+            .first()
+            .and_then(|stage| stage.asks.get(1))
+            .map_or_else(Vec::new, plan::answer);
+        let largest = answered("due", store.due(Time(PAST - 1), 100).await)?;
+        judge::due("what is due by 2^63 - 1", &largest, &all)?;
+        let past = store.due(Time(PAST), 100).await;
+        judge::equal("what is due by 2^63", &past, &Err(Error::TooLarge))?;
+        Ok(Ran::Held)
+    };
+    clause.judged(found.await)
 }
 
 /// Holds that what is due comes from every space, the earliest first, at most the limit asked.
@@ -206,8 +259,8 @@ where
     clause.judged(planned(factory, |_| plan::spread()).await)
 }
 
-/// Holds that what is due follows each step that moves a fact's due time, a refused step moves
-/// none, and nothing reserves or expires an item (§9, clause 10).
+/// Holds that what is due follows each step that makes, moves or removes a fact's due time, a
+/// refused step moves none, and nothing reserves or expires an item (§9, clause 10).
 ///
 /// Two facts fall due; a step moves one later, a step clears the other, a refused step would
 /// make a third due and clear the first, and a step in another space makes one due there. After
@@ -227,35 +280,81 @@ where
     clause.judged(planned(factory, |_| plan::moved()).await)
 }
 
-/// Holds that a signal's next due time, for a thing that carries no due fact, is due until the
-/// signal's next value moves it (§1.3).
+/// Holds that a signal moves its fact's due time, earlier or later, where the fact's last step
+/// is at or before the bookmark it was decided at, and otherwise is kept and moves nothing
+/// (§1.3).
 ///
-/// A heartbeat about a thing that no fact makes due is kept falling due at 5, then at 50, then at
-/// 30, then with no due time, beside another in another space; after each, what is due names the
-/// thing at its last value's due time alone, and none after the last. A heartbeat and a progress
-/// about one thing, each with a due time, are each an item, until each is kept with none. How a
-/// signal's due time and a fact's combine for one thing is not settled, so no thing here carries
-/// a due fact.
+/// A heartbeat decided at its fact's last move moves the due time later; one decided at a later
+/// head, after a step that moved another fact, moves it earlier; one decided before a step that
+/// moved its fact moves nothing, nor does one decided before a step that stated the same due time
+/// again; one decided before a refused step moves it, since a refused step moves nothing; after a
+/// step that began a later generation, one decided there moves it and one decided at a greater
+/// revision of the earlier generation moves nothing; and one about a fact of another space moves
+/// nothing. A fact of the same id in another space is never moved. Every value is kept and read
+/// back.
 ///
 /// # Errors
 ///
 /// [`Broken`] when the store does not hold it.
-pub async fn a_signal_s_next_due_time_is_due_until_its_next_value_moves_it<F: Factory>(
+pub async fn a_signal_moves_its_fact_s_due_time_where_the_fact_has_not_moved_since_it_was_decided<
+    F: Factory,
+>(
     factory: &F,
 ) -> Result<Ran, Broken>
 where
     F::Opened: Ledger + Beside + Courier,
 {
-    let clause = Clause::ASignalSNextDueTimeIsDueUntilItsNextValueMovesIt;
-    clause.judged(planned(factory, |_| plan::signalled()).await)
+    let clause = Clause::ASignalMovesItsFactSDueTimeWhereTheFactHasNotMovedSinceItWasDecided;
+    clause.judged(planned(factory, |_| plan::moves()).await)
 }
 
-/// Holds that a read by due time answers each fact of the space that falls due at or before the
-/// time, and no other.
+/// Holds that a signal never makes or removes a fact's due time (§1.3).
+///
+/// A heartbeat that states no due time leaves its fact's; heartbeats and a progress about a fact
+/// with no due time, and a heartbeat about no fact, list nothing; heartbeats about a fact whose
+/// due time a step cleared, decided after that step or before it, bring nothing back; and a step
+/// that then makes a due time for a fact about which values were kept lists the step's alone.
+///
+/// # Errors
+///
+/// [`Broken`] when the store does not hold it.
+pub async fn a_signal_never_makes_or_removes_a_fact_s_due_time<F: Factory>(
+    factory: &F,
+) -> Result<Ran, Broken>
+where
+    F::Opened: Ledger + Beside + Courier,
+{
+    let clause = Clause::ASignalNeverMakesOrRemovesAFactSDueTime;
+    clause.judged(planned(factory, |_| plan::kept_alone()).await)
+}
+
+/// Holds that every kind of signal about one fact moves its one item of the due list, the last
+/// kept standing (§1.3).
+///
+/// A heartbeat and then a progress about one fact, each stating a due time, leave one item at the
+/// progress's time, under a limit of one too; the heartbeat kept stating none leaves it there;
+/// and the heartbeat stating another time moves it again.
+///
+/// # Errors
+///
+/// [`Broken`] when the store does not hold it.
+pub async fn every_kind_of_signal_about_one_fact_moves_its_one_item<F: Factory>(
+    factory: &F,
+) -> Result<Ran, Broken>
+where
+    F::Opened: Ledger + Beside + Courier,
+{
+    let clause = Clause::EveryKindOfSignalAboutOneFactMovesItsOneItem;
+    clause.judged(planned(factory, |_| plan::kinds()).await)
+}
+
+/// Holds that a read by due time answers each fact of the space whose due time has come by the
+/// time, and no other, and that a time past 2^63 is too large.
 ///
 /// Facts of one space fall due at 1, 2 and 3, one never, and a fact of another space at 1. A
 /// read of the first space by 2 finds the two due by 2, at its head; by 3, the three; by 0, none;
-/// the other space by 2 finds its own; a space with no entry finds none at the empty head.
+/// by 2^63 - 1, the three; by 2^63 it answers `too_large`; the other space by 2 finds its own; a
+/// space with no entry finds none at the empty head.
 ///
 /// # Errors
 ///
@@ -296,6 +395,10 @@ where
             let three = [("d1", b"d1".as_slice()), ("d2", b"d2"), ("d3", b"d3")];
             found_at(&store, &a, by(3), &three, at(1, 1)).await?;
             found_at(&store, &a, by(0), &[], at(1, 1)).await?;
+            found_at(&store, &a, by(PAST - 1), &three, at(1, 1)).await?;
+            let past = read(&store, &a, by(PAST)).await;
+            let refused = past.map_err(|found| found.ends_with("answered `too_large`"));
+            judge::equal("a read by due time by 2^63", &refused.err(), &Some(true))?;
             found_at(&store, &b, by(2), &[("e1", b"e1")], at(1, 1)).await?;
             found_at(&store, &space("c"), by(2), &[], EMPTY).await?;
             Ok(Ran::Held)
