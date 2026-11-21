@@ -182,7 +182,9 @@ pub fn reach(text: &str, stated: &[String]) -> Vec<Finding> {
         return Vec::new();
     };
     // By id, so that which stated job is said to read another does not hang
-    // on the order in which the parser keeps a mapping.
+    // on the order the jobs are written in: GitHub runs them by `needs`
+    // whatever that order, so a reorder that changes nothing it runs changes
+    // no finding's words.
     let mut jobs = parsed::jobs(&document);
     jobs.sort_by_key(|(id, _)| *id);
     let is_stated = |id: &str| stated.iter().any(|one| one == id);
