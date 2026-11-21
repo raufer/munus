@@ -6,6 +6,7 @@
 
 pub mod acts;
 mod guards;
+mod holders;
 mod owing;
 mod parent;
 pub mod properties;

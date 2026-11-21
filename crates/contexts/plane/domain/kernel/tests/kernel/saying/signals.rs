@@ -334,3 +334,27 @@ fn a_cursor_of_a_task_its_author_does_not_hold_keeps_nothing() {
     assert_eq!(heard.map(|heard| heard.kept), Ok(Ok(None)));
     assert!(world.state.cursors.is_empty());
 }
+
+/// A pull fetches only a task at the seat it pulls at: a task at a seat that parties hold, which
+/// its puller took on as the agent's seat it pulls at, is not held there, as the model refuses it.
+///
+/// Scenario: ana sends `x` to `review/space`, which bo holds as `agent/bo`; bo takes it as
+/// `agent/bo`, so its custodian is that agent's seat; bo pulls `u` at `agent/bo` fetching it
+/// (§4.6).
+///
+/// Expected behavior:
+/// - the pull is refused `not_held`, and no turn is kept.
+#[test]
+fn a_pull_of_a_task_at_another_seat_its_puller_took_as_the_seat_it_pulls_at_is_not_held() {
+    let mut world = sent(&seat("review", "space"));
+    world.must(
+        "bo",
+        Some(seat("agent", "bo")),
+        Stated::Take(Taking::Task(one())),
+    );
+
+    let heard = world.signal::<Fetch>(&pull("bo", "u", &["task-1"]));
+
+    assert_eq!(code(&heard), Some("not_held".to_owned()));
+    assert!(world.state.turns.is_empty());
+}

@@ -75,12 +75,13 @@ impl Decider for Fetch {
                         "what falls due on the task: the end at its deadline",
                     )));
                 }
+                // A task set aside waits with the plane and has no custodian
+                // (`saying::custody::aside`), so it is never held.
                 Some(task) => {
                     read::to(task) == &pull.seat
                         && read::custody(task).is_some_and(|custody| {
                             on::is(&custody.custodian, principal, &pull.seat)
                         })
-                        && read::position(task) != read::Position::SetAside
                 }
                 None => false,
             };
