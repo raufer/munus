@@ -5,7 +5,10 @@ use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{Fact, Id, Measure, Name, Space, Time};
 use kernel::shape::parties::{Capacity, Chain, Principal};
 use kernel::shape::seats::{Hold, Seat};
-use kernel::shape::task::{Closed, Ending, Task};
+use kernel::shape::task::{
+    By, Closed, Custodian, Custody, Ending, Gated, Milestones, Reason, Taken, Task, Waiting,
+    Working,
+};
 use serde_json::{Map, Value, json};
 
 use crate::driver::{Built, Driver};
@@ -68,12 +71,13 @@ fn read(space: &Kernel, query: Value) -> Result<Value, String> {
 
 /// A step of time moves the clock and nothing else.
 ///
-/// Scenario: the space of `sent`, then a step of time of 20 seconds, and a step of time whose
-/// advance is no whole number (§5).
+/// Scenario: the space of `sent`, then a step of time of 20 seconds and, after it, one of 15; and
+/// a step of time whose advance is no whole number (§5).
 ///
 /// Expected behavior:
 /// - the first is `ok`, appends no entry, and leaves the clock at 20 and the state as it was;
-/// - the second is not built, in words that say why.
+/// - the second moves the clock on from there, to 35, and the state stays as it was;
+/// - a step whose advance is no whole number is not built, in words that say why.
 #[test]
 fn a_step_of_time_moves_the_clock_and_nothing_else() {
     let before = after(&sent());
@@ -93,6 +97,11 @@ fn a_step_of_time_moves_the_clock_and_nothing_else() {
         ("ok", 0)
     );
     assert_eq!((space.now.0, &space.state), (20, &before.state));
+    let again = driver.step(space, &step(&json!({"do": "time", "advance": 15})));
+    let Ok(Built::Answered((later, _))) = again else {
+        panic!("not taken: {again:?}");
+    };
+    assert_eq!((later.now.0, &later.state), (35, &before.state));
     assert_eq!(
         odd.ok().and_then(|odd| match odd {
             Built::NotBuilt(what) => Some(what),
@@ -193,6 +202,117 @@ fn a_task_that_has_ended_names_nothing_due() {
             .map(|seen| seen["position"].clone()),
         Some(json!("closed"))
     );
+}
+
+/// A task past its deadline is looked at in each open position, and in no way of closing.
+///
+/// Scenario: the space of `sent` after 40 seconds, its task past its deadline of 30, put by hand
+/// in each open position: gated at a cap of its address, waiting at the plane, taken under
+/// `hold-2` at `agent/bo`, and taken on there; and closed at 10 in each way: completed by
+/// attention, an answer or a report, refused as declined, failed or gone, canceled, and expired.
+/// Each is the answer to a read of the task, and the space's task under a count of open tasks
+/// (§4.2, §4.5, §5).
+///
+/// Expected behavior:
+/// - each open position is in the words of a task past its deadline, read and counted;
+/// - each closed one names nothing due, read or counted.
+#[test]
+fn a_task_past_its_deadline_is_looked_at_in_each_open_position_and_no_closed_one() {
+    let mut steps = sent();
+    steps.push(json!({"do": "time", "advance": 40}));
+    let space = after(&steps);
+    let id = Id("task-1".to_owned());
+    let Some(Fact::Task(Task::Waiting(waiting))) = space.state.facts.get(&id).cloned() else {
+        panic!("no waiting task");
+    };
+    let (open, closed) = positions(&waiting);
+    let count = (
+        Measure {
+            name: Name("unattended".to_owned()),
+        },
+        Vec::new(),
+        Time(0),
+    );
+    let looked = |task: &Task| {
+        let mut known = Answers::default();
+        known.put::<kind::Task>(id.clone(), Some(task.clone()));
+        known.put::<kind::Measure>(count.clone(), 0);
+        let mut counted = space.clone();
+        counted
+            .state
+            .facts
+            .insert(id.clone(), Fact::Task(task.clone()));
+        (
+            super::past(&space, &Question::Task(id.clone()), &known),
+            super::past(&counted, &Question::Measure(count.clone()), &known),
+        )
+    };
+
+    for task in &open {
+        assert_eq!(
+            looked(task),
+            (Some(super::TASK), Some(super::TASK)),
+            "{task:?}"
+        );
+    }
+    for task in &closed {
+        assert_eq!(looked(task), (None, None), "{task:?}");
+    }
+}
+
+/// Returns `waiting` in each open position, gated, waiting, taken under `hold-2` at the address
+/// and taken on there at 5; and closed at 10 in each of the eight ways of closing.
+fn positions(waiting: &Waiting) -> ([Task; 4], [Task; 8]) {
+    let custody = Custody {
+        custodian: Custodian::Seat(waiting.to.clone()),
+        source: Id("hold-2".to_owned()),
+        milestones: Milestones::default(),
+    };
+    let open = [
+        Task::Gated(Gated {
+            id: waiting.id.clone(),
+            envelope: waiting.envelope.clone(),
+            message: waiting.message.clone(),
+            to: waiting.to.clone(),
+        }),
+        Task::Waiting(waiting.clone()),
+        Task::Taken(Taken {
+            id: waiting.id.clone(),
+            envelope: waiting.envelope.clone(),
+            message: waiting.message.clone(),
+            to: waiting.to.clone(),
+            custody: custody.clone(),
+        }),
+        Task::Working(Working {
+            id: waiting.id.clone(),
+            envelope: waiting.envelope.clone(),
+            message: waiting.message.clone(),
+            to: waiting.to.clone(),
+            custody,
+            taken_on: Time(5),
+        }),
+    ];
+    let closed = [
+        Ending::Completed(By::Attention),
+        Ending::Completed(By::Answer),
+        Ending::Completed(By::Report),
+        Ending::Refused(Reason::Declined),
+        Ending::Refused(Reason::Failed),
+        Ending::Refused(Reason::Gone),
+        Ending::Canceled,
+        Ending::Expired,
+    ]
+    .map(|ending| {
+        Task::Closed(Closed {
+            id: waiting.id.clone(),
+            envelope: waiting.envelope.clone(),
+            message: waiting.message.clone(),
+            to: waiting.to.clone(),
+            ended: Time(10),
+            ending,
+        })
+    });
+    (open, closed)
 }
 
 /// The answers by hand of the test below, over `space`: cy's hold `hold-3` as the hold, the holds

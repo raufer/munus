@@ -60,3 +60,30 @@ fn a_release_and_a_revoke_of_a_hold_are_the_kernel_s_and_a_release_of_a_task_is_
     );
     assert_eq!(stated(&task), Err("act release".to_owned()));
 }
+
+/// A release or a revoke of a hold that carries a key beyond its own is not built, in words that
+/// name the key.
+///
+/// Scenario: bo, as `agent/bo`, releases `@hold2` stating a ground, which a release does not
+/// take; and the owner revokes `@hold7` on the ground `policy`, stating a number of units, which
+/// a revoke does not take (§3.3, rule 4; §7).
+///
+/// Expected behavior:
+/// - the release is not built, in the words of the field `ground`;
+/// - the revoke is not built, in the words of the field `units`.
+#[test]
+fn a_release_or_a_revoke_of_a_hold_with_a_key_beyond_its_own_is_not_built() {
+    let release = json!({"do": "act", "act": "release", "by": "bo", "as": "agent/bo",
+                         "hold": "@hold2", "ground": "policy"});
+    let revoke = json!({"do": "act", "act": "revoke", "by": "owner", "as": null,
+                        "hold": "@hold7", "ground": "policy", "units": 2});
+
+    assert_eq!(
+        stated(&release),
+        Err("act release: the field `ground`".to_owned())
+    );
+    assert_eq!(
+        stated(&revoke),
+        Err("act revoke: the field `units`".to_owned())
+    );
+}

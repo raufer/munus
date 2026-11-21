@@ -18,7 +18,25 @@ use munus_kernel::shape::turn::{Item, Served};
 
 use crate::talk::{agent, name, principal, seat};
 
-/// A space that holds bo's registration of `agent/bo`, taken at revision 1 at time 0.
+/// What `agent/bo`'s head was served before any signal: a notice of `hold-0`.
+fn served_before() -> Served {
+    Served {
+        seat: seat("agent", "bo"),
+        word: Item::Notice,
+        fact: Id("hold-0".to_owned()),
+    }
+}
+
+/// The heartbeat about `hold-1` kept before any signal of these tests: at time 5, next due at 35.
+const fn kept_before() -> Kept {
+    Kept {
+        at: Time(5),
+        due: Some(Time(35)),
+    }
+}
+
+/// A space that holds bo's registration of `agent/bo`, taken at revision 1 at time 0, a notice
+/// already served to `agent/bo`'s head, and an earlier heartbeat about the hold.
 fn holding() -> State {
     let hold = begun(
         Id("hold-1".to_owned()),
@@ -36,6 +54,12 @@ fn holding() -> State {
     state
         .facts
         .insert(Id("hold-1".to_owned()), Fact::Hold(hold));
+    state
+        .heads
+        .insert(seat("agent", "bo"), vec![served_before()]);
+    state
+        .signals
+        .insert((Signal::Heartbeat, Id("hold-1".to_owned())), kept_before());
     state
 }
 
@@ -78,11 +102,12 @@ fn ended() -> (Entry, Fact) {
 
 /// A signal kept with nothing after it moves its last value alone.
 ///
-/// Scenario: a space holding bo's registration; a heartbeat about it, kept at time 20 with its
-/// next due time 50, after which nothing fell due (§1.3, §9, clause 7).
+/// Scenario: a space holding bo's registration, with a heartbeat about it kept at time 5; a
+/// heartbeat about it, kept at time 20 with its next due time 50, after which nothing fell due
+/// (§1.3, §9, clause 7).
 ///
 /// Expected behavior:
-/// - the signal's last value for the hold is the one kept;
+/// - the signal's last value for the hold is the one kept at 20, in place of the one at 5;
 /// - the entries, the facts and the heads are as they were.
 #[test]
 fn a_signal_kept_with_nothing_after_it_moves_its_last_value_alone() {
@@ -110,14 +135,14 @@ fn a_signal_kept_with_nothing_after_it_moves_its_last_value_alone() {
 
 /// A signal kept after an end that followed folds the end as a verdict carries it.
 ///
-/// Scenario: the same space; a heartbeat kept at time 20, on whose way the plane's end of the
-/// hold by its lease fell due, as one entry with the hold ended, and a notice served to bo's head
-/// (§1.3, §8.1, step 4).
+/// Scenario: the same space, whose head of `agent/bo` was served a notice of `hold-0`; a
+/// heartbeat kept at time 20, on whose way the plane's end of the hold by its lease fell due, as
+/// one entry with the hold ended, and a notice served to bo's head (§1.3, §4.6, §8.1, step 4).
 ///
 /// Expected behavior:
 /// - the end's entry is appended, and the hold is put at its ended value;
-/// - the notice is served to bo's head;
-/// - the signal's last value is the one kept.
+/// - the notice is served to bo's head after the one served before;
+/// - the signal's last value is the one kept at 20.
 #[test]
 fn a_signal_kept_after_an_end_folds_the_end_as_a_verdict_carries_it() {
     let (entry, fact) = ended();
@@ -137,7 +162,10 @@ fn a_signal_kept_after_an_end_folds_the_end_as_a_verdict_carries_it() {
 
     assert_eq!(after.entries, [entry]);
     assert_eq!(after.facts.get(&Id("hold-1".to_owned())), Some(&fact));
-    assert_eq!(after.heads.get(&seat("agent", "bo")), Some(&vec![served]));
+    assert_eq!(
+        after.heads.get(&seat("agent", "bo")),
+        Some(&vec![served_before(), served])
+    );
     assert_eq!(
         after
             .signals
@@ -154,7 +182,7 @@ fn a_signal_kept_after_an_end_folds_the_end_as_a_verdict_carries_it() {
 /// after it (§1.3, §9, clause 7).
 ///
 /// Expected behavior:
-/// - after either, the state is the one before it, its signals included.
+/// - after either, the state is the one before it, its head and its earlier heartbeat included.
 #[test]
 fn a_signal_kept_nothing_of_or_refused_with_nothing_on_its_way_moves_nothing() {
     let before = holding();

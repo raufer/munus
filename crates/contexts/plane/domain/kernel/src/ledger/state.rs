@@ -6,6 +6,7 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
+use crate::ledger::signal::kept;
 use crate::saying::task;
 use crate::shape::ask::{Heard, Verdict};
 use crate::shape::ledger::{
@@ -86,10 +87,11 @@ pub fn apply(mut state: State, verdict: &Verdict) -> State {
 /// Returns `state` with what a signal's decider decided folded in, as a verdict is (§1.3, §9,
 /// clause 7): the plane's entries that followed appended, each fact they move put at its new
 /// value, what they serve appended to each head, and the signal's last value kept where the plane
-/// kept one. A signal heard and kept nothing of, and a refused one, move nothing but what followed
-/// on their way, which their decider holds to; the signal itself takes no revision. A signal's
-/// outcome has one kind of entry alone, what fell due on its way, in order: no take it lands, no
-/// entry of its own and nothing after it, so it has no order of entries to keep beside a verdict's.
+/// kept one, by `signal::kept`, the one place that writes it. A signal heard and kept nothing of,
+/// and a refused one, move nothing but what followed on their way, which their decider holds to;
+/// the signal itself takes no revision. A signal's outcome has one kind of entry alone, what fell
+/// due on its way, in order: no take it lands, no entry of its own and nothing after it, so it has
+/// no order of entries to keep beside a verdict's.
 #[must_use]
 pub fn heard(mut state: State, heard: &Heard) -> State {
     state.entries.extend(heard.due.iter().cloned());
@@ -104,10 +106,7 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
             .push(served.clone());
     }
     if let Ok(Some(signalled)) = &heard.kept {
-        state.signals.insert(
-            (signalled.signal(), signalled.about().clone()),
-            signalled.kept(),
-        );
+        state = kept(state, signalled);
     }
     state
 }
