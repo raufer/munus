@@ -81,11 +81,14 @@ impl Stage for Release {
             || context.change.touches("Cargo.toml")
             || context.change.touches(".github/")
             || context.change.touches(page::PAGE)
+            || guarded::configured::WOKEN
+                .iter()
+                .any(|path| context.change.touches(path))
         {
             Decision::Run
         } else {
             Decision::Skip(context.change.untouched(
-                "nothing of a release: not `packaging/`, a file under `.github/`, its page, the root `Cargo.toml` or a published crate's manifest",
+                "nothing of a release: not `packaging/`, a file under `.github/`, its page, the root `Cargo.toml`, a published crate's manifest, or a file that configures a credentialed job (`WOKEN` of `guarded/configured.rs`)",
             ))
         }
     }
@@ -111,6 +114,8 @@ impl Stage for Release {
         findings.extend(guarded::guarded(&workflow));
         findings.extend(guarded::stated::stated(&workflow));
         findings.extend(guarded::sums::sums(&workflow));
+        findings.extend(guarded::reach::reach(&workflow, &guarded::stated::names()));
+        findings.extend(guarded::configured::configured(context, system, &workflow));
         findings.extend(workflows::publish_only_in_the_release(&workflows::read(
             context, system,
         )));

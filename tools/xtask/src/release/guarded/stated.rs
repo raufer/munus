@@ -3,8 +3,9 @@
 //! to the form the stage states in `stated.yml`, never to a list of refused
 //! forms: the workflow's own `defaults` and `env`, which reach every job; and
 //! each job that holds a credential (the four publishing jobs and `attest`),
-//! `digests`, which writes the sums, and `approval`, which checks them, each
-//! held as a whole and step by step. A job's `name` and a step's are free
+//! `digests`, which writes the sums, `approval`, which checks them, and every
+//! job whose outputs or artefacts one of them reads, which [`super::reach`]
+//! derives from the workflow, each held as a whole and step by step. A job's `name` and a step's are free
 //! text; an action is compared up to its `@`, whose commit `ci shape` holds;
 //! a step's `run` is compared by the lines it executes; every other key, a
 //! step's `if:`, `env`, `shell` or `working-directory`, a job's `env`,
@@ -157,6 +158,17 @@ fn keys(job: &Value, stated: &Value) -> Option<(String, String)> {
 #[must_use]
 pub fn stated(text: &str) -> Vec<Finding> {
     against(text, STATED)
+}
+
+/// The jobs whose form `stated.yml` states, by id.
+#[must_use]
+pub fn names() -> Vec<String> {
+    parsed::document(STATED).map_or_default(|forms| {
+        parsed::jobs(&forms)
+            .into_iter()
+            .map(|(name, _)| name.to_owned())
+            .collect()
+    })
 }
 
 /// The finding of each part of the workflow's `text` that is not as `forms`

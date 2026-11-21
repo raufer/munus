@@ -39,9 +39,10 @@ pub const OWNERS: &str = ".github/CODEOWNERS";
 /// The held paths, written as the code-owners file writes them: the
 /// specification, its models and the vectors recorded from them, the
 /// licence, the workflows and this file,
-/// the policy files, `verify`'s own code and configuration, and what
+/// the policy files (the toolchain under both its names, and npm's
+/// configuration of the root), `verify`'s own code and configuration, and what
 /// configures the lints, the format and the tests' runs wherever it sits.
-pub const HELD: [&str; 24] = [
+pub const HELD: [&str; 26] = [
     "/docs/spec/",
     "/models/",
     "/spec/",
@@ -54,9 +55,11 @@ pub const HELD: [&str; 24] = [
     "/deny.toml",
     "/clippy.toml",
     "/REUSE.toml",
+    "/rust-toolchain",
     "/rust-toolchain.toml",
     "/Cargo.toml",
     "/.cargo/",
+    "/.npmrc",
     "/tools/xtask/",
     "/crates/map.toml",
     "/known.toml",

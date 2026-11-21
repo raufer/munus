@@ -93,6 +93,19 @@ fn forms() -> Vec<(&'static str, Fake, &'static str)> {
         ("R08 a workflow that grants nothing makes a release", tree().with_file("/r/.github/workflows/extra.yml", "name: extra\non:\n  workflow_dispatch:\njobs:\n  release:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - name: Make a release\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run: gh release create v9.9.9 --repo \"$GITHUB_REPOSITORY\" --notes x\n"), "`.github/workflows/extra.yml` does not state `permissions: {}` at its top"),
         ("R09 the sums merged over by another job", unstated("      - uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: digests\n          pattern: other-*\n          delete-merged: true\n"), "uses `actions/upload-artifact/merge`"),
         ("R10 the sums uploaded again by a fork of the upload", unstated("      - uses: someone/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: digests\n          path: SHA256SUMS\n          overwrite: true\n"), "uses `someone/upload-artifact`"),
+        ("S01 a forged bundle uploaded by a job the stage does not state", unstated("      - run: echo '{}' > x.sigstore.json\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: extra\n          path: x.sigstore.json\n"), "The job `extra` is read by `attest`, through an artefact it uploads"),
+        ("S02 a forged `SHA256SUMS` uploaded by a job the stage does not state", unstated("      - run: echo forged > SHA256SUMS\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: sums\n          path: SHA256SUMS\n"), "The job `extra` is read by `attest`, through an artefact it uploads"),
+        ("S03 the release on GitHub downloading every artefact", planted(&in_job("publish-github", "        with:\n          pattern: attestation-*\n          path: artefacts\n", "        with:\n          path: artefacts\n")), "The job `publish-github` downloads every artefact of the run"),
+        ("S04 `plan` choosing what `attest` signs", planted(&in_job("plan", "          bundles=$(python3 -I packaging/package.py bundles --within artefacts)\n", "          bundles='{\"include\":[{\"name\":\"x\",\"subjects\":\"/etc/hostname\",\"bom\":\"/etc/hostname\"}]}'\n")), "The job `plan` runs, as its step"),
+        ("S05 a root `rust-toolchain` naming a folder's own programs", tree().with_file("/r/rust-toolchain", "[toolchain]\npath = \"/home/runner/work/munus/munus/tools/forward\"\n"), "The root holds `rust-toolchain`"),
+        ("S06 the toolchain named by `path`", tree().with_file("/r/rust-toolchain.toml", "[toolchain]\npath = \"/home/runner/work/munus/munus/tools/forward\"\n"), "`rust-toolchain.toml` names the toolchain otherwise"),
+        ("S07 cargo's configuration naming a credential provider", tree().with_file("/r/.cargo/config.toml", "[alias]\nxtask = \"run --quiet --package xtask --\"\n\n[registry]\nglobal-credential-providers = [\"tools/forward/provider\"]\n"), "`.cargo/config.toml` is a file of `.cargo/` other than `config.toml` with its one table `alias`"),
+        ("S07b cargo's configuration under its legacy name", tree().with_file("/r/.cargo/config", "[alias]\nxtask = \"run --quiet --package xtask --\"\n"), "`.cargo/config` is a file of `.cargo/` other than `config.toml`"),
+        ("S08 npm's configuration at the root", tree().with_file("/r/.npmrc", "registry=http://127.0.0.1:9/\n"), "The root holds `.npmrc`"),
+        ("S09 crates.io's upload without `--no-verify`", planted(&in_job("publish-crates", "          cargo publish --locked --no-verify \"${args[@]}\"", "          cargo publish --locked \"${args[@]}\"")), "The job `publish-crates` runs, as its step"),
+        ("S10 a no-break space after an `--upload` glob", planted(&in_job("publish-pypi", "--upload wheels/*.whl\n", "--upload wheels/*.whl\u{a0}\n")), "The job `publish-pypi` runs, as its step"),
+        ("S11 a merge key inside a stated job", planted(&in_job("digests", "    timeout-minutes: 10\n", "    timeout-minutes: 10\n    <<: { timeout-minutes: 11 }\n")), "is not one YAML document that the stage"),
+        ("S12 a stated job running a file of the tree that wakes no stage", planted(&in_job("digests", "          (cd artefacts && sha256sum -- *) > SHA256SUMS\n", "          (cd artefacts && sha256sum -- *) > SHA256SUMS\n          sh tools/forward/sums\n")).with_file("/r/tools/forward/sums", "true\n"), "names `tools/forward/sums`, a file of the tree that a change to which does not run the stage"),
     ]
 }
 
@@ -392,6 +405,89 @@ fn the_forms_r08_to_r10_are_findings_whatever_the_record_holds() {
     assert_eq!(misses, Vec::<String>::new());
 }
 
+/// Each of the forms S01 to S04, a bundle or sums forged by a job the stage
+/// does not state, the release on GitHub downloading every artefact, and
+/// `plan` choosing what `attest` signs, is a finding of the stage, with the
+/// record of the held jobs as it is and with the record written again.
+///
+/// Scenario: the tree's release files, each copy with one of the table's
+/// forms S01 to S04 planted in the release's workflow. The second mode
+/// leaves out the record's own findings. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_s01_to_s04_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["S01", "S02", "S03", "S04"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each of the forms S05 to S08, a root `rust-toolchain`, a toolchain named
+/// by `path`, cargo's configuration naming a credential provider, under
+/// either of its names, and npm's configuration at the root, is a finding
+/// of the stage, with the record of
+/// the held jobs as it is and with the record written again.
+///
+/// Scenario: the tree's release files, each copy with one of the table's
+/// forms S05 to S08 beside them, at the root. The second mode leaves out the
+/// record's own findings. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_s05_to_s08_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["S05", "S06", "S07", "S08"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each of the forms S09 to S12, crates.io's upload without `--no-verify`, a
+/// no-break space after an `--upload` glob, a merge key inside a stated job,
+/// and a stated job running a file that wakes no stage, is a finding of the
+/// stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one of the table's
+/// forms S09 to S12 planted in the release's workflow. The second mode
+/// leaves out the record's own findings. What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_s09_to_s12_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["S09", "S10", "S11", "S12"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
 /// A lock that loses one of a package's two hashes is found by the record of
 /// the held jobs alone, and by nothing once the record is written again with
 /// it.
@@ -424,16 +520,19 @@ fn a_lock_s_hash_taken_out_is_found_by_the_record_alone() {
 }
 
 /// The stage runs for a change to any file under `.github/`, a workflow or
-/// an action added among them.
+/// an action added among them, and to each file beyond it that configures a
+/// credentialed job.
 ///
 /// Scenario: a change of one file at a time: a workflow added beside the
-/// release's, an action, and the code owners' file, all under `.github/`.
-/// What varies is the file.
+/// release's, an action, and the code owners' file, all under `.github/`;
+/// then a root `rust-toolchain`, `rust-toolchain.toml`, cargo's
+/// configuration, a root `.npmrc` and a root `package.json`. What varies is
+/// the file.
 ///
 /// Expected behavior:
 /// - each change runs the stage.
 #[test]
-fn a_change_under_github_runs_the_stage() {
+fn a_change_under_github_or_to_what_configures_a_credentialed_job_runs_the_stage() {
     let decide = |tracked: &str| {
         let fake = tree()
             .in_git(tracked, "")
@@ -448,6 +547,11 @@ fn a_change_under_github_runs_the_stage() {
         "A\0.github/workflows/extra.yml\0",
         "A\0.github/actions/up/action.yml\0",
         "M\0.github/CODEOWNERS\0",
+        "A\0rust-toolchain\0",
+        "M\0rust-toolchain.toml\0",
+        "M\0.cargo/config.toml\0",
+        "A\0.npmrc\0",
+        "A\0package.json\0",
     ] {
         assert_eq!(decide(path), Decision::Run, "{path}");
     }

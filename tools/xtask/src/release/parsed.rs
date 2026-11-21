@@ -1,19 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The workflow as the YAML parser of `cargo xtask ci shape` reads it, which
 //! the stage's rules judge: a key however it is quoted, a value however it is
-//! spelled. Only a finding's line is looked up in the text.
+//! spelled. Only a finding's line is looked up in the text. The stage reads
+//! no merge key, anchor or alias: each makes one part of the text stand for
+//! another, which the rules would then judge only as this parser expands it,
+//! so a document that holds one is not read, and is a finding.
 
 use serde_json::{Map, Value};
-
-use crate::ci::shape::parse;
 
 /// The workflow's document, or why it cannot be read.
 ///
 /// # Errors
 ///
-/// Returns the parser's reason when the text is not one YAML document.
+/// Returns the parser's reason when the text is not one YAML document, or
+/// holds a merge key, an anchor or an alias.
 pub fn document(text: &str) -> Result<Value, String> {
-    parse(text)
+    serde_saphyr::from_str_with_options::<Value>(
+        text,
+        serde_saphyr::options! {
+            strict_booleans: true,
+            merge_keys: serde_saphyr::MergeKeyPolicy::Error,
+            budget: serde_saphyr::budget! { max_anchors: 0, max_aliases: 0 },
+        },
+    )
+    .map_err(|error| error.to_string())
 }
 
 /// The jobs of a document, by id, in the document's order.
@@ -33,15 +43,17 @@ pub fn steps(job: &Value) -> &[Value] {
         .map_or(&[], Vec::as_slice)
 }
 
-/// The lines a step's `run` executes: each line trimmed, with blank lines and
-/// whole-line comments left out.
+/// The lines a step's `run` executes: each line with its ASCII white space
+/// trimmed, as the shell splits words on it alone (a no-break space stays,
+/// as part of the word it ends), with blank lines and whole-line comments left
+/// out.
 #[must_use]
 pub fn executed(step: &Value) -> Vec<&str> {
     step.get("run")
         .and_then(Value::as_str)
         .map_or_default(|run| {
             run.lines()
-                .map(str::trim)
+                .map(|line| line.trim_matches(|c: char| c.is_ascii_whitespace()))
                 .filter(|line| !line.is_empty() && !line.starts_with('#'))
                 .collect()
         })
@@ -142,5 +154,32 @@ mod tests {
                 .any(|text| text.contains("echo one"))
         );
         assert_eq!(names(job.get("missing")), Vec::<&str>::new());
+    }
+
+    /// A line keeps the white space that the shell keeps in a word, and a
+    /// document with a merge key, an anchor or an alias is not read.
+    ///
+    /// Scenario: a step whose one line ends in a no-break space after two
+    /// ASCII spaces; then, apart, a job that takes a key by a merge key, one
+    /// whose step is an anchor, and one whose step is an alias of it.
+    ///
+    /// Expected behavior:
+    /// - the step's executed line ends in the no-break space, the ASCII
+    ///   spaces around it trimmed;
+    /// - each of the other three documents is not read.
+    #[test]
+    fn a_no_break_space_stays_and_a_merge_key_an_anchor_or_an_alias_is_not_read() {
+        let text = "jobs:\n  a:\n    steps:\n      - run: \"echo one\u{a0}  \"\n";
+        let parsed = document(text).unwrap_or_default();
+        let (_, job) = jobs(&parsed)[0];
+
+        assert_eq!(executed(&job["steps"][0]), ["echo one\u{a0}"]);
+        for other in [
+            "jobs:\n  a:\n    <<: { timeout-minutes: 1 }\n",
+            "jobs:\n  a:\n    steps:\n      - &one { run: make }\n",
+            "x: &one { run: make }\njobs:\n  a:\n    steps:\n      - *one\n",
+        ] {
+            assert!(document(other).is_err(), "{other}");
+        }
     }
 }

@@ -66,7 +66,7 @@ fn unread(why: &str) -> Finding {
         WORKFLOW,
         1,
         &format!("The workflow is not one YAML document that the stage can read: {why}"),
-        "Write it as one YAML document, each key once.",
+        "Write it as one YAML document, each key once, with no merge key (`<<`), anchor (`&`) or alias (`*`).",
     )
 }
 

@@ -27,18 +27,6 @@ use crate::release::publishing::CHAIN;
 use crate::release::{LINT, WORKFLOW, parsed};
 use crate::system::System;
 
-/// The release's jobs whose grants `guarded/stated.yml` holds, writes and
-/// all.
-const STATED: [&str; 7] = [
-    "publish-npm",
-    "publish-crates",
-    "publish-pypi",
-    "publish-github",
-    "attest",
-    "digests",
-    "approval",
-];
-
 /// What a job may be granted, where the stage does not state its grants.
 const GRANTS: [&str; 2] = ["read", "none"];
 
@@ -106,7 +94,7 @@ fn reaches_secrets(expression: &str) -> bool {
 }
 
 /// The expressions of a string: each `${{ … }}` in it.
-fn spans(text: &str) -> Vec<&str> {
+pub(crate) fn spans(text: &str) -> Vec<&str> {
     text.match_indices("${{")
         .filter_map(|(at, open)| {
             let rest = text.get(at + open.len()..)?;
@@ -120,13 +108,13 @@ fn spans(text: &str) -> Vec<&str> {
 
 /// The expressions of a value of `if:`, which GitHub reads as an expression
 /// whole when it holds no `${{ … }}`.
-fn condition(text: &str) -> Vec<&str> {
+pub(crate) fn condition(text: &str) -> Vec<&str> {
     let found = spans(text);
     if found.is_empty() { vec![text] } else { found }
 }
 
 /// Each value of `if:` in a document, at any depth.
-fn conditions(value: &Value) -> Vec<&str> {
+pub(crate) fn conditions(value: &Value) -> Vec<&str> {
     match value {
         Value::Object(map) => map
             .iter()
@@ -159,9 +147,19 @@ fn at(path: &str, line: u32, message: &str, fix: &str) -> Finding {
 #[must_use]
 pub fn publish_only_in_the_release(files: &[(String, String)]) -> Vec<Finding> {
     let mut found = Vec::new();
+    let stated = crate::release::guarded::stated::names();
     for (path, text) in files {
-        let Ok(document) = parsed::document(text) else {
-            continue;
+        let document = match parsed::document(text) {
+            Ok(document) => document,
+            Err(why) => {
+                found.push(at(
+                    path,
+                    1,
+                    &format!("`{path}` is not one YAML document that the stage reads ({why}), and every workflow and action is one, with no merge key, anchor or alias, so that the stage judges what GitHub runs"),
+                    "Write it as one YAML document, each key once, with no merge key (`<<`), anchor (`&`) or alias (`*`).",
+                ));
+                continue;
+            }
         };
         let mut spoken: Vec<&str> = parsed::strings(&document)
             .into_iter()
@@ -193,22 +191,24 @@ pub fn publish_only_in_the_release(files: &[(String, String)]) -> Vec<Finding> {
         }
         let release = path == WORKFLOW;
         for (name, job) in parsed::jobs(&document) {
-            jobs(&mut found, (path, text, release), name, job);
+            let stated = release && stated.iter().any(|one| one == name);
+            jobs(&mut found, (path, text, release, stated), name, job);
         }
     }
     found
 }
 
 /// The findings of one job `name` of the workflow `path`, whose text is
-/// `text` and which is the release's when `release`.
+/// `text`, which is the release's when `release`, and whose form
+/// `guarded/stated.yml` states when `stated`.
 fn jobs(
     found: &mut Vec<Finding>,
-    (path, text, release): (&str, &str, bool),
+    (path, text, release, stated): (&str, &str, bool, bool),
     name: &str,
     job: &Value,
 ) {
     let line = parsed::line_of_job(text, name);
-    if !(reads_only(job.get("permissions")) || release && STATED.contains(&name)) {
+    if !(reads_only(job.get("permissions")) || stated) {
         found.push(at(
             path,
             line,
@@ -287,9 +287,9 @@ mod tests {
     /// `write-all`; its job bound to `Release`, to `${{ 'release' }}` and to a
     /// variable; a secret reached by a dot, by an index, in capitals, as a
     /// function's argument, and in a bare `if:`; its job handing on
-    /// `secrets: inherit`; and, apart, an action that reaches a secret, and
-    /// the release's publishing job bound to `${{ 'release' }}`. What varies
-    /// is the change.
+    /// `secrets: inherit`; and, apart, an action that reaches a secret, the
+    /// release's publishing job bound to `${{ 'release' }}`, and the other
+    /// workflow with an anchor on its job's grants. What varies is the change.
     ///
     /// Expected behavior:
     /// - the two workflows as they are give no finding, the step whose id is
@@ -298,7 +298,9 @@ mod tests {
     ///   one beside it in the table;
     /// - an environment named by an expression is a finding in the release's
     ///   publishing job too: ``The job `publish-npm` … names its environment
-    ///   otherwise than by a plain literal, …``.
+    ///   otherwise than by a plain literal, …``;
+    /// - the other workflow with an anchor gives one finding, that it is not
+    ///   one YAML document that the stage reads, and no other rule judges it.
     #[test]
     fn only_the_release_s_stated_jobs_may_write_or_name_an_environment_and_none_reaches_a_secret() {
         let other = ".github/workflows/extra.yml";
@@ -355,6 +357,17 @@ mod tests {
             [
                 "The job `publish-npm` of `.github/workflows/release.yml` names its environment otherwise than by a plain literal, and every environment is named by one, so that the stage reads which it is."
             ]
+        );
+        let anchored = said(
+            other,
+            &OTHER.replace("    permissions:\n", "    permissions: &reads\n"),
+        );
+        assert_eq!(anchored.len(), 1, "{anchored:?}");
+        assert!(
+            anchored[0].starts_with(
+                "`.github/workflows/extra.yml` is not one YAML document that the stage reads ("
+            ),
+            "{anchored:?}"
         );
     }
 }
