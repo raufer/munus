@@ -4,14 +4,20 @@
 //! An act is made with a credential, as a seat its principal attends or, for the scope's owner,
 //! as none, in a capacity it names, under the id its client made and the digest of what it says
 //! (§2, §8.1, §9, clause 3). What it states is one case for each act the kernel takes; each
-//! case's fields are its section's: a `take`'s in `seats`, a `send`'s in `saying`, a `rule`'s
-//! in [`rule`]. A word that acts on more than one kind of thing names its target as a closed
-//! sum: [`Taking`], [`Releasing`], [`Revoking`].
+//! case's fields are its section's: a `take` of a seat's, a `release`'s and a `revoke`'s of a hold
+//! in `seats`, a `send`'s and every act on a task's in `saying`, a `rule`'s in [`rule`]. A word
+//! that acts on more than one kind of thing names its target as a closed sum: [`Taking`],
+//! [`Releasing`], [`Revoking`].
 
 pub mod rule;
 
 use alloc::vec;
+use alloc::vec::Vec;
 
+use crate::saying::amend::Amend;
+use crate::saying::cost::Cost;
+use crate::saying::on::{Refuse, Report};
+use crate::saying::parent::Said as Turned;
 use crate::saying::send::Send;
 use crate::seats::end::{Release, Revoke};
 use crate::seats::take::Take;
@@ -45,30 +51,66 @@ pub struct Made {
 pub enum Stated {
     /// A `rule`.
     Rule(rule::Rule),
-    /// A `take`, of what it names.
+    /// A `take`: of a seat, of a task, or of an amendment offered.
     Take(Taking),
     /// A `send` to one seat.
     Send(Send),
+    /// A `report` on a task.
+    Report(Report),
+    /// An `answer` of a task, by the task's id.
+    Answer(Id),
+    /// A `refuse` of a task.
+    Refuse(Refuse),
+    /// A `cancel` of a task, by the task's id.
+    Cancel(Id),
+    /// An `amend` of a task's deadline.
+    Amend(Amend),
+    /// An `attend`, naming the turn it ends.
+    Attend(Name),
+    /// A `witness`: a record.
+    Witness(Witnessed),
+    /// An `assign`: an offer.
+    Assign(Assigned),
     /// A `release`, of what it names.
     Release(Releasing),
     /// A `revoke`, of what it names.
     Revoke(Revoking),
 }
 
-/// What a `take` takes, a closed sum of its targets (§3.3, §4.4, §7): a word that acts on more
-/// than one kind of thing names its target. The kernel takes a seat alone so far.
+/// What a `take` takes (§3.3, §4.4, §7): a seat in its taker's own name or as a seat, a task,
+/// or the amendment offered of a task.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Taking {
-    /// A seat, in its taker's own name or as a seat it attends.
+    /// A seat.
     Seat(Take),
+    /// A task, by its id.
+    Task(Id),
+    /// The amendment offered of a task, by the task's id.
+    Amendment(Id),
+}
+
+/// What a `witness` records (§1.2, §1.5).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Witnessed {
+    /// A cost spent on a task.
+    Cost(Cost),
+}
+
+/// What an `assign` offers (§4.5, §7).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Assigned {
+    /// A task that was set aside, again: a redrive, by the task's id.
+    Task(Id),
 }
 
 /// What a `release` releases, a closed sum of its targets (§3.3, rule 4; §4.4; §7): a word that
-/// acts on more than one kind of thing names its target. The kernel releases a hold alone so far.
+/// acts on more than one kind of thing names its target.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Releasing {
     /// A hold, by the holder it covers or the seat that holds it.
     Hold(Release),
+    /// A task its custodian gives back to its seat, by the task's id (§4.4, §4.5).
+    Task(Id),
 }
 
 /// What a `revoke` revokes, a closed sum of its targets (§3.3, rule 4; §7; §10): a word that acts
@@ -87,16 +129,28 @@ impl Stated {
             Self::Rule(_) => Act::Rule,
             Self::Take(_) => Act::Take,
             Self::Send(_) => Act::Send,
+            Self::Report(_) => Act::Report,
+            Self::Answer(_) => Act::Answer,
+            Self::Refuse(_) => Act::Refuse,
+            Self::Cancel(_) => Act::Cancel,
+            Self::Amend(_) => Act::Amend,
+            Self::Attend(_) => Act::Attend,
+            Self::Witness(_) => Act::Witness,
+            Self::Assign(_) => Act::Assign,
             Self::Release(_) => Act::Release,
             Self::Revoke(_) => Act::Revoke,
         }
     }
 
-    /// Returns what the act's entry records of what it stated (§1.1): a role's name for a
-    /// `rule` that declares it, a seat's role and point for a `take`, the address for a `send`,
-    /// and how a hold ended for a `release` and a `revoke` of one (§1.1's table).
+    /// Returns what the act's entry records of what it stated alone (§1.1): a role's name for a
+    /// `rule` that declares it, a seat's role and point for a `take` of a seat, the address and
+    /// what it said of its turn for a `send`, the deadline for an `amend`, the turn for an
+    /// `attend`, and how a hold ended for a `release` and a `revoke` of one (§1.1's table). What
+    /// the plane decides of an act on a task, its taker, its ending or who recorded a cost, the
+    /// act's own decider adds where it records it.
     #[must_use]
     pub fn declared(&self) -> Declared {
+        let mut fields = Vec::new();
         let said = match self {
             Self::Rule(rule::Rule::Role {
                 name,
@@ -106,12 +160,34 @@ impl Stated {
                 Said::Name(take.seat.role.clone()),
                 Said::Name(take.seat.point.clone()),
             ],
-            Self::Send(send) => vec![Said::Seat(send.to.clone())],
+            Self::Send(send) => {
+                if let Some(turn) = &send.turn {
+                    let said = match turn {
+                        Turned::Turn(name) => name.clone(),
+                        Turned::None => Name("none".into()),
+                    };
+                    fields.push((Name("turn".into()), Said::Name(said)));
+                }
+                vec![Said::Seat(send.to.clone())]
+            }
+            Self::Amend(amend) => vec![Said::Number(
+                i64::try_from(amend.deadline.0).unwrap_or(i64::MAX),
+            )],
+            Self::Attend(turn) => vec![Said::Name(turn.clone())],
+            Self::Take(Taking::Task(_) | Taking::Amendment(_))
+            | Self::Report(_)
+            | Self::Answer(_)
+            | Self::Refuse(_)
+            | Self::Cancel(_)
+            | Self::Witness(_)
+            | Self::Assign(_)
+            | Self::Release(Releasing::Task(_)) => Vec::new(),
             Self::Release(Releasing::Hold(_)) => vec![Said::Name(Name("released".into()))],
             Self::Revoke(Revoking::Hold(_)) => vec![Said::Name(Name("revoked".into()))],
         };
         Declared {
             said,
+            fields,
             ..Declared::default()
         }
     }

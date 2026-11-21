@@ -10,7 +10,7 @@
 //! `seats::read::due`. The driver looks at each fact a decider is answered, and at the tasks a
 //! count of open tasks counts; it decides nothing of what falls due.
 
-use kernel::acts::Stated;
+use kernel::acts::{Releasing, Stated, Taking};
 use kernel::saying::task;
 use kernel::seats::{read, region};
 use kernel::shape::ask::{Answers, Question, kind};
@@ -61,7 +61,7 @@ pub fn time(space: &Kernel, step: &Map<String, Value>) -> Option<Built<(Kernel, 
 pub enum Applies {
     /// Nothing: every hold and task past its due time stops it.
     Nothing,
-    /// A take: the holds that cover its place and its author's chain.
+    /// A take of a seat: the holds that cover its place and its author's chain.
     Take,
     /// A release or a revoke of a hold: the hold, and its author's chain.
     End,
@@ -74,10 +74,20 @@ impl Applies {
     #[must_use]
     pub const fn of(stated: &Stated) -> Self {
         match stated {
-            Stated::Take(_) => Self::Take,
-            Stated::Release(_) | Stated::Revoke(_) => Self::End,
+            Stated::Take(Taking::Seat(_)) => Self::Take,
+            Stated::Release(Releasing::Hold(_)) | Stated::Revoke(_) => Self::End,
             Stated::Send(_) => Self::Send,
-            Stated::Rule(_) => Self::Nothing,
+            Stated::Rule(_)
+            | Stated::Take(Taking::Task(_) | Taking::Amendment(_))
+            | Stated::Release(Releasing::Task(_))
+            | Stated::Report(_)
+            | Stated::Answer(_)
+            | Stated::Refuse(_)
+            | Stated::Cancel(_)
+            | Stated::Amend(_)
+            | Stated::Attend(_)
+            | Stated::Witness(_)
+            | Stated::Assign(_) => Self::Nothing,
         }
     }
 
@@ -128,6 +138,12 @@ pub fn past(space: &Kernel, question: &Question, known: &Answers) -> Option<&'st
                 .as_ref()
                 .and_then(|found| overdue(space, found));
         }
+        Question::Sourced(id) => {
+            return known
+                .get::<kind::Sourced>(id)?
+                .iter()
+                .find_map(|found| overdue(space, found));
+        }
         Question::Measure(_) => return counted(space),
         Question::Principal(_)
         | Question::Entry(_)
@@ -154,6 +170,7 @@ pub fn past(space: &Kernel, question: &Question, known: &Answers) -> Option<&'st
         | Question::Meter(_)
         | Question::Turn(_)
         | Question::OpenTurn(_)
+        | Question::Shown(_)
         | Question::Signal(_)
         | Question::Cursor(_)
         | Question::Due(_)

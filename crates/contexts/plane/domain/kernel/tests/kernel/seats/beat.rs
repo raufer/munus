@@ -48,7 +48,6 @@ fn hearing(hold: Option<Hold>, agent: Role, team: Role) -> Answers {
         Some(Chain {
             registration: registration("ana", &ana, 1),
             binding: None,
-            custody: None,
         }),
     );
     world.put::<kind::Chain>((principal("bo"), ana, None), None);

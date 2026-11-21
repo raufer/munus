@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The acts of the party a task is owed to, and of an authority (§4.5, §7, §8.1): a `cancel` and
+//! an `amend` by its sender, and an `assign` that offers again a task set aside, a redrive.
+
+use alloc::vec;
+use alloc::vec::Vec;
+
+use crate::acts::Made;
+use crate::admit::entry::{refused, stating};
+use crate::admit::task::{self, Order};
+use crate::rules::guards::{self, Guard};
+use crate::saying::amend::{self, Amend, Amended};
+use crate::saying::custody;
+use crate::saying::send::{self, Saying};
+use crate::saying::task as read;
+use crate::shape::act::Act;
+use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
+use crate::shape::ledger::{Fact, Id, Name, Time};
+use crate::shape::parties::{Author, Principal};
+use crate::shape::rules::Scope;
+use crate::shape::seats::Seat;
+use crate::shape::task::{Ending, Task};
+
+/// The word of a message, the kind of fact whose id the plane makes for an amendment's message.
+const MESSAGE: &str = "message";
+
+/// Names every read an act of a task's sender needs once its id is looked up: the chain at the
+/// seat it is made as and its role, the task and the revision.
+pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
+    task::seat_reads(made, principal, round);
+    round.read::<kind::Task>(id.clone());
+    round.read::<kind::Revision>(());
+}
+
+/// Names every read an amendment needs once its id is looked up: what every act of a task's
+/// sender needs, the rules that may match and the id of the message it leaves.
+pub fn amend_reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
+    reads(made, principal, id, round);
+    round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
+    round.read::<kind::Made>((Name(MESSAGE.into()), 1));
+}
+
+/// What an act of the party a task is owed to finds: its author, the seat it acts as, and the
+/// task.
+struct Owed<'a> {
+    author: Author,
+    seat: &'a Seat,
+    task: &'a Task,
+}
+
+/// Makes the checks every act of the party a task is owed to shares, in §8.1's order, and returns
+/// what it finds, or its refusal: the seat it is made as, attended (`not_holder`); what falls
+/// due on its chain and on the task; the task's sender is its author's principal, as the seat it
+/// sent as (`not_owed`); and a task that has ended is `closed`.
+fn owed<'a, 'r: 'a>(
+    made: &'a Made,
+    principal: &'a Principal,
+    id: &Id,
+    now: Time,
+    round: &mut Round<'r>,
+) -> Result<Result<Owed<'a>, Verdict>, Stop> {
+    let attending = match task::acting(made, principal, round)? {
+        Ok(attending) => attending,
+        Err(refusal) => return Ok(Err(refusal)),
+    };
+    let seat = attending.seat();
+    let found = task::open(id, now, round)?;
+    let envelope = read::envelope(found);
+    let sent_by = match &envelope.source.author {
+        Author::Principal {
+            principal: sender,
+            seat: _,
+            capacity: _,
+            chain: _,
+        } => Some(sender),
+        Author::Owner(_) | Author::Plane(_) => None,
+    };
+    if sent_by != Some(principal) {
+        return Ok(Err(refused("not_owed", None)));
+    }
+    if read::sender(envelope) != Some(&crate::shape::parties::Party::Seat(seat.clone())) {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "an act on a task made as a seat other than the one it was sent as",
+        )));
+    }
+    if !read::open(found) {
+        return Ok(Err(refused("closed", None)));
+    }
+    Ok(Ok(Owed {
+        author: attending.author(&crate::parties::capacity::InCapacity::Alone),
+        seat,
+        task: found,
+    }))
+}
+
+/// Makes a `cancel` of a task by its sender and returns its verdict (§4.5, §7): its own entry
+/// ends the task `canceled`, served to the sender as an `ending`, and what the ending moves of
+/// each budget follows.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for what it meets
+/// that is not built.
+pub fn cancel(
+    made: &Made,
+    id: &Id,
+    principal: &Principal,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
+    let found = match owed(made, principal, id, now, round)? {
+        Ok(found) => found,
+        Err(refusal) => return Ok(refusal),
+    };
+    let mut order = Order(*round.need::<kind::Revision>(())?);
+    let entry = stating(
+        made,
+        found.author.clone(),
+        crate::admit::custody::named(&Name("canceled".into())),
+        order.next(),
+        now,
+        &[id],
+    );
+    let ends = task::ends(found.task, Ending::Canceled, now, &mut order, round)?;
+    let mut done =
+        crate::admit::entry::admitted(entry, vec![Fact::Task(ends.task)], ends.served, None);
+    done.follows = ends.overruns;
+    done.facts.extend(ends.carriers);
+    done.budgets = ends.budgets;
+    Ok(done)
+}
+
+/// Makes an `amend` of a task's deadline by its sender and returns its verdict (§4.2, §7): the
+/// same deadline changes nothing and is refused `no_change`; it leaves a message about the task
+/// to its address; a later deadline holds at once under a new generation, and an earlier one is
+/// an offer to its custodian.
+///
+/// # Errors
+///
+/// As [`cancel`]; and [`Stop::NotBuilt`] for a guard on messages in force, which the message it
+/// leaves would meet.
+pub fn amend(
+    made: &Made,
+    amend: &Amend,
+    principal: &Principal,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
+    let found = match owed(made, principal, &amend.task, now, round)? {
+        Ok(found) => found,
+        Err(refusal) => return Ok(refusal),
+    };
+    let Some(how) = amend::amended(read::deadline(read::envelope(found.task)), amend.deadline)
+    else {
+        return Ok(refused("no_change", None));
+    };
+    let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send))?;
+    for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
+        if matches!(guard, Guard::Rate | Guard::Burst | Guard::Pair) {
+            return Err(Stop::NotBuilt(NotBuilt(
+                "the guards on messages, which the message an amendment leaves meets",
+            )));
+        }
+    }
+    let message_id = round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone();
+    let mut order = Order(*round.need::<kind::Revision>(())?);
+    let entry = stating(
+        made,
+        found.author.clone(),
+        made.stated.declared(),
+        order.next(),
+        now,
+        &[&amend.task, &message_id],
+    );
+    let saying = Saying {
+        act: &made.id,
+        author: &found.author,
+        from: found.seat,
+        to: read::to(found.task),
+        about: Some(&amend.task),
+    };
+    let message = send::message(&saying, message_id, None, made.digest.clone(), now);
+    let amended = match how {
+        Amended::AtOnce => amend::holding(found.task.clone(), amend.deadline),
+        Amended::Offer => amend::offered(found.task.clone(), amend.deadline),
+    };
+    Ok(crate::admit::entry::admitted(
+        entry,
+        vec![Fact::Task(amended), Fact::Message(message)],
+        Vec::new(),
+        None,
+    ))
+}
+
+/// Names every read a redrive needs once its id is looked up: the chain at the seat it is made
+/// as, where it is made as one, the scope's owner, the task and the revision; and once the task is
+/// known, its address's role.
+pub fn assign_reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
+    task::seat_reads(made, principal, round);
+    round.read::<kind::Owner>(Scope::Space(made.space.clone()));
+    if let Some(Some(found)) = round.read::<kind::Task>(id.clone()) {
+        round.read::<kind::Role>(read::to(found).role.clone());
+    }
+    round.read::<kind::Revision>(());
+}
+
+/// Makes an `assign` of a task set aside, a redrive, and returns its verdict (§4.5, §12): by the
+/// scope's owner, acting with no seat, or by its address's role's declarer as a seat it attends;
+/// anyone else is refused `no_power`, and a task that is open and not set aside `not_set_aside`.
+/// A redrive offers the task again, and starts both of its counts again.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for what it meets
+/// that is not built.
+pub fn assign(
+    made: &Made,
+    id: &Id,
+    principal: &Principal,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
+    let author = match &made.seat {
+        None => {
+            let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
+            if owner.as_ref() != Some(principal) {
+                return Ok(refused("not_holder", None));
+            }
+            Author::Owner(principal.clone())
+        }
+        Some(_) => match task::acting(made, principal, round)? {
+            Ok(attending) => attending.author(&crate::parties::capacity::InCapacity::Alone),
+            Err(refusal) => return Ok(refusal),
+        },
+    };
+    if made.capacity.is_some() {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "an act in a capacity it names, on a task or a turn",
+        )));
+    }
+    let found = task::open(id, now, round)?;
+    let declarer = round
+        .need::<kind::Role>(read::to(found).role.clone())?
+        .as_ref()
+        .map(|role| &role.declarer);
+    let owns = match &author {
+        Author::Owner(_) => true,
+        Author::Principal {
+            principal: _,
+            seat: _,
+            capacity: _,
+            chain: _,
+        }
+        | Author::Plane(_) => declarer == Some(principal),
+    };
+    if !owns {
+        return Ok(refused("no_power", None));
+    }
+    let Some(redriven) = custody::redriven(found.clone()) else {
+        return Ok(refused("not_set_aside", None));
+    };
+    let mut order = Order(*round.need::<kind::Revision>(())?);
+    let entry = stating(
+        made,
+        author,
+        crate::admit::custody::named(&Name("redrive".into())),
+        order.next(),
+        now,
+        &[id],
+    );
+    Ok(crate::admit::entry::admitted(
+        entry,
+        vec![Fact::Task(redriven)],
+        Vec::new(),
+        None,
+    ))
+}

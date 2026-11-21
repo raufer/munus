@@ -223,7 +223,6 @@ pub fn sending(lines: Vec<Clause>, counted: i64) -> Answers {
         Some(Chain {
             registration: registration("ana", &ana, 2),
             binding: None,
-            custody: None,
         }),
     );
     world.put::<kind::Chain>((principal("cy"), ana.clone(), None), None);
@@ -254,4 +253,12 @@ pub fn sending(lines: Vec<Clause>, counted: i64) -> Answers {
     world.put::<kind::Made>((name("message"), 1), Id("message-1".to_owned()));
     world.put::<kind::Made>((name("task"), 1), Id("task-1".to_owned()));
     world
+}
+
+/// Returns the id of a hold, live or ended.
+pub const fn held(hold: &Hold) -> &Id {
+    match hold {
+        Hold::Live(live) => &live.id,
+        Hold::Ended(ended) => &ended.id,
+    }
 }

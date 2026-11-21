@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A hold of a seat that parties hold is any hold that covers it (§3.1, §4.4): a task there is
+//! held under a binding of a region that covers its seat, read as a send's capacity is read.
+
+use std::collections::BTreeMap;
+
+use munus_kernel::acts::rule::Rule;
+use munus_kernel::acts::{Stated, Taking};
+use munus_kernel::admit::Admit;
+use munus_kernel::saying::send::Send;
+use munus_kernel::saying::task;
+use munus_kernel::seats::take::Take;
+use munus_kernel::shape::ask::{Answers, Asked, Fault, NotBuilt, Question, decide, kind};
+use munus_kernel::shape::ledger::{Digest, Fact, Time};
+use munus_kernel::shape::seats::{Breaks, Eligible, Hold, Holder, Lease, Live, Match, Region};
+use munus_kernel::shape::task::Custodian;
+
+use crate::saying::acts::one;
+use crate::saying::world::World;
+use crate::talk::{declaration, made, name, principal, seat};
+
+/// A world where `review` matches by prefix under `lease`, no heartbeat keeping it alive; bo and
+/// ana register their own agent's seats; bo binds the prefix `a` of `review` as `agent/bo`; and ana
+/// sends `x` to `review/a/x`. Returns it, with bo's binding.
+fn prefixed(lease: Option<Lease>) -> (World, Live) {
+    let mut world = World::default();
+    let mut review = declaration();
+    review.keys = false;
+    review.eligible = Some(Eligible::Any);
+    review.matching = Some(Match::Prefix);
+    review.lease = lease;
+    review.keepalive = Some(false);
+    for (role, declared) in [("agent", declaration()), ("review", review)] {
+        world.must(
+            "owner",
+            None,
+            Stated::Rule(Rule::Role {
+                name: name(role),
+                declaration: declared,
+            }),
+        );
+    }
+    let take = |at: &str, point: &str| {
+        Stated::Take(Taking::Seat(Take {
+            seat: seat(at, point),
+            incarnation: None,
+        }))
+    };
+    world.must("bo", None, take("agent", "bo"));
+    world.must("ana", None, take("agent", "ana"));
+    let bound = world.must("bo", Some(seat("agent", "bo")), take("review", "a"));
+    let binding = bound
+        .facts
+        .iter()
+        .find_map(|fact| match fact {
+            Fact::Hold(Hold::Live(live)) => Some(live.clone()),
+            Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+        })
+        .unwrap();
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Send(Send {
+            to: seat("review", "a/x"),
+            content: Digest("x".to_owned()),
+            deadline: None,
+            budget: Vec::new(),
+            turn: None,
+            parent: None,
+        }),
+    );
+    (world, binding)
+}
+
+/// A binding of a region that covers a task's seat is the hold its holder's act is made under:
+/// its take is admitted under it, and its lease, where work breaks it, stops the act.
+///
+/// Scenario: `review` matches by prefix; bo binds the prefix `a` as `agent/bo`, and ana sends `x`
+/// to `review/a/x`; bo takes it as `agent/bo` (§3.1, a hold covers a region; §4.4; §3.2). What
+/// varies is `review`'s lease: none, and one of 100 seconds that work breaks.
+///
+/// Expected behavior:
+/// - under no lease, the take is admitted, and the task's custody is `agent/bo` with bo, its
+///   source bo's binding of the prefix;
+/// - under a lease that work breaks, the take stops as not built, naming work under a hold whose
+///   lease work breaks.
+#[test]
+fn a_binding_that_covers_a_task_s_seat_holds_the_task() {
+    let taken = |lease: Option<Lease>| {
+        let (mut world, binding) = prefixed(lease);
+        let came = world.act(
+            "bo",
+            Some(seat("agent", "bo")),
+            Stated::Take(Taking::Task(one())),
+        );
+        let custody = world
+            .task(&one())
+            .and_then(task::custody)
+            .map(|custody| (custody.custodian.clone(), custody.source.clone()));
+        (came.map(|decided| decided.is_ok()), custody, binding.id)
+    };
+
+    let (admitted, custody, binding) = taken(None);
+    let (by_work, _, _) = taken(Some(Lease {
+        silence: Time(100),
+        breaks: Breaks::Work,
+    }));
+
+    assert_eq!(admitted, Ok(true));
+    assert_eq!(
+        custody,
+        Some((
+            Custodian::Seat {
+                seat: seat("agent", "bo"),
+                principal: principal("bo"),
+            },
+            binding
+        ))
+    );
+    assert_eq!(
+        by_work,
+        Err(NotBuilt("work under a hold whose lease work breaks"))
+    );
+}
+
+/// A chain in the capacity of a task's seat whose binding is not its seat's, or covers another
+/// seat, is a fault of whoever answered, as for a send's capacity.
+///
+/// Scenario: bo, bound to the prefix `a` of `review`, takes the task sent to `review/a/x` as
+/// `agent/bo`; the chain asked in the capacity of `review/a/x` answers his binding held by
+/// `agent/ana` instead; and, apart, his binding of the seat `review/b` (§2; §3.1). What varies is
+/// the binding answered.
+///
+/// Expected behavior:
+/// - each is the fault of a binding found that is not the capacity its seat names.
+#[test]
+fn a_binding_answered_that_is_not_the_seat_s_or_does_not_cover_the_task_s_seat_is_a_fault() {
+    let decided = |changed: &dyn Fn(Live) -> Live| {
+        let (world, _) = prefixed(None);
+        let act = made(
+            "bo",
+            Some(seat("agent", "bo")),
+            "t1",
+            Stated::Take(Taking::Task(one())),
+        );
+        let mut known = Answers::default();
+        let mut handed = BTreeMap::new();
+        for _ in 0..16 {
+            match decide::<Admit>(&act, world.now, &known) {
+                Ok(Asked::Questions(questions)) => {
+                    for question in &questions {
+                        world.answer(question, &mut handed, &mut known);
+                        if let Question::Chain(key) = question
+                            && key.2.is_some()
+                            && let Some(Some(mut chain)) = known.get::<kind::Chain>(key).cloned()
+                        {
+                            chain.binding = chain.binding.map(changed);
+                            known.put::<kind::Chain>(key.clone(), Some(chain));
+                        }
+                    }
+                }
+                Ok(Asked::Output(_) | Asked::NotBuilt(_)) => return None,
+                Err(fault) => return Some(fault),
+            }
+        }
+        None
+    };
+
+    let another_holder = decided(&|live| Live {
+        holder: Holder::Seat(seat("agent", "ana")),
+        ..live
+    });
+    let another_seat = decided(&|live| Live {
+        region: Region::Seat(seat("review", "b")),
+        ..live
+    });
+
+    let fault = Some(Fault(
+        "a binding found that is not the capacity its seat names",
+    ));
+    assert_eq!(another_holder, fault);
+    assert_eq!(another_seat, fault);
+}

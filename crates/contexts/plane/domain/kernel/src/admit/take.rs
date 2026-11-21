@@ -172,6 +172,7 @@ fn on_the_way(
     let after = Fallen {
         due: chain.due,
         holds: Vec::new(),
+        returned: chain.returned,
     };
     let at_place = due::fallen(role, met, after, at, now, round)?;
     let mut holds = chain.holds;
@@ -179,6 +180,7 @@ fn on_the_way(
     let fallen = Fallen {
         due: at_place.due,
         holds,
+        returned: at_place.returned.clone(),
     };
     Ok((fallen, at_place.holds))
 }

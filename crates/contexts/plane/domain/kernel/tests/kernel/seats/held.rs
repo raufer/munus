@@ -102,7 +102,20 @@ impl Reached {
             (Stated::Release(_), None) => self.released += 1,
             (Stated::Rule(_), None) => self.amended += 1,
             (Stated::Take(_) | Stated::Release(_) | Stated::Rule(_), Some(_))
-            | (Stated::Send(_) | Stated::Revoke(_), _) => {}
+            | (Stated::Take(Taking::Task(_) | Taking::Amendment(_)), None)
+            | (
+                Stated::Send(_)
+                | Stated::Revoke(_)
+                | Stated::Report(_)
+                | Stated::Answer(_)
+                | Stated::Refuse(_)
+                | Stated::Cancel(_)
+                | Stated::Amend(_)
+                | Stated::Attend(_)
+                | Stated::Witness(_)
+                | Stated::Assign(_),
+                _,
+            ) => {}
         }
     }
 }

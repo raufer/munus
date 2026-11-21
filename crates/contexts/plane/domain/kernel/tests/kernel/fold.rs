@@ -160,6 +160,8 @@ fn opened() -> send::Opened {
             content: Digest("x".to_owned()),
             deadline: None,
             budget: Vec::new(),
+            turn: None,
+            parent: None,
         },
         Sent {
             act: Id("s1".to_owned()),
@@ -173,6 +175,11 @@ fn opened() -> send::Opened {
             message: Id("message-1".to_owned()),
             task: Id("task-1".to_owned()),
             budgets: Vec::new(),
+            parent: None,
+            stamp: munus_kernel::shape::task::Stamp {
+                depth: 1,
+                nearest: Vec::new(),
+            },
         },
         Time(0),
     )
@@ -423,23 +430,30 @@ fn a_verdict_s_entries_are_appended_in_the_order_due_landed_act_and_what_follows
 /// - the first is at its last value, ended, and the second open.
 #[test]
 fn a_turn_a_verdict_carries_is_put_at_its_new_value_under_its_key() {
-    use munus_kernel::shape::turn::{By, Ended, Open, Turn};
+    use munus_kernel::shape::turn::{By, Ended, Fetched, Open, Turn};
+    let fetched = || {
+        vec![Fetched {
+            task: Id("t1".to_owned()),
+            revision: Revision(1),
+        }]
+    };
     let open = |incarnation: u64| Open {
         name: name("u"),
         registration: Id("r1".to_owned()),
         incarnation: Generation(incarnation),
         seat: seat("agent", "ana"),
         opened: Time(0),
-        fetched: vec![Id("t1".to_owned())],
+        fetched: fetched(),
     };
     let ended = Turn::Ended(Ended {
         name: name("u"),
         registration: Id("r1".to_owned()),
         incarnation: Generation(1),
         seat: seat("agent", "ana"),
-        fetched: vec![Id("t1".to_owned())],
+        opened: Time(0),
+        fetched: fetched(),
         ended: Time(4),
-        by: By::Attend,
+        by: By::Attend(Revision(2)),
     });
     let carrying = |turn: Turn, revision: u64| {
         let mut moved = verdict(Vec::new(), Ok(entry(revision)), Vec::new(), Vec::new());

@@ -39,12 +39,15 @@
 
 pub mod abstraction;
 pub mod answer;
+pub mod differs;
 pub mod due;
 pub mod observe;
 pub mod resource;
 pub mod signal;
 pub mod spell;
 pub mod start;
+#[cfg(test)]
+mod tests;
 
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
@@ -55,7 +58,7 @@ use kernel::ledger::{self, State};
 use kernel::project::{Project, Read, Reader, Seen, Thing};
 use kernel::saying::task;
 use kernel::shape::ask::{Answers, Asked, Decider, Verdict, decide};
-use kernel::shape::ledger::{Fact, Id, Meter, Name, Time};
+use kernel::shape::ledger::{Fact, Generation, Id, Meter, Name, Time};
 use kernel::shape::parties::{Capacity, Credential, Party};
 use kernel::shape::seats::{Holder, Region, Seat};
 use serde_json::{Map, Value};
@@ -160,6 +163,21 @@ impl<P: Decider<Happened = Read, Output = Seen>> Abstraction for Seeing<'_, P> {
                 .map(|(task, meter)| Thing::Budget(task, meter)),
         )
     }
+    fn turn(
+        &self,
+        turn: &Value,
+        registration: &Value,
+        incarnation: &Value,
+    ) -> Result<Built<Value>, Fault> {
+        let name = turn.as_str().map(|name| Name(name.to_owned()));
+        let incarnation = incarnation.as_u64().map(Generation);
+        self.seen(
+            "turn",
+            id(registration).zip(incarnation).zip(name).map(
+                |((registration, incarnation), name)| Thing::Turn(registration, incarnation, name),
+            ),
+        )
+    }
 }
 
 /// The id a query names.
@@ -187,6 +205,8 @@ fn reader(space: &Kernel, thing: &Thing) -> Option<Reader> {
     };
     match thing {
         Thing::Seat(seat) | Thing::Head(seat) => as_seat(seat),
+        // A turn is read by the holder of the registration that pulled it, as that hold is.
+        Thing::Turn(registration, _, _) => reader(space, &Thing::Hold(registration.clone())),
         Thing::Hold(id) | Thing::Task(id) | Thing::Message(id) | Thing::Budget(id, _) => {
             match space.state.facts.get(id)? {
                 Fact::Task(found) => sender(task::envelope(found)),
@@ -360,6 +380,9 @@ pub fn verdict<A: Decider<Happened = Made, Output = Verdict>>(
         Built::Answered(made) => made,
         Built::NotBuilt(what) => return Ok(Built::NotBuilt(what)),
     };
+    if let Some(what) = differs::clause(space, &made) {
+        return Ok(Built::NotBuilt(format!("{}: {what}", words(step))));
+    }
     let mut handed = Handed::new();
     let applies = Applies::of(&made.stated);
     Ok(match applying::<A>(&made, space, &mut handed, applies)? {

@@ -15,9 +15,10 @@ use crate::parties::acting::{self, Attending};
 use crate::parties::capacity::{self, InCapacity};
 use crate::rules::guards::{self, Guard};
 use crate::saying::send::{self, Send, Sent};
+use crate::saying::{stamp, task};
 use crate::shape::act::Act;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Budget, Fact, Grouped, Id, Measure, Name, Outcome, Time};
+use crate::shape::ledger::{Fact, Grouped, Id, Measure, Name, Outcome, Time};
 use crate::shape::machine::Receipt;
 use crate::shape::parties::{Chain, Principal};
 use crate::shape::rules::Scope;
@@ -26,6 +27,8 @@ use crate::shape::seats::{Breaks, Hold, Holder, Lease, Seat};
 /// The words of the kinds of fact whose ids the plane makes for a send.
 const MESSAGE: &str = "message";
 const TASK: &str = "task";
+
+mod under;
 
 /// Names every read the send needs once its id is looked up: the chain at the seat it is made
 /// as, in the capacity it names, both roles, the rules that may match, its group of the repeats
@@ -68,9 +71,11 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
 
 /// Makes the send's checks and returns its verdict: the seat it is made as, attended (§2, step
 /// 3); what falls due on its author's chain (step 4); its address's role (§3.1); the capacity it
-/// names, a live hold of its seat, or refused with the nearest of those it holds (§2; step 5); no turn open
-/// at its seat, so no parent (§10); the guards in force, of which repeats refuses a message said
-/// again while the first is unattended (§6.7); and no wake owed (§8.4, rule 7).
+/// names, a live hold of its seat, or refused with the nearest of those it holds (§2; step 5); its
+/// parent and turn by §10's table, and the hold of its parent where it states a budget; the
+/// guards in force, of which repeats refuses a message said again while the first is unattended
+/// (§6.7); what its budget draws from the nearest budget at or above its parent (§1.5); and no
+/// wake owed (§8.4, rule 7). Its task is stamped with its depth and its nearest budgets.
 ///
 /// # Errors
 ///
@@ -101,10 +106,10 @@ pub fn checks(
     let Some(lent) = lent else {
         return not_held(made, seat, round);
     };
-    let open = (acting.registration().id.clone(), seat.clone());
-    if round.need::<kind::OpenTurn>(open)?.is_some() {
-        return not_built("a send while its registration has a turn open at its seat");
-    }
+    let parent = match under::parent(send, &acting, now, round)? {
+        Ok(parent) => parent,
+        Err(refusal) => return Ok(refusal),
+    };
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send))?;
     for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
         if let Some(why) = guards::not_built(guard) {
@@ -116,9 +121,10 @@ pub fn checks(
             return Ok(refused("repeat", Some(Guard::Repeats.name())));
         }
     }
-    if let Some(refusal) = undeclared(send, round)? {
-        return Ok(refusal);
-    }
+    let (given, drawn) = match under::drawn(send, parent, round)? {
+        Ok(drawn) => drawn,
+        Err(refusal) => return Ok(refusal),
+    };
     let holders = round.need::<kind::Holders>(send.to.clone())?;
     for registration in holders.iter().filter_map(registration) {
         if round.need::<kind::Door>(registration.clone())?.is_some() {
@@ -132,14 +138,18 @@ pub fn checks(
         sender: seat.clone(),
         message: round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone(),
         task: round.need::<kind::Made>((Name(TASK.into()), 1))?.clone(),
-        budgets: given(send),
+        budgets: given,
+        parent: parent.map(|parent| task::id(parent).clone()),
+        stamp: stamp::stamped(parent),
     };
     let (message, task) = (making.message.clone(), making.task.clone());
-    let carried = making
-        .budgets
-        .iter()
-        .map(|given| budget::given(task.clone(), given.clone()))
-        .collect();
+    let mut carried = drawn;
+    carried.extend(
+        making
+            .budgets
+            .iter()
+            .map(|given| budget::given(task.clone(), given.clone())),
+    );
     let opened = send::opened(send, making, now);
     let mut verdict = admitted(
         entry(made, acting.author(&lent), at, now, &[&message, &task]),
@@ -152,37 +162,6 @@ pub fn checks(
     );
     verdict.budgets = carried;
     Ok(verdict)
-}
-
-/// Returns the refusal of a send whose budget names a meter that is neither built in nor
-/// declared (§1.5), the meters in the order it names them; none where each may be named.
-fn undeclared(send: &Send, round: &mut Round<'_>) -> Result<Option<Verdict>, Stop> {
-    for (named, _) in send
-        .budget
-        .iter()
-        .filter(|(named, _)| !meter::built_in(named))
-    {
-        let declared = round.need::<kind::Meter>(named.clone())?;
-        if let Err(why) = meter::named(named, declared.as_deref()) {
-            return Ok(Some(refused(why.code(), None)));
-        }
-    }
-    Ok(None)
-}
-
-/// Returns the budget a send to one seat gives its task on each meter it names (§1.5). The
-/// nearest budget above is that of the task its turn fetched; a send that names no turn, the one
-/// this admission takes, draws on nothing, so nothing bounds what it gives, and each budget is
-/// stamped as drawn on none.
-fn given(send: &Send) -> Vec<Budget> {
-    send.budget
-        .iter()
-        .map(|(named, amount)| Budget {
-            meter: named.clone(),
-            amount: *amount,
-            drawn_on: None,
-        })
-        .collect()
 }
 
 /// The key of the send's group of the repeats guard, at `now`.

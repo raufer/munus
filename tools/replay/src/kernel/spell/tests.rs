@@ -18,8 +18,7 @@ fn stated(step: &Value) -> Result<Stated, String> {
     }
 }
 
-/// A release and a revoke of a hold are spelled as the kernel's, and a release of a task is not
-/// built.
+/// A release and a revoke of a hold are spelled as the kernel's, and so is a release of a task.
 ///
 /// Scenario: the kit's steps: bo, as `agent/bo`, releases `@hold2`; the owner revokes `@hold7`
 /// on the ground `policy`; the owner revokes `@hold7` with no ground; and bo releases a task
@@ -29,9 +28,9 @@ fn stated(step: &Value) -> Result<Stated, String> {
 /// - the release is the kernel's release of the hold it names;
 /// - the revoke is the kernel's revoke of the hold, with its ground;
 /// - a revoke of a hold with no ground is not built, in words that say so;
-/// - a release of a task is not built, in the step's own words.
+/// - a release of a task is the kernel's release of the task it names (§4.4).
 #[test]
-fn a_release_and_a_revoke_of_a_hold_are_the_kernel_s_and_a_release_of_a_task_is_not_built() {
+fn a_release_and_a_revoke_of_a_hold_are_the_kernel_s_and_so_is_a_release_of_a_task() {
     let release = json!({"do": "act", "act": "release", "by": "bo", "as": "agent/bo",
                          "hold": "@hold2"});
     let revoke = json!({"do": "act", "act": "revoke", "by": "owner", "as": null,
@@ -58,7 +57,10 @@ fn a_release_and_a_revoke_of_a_hold_are_the_kernel_s_and_a_release_of_a_task_is_
         stated(&groundless),
         Err("act revoke: a revoke of a hold with no `ground`".to_owned())
     );
-    assert_eq!(stated(&task), Err("act release".to_owned()));
+    assert_eq!(
+        stated(&task),
+        Ok(Stated::Release(Releasing::Task(Id("@task1".to_owned()))))
+    );
 }
 
 /// A release or a revoke of a hold that carries a key beyond its own is not built, in words that
