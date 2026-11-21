@@ -5,7 +5,10 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::shape::act::Act;
-use crate::shape::parties::Author;
+use crate::shape::parties::{Author, Party};
+use crate::shape::saying::Message;
+use crate::shape::seats::{Hold, Role};
+use crate::shape::task::Task;
 
 /// A name: a declared name (§6.6), a role's, a key, a turn's, a principal's opaque name (§2).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -71,8 +74,6 @@ pub struct Entry {
     pub outcome: Outcome,
     /// Every fact the entry made or changed.
     pub effects: Vec<Effect>,
-    /// The hash of the entry before it.
-    pub previous: Digest,
 }
 
 /// An entry's outcome (§1.1).
@@ -117,6 +118,34 @@ pub enum Signal {
     Pull,
     /// A wait: asks to be served the ending of a message, a task or a set.
     Wait,
+}
+
+/// A fact at the value a verdict gives it, put whole (§1.2, §8.1, step 6): what a step makes or
+/// moves, so that what applies a verdict computes nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fact {
+    /// A role's declaration, a declared name (§3.2, §6.6).
+    Role(Role),
+    /// A hold of a seat (§3.3).
+    Hold(Hold),
+    /// A message (§4.1).
+    Message(Message),
+    /// A task (§4.2).
+    Task(Task),
+}
+
+/// A value a measure groups or selects by, as a guard's sentence names it (§1.4, §6.7).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Grouped {
+    /// A party: the repeats guard counts what is sent "from the same seat to the same address"
+    /// (§6.7).
+    Party(Party),
+    /// A content's digest: two messages say the same "when their contents have the same digest"
+    /// (§6.7).
+    Digest(Digest),
+    /// What a message is about: the same thing when "they are `about` the same fact, or both
+    /// about none" (§6.7).
+    About(Option<Id>),
 }
 
 /// A number the plane keeps about the record, a declared name of a closed list (§1.4).

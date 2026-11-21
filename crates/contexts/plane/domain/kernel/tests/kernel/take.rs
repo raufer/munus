@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A `take` of a seat in its taker's own name, decided by admission (§3.3, §8.1): its rounds,
+//! the hold it begins, its refusals, and each check it meets that is not built.
+
+use munus_kernel::acts::{Made, Stated};
+use munus_kernel::admit::Admit;
+use munus_kernel::seats::declare::{self, Declaration};
+use munus_kernel::seats::take::Take;
+use munus_kernel::shape::ask::{Answers, NotBuilt, kind};
+use munus_kernel::shape::ledger::{Fact, Generation, Id, Revision, Time};
+use munus_kernel::shape::machine::Receipt;
+use munus_kernel::shape::parties::{Author, Capacity};
+use munus_kernel::shape::seats::{
+    Breaks, Eligible, Hold, Holder, Lease, Live, Places, Region, Role, Token,
+};
+
+use crate::talk::{
+    agent, at, converse, declaration, kinds, made, name, principal, refusal, registration, scope,
+    seat, world,
+};
+
+/// ana's take of `agent/ana`, under the id `t1`.
+fn take() -> Made {
+    made(
+        "ana",
+        None,
+        "t1",
+        Stated::Take(Take {
+            seat: seat("agent", "ana"),
+        }),
+    )
+}
+
+/// A world for ana's take of `agent/ana`, its role `role`, its seat held by `holders`, with
+/// `begun` holds begun there and the answers read at revision 1.
+fn taking(role: Option<Role>, holders: Vec<Hold>, begun: u64) -> Answers {
+    let ana = seat("agent", "ana");
+    let mut world = world(&["ana"], "t1", &[ana.clone(), seat("agent", "bo")]);
+    world.put::<kind::Role>(name("agent"), role);
+    world.put::<kind::Holders>(ana.clone(), holders);
+    world.put::<kind::Revoked>((principal("ana"), scope()), false);
+    world.put::<kind::Offered>((ana.clone(), principal("ana")), false);
+    world.put::<kind::Begun>(ana, begun);
+    world.put::<kind::Revision>((), at(1));
+    world.put::<kind::Made>((name("hold"), 1), Id("hold-1".to_owned()));
+    world
+}
+
+/// The role `agent` with `change` made to it.
+fn agent_with(change: impl FnOnce(&mut Role)) -> Role {
+    let mut role = agent();
+    change(&mut role);
+    role
+}
+
+/// A take of an agent's free seat is admitted in three rounds, and begins a registration of
+/// one place whose token is the revision of its entry.
+///
+/// Scenario: ana takes `agent/ana` in her own name at time 0, in a world where `agent` is
+/// declared with one place for any principal, no hold covers the seat or has begun there,
+/// and the answers are read at revision 1 (§3.3).
+///
+/// Expected behavior:
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Role`, `Holders`, `Revoked`,
+///   `Begun`, `Revision` and `Made`;
+/// - its entry is admitted at revision 2, by ana as `agent/ana`, whose effect is `hold-1`;
+/// - it begins `hold-1`, ana's live registration of `agent/ana`, of one unit, at generation
+///   1, whose token is the space's generation 1 with the revision 2;
+/// - its receipt is `hold-1`, with no outcome.
+#[test]
+fn a_take_of_a_free_seat_is_admitted_and_begins_a_registration_whose_token_is_its_revision() {
+    let (verdict, rounds) = converse::<Admit>(&take(), &taking(Some(agent()), Vec::new(), 0));
+
+    let verdict = verdict.unwrap();
+    assert_eq!(
+        kinds(&rounds),
+        [
+            "Principal",
+            "Entry",
+            "Role Holders Revoked Begun Revision Made"
+        ]
+    );
+    let entry = verdict.act.clone().unwrap();
+    assert_eq!(
+        (entry.revision, entry.author, entry.effects.len()),
+        (
+            Revision(2),
+            Author::Principal {
+                principal: principal("ana"),
+                seat: seat("agent", "ana"),
+                capacity: None,
+                chain: Vec::new(),
+            },
+            1
+        )
+    );
+    assert_eq!(
+        verdict.facts,
+        [Fact::Hold(Hold::Live(Live {
+            id: Id("hold-1".to_owned()),
+            holder: Holder::Principal(principal("ana")),
+            region: Region::Seat(seat("agent", "ana")),
+            units: 1,
+            generation: Generation(1),
+            token: Token {
+                generation: Generation(1),
+                revision: Some(Revision(2)),
+            },
+            began: Time(0),
+            renewed: Time(0),
+            source: None,
+        }))]
+    );
+    assert_eq!(
+        verdict.receipt,
+        Some(Receipt {
+            refers: Id("hold-1".to_owned()),
+            outcome: None,
+        })
+    );
+}
+
+/// A take of a seat of more places, where a hold has begun before, begins the next
+/// generation, and its token orders nothing.
+///
+/// Scenario: ana takes `agent/ana` where `agent` has two places, bo's registration already
+/// holds one of them, and one hold has begun at the seat (§3.3, rule 3).
+///
+/// Expected behavior:
+/// - the hold it begins is at generation 2;
+/// - its token is the space's generation 1, with no revision: it orders nothing.
+#[test]
+fn a_take_of_a_seat_of_more_places_begins_the_next_generation_and_its_token_orders_nothing() {
+    let pool = agent_with(|role| {
+        role.places = Places {
+            lower: 1,
+            upper: Some(2),
+        };
+    });
+    let bo = Hold::Live(registration("bo", &seat("agent", "ana"), 1));
+
+    let (verdict, _) = converse::<Admit>(&take(), &taking(Some(pool), vec![bo], 1));
+
+    let facts = verdict.unwrap().facts;
+    let [Fact::Hold(Hold::Live(live))] = facts.as_slice() else {
+        panic!("no hold begun");
+    };
+    assert_eq!(live.generation, Generation(2));
+    assert_eq!(
+        live.token,
+        Token {
+            generation: Generation(1),
+            revision: None,
+        }
+    );
+}
+
+/// A principal that may not take a seat is refused: `revoked`, or `not_eligible` for a seat
+/// that is no agent's or a role that does not name it.
+///
+/// Scenario: a table of ana's take of `agent/ana`, each in the world above with one thing
+/// changed: ana is revoked in the space (§10); `agent`'s seats are not its keys (§3.1);
+/// `agent` names only bo as eligible; or `agent` takes its default, eligible to its declarer,
+/// the owner, and to whom a seat is offered, and nothing is offered to ana (§3.2). What
+/// varies is that thing.
+///
+/// Expected behavior:
+/// - the first is refused `revoked`, and each other `not_eligible`, each with no rule.
+#[test]
+fn a_principal_that_may_not_take_a_seat_is_refused_revoked_or_not_eligible() {
+    let mut revoked = taking(Some(agent()), Vec::new(), 0);
+    revoked.put::<kind::Revoked>((principal("ana"), scope()), true);
+    let declared =
+        |declaration: &Declaration| declare::role(name("agent"), declaration, principal("owner"));
+    let cases = [
+        (revoked, "revoked"),
+        (
+            taking(
+                Some(declared(&Declaration {
+                    keys: false,
+                    ..declaration()
+                })),
+                Vec::new(),
+                0,
+            ),
+            "not_eligible",
+        ),
+        (
+            taking(
+                Some(agent_with(|role| {
+                    role.eligible = Eligible::Principals(vec![principal("bo")]);
+                })),
+                Vec::new(),
+                0,
+            ),
+            "not_eligible",
+        ),
+        (
+            taking(
+                Some(agent_with(|role| {
+                    role.eligible = Eligible::Declarer;
+                })),
+                Vec::new(),
+                0,
+            ),
+            "not_eligible",
+        ),
+    ];
+
+    for (world, code) in cases {
+        let (verdict, _) = converse::<Admit>(&take(), &world);
+        assert_eq!(refusal(&verdict.unwrap()), Some((code, None)), "{code}");
+    }
+}
+
+/// Each check that a take meets and that is not built stops it as not built, and never
+/// passes it.
+///
+/// Scenario: a table of a take of `agent/ana`, each in the world above with one thing
+/// changed: it is made as a seat, a binding; it names a capacity; `agent` is not declared;
+/// a hold covers the seat and `agent` states a lease; ana already attends the seat; or bo's
+/// registration fills its one place. What varies is that thing.
+///
+/// Expected behavior:
+/// - each stops as not built, at the check it changed, in the specification's words, and
+///   gives no verdict.
+#[test]
+fn each_check_a_take_meets_and_that_is_not_built_stops_it_and_never_passes_it() {
+    let ana = seat("agent", "ana");
+    let mut as_seat = take();
+    as_seat.seat = Some(seat("agent", "bo"));
+    let mut in_capacity = take();
+    in_capacity.capacity = Some(Capacity::Seat(seat("review", "space")));
+    let leased = agent_with(|role| {
+        role.lease = Some(Lease {
+            silence: Time(90),
+            breaks: Breaks::Work,
+        });
+    });
+    let bo = || vec![Hold::Live(registration("bo", &ana, 1))];
+    let cases = [
+        (
+            as_seat,
+            taking(Some(agent()), Vec::new(), 0),
+            "a take made as a seat: a binding",
+        ),
+        (
+            in_capacity,
+            taking(Some(agent()), Vec::new(), 0),
+            "an act in a capacity",
+        ),
+        (
+            take(),
+            taking(None, Vec::new(), 0),
+            "the nearest valid names of a role not declared",
+        ),
+        (
+            take(),
+            taking(Some(leased), bo(), 1),
+            "what falls due on a hold that covers the place",
+        ),
+        (
+            take(),
+            taking(
+                Some(agent()),
+                vec![Hold::Live(registration("ana", &ana, 1))],
+                1,
+            ),
+            "a take of a seat its principal already attends",
+        ),
+        (
+            take(),
+            taking(Some(agent()), bo(), 1),
+            "a full seat's holders, in a refusal",
+        ),
+    ];
+
+    for (act, world, why) in cases {
+        let (decided, _) = converse::<Admit>(&act, &world);
+        assert_eq!(decided.map(|_| ()), Err(NotBuilt(why)), "{why}");
+    }
+}

@@ -23,9 +23,9 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use crate::shape::ledger::{Entry, Id, Signal, Time};
-use crate::shape::machine::Refusal;
-use crate::shape::seats::Seat;
+use crate::shape::ledger::{Entry, Fact, Id, Signal, Time};
+use crate::shape::machine::{Receipt, Refusal};
+use crate::shape::turn::Served;
 
 /// One kind of question: what it names, what answers it, and where the table keeps it.
 pub trait Kind {
@@ -108,10 +108,12 @@ questions! {
     /// (§8.1, step 1).
     Principal, principal: crate::shape::parties::Credential
         => (crate::shape::parties::Principal, crate::shape::parties::Attributes);
-    /// The entry recorded under an id by its author, the principal and the seat it named
-    /// (§8.1, step 2; §9, clause 3).
-    Entry, entry: (crate::shape::parties::Principal, crate::shape::seats::Seat, crate::shape::ledger::Id)
+    /// The entry recorded under an id by its author, the principal and the seat it named, none
+    /// for the scope's owner (§8.1, step 2; §9, clause 3).
+    Entry, entry: (crate::shape::parties::Principal, Option<crate::shape::seats::Seat>, crate::shape::ledger::Id)
         => Option<crate::shape::ledger::Entry>;
+    /// The principal that holds a scope's `owner` seat, where one does (§6.1, §12).
+    Owner, owner: crate::shape::rules::Scope => Option<crate::shape::parties::Principal>;
     /// The epochs in force in a scope (§8.1, step 3; §6.1, law 3).
     Epochs, epochs: crate::shape::rules::Scope => alloc::vec::Vec<crate::shape::rules::Epoch>;
     /// The authorization seam's answer for a principal in a space: the grade up to which it may
@@ -123,6 +125,13 @@ questions! {
         => Option<crate::shape::parties::Chain>;
     /// A hold, by its id (§3.3, rule 3).
     Hold, hold: crate::shape::ledger::Id => Option<crate::shape::seats::Hold>;
+    /// How many holds have begun at a seat, which a hold's generation counts (§3.3, rule 3;
+    /// §9, clause 3).
+    Begun, begun: crate::shape::seats::Seat => u64;
+    /// Whether a principal is revoked in a scope, where it may take nothing again (§10).
+    Revoked, revoked: (crate::shape::parties::Principal, crate::shape::rules::Scope) => bool;
+    /// Whether a seat is offered to a principal by `assign` (§3.2, §3.3, rule 1).
+    Offered, offered: (crate::shape::seats::Seat, crate::shape::parties::Principal) => bool;
     /// Every live hold that covers a seat: its holders, and what a take there meets (§8.1,
     /// step 4; §4.7).
     Holders, holders: crate::shape::seats::Seat => alloc::vec::Vec<crate::shape::seats::Hold>;
@@ -135,11 +144,15 @@ questions! {
     /// The clauses that may match an act in a scope, for the kernel to match (§8.1, step 5).
     Rules, rules: (crate::shape::rules::Scope, crate::shape::act::Act)
         => alloc::vec::Vec<crate::shape::rules::Clause>;
-    /// One group of a measure, by the parties it is grouped by, read at a time (§1.4).
-    Measure, measure: (crate::shape::ledger::Measure, alloc::vec::Vec<crate::shape::parties::Party>, crate::shape::ledger::Time)
+    /// One group of a measure, by the values it is grouped by, read at a time (§1.4).
+    Measure, measure: (crate::shape::ledger::Measure, alloc::vec::Vec<crate::shape::ledger::Grouped>, crate::shape::ledger::Time)
         => i64;
     /// A task, by its id (§4.2).
     Task, task: crate::shape::ledger::Id => Option<crate::shape::task::Task>;
+    /// A message, by its id (§4.1).
+    Message, message: crate::shape::ledger::Id => Option<crate::shape::saying::Message>;
+    /// What has been served to a seat's head, in the order served (§4.6).
+    Head, head: crate::shape::seats::Seat => alloc::vec::Vec<crate::shape::turn::Served>;
     /// The tasks a message opened, in its order (§4.7).
     Copies, copies: crate::shape::ledger::Id => alloc::vec::Vec<crate::shape::task::Task>;
     /// A set of copies or an ask, by its id (§4.7).
@@ -172,8 +185,12 @@ questions! {
     /// Whether a registration's runtime is live, where its engine can say; none where it
     /// cannot (§12, seam).
     Live, live: crate::shape::ledger::Id => Option<bool>;
-    /// The revision a read is made at (§8.3).
+    /// The revision the answers are read at: a read is made at it (§8.3), and a verdict's entries
+    /// take the revisions after it, its commit landing only while it is the head (§8.1, step 6).
     Revision, revision: () => crate::shape::ledger::Bookmark;
+    /// The id the plane makes for the `n`-th fact of a kind, by its word, that one act makes:
+    /// the next of the count of its kind (§9, clause 3).
+    Made, made: (crate::shape::ledger::Name, u32) => crate::shape::ledger::Id;
     /// The nearest valid names to one that missed, among what the reader may see (§8.1).
     Nearest, nearest: (crate::shape::parties::Principal, crate::shape::ledger::Name)
         => alloc::vec::Vec<crate::shape::ledger::Name>;
@@ -199,11 +216,18 @@ impl Answers {
     }
 }
 
+/// A check that a decider meets and has not built, in the specification's words: it stops there,
+/// and never passes, so that what is not built is out of scope (§13).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotBuilt(pub &'static str);
+
 /// What a decider stops for before its end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
     /// It needs answers it lacks: every question named so far goes back together.
     Ask,
+    /// It met a check it has not built.
+    NotBuilt(NotBuilt),
     /// Its answers do not fit together: a fault of whoever answered, and no refusal.
     Fault(Fault),
 }
@@ -265,6 +289,8 @@ pub enum Asked<O> {
     Output(O),
     /// Answer these, add them to the table, and call again from the start.
     Questions(Vec<Question>),
+    /// It met a check it has not built, and decided nothing.
+    NotBuilt(NotBuilt),
 }
 
 /// A decider, written in two halves over the time and what is known so far. It keeps nothing
@@ -284,8 +310,8 @@ pub trait Decider {
     ///
     /// # Errors
     ///
-    /// [`Stop::Ask`] where an answer it rests on is not known, [`Stop::Fault`] where its
-    /// answers do not fit together.
+    /// [`Stop::Ask`] where an answer it rests on is not known, [`Stop::NotBuilt`] at a check it
+    /// has not built, [`Stop::Fault`] where its answers do not fit together.
     fn checks(
         happened: &Self::Happened,
         now: Time,
@@ -309,12 +335,14 @@ pub fn decide<D: Decider>(
     match D::checks(happened, now, &mut round) {
         Ok(output) => Ok(Asked::Output(output)),
         Err(Stop::Ask) => Ok(Asked::Questions(round.into_questions())),
+        Err(Stop::NotBuilt(what)) => Ok(Asked::NotBuilt(what)),
         Err(Stop::Fault(fault)) => Err(fault),
     }
 }
 
 /// What a decider of an act decided: what fell due on the way, and the act's entry or its
-/// refusal, with the heads to advance and the signals it rested on.
+/// refusal, with the facts it makes or moves, what it serves to heads, its receipt and the
+/// signals it rested on. It holds everything decided, so that applying it computes nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Verdict {
     /// What fell due on the way: the plane's own entries, which stay when the act is refused
@@ -322,8 +350,12 @@ pub struct Verdict {
     pub due: Vec<Entry>,
     /// The act's entry, admitted or gated; or its refusal, which makes no entry (§1.1).
     pub act: Result<Entry, Refusal>,
-    /// The seats whose head the commit advances (§4.6).
-    pub heads: Vec<Seat>,
+    /// Each fact the commit makes or moves, at its new value (§8.1, step 6).
+    pub facts: Vec<Fact>,
+    /// What the commit serves to each seat's head, in order (§4.6).
+    pub heads: Vec<Served>,
+    /// What the act answers its author, where it answers anything (§13).
+    pub receipt: Option<Receipt>,
     /// The last value of each signal the verdict rested on, by what it names: its commit
     /// lands only while each is unchanged, since a signal moves no revision (§1.3).
     pub signals: Vec<(Signal, Id, Time)>,

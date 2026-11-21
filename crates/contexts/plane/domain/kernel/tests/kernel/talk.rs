@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The caller of a decider, for the tests of the deciders, and the world of answers they are
+//! asked in: one space, `work`, whose owner is `owner`, with a role `agent` whose seats are its
+//! keys.
+
+use munus_kernel::acts::{Made, Stated};
+use munus_kernel::seats::declare::{self, Declaration};
+use munus_kernel::shape::act::Act;
+use munus_kernel::shape::ask::{
+    Answers, Asked, Decider, NotBuilt, Question, Verdict, decide, kind,
+};
+use munus_kernel::shape::ledger::{
+    Bookmark, Digest, Generation, Grouped, Id, Measure, Name, Revision, Space, Time,
+};
+use munus_kernel::shape::parties::{Attributes, Chain, Credential, Party, Principal};
+use munus_kernel::shape::rules::{Clause, Layer, Modal, RolloutState, Scope};
+use munus_kernel::shape::seats::{Eligible, Hold, Holder, Live, Region, Role, Seat, Token};
+
+/// The most rounds a conversation makes before the test fails.
+const ROUNDS: usize = 16;
+
+/// Calls `D` until it returns its output or stops as not built, answering each round's
+/// questions from `world`; returns what it gave and the questions of each round.
+pub fn converse<D: Decider>(
+    happened: &D::Happened,
+    world: &Answers,
+) -> (Result<D::Output, NotBuilt>, Vec<Vec<Question>>) {
+    let mut known = Answers::default();
+    let mut rounds = Vec::new();
+    for _ in 0..ROUNDS {
+        match decide::<D>(happened, Time(0), &known).unwrap() {
+            Asked::Output(output) => return (Ok(output), rounds),
+            Asked::NotBuilt(what) => return (Err(what), rounds),
+            Asked::Questions(questions) => {
+                for question in &questions {
+                    assert!(
+                        known.fill(question, world),
+                        "the world holds no answer to {question:?}"
+                    );
+                }
+                rounds.push(questions);
+            }
+        }
+    }
+    panic!("no output after {ROUNDS} rounds: {rounds:?}")
+}
+
+/// The kind of each question, round by round, as one line a round.
+pub fn kinds(rounds: &[Vec<Question>]) -> Vec<String> {
+    rounds
+        .iter()
+        .map(|round| {
+            round
+                .iter()
+                .map(|question| {
+                    let named = format!("{question:?}");
+                    named.split('(').next().unwrap_or_default().to_owned()
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect()
+}
+
+/// The code and the rule of a verdict's refusal, where it is one.
+pub fn refusal(verdict: &Verdict) -> Option<(&str, Option<&str>)> {
+    verdict.act.as_ref().err().map(|refused| {
+        (
+            refused.code.0.as_str(),
+            refused.rule.as_ref().map(|rule| rule.0.as_str()),
+        )
+    })
+}
+
+/// A name.
+pub fn name(text: &str) -> Name {
+    Name(text.to_owned())
+}
+
+/// The space.
+pub fn space() -> Space {
+    Space(name("work"))
+}
+
+/// The space as a scope.
+pub fn scope() -> Scope {
+    Scope::Space(space())
+}
+
+/// The seat of `role` at `point`.
+pub fn seat(role: &str, point: &str) -> Seat {
+    Seat {
+        space: space(),
+        role: name(role),
+        point: name(point),
+    }
+}
+
+/// The principal named `who`.
+pub fn principal(who: &str) -> Principal {
+    Principal(name(who))
+}
+
+/// An act by `who`, as `seat`, under the id `id`.
+pub fn made(who: &str, seat: Option<Seat>, id: &str, stated: Stated) -> Made {
+    Made {
+        credential: Credential(who.to_owned()),
+        space: space(),
+        seat,
+        capacity: None,
+        id: Id(id.to_owned()),
+        digest: Digest(format!("{id}'s")),
+        stated,
+    }
+}
+
+/// A role's declaration of an agent: its seats are its keys, any principal eligible.
+pub fn declaration() -> Declaration {
+    Declaration {
+        keys: true,
+        eligible: Some(Eligible::Any),
+        places: None,
+        carries: Vec::new(),
+        lease: None,
+        term: None,
+        delay: None,
+    }
+}
+
+/// The role `agent`, declared by the owner, any principal eligible.
+pub fn agent() -> Role {
+    declare::role(name("agent"), &declaration(), principal("owner"))
+}
+
+/// `who`'s live registration of `seat`, made at revision `revision`.
+pub fn registration(who: &str, at: &Seat, revision: u64) -> Live {
+    Live {
+        id: Id(format!("{who}'s hold")),
+        holder: Holder::Principal(principal(who)),
+        region: Region::Seat(at.clone()),
+        units: 1,
+        generation: Generation(1),
+        token: Token {
+            generation: Generation(1),
+            revision: Some(Revision(revision)),
+        },
+        began: Time(0),
+        renewed: Time(0),
+        source: None,
+    }
+}
+
+/// The revision the answers are read at.
+pub fn at(revision: u64) -> Bookmark {
+    Bookmark {
+        generation: Generation(1),
+        revision: Revision(revision),
+    }
+}
+
+/// A clause of the grammar, the line of the guard named `guard`.
+pub fn line(guard: &str) -> Clause {
+    Clause {
+        name: name(guard),
+        scope: scope(),
+        layer: Layer::Grammar,
+        modal: Modal::MustNot,
+        rollout: RolloutState::Enforce,
+    }
+}
+
+/// A world in which each credential of `who` is its principal, and nothing is recorded under
+/// the id `id` by any of them as any seat of `seats`, nor as none.
+pub fn world(who: &[&str], id: &str, seats: &[Seat]) -> Answers {
+    let mut world = Answers::default();
+    for one in who {
+        world.put::<kind::Principal>(
+            Credential((*one).to_owned()),
+            (principal(one), Attributes::new()),
+        );
+        world.put::<kind::Entry>((principal(one), None, Id(id.to_owned())), None);
+        for at in seats {
+            world.put::<kind::Entry>((principal(one), Some(at.clone()), Id(id.to_owned())), None);
+        }
+    }
+    world
+}
+
+/// The answers of a world in which `ana`, `bo` and `cy` each hold their agent's seat, the
+/// rules in force are `lines`, and `counted` messages already count in ana's group of the
+/// repeats guard to bo.
+pub fn sending(lines: Vec<Clause>, counted: i64) -> Answers {
+    let (ana, bo) = (seat("agent", "ana"), seat("agent", "bo"));
+    let mut world = world(&["ana", "bo", "cy"], "s1", &[ana.clone(), bo.clone()]);
+    world.put::<kind::Chain>(
+        (principal("ana"), ana.clone(), None),
+        Some(Chain {
+            registration: registration("ana", &ana, 2),
+            binding: None,
+            custody: None,
+        }),
+    );
+    world.put::<kind::Chain>((principal("cy"), ana.clone(), None), None);
+    world.put::<kind::Role>(name("agent"), Some(agent()));
+    world.put::<kind::Rules>((scope(), Act::Send), lines);
+    world.put::<kind::Measure>(
+        (
+            Measure {
+                name: name("repeats"),
+            },
+            vec![
+                Grouped::Party(Party::Seat(ana.clone())),
+                Grouped::Party(Party::Seat(bo.clone())),
+                Grouped::Digest(Digest("x".to_owned())),
+                Grouped::About(None),
+            ],
+            Time(0),
+        ),
+        counted,
+    );
+    world.put::<kind::Holders>(
+        bo,
+        vec![Hold::Live(registration("bo", &seat("agent", "bo"), 3))],
+    );
+    world.put::<kind::OpenTurn>((Id("ana's hold".to_owned()), ana), None);
+    world.put::<kind::Door>(Id("bo's hold".to_owned()), None);
+    world.put::<kind::Revision>((), at(5));
+    world.put::<kind::Made>((name("message"), 1), Id("message-1".to_owned()));
+    world.put::<kind::Made>((name("task"), 1), Id("task-1".to_owned()));
+    world
+}

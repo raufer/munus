@@ -73,6 +73,8 @@ pub enum Author {
         /// The generation of each hold in the chain: a registration, a binding, a custody.
         chain: Vec<Generation>,
     },
+    /// The scope's owner, a principal named when the space is made, acting with no seat (§1.1).
+    Owner(Principal),
     /// The plane.
     Plane(Plane),
 }

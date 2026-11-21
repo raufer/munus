@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# MAP-009, on `shape/mod.rs`, the folder's root file: from it one `super`
+# reaches the crate's root, so no path there holds `super` at all, and
+# `crate` stands only as `crate::shape`, as in the rest of `shape`
+# (`map-009.yml`). These two hold the form that every rule of MAP-009 states,
+# that no module names an ancestor of its own, and more: a `use` that ends at
+# `crate` or `super`, and a list or a glob after a chain of `crate`, `super`
+# and `self`, each hold a `super` or a `crate` that is no `crate::shape`, so
+# the form adds no branch here, and its cases are among this rule's.
+# ast-grep holds one rule to one id, so this rule's id is its
+# own, and its findings carry the lint its `metadata` names, as
+# `rules/structural.rs` reads it. What it does not see: a path inside a
+# macro's tokens, which ast-grep reads as no syntax; and a module that
+# `#[path]` or `include!` brings in from another folder. Review holds those.
+id: MAP-009-shape-root
+language: Rust
+severity: error
+message: A module of `shape` uses another folder of the kernel, and `shape` holds the nouns that every folder stands on.
+note: Move what `shape` needs into `shape`, or move the code that needs the other folder out of `shape`.
+files:
+  - "**/contexts/plane/domain/kernel/src/shape/mod.rs"
+rule:
+  any:
+    # `crate`, anywhere but as the start of `crate::shape` or in `pub(crate)`:
+    # alone, renamed, globbed, before a list, or as `extern crate self`.
+    - kind: crate
+      not:
+        any:
+          - inside: { kind: scoped_identifier, regex: '^crate::shape$' }
+          - inside: { kind: visibility_modifier }
+          - inside: { kind: token_tree, stopBy: end }
+    # Any `super`: from the folder's root file it is the crate's root.
+    - kind: super
+      not: { inside: { kind: token_tree, stopBy: end } }
+metadata:
+  lint: MAP-009

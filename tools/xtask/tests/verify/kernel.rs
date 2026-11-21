@@ -2,7 +2,8 @@
 //! What holds the kernel: its build for a target with no `std` (the stage
 //! `wasm32v1-none`), a rest pattern over fields that can be named
 //! (`clippy::rest_pattern_accessible_field`, denied in the kernel) and a
-//! position read by a catch-all (`SUM-001`), each with a case that must fail;
+//! position read by a catch-all (`SUM-001`), and a use across the kernel's
+//! folders against their order (`MAP-009`), each with a case that must fail;
 //! and `doctor` on the target that `rust-toolchain.toml` names. Each case
 //! under `cases/kernel/` was recorded on a scratch git repository, a copy of
 //! the tree with one planted fault or its control, run through `cargo xtask
@@ -233,4 +234,159 @@ fn doctor_passes_a_target_whose_crates_are_installed() {
         fake.lines("--print target-libdir"),
         ["rustc --print target-libdir --target wasm32v1-none"]
     );
+}
+
+/// A module of the kernel's `shape` that uses another of its folders is `MAP-009`.
+///
+/// Scenario: a recorded change gives a module of `shape` a function that calls
+/// a function of the folder `saying`, at the 172nd line of `shape/task.rs`.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with one
+///   `MAP-009` finding, at `crates/contexts/plane/domain/kernel/src/shape/task.rs:172`.
+#[test]
+fn a_module_of_shape_that_uses_another_folder_is_map_009() {
+    assert_eq!(
+        replayed(include_str!("cases/kernel/map-009-shape.txt")),
+        ["[MAP-009] crates/contexts/plane/domain/kernel/src/shape/task.rs:172"]
+    );
+}
+
+/// A section's folder that uses a decider's is `MAP-009`, under the lint that its second rule
+/// names.
+///
+/// Scenario: a recorded change gives the folder `seats`, §3's, a constant of the decider
+/// `admit`, §8.1's, at the 44th line of `seats/read.rs`; the rule that holds it is ast-grep's
+/// `MAP-009-sections`, whose `metadata` names the lint `MAP-009`.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with one
+///   `MAP-009` finding, at `crates/contexts/plane/domain/kernel/src/seats/read.rs:44`.
+#[test]
+fn a_section_s_folder_that_uses_a_decider_s_is_map_009() {
+    assert_eq!(
+        replayed(include_str!("cases/kernel/map-009-section.txt")),
+        ["[MAP-009] crates/contexts/plane/domain/kernel/src/seats/read.rs:44"]
+    );
+}
+
+/// A section's folder that uses another section's passes.
+///
+/// Scenario: a recorded change gives the folder `rules`, §6's, a function that reads a
+/// constant of the folder `saying`, §4's.
+///
+/// Expected behavior:
+/// - the replay prints nothing, as the real run did, and exits 0.
+#[test]
+fn a_section_s_folder_that_uses_another_section_s_passes() {
+    assert_eq!(
+        replayed(include_str!("cases/kernel/map-009-control.txt")),
+        NONE
+    );
+}
+
+/// `MAP-009` is no lint that the list of known findings may hold, nor is its second rule's own
+/// id.
+///
+/// Scenario: the stages whose findings `known.toml` may hold, asked for the lint `MAP-009` and
+/// for `MAP-009-sections`, ast-grep's own id of its second rule.
+///
+/// Expected behavior:
+/// - no stage produces either for the list.
+#[test]
+fn map_009_is_no_lint_that_the_list_of_known_findings_may_hold() {
+    assert_eq!(
+        (
+            xtask::known::list::producer_of("MAP-009"),
+            xtask::known::list::producer_of("MAP-009-sections")
+        ),
+        (None, None)
+    );
+}
+
+/// Each rule that holds `MAP-009` names it as the lint of its findings.
+///
+/// Scenario: the four committed rules of `MAP-009` under `rules/ast-grep/rules/`: on `shape`
+/// below its root file; on `shape/mod.rs`, whose id for ast-grep is its own; on the sections'
+/// folders, whose id is its own too; and on the kernel's root file, `src/lib.rs`, with its own.
+///
+/// Expected behavior:
+/// - the first names `MAP-009` as its id's lint, the second `MAP-009` for its id
+///   `MAP-009-shape-root`, the third `MAP-009` for its id `MAP-009-sections`, and the fourth
+///   `MAP-009` for its id `MAP-009-root`.
+#[test]
+fn each_rule_that_holds_map_009_names_it_as_the_lint_of_its_findings() {
+    let rules = [
+        include_str!("../../src/rules/ast-grep/rules/map-009.yml"),
+        include_str!("../../src/rules/ast-grep/rules/map-009-shape-root.yml"),
+        include_str!("../../src/rules/ast-grep/rules/map-009-sections.yml"),
+        include_str!("../../src/rules/ast-grep/rules/map-009-root.yml"),
+    ];
+
+    assert_eq!(
+        rules.map(xtask::rules::structural::lint_of),
+        [
+            Some(("MAP-009".to_owned(), "MAP-009".to_owned())),
+            Some(("MAP-009-shape-root".to_owned(), "MAP-009".to_owned())),
+            Some(("MAP-009-sections".to_owned(), "MAP-009".to_owned())),
+            Some(("MAP-009-root".to_owned(), "MAP-009".to_owned())),
+        ]
+    );
+}
+
+/// A path outside the form that `MAP-009` admits is refused, however it is spelled.
+///
+/// Scenario: a table of recorded changes, each refused for a spelling the rule's earlier form
+/// let through: a section's folder that names the crate `k` by `use crate as k;` and reaches
+/// `admit` through it; a section's folder that reaches `admit` by a path that opens with
+/// `self::super::super`; the root file of `shape`, from which `super::ledger` reaches another
+/// folder in one step; a module of `shape` that names the crate `k` and reaches `ledger`
+/// through it; and a section's folder that names the root `k`, by `use super::super as k;`
+/// with no `crate` written, or by `use crate::{self as k};` inside a list, and reaches `admit`
+/// through it; and the kernel's root file that gives `admit::Admit` the name `Decider`, by
+/// `pub use`, which a section's folder then uses as `crate::Decider`. What varies is the
+/// change.
+///
+/// Expected behavior:
+/// - each replay prints what its real run printed, and exits 1, with one `MAP-009` finding: at
+///   `seats/read.rs:43`, `seats/read.rs:44`, `shape/mod.rs:87`, `shape/task.rs:169`,
+///   `seats/read.rs:43`, `seats/read.rs:43` and `lib.rs:29`, in turn, under
+///   `crates/contexts/plane/domain/kernel/src/`.
+#[test]
+fn a_path_outside_the_form_that_map_009_admits_is_refused_however_it_is_spelled() {
+    let at = |place: &str| format!("[MAP-009] crates/contexts/plane/domain/kernel/src/{place}");
+    let cases = [
+        (
+            include_str!("cases/kernel/map-009-crate-renamed.txt"),
+            "seats/read.rs:43",
+        ),
+        (
+            include_str!("cases/kernel/map-009-self-super.txt"),
+            "seats/read.rs:44",
+        ),
+        (
+            include_str!("cases/kernel/map-009-shape-root-super.txt"),
+            "shape/mod.rs:87",
+        ),
+        (
+            include_str!("cases/kernel/map-009-shape-renamed.txt"),
+            "shape/task.rs:169",
+        ),
+        (
+            include_str!("cases/kernel/map-009-super-renamed.txt"),
+            "seats/read.rs:43",
+        ),
+        (
+            include_str!("cases/kernel/map-009-crate-in-list.txt"),
+            "seats/read.rs:43",
+        ),
+        (
+            include_str!("cases/kernel/map-009-root-renamed.txt"),
+            "lib.rs:29",
+        ),
+    ];
+
+    for (case, place) in cases {
+        assert_eq!(replayed(case), [at(place)], "{place}");
+    }
 }

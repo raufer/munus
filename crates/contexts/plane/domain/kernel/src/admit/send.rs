@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A `send` to one seat (§4.2, §8.1): its checks in §8.1's order, the seat it is made as, its
+//! lookups, what falls due on its author's chain, its parent and turn, the guards, and its wake.
+
+use alloc::vec;
+use alloc::vec::Vec;
+
+use crate::acts::Made;
+use crate::admit::entry::{admitted, entry, refused};
+use crate::rules::guards::{self, Guard};
+use crate::saying::send::{self, Send, Sent};
+use crate::shape::act::Act;
+use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
+use crate::shape::ledger::{Fact, Grouped, Id, Measure, Name, Outcome, Time};
+use crate::shape::machine::Receipt;
+use crate::shape::parties::{Author, Principal};
+use crate::shape::rules::Scope;
+use crate::shape::seats::{Hold, Holder, Seat};
+
+/// The words of the kinds of fact whose ids the plane makes for a send.
+const MESSAGE: &str = "message";
+const TASK: &str = "task";
+
+/// Names every read the send needs once its id is looked up: the chain at the seat it is made
+/// as, both roles, the rules that may match, its group of the repeats guard, the holds of its
+/// address, the revision and the ids it makes; then, from those answers, the turn its
+/// registration has open at the seat and the door of each registration at the address.
+pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: &mut Round<'_>) {
+    let Some(seat) = &made.seat else {
+        return;
+    };
+    let chain = round.read::<kind::Chain>((principal.clone(), seat.clone(), None));
+    round.read::<kind::Role>(seat.role.clone());
+    round.read::<kind::Role>(send.to.role.clone());
+    round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
+    round.read::<kind::Measure>(repeats(seat, send, now));
+    let holders = round.read::<kind::Holders>(send.to.clone());
+    round.read::<kind::Revision>(());
+    round.read::<kind::Made>((Name(MESSAGE.into()), 1));
+    round.read::<kind::Made>((Name(TASK.into()), 1));
+    if let Some(Some(chain)) = chain {
+        round.read::<kind::OpenTurn>((chain.registration.id.clone(), seat.clone()));
+    }
+    for registration in holders.into_iter().flatten().filter_map(registration) {
+        round.read::<kind::Door>(registration.clone());
+    }
+}
+
+/// Makes the send's checks and returns its verdict: the seat it is made as, attended (§2, step
+/// 3); what falls due on its author's chain (step 4); its address's role (§3.1); no turn open
+/// at its seat, so no parent (§10); the guards in force, of which repeats refuses a message said
+/// again while the first is unattended (§6.7); and no wake owed (§8.4, rule 7).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] at each check of
+/// §8.1 that a send meets and that is not built here.
+pub fn checks(
+    made: &Made,
+    send: &Send,
+    principal: &Principal,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
+    let not_built = |what: &'static str| Err(Stop::NotBuilt(NotBuilt(what)));
+    let Some(seat) = &made.seat else {
+        return Ok(refused("not_holder", None));
+    };
+    let Some(chain) = round.need::<kind::Chain>((principal.clone(), seat.clone(), None))? else {
+        return Ok(refused("not_holder", None));
+    };
+    if made.capacity.is_some() {
+        return not_built("an act in a capacity");
+    }
+    let Some(held) = round.need::<kind::Role>(seat.role.clone())? else {
+        return Err(Stop::Fault(Fault(
+            "a chain at a seat whose role is not declared",
+        )));
+    };
+    if held.lease.is_some() || held.term.is_some() {
+        return not_built("what falls due on the author's chain");
+    }
+    if round.need::<kind::Role>(send.to.role.clone())?.is_none() {
+        return not_built("the nearest valid names of an address not declared");
+    }
+    let open = (chain.registration.id.clone(), seat.clone());
+    if round.need::<kind::OpenTurn>(open)?.is_some() {
+        return not_built("a send while its registration has a turn open at its seat");
+    }
+    let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send))?;
+    for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
+        if let Some(why) = guards::not_built(guard) {
+            return Err(Stop::NotBuilt(why));
+        }
+        if guard == Guard::Repeats
+            && guards::past(*round.need::<kind::Measure>(repeats(seat, send, now))?)
+        {
+            return Ok(refused("repeat", Some(Guard::Repeats.name())));
+        }
+    }
+    let holders = round.need::<kind::Holders>(send.to.clone())?;
+    for registration in holders.iter().filter_map(registration) {
+        if round.need::<kind::Door>(registration.clone())?.is_some() {
+            return not_built("a wake, where a registration at the address has a door");
+        }
+    }
+    let at = *round.need::<kind::Revision>(())?;
+    let making = Sent {
+        act: made.id.clone(),
+        author: author(principal, seat),
+        sender: seat.clone(),
+        message: round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone(),
+        task: round.need::<kind::Made>((Name(TASK.into()), 1))?.clone(),
+    };
+    let (message, task) = (making.message.clone(), making.task.clone());
+    let opened = send::opened(send, making, now);
+    Ok(admitted(
+        entry(made, author(principal, seat), at, now, &[&message, &task]),
+        vec![Fact::Message(opened.message), Fact::Task(opened.task)],
+        vec![opened.served],
+        Some(Receipt {
+            refers: task,
+            outcome: Some(Outcome::Admitted),
+        }),
+    ))
+}
+
+/// The key of the send's group of the repeats guard, at `now`.
+fn repeats(seat: &Seat, send: &Send, now: Time) -> (Measure, Vec<Grouped>, Time) {
+    (
+        guards::repeats(),
+        guards::group(seat, &send.to, &send.content, None),
+        now,
+    )
+}
+
+/// The author of a send made by `principal` as `seat`, with no capacity.
+fn author(principal: &Principal, seat: &Seat) -> Author {
+    Author::Principal {
+        principal: principal.clone(),
+        seat: seat.clone(),
+        capacity: None,
+        chain: Vec::new(),
+    }
+}
+
+/// Returns the id of a live registration among the holds of an address.
+fn registration(hold: &Hold) -> Option<&Id> {
+    match hold {
+        Hold::Live(live) => match live.holder {
+            Holder::Principal(_) => Some(&live.id),
+            Holder::Seat(_) => None,
+        },
+        Hold::Ended(_) => None,
+    }
+}

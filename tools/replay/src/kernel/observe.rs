@@ -1,0 +1,420 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The kernel's outputs in the kit's words: a verdict as a step's observation, and what a
+//! reader sees as a read's answer. Only words are spelled here: every value is the kernel's.
+//!
+//! A task's read holds fields whose state no input the kernel takes yet can move: the set it
+//! is a copy in, its showings, releases, redrives, joined messages and hands, the turn it was
+//! sent under and an offer by `amend`. Each reads as it stands at a task's opening, which is
+//! what the model gives, until the input that moves it is built and gives it state.
+
+use kernel::project::Seen;
+use kernel::saying::task::{self, Position};
+use kernel::shape::act::Act;
+use kernel::shape::ask::Verdict;
+use kernel::shape::envelope::{Kind, Said};
+use kernel::shape::ledger::{Entry, Fact, Outcome};
+use kernel::shape::machine::Reaction;
+use kernel::shape::parties::{Author, Capacity, Party};
+use kernel::shape::seats::{Ending, Hold, Holder, Lapse, Region};
+use kernel::shape::task::{By, Custodian, Ending as Ended, Reason, Task};
+use kernel::shape::turn::Item;
+use serde_json::{Map, Value, json};
+
+use crate::driver::{Fault, Observation};
+use crate::kernel::spell::text;
+
+/// Returns the observation a verdict gives (§13): its outcome, its refusal, its receipt and the
+/// entries it appends.
+///
+/// # Errors
+///
+/// A [`Fault`] for an entry whose effect names a fact the verdict does not carry.
+pub fn observation(verdict: &Verdict) -> Result<Observation, Fault> {
+    let (outcome, refusal) = match &verdict.act {
+        Ok(entry) => (outcome(entry.outcome), None),
+        Err(refusal) => {
+            let mut said = Map::new();
+            said.insert("code".to_owned(), json!(refusal.code.0));
+            if let Some(rule) = &refusal.rule {
+                said.insert("rule".to_owned(), json!(rule.0));
+            }
+            if !refusal.nearest.is_empty() {
+                let nearest: Vec<&str> =
+                    refusal.nearest.iter().map(|name| name.0.as_str()).collect();
+                said.insert("nearest".to_owned(), json!(nearest));
+            }
+            ("refused", Some(Value::Object(said)))
+        }
+    };
+    let receipt = verdict.receipt.as_ref().map(|receipt| {
+        let mut said = Map::new();
+        said.insert("ref".to_owned(), json!(receipt.refers.0));
+        if let Some(outcome) = receipt.outcome {
+            said.insert("outcome".to_owned(), json!(self::outcome(outcome)));
+        }
+        Value::Object(said)
+    });
+    let entries = verdict
+        .due
+        .iter()
+        .chain(verdict.act.iter())
+        .map(|entry| self::entry(entry, verdict))
+        .collect::<Result<Vec<_>, Fault>>()?;
+    Ok(Observation {
+        outcome: outcome.to_owned(),
+        refusal,
+        receipt,
+        entries,
+    })
+}
+
+/// An entry as the kit writes it (§1.1).
+fn entry(entry: &Entry, verdict: &Verdict) -> Result<Value, Fault> {
+    let effects = entry
+        .effects
+        .iter()
+        .map(|effect| {
+            let kind = verdict
+                .facts
+                .iter()
+                .find_map(|fact| kind_of(fact, &effect.fact))
+                .ok_or_else(|| Fault(format!("the verdict carries no fact `{}`", effect.fact.0)))?;
+            Ok(json!({"kind": kind, "id": effect.fact.0}))
+        })
+        .collect::<Result<Vec<_>, Fault>>()?;
+    let mut declared: Vec<Value> = entry
+        .declared
+        .said
+        .iter()
+        .map(|said| match said {
+            Said::Name(name) => json!(name.0),
+            Said::Seat(seat) => json!(text(seat)),
+        })
+        .collect();
+    let mut fields = entry.declared.fields.clone();
+    fields.sort();
+    declared.extend(
+        fields
+            .into_iter()
+            .map(|(name, value)| json!([name.0, value])),
+    );
+    if !entry.declared.budgets.is_empty() {
+        return Err(Fault(
+            "the kit's words for a budget declared are not spelled".to_owned(),
+        ));
+    }
+    Ok(json!({
+        "generation": entry.generation.0,
+        "revision": entry.revision.0,
+        "time": entry.time.0,
+        "author": author(&entry.author),
+        "act": act(entry.act),
+        "declared": declared,
+        "outcome": outcome(entry.outcome),
+        "effects": effects,
+    }))
+}
+
+/// The kind of `fact`, as an effect names it, where its id is `id`.
+fn kind_of(fact: &Fact, id: &kernel::shape::ledger::Id) -> Option<&'static str> {
+    match fact {
+        Fact::Hold(Hold::Live(live)) if live.id == *id => Some("hold"),
+        Fact::Hold(Hold::Ended(ended)) if ended.id == *id => Some("hold"),
+        Fact::Message(message) if message.id == *id => Some("message"),
+        Fact::Task(found) if task::id(found) == id => Some("task"),
+        Fact::Hold(_) | Fact::Message(_) | Fact::Task(_) | Fact::Role(_) => None,
+    }
+}
+
+/// An entry's author: `plane`, or the principal, the seat and the capacity.
+fn author(author: &Author) -> Value {
+    match author {
+        Author::Plane(_) => json!("plane"),
+        Author::Owner(principal) => {
+            json!({"principal": principal.0.0, "seat": null, "capacity": null})
+        }
+        Author::Principal {
+            principal,
+            seat,
+            capacity,
+            chain: _,
+        } => json!({
+            "principal": principal.0.0,
+            "seat": text(seat),
+            "capacity": capacity.as_ref().map(|capacity| match capacity {
+                Capacity::Seat(seat) => text(seat),
+                Capacity::Grant(id) => id.0.clone(),
+            }),
+        }),
+    }
+}
+
+/// An outcome's word (§1.1).
+const fn outcome(outcome: Outcome) -> &'static str {
+    match outcome {
+        Outcome::Admitted => "admitted",
+        Outcome::Gated => "gated",
+        Outcome::Applied { .. } => "applied",
+    }
+}
+
+/// An act's word of §7's closed set, or a reaction's of §8.2's closed sum.
+const fn act(act: Act) -> &'static str {
+    match act {
+        Act::Take => "take",
+        Act::Hand => "transfer",
+        Act::Send => "send",
+        Act::Ask => "ask",
+        Act::Promise => "promise",
+        Act::Assign => "assign",
+        Act::Amend => "amend",
+        Act::Release => "release",
+        Act::Refuse => "refuse",
+        Act::Answer => "answer",
+        Act::Report => "report",
+        Act::Attend => "attend",
+        Act::Cancel => "cancel",
+        Act::Revoke => "revoke",
+        Act::Post => "post",
+        Act::Witness => "witness",
+        Act::Apply => "apply",
+        Act::Watch => "watch",
+        Act::Rule => "rule",
+        Act::Grant => "grant",
+        Act::Open => "open",
+        Act::Redact => "redact",
+        Act::Reaction(reaction) => match reaction {
+            Reaction::Hand => "hand",
+            Reaction::Wake => "wake",
+            Reaction::Pass => "pass",
+            Reaction::Deadline | Reaction::Lease | Reaction::Term | Reaction::Source => "end",
+            Reaction::Close => "close",
+            Reaction::TakeBack => "take back",
+            Reaction::SetAside => "set aside",
+            Reaction::Default => "apply default",
+            Reaction::Breach => "record breach",
+            Reaction::Status => "change status",
+            Reaction::Reveal => "reveal",
+        },
+    }
+}
+
+/// Returns what a reader sees, as the kit's answer to its read (§13): `null` for nothing.
+///
+/// # Errors
+///
+/// A [`Fault`] for a value the kit has no word for.
+pub fn seen(seen: &Seen) -> Result<Value, Fault> {
+    Ok(match seen {
+        Seen::Nothing => Value::Null,
+        Seen::Hold { hold, tokens } => hold_read(hold, tokens)?,
+        Seen::Seat {
+            unattended,
+            gated,
+            vacant,
+        } => json!({"unattended": unattended, "gated": gated, "vacant": vacant}),
+        Seen::Head(served) => Value::Array(
+            served
+                .iter()
+                .map(|served| json!({"word": item(served.word), "fact": served.fact.0}))
+                .collect(),
+        ),
+        Seen::Task {
+            task,
+            position,
+            unattended,
+        } => task_read(task, (*position, *unattended))?,
+        Seen::Message(message) => {
+            let author = match &message.envelope.source.author {
+                Author::Principal { seat, .. } => json!(text(seat)),
+                Author::Owner(_) | Author::Plane(_) => Value::Null,
+            };
+            let kind = match &message.envelope.kind {
+                Kind::Message(Some(name)) => json!(name.0),
+                Kind::Message(None) => Value::Null,
+                Kind::Scope
+                | Kind::Seat
+                | Kind::Registration
+                | Kind::Binding
+                | Kind::Grant
+                | Kind::Selection
+                | Kind::Subscription
+                | Kind::Task(_)
+                | Kind::Report(_)
+                | Kind::Record(_)
+                | Kind::Clause
+                | Kind::DeclaredName
+                | Kind::Protocol => return Err(Fault("a message of no message's kind".to_owned())),
+            };
+            json!({
+                "author": author,
+                "to": party(&message.to)?,
+                "about": message.envelope.about.as_ref().map(|about| about.fact.0.clone()),
+                "kind": kind,
+                "audience": null,
+            })
+        }
+    })
+}
+
+/// A party as the kit writes it.
+fn party(party: &Party) -> Result<Value, Fault> {
+    match party {
+        Party::Seat(seat) => Ok(json!(text(seat))),
+        Party::Selection(selection) => Ok(Value::Array(
+            selection
+                .seats
+                .iter()
+                .map(|seat| json!(text(seat)))
+                .collect(),
+        )),
+        Party::Scope(_) | Party::Plane(_) => Err(Fault("a party the kit writes no way".to_owned())),
+    }
+}
+
+/// A head's word (§4.6).
+const fn item(item: Item) -> &'static str {
+    match item {
+        Item::Task => "task",
+        Item::Joined => "joined",
+        Item::Ending => "ending",
+        Item::Crossing => "crossing",
+        Item::Aside => "aside",
+        Item::Unreached => "unreached",
+        Item::Ask => "ask",
+        Item::JudgedGate => "judged-gate",
+        Item::Unanswered => "unanswered",
+        Item::RecordBelowFloor => "record-below-floor",
+        Item::Notice => "notice",
+    }
+}
+
+/// A hold's read (§13).
+fn hold_read(
+    hold: &Hold,
+    tokens: &[(
+        kernel::shape::parties::Principal,
+        kernel::shape::seats::Token,
+    )],
+) -> Result<Value, Fault> {
+    let (holder, region, generation, units) = match hold {
+        Hold::Live(live) => (&live.holder, &live.region, live.generation, live.units),
+        Hold::Ended(ended) => (&ended.holder, &ended.region, ended.generation, ended.units),
+    };
+    let Region::Seat(seat) = region else {
+        return Err(Fault(
+            "the kit's words for a hold of a region are not spelled".to_owned(),
+        ));
+    };
+    let holder = match holder {
+        Holder::Principal(principal) => json!(principal.0.0),
+        Holder::Seat(seat) => json!(text(seat)),
+    };
+    let (live, ended, ended_at) = match hold {
+        Hold::Live(_) => (true, Value::Null, Value::Null),
+        Hold::Ended(ended) => (false, json!(ending(&ended.ending)?), json!(ended.ended.0)),
+    };
+    let mut read = json!({
+        "seat": text(seat), "holder": holder, "live": live, "ended": ended,
+        "ended_at": ended_at, "generation": generation.0, "units": units,
+    });
+    if live && let Value::Object(fields) = &mut read {
+        let token: Map<String, Value> = tokens
+            .iter()
+            .map(|(principal, token)| {
+                let value = token.revision.map_or_else(
+                    || json!({"generation": token.generation.0, "orders": false}),
+                    |revision| json!({"generation": token.generation.0, "revision": revision.0}),
+                );
+                (principal.0.0.clone(), value)
+            })
+            .collect();
+        fields.insert("token".to_owned(), Value::Object(token));
+    }
+    Ok(read)
+}
+
+/// How a hold ended, as the kit writes it.
+fn ending(ending: &Ending) -> Result<&'static str, Fault> {
+    match ending {
+        Ending::Release => Ok("released"),
+        Ending::Lapse(Lapse::Lease) => Ok("lapsed"),
+        Ending::Lapse(Lapse::Term) => Ok("expired"),
+        Ending::Lapse(Lapse::Revoke) => Ok("revoked"),
+        Ending::Lapse(Lapse::Restore) => Ok("generation"),
+        Ending::Lapse(Lapse::Source) | Ending::Hand(_) => Err(Fault(
+            "the kit's word for this ending of a hold is not spelled".to_owned(),
+        )),
+    }
+}
+
+/// A task's read (§13), from the task, its position and whether it is unattended.
+fn task_read(found: &Task, (position, unattended): (Position, bool)) -> Result<Value, Fault> {
+    let envelope = task::envelope(found);
+    let (to, custodian, ended) = match found {
+        Task::Gated(gated) => (&gated.to, None, None),
+        Task::Waiting(waiting) => (&waiting.to, None, None),
+        Task::Taken(taken) => (&taken.to, Some(&taken.custody.custodian), None),
+        Task::Working(working) => (&working.to, Some(&working.custody.custodian), None),
+        Task::Closed(closed) => (&closed.to, None, Some(closed.ending)),
+    };
+    let custodian = match custodian {
+        Some(Custodian::Runtime(runtime)) => json!(runtime.principal.0.0),
+        Some(Custodian::Seat(_)) => {
+            return Err(Fault(
+                "the kit's word for a seat's custody is not spelled".to_owned(),
+            ));
+        }
+        None => Value::Null,
+    };
+    let (ending, detail) = match ended {
+        None => (Value::Null, Value::Null),
+        Some(Ended::Completed(by)) => (
+            json!("completed"),
+            json!(match by {
+                By::Attention => "attention",
+                By::Answer => "answer",
+                By::Report => "report",
+            }),
+        ),
+        Some(Ended::Refused(reason)) => (
+            json!("refused"),
+            json!(match reason {
+                Reason::Declined => "declined",
+                Reason::Failed => "failed",
+                Reason::Gone => "gone",
+            }),
+        ),
+        Some(Ended::Canceled) => (json!("canceled"), Value::Null),
+        Some(Ended::Expired) => (json!("expired"), Value::Null),
+    };
+    Ok(json!({
+        "to": text(to),
+        "position": match position {
+            Position::Gated => "gated",
+            Position::Waiting => "waiting",
+            Position::Taken => "taken",
+            Position::Working => "working",
+            Position::InputRequired => "input-required",
+            Position::SetAside => "set aside",
+            Position::Closed => "closed",
+        },
+        "generation": envelope.lifetime.generation.0,
+        "custodian": custodian,
+        "ending": ending,
+        "detail": detail,
+        "deadline": task::deadline(envelope).map(|time| time.0),
+        "parent": envelope.source.parent.as_ref().map(|parent| parent.0.clone()),
+        "set": null,
+        "unattended": unattended,
+        "input_required": position == Position::InputRequired,
+        "set_aside": position == Position::SetAside,
+        "showings": 0,
+        "releases": 0,
+        "redrives": 0,
+        "joined": 0,
+        "hands": {},
+        "turn": null,
+        "offer": null,
+    }))
+}

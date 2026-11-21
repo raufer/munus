@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: Apache-2.0
+# MAP-009, on the sections: in the kernel, no section's folder imports a
+# decider's, since a decider stands on the sections, never the other way. The
+# sections' folders are §1's to §7's, `ledger` to `acts`; the deciders' are
+# §8's, `admit`, `react`, `project` and `doors`. No module names an ancestor
+# of its own, as in every rule of MAP-009: a `use` never ends at `crate` or
+# at `super`, alone, renamed or after `self::`; a list or a glob that stands
+# directly after a chain made only of `crate`, `super` and `self` never holds
+# `self`, renamed or not, nor is that glob; and `extern crate` never stands.
+# Nothing in the kernel names an ancestor module, so the form costs nothing,
+# and it holds without knowing how deep a file stands, a section's root file
+# among them. And no path that opens with `crate`, `super` or `self` names a
+# decider's folder as any of its segments, alone or in a list. ast-grep holds
+# one rule to one id, so this
+# rule's id is its own, and its findings carry the lint its `metadata` names,
+# as `rules/structural.rs` reads it. What it does not see: a path inside a
+# macro's tokens, which ast-grep reads as no syntax; and a module that
+# `#[path]` or `include!` brings in from a decider's folder. Review holds
+# those.
+id: MAP-009-sections
+language: Rust
+severity: error
+message: A section's folder uses a decider's folder, and a decider stands on the sections, never the other way.
+note: Move what the section needs into its own folder or into `shape`, and let the decider call the section.
+files:
+  - "**/contexts/plane/domain/kernel/src/ledger/**"
+  - "**/contexts/plane/domain/kernel/src/parties/**"
+  - "**/contexts/plane/domain/kernel/src/seats/**"
+  - "**/contexts/plane/domain/kernel/src/saying/**"
+  - "**/contexts/plane/domain/kernel/src/time/**"
+  - "**/contexts/plane/domain/kernel/src/rules/**"
+  - "**/contexts/plane/domain/kernel/src/acts/**"
+rule:
+  any:
+    # A `use` that ends at an ancestor: `crate` or `super`, alone, renamed or after `self::`.
+    - any:
+        - kind: crate
+        - kind: super
+        - { kind: scoped_identifier, regex: '^((self|super|crate)::)*(super|crate)$' }
+      inside:
+        any:
+          - kind: use_declaration
+          - kind: use_as_clause
+          - kind: use_list
+    # `self` in a list directly after a chain of `crate`, `super` and `self`.
+    - kind: self
+      any:
+        - inside: { kind: use_list }
+        - inside: { kind: use_as_clause, inside: { kind: use_list } }
+      inside:
+        kind: scoped_use_list
+        stopBy: { kind: scoped_use_list }
+        has: { field: path, regex: '^(self|super|crate)(::(self|super|crate))*$' }
+    # A glob directly after such a chain.
+    - kind: use_wildcard
+      regex: '^((self|super|crate)::)+\*$'
+    # `extern crate self as …`, the crate under another name.
+    - kind: extern_crate_declaration
+    # A path from an opening that can reach the root, a decider's folder among its segments.
+    - kind: scoped_identifier
+      regex: '^(self|crate|super)(::\w+)*::(admit|react|project|doors)$'
+    - kind: scoped_use_list
+      regex: '^(self|crate|super)(::\w+)*::\{'
+      has:
+        field: list
+        has:
+          any:
+            - { kind: identifier, regex: '^(admit|react|project|doors)$' }
+            - { kind: scoped_identifier, regex: '^(\w+::)*(admit|react|project|doors)(::|$)' }
+            - { kind: scoped_use_list, regex: '^(\w+::)*(admit|react|project|doors)(::|$)' }
+            - { kind: use_as_clause, regex: '^(\w+::)*(admit|react|project|doors)(::|\s)' }
+            - { kind: use_wildcard, regex: '^(\w+::)*(admit|react|project|doors)::\*' }
+metadata:
+  lint: MAP-009

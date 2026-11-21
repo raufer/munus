@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Projection (§8.3): what a reader sees of a thing, as of one revision.
+//!
+//! [`Project`] is the decider of a read, in two halves: it names the reader's principal, then
+//! the chain at the seat the reader reads as and the thing at once; its checks say what the
+//! reader sees. "A fact's stakeholders, the parties that its envelope names, always see its
+//! envelope" (§8.3): so a stakeholder reads a task, a message, a hold, a seat and its head at
+//! the grade of the envelope, which holds every field that is read of them. Grades and the
+//! default audience await the specification's model, and a reader that is no stakeholder of
+//! what it reads stops as not built.
+
+use alloc::vec::Vec;
+
+use crate::saying::task::{self, Position};
+use crate::seats::read;
+use crate::shape::ask::{Decider, NotBuilt, Round, Stop, kind};
+use crate::shape::envelope::Envelope;
+use crate::shape::ledger::{Grouped, Id, Measure, Name, Time};
+use crate::shape::parties::{Credential, Party, Principal};
+use crate::shape::saying::Message;
+use crate::shape::seats::{Hold, Holder, Region, Seat, Token};
+use crate::shape::task::Task;
+use crate::shape::turn::Served;
+
+/// A read: who reads, and what (§8.3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Read {
+    /// The reader.
+    pub reader: Reader,
+    /// What it reads.
+    pub of: Thing,
+}
+
+/// A reader: a principal, by its credential, reading as a seat it attends (§8.3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reader {
+    /// The credential it reads with.
+    pub credential: Credential,
+    /// The seat it reads as.
+    pub seat: Seat,
+}
+
+/// What is read: a fact by its id, or a seat and its head.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Thing {
+    /// A hold.
+    Hold(Id),
+    /// A seat: its counts of open tasks, and whether it is vacant.
+    Seat(Seat),
+    /// What a seat's head has been served.
+    Head(Seat),
+    /// A task.
+    Task(Id),
+    /// A message.
+    Message(Id),
+}
+
+/// What a reader sees of a thing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Seen {
+    /// Nothing: the thing does not exist.
+    Nothing,
+    /// A hold, with the token each principal acting under it shows (§3.3, rule 3).
+    Hold {
+        /// The hold.
+        hold: Hold,
+        /// Each principal acting under it, with its token, while it is live.
+        tokens: Vec<(Principal, Token)>,
+    },
+    /// A seat (§3.1, §6.7).
+    Seat {
+        /// Its tasks that are unattended.
+        unattended: i64,
+        /// Its tasks that wait at a cap.
+        gated: i64,
+        /// Whether it reads as vacant.
+        vacant: bool,
+    },
+    /// What a seat's head has been served, in order (§4.6).
+    Head(Vec<Served>),
+    /// A task, with what it reads as (§4.5, §6.7).
+    Task {
+        /// The task.
+        task: Task,
+        /// Its position.
+        position: Position,
+        /// Whether it is unattended.
+        unattended: bool,
+    },
+    /// A message (§4.1).
+    Message(Message),
+}
+
+/// The decider of a read (§8.3).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Project;
+
+/// The measures a seat's read counts: its unattended tasks and its gated ones (§6.7).
+const COUNTED: [&str; 2] = ["unattended", "gated"];
+
+impl Decider for Project {
+    type Happened = Read;
+    type Output = Seen;
+
+    fn reads(read: &Read, now: Time, round: &mut Round<'_>) {
+        let Some((principal, _)) = round.read::<kind::Principal>(read.reader.credential.clone())
+        else {
+            return;
+        };
+        round.read::<kind::Chain>((principal.clone(), read.reader.seat.clone(), None));
+        match &read.of {
+            Thing::Hold(id) => {
+                round.read::<kind::Hold>(id.clone());
+            }
+            Thing::Task(id) => {
+                round.read::<kind::Task>(id.clone());
+            }
+            Thing::Message(id) => {
+                round.read::<kind::Message>(id.clone());
+            }
+            Thing::Head(seat) => {
+                round.read::<kind::Head>(seat.clone());
+            }
+            Thing::Seat(seat) => {
+                round.read::<kind::Holders>(seat.clone());
+                round.read::<kind::Role>(seat.role.clone());
+                for counted in COUNTED {
+                    round.read::<kind::Measure>(open(counted, seat, now));
+                }
+            }
+        }
+    }
+
+    fn checks(read: &Read, now: Time, round: &mut Round<'_>) -> Result<Seen, Stop> {
+        let (principal, _) = round.need::<kind::Principal>(read.reader.credential.clone())?;
+        let seat = &read.reader.seat;
+        if round
+            .need::<kind::Chain>((principal.clone(), seat.clone(), None))?
+            .is_none()
+        {
+            return Err(Stop::NotBuilt(NotBuilt(
+                "a reader that does not attend the seat it reads as",
+            )));
+        }
+        let party = Party::Seat(seat.clone());
+        match &read.of {
+            Thing::Hold(id) => match round.need::<kind::Hold>(id.clone())? {
+                None => Ok(Seen::Nothing),
+                Some(hold) => hold_seen(hold, principal, seat),
+            },
+            Thing::Task(id) => match round.need::<kind::Task>(id.clone())? {
+                None => Ok(Seen::Nothing),
+                Some(found) => {
+                    stakeholder(task::envelope(found), &party)?;
+                    Ok(Seen::Task {
+                        task: found.clone(),
+                        position: task::position(found),
+                        unattended: task::unattended(found),
+                    })
+                }
+            },
+            Thing::Message(id) => match round.need::<kind::Message>(id.clone())? {
+                None => Ok(Seen::Nothing),
+                Some(message) => {
+                    stakeholder(&message.envelope, &party)?;
+                    Ok(Seen::Message(message.clone()))
+                }
+            },
+            Thing::Head(head) => {
+                own(head, seat)?;
+                Ok(Seen::Head(round.need::<kind::Head>(head.clone())?.clone()))
+            }
+            Thing::Seat(read_seat) => {
+                own(read_seat, seat)?;
+                let holders = round.need::<kind::Holders>(read_seat.clone())?;
+                let Some(role) = round.need::<kind::Role>(read_seat.role.clone())? else {
+                    return Ok(Seen::Nothing);
+                };
+                Ok(Seen::Seat {
+                    unattended: *round.need::<kind::Measure>(open("unattended", read_seat, now))?,
+                    gated: *round.need::<kind::Measure>(open("gated", read_seat, now))?,
+                    vacant: read::vacant(role, holders),
+                })
+            }
+        }
+    }
+}
+
+/// What a reader sees of a hold: its holder sees it whole, with the token each principal
+/// acting under it shows while it is live.
+fn hold_seen(hold: &Hold, principal: &Principal, seat: &Seat) -> Result<Seen, Stop> {
+    let (holder, region) = read::held(hold);
+    let holds = match holder {
+        Holder::Principal(who) => who == principal && *region == Region::Seat(seat.clone()),
+        Holder::Seat(who) => who == seat,
+    };
+    if !holds {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "a reader that does not hold the hold it reads",
+        )));
+    }
+    let tokens = match hold {
+        Hold::Live(live) => read::tokens(live).map_err(Stop::NotBuilt)?,
+        Hold::Ended(_) => Vec::new(),
+    };
+    Ok(Seen::Hold {
+        hold: hold.clone(),
+        tokens,
+    })
+}
+
+/// Holds that the party reading is a stakeholder that the envelope names.
+fn stakeholder(envelope: &Envelope, party: &Party) -> Result<(), Stop> {
+    if envelope.parties.iter().any(|(_, named)| named == party) {
+        Ok(())
+    } else {
+        Err(Stop::NotBuilt(NotBuilt(
+            "a reader that is no stakeholder of what it reads",
+        )))
+    }
+}
+
+/// Holds that a seat, or its head, is read as that seat.
+fn own(read: &Seat, seat: &Seat) -> Result<(), Stop> {
+    if read == seat {
+        Ok(())
+    } else {
+        Err(Stop::NotBuilt(NotBuilt(
+            "a reader that reads a seat other than its own",
+        )))
+    }
+}
+
+/// The key of a seat's count of open tasks of the measure `name`, at `now`.
+fn open(name: &str, seat: &Seat, now: Time) -> (Measure, Vec<Grouped>, Time) {
+    (
+        Measure {
+            name: Name(name.into()),
+        },
+        alloc::vec![Grouped::Party(Party::Seat(seat.clone()))],
+        now,
+    )
+}
