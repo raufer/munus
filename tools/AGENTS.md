@@ -28,6 +28,7 @@ Members outside the rows: `xtask` imports nothing of the workspace, `replay` onl
 - **`verify` rewrites no file, and writes into the tree only what `site/.gitignore` names,** so that a run leaves the checkout as it was: all else lives under `<target>/xtask/`.
 - **`replay` follows the kit's page, and holds a run to `../spec/passed.txt`, which only grows,** so that a vector that passed never stops in silence. Held by `replay/tests/` and the stage `replay`.
 - **`cargo xtask ci` makes every decision of `.github/workflows/ci.yml`,** so that each is code with tests. Held by `xtask/tests/ci/` and `ci`.
+- **`cargo xtask semantic` asks perch the rules of `../.perch/rules/` of a pull request's code, reports each break, and judges each rule over its labelled cases in `../.perch/cases/`,** so that no rule is trusted on the model's own confidence; none gates until its owner approves it. Held by `xtask/tests/semantic/`.
 - **A message says what happened, and its fix what to do, each in full sentences with identifiers in backticks,** so that a finding needs nothing beside it. No "please", "sorry", "illegal", "bad", "soon", "new" or "currently".
 
 ## Map
@@ -68,6 +69,7 @@ cargo xtask verify --fast  # the lints alone; `--tests`, the tests alone
 cargo xtask verify --format json  # the same findings as JSON, one a line; or `github`
 cargo xtask gen  # every generated file; `--check` writes none
 cargo xtask explain ID  # a lint's rule, reason, fix, holder and case; alone, every id
+cargo xtask semantic  # each rule over its cases; with no key, the form alone
 cargo nextest run -p xtask  # this crate's tests
 .github/ci-smoke.sh  # after a CI change: `ci-ok` bites, passes
 cargo run -q -p replay -- PATH...  # against the kernel's driver

@@ -26,30 +26,64 @@ pub enum Format {
 /// Returns one finding in `format`, as one line with no line break.
 #[must_use]
 pub fn finding(finding: &Finding, format: Format) -> String {
+    shaped(finding, format, Weight::Finding)
+}
+
+/// Names what a rendered finding weighs: a finding, which moves the exit
+/// code, or a note at its place, which does not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Weight {
+    /// A finding.
+    Finding,
+    /// A note at its place.
+    Note,
+}
+
+/// Returns a finding that moves no exit code, a note at its place, in
+/// `format`: `note: ` before the finding in text, the finding's object with
+/// `"note": true` in JSON, and in GitHub's form a warning, which GitHub shows
+/// on the line it names. The semantic tier gives one for each break of a
+/// rule that does not gate.
+#[must_use]
+pub fn advice(advice: &Finding, format: Format) -> String {
+    shaped(advice, format, Weight::Note)
+}
+
+/// Returns `found` in `format`, with the weight it has.
+fn shaped(found: &Finding, format: Format, weight: Weight) -> String {
+    let note = weight == Weight::Note;
     match format {
-        Format::Text => finding.to_string(),
+        Format::Text if note => format!("note: {found}"),
+        Format::Text => found.to_string(),
         // The fields are sorted by name before they are written, so that a
         // tool that reads the line as text meets one form, whatever order
         // the code names them in; the map keeps the order it is given.
-        Format::Json => Value::Object(
-            BTreeMap::from([
-                ("fix", json!(finding.fix)),
-                ("line", json!(finding.line)),
-                ("lint", json!(finding.lint.as_str())),
-                ("message", json!(finding.message)),
-                ("path", json!(finding.path)),
-            ])
-            .into_iter()
-            .map(|(name, value)| (name.to_owned(), value))
-            .collect(),
-        )
-        .to_string(),
+        Format::Json => {
+            let mut fields = BTreeMap::from([
+                ("fix", json!(found.fix)),
+                ("line", json!(found.line)),
+                ("lint", json!(found.lint.as_str())),
+                ("message", json!(found.message)),
+                ("path", json!(found.path)),
+            ]);
+            if note {
+                fields.insert("note", json!(true));
+            }
+            Value::Object(
+                fields
+                    .into_iter()
+                    .map(|(name, value)| (name.to_owned(), value))
+                    .collect(),
+            )
+            .to_string()
+        }
         Format::Github => format!(
-            "::error file={},line={},title={}::{}",
-            property(&finding.path),
-            finding.line,
-            property(finding.lint.as_str()),
-            data(&format!("{} — fix: {}", finding.message, finding.fix)),
+            "::{} file={},line={},title={}::{}",
+            if note { "warning" } else { "error" },
+            property(&found.path),
+            found.line,
+            property(found.lint.as_str()),
+            data(&format!("{} — fix: {}", found.message, found.fix)),
         ),
     }
 }
@@ -196,6 +230,33 @@ mod tests {
         assert_eq!(
             finding(&sample(), Format::Github),
             "::error file=a%2Cb.rs,line=4,title=clippy%3A%3Ax::50%25 of it. — fix: Do `y`."
+        );
+    }
+
+    /// A note at a place is the finding marked as a note in each format, and
+    /// a warning for GitHub.
+    ///
+    /// Scenario: the same finding of `clippy::x` at line 4 of `a,b.rs`,
+    /// rendered as a note at its place, which moves no exit code.
+    ///
+    /// Expected behavior:
+    /// - as text it is the finding's line after `note: `;
+    /// - as JSON it is the finding's object with `"note": true` among its
+    ///   fields, in their order;
+    /// - for GitHub it is one `::warning` command, escaped as an `::error` is.
+    #[test]
+    fn a_note_at_a_place_is_the_finding_marked_as_a_note_and_a_warning_for_github() {
+        assert_eq!(
+            super::advice(&sample(), Format::Text),
+            "note: [clippy::x] a,b.rs:4: 50% of it. — fix: Do `y`."
+        );
+        assert_eq!(
+            super::advice(&sample(), Format::Json),
+            r#"{"fix":"Do `y`.","line":4,"lint":"clippy::x","message":"50% of it.","note":true,"path":"a,b.rs"}"#
+        );
+        assert_eq!(
+            super::advice(&sample(), Format::Github),
+            "::warning file=a%2Cb.rs,line=4,title=clippy%3A%3Ax::50%25 of it. — fix: Do `y`."
         );
     }
 }

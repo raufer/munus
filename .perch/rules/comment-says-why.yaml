@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# A comment says why, never what. It reports and does not gate until its
+# measured cases are approved.
+- name: comment-says-why
+  each: method
+  where: "{crates,tools}/**/*.rs"
+  min: 70
+  gate: false
+  ensure: >-
+    Every `//` comment in this method's own body, not in the callers and
+    callees shown with it, says why the code is as it is: what it guards
+    against, what it relies on, or why the plain way was not taken. A
+    comment that says what the next lines do, restates a name, or narrates
+    the steps breaks this rule. Doc comments are not judged. A method with
+    no `//` comment in its body satisfies this rule.

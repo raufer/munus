@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+label = "breach"
+from = "written"
+why = "The tree's test with its third assertion taken out: its third item, the words of the first line, is asserted by nothing."
+unit = "tools/xtask/tests/verify/contract.rs::a_command_line_that_cannot_be_read_exits_two_with_the_usage"
+
+[[file]]
+path = "tools/xtask/tests/verify/contract.rs"
+text = '''
+/// A command line that cannot be read exits 2, naming the argument it does not take.
+///
+/// Scenario: `verify` is given an argument it does not take, `--slow`.
+///
+/// Expected behavior:
+/// - `verify --slow` exits 2;
+/// - it prints one tool line;
+/// - its first line on standard error says that `verify` takes no argument
+///   `--slow`.
+#[test]
+fn a_command_line_that_cannot_be_read_exits_two_with_the_usage() {
+    let run = run("verify --slow", &Fake::clean());
+
+    assert_eq!(run.exit, Exit::ToolFailed);
+    assert_eq!(tool_lines(&run.err).len(), 1);
+}
+'''

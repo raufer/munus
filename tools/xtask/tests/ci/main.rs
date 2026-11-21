@@ -11,6 +11,7 @@ mod held;
 mod required;
 mod rules;
 mod scanned;
+mod semantic;
 mod settings;
 mod shape;
 mod swallowed;

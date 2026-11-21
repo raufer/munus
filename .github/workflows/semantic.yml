@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: Apache-2.0
+# The semantic tier: perch asks the rules of `.perch/rules/` of the code a
+# pull request changes, and each rule the change touches is judged again over
+# its labelled cases in `.perch/cases/` (`cargo xtask semantic`). A rule that
+# does not gate reports its breaks as annotations on the pull request, and
+# none gates until its owner approves it, so this job is green on a break.
+#
+# A maintainer's pull request alone: a fork's run is given no secret, and
+# Dependabot's runs are given Dependabot's, so neither runs a step here. The
+# key is the repository's secret `PERCH_API_KEY`, a Perch Cloud token, read
+# by the one step that runs perch and by no other (`SECRETS` of
+# `tools/xtask/src/release/guarded/minted.rs`). `ci-ok` reads only its own
+# run's jobs, and `main` requires `ci-ok` alone, so nothing here holds a
+# merge back. `cargo xtask ci shape` holds its trigger, its job and the steps
+# that install and ask perch (`tools/xtask/src/ci/shape/semantic.rs`).
+
+name: semantic
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+# A newer push cancels the run it supersedes, and with it the questions not
+# yet asked.
+concurrency:
+  group: semantic-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  semantic:
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    runs-on: ubuntu-24.04
+    # The toolchain, a build of the tool from the cache `main` keeps, perch
+    # from its lockfile, and one question for each unit the change touches.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      # The whole history: perch reads the change against the base commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the toolchain that rust-toolchain.toml names
+        run: rustup toolchain install
+
+      - name: Restore the build of the tool
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: plan-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+
+      - name: Read the pins
+        id: pins
+        run: cargo xtask ci pins | tee -a "$GITHUB_OUTPUT"
+
+      - name: Install pnpm at its pin
+        uses: $/.github/actions/release-tool
+        with:
+          name: pnpm
+          url: https://github.com/pnpm/pnpm/releases/download/v${{ steps.pins.outputs.pnpm }}/pnpm-linux-x64
+          sha256: ${{ steps.pins.outputs.pnpm-sha256 }}
+          programs: pnpm
+
+      - name: Install the Node that site/package.json admits
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: site/package.json
+          package-manager-cache: false
+
+      # Every package at the version and the hash its lockfile records, and
+      # no package's install script.
+      - name: Install perch from its lockfile
+        run: pnpm --dir .perch install --frozen-lockfile --ignore-scripts
+
+      - name: Ask the rules of the change's code
+        id: ask
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PERCH_API_KEY: ${{ secrets.PERCH_API_KEY }}
+        run: cargo xtask semantic --base "$BASE" --format github | tee "$RUNNER_TEMP/semantic"
+
+      - name: Say what to read
+        if: ${{ always() }}
+        env:
+          ASKED: ${{ steps.ask.outcome }}
+        run: |
+          {
+            echo "## semantic"
+            if [ "$ASKED" = success ]; then
+              echo "perch asked the rules of the change's code. Each break is an annotation on its line, and no rule gates: this job is green on a break. Each rule the change touches was judged over its labelled cases; the step's log says how many it judged right."
+              echo '```'
+              cat "$RUNNER_TEMP/semantic" 2>/dev/null || true
+              echo '```'
+            else
+              echo "perch did not answer, or a tool failed: the step's log says which. It is no finding of the change, and \`ci-ok\` does not wait for this job."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

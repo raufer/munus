@@ -8,9 +8,10 @@
 //! | `0` | clean |
 //! | `1` | findings on standard output, one a line: `[LINT-ID] path:line: what — fix: how` |
 //! | `2` | a tool itself failed, and nothing was found; one line for each tool on standard error |
+//! | `3` | the semantic tier's alone: its far side did not answer, and nothing was found |
 //!
 //! A finding outranks a tool's failure: a run with both exits `1`, and prints
-//! both. Notes go to standard error and move no exit code. The stages only
+//! both. `cargo xtask semantic` is [`args::semantic`]. Notes go to standard error and move no exit code. The stages only
 //! decide; [`run`] alone prints and exits. `cargo xtask` alone, or
 //! `--help`, prints every command with its line, from [`args::COMMANDS`].
 //! `cargo xtask explain` answers from the registry of lints before the
@@ -156,6 +157,47 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             Ok(lines) => print(&lines, out),
             Err(outcome) => finish(&outcome, Format::Text, out, err),
         },
+        Command::Semantic {
+            rules,
+            base,
+            format,
+        } => {
+            let gating = args::semantic::GATING;
+            let judged = args::semantic::judge(&context, system, &rules, &base, &gating);
+            semantic(&judged, format, out, err)
+        }
+    }
+}
+
+/// Prints what the semantic tier gave: its lines and its findings on
+/// standard output, its notes and failed tools on standard error, a note at
+/// a place in `format`; and returns its exit.
+fn semantic(
+    judged: &args::semantic::Judged,
+    format: Format,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Exit {
+    let printed = judged
+        .lines
+        .iter()
+        .try_for_each(|line| writeln!(out, "{line}"))
+        .and_then(|()| {
+            judged
+                .advice
+                .iter()
+                .try_for_each(|advice| writeln!(err, "{}", render::advice(advice, format)))
+        })
+        .and_then(|()| {
+            judged
+                .notes
+                .iter()
+                .try_for_each(|note| writeln!(err, "note: {note}"))
+        })
+        .and_then(|()| render::outcome(&judged.outcome, format, out, err));
+    match printed {
+        Ok(()) => judged.exit(),
+        Err(_) => Exit::ToolFailed,
     }
 }
 

@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+label = "holds"
+from = "tree"
+why = "Its comment says why nextest is given the tool's configuration: so that the repository's own is never read and cannot leave a test out."
+unit = "tools/xtask/src/stages/nextest.rs::invocation"
+
+[[file]]
+path = "tools/xtask/src/stages/nextest.rs"
+text = '''
+/// Returns cargo's invocation of nextest under `profile`, on the crates and
+/// tests that `selection` chooses, with the store's configuration at `store`.
+fn invocation(context: &Context, store: &Path, profile: &str, selection: &[&str]) -> Invocation {
+    // Given as nextest's configuration, so that the repository's own,
+    // `.config/nextest.toml`, is never read: a filter or a profile there
+    // cannot leave a test out of `verify`'s run.
+    let config = context
+        .root
+        .join(&context.home)
+        .join(affected::NEXTEST_CONFIG);
+    let config = config.to_string_lossy();
+    let store = format!("xtask-store:{}", store.display());
+    let mut args: Vec<&str> = vec!["nextest", "run"];
+    args.extend_from_slice(selection);
+    args.extend([
+        "--profile",
+        profile,
+        "--config-file",
+        &config,
+        "--tool-config-file",
+        &store,
+        "--user-config-file",
+        "none",
+        "--cargo-message-format",
+        "json",
+    ]);
+    rewrite::without(cargo(context, &args))
+}
+'''

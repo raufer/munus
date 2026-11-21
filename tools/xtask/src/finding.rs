@@ -249,7 +249,7 @@ impl Outcome {
     }
 }
 
-/// Names the three ways a run of `verify` or `doctor` ends.
+/// Names the ways a command of the tool ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Exit {
     /// Nothing was found, and every tool ran: exit `0`.
@@ -258,6 +258,9 @@ pub enum Exit {
     Findings,
     /// No finding, and a tool could not run: exit `2`.
     ToolFailed,
+    /// No finding, and the semantic tier's far side did not answer: exit
+    /// `3`, the semantic tier's alone.
+    Unanswered,
 }
 
 impl Exit {
@@ -268,6 +271,7 @@ impl Exit {
             Self::Clean => 0,
             Self::Findings => 1,
             Self::ToolFailed => 2,
+            Self::Unanswered => 3,
         }
     }
 }

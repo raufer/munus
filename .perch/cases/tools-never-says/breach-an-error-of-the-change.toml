@@ -1,0 +1,301 @@
+# SPDX-License-Identifier: Apache-2.0
+label = "breach"
+from = "written"
+why = "The tree's verdict with its message calling the finding of a job an error of the change."
+unit = "tools/xtask/src/ci/verdict.rs"
+
+[[file]]
+path = "tools/AGENTS.md"
+text = '''
+The repository's own tools: `xtask` judges a change, writes the generated files and checks the pinned tools; `replay` replays the kit's vectors.
+Members outside the rows: `xtask` imports nothing of the workspace, `replay` only what `crates/map.toml` lets it, and nothing imports either.
+
+## Rules
+
+- **`cargo xtask verify` is the one way a change is judged,** on a laptop, in a hook and in CI, so that each place gives the same verdict. Held by `xtask/tests/verify/`.
+- **Exit `0` is clean, `1` findings, `2` a failed tool, which a finding outranks,** so that a caller reads one number. Findings go to standard output, one a line; a failed tool's line and the notes, to standard error. Held by `xtask/tests/verify/`.
+- **A finding is one line, `[LINT-ID] path:line: what — fix: how`,** so that people, agents and tools read one shape. A tool's own code is its id (`E0425`, cargo's lint as its note names it); `--format json` and `--format github` render the same fields. Held by the tests of `xtask/src/finding.rs` and `xtask/src/report/render.rs`.
+- **`verify` runs what the change affects and no more, and a laptop never runs a whole tier,** so that a change is judged in seconds; CI runs the rest, dependents too (`xtask/src/stages/mod.rs`). A changed file runs all tests of the crates holding or reading it (`xtask/src/change/affected.rs`). Held by `xtask/tests/verify/selection.rs`.
+- **A stage that did not run says so, with why, in its note,** so that a skipped stage is never taken for a passed one; a stage that ran adds what it chose and why, where it chose. `xtask/src/change/changed.rs` says the base, and what runs outside git.
+- **A stage only decides, and `verify` alone prints and exits.**
+- **Every stage is reached from `stages::standard` alone,** so that one list is what `verify` runs.
+- **A stage reaches programs, files and the clock only through the one `System` value,** so that no test does any of the three; ast-grep by `Invocation::parser` alone. Held by the fake of `xtask/tests/verify/`, `clippy::disallowed_methods` and `ast-grep`.
+- **The workspace's lints are set once, in `[workspace.lints]` of the root `Cargo.toml`, and each is denied,** so that `cargo clippy` alone gives `verify`'s verdict. Every crate inherits them: `cargo::missing_lints_inheritance` refuses a manifest with no `[lints]`, and `LINTS-001` one whose `[lints]` lack `workspace = true`.
+- **A suppression is `#[expect(lint, reason = "…")]` on the item where the lint fires,** so that it is judged where it sits and fails once stale. Held by `clippy::allow_attributes` and `LINTS-002`.
+- **The known findings only shrink,** so that debt is never added in silence. Held by `known` and `KNOWN-001`.
+- **A test removed, skipped, loosened or unhooked needs a trailer that names it with a reason,** so that coverage never falls in silence. Held by `TEST-016`.
+- **A lint enters with a case that must fail and one entry of `xtask/src/finding/lints/`,** so that it is known to bite and `cargo xtask explain` answers for it; `xtask/tests/verify/main.rs` states where each kind keeps its case. Held by `xtask/tests/lints/`.
+- **The map lint judges a crate by its folder and declared dependencies, and its modules by their uses,** so that what may import what is a fact. Held by `map` and `MAP-011`. `xtask/src/lib.rs` tables the order of `xtask`'s modules, and says what holds it.
+- **The dependencies meet `deny.toml`,** so that no licence, source or second way to a supplier enters unseen. Held by `deny` and `MAP-006`.
+- **A member outside `crates/` states `publish = false`,** so that a tool is never published. Held by `package`.
+- **A new exact copy of code fails, and one the base holds does not,** so that pasted code never enters in silence. Held by `jscpd`.
+- **Every hub holds its class's allowance, its fixed form and its generated lines, and what it names resolves,** so that what agents read stays short and true. Held by GUIDE-001 to GUIDE-003.
+- **Rust code is held by the compiler and Clippy first, by an ast-grep rule where a syntax pattern holds it, and by a stage of `xtask/src/rules/` only where neither can,** so that each rule has the cheapest holder that bites.
+- **A test may run 4 seconds,** so that a slow test is found when it lands. Held by `TEST-027`.
+- **Each tool that `verify` runs has one pin, in one home,** so that a laptop and CI run one version. Held by `PIN-001`.
+- **`cargo xtask gen` alone writes the generated files,** so that one command mends a stale one. Held by `gen` and `OUT-003`.
+- **`verify` rewrites no file, and writes into the tree only what `site/.gitignore` names,** so that a run leaves the checkout as it was: all else lives under `<target>/xtask/`.
+- **`replay` follows the kit's page, and holds a run to `../spec/passed.txt`, which only grows,** so that a vector that passed never stops in silence. Held by `replay/tests/` and the stage `replay`.
+- **`cargo xtask ci` makes every decision of `.github/workflows/ci.yml`,** so that each is code with tests. Held by `xtask/tests/ci/` and `ci`.
+- **`cargo xtask semantic` asks perch the rules of `../.perch/rules/` of a pull request's code, reports each break, and judges each rule over its labelled cases in `../.perch/cases/`,** so that no rule is trusted on the model's own confidence; none gates until its owner approves it. Held by `xtask/tests/semantic/`.
+- **A message says what happened, and its fix what to do, each in full sentences with identifiers in backticks,** so that a finding needs nothing beside it. No "please", "sorry", "illegal", "bad", "soon", "new" or "currently".
+
+## Map
+
+<!-- begin generated map -->
+- `replay/`: replays the conformance kit's vectors against a driver of three calls.
+- `xtask/`: judges a change to the repository with `cargo xtask verify`, writes every generated file with `cargo xtask gen`, and checks the pinned tools with `cargo xtask doctor`.
+<!-- end generated map -->
+
+## Language
+
+Owns:
+
+- **finding**: one thing wrong with a change: a lint's id, a path and a line, what happened, and the fix.
+- **tool failure**: a tool that could not do its work, which is never the change's fault.
+- **stage**: one part of `verify`, a lint or a run of tests.
+- **outcome**: what a stage or a run found, and which tools failed.
+- **note**: a line on standard error that moves no exit code.
+- **pin**: the version of a tool, as its one home states it.
+- **known finding**: a finding that `known.toml` records with its reason; `verify` does not report it.
+- **changed set**: every path that differs from the base, committed or not, and every untracked file that git does not ignore.
+- **generator**: a crate's example that writes files the repository commits, one entry of `GENERATORS`.
+- **generated file**: what a generator writes, never edited by hand.
+
+Translates at: each module of `xtask/src/stage/` and `stages/`, `xtask/src/gen/report.rs`, `xtask/src/rules/structural.rs` and `xtask/src/map/workspace.rs`, where a tool's own report becomes findings.
+
+Never says: error, for a finding; gate, for a stage.
+
+Synonyms to avoid: check, for stage; problem and violation, for finding.
+
+## Commands
+
+```sh
+cargo xtask  # every command
+cargo xtask verify [--all]  # what the change affects; `--all`: every stage
+cargo xtask verify --base REF  # measured against REF
+cargo xtask verify --fast  # the lints alone; `--tests`, the tests alone
+cargo xtask verify --format json  # the same findings as JSON, one a line; or `github`
+cargo xtask gen  # every generated file; `--check` writes none
+cargo xtask explain ID  # a lint's rule, reason, fix, holder and case; alone, every id
+cargo xtask semantic  # each rule over its cases; with no key, the form alone
+cargo nextest run -p xtask  # this crate's tests
+.github/ci-smoke.sh  # after a CI change: `ci-ok` bites, passes
+cargo run -q -p replay -- PATH...  # against the kernel's driver
+cargo nextest run -p xtask -E 'test(/^(lints|map|site|guides|dependencies|jscpd|kernel)::/)'  # the cases of the planted faults
+git commit -m '<subject>' -m 'Known-Finding: <LINT> "<key>" <reason>'  # admits one entry; KNOWN-001's fix prints it
+git commit -m '<subject>' -m 'Test-Change: <path>::<test> <reason>'  # answers for one test; TEST-016's fix prints it
+ast-grep test --config tools/xtask/src/rules/ast-grep/sgconfig.yml --skip-snapshot-tests  # the structural rules' cases
+```
+
+## Pointers
+
+- [`xtask/src/lib.rs`](xtask/src/lib.rs), the contract
+'''
+
+[[file]]
+path = "tools/xtask/src/ci/verdict.rs"
+text = '''
+// SPDX-License-Identifier: Apache-2.0
+//! The answer of the job `ci-ok`, the one job that the repository requires:
+//! green only when every job that the run was due succeeded.
+//!
+//! It reads the run's own list of jobs, as GitHub's API gives it
+//! (`GET /repos/{owner}/{repo}/actions/runs/{run}/attempts/{attempt}/jobs`),
+//! and never trusts a job that did not run to mean one that passed:
+//!
+//! - a due job missing from the list never started, and is a finding;
+//! - a due job that ended other than `success` is a finding, `skipped` and
+//!   `cancelled` among them;
+//! - a job that was not due and ran is a finding too when it did not end in
+//!   `success`, since what ran and failed is never green;
+//! - `ci-ok` itself is not judged: it is still running.
+//!
+//! Each finding is at the job's line in `.github/workflows/ci.yml`, when the
+//! file is there to read, else at line 1.
+
+use serde_json::Value;
+
+use crate::finding::lints::Staged;
+use crate::finding::{Finding, Outcome, ToolFailure};
+
+use super::{CHECK, WORKFLOW};
+
+/// The id of every finding: the name of the job that answers.
+pub const LINT: Staged = Staged::CiOk;
+
+/// The one way a job succeeds, as GitHub's API spells it.
+const SUCCESS: &str = "success";
+
+/// Holds one job of the run, as the API lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Job {
+    /// The job's name, which is its id in the workflow.
+    pub name: String,
+    /// How it ended: `success`, `failure`, `cancelled`, `skipped` and the
+    /// rest; `None` while it has not ended.
+    pub conclusion: Option<String>,
+}
+
+/// Reads the jobs of the API's answer: `{"jobs": [{"name", "conclusion"}…]}`.
+///
+/// # Errors
+///
+/// Returns why, as a sentence, when the text is not that answer.
+pub fn jobs(text: &str) -> Result<Vec<Job>, String> {
+    let value: Value =
+        serde_json::from_str(text).map_err(|error| format!("It is not JSON: {error}"))?;
+    let listed = value
+        .get("jobs")
+        .and_then(Value::as_array)
+        .ok_or("It holds no array `jobs`.")?;
+    listed
+        .iter()
+        .map(|job| {
+            let name = job
+                .get("name")
+                .and_then(Value::as_str)
+                .ok_or("A job has no `name`.")?;
+            Ok(Job {
+                name: name.to_owned(),
+                conclusion: job
+                    .get("conclusion")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+            })
+        })
+        .collect()
+}
+
+/// Returns a finding for each job of `listed` that keeps the run from green,
+/// given the jobs it was `due` and the workflow's text, for the lines.
+#[must_use]
+pub fn verdict(due: &[String], listed: &[Job], workflow: &str) -> Vec<Finding> {
+    let mut found = Vec::new();
+    for name in due {
+        let ran: Vec<&Job> = listed.iter().filter(|job| &job.name == name).collect();
+        if ran.is_empty() {
+            found.push(finding(
+                name,
+                workflow,
+                "was due, and it is not in the run's list of jobs: it never started",
+            ));
+        }
+        for job in ran {
+            if let Some(how) = unsuccessful(job) {
+                found.push(finding(name, workflow, &format!("was due, and {how}")));
+            }
+        }
+    }
+    for job in listed
+        .iter()
+        .filter(|job| job.name != CHECK && !due.contains(&job.name))
+    {
+        if let Some(how) =
+            unsuccessful(job).filter(|_| job.conclusion.as_deref() != Some("skipped"))
+        {
+            found.push(finding(
+                &job.name,
+                workflow,
+                &format!("was not due, and it ran and {how}"),
+            ));
+        }
+    }
+    found
+}
+
+/// Judges the run: its list of jobs as the API printed it, against the jobs
+/// it was due.
+#[must_use]
+pub fn judge(due: &[String], listed: &str, workflow: &str) -> Outcome {
+    if due.is_empty() {
+        return Outcome::failed(ToolFailure::new(
+            "xtask",
+            "`--due` names no job, and a run is due `plan` at least.",
+            "Pass the jobs that `cargo xtask ci plan` printed, as the job `ci-ok` of the workflow does.",
+        ));
+    }
+    match jobs(listed) {
+        Ok(listed) => {
+            let mut outcome = Outcome::found(verdict(due, &listed, workflow));
+            outcome.settle();
+            outcome
+        }
+        Err(why) => Outcome::failed(ToolFailure::new(
+            "xtask",
+            &format!("The run's list of jobs cannot be read. {why}"),
+            "Write the answer of GitHub's API for the run's jobs to the file, unchanged.",
+        )),
+    }
+}
+
+/// Says how a job did not succeed, or `None` when it did.
+fn unsuccessful(job: &Job) -> Option<String> {
+    match job.conclusion.as_deref() {
+        Some(SUCCESS) => None,
+        Some("skipped") => {
+            Some("it was skipped: a job that did not run is not a success".to_owned())
+        }
+        Some("cancelled") => Some("it was cancelled before it passed".to_owned()),
+        Some("failure") => Some("it failed".to_owned()),
+        Some(other) => Some(format!("it ended `{other}`, which is not `{SUCCESS}`")),
+        None => Some("it has not ended".to_owned()),
+    }
+}
+
+/// The finding for the job `name`, at its line in the workflow.
+fn finding(name: &str, workflow: &str, what: &str) -> Finding {
+    Finding::new(
+        LINT,
+        WORKFLOW,
+        line(workflow, name),
+        &format!("An error of the change: the job `{name}` {what}"),
+        &format!(
+            "Read the log of `{name}` in this run, mend what it reports, and run the workflow again; `{CHECK}` is green only when every job the run is due succeeds."
+        ),
+    )
+}
+
+/// The line of the workflow that opens the job `name` under `jobs:`, or 1.
+fn line(workflow: &str, name: &str) -> u32 {
+    let opening = format!("  {name}:");
+    workflow
+        .lines()
+        .skip_while(|text| text.trim_end() != "jobs:")
+        .position(|text| text.trim_end() == opening)
+        .and_then(|index| {
+            let jobs = workflow
+                .lines()
+                .position(|text| text.trim_end() == "jobs:")?;
+            u32::try_from(jobs + index + 1).ok()
+        })
+        .unwrap_or(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::line;
+
+    /// A job is found at the line that opens it under `jobs:`, and else at line
+    /// 1.
+    ///
+    /// Scenario: a workflow whose key `plan` is opened once under `on:`, at
+    /// line 3, and once under `jobs:`, at line 5, with the job `verify` at line
+    /// 7 and no job `advisories`; and an empty workflow.
+    ///
+    /// Expected behavior:
+    /// - `plan` is at line 5, not at its line under `on:`;
+    /// - `verify` is at line 7;
+    /// - `advisories` is at line 1;
+    /// - in the empty workflow, `plan` is at line 1.
+    #[test]
+    fn a_job_is_found_at_its_line_under_jobs_and_else_at_line_one() {
+        let workflow = "name: ci\non:\n  plan:\njobs:\n  plan:\n    runs-on: x\n  verify:\n";
+
+        assert_eq!(line(workflow, "plan"), 5);
+        assert_eq!(line(workflow, "verify"), 7);
+        assert_eq!(line(workflow, "advisories"), 1);
+        assert_eq!(line("", "plan"), 1);
+    }
+}
+'''
