@@ -19,6 +19,7 @@ pub trait Beside {
     ///
     /// # Errors
     ///
+    /// [`Error::TooLarge`] when the value's time or its due time is not below 2^63;
     /// [`Error::Unavailable`] when the store does not answer; [`Error::NotBuilt`] when the
     /// store has not built the call.
     fn keep(
@@ -63,7 +64,7 @@ pub trait Beside {
     ///
     /// # Errors
     ///
-    /// [`Error::Unavailable`] when the store does not answer; [`Error::NotBuilt`] when the
+    /// [`Error::TooLarge`] when the time is not below 2^63; [`Error::Unavailable`] when the store does not answer; [`Error::NotBuilt`] when the
     /// store has not built the call.
     fn keep_last_able(
         &self,

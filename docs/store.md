@@ -25,13 +25,15 @@ Each group is a trait of its own, so a part of the plane is given one group and 
 
 | Group | Trait | Calls |
 |---|---|---|
-| a step | `Ledger` | `read`, by one of the four indexes, which also says the era and the space's head it was read at; `time`, the store's time; `commit`, the one conditional commit |
+| a step | `Ledger` | `read`, by one of the four indexes, which also says the era and the space's head it was read at; `sum`, one group of a measure over a window, read at a time; `time`, the store's time; `commit`, the one conditional commit |
 | what takes no revision | `Beside` | `keep` and `signal`, a signal's last value kept and read; `count`, a refusal counted by its code, its rule and its author; `keep_last_able` and `last_able`, the last time the plane could admit anything for a space, kept and read |
 | the courier | `Courier` | `due`, what is due by a time, in every space, the earliest first |
 | followers | `Followers` | `feed`, a space's entries after a cursor; `save` and `cursor`, a follower's cursor saved and read |
 | the operator | `Operator` | `backup`, `restore`, `export`, `import` |
 
 No call holds a transaction open after it returns. A store also says, through `Store`, which of these it lacks: durability, failover, a backup, several writers at once. That is each store's own word: a store that keeps nothing past its process lacks durability, failover and a backup, and whether it serves several writers at once is for each store to say.
+
+`sum` reads one group of a measure over a window as the kernel's own function sums it: each amount a step appended, at the time of the step's last entry, in the order of the steps and, within a step, in the order the step names them. A window holds nothing recorded after the time it is read at; a rolling one what was recorded less than its length before, a fixed one what was recorded from its start and before its end.
 
 A signal's last value, and the last time the plane could admit anything, are each kept in place of the one before, whatever its time: a store keeps what it is given. A refusal is counted by its code, its rule and its author, and not by its nearest names.
 
@@ -63,8 +65,10 @@ A step carries:
 - each signal it rests on, with the time of the value that was read;
 - the entries of what fell due and then the act's entry, in the order of their revisions, each with its content kept apart;
 - each fact it made or moved, with the keys it is found by;
-- what it adds to each measure;
+- what it adds to each measure, in the order a read sums it;
 - the seats whose head it advances.
+
+A generation, a revision, a time and an era are below 2^63. A call that names a greater one is refused whole under `too_large` and does nothing; it is not unavailable, and a retry is refused again. A commit checks this before anything else, so a step that is too large and of a stale era, or on a moved head, is refused as `too_large`.
 
 The commit lands the step only when all three of these hold:
 
@@ -107,7 +111,7 @@ It has three calls: `read`; `advance`, which moves forward the values it names; 
 - the retirement of what lies behind a stated horizon;
 - the removal of an entry's content for a redaction;
 - the start of an era at the promotion of a replica;
-- a read of one group of a measure and of a seat's head, which a step writes and nothing reads back yet;
+- a read of a seat's head, which a step writes and nothing reads back yet;
 - the format of an export, which is one for every store and is stated with the first store that writes it.
 
 Each store carries its own migrations and its schema's version.

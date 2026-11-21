@@ -6,17 +6,18 @@
 //! not have landed": before the commit, the store never sees the step; before the answer, the
 //! store commits it and its answer is lost. A point is armed for the next commit alone. Every
 //! other call of every group passes through, so a wrapped store has exactly the groups of the
-//! store it holds. The port's traits have no default calls, so a call added to a group stops
-//! this crate's build until it is passed through here.
+//! store it holds. A call the port gives a default does not stop this crate's build when it is
+//! added, so the wrapper names every call of the port, defaulted or not, and a test of its own
+//! holds that each defaulted call reaches the store.
 
 use std::sync::{Mutex, PoisonError};
 
-use kernel::shape::ledger::{Bookmark, Id, Name, Signal, Space, Time};
+use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Signal, Space, Time, Window};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use store::{
     Beside, By, Capability, Commit, Courier, Due, Era, Error, Feed, Followers, Kept, Ledger,
-    Operator, Read, Sink, Step, Store, Supply,
+    Operator, Read, Sink, Step, Store, Summed, Supply,
 };
 
 /// Names where the wrapper injects a fault into a commit.
@@ -72,6 +73,17 @@ impl<S> Faults<S> {
 impl<S: Ledger + Sync> Ledger for Faults<S> {
     fn read(&self, space: &Space, by: By) -> impl Future<Output = Result<Read, Error>> + Send {
         self.store.read(space, by)
+    }
+
+    fn sum(
+        &self,
+        space: &Space,
+        measure: &Measure,
+        group: &[Grouped],
+        window: Window,
+        now: Time,
+    ) -> impl Future<Output = Result<Summed, Error>> + Send {
+        self.store.sum(space, measure, group, window, now)
     }
 
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {

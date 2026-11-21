@@ -57,7 +57,8 @@ pub fn reads(made: &Made, take: &Take, principal: &Principal, round: &mut Round<
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a take in a
 /// capacity, of a role not declared, of a seat its taker already holds, where an end may fall
-/// due, where no place is free, and for what a binding meets beyond what is built.
+/// due, where it crosses another hold, where no place is free, and for what a binding meets
+/// beyond what is built.
 pub fn checks(
     made: &Made,
     take: &Take,
@@ -85,6 +86,13 @@ pub fn checks(
             Holder::Principal(_) => "a take of a seat its principal already attends",
             Holder::Seat(_) => "a binding's renewal, of a seat its seat already holds",
         });
+    }
+    // A seat whose `places` has no upper end is never full: a take of it beside another hold
+    // crosses that hold, and each holder's head is served a `crossing` (§4.6).
+    if role.places.upper.is_none() && !holders.is_empty() {
+        return not_built(
+            "a take that crosses another hold, served to each holder as a `crossing`",
+        );
     }
     if !take::free(role, holders, 1) {
         return not_built("a full seat's holders, in a refusal");
