@@ -16,7 +16,7 @@
 //! | [`beside`] | what takes no revision | a signal's last value, a refusal's count, the last time the plane could admit, the commit that rests on a signal, a number past what a store's integer holds |
 //! | [`courier`] | the courier, and the read by due time | the time asked and not the store's clock, the earliest first across spaces and the limit, what steps move, a signal's due time, the read by due time |
 //! | [`followers`] | followers | the feed in revision order, content byte for byte, a cursor too old, a follower beside a writer, a follower's cursor |
-//! | [`operator`] | the operator | a restore and its era, a backup beside a writer, the order and time across a restore, a stale era, the sink and the supply, an export and an import, the era after an import, an import refused, an export beside a writer |
+//! | [`operator`] | the operator | a restore and its era, a backup beside a writer, the order and time across a restore, a stale era, the sink and the supply, an export and an import, the era after an import, an import refused, an export beside a writer, what takes no revision across them, a signal decided at a place a restore lost |
 //! | [`kills`] | durability | a process ended in the middle of a commit, many times |
 //!
 //! A clause never panics. It answers [`Ran::Held`], [`Ran::Lacked`] where the store lacks the
@@ -40,10 +40,11 @@
 //!
 //! What the suite does not hold yet: the seats whose head a step advances, which a step writes
 //! and no call of the port reads back; that an entry's time is not after the store's own; how a signal's due time
-//! and a fact's combine for one thing, which is not settled; what takes no revision, and a
-//! follower's cursor, across a backup, a restore, an export and an import, which the port does
-//! not say; that no revision issued before a restore is issued again, which is the plane's; and
-//! a power cut and a failover, which no kill of a process shows.
+//! and a fact's combine for one thing, which is not settled; that no revision issued before a
+//! restore is issued again, which is the plane's; a copy beside a writer that a store tears
+//! inside a window shorter than a commit, since the clause makes a commit overlap the copy's
+//! first chunk and not the store's reading before it, so each store holds its copies to one
+//! revision by its own test; and a power cut and a failover, which no kill of a process shows.
 
 pub mod beside;
 mod calls;

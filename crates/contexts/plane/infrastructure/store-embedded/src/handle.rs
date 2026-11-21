@@ -22,19 +22,15 @@ use crate::keys::natural;
 /// unavailable.
 pub(crate) const BUSY: Duration = Duration::from_secs(10);
 
-/// What a store in memory lacks: it keeps nothing past its process, has no replica, and so has
-/// nothing a backup could come back into. Each handle is a connection of its own, so it serves
-/// several writers.
-const IN_MEMORY: &[Capability] = &[
-    Capability::Durability,
-    Capability::Failover,
-    Capability::Backup,
-];
+/// What a store in memory lacks: it keeps nothing past its process and has no replica. Its backup
+/// and restore are the same as on a file, and each handle is a connection of its own, so it
+/// serves several writers.
+const IN_MEMORY: &[Capability] = &[Capability::Durability, Capability::Failover];
 
-/// What a store on a file lacks: it has no replica, and its backup is not built. Every commit is
-/// flushed to the file before it is answered, and each handle is a connection of its own, so it
-/// keeps what it commits and serves several writers.
-const ON_A_FILE: &[Capability] = &[Capability::Failover, Capability::Backup];
+/// What a store on a file lacks: it has no replica. Every commit is flushed to the file before it
+/// is answered, and each handle is a connection of its own, so it keeps what it commits, serves
+/// several writers, and takes a backup and a restore.
+const ON_A_FILE: &[Capability] = &[Capability::Failover];
 
 /// Names the source of the store's time: the host's clock, or a test's.
 ///
