@@ -191,3 +191,58 @@ fn a_keep_whose_move_of_a_due_time_fails_keeps_no_value() {
         (Ok(Some(value(6, Some(20)))), Ok(due_at(20)))
     );
 }
+
+/// What is due, asked with the largest limit a machine has, gives every item.
+///
+/// Scenario: a store in memory holds three facts of one step, due at 30, 10 and 20, and the due
+/// list is asked by 100 with `usize::MAX` as its limit, past what SQLite's integer holds, which
+/// the store reads as that integer's largest.
+///
+/// Expected behavior:
+/// - it gives the three items, the earliest first.
+#[test]
+fn what_is_due_asked_with_the_largest_limit_a_machine_has_gives_every_item() {
+    let place = Memory::new("the largest limit", Still).unwrap();
+    let store = place.open().unwrap();
+    let fact = |id: &str, due: u64| Fact {
+        id: Id(id.to_owned()),
+        written: id.as_bytes().to_vec(),
+        keys: Keys {
+            due: Some(Time(due)),
+            ..Keys::default()
+        },
+    };
+    let step = Step {
+        space: space(),
+        era: Era(0),
+        expected: Bookmark {
+            generation: Generation(0),
+            revision: Revision(0),
+        },
+        signals: Vec::new(),
+        entries: vec![Recorded {
+            at: first(),
+            time: Time(1),
+            author: Author::Plane(Plane),
+            id: Id("made".to_owned()),
+            written: b"made".to_vec(),
+            content: Vec::new(),
+        }],
+        facts: vec![fact("f3", 30), fact("f1", 10), fact("f2", 20)],
+        measures: Vec::new(),
+        heads: Vec::new(),
+    };
+    assert_eq!(answered(store.commit(step)), Ok(Commit::Landed(first())));
+    let item = |id: &str, at: u64| Due {
+        space: space(),
+        about: Id(id.to_owned()),
+        at: Time(at),
+    };
+
+    let listed = answered(store.due(Time(100), usize::MAX));
+
+    assert_eq!(
+        listed,
+        Ok(vec![item("f1", 10), item("f2", 20), item("f3", 30)])
+    );
+}
