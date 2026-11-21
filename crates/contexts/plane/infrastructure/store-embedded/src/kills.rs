@@ -41,7 +41,7 @@ use store_suite::Factory;
 use store_suite::kills::{self, Acknowledges, Ends, Harness, Word};
 
 use self::held::Holding;
-use self::running::{Fell, Holds, Running};
+use self::running::{Holds, Running};
 use crate::scratch::Scratch;
 use crate::{Clock, Embedded, File};
 
@@ -101,8 +101,6 @@ struct Files {
     opened: Journal,
     /// The exact name of the test a child runs.
     test: &'static str,
-    /// MEASURING: where each kill fell.
-    fell: Fell,
 }
 
 impl Files {
@@ -113,7 +111,6 @@ impl Files {
             made: AtomicU64::new(0),
             opened,
             test,
-            fell: Fell::default(),
         }
     }
 }
@@ -180,8 +177,7 @@ impl Ends for Files {
             Journal::Kept => Holds::Never,
             Journal::Off => Holds::InsideAStep,
         };
-        let fell = Arc::clone(&self.fell);
-        let running = started.map(|process| Running::new(process, holds, fell));
+        let running = started.map(|process| Running::new(process, holds));
         std::future::ready(running.map_err(|_| Error::Unavailable))
     }
 
@@ -201,19 +197,14 @@ impl Ends for Files {
 }
 
 /// Writes one word of the child to its standard output, as the one line the parent reads.
-fn say(word: &Word) {
-    line(&word.line());
-}
-
-/// MEASURING: writes one line of the child to its standard output.
 #[expect(
     clippy::disallowed_methods,
-    reason = "OUT-001: the harness's child speaks to its parent through its standard output alone"
+    reason = "OUT-001: the harness's child speaks to its parent through its standard output alone, one word a line, which the parent reads back as words"
 )]
-fn line(said: &str) {
+fn say(word: &Word) {
     let mut out = std::io::stdout().lock();
-    // A line the parent cannot read is lost with the child, which is being ended.
-    let _ = writeln!(out, "{said}").and_then(|()| out.flush());
+    // A word the parent cannot read is lost with the child, which is being ended.
+    let _ = writeln!(out, "{}", word.line()).and_then(|()| out.flush());
 }
 
 /// Runs as the harness's child when this process was started as one, opening its place as
@@ -246,15 +237,6 @@ fn child_held(opened: Journal, holds: Holds) -> bool {
                 say(&word);
             };
             let _ = drive(kills::child(&holding, acknowledges, says));
-        }
-        Ok(store) if matches!(opened, Journal::Kept) => {
-            let _ = drive(kills::child(
-                &Holding::marking(&store),
-                acknowledges,
-                |word| {
-                    say(&word);
-                },
-            ));
         }
         Ok(store) => {
             let _ = drive(kills::child(&store, acknowledges, |word| say(&word)));
@@ -325,26 +307,6 @@ fn the_kill_harness_holds_on_a_file() {
 
     assert!(run.broken().is_empty(), "{run}");
     assert_eq!(run.lacked(), [], "{run}");
-    let fell = factory
-        .fell
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    let count = |what: &str| fell.iter().filter(|each| **each == what).count();
-    let each: String = fell
-        .iter()
-        .map(|each| each.chars().next().unwrap_or('?'))
-        .collect();
-    let measured = format!(
-        "MEASURE fell kills={} nothing={} opened={} begun={} written={} acknowledged={} each={each}",
-        fell.len(),
-        count("nothing"),
-        count("opened"),
-        count("begun"),
-        count("written"),
-        count("acknowledged"),
-    );
-    assert_eq!(measured, "", "{measured}");
 }
 
 /// Returns what broke the harness's one clause in a run, or none where nothing broke.
@@ -572,5 +534,3 @@ fn the_child_with_no_journal_passes_every_other_call_of_the_port_to_the_store() 
     );
     assert_eq!(by_holding, by_store);
 }
-
-mod measure;

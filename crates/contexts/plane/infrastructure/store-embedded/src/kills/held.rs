@@ -31,8 +31,6 @@ pub(super) struct Holding<'a> {
     asked: AtomicU64,
     /// The last step its child began.
     begun: AtomicU64,
-    /// MEASURING: whether it marks each step's rows written, in place of holding.
-    marks: bool,
 }
 
 impl<'a> Holding<'a> {
@@ -42,18 +40,6 @@ impl<'a> Holding<'a> {
             store,
             asked: AtomicU64::new(0),
             begun: AtomicU64::new(0),
-            marks: false,
-        }
-    }
-
-    /// MEASURING: returns a handle on `store` that never holds and says `written` once each
-    /// step's rows are written.
-    pub(super) const fn marking(store: &'a Embedded<Still>) -> Self {
-        Self {
-            store,
-            asked: AtomicU64::new(0),
-            begun: AtomicU64::new(0),
-            marks: true,
         }
     }
 
@@ -104,9 +90,7 @@ impl Ledger for Holding<'_> {
             &step,
             |_| Ok(()),
             |_| {
-                if self.marks {
-                    super::line("written");
-                } else if asked == HOLDS_AT {
+                if asked == HOLDS_AT {
                     hold(self.begun.load(Ordering::SeqCst));
                 }
                 Ok(())

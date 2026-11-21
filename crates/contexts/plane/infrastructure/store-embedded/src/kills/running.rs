@@ -7,7 +7,6 @@
 use std::io::{BufRead, BufReader};
 use std::process::Child as Process;
 use std::sync::mpsc::{Receiver, channel};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
 use store::Error;
@@ -25,22 +24,6 @@ pub(super) enum Holds {
     Never,
 }
 
-/// MEASURING: where each kill fell, by the last thing its child said before it.
-pub(super) type Fell = Arc<Mutex<Vec<&'static str>>>;
-
-/// MEASURING: names the last thing a child's line said.
-fn kind(line: &str) -> &'static str {
-    match Word::parse(line) {
-        Some(Word::Opened(_)) => "opened",
-        Some(Word::Begun(_)) => "begun",
-        Some(Word::Acknowledged(_)) => "acknowledged",
-        Some(Word::Stopped(_)) => "stopped",
-        Some(Word::Held(_)) => "held",
-        None if line == "written" => "written",
-        None => "",
-    }
-}
-
 /// A child started on a place, with what it said that is not read yet.
 pub(super) struct Running {
     /// The process.
@@ -55,29 +38,20 @@ pub(super) struct Running {
     opened: Option<u64>,
     /// The last step it began.
     begun: u64,
-    /// MEASURING: the last thing it said.
-    last: Arc<Mutex<&'static str>>,
-    /// MEASURING: where each kill fell.
-    fell: Fell,
 }
 
 impl Running {
     /// Returns the parent's side of `process`, reading its standard output on a thread of its
     /// own.
-    pub(super) fn new(mut process: Process, holds: Holds, fell: Fell) -> Self {
+    pub(super) fn new(mut process: Process, holds: Holds) -> Self {
         let (says, words) = channel();
         let out = process.stdout.take();
-        let last = Arc::new(Mutex::new("nothing"));
-        let seen = Arc::clone(&last);
         thread::spawn(move || {
             let lines = out.into_iter().flat_map(|out| BufReader::new(out).lines());
-            for word in lines.map_while(Result::ok).filter_map(|line| {
-                let said = kind(&line);
-                if !said.is_empty() {
-                    *seen.lock().unwrap_or_else(PoisonError::into_inner) = said;
-                }
-                Word::parse(&line)
-            }) {
+            for word in lines
+                .map_while(Result::ok)
+                .filter_map(|line| Word::parse(&line))
+            {
                 if says.send(word).is_err() {
                     break;
                 }
@@ -90,8 +64,6 @@ impl Running {
             held: false,
             opened: None,
             begun: 0,
-            last,
-            fell,
         }
     }
 
@@ -151,11 +123,6 @@ impl Child for Running {
         }
         let ended = self.process.kill().and_then(|()| {
             said.extend(self.words.iter());
-            let last = *self.last.lock().unwrap_or_else(PoisonError::into_inner);
-            self.fell
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(last);
             said.extend(never.map(Word::Stopped));
             // A process ended by a signal has no code of its own.
             self.process.wait().map(|status| Ended {
