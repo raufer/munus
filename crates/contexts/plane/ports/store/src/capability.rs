@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a store may lack: a store says which clauses of the contract it cannot meet, and the
-//! storage suite runs the groups that match. A store opened in memory lacks every one.
+//! storage suite runs the groups that match. It is each store's own honest word: a store that
+//! keeps nothing past its process lacks durability, failover and a backup, and whether it serves
+//! several writers at once is for each store to say. The anchor in memory lacks all four.
 
 /// Names a clause of the contract that a store may be unable to meet.
 ///

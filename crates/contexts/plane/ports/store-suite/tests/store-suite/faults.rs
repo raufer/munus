@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The wrapper that injects faults: a fault at each of its two points, armed for one commit, and
+//! every other call passed through to the store it holds.
+
+use std::sync::PoisonError;
+
+use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Signal, Space, Time};
+use kernel::shape::machine::Refusal;
+use kernel::shape::parties::{Author, Plane};
+use munus_store_suite::{Faults, Point};
+use store::{
+    Beside, By, Capability, Courier, Era, Error, Followers, Kept, Ledger, Operator, Step, Store,
+};
+
+use crate::ready;
+use crate::unbuilt::{Asked, Nothing, Nowhere};
+
+/// Returns the space every call names.
+fn space() -> Space {
+    Space(Name("a".to_owned()))
+}
+
+/// Returns the head of a space with no entry.
+const fn empty() -> Bookmark {
+    Bookmark {
+        generation: Generation(0),
+        revision: Revision(0),
+    }
+}
+
+/// Returns a step that writes nothing.
+fn step() -> Step {
+    Step {
+        space: space(),
+        era: Era(0),
+        expected: empty(),
+        signals: Vec::new(),
+        entries: Vec::new(),
+        facts: Vec::new(),
+        measures: Vec::new(),
+        heads: Vec::new(),
+    }
+}
+
+/// Returns the calls a store was asked, so far.
+fn asked(asked: &Asked) -> Vec<&'static str> {
+    asked.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+/// Returns a store that has built nothing, behind the wrapper, and the calls it is asked.
+fn wrapped(lacks: &'static [Capability]) -> (Faults<Nothing>, Asked) {
+    let store = Nothing::lacking(lacks);
+    let calls = store.asked();
+    (Faults::new(store), calls)
+}
+
+/// A fault before the commit answers unavailable, and the store never sees the step.
+///
+/// Scenario: a store that has built nothing, behind the wrapper, with the point before the
+/// commit armed, asked to commit twice.
+///
+/// Expected behavior:
+/// - the first commit answers `Unavailable`;
+/// - the second reaches the store, and answers its `NotBuilt`;
+/// - the store was asked to commit once, by the second.
+#[test]
+fn a_fault_before_the_commit_answers_unavailable_and_the_store_never_sees_the_step() {
+    let (faults, calls) = wrapped(&[]);
+    faults.arm(Point::BeforeTheCommit);
+
+    let faulted = ready(faults.commit(step()));
+    let seen = asked(&calls);
+    let after = ready(faults.commit(step()));
+
+    assert_eq!(faulted, Err(Error::Unavailable));
+    assert_eq!(after, Err(Error::NotBuilt));
+    assert_eq!((seen, asked(&calls)), (vec![], vec!["commit"]));
+}
+
+/// A fault before the answer reaches the store, and answers unavailable in place of its answer.
+///
+/// Scenario: a store that has built nothing, behind the wrapper, with the point after the commit
+/// and before its answer armed, asked to commit twice.
+///
+/// Expected behavior:
+/// - the first commit reaches the store, and answers `Unavailable` in place of its `NotBuilt`;
+/// - the second reaches the store, and answers its `NotBuilt`;
+/// - the store was asked to commit twice.
+#[test]
+fn a_fault_before_the_answer_reaches_the_store_and_answers_unavailable() {
+    let (faults, calls) = wrapped(&[]);
+    faults.arm(Point::BeforeTheAnswer);
+
+    let faulted = ready(faults.commit(step()));
+    let seen = asked(&calls);
+    let after = ready(faults.commit(step()));
+
+    assert_eq!((faulted, seen), (Err(Error::Unavailable), vec!["commit"]));
+    assert_eq!(after, Err(Error::NotBuilt));
+    assert_eq!(asked(&calls), ["commit", "commit"]);
+}
+
+/// A point armed takes the place of the one armed before it.
+///
+/// Scenario: a store that has built nothing, behind the wrapper, with the point before the
+/// commit armed and then the point before the answer, asked to commit once.
+///
+/// Expected behavior:
+/// - the commit answers `Unavailable`;
+/// - the store was asked to commit, as the later point lets it be.
+#[test]
+fn a_point_armed_takes_the_place_of_the_one_armed_before_it() {
+    let (faults, calls) = wrapped(&[]);
+    faults.arm(Point::BeforeTheCommit);
+    faults.arm(Point::BeforeTheAnswer);
+
+    let faulted = ready(faults.commit(step()));
+
+    assert_eq!(faulted, Err(Error::Unavailable));
+    assert_eq!(asked(&calls), ["commit"]);
+}
+
+/// The wrapper passes every other call through, and says what its store lacks.
+///
+/// Scenario: a store that has built nothing and lacks durability, behind the wrapper with no
+/// point armed, asked every call of the five groups once.
+///
+/// Expected behavior:
+/// - every call answers the store's own `NotBuilt`;
+/// - the store was asked each call, once, in the order made;
+/// - the wrapper says it lacks what the store lacks.
+#[test]
+fn the_wrapper_passes_every_other_call_through_and_says_what_its_store_lacks() {
+    let (faults, calls) = wrapped(&[Capability::Durability]);
+    let (s, about, follower) = (space(), Id("t1".to_owned()), Name("audit".to_owned()));
+    let kept = Kept {
+        at: Time(0),
+        value: Vec::new(),
+        due: None,
+    };
+    let refusal = Refusal {
+        code: Name("full".to_owned()),
+        rule: None,
+        nearest: Vec::new(),
+    };
+
+    let answers = [
+        ready(faults.read(&s, By::Due(Time(0)))).err(),
+        ready(faults.time()).err(),
+        ready(faults.commit(step())).err(),
+        ready(faults.keep(&s, Signal::Heartbeat, &about, kept)).err(),
+        ready(faults.signal(&s, Signal::Heartbeat, &about)).err(),
+        ready(faults.count(&s, &refusal, &Author::Plane(Plane))).err(),
+        ready(faults.keep_last_able(&s, Time(0))).err(),
+        ready(faults.last_able(&s)).err(),
+        ready(faults.due(Time(0), 1)).err(),
+        ready(faults.feed(&s, empty(), 1)).err(),
+        ready(faults.save(&follower, &s, empty())).err(),
+        ready(faults.cursor(&follower, &s)).err(),
+        ready(faults.backup(&mut Nowhere)).err(),
+        ready(faults.restore(&mut Nowhere, Era(1))).err(),
+        ready(faults.export(&mut Nowhere)).err(),
+        ready(faults.import(&mut Nowhere, Era(1))).err(),
+    ];
+
+    assert_eq!(answers, [Some(Error::NotBuilt); 16]);
+    assert_eq!(
+        asked(&calls),
+        [
+            "read",
+            "time",
+            "commit",
+            "keep",
+            "signal",
+            "count",
+            "keep_last_able",
+            "last_able",
+            "due",
+            "feed",
+            "save",
+            "cursor",
+            "backup",
+            "restore",
+            "export",
+            "import",
+        ]
+    );
+    assert_eq!(faults.lacks(), [Capability::Durability]);
+}
