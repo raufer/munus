@@ -5,14 +5,17 @@
 //! a question the state can hold no answer to yet is answered as the state stands.
 //!
 //! The identity seam answers a credential with the principal of that name. No act that revokes
-//! a principal, offers a seat, pulls a turn or opens a door is built, so the state holds none
-//! of those, and each is answered as none. The revision the answers are read at is the last
+//! a principal, offers a seat, pulls a turn, opens a door or declares a meter is built, so the
+//! state holds none of those, and each is answered as none. A measure over a window is the sum
+//! of what the state's verdicts appended to its group, by the kernel's own read of a window,
+//! and a budget is as the last verdict that moved it put it. The revision the answers are read at is the last
 //! entry's, in the space's one generation.
 
+use kernel::ledger;
 use kernel::saying::task;
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{
-    Bookmark, Digest, Entry, Fact, Generation, Grouped, Id, Name, Revision, Time,
+    Bookmark, Digest, Entry, Fact, Generation, Grouped, Id, Measure, Name, Revision, Time, Window,
 };
 use kernel::shape::parties::{Attributes, Author, Capacity, Chain, Party, Principal};
 use kernel::shape::rules::Scope;
@@ -79,6 +82,11 @@ pub fn answer(
                 counted(space, &measure.name, group, *now).ok_or_else(|| unanswered(question))?;
             into.put::<kind::Measure>(key.clone(), counted);
         }
+        Question::Sum(key) => into.put::<kind::Sum>(key.clone(), summed(space, key)),
+        Question::Budget(key) => {
+            into.put::<kind::Budget>(key.clone(), state.budgets.get(key).cloned());
+        }
+        Question::Meter(named) => into.put::<kind::Meter>(named.clone(), None),
         Question::Task(id) => into.put::<kind::Task>(id.clone(), found_task(space, id).cloned()),
         Question::Message(id) => into.put::<kind::Message>(id.clone(), message(space, id).cloned()),
         Question::Head(seat) => into.put::<kind::Head>(
@@ -99,7 +107,6 @@ pub fn answer(
         | Question::Set(_)
         | Question::Gated(_)
         | Question::Waiting(_)
-        | Question::Budget(_)
         | Question::Turn(_)
         | Question::Signal(_)
         | Question::Cursor(_)
@@ -112,6 +119,18 @@ pub fn answer(
         | Question::Draw(_) => return Err(unanswered(question)),
     }
     Ok(())
+}
+
+/// One group of a measure over a window, read at a time: the sum the kernel reads off what the
+/// state's verdicts appended to it.
+fn summed(space: &Kernel, key: &(Measure, Vec<Grouped>, Window, Time)) -> i64 {
+    let (measure, group, window, now) = key;
+    let rows = space
+        .state
+        .measures
+        .get(&(measure.clone(), group.clone()))
+        .map_or(&[][..], Vec::as_slice);
+    ledger::measure::summed(rows, *window, *now)
 }
 
 /// The chain of holds `principal` acts under as `seat`, in `capacity`: its registration of the

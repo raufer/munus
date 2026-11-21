@@ -17,6 +17,8 @@ use crate::talk::{
     agent, converse, declaration, kinds, name, principal, registration, seat, world,
 };
 
+mod budget;
+
 /// What ana's send of `x` to bo opened.
 fn opened() -> send::Opened {
     send::opened(
@@ -24,6 +26,7 @@ fn opened() -> send::Opened {
             to: seat("agent", "bo"),
             content: Digest("x".to_owned()),
             deadline: None,
+            budget: Vec::new(),
         },
         Sent {
             act: Id("s1".to_owned()),
@@ -36,6 +39,7 @@ fn opened() -> send::Opened {
             sender: seat("agent", "ana"),
             message: Id("message-1".to_owned()),
             task: Id("task-1".to_owned()),
+            budgets: Vec::new(),
         },
         Time(0),
     )
@@ -212,6 +216,7 @@ fn sent(name: &str, sender: &Seat, to: &Seat) -> send::Opened {
             to: to.clone(),
             content: Digest("x".to_owned()),
             deadline: None,
+            budget: Vec::new(),
         },
         Sent {
             act: Id(format!("{name}-act")),
@@ -224,6 +229,7 @@ fn sent(name: &str, sender: &Seat, to: &Seat) -> send::Opened {
             sender: sender.clone(),
             message: Id(format!("{name}-message")),
             task: Id(format!("{name}-task")),
+            budgets: Vec::new(),
         },
         Time(0),
     )

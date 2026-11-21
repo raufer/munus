@@ -5,8 +5,9 @@
 use alloc::vec::Vec;
 
 use crate::acts::Made;
+use crate::ledger::order::next;
 use crate::shape::ask::Verdict;
-use crate::shape::ledger::{Bookmark, Effect, Entry, Fact, Id, Name, Outcome, Revision, Time};
+use crate::shape::ledger::{Bookmark, Effect, Entry, Fact, Id, Name, Outcome, Time};
 use crate::shape::machine::{Receipt, Refusal};
 use crate::shape::parties::Author;
 use crate::shape::turn::Served;
@@ -32,18 +33,8 @@ pub fn entry(made: &Made, author: Author, at: Bookmark, now: Time, effects: &[&I
     }
 }
 
-/// Returns the place in the order after `at`: the one an act's entry takes when its answers
-/// were read at `at`, and its commit lands while `at` is the head.
-#[must_use]
-pub const fn next(at: Bookmark) -> Bookmark {
-    Bookmark {
-        generation: at.generation,
-        revision: Revision(at.revision.0.saturating_add(1)),
-    }
-}
-
 /// The verdict of an act admitted with `entry`, the facts it makes, what it serves and what it
-/// answers its author; nothing fell due on its way.
+/// answers its author; nothing fell due on its way, and it moves no budget and no measure.
 #[must_use]
 pub fn admitted(
     entry: Entry,
@@ -55,6 +46,8 @@ pub fn admitted(
         due: Vec::new(),
         act: Ok(entry),
         facts,
+        measures: Vec::new(),
+        budgets: Vec::new(),
         heads,
         receipt,
         signals: Vec::new(),
@@ -62,7 +55,7 @@ pub fn admitted(
 }
 
 /// The verdict of an act refused with `code`, under the guard `rule` where one refused it
-/// (§8.1): it makes no entry, and nothing fell due on its way.
+/// (§8.1): it makes no entry, nothing fell due on its way, and so it carries nothing else.
 #[must_use]
 pub fn refused(code: &str, rule: Option<&str>) -> Verdict {
     refusal(code, rule, Vec::new())
@@ -85,6 +78,8 @@ fn refusal(code: &str, rule: Option<&str>, nearest: Vec<Name>) -> Verdict {
             nearest,
         }),
         facts: Vec::new(),
+        measures: Vec::new(),
+        budgets: Vec::new(),
         heads: Vec::new(),
         receipt: None,
         signals: Vec::new(),
