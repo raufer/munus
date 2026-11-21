@@ -6,8 +6,9 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
+use crate::admit::due;
 use crate::admit::entry::{refused, stating};
-use crate::admit::task::{self, Order};
+use crate::admit::task::{self, Order, fallen};
 use crate::rules::guards::{self, Guard};
 use crate::saying::amend::{self, Amend, Amended};
 use crate::saying::custody;
@@ -25,9 +26,9 @@ use crate::shape::task::{Ending, Task};
 const MESSAGE: &str = "message";
 
 /// Names every read an act of a task's sender needs once its id is looked up: the chain at the
-/// seat it is made as and its role, the task and the revision.
+/// seat it is made as, its role and what falls due on its registration, the task and the revision.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
-    task::seat_reads(made, principal, round);
+    due::chained(made, principal, round);
     round.read::<kind::Task>(id.clone());
     round.read::<kind::Revision>(());
 }
@@ -40,18 +41,20 @@ pub fn amend_reads(made: &Made, principal: &Principal, id: &Id, round: &mut Roun
     round.read::<kind::Made>((Name(MESSAGE.into()), 1));
 }
 
-/// What an act of the party a task is owed to finds: its author, the seat it acts as, and the
-/// task.
+/// What an act of the party a task is owed to finds: its author, the seat it acts as, and the task,
+/// open, with nothing fallen due on the act's way.
 struct Owed<'a> {
     author: Author,
     seat: &'a Seat,
-    task: &'a Task,
+    task: Task,
 }
 
 /// Makes the checks every act of the party a task is owed to shares, in §8.1's order, and returns
-/// what it finds, or its refusal: the seat it is made as, attended (`not_holder`); what falls
-/// due on its chain and on the task; the task's sender is its author's principal, as the seat it
-/// sent as (`not_owed`); and a task that has ended is `closed`.
+/// what it finds, or its refusal, which carries what fell due on its way: the seat it is made as,
+/// attended (`not_holder`); what falls due on its registration and on the task (step 4), an author
+/// whose registration ended on the way refused `not_holder`; the task's sender is its author's
+/// principal, as the seat it sent as (`not_owed`); and a task that has ended is `closed`. So what it
+/// finds has had nothing fall due on the way: an end there refuses the act.
 fn owed<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
@@ -63,8 +66,32 @@ fn owed<'a, 'r: 'a>(
         Ok(attending) => attending,
         Err(refusal) => return Ok(Err(refusal)),
     };
+    let at = *round.need::<kind::Revision>(())?;
+    let fallen = fallen::chained(&attending, at, now, round)?;
     let seat = attending.seat();
-    let found = task::open(id, now, round)?;
+    let lapsed = fallen.ended(&attending.registration().id);
+    let found = fallen::named(id, &fallen, round)?;
+    let (found, fallen) = fallen::expire(found, fallen, at, now, round)?;
+    if lapsed {
+        return Ok(Err(fallen.carried(refused("not_holder", None))));
+    }
+    match checked(principal, seat, &found)? {
+        Some(refusal) => Ok(Err(fallen.carried(refusal))),
+        None => Ok(Ok(Owed {
+            author: attending.author(&crate::parties::capacity::InCapacity::Alone),
+            seat,
+            task: found,
+        })),
+    }
+}
+
+/// Returns the refusal of an act of the party `found` is owed to, made by `principal` as `seat`,
+/// where one refuses it: its sender is another principal (`not_owed`), or it has ended (`closed`).
+///
+/// # Errors
+///
+/// [`Stop::NotBuilt`] for an act made as a seat other than the one the task was sent as.
+fn checked(principal: &Principal, seat: &Seat, found: &Task) -> Result<Option<Verdict>, Stop> {
     let envelope = read::envelope(found);
     let sent_by = match &envelope.source.author {
         Author::Principal {
@@ -76,7 +103,7 @@ fn owed<'a, 'r: 'a>(
         Author::Owner(_) | Author::Plane(_) => None,
     };
     if sent_by != Some(principal) {
-        return Ok(Err(refused("not_owed", None)));
+        return Ok(Some(refused("not_owed", None)));
     }
     if read::sender(envelope) != Some(&crate::shape::parties::Party::Seat(seat.clone())) {
         return Err(Stop::NotBuilt(NotBuilt(
@@ -84,13 +111,9 @@ fn owed<'a, 'r: 'a>(
         )));
     }
     if !read::open(found) {
-        return Ok(Err(refused("closed", None)));
+        return Ok(Some(refused("closed", None)));
     }
-    Ok(Ok(Owed {
-        author: attending.author(&crate::parties::capacity::InCapacity::Alone),
-        seat,
-        task: found,
-    }))
+    Ok(None)
 }
 
 /// Makes a `cancel` of a task by its sender and returns its verdict (§4.5, §7): its own entry
@@ -121,7 +144,7 @@ pub fn cancel(
         now,
         &[id],
     );
-    let ends = task::ends(found.task, Ending::Canceled, now, &mut order, round)?;
+    let ends = task::ends(&found.task, Ending::Canceled, now, &mut order, round)?;
     let mut done =
         crate::admit::entry::admitted(entry, vec![Fact::Task(ends.task)], ends.served, None);
     done.follows = ends.overruns;
@@ -150,7 +173,7 @@ pub fn amend(
         Ok(found) => found,
         Err(refusal) => return Ok(refusal),
     };
-    let Some(how) = amend::amended(read::deadline(read::envelope(found.task)), amend.deadline)
+    let Some(how) = amend::amended(read::deadline(read::envelope(&found.task)), amend.deadline)
     else {
         return Ok(refused("no_change", None));
     };
@@ -176,7 +199,7 @@ pub fn amend(
         act: &made.id,
         author: &found.author,
         from: found.seat,
-        to: read::to(found.task),
+        to: read::to(&found.task),
         about: Some(&amend.task),
     };
     let message = send::message(&saying, message_id, None, made.digest.clone(), now);
@@ -196,7 +219,7 @@ pub fn amend(
 /// as, where it is made as one, the scope's owner, the task and the revision; and once the task is
 /// known, its address's role.
 pub fn assign_reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
-    task::seat_reads(made, principal, round);
+    due::chained(made, principal, round);
     round.read::<kind::Owner>(Scope::Space(made.space.clone()));
     if let Some(Some(found)) = round.read::<kind::Task>(id.clone()) {
         round.read::<kind::Role>(read::to(found).role.clone());
@@ -220,16 +243,16 @@ pub fn assign(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let author = match &made.seat {
+    let attending = match &made.seat {
         None => {
             let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
             if owner.as_ref() != Some(principal) {
                 return Ok(refused("not_holder", None));
             }
-            Author::Owner(principal.clone())
+            None
         }
         Some(_) => match task::acting(made, principal, round)? {
-            Ok(attending) => attending.author(&crate::parties::capacity::InCapacity::Alone),
+            Ok(attending) => Some(attending),
             Err(refusal) => return Ok(refusal),
         },
     };
@@ -238,7 +261,46 @@ pub fn assign(
             "an act in a capacity it names, on a task or a turn",
         )));
     }
-    let found = task::open(id, now, round)?;
+    let at = *round.need::<kind::Revision>(())?;
+    let (author, fallen, lapsed) = match &attending {
+        None => (
+            Author::Owner(principal.clone()),
+            due::Fallen::default(),
+            false,
+        ),
+        Some(attending) => {
+            let fallen = fallen::chained(attending, at, now, round)?;
+            let lapsed = fallen.ended(&attending.registration().id);
+            let author = attending.author(&crate::parties::capacity::InCapacity::Alone);
+            (author, fallen, lapsed)
+        }
+    };
+    let found = fallen::named(id, &fallen, round)?;
+    let (found, fallen) = fallen::expire(found, fallen, at, now, round)?;
+    if lapsed {
+        return Ok(fallen.carried(refused("not_holder", None)));
+    }
+    let order = Order(at);
+    Ok(fallen.carried(redrive(made, principal, author, &found, order, now, round)?))
+}
+
+/// Returns the verdict of a redrive of `found` by `author`, its entry at the place after `order`'s,
+/// once what fell due on its way is recorded: by the scope's owner, or by its address's role's
+/// declarer (`no_power`), of a task set aside (`not_set_aside`).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known.
+fn redrive(
+    made: &Made,
+    principal: &Principal,
+    author: Author,
+    found: &Task,
+    mut order: Order,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
+    let id = read::id(found);
     let declarer = round
         .need::<kind::Role>(read::to(found).role.clone())?
         .as_ref()
@@ -259,7 +321,6 @@ pub fn assign(
     let Some(redriven) = custody::redriven(found.clone()) else {
         return Ok(refused("not_set_aside", None));
     };
-    let mut order = Order(*round.need::<kind::Revision>(())?);
     let entry = stating(
         made,
         author,

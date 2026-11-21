@@ -113,8 +113,8 @@ fn under(first: Option<Lease>, then: Option<Lease>) -> (Came, Came, Came) {
 ///   built, naming work under a hold whose lease work breaks;
 /// - declared under it after the take, the report by the task's custodian and his take of the
 ///   offered deadline stop in the same words;
-/// - under a lease of no silence that work breaks, the take stops as not built, naming what falls
-///   due on the author's chain;
+/// - under a lease of no silence that work breaks, the binding has run out by the take, which
+///   records its end first and, no longer holding the task's seat, is refused `not_holder`;
 /// - under no lease, and under a lease that presence breaks, the take, the report and the take of
 ///   the offered deadline are admitted.
 #[test]
@@ -141,7 +141,11 @@ fn an_act_on_a_task_held_under_a_binding_whose_lease_work_breaks_stops_as_not_bu
     assert_eq!(amended_after, work);
     assert_eq!(
         run_out,
-        Err(NotBuilt("what falls due on the author's chain"))
+        Ok(Err(munus_kernel::shape::machine::Refusal {
+            code: name("not_holder"),
+            rule: None,
+            values: munus_kernel::shape::machine::Values::None,
+        }))
     );
     for (taken, reported, amended) in admitted {
         assert!(matches!(taken, Ok(Ok(_))), "{taken:?}");

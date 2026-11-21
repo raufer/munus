@@ -69,12 +69,9 @@ impl Decider for Fetch {
         let found = round.need::<kind::Turn>(key)?.as_ref();
         let mut fetch = Vec::new();
         for id in &pull.fetch {
+            // A signal brings nothing up to date: it reads each task as it stands, a task past
+            // its deadline among them, whose end is the courier's (§1.3, §8.2).
             let held = match round.need::<kind::Task>(id.clone())? {
-                Some(task) if read::due(task, now) => {
-                    return Err(Stop::NotBuilt(NotBuilt(
-                        "what falls due on the task: the end at its deadline",
-                    )));
-                }
                 // A task set aside waits with the plane and has no custodian
                 // (`saying::custody::aside`), so it is never held.
                 Some(task) => {

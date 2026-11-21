@@ -48,7 +48,7 @@ pub fn answer(
     // A late answer is recorded of a party that held the task, or holds its seat (§8.1).
     let after = match on.hold {
         Some(_) => After::Late,
-        None if on::ever_held(on.task, on.principal) => After::Late,
+        None if on::ever_held(&on.task, on.principal) => After::Late,
         None => After::Refused,
     };
     let answering = unless_ended(made, on, after, now, &mut order)?;

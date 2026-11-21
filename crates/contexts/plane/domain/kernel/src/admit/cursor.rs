@@ -34,14 +34,11 @@ impl Decider for Sight {
 
     fn checks(show: &Show, now: Time, round: &mut Round<'_>) -> Result<Heard, Stop> {
         let (principal, _) = round.need::<kind::Principal>(show.credential.clone())?;
+        // A signal brings nothing up to date: it reads the task as it stands, past its deadline or
+        // not, whose end is the courier's (§1.3, §8.2).
         let Some(found) = round.need::<kind::Task>(show.task.clone())? else {
             return Ok(nothing());
         };
-        if read::due(found, now) {
-            return Err(Stop::NotBuilt(NotBuilt(
-                "what falls due on the task: the end at its deadline",
-            )));
-        }
         let seat = read::to(found);
         let keys = round
             .need::<kind::Role>(seat.role.clone())?
