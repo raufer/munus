@@ -7,10 +7,11 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
+use crate::admit::due;
 use crate::admit::entry::{admitted, entry, missed, refused};
 use crate::admit::nearest::nearest;
 use crate::ledger::{budget, meter};
-use crate::parties::acting;
+use crate::parties::acting::{self, Attending};
 use crate::parties::capacity::{self, InCapacity};
 use crate::rules::guards::{self, Guard};
 use crate::saying::send::{self, Send, Sent};
@@ -20,7 +21,7 @@ use crate::shape::ledger::{Budget, Fact, Grouped, Id, Measure, Name, Outcome, Ti
 use crate::shape::machine::Receipt;
 use crate::shape::parties::{Chain, Principal};
 use crate::shape::rules::Scope;
-use crate::shape::seats::{Hold, Holder, Region, Seat};
+use crate::shape::seats::{Breaks, Hold, Holder, Lease, Seat};
 
 /// The words of the kinds of fact whose ids the plane makes for a send.
 const MESSAGE: &str = "message";
@@ -36,8 +37,13 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
         return;
     };
     let chain = round.read::<kind::Chain>((principal.clone(), seat.clone(), made.capacity.clone()));
-    round.read::<kind::Role>(seat.role.clone());
-    round.read::<kind::Role>(send.to.role.clone());
+    let held = round.read::<kind::Role>(seat.role.clone());
+    if let (Some(Some(chain)), Some(Some(held))) = (chain, held) {
+        due::reads(held, &[Hold::Live(chain.registration.clone())], round);
+    }
+    if let Some(None) = round.read::<kind::Role>(send.to.role.clone()) {
+        round.read::<kind::Roles>(());
+    }
     round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
     round.read::<kind::Measure>(repeats(seat, send, now));
     for (named, _) in send
@@ -87,9 +93,10 @@ pub fn checks(
         return Ok(refused("not_holder", None));
     };
     let lent = capacity::held(&acting, made.capacity.as_ref())?;
-    due(seat, lent.as_ref(), round)?;
+    due(&acting, lent.as_ref(), now, round)?;
     if round.need::<kind::Role>(send.to.role.clone())?.is_none() {
-        return not_built("the nearest valid names of an address not declared");
+        let roles = round.need::<kind::Roles>(())?;
+        return Ok(missed("undeclared", nearest(&send.to.role, roles)));
     }
     let Some(lent) = lent else {
         return not_held(made, seat, round);
@@ -196,8 +203,10 @@ fn lent(made: &Made, seat: &Seat, chain: &Chain, round: &mut Round<'_>) {
     }
     match &chain.binding {
         Some(binding) => {
-            if let Region::Seat(bound) = &binding.region {
-                round.read::<kind::Role>(bound.role.clone());
+            if let Some(Some(role)) =
+                round.read::<kind::Role>(crate::seats::region::of(&binding.region).1.clone())
+            {
+                due::reads(role, &[Hold::Live(binding.clone())], round);
             }
         }
         None => {
@@ -206,36 +215,62 @@ fn lent(made: &Made, seat: &Seat, chain: &Chain, round: &mut Round<'_>) {
     }
 }
 
-/// Holds that nothing not built falls due on the send's chain (§8.1, step 4): neither the role of
-/// the seat it is made as nor that of the hold it names as its capacity states a lease or a term.
-fn due(seat: &Seat, lent: Option<&InCapacity<'_>>, round: &mut Round<'_>) -> Result<(), Stop> {
-    let Some(held) = round.need::<kind::Role>(seat.role.clone())? else {
+/// Holds that nothing has fallen due on the send's chain (§8.1, step 4): its registration of the
+/// seat it is made as, by that seat's role, and the binding it names as its capacity, by its own.
+/// An end there returns to its seat each task it was the source of custody for, which is the
+/// section on saying's to build; so where one has fallen due the send stops as not built. A send
+/// in the capacity of a binding whose lease work breaks is work under it, which starts its
+/// silence again (§3.2); the kernel keeps no time of work yet, so that send stops as not built.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] where something
+/// has fallen due, and for work under a binding whose lease work breaks; [`Stop::Fault`] for a
+/// chain whose roles are not declared.
+fn due(
+    acting: &Attending<'_>,
+    lent: Option<&InCapacity<'_>>,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<(), Stop> {
+    let at = *round.need::<kind::Revision>(())?;
+    let Some(held) = round.need::<kind::Role>(acting.seat().role.clone())? else {
         return Err(Stop::Fault(Fault(
             "a chain at a seat whose role is not declared",
         )));
     };
-    if held.lease.is_some() || held.term.is_some() {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "what falls due on the author's chain",
-        )));
-    }
-    let Some(InCapacity::Held {
+    let registration = [Hold::Live(acting.registration().clone())];
+    let mut fallen = due::fallen(held, &registration, due::Fallen::default(), at, now, round)?;
+    let mut worked = false;
+    if let Some(InCapacity::Held {
         named: _,
-        binding: _,
+        binding,
         seat: bound,
     }) = lent
-    else {
-        return Ok(());
-    };
-    let Some(role) = round.need::<kind::Role>(bound.role.clone())? else {
-        return Err(Stop::Fault(Fault(
-            "a capacity at a seat whose role is not declared",
-        )));
-    };
-    if role.lease.is_some() || role.term.is_some() {
+    {
+        let Some(role) = round.need::<kind::Role>(bound.role.clone())? else {
+            return Err(Stop::Fault(Fault(
+                "a capacity at a seat whose role is not declared",
+            )));
+        };
+        let bound = [Hold::Live((*binding).clone())];
+        fallen = due::fallen(role, &bound, fallen, at, now, round)?;
+        worked = matches!(
+            role.lease,
+            Some(Lease {
+                breaks: Breaks::Work,
+                silence: _,
+            })
+        );
+    }
+    if !fallen.due.is_empty() {
         return Err(Stop::NotBuilt(NotBuilt(
-            "a capacity whose role states a lease or a term: what falls due on it, and the work \
-             that renews it",
+            "what falls due on the author's chain, and the custody its end returns",
+        )));
+    }
+    if worked {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "work under a hold whose lease work breaks",
         )));
     }
     Ok(())

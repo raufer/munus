@@ -34,6 +34,11 @@ pub struct Role {
     pub carries: Vec<Name>,
     /// How many units the holds that cover one seat may take.
     pub places: Places,
+    /// How the regions of its seats match: `match` (§3.1).
+    pub matching: Match,
+    /// Whether a heartbeat that names a hold breaks its lease, where presence does not:
+    /// `keepalive` (§3.2).
+    pub keepalive: bool,
     /// What a take meets when no place is free.
     pub on_full: OnFull,
     /// When a take lands.
@@ -68,6 +73,17 @@ pub struct Places {
     pub lower: u32,
     /// What the count never exceeds; none for `any`.
     pub upper: Option<u32>,
+}
+
+/// `match`: how the regions of a role's seats match (§3.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Match {
+    /// A region is one seat: `exact`, the default.
+    Exact,
+    /// By whole segments of a path: `prefix`.
+    Prefix,
+    /// By an interval of numbered points within an exact type: `interval`.
+    Interval,
 }
 
 /// `on_full`: what a take meets when no place is free (§3.2).
@@ -148,6 +164,13 @@ pub enum Region {
     },
 }
 
+impl From<Seat> for Region {
+    /// Returns the region of one seat.
+    fn from(seat: Seat) -> Self {
+        Self::Seat(seat)
+    }
+}
+
 /// Who holds: a principal holds a registration of an agent's seats, and an agent's seat holds
 /// a binding of any other seat (§3.1). Custody of a task is the task's own (§4.4).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -178,12 +201,18 @@ pub struct Live {
     pub region: Region,
     /// The units it takes.
     pub units: u32,
+    /// The upper end of its role's `places` in force when it began, none for `any`: whether it
+    /// was of one place then, which its token and P1 read (§3.3, rule 3; §11).
+    pub limit: Option<u32>,
     /// Its generation; a registration's is its incarnation.
     pub generation: Generation,
     /// What its holder shows, which its take fixed (§3.3, rule 3).
     pub token: Token,
     /// When its take began it.
     pub began: Time,
+    /// The revision of the take that began it, by which its end is ordered among the ends that
+    /// fall due in one step (§8.2).
+    pub taken: Revision,
     /// When its lease's silence was last broken.
     pub renewed: Time,
     /// What it was made for, where it names one: an enactment, a grant or a task.

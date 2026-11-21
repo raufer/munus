@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What falls due on the holds an act names, recorded before it is decided (§8.1, step 4): for
+//! each live hold whose lease's silence or term has run out by the act's time, the plane's own
+//! `end`, in the order of the takes that began them (§8.2), and the hold as it stands after. The
+//! ends stay when the act is refused (§1.1).
+
+use alloc::format;
+use alloc::vec;
+use alloc::vec::Vec;
+
+use crate::acts::Made;
+use crate::seats::end;
+use crate::shape::act::Act;
+use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
+use crate::shape::envelope::{Declared, Said};
+use crate::shape::ledger::{
+    Bookmark, Digest, Effect, Entry, Fact, Id, Name, Outcome, Revision, Signal, Time,
+};
+use crate::shape::machine::Reaction;
+use crate::shape::parties::{Author, Plane, Principal};
+use crate::shape::seats::{Breaks, Ending, Hold, Holder, Live, Role};
+
+/// What fell due on the holds an act names: the plane's entries, and each hold as it stands
+/// after them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Fallen {
+    /// The plane's `end` of each hold that lapsed, in order.
+    pub due: Vec<Entry>,
+    /// Each hold named, at its value after them.
+    pub holds: Vec<Hold>,
+}
+
+impl Fallen {
+    /// Returns whether the hold `id` ended on the way.
+    #[must_use]
+    pub fn ended(&self, id: &Id) -> bool {
+        self.due
+            .iter()
+            .any(|entry| entry.effects.iter().any(|effect| effect.fact == *id))
+    }
+
+    /// Returns the place in the order after the last entry recorded so far, from `at`.
+    #[must_use]
+    pub fn after(&self, at: Bookmark) -> Bookmark {
+        Bookmark {
+            generation: at.generation,
+            revision: Revision(
+                at.revision
+                    .0
+                    .saturating_add(u64::try_from(self.due.len()).unwrap_or(u64::MAX)),
+            ),
+        }
+    }
+
+    /// Returns `verdict` with what fell due on its way: the plane's entries first, and each hold
+    /// they ended among its facts, whether or not the act was admitted (§1.1).
+    #[must_use]
+    pub fn carried(&self, mut verdict: Verdict) -> Verdict {
+        if self.due.is_empty() {
+            return verdict;
+        }
+        let ended = self.holds.iter().filter(|hold| match hold {
+            Hold::Ended(ended) => self.ended(&ended.id),
+            Hold::Live(_) => false,
+        });
+        let mut facts: Vec<Fact> = ended.cloned().map(Fact::Hold).collect();
+        facts.append(&mut verdict.facts);
+        verdict.facts = facts;
+        let mut due = self.due.clone();
+        due.append(&mut verdict.due);
+        verdict.due = due;
+        verdict
+    }
+}
+
+/// Names the reads that what falls due on the live holds `holds` of `role` needs: the last
+/// heartbeat about each, where the role keeps a lease alive by one, and, for a binding whose
+/// lease presence breaks, the holds that cover the seat that holds it.
+pub fn reads(role: &Role, holds: &[Hold], round: &mut Round<'_>) {
+    let Some(lease) = role.lease else {
+        return;
+    };
+    for live in holds.iter().filter_map(live) {
+        if role.keepalive {
+            round.read::<kind::Signal>((Signal::Heartbeat, live.id.clone()));
+        }
+        if let (Breaks::Presence, Holder::Seat(seat)) = (lease.breaks, &live.holder) {
+            round.read::<kind::Holders>(seat.clone());
+        }
+    }
+}
+
+/// Names the reads that what falls due on the chain at the seat an act is made as needs, where it
+/// is made as one: the chain, the seat's role, and what the registration's end rests on.
+pub fn chained(made: &Made, principal: &Principal, round: &mut Round<'_>) {
+    let Some(seat) = &made.seat else {
+        return;
+    };
+    let chain = round.read::<kind::Chain>((principal.clone(), seat.clone(), None));
+    let acting = round.read::<kind::Role>(seat.role.clone());
+    if let (Some(Some(chain)), Some(Some(acting))) = (chain, acting) {
+        reads(acting, &[Hold::Live(chain.registration.clone())], round);
+    }
+}
+
+/// Returns what fell due by `now` on `holds`, each of `role`, after `fallen`: the end of each live
+/// hold whose lease or term has run out, ordered by the takes that began them (§8.1, step 4;
+/// §8.2).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a lease broken
+/// by presence that states a silence, whose silence the model starts when the courier first
+/// looks.
+pub fn fallen(
+    role: &Role,
+    holds: &[Hold],
+    mut fallen: Fallen,
+    at: Bookmark,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Fallen, Stop> {
+    let mut lives: Vec<&Live> = holds.iter().filter_map(live).collect();
+    lives.sort_by_key(|live| live.taken);
+    for hold in holds {
+        if let Hold::Ended(_) = hold {
+            fallen.holds.push(hold.clone());
+        }
+    }
+    for live in lives {
+        let beat = if role.lease.is_some() && role.keepalive {
+            *round.need::<kind::Signal>((Signal::Heartbeat, live.id.clone()))?
+        } else {
+            None
+        };
+        let attended = attended(role, live, &fallen, round)?;
+        let lapsed = end::due(role, live, beat, attended, now)
+            .map_err(|what| Stop::NotBuilt(NotBuilt(what)))?;
+        let Some((when, lapse)) = lapsed else {
+            fallen.holds.push(Hold::Live(live.clone()));
+            continue;
+        };
+        let ending = Ending::Lapse(lapse);
+        let place = crate::ledger::order::next(fallen.after(at));
+        fallen.due.push(Entry {
+            generation: place.generation,
+            revision: place.revision,
+            time: now,
+            author: Author::Plane(Plane),
+            act: Act::Reaction(Reaction::End),
+            declared: Declared {
+                said: vec![Said::Name(Name(end::word(&ending).into()))],
+                ..Declared::default()
+            },
+            id: Id(format!("end:{}:{}", live.id.0, place.generation.0)),
+            digest: Digest(alloc::string::String::new()),
+            outcome: Outcome::Applied { due: when },
+            effects: vec![Effect::from(live.id.clone())],
+        });
+        fallen.holds.push(end::ended(live, when, ending));
+    }
+    Ok(fallen)
+}
+
+/// Returns whether the seat that holds a binding whose lease presence breaks is attended, by the
+/// live registrations that cover it, those that fell due on the way not among them; none where the
+/// lease is not one presence breaks, or the hold is a registration, whose holder is present.
+fn attended(
+    role: &Role,
+    live: &Live,
+    fallen: &Fallen,
+    round: &mut Round<'_>,
+) -> Result<Option<bool>, Stop> {
+    let (Some(lease), Holder::Seat(seat)) = (role.lease, &live.holder) else {
+        return Ok(Some(true));
+    };
+    if let Breaks::Work = lease.breaks {
+        return Ok(None);
+    }
+    let covering = round.need::<kind::Holders>(seat.clone())?;
+    Ok(Some(covering.iter().filter_map(self::live).any(
+        |registration| {
+            matches!(registration.holder, Holder::Principal(_)) && !fallen.ended(&registration.id)
+        },
+    )))
+}
+
+/// A hold, where it is live.
+const fn live(hold: &Hold) -> Option<&Live> {
+    match hold {
+        Hold::Live(live) => Some(live),
+        Hold::Ended(_) => None,
+    }
+}

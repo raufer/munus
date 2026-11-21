@@ -11,7 +11,7 @@ use kernel::ledger::budget;
 use kernel::project::Seen;
 use kernel::saying::task::{self, Position};
 use kernel::shape::act::Act;
-use kernel::shape::ask::Verdict;
+use kernel::shape::ask::{Heard, Verdict};
 use kernel::shape::envelope::{Kind, Said};
 use kernel::shape::ledger::{Entry, Fact, Outcome};
 use kernel::shape::machine::Values;
@@ -41,6 +41,8 @@ pub fn observation(verdict: &Verdict) -> Result<Observation, Fault> {
             }
             if let Some((key, value)) = values(&refusal.values) {
                 said.insert(key.to_owned(), value);
+            } else if refusal.code.0 == UNDECLARED {
+                said.insert("nearest".to_owned(), json!([]));
             }
             ("refused", Some(Value::Object(said)))
         }
@@ -55,7 +57,7 @@ pub fn observation(verdict: &Verdict) -> Result<Observation, Fault> {
     });
     let entries = verdict
         .entries()
-        .map(|entry| self::entry(entry, verdict))
+        .map(|entry| self::entry(entry, &verdict.facts))
         .collect::<Result<Vec<_>, Fault>>()?;
     Ok(Observation {
         outcome: outcome.to_owned(),
@@ -65,14 +67,38 @@ pub fn observation(verdict: &Verdict) -> Result<Observation, Fault> {
     })
 }
 
+/// Returns the observation a signal's outcome gives (§13): `ok`, or `refused` with its refusal,
+/// and the entries that followed on its way.
+///
+/// # Errors
+///
+/// A [`Fault`] for an entry whose effect names a fact the outcome does not carry.
+pub fn heard(heard: &Heard) -> Result<Observation, Fault> {
+    let entries = heard
+        .due
+        .iter()
+        .map(|entry| self::entry(entry, &heard.facts))
+        .collect::<Result<Vec<_>, Fault>>()?;
+    let refusal = heard.kept.as_ref().err().map(|refusal| {
+        let mut said = Map::new();
+        said.insert("code".to_owned(), json!(refusal.code.0));
+        Value::Object(said)
+    });
+    Ok(Observation {
+        outcome: if refusal.is_some() { "refused" } else { "ok" }.to_owned(),
+        refusal,
+        receipt: None,
+        entries,
+    })
+}
+
 /// An entry as the kit writes it (§1.1).
-fn entry(entry: &Entry, verdict: &Verdict) -> Result<Value, Fault> {
+fn entry(entry: &Entry, facts: &[Fact]) -> Result<Value, Fault> {
     let effects = entry
         .effects
         .iter()
         .map(|effect| {
-            let kind = verdict
-                .facts
+            let kind = facts
                 .iter()
                 .find_map(|fact| kind_of(fact, &effect.fact))
                 .ok_or_else(|| Fault(format!("the verdict carries no fact `{}`", effect.fact.0)))?;
@@ -118,6 +144,10 @@ fn said(said: &Said) -> Value {
         Said::Number(number) => json!(number),
     }
 }
+
+/// The code of a name that is not declared, whose refusal states its nearest valid names even
+/// where none is near, as the kit writes it (§8.1); a capacity not held states none then.
+const UNDECLARED: &str = "undeclared";
 
 /// The values a refusal carries, by the kit's key for their kind; none where it carries none, or
 /// no nearest name (§8.1, §13).
@@ -316,10 +346,19 @@ fn hold_read(
         Hold::Live(live) => (&live.holder, &live.region, live.generation, live.units),
         Hold::Ended(ended) => (&ended.holder, &ended.region, ended.generation, ended.units),
     };
-    let Region::Seat(seat) = region else {
-        return Err(Fault(
-            "the kit's words for a hold of a region are not spelled".to_owned(),
-        ));
+    let seat = match region {
+        Region::Seat(seat) => text(seat),
+        Region::Prefix {
+            space: _,
+            role,
+            prefix,
+        } => format!("{}/{}", role.0, prefix.0),
+        Region::Interval { .. } | Region::All { .. } => {
+            return Err(Fault(
+                "the kit's words for a hold of an interval or of every seat are not spelled"
+                    .to_owned(),
+            ));
+        }
     };
     let holder = self::holder(holder);
     let (live, ended, ended_at) = match hold {
@@ -327,7 +366,7 @@ fn hold_read(
         Hold::Ended(ended) => (false, json!(ending(&ended.ending)?), json!(ended.ended.0)),
     };
     let mut read = json!({
-        "seat": text(seat), "holder": holder, "live": live, "ended": ended,
+        "seat": seat, "holder": holder, "live": live, "ended": ended,
         "ended_at": ended_at, "generation": generation.0, "units": units,
     });
     if live && let Value::Object(fields) = &mut read {
