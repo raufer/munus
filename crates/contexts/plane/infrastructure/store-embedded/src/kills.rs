@@ -305,7 +305,7 @@ fn the_kill_harness_holds_on_a_file() {
         .unwrap_or(EVERY_CHANGE.kills);
     let harness = Harness {
         kills,
-        inside: kills / 2,
+        inside: kills * EVERY_CHANGE.inside / EVERY_CHANGE.kills,
         ..EVERY_CHANGE
     };
 
@@ -322,6 +322,32 @@ fn the_kill_harness_holds_on_a_file() {
 /// Returns what broke the harness's one clause in a run, or none where nothing broke.
 fn broke(run: &store_suite::Run) -> Option<String> {
     run.broken().first().map(|broken| broken.found.clone())
+}
+
+/// A child that ends by itself is judged so, and not as ended by the signal.
+///
+/// Scenario: the run on every change on a store on a file whose children are this binary asked
+/// for a test of no name it holds, so each runs no test and ends by itself at once.
+///
+/// Expected behavior:
+/// - the harness's clause breaks at its first kill;
+/// - what it found is that the child ended by itself before it was ended.
+#[test]
+fn a_child_that_ends_by_itself_is_judged_so() {
+    let factory = Files::new("kills::no test of this name", Journal::Kept);
+
+    let run = drive(kills::every(
+        &factory,
+        &EVERY_CHANGE,
+        Acknowledges::AfterTheCommit,
+    ));
+
+    let found = broke(&run).unwrap_or_default();
+    assert!(found.starts_with("kill 0 of 60"), "{run}");
+    assert!(
+        found.ends_with("the child ended by itself before it was ended"),
+        "{run}"
+    );
 }
 
 /// A child that acknowledges a step before its commit breaks the kill harness within its count.

@@ -67,19 +67,22 @@ fn the_opener_makes_the_file_in_the_write_ahead_log_and_refuses_a_file_that_hold
 /// version.
 ///
 /// Scenario: a store is asked to be opened again on a file that does not exist; on a file that
-/// SQLite alone made, in its default journal; and on a store's file whose schema a connection of
-/// the test's own set back to version 3, with a handle asked of a place opened before that.
+/// SQLite alone made, in its default journal; on a store's file whose schema a connection of the
+/// test's own set back to version 3, with a handle asked of a place opened before that; and on
+/// one set on to version 5, as a later store would leave it.
 ///
 /// Expected behavior:
 /// - the missing file answers `unavailable`;
 /// - the file in the default journal is refused for its journal, `delete` where the store gives
 ///   `wal`;
 /// - the file at version 3 is refused, saying it holds version 3 and the store reads version 4;
-/// - the handle on it answers `unreadable`.
+/// - the handle on it answers `unreadable`;
+/// - the file at version 5 is refused, saying it holds version 5.
 #[test]
 fn a_file_is_opened_again_only_where_it_holds_a_store_in_the_write_ahead_log_at_its_version() {
-    let (missing, plain, older) = (path("missing.db"), path("plain.db"), path("older.db"));
-    for each in [&missing, &plain, &older] {
+    let (missing, plain) = (path("missing.db"), path("plain.db"));
+    let (older, later) = (path("older.db"), path("later.db"));
+    for each in [&missing, &plain, &older, &later] {
         remove(each);
     }
     Connection::open(&plain)
@@ -87,12 +90,16 @@ fn a_file_is_opened_again_only_where_it_holds_a_store_in_the_write_ahead_log_at_
         .execute_batch("CREATE TABLE t (x INTEGER)")
         .unwrap();
     let before = File::new(&older, Backward::default()).unwrap();
-    Connection::open(&older)
-        .unwrap()
-        .pragma_update(None, "user_version", 3)
-        .unwrap();
+    drop(File::new(&later, Backward::default()).unwrap());
+    for (each, version) in [(&older, 3), (&later, 5)] {
+        Connection::open(each)
+            .unwrap()
+            .pragma_update(None, "user_version", version)
+            .unwrap();
+    }
 
-    let opened = [&missing, &plain, &older].map(|each| File::at(each, Backward::default()).err());
+    let opened =
+        [&missing, &plain, &older, &later].map(|each| File::at(each, Backward::default()).err());
     let handle = before.open().err();
 
     let journal = Unopened::Setting {
@@ -106,7 +113,8 @@ fn a_file_is_opened_again_only_where_it_holds_a_store_in_the_write_ahead_log_at_
         [
             Some(Unopened::Store(Error::Unavailable)),
             Some(journal),
-            Some(version.clone())
+            Some(version.clone()),
+            Some(Unopened::Version { holds: 5, reads: 4 })
         ]
     );
     assert_eq!(
@@ -114,7 +122,7 @@ fn a_file_is_opened_again_only_where_it_holds_a_store_in_the_write_ahead_log_at_
         "the file holds the store's schema at version 3, and the store reads version 4"
     );
     assert_eq!(handle, Some(Error::Unreadable));
-    for each in [&missing, &plain, &older] {
+    for each in [&missing, &plain, &older, &later] {
         remove(each);
     }
 }
@@ -160,6 +168,34 @@ fn the_store_s_time_is_kept_in_the_file_so_every_place_on_it_shares_it() {
     let read = [drive(first.time()), drive(second.time())];
 
     assert_eq!(read, [Ok(Time(100)), Ok(Time(100))]);
+    remove(&file);
+}
+
+/// The store's time is written only when the clock is past it.
+///
+/// Scenario: a handle on a store on a file whose clock stands at 100 reads the store's time once,
+/// which writes it; then a connection of the test's own takes the file's write lock and holds it
+/// while the handle reads the time three times more (§1.1). A read that wrote would wait for the
+/// lock past the busy timeout.
+///
+/// Expected behavior:
+/// - the first read gives 100;
+/// - each read under the held lock gives 100 at once, since none of them writes.
+#[test]
+fn the_store_s_time_is_written_only_when_the_clock_is_past_it() {
+    let file = path("time written.db");
+    remove(&file);
+    let store = File::new(&file, At(100)).unwrap().open().unwrap();
+    let first = drive(store.time());
+    let holder = Connection::open(&file).unwrap();
+    holder.execute_batch("BEGIN IMMEDIATE").unwrap();
+
+    let held: Vec<_> = (0..3).map(|_| drive(store.time())).collect();
+
+    holder.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(first, Ok(Time(100)));
+    assert_eq!(held, [Ok(Time(100)), Ok(Time(100)), Ok(Time(100))]);
+    drop(store);
     remove(&file);
 }
 
