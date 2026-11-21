@@ -356,8 +356,16 @@ fn held(connection: &Connection) -> Result<(), Attempt> {
     }
 }
 
-/// Returns a connection on a store made before on a file at `path`, with no journal: the kill
-/// harness's control alone, so it holds no check of the journal.
+/// Returns a connection on a store made before on a file at `path`, with no journal and no page
+/// cache to hold a step in: the kill harness's control alone, so it holds no check of the
+/// journal.
+///
+/// With the journal off alone, SQLite keeps a step's pages in its cache and writes them to the
+/// file in one short burst at COMMIT: a child held after its step's rows and ended there, 60
+/// times, left the file whole every time. So the cache holds one page (`cache_size = 1`) and
+/// spills as soon as it holds more than one (`cache_spill = 1`): each page a step makes dirty is
+/// written to the file as the next page is fetched, and once the step's rows are written all but
+/// the last pages it made dirty are on the file, while the space's head is not.
 #[cfg(test)]
 pub(crate) fn unjournalled(path: &Path) -> Result<Connection, Error> {
     let connection = Connection::open_with_flags(
@@ -368,6 +376,12 @@ pub(crate) fn unjournalled(path: &Path) -> Result<Connection, Error> {
     settings(&connection).map_err(fault)?;
     connection
         .pragma_update_and_check(None, "journal_mode", "OFF", |row| row.get::<_, String>(0))
+        .map_err(fault)?;
+    connection
+        .pragma_update(None, "cache_size", 1)
+        .map_err(fault)?;
+    connection
+        .pragma_update(None, "cache_spill", 1)
         .map_err(fault)?;
     Ok(connection)
 }

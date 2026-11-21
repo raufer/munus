@@ -192,3 +192,66 @@ fn a_child_that_stops_ends_by_itself_or_says_its_words_out_of_order_is_broken() 
         assert!(found.ends_with(end), "{found}");
     }
 }
+
+/// A child is ended at its drawn aim, and one that acknowledges before the commit once it has
+/// acknowledged its fourth step, whatever was drawn.
+///
+/// Scenario: children of a factory of stores that have built nothing, each saying its opening,
+/// four steps begun and acknowledged and a fifth begun, and ended by the signal; the harness of
+/// ten kills with the seed 1, whose first kill draws the step 40 and no spin. What varies is when
+/// the children acknowledge.
+///
+/// Expected behavior:
+/// - a child that acknowledges after the commit is ended once it has said all ten words, aimed at
+///   step 40;
+/// - one that acknowledges before it is ended once it has said nine, the last its fourth
+///   acknowledgment, aimed at step 4;
+/// - each then meets the store's own check, at the first kill.
+#[test]
+fn a_child_is_ended_at_its_drawn_aim_and_one_that_acknowledges_first_at_its_fourth_step() {
+    let mut said = vec![Word::Opened(0)];
+    for k in 1..=4 {
+        said.extend([Word::Begun(k), Word::Acknowledged(k)]);
+    }
+    said.push(Word::Begun(5));
+
+    let ended: Vec<(String, Vec<&str>)> =
+        [Acknowledges::AfterTheCommit, Acknowledges::BeforeTheCommit]
+            .into_iter()
+            .map(|acknowledges| {
+                let factory = Unbuilt::scripted(Ended {
+                    said: said.clone(),
+                    killed: true,
+                });
+                let ran = ready(kills::acknowledged_steps_outlive_the_end_of_their_process(
+                    &factory,
+                    &HARNESS,
+                    acknowledges,
+                ));
+                let asked = factory
+                    .asked()
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone();
+                (
+                    ran.map_or_else(|broken| broken.found, |held| format!("{held:?}")),
+                    asked,
+                )
+            })
+            .collect();
+
+    let calls = |words: usize| {
+        let mut calls = vec!["start"];
+        calls.extend(std::iter::repeat_n("said", words));
+        calls.extend(["end", "sound"]);
+        calls
+    };
+    let found = |aim: u64| {
+        format!(
+            "kill 0 of 10, seed 1, aimed at step {aim} with 0 spins, after the child said \
+             [`acknowledged 3`, `begun 4`, `acknowledged 4`, `begun 5`]: `sound` answered \
+             `not_built`"
+        )
+    };
+    assert_eq!(ended, [(found(40), calls(10)), (found(4), calls(9))]);
+}

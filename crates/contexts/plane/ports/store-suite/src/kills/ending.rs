@@ -3,7 +3,7 @@
 
 use store::{By, Capability, Followers, Ledger, Store};
 
-use super::{Acknowledges, Child, Ends, Harness, Tally, Word};
+use super::{Acknowledges, Child, EARLY, Ends, Harness, Tally, Word};
 use crate::Ran;
 use crate::calls::{entries_read_back, fed_whole, read, unwritten};
 use crate::factory::{answered, fresh};
@@ -71,12 +71,18 @@ where
             place = answered("place", factory.place().await)?;
             standing = Standing::default();
         }
-        let aim = if draws.below(8) < AT_START {
+        let drawn_step = if draws.below(8) < AT_START {
             0
         } else {
             1 + draws.below(FIRST)
         };
         let spins = draws.below(harness.spins.saturating_add(1));
+        // A child that acknowledges before the commit waits to be ended once it has acknowledged
+        // the step it never commits, so every kill is aimed there, past every draw.
+        let aim = match acknowledges {
+            Acknowledges::AfterTheCommit => drawn_step,
+            Acknowledges::BeforeTheCommit => EARLY,
+        };
         let said = ended_once(factory, &place, acknowledges, (aim, spins)).await;
         let named = |found: String, said: &[Word]| {
             format!(
@@ -113,11 +119,14 @@ async fn ended_once<F: Ends>(
         .await
         .map_err(|error| (format!("`start` answered `{}`", error.code()), Vec::new()))?;
     let mut said = Vec::new();
-    let mut begun = 0;
-    while begun < aim {
+    let mut heard = 0;
+    while heard < aim {
         match child.said().await {
             Ok(Some(word)) => {
-                begun += u64::from(matches!(word, Word::Begun(_)));
+                heard += u64::from(match acknowledges {
+                    Acknowledges::AfterTheCommit => matches!(word, Word::Begun(_)),
+                    Acknowledges::BeforeTheCommit => matches!(word, Word::Acknowledged(_)),
+                });
                 let stopped = matches!(word, Word::Stopped(_));
                 said.push(word);
                 if stopped {

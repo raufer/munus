@@ -11,12 +11,17 @@
 //! and how many kills must fall inside a step are a [`Harness`], set by each store from what it
 //! measures.
 //!
-//! Two cases must fail on every store that keeps what it commits, so that the harness is known
-//! to bite: a child that says a step was acknowledged before it commits it
-//! ([`Acknowledges::BeforeTheCommit`]), and the store opened with its journal switched off,
-//! which is the store's own setting. A store that lacks durability is not run on it.
+//! Two cases must fail on every store that keeps what it commits, so that what the harness reads
+//! after a kill is known to find a fault where a kill falls inside it: a child that says a step
+//! was acknowledged before it commits it ([`Acknowledges::BeforeTheCommit`]), and the store
+//! opened with its journal switched off, which is the store's own setting. Each child holds
+//! itself inside its fault until it is ended, and is ended there, so each case breaks at its
+//! first kill on any machine; neither says where the drawn kills of a run that must hold land in
+//! a step. A store that lacks durability is not run on it.
 
 mod ending;
+
+use std::convert::Infallible;
 
 pub use crate::said::{Acknowledges, Word};
 
@@ -29,6 +34,11 @@ use crate::{Broken, Factory, Ran, Run, judge};
 
 /// How many steps a child commits at most before it ends by itself, which is then broken.
 const LONGEST: u64 = 1_000_000;
+
+/// The step, counted from the child's opening, that a child acknowledging before the commit
+/// acknowledges and never commits, after the steps before it committed and acknowledged as a
+/// store must.
+const EARLY: u64 = 4;
 
 /// Holds the numbers of one run of the harness, which each store sets from what it measures.
 ///
@@ -138,6 +148,10 @@ pub trait Ends: Factory {
 /// as `say` writes it, until the process is ended; returns only where the child stopped, having
 /// said why, or after more steps than any run commits.
 ///
+/// Each step is acknowledged after its commit answered. A child that acknowledges before the
+/// commit does so for its first three steps too; the fourth it acknowledges and never commits,
+/// and it waits, committing nothing more, until it is ended.
+///
 /// # Errors
 ///
 /// What the store answered in place of a read or a landed commit, in words, after the child
@@ -160,15 +174,15 @@ pub async fn child<L: Ledger>(
     for k in opened + 1..=opened + LONGEST {
         let step = workload(&s, era, k);
         say(Word::Begun(k));
-        if acknowledges == Acknowledges::BeforeTheCommit {
+        if acknowledges == Acknowledges::BeforeTheCommit && k == opened + EARLY {
             say(Word::Acknowledged(k));
+            // It waits to be ended: nothing wakes a future that never resolves.
+            match std::future::pending::<Infallible>().await {}
         }
         if let Err(why) = judge::landed(&commit(store, step).await, head_after(k)) {
             return Err(stopped(why, &mut say));
         }
-        if acknowledges == Acknowledges::AfterTheCommit {
-            say(Word::Acknowledged(k));
-        }
+        say(Word::Acknowledged(k));
     }
     Ok(())
 }
@@ -226,7 +240,8 @@ impl Clause {
 /// A child is started on a place and ended, as many times as the harness says, a new place
 /// taking over after each run of kills on one: most kills wait for the child to begin a step
 /// drawn from its first forty and spin a drawn count; one in eight spins from its start, so that
-/// it may fall while the store opens and recovers. After each kill the child must have been
+/// it may fall while the store opens and recovers. A child that acknowledges before the commit
+/// is ended, at every kill, once it has acknowledged the step it never commits. After each kill the child must have been
 /// ended by the signal, said its words in order and not stopped; the store's own check passes;
 /// on a new handle the store holds a whole workload step, no fewer than the last acknowledged or
 /// the last that landed and no more than the last begun, its whole feed as committed, its last

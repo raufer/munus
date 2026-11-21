@@ -60,7 +60,9 @@ impl Word {
 pub enum Acknowledges {
     /// After the commit answered that the step landed.
     AfterTheCommit,
-    /// Before the commit is made: a lie that a store's tests run as a case that must fail.
+    /// Before the commit is made: a lie that a store's tests run as a case that must fail. The
+    /// child acknowledges its first steps after their commits, then acknowledges one it never
+    /// commits and waits to be ended, and the harness ends it only once it has said so.
     BeforeTheCommit,
 }
 

@@ -99,6 +99,7 @@ impl Ends for Unbuilt {
             Some(script) => Ok(Script {
                 said: script.said.clone().into(),
                 killed: script.killed,
+                asked: Arc::clone(&self.asked),
             }),
             None => Err(Error::NotBuilt),
         })
@@ -113,20 +114,38 @@ impl Ends for Unbuilt {
     }
 }
 
-/// A child that says the words of its script, and is or is not ended by the signal.
+/// A child that says the words of its script, and is or is not ended by the signal; it keeps
+/// each word it said before it was ended, as `said`, and its end, as `end`, among the calls.
 pub struct Script {
     /// The words still to say.
     said: VecDeque<Word>,
     /// Whether the signal ends it.
     killed: bool,
+    /// The calls of the factory that started it.
+    asked: Asked,
+}
+
+impl Script {
+    /// Keeps the name of a call among the factory's calls.
+    fn ask(&self, call: &'static str) {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(call);
+    }
 }
 
 impl Child for Script {
     fn said(&mut self) -> impl Future<Output = Result<Option<Word>, Error>> + Send {
-        answer(Ok(self.said.pop_front()))
+        let word = self.said.pop_front();
+        if word.is_some() {
+            self.ask("said");
+        }
+        answer(Ok(word))
     }
 
     fn end(self, _: u64) -> impl Future<Output = Result<Ended, Error>> + Send {
+        self.ask("end");
         answer(Ok(Ended {
             said: self.said.into(),
             killed: self.killed,
