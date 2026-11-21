@@ -124,4 +124,43 @@ mod tests {
         assert_eq!((first, after_first), (Ok(()), 1));
         assert_eq!((second, version(&connection)), (Err(Error::Unavailable), 1));
     }
+
+    /// An entry is never updated nor removed, whatever asks it of the database.
+    ///
+    /// Scenario: a connection on a database in memory with the store's schema made holds one
+    /// entry, and is then asked in SQL to change what was written of it and to remove it, as no
+    /// call of the port can (§1.1).
+    ///
+    /// Expected behavior:
+    /// - the update is refused, saying that an entry never changes;
+    /// - the removal is refused, saying that an entry is never removed;
+    /// - the entry reads back as it was written.
+    #[test]
+    fn an_entry_is_never_updated_nor_removed_whatever_asks_it_of_the_database() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        make(&mut connection).unwrap();
+        connection
+            .execute(
+                "INSERT INTO entry (space, revision, generation, time, author, id, written)
+                 VALUES ('a', 1, 1, 1, 'plane()', 'x', CAST('as written' AS BLOB))",
+                [],
+            )
+            .unwrap();
+
+        let updated = connection
+            .execute("UPDATE entry SET written = CAST('changed' AS BLOB)", [])
+            .map_err(|refused| refused.to_string());
+        let removed = connection
+            .execute("DELETE FROM entry", [])
+            .map_err(|refused| refused.to_string());
+        let kept: Vec<u8> = connection
+            .query_row("SELECT written FROM entry WHERE id = 'x'", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+
+        assert_eq!(updated, Err("an entry never changes".to_owned()));
+        assert_eq!(removed, Err("an entry is never removed".to_owned()));
+        assert_eq!(kept, b"as written");
+    }
 }

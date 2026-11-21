@@ -88,6 +88,48 @@ fn a_step_that_names_a_number_past_what_sqlite_s_integer_holds_is_not_built_and_
     assert_eq!(entries(&store, "time"), (at(0, 0), 0));
 }
 
+/// At a later generation an entry takes a later revision, and never the same or an earlier one.
+///
+/// Scenario: two spaces whose heads stand at (1, 2), after two entries; on each, steps of one
+/// entry at generation 2 and the revision before the head's, the head's own, the next one, and
+/// one forty past it (§1.1).
+///
+/// Expected behavior:
+/// - in each space the first two entries land at (1, 1) and (1, 2);
+/// - at (2, 1) and at (2, 2) each is refused as not next, and writes nothing;
+/// - at (2, 3) it lands in the first space, and at (2, 42) in the second.
+#[test]
+fn at_a_later_generation_an_entry_takes_a_later_revision_and_never_the_same_or_an_earlier_one() {
+    let store = opened("later generation");
+    let b = Space(Name("b".to_owned()));
+    let in_space = |home: &Space, on, place, id| {
+        let mut made = one(on, place, 1, id);
+        made.space = home.clone();
+        made
+    };
+    for home in [space(), b.clone()] {
+        let first = drive(store.commit(in_space(&home, at(0, 0), at(1, 1), "first")));
+        let second = drive(store.commit(in_space(&home, at(1, 1), at(1, 2), "second")));
+        assert_eq!(
+            (first, second),
+            (Ok(Commit::Landed(at(1, 1))), Ok(Commit::Landed(at(1, 2))))
+        );
+    }
+
+    let refused = [
+        drive(store.commit(in_space(&space(), at(1, 2), at(2, 1), "earlier"))),
+        drive(store.commit(in_space(&space(), at(1, 2), at(2, 2), "same"))),
+    ];
+    let next = drive(store.commit(in_space(&space(), at(1, 2), at(2, 3), "next")));
+    let past = drive(store.commit(in_space(&b, at(1, 2), at(2, 42), "past")));
+
+    assert_eq!(refused, [Err(Error::NotNext), Err(Error::NotNext)]);
+    assert_eq!(entries(&store, "earlier"), (at(2, 3), 0));
+    assert_eq!(entries(&store, "same"), (at(2, 3), 0));
+    assert_eq!(next, Ok(Commit::Landed(at(2, 3))));
+    assert_eq!(past, Ok(Commit::Landed(at(2, 42))));
+}
+
 /// A step that rests on a signal, or whose fact carries a region or a due time, is not built, and
 /// writes nothing.
 ///
