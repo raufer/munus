@@ -15,6 +15,10 @@ valid:
     fn opened() { crate::saying::send::opened(); }
   - |
     pub(crate) fn inside() {}
+  - |
+    use crate::saying::send::{self, Send, Sent};
+  - |
+    use super::declare::*;
 invalid:
   - |
     use crate::admit::Admit;
@@ -36,3 +40,22 @@ invalid:
     use super::super::{admit::Admit, shape::ask::Round};
   - |
     extern crate self as k;
+  - |
+    use super::super as k;
+    pub const PLANTED: k::admit::Admit = k::admit::Admit;
+  - |
+    use crate::{self as k};
+    pub const PLANTED: k::admit::Admit = k::admit::Admit;
+  - |
+    use {crate as k};
+  - |
+    use super as k;
+    pub const PLANTED: k::admit::Admit = k::admit::Admit;
+  - |
+    use self::super::super::{self as k};
+  - |
+    use super::super::*;
+  - |
+    use super::super::{self};
+  - |
+    use {super::super};

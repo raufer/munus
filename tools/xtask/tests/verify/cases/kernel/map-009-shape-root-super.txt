@@ -16,13 +16,13 @@ exit 1
 
 === $ git rev-parse --verify --quiet main^{commit}
 exit 0
-ef8fa003ddb41a5fcd2e66f80c335b6faa6cc0ce
+50b01a9bebcdcaf183f651d4d6fe831154f07a8e
 
-=== $ git merge-base ef8fa003ddb41a5fcd2e66f80c335b6faa6cc0ce HEAD
+=== $ git merge-base 50b01a9bebcdcaf183f651d4d6fe831154f07a8e HEAD
 exit 0
-ef8fa003ddb41a5fcd2e66f80c335b6faa6cc0ce
+50b01a9bebcdcaf183f651d4d6fe831154f07a8e
 
-=== $ git diff --name-status -z --no-renames --relative ef8fa003ddb41a5fcd2e66f80c335b6faa6cc0ce
+=== $ git diff --name-status -z --no-renames --relative 50b01a9bebcdcaf183f651d4d6fe831154f07a8e
 exit 0
 M crates/contexts/plane/domain/kernel/src/shape/mod.rs 
 === $ git ls-files -z --others --exclude-standard
@@ -30,16 +30,16 @@ exit 0
 
 === $ ast-grep scan --inline-rules id: reads-include\nlanguage: Rust\nrule:\n  kind: macro_invocation\n  all:\n    - has: { field: macro, regex: ^(include_str|include_bytes|include)$ }\n    - has: { kind: token_tree, has: { kind: string_literal, pattern: $PATH } }\n---\nid: reads-folder\nlanguage: Rust\nrule:\n  kind: call_expression\n  all:\n    - has:\n        field: function\n        kind: field_expression\n        all:\n          - has: { field: field, regex: ^join$ }\n          - has: { field: value, stopBy: end, kind: macro_invocation, regex: CARGO_MANIFEST_DIR }\n    - has: { field: arguments, has: { kind: string_literal, pattern: $PATH } }\n --json=stream -- crates/cli/cli crates/contexts/plane/domain/kernel crates/contexts/plane/ports/store crates/contexts/plane/ports/store-suite crates/hosts/munus crates/wire tools/replay tools/xtask
 exit 0
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","range":{"byteOffset":{"end":806,"start":750},"start":{"line":17}},"ruleId":"reads-include"}
+{"file":"crates/hosts/munus/tests/munus/main.rs","range":{"byteOffset":{"end":4943,"start":4872},"start":{"line":118}},"ruleId":"reads-folder"}
 {"file":"crates/wire/src/lib.rs","range":{"byteOffset":{"end":3614,"start":3573},"start":{"line":85}},"ruleId":"reads-include"}
 {"file":"crates/wire/src/lib.rs","range":{"byteOffset":{"end":4072,"start":4026},"start":{"line":98}},"ruleId":"reads-include"}
 {"file":"crates/wire/src/lib.rs","range":{"byteOffset":{"end":4416,"start":4378},"start":{"line":109}},"ruleId":"reads-include"}
 {"file":"crates/wire/src/lib.rs","range":{"byteOffset":{"end":4784,"start":4744},"start":{"line":120}},"ruleId":"reads-include"}
 {"file":"crates/wire/src/lib.rs","range":{"byteOffset":{"end":5147,"start":5105},"start":{"line":131}},"ruleId":"reads-include"}
 {"file":"crates/wire/src/lib.rs","range":{"byteOffset":{"end":5525,"start":5485},"start":{"line":142}},"ruleId":"reads-include"}
-{"file":"crates/hosts/munus/tests/munus/main.rs","range":{"byteOffset":{"end":4943,"start":4872},"start":{"line":118}},"ruleId":"reads-folder"}
 {"file":"tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":479,"start":437},"start":{"line":9}},"ruleId":"reads-include"}
 {"file":"tools/replay/tests/replay/form.rs","range":{"byteOffset":{"end":546,"start":502},"start":{"line":10}},"ruleId":"reads-include"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","range":{"byteOffset":{"end":806,"start":750},"start":{"line":17}},"ruleId":"reads-include"}
 {"file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":830,"start":780},"start":{"line":25}},"ruleId":"reads-include"}
 {"file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":959,"start":897},"start":{"line":29}},"ruleId":"reads-include"}
 {"file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"end":1120,"start":1042},"start":{"line":33}},"ruleId":"reads-include"}
@@ -80,62 +80,43 @@ exit 0
 {"file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"end":1284,"start":1235},"start":{"line":22}},"ruleId":"reads-include"}
 {"file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"end":1359,"start":1312},"start":{"line":23}},"ruleId":"reads-include"}
 {"file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"end":1438,"start":1389},"start":{"line":24}},"ruleId":"reads-include"}
-{"file":"crates/cli/cli/tests/cli/spec.rs","range":{"byteOffset":{"end":579,"start":501},"start":{"line":12}},"ruleId":"reads-folder"}
 {"file":"crates/cli/cli/tests/cli/words.rs","range":{"byteOffset":{"end":635,"start":601},"start":{"line":14}},"ruleId":"reads-include"}
-{"file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"end":1057,"start":1033},"start":{"line":21}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/release/numbers.rs","range":{"byteOffset":{"end":14634,"start":14596},"start":{"line":341}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/ci/swallowed.rs","range":{"byteOffset":{"end":503,"start":451},"start":{"line":10}},"ruleId":"reads-include"}
 {"file":"tools/xtask/src/map/table.rs","range":{"byteOffset":{"end":7101,"start":7058},"start":{"line":211}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"end":17562,"start":17522},"start":{"line":478}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"end":17614,"start":17572},"start":{"line":479}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"end":17668,"start":17624},"start":{"line":480}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"end":18380,"start":18343},"start":{"line":500}},"ruleId":"reads-include"}
+{"file":"crates/cli/cli/tests/cli/spec.rs","range":{"byteOffset":{"end":579,"start":501},"start":{"line":12}},"ruleId":"reads-folder"}
+{"file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"end":1057,"start":1033},"start":{"line":21}},"ruleId":"reads-include"}
+{"file":"tools/xtask/src/map/check.rs","range":{"byteOffset":{"end":9132,"start":9089},"start":{"line":236}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/swallowed.rs","range":{"byteOffset":{"end":503,"start":451},"start":{"line":10}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"end":1079,"start":1022},"start":{"line":32}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"end":1200,"start":1152},"start":{"line":36}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"end":1326,"start":1276},"start":{"line":40}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"end":1451,"start":1401},"start":{"line":44}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"end":1667,"start":1614},"start":{"line":50}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"end":1775,"start":1726},"start":{"line":54}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/map.rs","range":{"byteOffset":{"end":13161,"start":13124},"start":{"line":328}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/map.rs","range":{"byteOffset":{"end":15058,"start":15021},"start":{"line":381}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/ci/shape.rs","range":{"byteOffset":{"end":499,"start":447},"start":{"line":9}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/ci/shape.rs","range":{"byteOffset":{"end":595,"start":528},"start":{"line":10}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":612,"start":580},"start":{"line":12}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":714,"start":683},"start":{"line":14}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":832,"start":799},"start":{"line":16}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":948,"start":915},"start":{"line":18}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":1070,"start":1036},"start":{"line":20}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":1192,"start":1154},"start":{"line":22}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":1294,"start":1255},"start":{"line":24}},"ruleId":"reads-include"}
-{"file":"tools/xtask/src/map/check.rs","range":{"byteOffset":{"end":9132,"start":9089},"start":{"line":236}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/selection/replay.rs","range":{"byteOffset":{"end":5172,"start":5113},"start":{"line":107}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/selection/replay.rs","range":{"byteOffset":{"end":8747,"start":8694},"start":{"line":181}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/release/numbers.rs","range":{"byteOffset":{"end":14634,"start":14596},"start":{"line":341}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/guides.rs","range":{"byteOffset":{"end":9121,"start":9073},"start":{"line":231}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"end":17562,"start":17522},"start":{"line":478}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"end":17614,"start":17572},"start":{"line":479}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"end":17668,"start":17624},"start":{"line":480}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"end":18380,"start":18343},"start":{"line":500}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/map/modules.rs","range":{"byteOffset":{"end":613,"start":573},"start":{"line":14}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":6242,"start":6193},"start":{"line":141}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":11079,"start":11024},"start":{"line":258}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":11195,"start":11146},"start":{"line":262}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":19284,"start":19235},"start":{"line":460}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":19400,"start":19351},"start":{"line":464}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":19861,"start":19813},"start":{"line":477}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"end":1179,"start":1131},"start":{"line":22}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"end":2120,"start":2072},"start":{"line":44}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"end":3097,"start":3049},"start":{"line":69}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"end":3937,"start":3889},"start":{"line":89}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/ci/main.rs","range":{"byteOffset":{"end":12232,"start":12180},"start":{"line":351}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/map/order.rs","range":{"byteOffset":{"end":531,"start":496},"start":{"line":14}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"end":916,"start":867},"start":{"line":17}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"end":1059,"start":1016},"start":{"line":19}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"end":1185,"start":1141},"start":{"line":21}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/selection/reads.rs","range":{"byteOffset":{"end":607,"start":558},"start":{"line":12}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"end":598,"start":552},"start":{"line":14}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"end":669,"start":617},"start":{"line":15}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"end":765,"start":698},"start":{"line":16}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":7419,"start":7374},"start":{"line":181}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":8154,"start":8098},"start":{"line":199}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":8310,"start":8254},"start":{"line":202}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":9337,"start":9284},"start":{"line":222}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":10756,"start":10718},"start":{"line":263}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":11806,"start":11755},"start":{"line":288}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":12386,"start":12333},"start":{"line":299}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"end":8178,"start":8126},"start":{"line":209}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"end":13786,"start":13735},"start":{"line":355}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"end":15193,"start":15152},"start":{"line":393}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"end":17579,"start":17542},"start":{"line":451}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/ci/required.rs","range":{"byteOffset":{"end":528,"start":476},"start":{"line":10}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/guides.rs","range":{"byteOffset":{"end":9121,"start":9073},"start":{"line":231}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/replay.rs","range":{"byteOffset":{"end":5172,"start":5113},"start":{"line":107}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/replay.rs","range":{"byteOffset":{"end":8747,"start":8694},"start":{"line":181}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/map/order.rs","range":{"byteOffset":{"end":531,"start":496},"start":{"line":14}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":2704,"start":2658},"start":{"line":61}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":3226,"start":3180},"start":{"line":78}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":4408,"start":4363},"start":{"line":101}},"ruleId":"reads-include"}
@@ -149,43 +130,11 @@ exit 0
 {"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":11365,"start":11313},"start":{"line":262}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":11881,"start":11833},"start":{"line":276}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"end":12908,"start":12860},"start":{"line":301}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/ci/scanned.rs","range":{"byteOffset":{"end":454,"start":402},"start":{"line":9}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"end":7877,"start":7840},"start":{"line":215}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"end":2536,"start":2498},"start":{"line":58}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"end":2644,"start":2601},"start":{"line":61}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"end":2844,"start":2799},"start":{"line":67}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"end":3962,"start":3912},"start":{"line":93}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":624,"start":590},"start":{"line":14}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":741,"start":708},"start":{"line":16}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":879,"start":842},"start":{"line":18}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":2415,"start":2356},"start":{"line":56}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":7892,"start":7854},"start":{"line":193}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":8185,"start":8143},"start":{"line":197}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":16816,"start":16780},"start":{"line":399}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":16962,"start":16921},"start":{"line":401}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":17072,"start":17038},"start":{"line":403}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":7419,"start":7374},"start":{"line":181}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":8154,"start":8098},"start":{"line":199}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":8310,"start":8254},"start":{"line":202}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":9337,"start":9284},"start":{"line":222}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":10756,"start":10718},"start":{"line":263}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":11806,"start":11755},"start":{"line":288}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"end":12386,"start":12333},"start":{"line":299}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":2920,"start":2883},"start":{"line":67}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":4065,"start":4019},"start":{"line":92}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":6100,"start":6063},"start":{"line":146}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":7205,"start":7162},"start":{"line":175}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":8796,"start":8758},"start":{"line":220}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":9834,"start":9795},"start":{"line":246}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":11045,"start":11006},"start":{"line":273}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":12192,"start":12152},"start":{"line":303}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":20448,"start":20408},"start":{"line":506}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":21425,"start":21386},"start":{"line":530}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":22948,"start":22907},"start":{"line":574}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":23877,"start":23830},"start":{"line":600}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":24528,"start":24482},"start":{"line":619}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":26735,"start":26694},"start":{"line":674}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":28494,"start":28453},"start":{"line":719}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/changes.rs","range":{"byteOffset":{"end":12450,"start":12409},"start":{"line":347}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/map.rs","range":{"byteOffset":{"end":13161,"start":13124},"start":{"line":328}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/map.rs","range":{"byteOffset":{"end":15058,"start":15021},"start":{"line":381}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/shape.rs","range":{"byteOffset":{"end":499,"start":447},"start":{"line":9}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/shape.rs","range":{"byteOffset":{"end":595,"start":528},"start":{"line":10}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":3196,"start":3148},"start":{"line":71}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":4213,"start":4168},"start":{"line":94}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":4275,"start":4223},"start":{"line":95}},"ruleId":"reads-include"}
@@ -204,17 +153,75 @@ exit 0
 {"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":12519,"start":12473},"start":{"line":294}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":12630,"start":12583},"start":{"line":298}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"end":13804,"start":13758},"start":{"line":330}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/changes.rs","range":{"byteOffset":{"end":12450,"start":12409},"start":{"line":347}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/reads.rs","range":{"byteOffset":{"end":607,"start":558},"start":{"line":12}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/scanned.rs","range":{"byteOffset":{"end":454,"start":402},"start":{"line":9}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"end":916,"start":867},"start":{"line":17}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"end":1059,"start":1016},"start":{"line":19}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"end":1185,"start":1141},"start":{"line":21}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":612,"start":580},"start":{"line":12}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":714,"start":683},"start":{"line":14}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":832,"start":799},"start":{"line":16}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":948,"start":915},"start":{"line":18}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":1070,"start":1036},"start":{"line":20}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":1192,"start":1154},"start":{"line":22}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"end":1294,"start":1255},"start":{"line":24}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"end":2536,"start":2498},"start":{"line":58}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"end":2644,"start":2601},"start":{"line":61}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"end":2844,"start":2799},"start":{"line":67}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"end":3962,"start":3912},"start":{"line":93}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":6242,"start":6193},"start":{"line":141}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":11079,"start":11024},"start":{"line":258}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":11195,"start":11146},"start":{"line":262}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":19284,"start":19235},"start":{"line":460}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":19400,"start":19351},"start":{"line":464}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"end":19861,"start":19813},"start":{"line":477}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/required.rs","range":{"byteOffset":{"end":528,"start":476},"start":{"line":10}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"end":598,"start":552},"start":{"line":14}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"end":669,"start":617},"start":{"line":15}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"end":765,"start":698},"start":{"line":16}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"end":7877,"start":7840},"start":{"line":215}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/ci/main.rs","range":{"byteOffset":{"end":12232,"start":12180},"start":{"line":351}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"end":1032,"start":958},"start":{"line":18}},"ruleId":"reads-include"}
 {"file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"end":1158,"start":1111},"start":{"line":20}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"end":12949,"start":12891},"start":{"line":317}},"ruleId":"reads-include"}
-{"file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"end":13026,"start":12959},"start":{"line":318}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"end":13043,"start":12985},"start":{"line":318}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"end":13122,"start":13053},"start":{"line":319}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"end":13199,"start":13132},"start":{"line":320}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"end":14911,"start":14857},"start":{"line":354}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"end":15029,"start":14978},"start":{"line":358}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"end":15153,"start":15096},"start":{"line":362}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"end":15273,"start":15219},"start":{"line":366}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"end":15395,"start":15341},"start":{"line":370}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"end":15516,"start":15462},"start":{"line":374}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":624,"start":590},"start":{"line":14}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":741,"start":708},"start":{"line":16}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":879,"start":842},"start":{"line":18}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":2415,"start":2356},"start":{"line":56}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":7892,"start":7854},"start":{"line":193}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":8185,"start":8143},"start":{"line":197}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":16816,"start":16780},"start":{"line":399}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":16962,"start":16921},"start":{"line":401}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"end":17072,"start":17038},"start":{"line":403}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":2920,"start":2883},"start":{"line":67}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":4065,"start":4019},"start":{"line":92}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":6100,"start":6063},"start":{"line":146}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":7205,"start":7162},"start":{"line":175}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":8796,"start":8758},"start":{"line":220}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":9834,"start":9795},"start":{"line":246}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":11045,"start":11006},"start":{"line":273}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":12192,"start":12152},"start":{"line":303}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":20448,"start":20408},"start":{"line":506}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":21425,"start":21386},"start":{"line":530}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":22948,"start":22907},"start":{"line":574}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":23877,"start":23830},"start":{"line":600}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":24528,"start":24482},"start":{"line":619}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":26735,"start":26694},"start":{"line":674}},"ruleId":"reads-include"}
+{"file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"end":28494,"start":28453},"start":{"line":719}},"ruleId":"reads-include"}
 
 === $ cargo metadata --format-version 1 --no-deps
 exit 0
 {"packages":[{"name":"munus","version":"0.1.0","id":"path+file:///r/crates/hosts/munus#0.1.0","license":"Apache-2.0","license_file":null,"description":"The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.","source":null,"dependencies":[{"name":"munus-cli","source":null,"req":"^0.0.1","kind":null,"rename":"cli","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/cli/cli"},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":"dev","rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/tests/munus/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/hosts/munus/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-cli","version":"0.0.1","id":"path+file:///r/crates/cli/cli#munus-cli@0.0.1","license":"Apache-2.0","license_file":null,"description":"The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.","source":null,"dependencies":[{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":null,"rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_cli","src_path":"/r/crates/cli/cli/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"words","src_path":"/r/crates/cli/cli/examples/words.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"cli","src_path":"/r/crates/cli/cli/tests/cli/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/cli/cli/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-wire","version":"0.1.0","id":"path+file:///r/crates/wire#munus-wire@0.1.0","license":"Apache-2.0","license_file":null,"description":"The published language: the shapes that the command line speaks, with their schemas.","source":null,"dependencies":[{"name":"hmac-sha256","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.1.15","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null},{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","preserve_order","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_jcs","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.3.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["float_roundtrip","preserve_order","std"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_wire","src_path":"/r/crates/wire/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schemas","src_path":"/r/crates/wire/examples/schemas.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"wire","src_path":"/r/crates/wire/tests/wire/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/wire/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-store","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","license":"Apache-2.0","license_file":null,"description":"The store's port: what the plane asks of a store, call by call in its groups, and the anchor kept outside what a backup restores.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_store","src_path":"/r/crates/contexts/plane/ports/store/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"store","src_path":"/r/crates/contexts/plane/ports/store/tests/store/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/ports/store/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-kernel","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","license":"Apache-2.0","license_file":null,"description":"The kernel: the specification's nouns, and how the kernel is asked and what it asks back.","source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_kernel","src_path":"/r/crates/contexts/plane/domain/kernel/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"kernel","src_path":"/r/crates/contexts/plane/domain/kernel/tests/kernel/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-store-suite","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/ports/store-suite#munus-store-suite@0.0.1","license":"Apache-2.0","license_file":null,"description":"The storage suite: a function for each clause of what a store must give, which each store's tests run, and the wrapper that injects faults at the port's edge.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"},{"name":"munus-store","source":null,"req":"^0.0.1","kind":null,"rename":"store","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/ports/store"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_store_suite","src_path":"/r/crates/contexts/plane/ports/store-suite/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"store-suite","src_path":"/r/crates/contexts/plane/ports/store-suite/tests/store-suite/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/ports/store-suite/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"replay","version":"0.1.0","id":"path+file:///r/tools/replay#0.1.0","license":"Apache-2.0","license_file":null,"description":"Replays the conformance kit's vectors against a driver of three calls.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"},{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["preserve_order","std"],"target":null,"registry":null},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"replay","src_path":"/r/tools/replay/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schema","src_path":"/r/tools/replay/examples/schema.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/tests/replay/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/replay/Cargo.toml","metadata":null,"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"xtask","version":"0.1.0","id":"path+file:///r/tools/xtask#0.1.0","license":"Apache-2.0","license_file":null,"description":"The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools.","source":null,"dependencies":[{"name":"quick-xml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.42.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde-saphyr","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^2.1.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["deserialize"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"toml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std","parse"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"xtask","src_path":"/r/tools/xtask/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"xtask","src_path":"/r/tools/xtask/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"copies","src_path":"/r/tools/xtask/examples/copies.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["example"],"crate_types":["bin"],"name":"hubs","src_path":"/r/tools/xtask/examples/hubs.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"ci","src_path":"/r/tools/xtask/tests/ci/main.rs","edition":"2024","doc":false,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"release","src_path":"/r/tools/xtask/tests/release/main.rs","edition":"2024","doc":false,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"verify","src_path":"/r/tools/xtask/tests/verify/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/xtask/Cargo.toml","metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0","zizmor":"1.32.0","betterleaks":"1.10.0","cargo-cyclonedx":"0.5.10","cargo-about":"0.9.3","twine":"7.0.0","check-wheel-contents":"0.6.3","wheel":"0.48.0","pypi-attestations":"0.0.31"},"checksums":{"cargo-nextest":"sha256:d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a","cargo-deny":"sha256:a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903","cargo-shear":"sha256:1d7d860fdbd0d95857ff1f2643cc70d20c5d31236159ad51be7ce436eb3e5bf4","ast-grep":"sha256:22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47","zizmor":"sha256:bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b","jscpd":"sha256:a19d719331b21a047a7537f982566dabcf6d6e5f51581c3b80d9c420979cc92c","pnpm":"sha256:d4ac2a22e45b50da881855ea6a3734cf83f984eb5fba7163c3f07492fa43c2b0","uv":"sha256:f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645","betterleaks":"sha256:9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"}},"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"}],"workspace_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.0.1","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","path+file:///r/crates/contexts/plane/ports/store-suite#munus-store-suite@0.0.1","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"workspace_default_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.0.1","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","path+file:///r/crates/contexts/plane/ports/store-suite#munus-store-suite@0.0.1","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"resolve":null,"target_directory":"/r/target","build_directory":"/r/target","version":1,"workspace_root":"/r","metadata":null}
 
-=== $ git log --format=%(trailers:key=Known-Finding,key=Test-Change,unfold) ef8fa003ddb4..HEAD
+=== $ git log --format=%(trailers:key=Known-Finding,key=Test-Change,unfold) 50b01a9bebcd..HEAD
 exit 0
 
 
@@ -223,88 +230,30 @@ exit 0
 Running 8 tests
 
 ----------- Case Details -----------
-PASS MAP-009  ................
-PASS MAP-009-shape-root  ........
+PASS MAP-009  ..........................
+PASS MAP-009-shape-root  ............
 PASS SUM-001  .........
 PASS PORT-001  .........
 PASS TEST-017  ......................
 PASS LINTS-002  ......
-PASS MAP-009-sections  ................
+PASS MAP-009-sections  ..........................
 PASS TEST-002  ......
 
 test result: ok. 8 passed; 0 failed;
 
-=== $ git ls-tree -z --name-only ef8fa003ddb4 -- crates/contexts/plane/domain/kernel/src/shape/mod.rs
+=== $ git ls-tree -z --name-only 50b01a9bebcd -- crates/contexts/plane/domain/kernel/src/shape/mod.rs
 exit 0
 crates/contexts/plane/domain/kernel/src/shape/mod.rs 
 === $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --json=stream crates/contexts/plane/domain/kernel
 exit 1
 {"file":"crates/contexts/plane/domain/kernel/src/shape/mod.rs","message":"A module of `shape` uses another folder of the kernel, and `shape` holds the nouns that every folder stands on.","note":"Move what `shape` needs into `shape`, or move the code that needs the other folder out of `shape`.","range":{"byteOffset":{"end":2972,"start":2967},"start":{"line":86}},"ruleId":"MAP-009-shape-root"}
 
-=== $ git show ef8fa003ddb4:./crates/contexts/plane/domain/kernel/src/shape/mod.rs
+=== $ git show 50b01a9bebcd:./crates/contexts/plane/domain/kernel/src/shape/mod.rs
 exit 0
 (cut by the recorder: the base's text, which the tool writes for ast-grep to read and reads no further)
 
 === $ ast-grep scan --rule tools/xtask/src/rules/docstring.yml --json=stream crates/contexts/plane/domain/kernel
 exit 0
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2137,"start":2041},"start":{"line":51}},"ruleId":"docstring-line","text":"/// Each word of the table of words has exactly one type, and each type's word is in the table.\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2141,"start":2137},"start":{"line":52}},"ruleId":"docstring-line","text":"///\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2222,"start":2141},"start":{"line":53}},"ruleId":"docstring-line","text":"/// Scenario: the table of words of §12, read from `docs/spec/kernel.md` as the\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2298,"start":2222},"start":{"line":54}},"ruleId":"docstring-line","text":"/// repository holds it, and the kernel's `WORDS`, each word with its type.\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2302,"start":2298},"start":{"line":55}},"ruleId":"docstring-line","text":"///\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2325,"start":2302},"start":{"line":56}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2366,"start":2325},"start":{"line":57}},"ruleId":"docstring-line","text":"/// - the table read is the one of §12;\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2444,"start":2366},"start":{"line":58}},"ruleId":"docstring-line","text":"/// - no word lacks a type or has two, and no type's word is missing from the\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2457,"start":2444},"start":{"line":59}},"ruleId":"docstring-line","text":"///   table.\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2834,"start":2743},"start":{"line":70}},"ruleId":"docstring-line","text":"/// A word with no type, a word with two, and a type whose word the table lacks are each a\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2845,"start":2834},"start":{"line":71}},"ruleId":"docstring-line","text":"/// fault.\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2849,"start":2845},"start":{"line":72}},"ruleId":"docstring-line","text":"///\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2941,"start":2849},"start":{"line":73}},"ruleId":"docstring-line","text":"/// Scenario: as the kernel's rule that each word of the table of words of §12 has exactly\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3030,"start":2941},"start":{"line":74}},"ruleId":"docstring-line","text":"/// one type reads them, a table of three words, `plane`, `door` and `card`, beside four\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3124,"start":3030},"start":{"line":75}},"ruleId":"docstring-line","text":"/// words of the kernel: `plane` as `Plane`, `door` as `Door` and again as `Gate`, and `hand`\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3139,"start":3124},"start":{"line":76}},"ruleId":"docstring-line","text":"/// as `Hand`.\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3143,"start":3139},"start":{"line":77}},"ruleId":"docstring-line","text":"///\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3166,"start":3143},"start":{"line":78}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3253,"start":3166},"start":{"line":79}},"ruleId":"docstring-line","text":"/// - the faults are asserted whole, three, in this order, each word for word as here:\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3347,"start":3253},"start":{"line":80}},"ruleId":"docstring-line","text":"///   `door` has 2 types in the kernel, `Door`, `Gate`, and a word has one: keep the one that\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3429,"start":3347},"start":{"line":81}},"ruleId":"docstring-line","text":"///   is its meaning. `card` has no type in the kernel: give it one in `WORDS` of\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3520,"start":3429},"start":{"line":82}},"ruleId":"docstring-line","text":"///   `src/shape/mod.rs`. `hand`, the word of `Hand`, is not in the table of words: a word\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3558,"start":3520},"start":{"line":83}},"ruleId":"docstring-line","text":"///   enters the specification first.\n"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","metaVariables":{"single":{"NAME":{"text":"each_word_of_the_table_has_exactly_one_type_and_each_type_s_word_is_in_the_table"}}},"note":null,"range":{"byteOffset":{"end":2741,"start":2465},"start":{"line":61}},"ruleId":"docstring-test","text":"fn each_word_of_the_table_has_exactly_one_type_and_each_type_s_word_is_in_the_table() {\n    let table = spec::table(TEXT).unwrap();\n\n    let faults = faults(&table.rows, WORDS);\n\n    assert_eq!(table.section, \"§12\");\n    assert!(faults.is_empty(), \"{}\", faults.join(\"\\n\"));\n}"}
-{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_word_with_no_type_with_two_and_a_type_whose_word_is_unlisted_are_each_a_fault"}}},"note":null,"range":{"byteOffset":{"end":4343,"start":3566},"start":{"line":85}},"ruleId":"docstring-test","text":"fn a_word_with_no_type_with_two_and_a_type_whose_word_is_unlisted_are_each_a_fault() {\n    let rows: Vec<(String, String)> = [\"plane\", \"door\", \"card\"]\n        .iter()\n        .map(|word| ((*word).to_owned(), String::new()))\n        .collect();\n    let words = [\n        (\"plane\", \"Plane\"),\n        (\"door\", \"Door\"),\n        (\"door\", \"Gate\"),\n        (\"hand\", \"Hand\"),\n    ];\n\n    assert_eq!(\n        faults(&rows, &words),\n        [\n            \"`door` has 2 types in the kernel, `Door`, `Gate`, and a word has one: keep the one that is its meaning.\",\n            \"`card` has no type in the kernel: give it one in `WORDS` of `src/shape/mod.rs`.\",\n            \"`hand`, the word of `Hand`, is not in the table of words: a word enters the specification first.\",\n        ]\n    );\n}"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_task_s_sender_sees_it_waiting_and_unattended_in_two_rounds"}}},"note":null,"range":{"byteOffset":{"end":4077,"start":3637},"start":{"line":101}},"ruleId":"docstring-test","text":"fn a_task_s_sender_sees_it_waiting_and_unattended_in_two_rounds() {\n    let (seen, rounds) = converse::<Project>(\n        &read(\"ana\", Thing::Task(Id(\"task-1\".to_owned()))),\n        &reading(),\n    );\n\n    assert_eq!(kinds(&rounds), [\"Principal\", \"Chain Task\"]);\n    assert_eq!(\n        seen,\n        Ok(Seen::Task {\n            task: opened().task,\n            position: Position::Waiting,\n            unattended: true,\n        })\n    );\n}"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_stakeholder_sees_a_message_a_hold_a_seat_and_its_head_and_nothing_of_what_is_not"}}},"note":null,"range":{"byteOffset":{"end":5880,"start":4799},"start":{"line":132}},"ruleId":"docstring-test","text":"fn a_stakeholder_sees_a_message_a_hold_a_seat_and_its_head_and_nothing_of_what_is_not() {\n    let world = reading();\n    let seen = |thing| converse::<Project>(&read(\"ana\", thing), &world).0.unwrap();\n    let hold = registration(\"ana\", &seat(\"agent\", \"ana\"), 2);\n\n    assert_eq!(\n        seen(Thing::Message(Id(\"message-1\".to_owned()))),\n        Seen::Message(opened().message)\n    );\n    assert_eq!(\n        seen(Thing::Hold(Id(\"ana's hold\".to_owned()))),\n        Seen::Hold {\n            hold: Hold::Live(hold.clone()),\n            tokens: vec![(principal(\"ana\"), hold.token)],\n        }\n    );\n    assert_eq!(\n        seen(Thing::Seat(seat(\"agent\", \"ana\"))),\n        Seen::Seat {\n            unattended: 1,\n            gated: 0,\n            vacant: false,\n        }\n    );\n    assert_eq!(\n        seen(Thing::Head(seat(\"agent\", \"ana\"))),\n        Seen::Head(vec![Served {\n            seat: seat(\"agent\", \"bo\"),\n            word: Item::Task,\n            fact: Id(\"task-1\".to_owned()),\n        }])\n    );\n    assert_eq!(seen(Thing::Task(Id(\"task-9\".to_owned()))), Seen::Nothing);\n}"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_reader_that_is_no_stakeholder_of_what_it_reads_stops_as_not_built"}}},"note":null,"range":{"byteOffset":{"end":7175,"start":6398},"start":{"line":177}},"ruleId":"docstring-test","text":"fn a_reader_that_is_no_stakeholder_of_what_it_reads_stops_as_not_built() {\n    let world = reading();\n    let mut as_ana = read(\"cy\", Thing::Task(Id(\"task-1\".to_owned())));\n    as_ana.reader.seat = seat(\"agent\", \"ana\");\n    let cases = [\n        (as_ana, \"a reader that does not attend the seat it reads as\"),\n        (\n            read(\"cy\", Thing::Task(Id(\"task-1\".to_owned()))),\n            \"a reader that is no stakeholder of what it reads\",\n        ),\n        (\n            read(\"cy\", Thing::Head(seat(\"agent\", \"ana\"))),\n            \"a reader that reads a seat other than its own\",\n        ),\n    ];\n\n    for (read, why) in cases {\n        assert_eq!(\n            converse::<Project>(&read, &world).0,\n            Err(NotBuilt(why)),\n            \"{why}\"\n        );\n    }\n}"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":3348,"start":3280},"start":{"line":92}},"ruleId":"docstring-line","text":"/// A task's sender sees it, waiting and unattended, in two rounds.\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":3352,"start":3348},"start":{"line":93}},"ruleId":"docstring-line","text":"///\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":3441,"start":3352},"start":{"line":94}},"ruleId":"docstring-line","text":"/// Scenario: ana, the sender of `task-1`, a stakeholder its envelope names, reads it as\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":3466,"start":3441},"start":{"line":95}},"ruleId":"docstring-line","text":"/// `agent/ana` (§8.3).\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":3470,"start":3466},"start":{"line":96}},"ruleId":"docstring-line","text":"///\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":3493,"start":3470},"start":{"line":97}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":3562,"start":3493},"start":{"line":98}},"ruleId":"docstring-line","text":"/// - the rounds are, by kind, `Principal`, then `Chain` and `Task`;\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":3629,"start":3562},"start":{"line":99}},"ruleId":"docstring-line","text":"/// - she sees the task whole, its position `waiting`, unattended.\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4170,"start":4079},"start":{"line":118}},"ruleId":"docstring-line","text":"/// A stakeholder sees a message, a hold with its token, a seat's counts and its head, and\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4214,"start":4170},"start":{"line":119}},"ruleId":"docstring-line","text":"/// nothing of a thing that does not exist.\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4218,"start":4214},"start":{"line":120}},"ruleId":"docstring-line","text":"///\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4310,"start":4218},"start":{"line":121}},"ruleId":"docstring-line","text":"/// Scenario: ana reads, as `agent/ana`: `message-1`, which she said; her own registration,\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4402,"start":4310},"start":{"line":122}},"ruleId":"docstring-line","text":"/// with its token of revision 2; her seat, at which one task is unattended and none gated;\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4476,"start":4402},"start":{"line":123}},"ruleId":"docstring-line","text":"/// her seat's head, served one task; and `task-9`, which does not exist.\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4480,"start":4476},"start":{"line":124}},"ruleId":"docstring-line","text":"///\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4503,"start":4480},"start":{"line":125}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4537,"start":4503},"start":{"line":126}},"ruleId":"docstring-line","text":"/// - she sees the message whole;\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4623,"start":4537},"start":{"line":127}},"ruleId":"docstring-line","text":"/// - she sees her hold, with her token, the space's generation 1 and the revision 2;\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4696,"start":4623},"start":{"line":128}},"ruleId":"docstring-line","text":"/// - she sees her seat with 1 unattended task, 0 gated, and not vacant;\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4755,"start":4696},"start":{"line":129}},"ruleId":"docstring-line","text":"/// - she sees her head, with `task-1` served as a `task`;\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4791,"start":4755},"start":{"line":130}},"ruleId":"docstring-line","text":"/// - of `task-9` she sees nothing.\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":5972,"start":5882},"start":{"line":167}},"ruleId":"docstring-line","text":"/// A reader that does not attend the seat it reads as, that is no stakeholder of what it\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":6044,"start":5972},"start":{"line":168}},"ruleId":"docstring-line","text":"/// reads, or that reads a seat other than its own, stops as not built.\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":6048,"start":6044},"start":{"line":169}},"ruleId":"docstring-line","text":"///\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":6140,"start":6048},"start":{"line":170}},"ruleId":"docstring-line","text":"/// Scenario: a table of reads: cy reads `task-1` as `agent/ana`, which cy does not attend;\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":6234,"start":6140},"start":{"line":171}},"ruleId":"docstring-line","text":"/// cy reads `task-1` as `agent/cy`, though the task names ana and bo alone; and cy reads the\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":6284,"start":6234},"start":{"line":172}},"ruleId":"docstring-line","text":"/// head of `agent/ana`. What varies is the read.\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":6288,"start":6284},"start":{"line":173}},"ruleId":"docstring-line","text":"///\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":6311,"start":6288},"start":{"line":174}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":6390,"start":6311},"start":{"line":175}},"ruleId":"docstring-line","text":"/// - each stops as not built, in the specification's words, and sees nothing.\n"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/form.rs","message":"","note":null,"range":{"byteOffset":{"end":6715,"start":6628},"start":{"line":196}},"ruleId":"docstring-line","text":"/// The example reads the principal, then the entry alone, then the rest in one round.\n"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/form.rs","message":"","note":null,"range":{"byteOffset":{"end":6719,"start":6715},"start":{"line":197}},"ruleId":"docstring-line","text":"///\n"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/form.rs","message":"","note":null,"range":{"byteOffset":{"end":6809,"start":6719},"start":{"line":198}},"ruleId":"docstring-line","text":"/// Scenario: the example of the form, a decider that reads what an act's admission reads\n"}
@@ -343,28 +292,9 @@ exit 0
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/form.rs","message":"","metaVariables":{"single":{"NAME":{"text":"the_example_reads_the_principal_then_the_entry_alone_then_the_rest_in_one_round"}}},"note":null,"range":{"byteOffset":{"end":7953,"start":7526},"start":{"line":212}},"ruleId":"docstring-test","text":"fn the_example_reads_the_principal_then_the_entry_alone_then_the_rest_in_one_round() {\n    let asking = asking();\n\n    let (read, rounds) = converse::<Example>(&asking, Time(0), &world(&asking));\n\n    assert_eq!(kinds(&rounds), [\"Principal\", \"Entry\", \"Chain Role Epochs\"]);\n    assert_eq!(read.0, Principal(name(\"ana\")));\n    assert_eq!(\n        (read.1, read.2, read.3, read.4),\n        (None, None, None, Vec::new())\n    );\n}"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/form.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_read_left_out_of_the_first_half_costs_a_round_that_the_count_sees"}}},"note":null,"range":{"byteOffset":{"end":9152,"start":8669},"start":{"line":239}},"ruleId":"docstring-test","text":"fn a_read_left_out_of_the_first_half_costs_a_round_that_the_count_sees() {\n    let asking = asking();\n    let world = world(&asking);\n\n    let (whole, rounds) = converse::<Example>(&asking, Time(0), &world);\n    let (left_out, more) = converse::<LeftOut>(&asking, Time(0), &world);\n\n    assert_eq!(whole, left_out, \"the checks reach the same output\");\n    assert_eq!(kinds(&more), [\"Principal\", \"Entry\", \"Chain Role\", \"Epochs\"]);\n    assert_eq!((rounds.len(), more.len()), (3, 4));\n}"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/form.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_call_with_every_answer_known_names_no_question"}}},"note":null,"range":{"byteOffset":{"end":9630,"start":9395},"start":{"line":259}},"ruleId":"docstring-test","text":"fn a_call_with_every_answer_known_names_no_question() {\n    let asking = asking();\n\n    let answered = decide::<Example>(&asking, Time(0), &world(&asking)).unwrap();\n\n    assert!(matches!(answered, Asked::Output(_)), \"{answered:?}\");\n}"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":1643,"start":1551},"start":{"line":51}},"ruleId":"docstring-line","text":"/// Folding verdicts appends their entries, puts each fact at its last value, declares each\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":1684,"start":1643},"start":{"line":52}},"ruleId":"docstring-line","text":"/// role and serves each head, in order.\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":1688,"start":1684},"start":{"line":53}},"ruleId":"docstring-line","text":"///\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":1779,"start":1688},"start":{"line":54}},"ruleId":"docstring-line","text":"/// Scenario: two verdicts folded from a space's start: the first, admitted at revision 1,\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":1873,"start":1779},"start":{"line":55}},"ruleId":"docstring-line","text":"/// declares `agent`, puts ana's registration at its revision 1 and serves `t1` to bo's head;\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":1964,"start":1873},"start":{"line":56}},"ruleId":"docstring-line","text":"/// the second, admitted at revision 2, puts the same registration again at its revision 2\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":1998,"start":1964},"start":{"line":57}},"ruleId":"docstring-line","text":"/// and serves `t2` to bo's head.\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":2002,"start":1998},"start":{"line":58}},"ruleId":"docstring-line","text":"///\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":2025,"start":2002},"start":{"line":59}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":2072,"start":2025},"start":{"line":60}},"ruleId":"docstring-line","text":"/// - the ledger holds both entries, in order;\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":2160,"start":2072},"start":{"line":61}},"ruleId":"docstring-line","text":"/// - `agent` is declared, and ana's registration stands at its last value, revision 2;\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":2198,"start":2160},"start":{"line":62}},"ruleId":"docstring-line","text":"/// - bo's head holds `t1` then `t2`.\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":3409,"start":3336},"start":{"line":102}},"ruleId":"docstring-line","text":"/// A refused verdict leaves the state but for what fell due on its way.\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":3413,"start":3409},"start":{"line":103}},"ruleId":"docstring-line","text":"///\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":3508,"start":3413},"start":{"line":104}},"ruleId":"docstring-line","text":"/// Scenario: a verdict refused `repeat`, with one entry of the plane that fell due on its way\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":3603,"start":3508},"start":{"line":105}},"ruleId":"docstring-line","text":"/// at revision 1, that carries a role and serves a head, folded into a space's start (§1.1).\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":3607,"start":3603},"start":{"line":106}},"ruleId":"docstring-line","text":"///\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":3630,"start":3607},"start":{"line":107}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":3696,"start":3630},"start":{"line":108}},"ruleId":"docstring-line","text":"/// - the ledger holds the entry that fell due, and nothing else;\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":3763,"start":3696},"start":{"line":109}},"ruleId":"docstring-line","text":"/// - no role is declared, no fact is held, and no head is served.\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","metaVariables":{"single":{"NAME":{"text":"folding_verdicts_appends_entries_puts_each_fact_at_its_last_value_and_serves_heads"}}},"note":null,"range":{"byteOffset":{"end":3334,"start":2206},"start":{"line":64}},"ruleId":"docstring-test","text":"fn folding_verdicts_appends_entries_puts_each_fact_at_its_last_value_and_serves_heads() {\n    let ana = seat(\"agent\", \"ana\");\n    let bo = seat(\"agent\", \"bo\");\n    let served = |fact: &str| Served {\n        seat: bo.clone(),\n        word: Item::Task,\n        fact: Id(fact.to_owned()),\n    };\n    let first = verdict(\n        Vec::new(),\n        Ok(entry(1)),\n        vec![\n            Fact::Role(agent()),\n            Fact::Hold(Hold::Live(registration(\"ana\", &ana, 1))),\n        ],\n        vec![served(\"t1\")],\n    );\n    let second = verdict(\n        Vec::new(),\n        Ok(entry(2)),\n        vec![Fact::Hold(Hold::Live(registration(\"ana\", &ana, 2)))],\n        vec![served(\"t2\")],\n    );\n\n    let state = [first, second].iter().fold(State::default(), apply);\n\n    assert_eq!(state.entries, [entry(1), entry(2)]);\n    assert_eq!(state.roles.get(&name(\"agent\")), Some(&agent()));\n    assert_eq!(\n        state.facts.get(&Id(\"ana's hold\".to_owned())),\n        Some(&Fact::Hold(Hold::Live(registration(\"ana\", &ana, 2))))\n    );\n    assert_eq!(\n        state.heads.get(&bo),\n        Some(&vec![served(\"t1\"), served(\"t2\")])\n    );\n}"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_refused_verdict_leaves_the_state_but_for_what_fell_due_on_its_way"}}},"note":null,"range":{"byteOffset":{"end":4403,"start":3771},"start":{"line":111}},"ruleId":"docstring-test","text":"fn a_refused_verdict_leaves_the_state_but_for_what_fell_due_on_its_way() {\n    let refused = verdict(\n        vec![entry(1)],\n        Err(Refusal {\n            code: Name(\"repeat\".to_owned()),\n            rule: None,\n            nearest: Vec::new(),\n        }),\n        vec![Fact::Role(agent())],\n        vec![Served {\n            seat: seat(\"agent\", \"bo\"),\n            word: Item::Task,\n            fact: Id(\"t1\".to_owned()),\n        }],\n    );\n\n    let state = apply(State::default(), &refused);\n\n    assert_eq!(state.entries, [entry(1)]);\n    assert!(state.roles.is_empty() && state.facts.is_empty() && state.heads.is_empty());\n}"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/rule.rs","message":"","metaVariables":{"single":{"NAME":{"text":"the_owner_s_rule_declares_a_role_with_its_defaults_and_names_no_fact"}}},"note":null,"range":{"byteOffset":{"end":3448,"start":2260},"start":{"line":55}},"ruleId":"docstring-test","text":"fn the_owner_s_rule_declares_a_role_with_its_defaults_and_names_no_fact() {\n    let (verdict, rounds) = converse::<Admit>(&rule(\"owner\", None), &ruling(None));\n\n    let verdict = verdict.unwrap();\n    assert_eq!(\n        kinds(&rounds),\n        [\"Principal\", \"Entry\", \"Owner Role Revision\"]\n    );\n    let entry = verdict.act.clone().unwrap();\n    assert_eq!(\n        (\n            entry.revision,\n            entry.author,\n            entry.declared.said,\n            entry.effects\n        ),\n        (\n            Revision(1),\n            Author::Owner(principal(\"owner\")),\n            vec![Said::Name(name(\"agent\"))],\n            Vec::new()\n        )\n    );\n    assert_eq!(\n        verdict.facts,\n        [Fact::Role(Role {\n            name: name(\"agent\"),\n            declarer: principal(\"owner\"),\n            keys: true,\n            eligible: Eligible::Any,\n            carries: Vec::new(),\n            places: Places {\n                lower: 1,\n                upper: Some(1),\n            },\n            on_full: OnFull::Refuse,\n            lands: Lands::Take,\n            lease: None,\n            term: None,\n            delay: None,\n            cooloff: None,\n        })]\n    );\n}"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/rule.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_rule_with_no_seat_by_a_principal_not_the_owner_is_refused_not_holder"}}},"note":null,"range":{"byteOffset":{"end":3949,"start":3720},"start":{"line":108}},"ruleId":"docstring-test","text":"fn a_rule_with_no_seat_by_a_principal_not_the_owner_is_refused_not_holder() {\n    let (verdict, _) = converse::<Admit>(&rule(\"ana\", None), &ruling(None));\n\n    assert_eq!(refusal(&verdict.unwrap()), Some((\"not_holder\", None)));\n}"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/rule.rs","message":"","metaVariables":{"single":{"NAME":{"text":"each_check_a_rule_meets_and_that_is_not_built_stops_it_and_never_passes_it"}}},"note":null,"range":{"byteOffset":{"end":5164,"start":4426},"start":{"line":125}},"ruleId":"docstring-test","text":"fn each_check_a_rule_meets_and_that_is_not_built_stops_it_and_never_passes_it() {\n    let mut in_capacity = rule(\"owner\", None);\n    in_capacity.capacity = Some(Capacity::Seat(seat(\"review\", \"space\")));\n    let cases = [\n        (\n            rule(\"ana\", Some(seat(\"agent\", \"ana\"))),\n            ruling(None),\n            \"a rule made by a party as a seat\",\n        ),\n        (in_capacity, ruling(None), \"an act in a capacity\"),\n        (\n            rule(\"owner\", None),\n            ruling(Some(agent())),\n            \"a role declared again\",\n        ),\n    ];\n\n    for (act, world, why) in cases {\n        let (decided, _) = converse::<Admit>(&act, &world);\n        assert_eq!(decided.map(|_| ()), Err(NotBuilt(why)), \"{why}\");\n    }\n}"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/rule.rs","message":"","note":null,"range":{"byteOffset":{"end":1543,"start":1453},"start":{"line":40}},"ruleId":"docstring-line","text":"/// The owner's rule that declares a role is admitted in three rounds, names no fact, and\n"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/rule.rs","message":"","note":null,"range":{"byteOffset":{"end":1584,"start":1543},"start":{"line":41}},"ruleId":"docstring-line","text":"/// declares the role with its defaults.\n"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/rule.rs","message":"","note":null,"range":{"byteOffset":{"end":1588,"start":1584},"start":{"line":42}},"ruleId":"docstring-line","text":"///\n"}
@@ -396,9 +326,97 @@ exit 0
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/rule.rs","message":"","note":null,"range":{"byteOffset":{"end":4304,"start":4281},"start":{"line":121}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/rule.rs","message":"","note":null,"range":{"byteOffset":{"end":4394,"start":4304},"start":{"line":122}},"ruleId":"docstring-line","text":"/// - each stops as not built, at the check it changed, in the specification's words, and\n"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/rule.rs","message":"","note":null,"range":{"byteOffset":{"end":4418,"start":4394},"start":{"line":123}},"ruleId":"docstring-line","text":"///   gives no verdict.\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/rule.rs","message":"","metaVariables":{"single":{"NAME":{"text":"the_owner_s_rule_declares_a_role_with_its_defaults_and_names_no_fact"}}},"note":null,"range":{"byteOffset":{"end":3448,"start":2260},"start":{"line":55}},"ruleId":"docstring-test","text":"fn the_owner_s_rule_declares_a_role_with_its_defaults_and_names_no_fact() {\n    let (verdict, rounds) = converse::<Admit>(&rule(\"owner\", None), &ruling(None));\n\n    let verdict = verdict.unwrap();\n    assert_eq!(\n        kinds(&rounds),\n        [\"Principal\", \"Entry\", \"Owner Role Revision\"]\n    );\n    let entry = verdict.act.clone().unwrap();\n    assert_eq!(\n        (\n            entry.revision,\n            entry.author,\n            entry.declared.said,\n            entry.effects\n        ),\n        (\n            Revision(1),\n            Author::Owner(principal(\"owner\")),\n            vec![Said::Name(name(\"agent\"))],\n            Vec::new()\n        )\n    );\n    assert_eq!(\n        verdict.facts,\n        [Fact::Role(Role {\n            name: name(\"agent\"),\n            declarer: principal(\"owner\"),\n            keys: true,\n            eligible: Eligible::Any,\n            carries: Vec::new(),\n            places: Places {\n                lower: 1,\n                upper: Some(1),\n            },\n            on_full: OnFull::Refuse,\n            lands: Lands::Take,\n            lease: None,\n            term: None,\n            delay: None,\n            cooloff: None,\n        })]\n    );\n}"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/rule.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_rule_with_no_seat_by_a_principal_not_the_owner_is_refused_not_holder"}}},"note":null,"range":{"byteOffset":{"end":3949,"start":3720},"start":{"line":108}},"ruleId":"docstring-test","text":"fn a_rule_with_no_seat_by_a_principal_not_the_owner_is_refused_not_holder() {\n    let (verdict, _) = converse::<Admit>(&rule(\"ana\", None), &ruling(None));\n\n    assert_eq!(refusal(&verdict.unwrap()), Some((\"not_holder\", None)));\n}"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/rule.rs","message":"","metaVariables":{"single":{"NAME":{"text":"each_check_a_rule_meets_and_that_is_not_built_stops_it_and_never_passes_it"}}},"note":null,"range":{"byteOffset":{"end":5164,"start":4426},"start":{"line":125}},"ruleId":"docstring-test","text":"fn each_check_a_rule_meets_and_that_is_not_built_stops_it_and_never_passes_it() {\n    let mut in_capacity = rule(\"owner\", None);\n    in_capacity.capacity = Some(Capacity::Seat(seat(\"review\", \"space\")));\n    let cases = [\n        (\n            rule(\"ana\", Some(seat(\"agent\", \"ana\"))),\n            ruling(None),\n            \"a rule made by a party as a seat\",\n        ),\n        (in_capacity, ruling(None), \"an act in a capacity\"),\n        (\n            rule(\"owner\", None),\n            ruling(Some(agent())),\n            \"a role declared again\",\n        ),\n    ];\n\n    for (act, world, why) in cases {\n        let (decided, _) = converse::<Admit>(&act, &world);\n        assert_eq!(decided.map(|_| ()), Err(NotBuilt(why)), \"{why}\");\n    }\n}"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","metaVariables":{"single":{"NAME":{"text":"folding_verdicts_appends_entries_puts_each_fact_at_its_last_value_and_serves_heads"}}},"note":null,"range":{"byteOffset":{"end":3430,"start":2302},"start":{"line":67}},"ruleId":"docstring-test","text":"fn folding_verdicts_appends_entries_puts_each_fact_at_its_last_value_and_serves_heads() {\n    let ana = seat(\"agent\", \"ana\");\n    let bo = seat(\"agent\", \"bo\");\n    let served = |fact: &str| Served {\n        seat: bo.clone(),\n        word: Item::Task,\n        fact: Id(fact.to_owned()),\n    };\n    let first = verdict(\n        Vec::new(),\n        Ok(entry(1)),\n        vec![\n            Fact::Role(agent()),\n            Fact::Hold(Hold::Live(registration(\"ana\", &ana, 1))),\n        ],\n        vec![served(\"t1\")],\n    );\n    let second = verdict(\n        Vec::new(),\n        Ok(entry(2)),\n        vec![Fact::Hold(Hold::Live(registration(\"ana\", &ana, 2)))],\n        vec![served(\"t2\")],\n    );\n\n    let state = [first, second].iter().fold(State::default(), apply);\n\n    assert_eq!(state.entries, [entry(1), entry(2)]);\n    assert_eq!(state.roles.get(&name(\"agent\")), Some(&agent()));\n    assert_eq!(\n        state.facts.get(&Id(\"ana's hold\".to_owned())),\n        Some(&Fact::Hold(Hold::Live(registration(\"ana\", &ana, 2))))\n    );\n    assert_eq!(\n        state.heads.get(&bo),\n        Some(&vec![served(\"t1\"), served(\"t2\")])\n    );\n}"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_refused_verdict_leaves_the_state_but_for_what_fell_due_on_its_way"}}},"note":null,"range":{"byteOffset":{"end":4499,"start":3867},"start":{"line":114}},"ruleId":"docstring-test","text":"fn a_refused_verdict_leaves_the_state_but_for_what_fell_due_on_its_way() {\n    let refused = verdict(\n        vec![entry(1)],\n        Err(Refusal {\n            code: Name(\"repeat\".to_owned()),\n            rule: None,\n            nearest: Vec::new(),\n        }),\n        vec![Fact::Role(agent())],\n        vec![Served {\n            seat: seat(\"agent\", \"bo\"),\n            word: Item::Task,\n            fact: Id(\"t1\".to_owned()),\n        }],\n    );\n\n    let state = apply(State::default(), &refused);\n\n    assert_eq!(state.entries, [entry(1)]);\n    assert!(state.roles.is_empty() && state.facts.is_empty() && state.heads.is_empty());\n}"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","metaVariables":{"single":{"NAME":{"text":"each_kind_of_fact_is_kept_under_its_own_key_and_nothing_under_another"}}},"note":null,"range":{"byteOffset":{"end":6843,"start":5776},"start":{"line":171}},"ruleId":"docstring-test","text":"fn each_kind_of_fact_is_kept_under_its_own_key_and_nothing_under_another() {\n    let opened = opened();\n    let cases = [\n        (Fact::Role(agent()), None),\n        (\n            Fact::Hold(Hold::Live(registration(\"ana\", &seat(\"agent\", \"ana\"), 1))),\n            Some(\"ana's hold\"),\n        ),\n        (Fact::Message(opened.message), Some(\"message-1\")),\n        (Fact::Task(opened.task), Some(\"task-1\")),\n    ];\n\n    for (fact, id) in cases {\n        let state = apply(\n            State::default(),\n            &verdict(Vec::new(), Ok(entry(1)), vec![fact.clone()], Vec::new()),\n        );\n        match id {\n            None => {\n                assert_eq!(state.roles, BTreeMap::from([(name(\"agent\"), agent())]));\n                assert!(state.facts.is_empty());\n            }\n            Some(id) => {\n                assert_eq!(\n                    state.facts,\n                    BTreeMap::from([(Id(id.to_owned()), fact)]),\n                    \"{id}\"\n                );\n                assert!(state.roles.is_empty(), \"{id}\");\n            }\n        }\n    }\n}"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":1739,"start":1647},"start":{"line":54}},"ruleId":"docstring-line","text":"/// Folding verdicts appends their entries, puts each fact at its last value, declares each\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":1780,"start":1739},"start":{"line":55}},"ruleId":"docstring-line","text":"/// role and serves each head, in order.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":1784,"start":1780},"start":{"line":56}},"ruleId":"docstring-line","text":"///\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":1875,"start":1784},"start":{"line":57}},"ruleId":"docstring-line","text":"/// Scenario: two verdicts folded from a space's start: the first, admitted at revision 1,\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":1969,"start":1875},"start":{"line":58}},"ruleId":"docstring-line","text":"/// declares `agent`, puts ana's registration at its revision 1 and serves `t1` to bo's head;\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":2060,"start":1969},"start":{"line":59}},"ruleId":"docstring-line","text":"/// the second, admitted at revision 2, puts the same registration again at its revision 2\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":2094,"start":2060},"start":{"line":60}},"ruleId":"docstring-line","text":"/// and serves `t2` to bo's head.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":2098,"start":2094},"start":{"line":61}},"ruleId":"docstring-line","text":"///\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":2121,"start":2098},"start":{"line":62}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":2168,"start":2121},"start":{"line":63}},"ruleId":"docstring-line","text":"/// - the ledger holds both entries, in order;\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":2256,"start":2168},"start":{"line":64}},"ruleId":"docstring-line","text":"/// - `agent` is declared, and ana's registration stands at its last value, revision 2;\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":2294,"start":2256},"start":{"line":65}},"ruleId":"docstring-line","text":"/// - bo's head holds `t1` then `t2`.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":3505,"start":3432},"start":{"line":105}},"ruleId":"docstring-line","text":"/// A refused verdict leaves the state but for what fell due on its way.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":3509,"start":3505},"start":{"line":106}},"ruleId":"docstring-line","text":"///\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":3604,"start":3509},"start":{"line":107}},"ruleId":"docstring-line","text":"/// Scenario: a verdict refused `repeat`, with one entry of the plane that fell due on its way\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":3699,"start":3604},"start":{"line":108}},"ruleId":"docstring-line","text":"/// at revision 1, that carries a role and serves a head, folded into a space's start (§1.1).\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":3703,"start":3699},"start":{"line":109}},"ruleId":"docstring-line","text":"///\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":3726,"start":3703},"start":{"line":110}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":3792,"start":3726},"start":{"line":111}},"ruleId":"docstring-line","text":"/// - the ledger holds the entry that fell due, and nothing else;\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":3859,"start":3792},"start":{"line":112}},"ruleId":"docstring-line","text":"/// - no role is declared, no fact is held, and no head is served.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":5281,"start":5187},"start":{"line":160}},"ruleId":"docstring-line","text":"/// Each kind of fact a verdict carries is kept under its own key, and nothing under another.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":5285,"start":5281},"start":{"line":161}},"ruleId":"docstring-line","text":"///\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":5378,"start":5285},"start":{"line":162}},"ruleId":"docstring-line","text":"/// Scenario: a table of verdicts, each admitted at revision 1 and carrying one fact, folded\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":5467,"start":5378},"start":{"line":163}},"ruleId":"docstring-line","text":"/// into a space's start: the role `agent`, ana's registration `ana's hold`, the message\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":5559,"start":5467},"start":{"line":164}},"ruleId":"docstring-line","text":"/// `message-1` and the task `task-1` that ana's send to bo opens. What varies is the fact.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":5563,"start":5559},"start":{"line":165}},"ruleId":"docstring-line","text":"///\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":5586,"start":5563},"start":{"line":166}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":5659,"start":5586},"start":{"line":167}},"ruleId":"docstring-line","text":"/// - the role is declared under its name, `agent`, and no fact is held;\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":5752,"start":5659},"start":{"line":168}},"ruleId":"docstring-line","text":"/// - each other fact is held under its own id, whole, and no other fact is held and no role\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/fold.rs","message":"","note":null,"range":{"byteOffset":{"end":5768,"start":5752},"start":{"line":169}},"ruleId":"docstring-line","text":"///   declared.\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","metaVariables":{"single":{"NAME":{"text":"each_word_of_the_table_has_exactly_one_type_and_each_type_s_word_is_in_the_table"}}},"note":null,"range":{"byteOffset":{"end":2741,"start":2465},"start":{"line":61}},"ruleId":"docstring-test","text":"fn each_word_of_the_table_has_exactly_one_type_and_each_type_s_word_is_in_the_table() {\n    let table = spec::table(TEXT).unwrap();\n\n    let faults = faults(&table.rows, WORDS);\n\n    assert_eq!(table.section, \"§12\");\n    assert!(faults.is_empty(), \"{}\", faults.join(\"\\n\"));\n}"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_word_with_no_type_with_two_and_a_type_whose_word_is_unlisted_are_each_a_fault"}}},"note":null,"range":{"byteOffset":{"end":4343,"start":3566},"start":{"line":85}},"ruleId":"docstring-test","text":"fn a_word_with_no_type_with_two_and_a_type_whose_word_is_unlisted_are_each_a_fault() {\n    let rows: Vec<(String, String)> = [\"plane\", \"door\", \"card\"]\n        .iter()\n        .map(|word| ((*word).to_owned(), String::new()))\n        .collect();\n    let words = [\n        (\"plane\", \"Plane\"),\n        (\"door\", \"Door\"),\n        (\"door\", \"Gate\"),\n        (\"hand\", \"Hand\"),\n    ];\n\n    assert_eq!(\n        faults(&rows, &words),\n        [\n            \"`door` has 2 types in the kernel, `Door`, `Gate`, and a word has one: keep the one that is its meaning.\",\n            \"`card` has no type in the kernel: give it one in `WORDS` of `src/shape/mod.rs`.\",\n            \"`hand`, the word of `Hand`, is not in the table of words: a word enters the specification first.\",\n        ]\n    );\n}"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2137,"start":2041},"start":{"line":51}},"ruleId":"docstring-line","text":"/// Each word of the table of words has exactly one type, and each type's word is in the table.\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2141,"start":2137},"start":{"line":52}},"ruleId":"docstring-line","text":"///\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2222,"start":2141},"start":{"line":53}},"ruleId":"docstring-line","text":"/// Scenario: the table of words of §12, read from `docs/spec/kernel.md` as the\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2298,"start":2222},"start":{"line":54}},"ruleId":"docstring-line","text":"/// repository holds it, and the kernel's `WORDS`, each word with its type.\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2302,"start":2298},"start":{"line":55}},"ruleId":"docstring-line","text":"///\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2325,"start":2302},"start":{"line":56}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2366,"start":2325},"start":{"line":57}},"ruleId":"docstring-line","text":"/// - the table read is the one of §12;\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2444,"start":2366},"start":{"line":58}},"ruleId":"docstring-line","text":"/// - no word lacks a type or has two, and no type's word is missing from the\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2457,"start":2444},"start":{"line":59}},"ruleId":"docstring-line","text":"///   table.\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2834,"start":2743},"start":{"line":70}},"ruleId":"docstring-line","text":"/// A word with no type, a word with two, and a type whose word the table lacks are each a\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2845,"start":2834},"start":{"line":71}},"ruleId":"docstring-line","text":"/// fault.\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2849,"start":2845},"start":{"line":72}},"ruleId":"docstring-line","text":"///\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":2941,"start":2849},"start":{"line":73}},"ruleId":"docstring-line","text":"/// Scenario: as the kernel's rule that each word of the table of words of §12 has exactly\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3030,"start":2941},"start":{"line":74}},"ruleId":"docstring-line","text":"/// one type reads them, a table of three words, `plane`, `door` and `card`, beside four\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3124,"start":3030},"start":{"line":75}},"ruleId":"docstring-line","text":"/// words of the kernel: `plane` as `Plane`, `door` as `Door` and again as `Gate`, and `hand`\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3139,"start":3124},"start":{"line":76}},"ruleId":"docstring-line","text":"/// as `Hand`.\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3143,"start":3139},"start":{"line":77}},"ruleId":"docstring-line","text":"///\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3166,"start":3143},"start":{"line":78}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3253,"start":3166},"start":{"line":79}},"ruleId":"docstring-line","text":"/// - the faults are asserted whole, three, in this order, each word for word as here:\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3347,"start":3253},"start":{"line":80}},"ruleId":"docstring-line","text":"///   `door` has 2 types in the kernel, `Door`, `Gate`, and a word has one: keep the one that\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3429,"start":3347},"start":{"line":81}},"ruleId":"docstring-line","text":"///   is its meaning. `card` has no type in the kernel: give it one in `WORDS` of\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3520,"start":3429},"start":{"line":82}},"ruleId":"docstring-line","text":"///   `src/shape/mod.rs`. `hand`, the word of `Hand`, is not in the table of words: a word\n"}
+{"file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","message":"","note":null,"range":{"byteOffset":{"end":3558,"start":3520},"start":{"line":83}},"ruleId":"docstring-line","text":"///   enters the specification first.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":3348,"start":3280},"start":{"line":92}},"ruleId":"docstring-line","text":"/// A task's sender sees it, waiting and unattended, in two rounds.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":3352,"start":3348},"start":{"line":93}},"ruleId":"docstring-line","text":"///\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":3441,"start":3352},"start":{"line":94}},"ruleId":"docstring-line","text":"/// Scenario: ana, the sender of `task-1`, a stakeholder its envelope names, reads it as\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":3466,"start":3441},"start":{"line":95}},"ruleId":"docstring-line","text":"/// `agent/ana` (§8.3).\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":3470,"start":3466},"start":{"line":96}},"ruleId":"docstring-line","text":"///\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":3493,"start":3470},"start":{"line":97}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":3562,"start":3493},"start":{"line":98}},"ruleId":"docstring-line","text":"/// - the rounds are, by kind, `Principal`, then `Chain` and `Task`;\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":3629,"start":3562},"start":{"line":99}},"ruleId":"docstring-line","text":"/// - she sees the task whole, its position `waiting`, unattended.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4170,"start":4079},"start":{"line":118}},"ruleId":"docstring-line","text":"/// A stakeholder sees a message, a hold with its token, a seat's counts and its head, and\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4214,"start":4170},"start":{"line":119}},"ruleId":"docstring-line","text":"/// nothing of a thing that does not exist.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4218,"start":4214},"start":{"line":120}},"ruleId":"docstring-line","text":"///\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4310,"start":4218},"start":{"line":121}},"ruleId":"docstring-line","text":"/// Scenario: ana reads, as `agent/ana`: `message-1`, which she said; her own registration,\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4402,"start":4310},"start":{"line":122}},"ruleId":"docstring-line","text":"/// with its token of revision 2; her seat, at which one task is unattended and none gated;\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4476,"start":4402},"start":{"line":123}},"ruleId":"docstring-line","text":"/// her seat's head, served one task; and `task-9`, which does not exist.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4480,"start":4476},"start":{"line":124}},"ruleId":"docstring-line","text":"///\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4503,"start":4480},"start":{"line":125}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4537,"start":4503},"start":{"line":126}},"ruleId":"docstring-line","text":"/// - she sees the message whole;\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4623,"start":4537},"start":{"line":127}},"ruleId":"docstring-line","text":"/// - she sees her hold, with her token, the space's generation 1 and the revision 2;\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4696,"start":4623},"start":{"line":128}},"ruleId":"docstring-line","text":"/// - she sees her seat with 1 unattended task, 0 gated, and not vacant;\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4755,"start":4696},"start":{"line":129}},"ruleId":"docstring-line","text":"/// - she sees her head, with `task-1` served as a `task`;\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":4791,"start":4755},"start":{"line":130}},"ruleId":"docstring-line","text":"/// - of `task-9` she sees nothing.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":5972,"start":5882},"start":{"line":167}},"ruleId":"docstring-line","text":"/// A reader that does not attend the seat it reads as, that is no stakeholder of what it\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":6044,"start":5972},"start":{"line":168}},"ruleId":"docstring-line","text":"/// reads, or that reads a seat other than its own, stops as not built.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":6048,"start":6044},"start":{"line":169}},"ruleId":"docstring-line","text":"///\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":6140,"start":6048},"start":{"line":170}},"ruleId":"docstring-line","text":"/// Scenario: a table of reads: cy reads `task-1` as `agent/ana`, which cy does not attend;\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":6234,"start":6140},"start":{"line":171}},"ruleId":"docstring-line","text":"/// cy reads `task-1` as `agent/cy`, though the task names ana and bo alone; and cy reads the\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":6284,"start":6234},"start":{"line":172}},"ruleId":"docstring-line","text":"/// head of `agent/ana`. What varies is the read.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":6288,"start":6284},"start":{"line":173}},"ruleId":"docstring-line","text":"///\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":6311,"start":6288},"start":{"line":174}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","note":null,"range":{"byteOffset":{"end":6390,"start":6311},"start":{"line":175}},"ruleId":"docstring-line","text":"/// - each stops as not built, in the specification's words, and sees nothing.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_task_s_sender_sees_it_waiting_and_unattended_in_two_rounds"}}},"note":null,"range":{"byteOffset":{"end":4077,"start":3637},"start":{"line":101}},"ruleId":"docstring-test","text":"fn a_task_s_sender_sees_it_waiting_and_unattended_in_two_rounds() {\n    let (seen, rounds) = converse::<Project>(\n        &read(\"ana\", Thing::Task(Id(\"task-1\".to_owned()))),\n        &reading(),\n    );\n\n    assert_eq!(kinds(&rounds), [\"Principal\", \"Chain Task\"]);\n    assert_eq!(\n        seen,\n        Ok(Seen::Task {\n            task: opened().task,\n            position: Position::Waiting,\n            unattended: true,\n        })\n    );\n}"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_stakeholder_sees_a_message_a_hold_a_seat_and_its_head_and_nothing_of_what_is_not"}}},"note":null,"range":{"byteOffset":{"end":5880,"start":4799},"start":{"line":132}},"ruleId":"docstring-test","text":"fn a_stakeholder_sees_a_message_a_hold_a_seat_and_its_head_and_nothing_of_what_is_not() {\n    let world = reading();\n    let seen = |thing| converse::<Project>(&read(\"ana\", thing), &world).0.unwrap();\n    let hold = registration(\"ana\", &seat(\"agent\", \"ana\"), 2);\n\n    assert_eq!(\n        seen(Thing::Message(Id(\"message-1\".to_owned()))),\n        Seen::Message(opened().message)\n    );\n    assert_eq!(\n        seen(Thing::Hold(Id(\"ana's hold\".to_owned()))),\n        Seen::Hold {\n            hold: Hold::Live(hold.clone()),\n            tokens: vec![(principal(\"ana\"), hold.token)],\n        }\n    );\n    assert_eq!(\n        seen(Thing::Seat(seat(\"agent\", \"ana\"))),\n        Seen::Seat {\n            unattended: 1,\n            gated: 0,\n            vacant: false,\n        }\n    );\n    assert_eq!(\n        seen(Thing::Head(seat(\"agent\", \"ana\"))),\n        Seen::Head(vec![Served {\n            seat: seat(\"agent\", \"bo\"),\n            word: Item::Task,\n            fact: Id(\"task-1\".to_owned()),\n        }])\n    );\n    assert_eq!(seen(Thing::Task(Id(\"task-9\".to_owned()))), Seen::Nothing);\n}"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/project.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_reader_that_is_no_stakeholder_of_what_it_reads_stops_as_not_built"}}},"note":null,"range":{"byteOffset":{"end":7175,"start":6398},"start":{"line":177}},"ruleId":"docstring-test","text":"fn a_reader_that_is_no_stakeholder_of_what_it_reads_stops_as_not_built() {\n    let world = reading();\n    let mut as_ana = read(\"cy\", Thing::Task(Id(\"task-1\".to_owned())));\n    as_ana.reader.seat = seat(\"agent\", \"ana\");\n    let cases = [\n        (as_ana, \"a reader that does not attend the seat it reads as\"),\n        (\n            read(\"cy\", Thing::Task(Id(\"task-1\".to_owned()))),\n            \"a reader that is no stakeholder of what it reads\",\n        ),\n        (\n            read(\"cy\", Thing::Head(seat(\"agent\", \"ana\"))),\n            \"a reader that reads a seat other than its own\",\n        ),\n    ];\n\n    for (read, why) in cases {\n        assert_eq!(\n            converse::<Project>(&read, &world).0,\n            Err(NotBuilt(why)),\n            \"{why}\"\n        );\n    }\n}"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/take.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_take_of_a_free_seat_is_admitted_and_begins_a_registration_whose_token_is_its_revision"}}},"note":null,"range":{"byteOffset":{"end":4331,"start":2863},"start":{"line":70}},"ruleId":"docstring-test","text":"fn a_take_of_a_free_seat_is_admitted_and_begins_a_registration_whose_token_is_its_revision() {\n    let (verdict, rounds) = converse::<Admit>(&take(), &taking(Some(agent()), Vec::new(), 0));\n\n    let verdict = verdict.unwrap();\n    assert_eq!(\n        kinds(&rounds),\n        [\n            \"Principal\",\n            \"Entry\",\n            \"Role Holders Revoked Begun Revision Made\"\n        ]\n    );\n    let entry = verdict.act.clone().unwrap();\n    assert_eq!(\n        (entry.revision, entry.author, entry.effects.len()),\n        (\n            Revision(2),\n            Author::Principal {\n                principal: principal(\"ana\"),\n                seat: seat(\"agent\", \"ana\"),\n                capacity: None,\n                chain: Vec::new(),\n            },\n            1\n        )\n    );\n    assert_eq!(\n        verdict.facts,\n        [Fact::Hold(Hold::Live(Live {\n            id: Id(\"hold-1\".to_owned()),\n            holder: Holder::Principal(principal(\"ana\")),\n            region: Region::Seat(seat(\"agent\", \"ana\")),\n            units: 1,\n            generation: Generation(1),\n            token: Token {\n                generation: Generation(1),\n                revision: Some(Revision(2)),\n            },\n            began: Time(0),\n            renewed: Time(0),\n            source: None,\n        }))]\n    );\n    assert_eq!(\n        verdict.receipt,\n        Some(Receipt {\n            refers: Id(\"hold-1\".to_owned()),\n            outcome: None,\n        })\n    );\n}"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/take.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_take_of_a_seat_of_more_places_begins_the_next_generation_and_its_token_orders_nothing"}}},"note":null,"range":{"byteOffset":{"end":5514,"start":4796},"start":{"line":132}},"ruleId":"docstring-test","text":"fn a_take_of_a_seat_of_more_places_begins_the_next_generation_and_its_token_orders_nothing() {\n    let pool = agent_with(|role| {\n        role.places = Places {\n            lower: 1,\n            upper: Some(2),\n        };\n    });\n    let bo = Hold::Live(registration(\"bo\", &seat(\"agent\", \"ana\"), 1));\n\n    let (verdict, _) = converse::<Admit>(&take(), &taking(Some(pool), vec![bo], 1));\n\n    let facts = verdict.unwrap().facts;\n    let [Fact::Hold(Hold::Live(live))] = facts.as_slice() else {\n        panic!(\"no hold begun\");\n    };\n    assert_eq!(live.generation, Generation(2));\n    assert_eq!(\n        live.token,\n        Token {\n            generation: Generation(1),\n            revision: None,\n        }\n    );\n}"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/take.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_principal_that_may_not_take_a_seat_is_refused_revoked_or_not_eligible"}}},"note":null,"range":{"byteOffset":{"end":7537,"start":6185},"start":{"line":169}},"ruleId":"docstring-test","text":"fn a_principal_that_may_not_take_a_seat_is_refused_revoked_or_not_eligible() {\n    let mut revoked = taking(Some(agent()), Vec::new(), 0);\n    revoked.put::<kind::Revoked>((principal(\"ana\"), scope()), true);\n    let declared =\n        |declaration: &Declaration| declare::role(name(\"agent\"), declaration, principal(\"owner\"));\n    let cases = [\n        (revoked, \"revoked\"),\n        (\n            taking(\n                Some(declared(&Declaration {\n                    keys: false,\n                    ..declaration()\n                })),\n                Vec::new(),\n                0,\n            ),\n            \"not_eligible\",\n        ),\n        (\n            taking(\n                Some(agent_with(|role| {\n                    role.eligible = Eligible::Principals(vec![principal(\"bo\")]);\n                })),\n                Vec::new(),\n                0,\n            ),\n            \"not_eligible\",\n        ),\n        (\n            taking(\n                Some(agent_with(|role| {\n                    role.eligible = Eligible::Declarer;\n                })),\n                Vec::new(),\n                0,\n            ),\n            \"not_eligible\",\n        ),\n    ];\n\n    for (world, code) in cases {\n        let (verdict, _) = converse::<Admit>(&take(), &world);\n        assert_eq!(refusal(&verdict.unwrap()), Some((code, None)), \"{code}\");\n    }\n}"}
@@ -448,10 +466,6 @@ exit 0
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/take.rs","message":"","note":null,"range":{"byteOffset":{"end":8010,"start":7987},"start":{"line":223}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/take.rs","message":"","note":null,"range":{"byteOffset":{"end":8100,"start":8010},"start":{"line":224}},"ruleId":"docstring-line","text":"/// - each stops as not built, at the check it changed, in the specification's words, and\n"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/take.rs","message":"","note":null,"range":{"byteOffset":{"end":8124,"start":8100},"start":{"line":225}},"ruleId":"docstring-line","text":"///   gives no verdict.\n"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/send.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_send_to_one_seat_is_admitted_in_four_rounds_and_opens_a_message_and_its_task"}}},"note":null,"range":{"byteOffset":{"end":4386,"start":2232},"start":{"line":54}},"ruleId":"docstring-test","text":"fn a_send_to_one_seat_is_admitted_in_four_rounds_and_opens_a_message_and_its_task() {\n    let (verdict, rounds) = converse::<Admit>(&send(), &sending(vec![line(\"repeats\")], 0));\n\n    let verdict = verdict.unwrap();\n    assert_eq!(\n        kinds(&rounds),\n        [\n            \"Principal\",\n            \"Entry\",\n            \"Chain Role Rules Measure Holders Revision Made Made\",\n            \"OpenTurn Door\"\n        ]\n    );\n    assert_eq!(\n        verdict.act,\n        Ok(Entry {\n            generation: Generation(1),\n            revision: Revision(6),\n            time: Time(0),\n            author: Author::Principal {\n                principal: principal(\"ana\"),\n                seat: seat(\"agent\", \"ana\"),\n                capacity: None,\n                chain: Vec::new(),\n            },\n            act: munus_kernel::shape::act::Act::Send,\n            declared: Declared {\n                said: vec![Said::Seat(seat(\"agent\", \"bo\"))],\n                ..Declared::default()\n            },\n            id: Id(\"s1\".to_owned()),\n            digest: Digest(\"s1's\".to_owned()),\n            outcome: Outcome::Admitted,\n            effects: vec![\n                Effect::from(Id(\"message-1\".to_owned())),\n                Effect::from(Id(\"task-1\".to_owned()))\n            ],\n        })\n    );\n    let [Fact::Message(message), Fact::Task(Task::Waiting(task))] = verdict.facts.as_slice() else {\n        panic!(\"{:?}\", verdict.facts);\n    };\n    assert_eq!(\n        (\n            message.id.0.as_str(),\n            task.id.0.as_str(),\n            &task.to,\n            &task.message\n        ),\n        (\"message-1\", \"task-1\", &seat(\"agent\", \"bo\"), &message.id)\n    );\n    assert_eq!(\n        task.envelope.lifetime.ends,\n        [End::Deadline(Time(1_209_600))]\n    );\n    assert_eq!(\n        (verdict.heads, verdict.receipt),\n        (\n            vec![Served {\n                seat: seat(\"agent\", \"bo\"),\n                word: Item::Task,\n                fact: Id(\"task-1\".to_owned()),\n            }],\n            Some(Receipt {\n                refers: Id(\"task-1\".to_owned()),\n                outcome: Some(Outcome::Admitted),\n            })\n        )\n    );\n}"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/send.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_message_said_again_while_the_first_counts_is_refused_under_the_guard_s_name"}}},"note":null,"range":{"byteOffset":{"end":5385,"start":4894},"start":{"line":136}},"ruleId":"docstring-test","text":"fn a_message_said_again_while_the_first_counts_is_refused_under_the_guard_s_name() {\n    let (verdict, _) = converse::<Admit>(&send(), &sending(vec![line(\"repeats\")], 1));\n\n    let verdict = verdict.unwrap();\n    assert_eq!(\n        verdict.act,\n        Err(Refusal {\n            code: name(\"repeat\"),\n            rule: Some(name(\"repeats\")),\n            nearest: Vec::new(),\n        })\n    );\n    assert!(verdict.facts.is_empty() && verdict.heads.is_empty() && verdict.receipt.is_none());\n}"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/send.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_send_as_a_seat_not_attended_or_as_none_is_refused_not_holder"}}},"note":null,"range":{"byteOffset":{"end":6419,"start":5855},"start":{"line":162}},"ruleId":"docstring-test","text":"fn a_send_as_a_seat_not_attended_or_as_none_is_refused_not_holder() {\n    let world = sending(vec![line(\"repeats\")], 0);\n    let stated = send().stated;\n\n    let (by_cy, _) = converse::<Admit>(\n        &made(\"cy\", Some(seat(\"agent\", \"ana\")), \"s1\", stated.clone()),\n        &world,\n    );\n    let (as_none, rounds) = converse::<Admit>(&made(\"ana\", None, \"s1\", stated), &world);\n\n    for verdict in [by_cy.unwrap(), as_none.unwrap()] {\n        assert_eq!(refusal(&verdict), Some((\"not_holder\", None)));\n    }\n    assert_eq!(kinds(&rounds), [\"Principal\", \"Entry\"]);\n}"}
-{"file":"crates/contexts/plane/domain/kernel/tests/kernel/send.rs","message":"","metaVariables":{"single":{"NAME":{"text":"each_check_a_send_meets_and_that_is_not_built_stops_it_and_never_passes_it"}}},"note":null,"range":{"byteOffset":{"end":7583,"start":7321},"start":{"line":193}},"ruleId":"docstring-test","text":"fn each_check_a_send_meets_and_that_is_not_built_stops_it_and_never_passes_it() {\n    for (world, act, why) in not_built() {\n        let (decided, _) = converse::<Admit>(&act, &world);\n        assert_eq!(decided.map(|_| ()), Err(NotBuilt(why)), \"{why}\");\n    }\n}"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/send.rs","message":"","note":null,"range":{"byteOffset":{"end":1329,"start":1237},"start":{"line":37}},"ruleId":"docstring-line","text":"/// A send to one seat is admitted in four rounds, and opens a message and its task, served\n"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/send.rs","message":"","note":null,"range":{"byteOffset":{"end":1356,"start":1329},"start":{"line":38}},"ruleId":"docstring-line","text":"/// to the address's head.\n"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/send.rs","message":"","note":null,"range":{"byteOffset":{"end":1360,"start":1356},"start":{"line":39}},"ruleId":"docstring-line","text":"///\n"}
@@ -502,6 +516,13 @@ exit 0
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/send.rs","message":"","note":null,"range":{"byteOffset":{"end":7199,"start":7176},"start":{"line":189}},"ruleId":"docstring-line","text":"/// Expected behavior:\n"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/send.rs","message":"","note":null,"range":{"byteOffset":{"end":7289,"start":7199},"start":{"line":190}},"ruleId":"docstring-line","text":"/// - each stops as not built, at the check it changed, in the specification's words, and\n"}
 {"file":"crates/contexts/plane/domain/kernel/tests/kernel/send.rs","message":"","note":null,"range":{"byteOffset":{"end":7313,"start":7289},"start":{"line":191}},"ruleId":"docstring-line","text":"///   gives no verdict.\n"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/send.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_send_to_one_seat_is_admitted_in_four_rounds_and_opens_a_message_and_its_task"}}},"note":null,"range":{"byteOffset":{"end":4386,"start":2232},"start":{"line":54}},"ruleId":"docstring-test","text":"fn a_send_to_one_seat_is_admitted_in_four_rounds_and_opens_a_message_and_its_task() {\n    let (verdict, rounds) = converse::<Admit>(&send(), &sending(vec![line(\"repeats\")], 0));\n\n    let verdict = verdict.unwrap();\n    assert_eq!(\n        kinds(&rounds),\n        [\n            \"Principal\",\n            \"Entry\",\n            \"Chain Role Rules Measure Holders Revision Made Made\",\n            \"OpenTurn Door\"\n        ]\n    );\n    assert_eq!(\n        verdict.act,\n        Ok(Entry {\n            generation: Generation(1),\n            revision: Revision(6),\n            time: Time(0),\n            author: Author::Principal {\n                principal: principal(\"ana\"),\n                seat: seat(\"agent\", \"ana\"),\n                capacity: None,\n                chain: Vec::new(),\n            },\n            act: munus_kernel::shape::act::Act::Send,\n            declared: Declared {\n                said: vec![Said::Seat(seat(\"agent\", \"bo\"))],\n                ..Declared::default()\n            },\n            id: Id(\"s1\".to_owned()),\n            digest: Digest(\"s1's\".to_owned()),\n            outcome: Outcome::Admitted,\n            effects: vec![\n                Effect::from(Id(\"message-1\".to_owned())),\n                Effect::from(Id(\"task-1\".to_owned()))\n            ],\n        })\n    );\n    let [Fact::Message(message), Fact::Task(Task::Waiting(task))] = verdict.facts.as_slice() else {\n        panic!(\"{:?}\", verdict.facts);\n    };\n    assert_eq!(\n        (\n            message.id.0.as_str(),\n            task.id.0.as_str(),\n            &task.to,\n            &task.message\n        ),\n        (\"message-1\", \"task-1\", &seat(\"agent\", \"bo\"), &message.id)\n    );\n    assert_eq!(\n        task.envelope.lifetime.ends,\n        [End::Deadline(Time(1_209_600))]\n    );\n    assert_eq!(\n        (verdict.heads, verdict.receipt),\n        (\n            vec![Served {\n                seat: seat(\"agent\", \"bo\"),\n                word: Item::Task,\n                fact: Id(\"task-1\".to_owned()),\n            }],\n            Some(Receipt {\n                refers: Id(\"task-1\".to_owned()),\n                outcome: Some(Outcome::Admitted),\n            })\n        )\n    );\n}"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/send.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_message_said_again_while_the_first_counts_is_refused_under_the_guard_s_name"}}},"note":null,"range":{"byteOffset":{"end":5385,"start":4894},"start":{"line":136}},"ruleId":"docstring-test","text":"fn a_message_said_again_while_the_first_counts_is_refused_under_the_guard_s_name() {\n    let (verdict, _) = converse::<Admit>(&send(), &sending(vec![line(\"repeats\")], 1));\n\n    let verdict = verdict.unwrap();\n    assert_eq!(\n        verdict.act,\n        Err(Refusal {\n            code: name(\"repeat\"),\n            rule: Some(name(\"repeats\")),\n            nearest: Vec::new(),\n        })\n    );\n    assert!(verdict.facts.is_empty() && verdict.heads.is_empty() && verdict.receipt.is_none());\n}"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/send.rs","message":"","metaVariables":{"single":{"NAME":{"text":"a_send_as_a_seat_not_attended_or_as_none_is_refused_not_holder"}}},"note":null,"range":{"byteOffset":{"end":6419,"start":5855},"start":{"line":162}},"ruleId":"docstring-test","text":"fn a_send_as_a_seat_not_attended_or_as_none_is_refused_not_holder() {\n    let world = sending(vec![line(\"repeats\")], 0);\n    let stated = send().stated;\n\n    let (by_cy, _) = converse::<Admit>(\n        &made(\"cy\", Some(seat(\"agent\", \"ana\")), \"s1\", stated.clone()),\n        &world,\n    );\n    let (as_none, rounds) = converse::<Admit>(&made(\"ana\", None, \"s1\", stated), &world);\n\n    for verdict in [by_cy.unwrap(), as_none.unwrap()] {\n        assert_eq!(refusal(&verdict), Some((\"not_holder\", None)));\n    }\n    assert_eq!(kinds(&rounds), [\"Principal\", \"Entry\"]);\n}"}
+{"file":"crates/contexts/plane/domain/kernel/tests/kernel/send.rs","message":"","metaVariables":{"single":{"NAME":{"text":"each_check_a_send_meets_and_that_is_not_built_stops_it_and_never_passes_it"}}},"note":null,"range":{"byteOffset":{"end":7583,"start":7321},"start":{"line":193}},"ruleId":"docstring-test","text":"fn each_check_a_send_meets_and_that_is_not_built_stops_it_and_never_passes_it() {\n    for (world, act, why) in not_built() {\n        let (decided, _) = converse::<Admit>(&act, &world);\n        assert_eq!(decided.map(|_| ()), Err(NotBuilt(why)), \"{why}\");\n    }\n}"}
+
+=== $ ast-grep run --lang rust --kind line_comment, block_comment --json=stream crates/contexts/plane/domain/kernel
+exit 0
 
 === $ ast-grep scan --inline-rules id: rust-test\nlanguage: Rust\nrule:\n  kind: function_item\n  has:\n    field: name\n    pattern: $NAME\n  follows:\n    stopBy:\n      not:\n        any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n    kind: attribute_item\n    regex: ^#\[([A-Za-z0-9_]+::)*test(\((?s:.*)\))?\]$\n---\nid: rust-scope\nlanguage: Rust\nrule:\n  kind: mod_item\n  has:\n    field: name\n    pattern: $NAME\n---\nid: rust-skip\nlanguage: Rust\nrule:\n  any: [{ kind: function_item }, { kind: mod_item }]\n  follows:\n    stopBy:\n      not:\n        any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n    kind: attribute_item\n    has:\n      kind: attribute\n      any:\n        - has: { kind: identifier, regex: ^ignore$ }\n        - all:\n            - has: { kind: identifier, regex: ^cfg_attr$ }\n            - has: { field: arguments, has: { kind: identifier, regex: ^ignore$ } }\n        - all:\n            - has: { kind: identifier, regex: ^cfg$ }\n            - has: { field: arguments, kind: token_tree }\n    not:\n      regex: ^#\[cfg\(test\)\]$\n---\nid: rust-oracle\nlanguage: Rust\nrule:\n  any:\n    - kind: macro_invocation\n      has:\n        field: macro\n        regex: ^(debug_)?assert(_eq|_ne|_matches)?$\n    - kind: function_item\n      follows:\n        stopBy:\n          not:\n            any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n        kind: attribute_item\n        has:\n          kind: attribute\n          any:\n            - has: { kind: identifier, regex: ^should_panic$ }\n            - all:\n                - has: { kind: identifier, regex: ^cfg_attr$ }\n                - has: { field: arguments, has: { kind: identifier, regex: ^should_panic$ } }\n---\nid: rust-expected\nlanguage: Rust\nrule:\n  kind: function_item\n  follows:\n    stopBy:\n      not:\n        any: [{ kind: attribute_item }, { kind: line_comment }, { kind: block_comment }]\n    kind: attribute_item\n    has:\n      kind: attribute\n      any:\n        - all:\n            - has: { kind: identifier, regex: ^should_panic$ }\n            - has: { field: arguments, has: { kind: identifier, regex: ^expected$ } }\n        - all:\n            - has: { kind: identifier, regex: ^cfg_attr$ }\n            - has:\n                field: arguments\n                has:\n                  kind: token_tree\n                  follows: { kind: identifier, regex: ^should_panic$ }\n                  has: { kind: identifier, regex: ^expected$ }\n---\nid: python-test\nlanguage: Python\nrule:\n  kind: function_definition\n  has:\n    field: name\n    regex: ^test\n    pattern: $NAME\n---\nid: python-scope\nlanguage: Python\nrule:\n  kind: class_definition\n  has:\n    field: name\n    pattern: $NAME\n---\nid: python-skip\nlanguage: Python\nrule:\n  any:\n    - kind: decorated_definition\n      has:\n        kind: decorator\n        regex: ^@(\w+\.)*(skip|skipif|skipIf|skipUnless|xfail|expectedFailure)\b\n    - kind: call\n      has:\n        field: function\n        regex: (^|\.)(skip|xfail|importorskip|skipTest)$\n---\nid: python-skip-file\nlanguage: Python\nrule:\n  kind: expression_statement\n  regex: \b(skip|skipif|xfail)\b\n  inside:\n    kind: module\n  has:\n    kind: assignment\n    has:\n      field: left\n      regex: ^pytestmark$\n---\nid: python-oracle\nlanguage: Python\nrule:\n  any:\n    - kind: assert_statement\n    - kind: call\n      has:\n        field: function\n        regex: (^|\.)(assert\w*|raises|warns)$\n    - kind: keyword_argument\n      has:\n        field: name\n        regex: ^match$\n      inside:\n        stopBy: end\n        kind: call\n        has:\n          field: function\n          regex: (^|\.)(raises|warns)$\n --json=stream /r/target/xtask/known/base/crates/contexts/plane/domain/kernel/src/shape/mod.rs crates/contexts/plane/domain/kernel/src/shape/mod.rs
 exit 0
@@ -532,9 +553,6 @@ exit 0
 {"file":"/r/target/xtask/known/base/crates/contexts/plane/domain/kernel/src/shape/mod.rs","metaVariables":{"single":{"NAME":{"text":"turn"}}},"range":{"byteOffset":{"end":1120,"start":1107},"start":{"line":27}},"ruleId":"rust-scope"}
 {"file":"/r/target/xtask/known/base/crates/contexts/plane/domain/kernel/src/shape/mod.rs","metaVariables":{"single":{"NAME":{"text":"tests"}}},"range":{"byteOffset":{"end":1145,"start":1135},"start":{"line":30}},"ruleId":"rust-scope"}
 
-=== $ ast-grep run --lang rust --kind line_comment, block_comment --json=stream crates/contexts/plane/domain/kernel
-exit 0
-
 === $ cargo shear --offline --format json -p munus-kernel
 exit 0
 {
@@ -546,19 +564,19 @@ exit 0
   "findings": []
 }
 
-=== $ cargo run --quiet --message-format json -p xtask --example hubs -- --check
-exit 0
-
 === $ cargo build -p munus-kernel --lib --target wasm32v1-none --message-format json
 exit 0
 
-=== $ jscpd --format rust --reporters json --output /r/target/xtask/jscpd --absolute --no-tips --ignore **/tests/** --baseline-from-ref ef8fa003ddb4 crates tools
+=== $ cargo run --quiet --message-format json -p xtask --example hubs -- --check
 exit 0
-[32mJSON report saved to /r/target/xtask/jscpd/jscpd-report.json[39m
-[90mtime: 4.50s[39m
 
 === $ cargo clippy -p munus-kernel --all-targets --message-format json -- -D warnings
 exit 0
+
+=== $ jscpd --format rust --reporters json --output /r/target/xtask/jscpd --absolute --no-tips --ignore **/tests/** --baseline-from-ref 50b01a9bebcd crates tools
+exit 0
+[32mJSON report saved to /r/target/xtask/jscpd/jscpd-report.json[39m
+[90mtime: 5.05s[39m
 
 === $ cargo run --quiet --message-format json -p xtask --example copies -- --check
 exit 0
@@ -572,10 +590,12 @@ exit 0
 warning: ignoring example `schemas` as `examples/schemas.rs` is not included in the published package
 warning: ignoring test `wire` as `tests/wire/main.rs` is not included in the published package
     Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
     Packaged 39 files, 311.9KiB (65.4KiB compressed)
    Packaging munus-cli v0.0.1 (/r/crates/cli/cli)
 warning: ignoring example `words` as `examples/words.rs` is not included in the published package
 warning: ignoring test `cli` as `tests/cli/main.rs` is not included in the published package
+    Blocking waiting for file lock on package cache
     Packaged 24 files, 201.9KiB (53.6KiB compressed)
    Packaging munus v0.1.0 (/r/crates/hosts/munus)
 warning: ignoring test `munus` as `tests/munus/main.rs` is not included in the published package
@@ -592,22 +612,22 @@ warning: ignoring test `store-suite` as `tests/store-suite/main.rs` is not inclu
    Verifying munus-wire v0.1.0 (/r/crates/wire)
     Blocking waiting for file lock on build directory
    Compiling munus-wire v0.1.0 (/r/target/package/munus-wire-0.1.0)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.20s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.10s
    Verifying munus-cli v0.0.1 (/r/crates/cli/cli)
    Compiling munus-cli v0.0.1 (/r/target/package/munus-cli-0.0.1)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.48s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.83s
    Verifying munus v0.1.0 (/r/crates/hosts/munus)
    Compiling munus v0.1.0 (/r/target/package/munus-0.1.0)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.65s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.17s
    Verifying munus-kernel v0.0.1 (/r/crates/contexts/plane/domain/kernel)
    Compiling munus-kernel v0.0.1 (/r/target/package/munus-kernel-0.0.1)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.99s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.90s
    Verifying munus-store v0.0.1 (/r/crates/contexts/plane/ports/store)
    Compiling munus-store v0.0.1 (/r/target/package/munus-store-0.0.1)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.11s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.08s
    Verifying munus-store-suite v0.0.1 (/r/crates/contexts/plane/ports/store-suite)
    Compiling munus-store-suite v0.0.1 (/r/target/package/munus-store-suite-0.0.1)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.35s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.50s
 
 === $ cargo package -p munus --list --offline --allow-dirty
 exit 0
@@ -818,16 +838,21 @@ profile = "minimal"
 # MAP-009, on `shape` below its root file: in the kernel, `shape` imports no
 # other folder, since it holds the nouns that every folder stands on. The rule
 # states the one form a path may take, and refuses every other: `crate` stands
-# only as `crate::shape`, never alone, renamed, globbed or before a list; and
-# a chain of `super`, `self::` before it or not, never climbs two steps, which
-# from a file of `shape` reaches the crate's root. `shape/mod.rs`, from which
-# one `super` reaches the root, is `map-009-shape-root.yml`; the sections'
-# half is `map-009-sections.yml`; all three give findings under `MAP-009`.
-# What it does not see: a path inside a macro's tokens, which ast-grep reads
-# as no syntax; a module that `#[path]` or `include!` brings in from another
-# folder; and a file two folders below `shape`, from which two steps of
-# `super` stay inside it, so that the rule would refuse them, while none
-# exists. Review holds those.
+# only as `crate::shape`, never alone, renamed, globbed or before a list; a
+# chain of `super`, `self::` before it or not, never climbs two steps, which
+# from a file of `shape` reaches the crate's root; and, as in every rule of
+# MAP-009, no module names an ancestor of its own: a `use` never ends at
+# `crate` or at `super`, alone, renamed or after `self::`, and a list or a
+# glob that stands directly after a chain made only of `crate`, `super` and
+# `self` never holds `self`, renamed or not, nor is that glob. Nothing in the
+# kernel names an ancestor module, so the form costs nothing.
+# `shape/mod.rs`, from which one `super` reaches the root, is
+# `map-009-shape-root.yml`; the sections' half is `map-009-sections.yml`; all
+# three give findings under `MAP-009`. What it does not see: a path inside a
+# macro's tokens, which ast-grep reads as no syntax; a module that `#[path]`
+# or `include!` brings in from another folder; and a file two folders below
+# `shape`, from which two steps of `super` stay inside it, so that the rule
+# would refuse them, while none exists. Review holds those.
 id: MAP-009
 language: Rust
 severity: error
@@ -839,20 +864,40 @@ ignores:
   - "**/contexts/plane/domain/kernel/src/shape/mod.rs"
 rule:
   any:
-    # `crate`, anywhere but as the start of `crate::shape` or in `pub(crate)`.
+    # `crate`, anywhere but as the start of `crate::shape` or in `pub(crate)`:
+    # alone, renamed, globbed, before a list, or as `extern crate self`.
     - kind: crate
       not:
         any:
           - inside: { kind: scoped_identifier, regex: '^crate::shape$' }
           - inside: { kind: visibility_modifier }
           - inside: { kind: token_tree, stopBy: end }
-    # `extern crate self as …`, the crate under another name.
-    - kind: extern_crate_declaration
     # Two steps of `super`, with `self::` before them or not.
     - kind: scoped_identifier
       regex: '^(self::)?super::super$'
     - kind: scoped_use_list
       regex: '^(self::)?super::super::\{'
+    # A `use` that ends at an ancestor: `super`, alone, renamed or after `self::`.
+    - any:
+        - kind: super
+        - { kind: scoped_identifier, regex: '^((self|super|crate)::)*(super|crate)$' }
+      inside:
+        any:
+          - kind: use_declaration
+          - kind: use_as_clause
+          - kind: use_list
+    # `self` in a list directly after a chain of `crate`, `super` and `self`.
+    - kind: self
+      any:
+        - inside: { kind: use_list }
+        - inside: { kind: use_as_clause, inside: { kind: use_list } }
+      inside:
+        kind: scoped_use_list
+        stopBy: { kind: scoped_use_list }
+        has: { field: path, regex: '^(self|super|crate)(::(self|super|crate))*$' }
+    # A glob directly after such a chain.
+    - kind: use_wildcard
+      regex: '^((self|super|crate)::)+\*$'
 metadata:
   lint: MAP-009
 
@@ -861,10 +906,16 @@ metadata:
 # MAP-009, on `shape/mod.rs`, the folder's root file: from it one `super`
 # reaches the crate's root, so no path there holds `super` at all, and
 # `crate` stands only as `crate::shape`, as in the rest of `shape`
-# (`map-009.yml`). ast-grep holds one rule to one id, so this rule's id is its
+# (`map-009.yml`). These two hold the form that every rule of MAP-009 states,
+# that no module names an ancestor of its own, and more: a `use` that ends at
+# `crate` or `super`, and a list or a glob after a chain of `crate`, `super`
+# and `self`, each hold a `super` or a `crate` that is no `crate::shape`, so
+# the form adds no branch here, and its cases are among this rule's.
+# ast-grep holds one rule to one id, so this rule's id is its
 # own, and its findings carry the lint its `metadata` names, as
 # `rules/structural.rs` reads it. What it does not see: a path inside a
-# macro's tokens, which ast-grep reads as no syntax; review holds that.
+# macro's tokens, which ast-grep reads as no syntax; and a module that
+# `#[path]` or `include!` brings in from another folder. Review holds those.
 id: MAP-009-shape-root
 language: Rust
 severity: error
@@ -874,13 +925,14 @@ files:
   - "**/contexts/plane/domain/kernel/src/shape/mod.rs"
 rule:
   any:
+    # `crate`, anywhere but as the start of `crate::shape` or in `pub(crate)`:
+    # alone, renamed, globbed, before a list, or as `extern crate self`.
     - kind: crate
       not:
         any:
           - inside: { kind: scoped_identifier, regex: '^crate::shape$' }
           - inside: { kind: visibility_modifier }
           - inside: { kind: token_tree, stopBy: end }
-    - kind: extern_crate_declaration
     # Any `super`: from the folder's root file it is the crate's root.
     - kind: super
       not: { inside: { kind: token_tree, stopBy: end } }
@@ -892,10 +944,16 @@ metadata:
 # MAP-009, on the sections: in the kernel, no section's folder imports a
 # decider's, since a decider stands on the sections, never the other way. The
 # sections' folders are §1's to §7's, `ledger` to `acts`; the deciders' are
-# §8's, `admit`, `react`, `project` and `doors`. `crate` stands only at the
-# start of a path, never alone, renamed or globbed; and no path that opens
-# with `crate`, `super` or `self` names a decider's folder as any of its
-# segments, alone or in a list. ast-grep holds one rule to one id, so this
+# §8's, `admit`, `react`, `project` and `doors`. No module names an ancestor
+# of its own, as in every rule of MAP-009: a `use` never ends at `crate` or
+# at `super`, alone, renamed or after `self::`; a list or a glob that stands
+# directly after a chain made only of `crate`, `super` and `self` never holds
+# `self`, renamed or not, nor is that glob; and `extern crate` never stands.
+# Nothing in the kernel names an ancestor module, so the form costs nothing,
+# and it holds without knowing how deep a file stands, a section's root file
+# among them. And no path that opens with `crate`, `super` or `self` names a
+# decider's folder as any of its segments, alone or in a list. ast-grep holds
+# one rule to one id, so this
 # rule's id is its own, and its findings carry the lint its `metadata` names,
 # as `rules/structural.rs` reads it. What it does not see: a path inside a
 # macro's tokens, which ast-grep reads as no syntax; and a module that
@@ -916,12 +974,29 @@ files:
   - "**/contexts/plane/domain/kernel/src/acts/**"
 rule:
   any:
-    # `crate` alone, renamed or globbed: the whole crate under one name.
-    - kind: crate
+    # A `use` that ends at an ancestor: `crate` or `super`, alone, renamed or after `self::`.
+    - any:
+        - kind: crate
+        - kind: super
+        - { kind: scoped_identifier, regex: '^((self|super|crate)::)*(super|crate)$' }
+      inside:
+        any:
+          - kind: use_declaration
+          - kind: use_as_clause
+          - kind: use_list
+    # `self` in a list directly after a chain of `crate`, `super` and `self`.
+    - kind: self
       any:
-        - inside: { kind: use_as_clause }
-        - inside: { kind: use_wildcard }
-        - inside: { kind: use_declaration }
+        - inside: { kind: use_list }
+        - inside: { kind: use_as_clause, inside: { kind: use_list } }
+      inside:
+        kind: scoped_use_list
+        stopBy: { kind: scoped_use_list }
+        has: { field: path, regex: '^(self|super|crate)(::(self|super|crate))*$' }
+    # A glob directly after such a chain.
+    - kind: use_wildcard
+      regex: '^((self|super|crate)::)+\*$'
+    # `extern crate self as …`, the crate under another name.
     - kind: extern_crate_declaration
     # A path from an opening that can reach the root, a decider's folder among its segments.
     - kind: scoped_identifier
@@ -958,6 +1033,10 @@ valid:
     pub(crate) fn inside() {}
   - |
     words! { "plane" => crate::shape::parties::Plane, }
+  - |
+    use super::{Answers, Kind, Question};
+  - |
+    use crate::shape::ledger::{self, Id};
 invalid:
   - |
     use crate::saying::send::Send;
@@ -979,6 +1058,22 @@ invalid:
     pub type PlantedState = crate::ledger::State;
   - |
     extern crate self as k;
+  - |
+    use crate::{self as k};
+  - |
+    use {crate as k};
+  - |
+    use super as k;
+  - |
+    use self::super as k;
+  - |
+    use super::{self as k};
+  - |
+    use super::*;
+  - |
+    use super::{self};
+  - |
+    use {super};
 
 === /r/tools/xtask/src/rules/ast-grep/tests/map-009-shape-root-test.yml
 # SPDX-License-Identifier: Apache-2.0
@@ -1002,6 +1097,14 @@ invalid:
   - |
     use crate as k;
   - |
+    extern crate self as k;
+  - |
+    use crate::{self as k};
+  - |
+    use {crate as k};
+  - |
+    use super as k;
+  - |
     use crate::saying::send::Send;
 
 === /r/tools/xtask/src/rules/ast-grep/tests/map-009-sections-test.yml
@@ -1022,6 +1125,10 @@ valid:
     fn opened() { crate::saying::send::opened(); }
   - |
     pub(crate) fn inside() {}
+  - |
+    use crate::saying::send::{self, Send, Sent};
+  - |
+    use super::declare::*;
 invalid:
   - |
     use crate::admit::Admit;
@@ -1043,6 +1150,25 @@ invalid:
     use super::super::{admit::Admit, shape::ask::Round};
   - |
     extern crate self as k;
+  - |
+    use super::super as k;
+    pub const PLANTED: k::admit::Admit = k::admit::Admit;
+  - |
+    use crate::{self as k};
+    pub const PLANTED: k::admit::Admit = k::admit::Admit;
+  - |
+    use {crate as k};
+  - |
+    use super as k;
+    pub const PLANTED: k::admit::Admit = k::admit::Admit;
+  - |
+    use self::super::super::{self as k};
+  - |
+    use super::super::*;
+  - |
+    use super::super::{self};
+  - |
+    use {super::super};
 
 === /r/target/xtask/jscpd/jscpd-report.json
 {
@@ -1657,7 +1783,7 @@ invalid:
     }
   ],
   "statistics": {
-    "detectionDate": "2026-11-21T01:42:45.523Z",
+    "detectionDate": "2026-11-21T02:08:31.314Z",
     "formats": {
       "rust": {
         "clones": 16,

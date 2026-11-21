@@ -337,13 +337,16 @@ fn both_rules_that_hold_map_009_name_it_as_the_lint_of_their_findings() {
 /// let through: a section's folder that names the crate `k` by `use crate as k;` and reaches
 /// `admit` through it; a section's folder that reaches `admit` by a path that opens with
 /// `self::super::super`; the root file of `shape`, from which `super::ledger` reaches another
-/// folder in one step; and a module of `shape` that names the crate `k` and reaches `ledger`
+/// folder in one step; a module of `shape` that names the crate `k` and reaches `ledger`
+/// through it; and a section's folder that names the root `k`, by `use super::super as k;`
+/// with no `crate` written, or by `use crate::{self as k};` inside a list, and reaches `admit`
 /// through it. What varies is the change.
 ///
 /// Expected behavior:
 /// - each replay prints what its real run printed, and exits 1, with one `MAP-009` finding: at
-///   `seats/read.rs:43`, `seats/read.rs:44`, `shape/mod.rs:87` and `shape/task.rs:169`, in
-///   turn, under `crates/contexts/plane/domain/kernel/src/`.
+///   `seats/read.rs:43`, `seats/read.rs:44`, `shape/mod.rs:87`, `shape/task.rs:169`,
+///   `seats/read.rs:43` and `seats/read.rs:43`, in turn, under
+///   `crates/contexts/plane/domain/kernel/src/`.
 #[test]
 fn a_path_outside_the_form_that_map_009_admits_is_refused_however_it_is_spelled() {
     let at = |place: &str| format!("[MAP-009] crates/contexts/plane/domain/kernel/src/{place}");
@@ -363,6 +366,14 @@ fn a_path_outside_the_form_that_map_009_admits_is_refused_however_it_is_spelled(
         (
             include_str!("cases/kernel/map-009-shape-renamed.txt"),
             "shape/task.rs:169",
+        ),
+        (
+            include_str!("cases/kernel/map-009-super-renamed.txt"),
+            "seats/read.rs:43",
+        ),
+        (
+            include_str!("cases/kernel/map-009-crate-in-list.txt"),
+            "seats/read.rs:43",
         ),
     ];
 

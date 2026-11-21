@@ -2,16 +2,21 @@
 # MAP-009, on `shape` below its root file: in the kernel, `shape` imports no
 # other folder, since it holds the nouns that every folder stands on. The rule
 # states the one form a path may take, and refuses every other: `crate` stands
-# only as `crate::shape`, never alone, renamed, globbed or before a list; and
-# a chain of `super`, `self::` before it or not, never climbs two steps, which
-# from a file of `shape` reaches the crate's root. `shape/mod.rs`, from which
-# one `super` reaches the root, is `map-009-shape-root.yml`; the sections'
-# half is `map-009-sections.yml`; all three give findings under `MAP-009`.
-# What it does not see: a path inside a macro's tokens, which ast-grep reads
-# as no syntax; a module that `#[path]` or `include!` brings in from another
-# folder; and a file two folders below `shape`, from which two steps of
-# `super` stay inside it, so that the rule would refuse them, while none
-# exists. Review holds those.
+# only as `crate::shape`, never alone, renamed, globbed or before a list; a
+# chain of `super`, `self::` before it or not, never climbs two steps, which
+# from a file of `shape` reaches the crate's root; and, as in every rule of
+# MAP-009, no module names an ancestor of its own: a `use` never ends at
+# `crate` or at `super`, alone, renamed or after `self::`, and a list or a
+# glob that stands directly after a chain made only of `crate`, `super` and
+# `self` never holds `self`, renamed or not, nor is that glob. Nothing in the
+# kernel names an ancestor module, so the form costs nothing.
+# `shape/mod.rs`, from which one `super` reaches the root, is
+# `map-009-shape-root.yml`; the sections' half is `map-009-sections.yml`; all
+# three give findings under `MAP-009`. What it does not see: a path inside a
+# macro's tokens, which ast-grep reads as no syntax; a module that `#[path]`
+# or `include!` brings in from another folder; and a file two folders below
+# `shape`, from which two steps of `super` stay inside it, so that the rule
+# would refuse them, while none exists. Review holds those.
 id: MAP-009
 language: Rust
 severity: error
@@ -36,5 +41,26 @@ rule:
       regex: '^(self::)?super::super$'
     - kind: scoped_use_list
       regex: '^(self::)?super::super::\{'
+    # A `use` that ends at an ancestor: `super`, alone, renamed or after `self::`.
+    - any:
+        - kind: super
+        - { kind: scoped_identifier, regex: '^((self|super|crate)::)*(super|crate)$' }
+      inside:
+        any:
+          - kind: use_declaration
+          - kind: use_as_clause
+          - kind: use_list
+    # `self` in a list directly after a chain of `crate`, `super` and `self`.
+    - kind: self
+      any:
+        - inside: { kind: use_list }
+        - inside: { kind: use_as_clause, inside: { kind: use_list } }
+      inside:
+        kind: scoped_use_list
+        stopBy: { kind: scoped_use_list }
+        has: { field: path, regex: '^(self|super|crate)(::(self|super|crate))*$' }
+    # A glob directly after such a chain.
+    - kind: use_wildcard
+      regex: '^((self|super|crate)::)+\*$'
 metadata:
   lint: MAP-009

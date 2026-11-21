@@ -21,4 +21,10 @@ invalid:
   - |
     extern crate self as k;
   - |
+    use crate::{self as k};
+  - |
+    use {crate as k};
+  - |
+    use super as k;
+  - |
     use crate::saying::send::Send;
