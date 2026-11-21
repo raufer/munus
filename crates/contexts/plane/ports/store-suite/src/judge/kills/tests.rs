@@ -163,13 +163,14 @@ fn kills_between_commits_are_not_inside_a_step_and_too_few_are_found() {
 ///
 /// Scenario: children that opened at step 0, each saying that it holds: one inside step 4, which
 /// it began and had acknowledged first; one inside step 4, which it began; one inside step 3,
-/// where it began step 4; one that holds before it began any step; and one that says a word after
-/// it holds.
+/// where it began step 4; one that holds before it began any step; one that says a word after it
+/// holds inside the step it began; and one that says a word after it holds inside the step it
+/// began and had acknowledged first.
 ///
 /// Expected behavior:
 /// - the first two are in order, and neither stopped;
 /// - the third and the fourth are out of order;
-/// - the fifth says it spoke after it held inside step 4.
+/// - the fifth and the sixth each say it spoke after it held inside step 4.
 #[test]
 fn a_child_s_word_that_it_holds_is_in_order_only_right_after_its_fault_and_last() {
     let mut early = resumed(0, 3);
@@ -180,6 +181,8 @@ fn a_child_s_word_that_it_holds_is_in_order_only_right_after_its_fault_and_last(
     behind.push(Word::Held(3));
     let mut after = resumed(0, 3);
     after.extend([Word::Held(4), Word::Begun(5)]);
+    let mut after_early = early.clone();
+    after_early.push(Word::Begun(5));
 
     let judged = [
         in_order(&early),
@@ -187,6 +190,7 @@ fn a_child_s_word_that_it_holds_is_in_order_only_right_after_its_fault_and_last(
         in_order(&behind),
         in_order(&[Word::Opened(0), Word::Held(0)]),
         in_order(&after),
+        in_order(&after_early),
     ];
 
     assert_eq!(
@@ -200,6 +204,10 @@ fn a_child_s_word_that_it_holds_is_in_order_only_right_after_its_fault_and_last(
             Ok(()),
             Err("the child said `held 3` after step 4 began, out of order".to_owned()),
             Err("the child said `held 0` after step 0 was acknowledged, out of order".to_owned()),
+            Err(
+                "the child said `begun 5` after it said it held inside step 4, out of order"
+                    .to_owned()
+            ),
             Err(
                 "the child said `begun 5` after it said it held inside step 4, out of order"
                     .to_owned()

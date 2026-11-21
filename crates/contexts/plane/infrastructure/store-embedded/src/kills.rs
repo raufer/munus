@@ -456,39 +456,46 @@ fn a_store_that_keeps_no_journal_breaks_the_kill_harness() {
 ///
 /// Scenario: the run on every change on a store on a file whose connections keep no journal, its
 /// children ended only once they say that they hold: in one, the children are this binary asked for a
-/// test of no name it holds, so each runs no test and its output ends at once; in the other they
-/// are this test's own, which commit through the store itself and so never hold. What varies is
-/// the child.
+/// test of no name it holds, so each runs no test and its output ends at once; in the others they
+/// are this test's own, which commit through the store itself and so never hold, once with the
+/// seed 1, whose first kill waits for step 40, and once with the seed 6, whose first kill spins
+/// from the child's start, so that the parent reads every word from the opening on. What varies
+/// is the child and the seed.
 ///
 /// Expected behavior:
 /// - each breaks at its first kill, saying that the child stopped before it was ended;
 /// - the first, that its output ended before it said that it holds;
-/// - the second, that it began step 40 without saying that it holds inside step 4.
+/// - the second, that it began step 40 without saying that it holds inside step 4;
+/// - the third, that it began step 5 without saying that it holds inside step 4.
 #[test]
 fn a_child_with_no_journal_that_never_holds_is_judged_so() {
     if child_held(Journal::Off, Holds::Never) {
         return;
     }
-    let found: Vec<String> = [
-        "kills::no test of this name",
-        "kills::a_child_with_no_journal_that_never_holds_is_judged_so",
-    ]
-    .into_iter()
-    .map(|test| {
-        let factory = Files::new(test, Journal::Off);
-        let run = drive(kills::every(
-            &factory,
-            &EVERY_CHANGE,
-            Acknowledges::AfterTheCommit,
-        ));
-        broke(&run).unwrap_or_default()
-    })
-    .collect();
+    let own = "kills::a_child_with_no_journal_that_never_holds_is_judged_so";
+    let found: Vec<String> = [("kills::no test of this name", 1), (own, 1), (own, 6)]
+        .into_iter()
+        .map(|(test, seed)| {
+            let factory = Files::new(test, Journal::Off);
+            let harness = Harness {
+                seed,
+                ..EVERY_CHANGE
+            };
+            let run = drive(kills::every(
+                &factory,
+                &harness,
+                Acknowledges::AfterTheCommit,
+            ));
+            broke(&run).unwrap_or_default()
+        })
+        .collect();
 
     let ends = [
         "the child stopped before it was ended: the child's output ended before it said that it \
          holds",
         "the child stopped before it was ended: the child began step 40 without saying that it \
+         holds inside step 4",
+        "the child stopped before it was ended: the child began step 5 without saying that it \
          holds inside step 4",
     ];
     for (found, end) in found.iter().zip(ends) {
