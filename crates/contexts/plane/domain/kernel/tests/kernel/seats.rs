@@ -8,7 +8,7 @@
 //! admission, answering each question from the state as a store would. [`region`] holds the one
 //! function that says whether two regions overlap to its table of known answers and to the laws;
 //! [`held`] the properties on walks drawn from a seed, and the two takes of a last place searched
-//! in both orders; [`token`] P10 at a resource. [`taking`] a take beyond a free place; [`covered`]
+//! in both orders; [`token`] P10 at a resource. [`taking`] a take beyond a free place, and [`fallen`] what falls due on its way; [`covered`]
 //! what a registration of a region holds up to; [`due`] when a hold next falls due by the clock;
 //! [`ended`] a release and a revoke of a hold; and [`beat`] the decider of a heartbeat.
 
@@ -16,10 +16,11 @@ mod beat;
 mod covered;
 mod due;
 mod ended;
+mod fallen;
 mod held;
 pub mod laws;
 pub mod properties;
 mod region;
-mod taking;
+pub mod taking;
 mod token;
 pub mod walk;
