@@ -3,7 +3,7 @@
 //! seat, its rounds, the hold it begins, its refusals, each check it meets that is not built, and
 //! the token each principal acting under it shows.
 
-use munus_kernel::acts::{Made, Stated};
+use munus_kernel::acts::{Made, Stated, Taking};
 use munus_kernel::admit::Admit;
 use munus_kernel::project::{Project, Read, Reader, Seen, Thing};
 use munus_kernel::seats::declare::{self, Declaration};
@@ -26,9 +26,9 @@ fn bind() -> Made {
         "bo",
         Some(seat("agent", "bo")),
         "t1",
-        Stated::Take(Take {
+        Stated::Take(Taking::Seat(Take {
             seat: seat("team", "x"),
-        }),
+        })),
     )
 }
 
@@ -230,9 +230,9 @@ fn a_take_made_as_a_seat_not_attended_is_refused_not_holder_and_otherwise_as_a_t
     let mut bo_revoked = binding_world(Some(team(1)), vec![], 0);
     bo_revoked.put::<kind::Revoked>((principal("bo"), scope()), true);
     let mut of_agent = bind();
-    of_agent.stated = Stated::Take(Take {
+    of_agent.stated = Stated::Take(Taking::Seat(Take {
         seat: seat("agent", "ana"),
-    });
+    }));
     let mut agent_world = binding_world(None, vec![], 0);
     agent_world.put::<kind::Role>(name("agent"), Some(crate::talk::agent()));
     agent_world.put::<kind::Holders>(seat("agent", "ana"), Vec::new());

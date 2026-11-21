@@ -177,6 +177,9 @@ fn an_entry_s_pairs_follow_its_bare_part_in_the_order_of_their_names() {
         heads: Vec::new(),
         measures: Vec::new(),
         budgets: Vec::new(),
+        landed: None,
+        follows: Vec::new(),
+        turns: Vec::new(),
         signals: Vec::new(),
     };
 
@@ -193,5 +196,100 @@ fn an_entry_s_pairs_follow_its_bare_part_in_the_order_of_their_names() {
             ["by", "custodian"],
             ["meter", "money"]
         ]))
+    );
+}
+
+/// An observation lists a verdict's entries in the order what fell due, the take it lands, the
+/// act's own entry and what follows it, and a reaction's entry says when it was due and its id.
+///
+/// Scenario: a verdict whose every entry stands at time 9: the plane's `end`, which it holds as
+/// due at 12, fell due at revision 1; its act lands bo's `take` at revision 2; its own `refuse`
+/// stands at revision 3; and the plane's `overrun`, applied after it fell due at time 5, under the
+/// id `overrun-1`, follows at revision 4 (§1.1, §8.2, §8.4, rule 3). The observation writes the
+/// numbers each entry holds, and judges no order between them, which is the ledger's (P8): so
+/// a `due` after its `time` and one before it are each written as held.
+///
+/// Expected behavior:
+/// - its entries are written at revisions 1, 2, 3 and 4, as `end`, `take`, `refuse` and
+///   `overrun`;
+/// - the `overrun` is written by `plane`, `applied`, at time 9, with `due` 5 and `id`
+///   `overrun-1`;
+/// - the `end` is written with `due` 12;
+/// - the `take` is written by bo, at time 9, with no `due` and no `id`.
+#[test]
+fn an_observation_lists_the_entries_in_the_order_due_landed_act_and_what_follows() {
+    let at = |revision: u64, author: Author, act: Act, outcome: Outcome| Entry {
+        generation: Generation(1),
+        revision: Revision(revision),
+        time: Time(9),
+        author,
+        act,
+        declared: Declared::default(),
+        id: Id(format!("{}-1", super::act(act).replace(' ', "-"))),
+        digest: Digest("d".to_owned()),
+        outcome,
+        effects: Vec::new(),
+    };
+    let bo = Author::Principal {
+        principal: Principal(Name("bo".to_owned())),
+        seat: seat("agent", "bo"),
+        capacity: None,
+        chain: Vec::new(),
+    };
+    let plane = Author::Plane(kernel::shape::parties::Plane);
+    let applied = |due| Outcome::Applied { due: Time(due) };
+    let verdict = Verdict {
+        due: vec![at(
+            1,
+            plane.clone(),
+            Act::Reaction(Reaction::End),
+            applied(12),
+        )],
+        landed: Some(at(2, bo.clone(), Act::Take, Outcome::Admitted)),
+        act: Ok(at(3, bo, Act::Refuse, Outcome::Admitted)),
+        follows: vec![at(4, plane, Act::Reaction(Reaction::Overrun), applied(5))],
+        receipt: None,
+        heads: Vec::new(),
+        turns: Vec::new(),
+        signals: Vec::new(),
+        facts: Vec::new(),
+        budgets: Vec::new(),
+        measures: Vec::new(),
+    };
+
+    let observed = observation(&verdict).unwrap();
+
+    let field = |entry: &serde_json::Value, key: &str| entry.get(key).cloned();
+    assert_eq!(
+        observed
+            .entries
+            .iter()
+            .map(|entry| (field(entry, "revision"), field(entry, "act")))
+            .collect::<Vec<_>>(),
+        [
+            (Some(json!(1)), Some(json!("end"))),
+            (Some(json!(2)), Some(json!("take"))),
+            (Some(json!(3)), Some(json!("refuse"))),
+            (Some(json!(4)), Some(json!("overrun"))),
+        ]
+    );
+    assert_eq!(
+        observed.entries.get(3),
+        Some(&json!({
+            "generation": 1, "revision": 4, "time": 9, "author": "plane", "act": "overrun",
+            "declared": [], "outcome": "applied", "effects": [], "due": 5, "id": "overrun-1",
+        }))
+    );
+    assert_eq!(
+        observed.entries.first().and_then(|entry| entry.get("due")),
+        Some(&json!(12))
+    );
+    assert_eq!(
+        observed.entries.get(1),
+        Some(&json!({
+            "generation": 1, "revision": 2, "time": 9,
+            "author": {"principal": "bo", "seat": "agent/bo", "capacity": null},
+            "act": "take", "declared": [], "outcome": "admitted", "effects": [],
+        }))
     );
 }

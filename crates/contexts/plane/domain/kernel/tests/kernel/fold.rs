@@ -50,6 +50,9 @@ fn verdict(
         budgets: Vec::new(),
         heads,
         receipt: None,
+        landed: None,
+        follows: Vec::new(),
+        turns: Vec::new(),
         signals: Vec::new(),
     }
 }
@@ -350,5 +353,116 @@ fn a_measure_is_appended_at_its_verdict_s_last_entry_and_a_verdict_with_none_app
     assert_eq!(
         state.measures,
         BTreeMap::from([((measure, group), vec![(Time(7), 3)])])
+    );
+}
+
+/// A verdict's entries are appended in the order what fell due, the take it lands, the act's
+/// own entry, and what follows it, and a measure is appended at the time of the last of them.
+///
+/// Scenario: a verdict whose plane entry fell due at revision 1, whose act lands a take at
+/// revision 2, whose own entry stands at revision 3, and after which two reactions of the plane
+/// follow at revisions 4 and 5, the last at time 9; it adds 2 to bo's group of the measure
+/// `spent` (§1.1, §8.2, §8.4, rule 3).
+///
+/// Expected behavior:
+/// - the ledger holds the five entries in the order of their revisions, 1 to 5;
+/// - the group holds 2 at time 9, the time of the last entry that followed the act.
+#[test]
+fn a_verdict_s_entries_are_appended_in_the_order_due_landed_act_and_what_follows() {
+    let measure = munus_kernel::shape::ledger::Measure {
+        name: name("spent"),
+    };
+    let group = vec![munus_kernel::shape::ledger::Grouped::Party(
+        munus_kernel::shape::parties::Party::Seat(seat("agent", "bo")),
+    )];
+    let mut stepped = verdict(vec![entry(1)], Ok(entry(3)), Vec::new(), Vec::new());
+    stepped.landed = Some(entry(2));
+    stepped.follows = vec![
+        entry(4),
+        Entry {
+            time: Time(9),
+            ..entry(5)
+        },
+    ];
+    stepped.measures = vec![munus_kernel::shape::ledger::Appended {
+        measure: measure.clone(),
+        group: group.clone(),
+        amount: 2,
+    }];
+
+    let state = apply(State::default(), &stepped);
+
+    assert_eq!(
+        state.entries,
+        [
+            entry(1),
+            entry(2),
+            entry(3),
+            entry(4),
+            Entry {
+                time: Time(9),
+                ..entry(5)
+            },
+        ]
+    );
+    assert_eq!(
+        state.measures,
+        BTreeMap::from([((measure, group), vec![(Time(9), 2)])])
+    );
+}
+
+/// A turn a verdict carries is put at its new value, under its registration, its incarnation and
+/// its name, in place of the value before.
+///
+/// Scenario: a verdict that opens ana's turn `u` under her registration `r1` at incarnation 1,
+/// then one that carries the same turn ended by `attend` at time 4, and a third that opens a turn
+/// of the same name at incarnation 2 (§4.6, §10).
+///
+/// Expected behavior:
+/// - the state holds two turns, keyed by `(r1, 1, u)` and `(r1, 2, u)`;
+/// - the first is at its last value, ended, and the second open.
+#[test]
+fn a_turn_a_verdict_carries_is_put_at_its_new_value_under_its_key() {
+    use munus_kernel::shape::turn::{By, Ended, Open, Turn};
+    let open = |incarnation: u64| Open {
+        name: name("u"),
+        registration: Id("r1".to_owned()),
+        incarnation: Generation(incarnation),
+        seat: seat("agent", "ana"),
+        opened: Time(0),
+        fetched: vec![Id("t1".to_owned())],
+    };
+    let ended = Turn::Ended(Ended {
+        name: name("u"),
+        registration: Id("r1".to_owned()),
+        incarnation: Generation(1),
+        seat: seat("agent", "ana"),
+        fetched: vec![Id("t1".to_owned())],
+        ended: Time(4),
+        by: By::Attend,
+    });
+    let carrying = |turn: Turn, revision: u64| {
+        let mut moved = verdict(Vec::new(), Ok(entry(revision)), Vec::new(), Vec::new());
+        moved.turns = vec![turn];
+        moved
+    };
+
+    let state = [
+        carrying(Turn::Open(open(1)), 1),
+        carrying(ended.clone(), 2),
+        carrying(Turn::Open(open(2)), 3),
+    ]
+    .iter()
+    .fold(State::default(), apply);
+
+    assert_eq!(
+        state.turns,
+        BTreeMap::from([
+            ((Id("r1".to_owned()), Generation(1), name("u")), ended),
+            (
+                (Id("r1".to_owned()), Generation(2), name("u")),
+                Turn::Open(open(2))
+            ),
+        ])
     );
 }
