@@ -46,6 +46,8 @@ fn verdict(
         due,
         act,
         facts,
+        measures: Vec::new(),
+        budgets: Vec::new(),
         heads,
         receipt: None,
         signals: Vec::new(),
@@ -105,14 +107,23 @@ fn folding_verdicts_appends_entries_puts_each_fact_at_its_last_value_and_serves_
 
 /// A refused verdict leaves the state but for what fell due on its way.
 ///
-/// Scenario: a verdict refused `repeat`, with one entry of the plane that fell due on its way
-/// at revision 1, that carries a role and serves a head, folded into a space's start (§1.1).
+/// Scenario: a verdict refused `repeat`, folded into a space's start, that carries what fell
+/// due on its way and nothing of its own, as each decider holds a refused act's verdict to: one
+/// entry of the plane at revision 1, the registration that entry moved, and what it serves to
+/// bo's head (§1.1).
 ///
 /// Expected behavior:
-/// - the ledger holds the entry that fell due, and nothing else;
-/// - no role is declared, no fact is held, and no head is served.
+/// - the ledger holds the entry that fell due, and no entry of the refused act;
+/// - the registration the entry moved is held, at the value the verdict carries;
+/// - bo's head holds what the entry served, and no role is declared.
 #[test]
 fn a_refused_verdict_leaves_the_state_but_for_what_fell_due_on_its_way() {
+    let ana = seat("agent", "ana");
+    let served = Served {
+        seat: seat("agent", "bo"),
+        word: Item::Ending,
+        fact: Id("t1".to_owned()),
+    };
     let refused = verdict(
         vec![entry(1)],
         Err(Refusal {
@@ -120,18 +131,22 @@ fn a_refused_verdict_leaves_the_state_but_for_what_fell_due_on_its_way() {
             rule: None,
             nearest: Vec::new(),
         }),
-        vec![Fact::Role(agent())],
-        vec![Served {
-            seat: seat("agent", "bo"),
-            word: Item::Task,
-            fact: Id("t1".to_owned()),
-        }],
+        vec![Fact::Hold(Hold::Live(registration("ana", &ana, 1)))],
+        vec![served.clone()],
     );
 
     let state = apply(State::default(), &refused);
 
     assert_eq!(state.entries, [entry(1)]);
-    assert!(state.roles.is_empty() && state.facts.is_empty() && state.heads.is_empty());
+    assert_eq!(
+        state.facts,
+        BTreeMap::from([(
+            Id("ana's hold".to_owned()),
+            Fact::Hold(Hold::Live(registration("ana", &ana, 1)))
+        )])
+    );
+    assert_eq!(state.heads.get(&seat("agent", "bo")), Some(&vec![served]));
+    assert!(state.roles.is_empty());
 }
 
 /// What ana's send of `x` to bo opens: its message and its task.
@@ -141,6 +156,7 @@ fn opened() -> send::Opened {
             to: seat("agent", "bo"),
             content: Digest("x".to_owned()),
             deadline: None,
+            budget: Vec::new(),
         },
         Sent {
             act: Id("s1".to_owned()),
@@ -153,6 +169,7 @@ fn opened() -> send::Opened {
             sender: seat("agent", "ana"),
             message: Id("message-1".to_owned()),
             task: Id("task-1".to_owned()),
+            budgets: Vec::new(),
         },
         Time(0),
     )

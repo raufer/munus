@@ -13,7 +13,7 @@ use kernel::acts::{Made, Stated};
 use kernel::saying::send::Send;
 use kernel::seats::declare::Declaration;
 use kernel::seats::take::Take;
-use kernel::shape::ledger::{Digest, Id, Name, Space, Time};
+use kernel::shape::ledger::{Amount, Digest, Id, Meter, Name, Space, Time};
 use kernel::shape::parties::{Credential, Principal};
 use kernel::shape::seats::{Breaks, Eligible, Lease, Places, Seat};
 use serde_json::{Map, Value};
@@ -224,7 +224,7 @@ fn take(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
 
 /// A `send` to one seat.
 fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
-    beyond(step, &["to", "content", "deadline"])?;
+    beyond(step, &["to", "content", "deadline", "budget"])?;
     let to = step
         .get("to")
         .and_then(|value| seat(value, space))
@@ -245,5 +245,18 @@ fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
         to,
         content: Digest(content),
         deadline,
+        budget: match step.get("budget") {
+            None => Vec::new(),
+            Some(value) => budget(value).ok_or_else(|| format!("the budget `{value}`"))?,
+        },
     }))
+}
+
+/// A send's budget: an object of each meter's name and the amount it gives, in its order.
+fn budget(value: &Value) -> Option<Vec<(Meter, Amount)>> {
+    value
+        .as_object()?
+        .iter()
+        .map(|(named, amount)| Some((Meter(Name(named.clone())), Amount(amount.as_i64()?))))
+        .collect()
 }

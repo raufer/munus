@@ -7,6 +7,7 @@
 //! sent under and an offer by `amend`. Each reads as it stands at a task's opening, which is
 //! what the model gives, until the input that moves it is built and gives it state.
 
+use kernel::ledger::budget;
 use kernel::project::Seen;
 use kernel::saying::task::{self, Position};
 use kernel::shape::act::Act;
@@ -224,6 +225,14 @@ pub fn seen(seen: &Seen) -> Result<Value, Fault> {
             position,
             unattended,
         } => task_read(task, (*position, *unattended))?,
+        Seen::Budget(carried) => json!({
+            "amount": carried.budget.amount.0,
+            "drawn_on": carried.budget.drawn_on.as_ref().map(|task| task.0.clone()),
+            "allotted": carried.allotted.0,
+            "used": carried.used.0,
+            "left": budget::left(carried).0,
+            "overrun": carried.overrun,
+        }),
         Seen::Message(message) => {
             let author = match &message.envelope.source.author {
                 Author::Principal { seat, .. } => json!(text(seat)),

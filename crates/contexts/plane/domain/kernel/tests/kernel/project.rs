@@ -20,6 +20,7 @@ fn opened() -> send::Opened {
             to: seat("agent", "bo"),
             content: Digest("x".to_owned()),
             deadline: None,
+            budget: Vec::new(),
         },
         Sent {
             act: Id("s1".to_owned()),
@@ -32,6 +33,7 @@ fn opened() -> send::Opened {
             sender: seat("agent", "ana"),
             message: Id("message-1".to_owned()),
             task: Id("task-1".to_owned()),
+            budgets: Vec::new(),
         },
         Time(0),
     )

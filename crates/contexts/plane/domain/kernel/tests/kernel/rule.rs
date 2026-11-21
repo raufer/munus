@@ -12,7 +12,8 @@ use munus_kernel::shape::parties::{Author, Capacity};
 use munus_kernel::shape::seats::{Eligible, Lands, OnFull, Places, Role};
 
 use crate::talk::{
-    agent, at, converse, declaration, kinds, made, name, principal, refusal, scope, seat, world,
+    agent, at, converse, declaration, kinds, made, name, principal, refusal, refused_whole, scope,
+    seat, world,
 };
 
 /// `who`'s rule, under the id `r1`, that declares `agent`, as `seat`.
@@ -144,4 +145,19 @@ fn each_check_a_rule_meets_and_that_is_not_built_stops_it_and_never_passes_it() 
         let (decided, _) = converse::<Admit>(&act, &world);
         assert_eq!(decided.map(|_| ()), Err(NotBuilt(why)), "{why}");
     }
+}
+
+/// A refused rule's verdict carries nothing of its own.
+///
+/// Scenario: ana, who is not the owner, declares `agent` naming no seat, which admission
+/// refuses, with nothing falling due on its way (§1.1, §2).
+///
+/// Expected behavior:
+/// - the verdict is the refusal `not_holder` whole: no entry, and no fact, budget, measure,
+///   head, receipt or signal.
+#[test]
+fn a_refused_rule_s_verdict_carries_nothing_of_its_own() {
+    let (verdict, _) = converse::<Admit>(&rule("ana", None), &ruling(None));
+
+    assert_eq!(verdict, Ok(refused_whole("not_holder", None)));
 }

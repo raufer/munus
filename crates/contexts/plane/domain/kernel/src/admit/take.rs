@@ -7,7 +7,8 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
-use crate::admit::entry::{admitted, entry, next, refused};
+use crate::admit::entry::{admitted, entry, refused};
+use crate::ledger::order::next;
 use crate::seats::take::{self, May, Take};
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Fact, Name, Time};

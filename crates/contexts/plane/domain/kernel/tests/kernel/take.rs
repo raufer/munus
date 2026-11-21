@@ -15,8 +15,8 @@ use munus_kernel::shape::seats::{
 };
 
 use crate::talk::{
-    agent, at, converse, declaration, kinds, made, name, principal, refusal, registration, scope,
-    seat, world,
+    agent, at, converse, declaration, kinds, made, name, principal, refusal, refused_whole,
+    registration, scope, seat, world,
 };
 
 /// ana's take of `agent/ana`, under the id `t1`.
@@ -278,5 +278,32 @@ fn each_check_a_take_meets_and_that_is_not_built_stops_it_and_never_passes_it() 
     for (act, world, why) in cases {
         let (decided, _) = converse::<Admit>(&act, &world);
         assert_eq!(decided.map(|_| ()), Err(NotBuilt(why)), "{why}");
+    }
+}
+
+/// A refused take's verdict carries nothing of its own.
+///
+/// Scenario: two of ana's takes of `agent/ana` that admission refuses, with nothing falling
+/// due on their way: one while ana is revoked in the space (§10), one of a role that names only
+/// bo as eligible (§3.2). What varies is the refusal (§1.1).
+///
+/// Expected behavior:
+/// - each verdict is its refusal whole, `revoked` and `not_eligible`: no entry, and no fact,
+///   budget, measure, head, receipt or signal.
+#[test]
+fn a_refused_take_s_verdict_carries_nothing_of_its_own() {
+    let mut revoked = taking(Some(agent()), Vec::new(), 0);
+    revoked.put::<kind::Revoked>((principal("ana"), scope()), true);
+    let only_bo = taking(
+        Some(agent_with(|role| {
+            role.eligible = Eligible::Principals(vec![principal("bo")]);
+        })),
+        Vec::new(),
+        0,
+    );
+
+    for (world, code) in [(revoked, "revoked"), (only_bo, "not_eligible")] {
+        let (verdict, _) = converse::<Admit>(&take(), &world);
+        assert_eq!(verdict, Ok(refused_whole(code, None)), "{code}");
     }
 }

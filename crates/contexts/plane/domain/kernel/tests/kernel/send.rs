@@ -18,8 +18,11 @@ use munus_kernel::shape::task::Task;
 use munus_kernel::shape::turn::{Item, Served};
 
 use crate::talk::{
-    self, agent, converse, kinds, line, made, name, principal, refusal, seat, sending,
+    self, agent, converse, kinds, line, made, name, principal, refusal, refused_whole, seat,
+    sending,
 };
+
+mod budget;
 
 /// ana's send to bo, under the id `s1`.
 fn send() -> munus_kernel::acts::Made {
@@ -31,6 +34,7 @@ fn send() -> munus_kernel::acts::Made {
             to: seat("agent", "bo"),
             content: Digest("x".to_owned()),
             deadline: None,
+            budget: Vec::new(),
         }),
     )
 }
@@ -325,6 +329,7 @@ fn to_nobody() -> munus_kernel::acts::Made {
         to: seat("nobody", "bo"),
         content: Digest("x".to_owned()),
         deadline: None,
+        budget: Vec::new(),
     });
     act
 }
@@ -364,5 +369,35 @@ fn recorded() -> Entry {
         digest: Digest("another".to_owned()),
         outcome: Outcome::Admitted,
         effects: Vec::new(),
+    }
+}
+
+/// A refused send's verdict carries nothing of its own.
+///
+/// Scenario: two of the sends above that admission refuses, with nothing falling due on their
+/// way: ana's `x` to bo while one such message already counts for the repeats guard (§6.7), and
+/// cy's, made as `agent/ana`, which cy does not attend (§2). What varies is the refusal (§1.1).
+///
+/// Expected behavior:
+/// - each verdict is its refusal whole, `repeat` under `repeats` and `not_holder` under no
+///   rule: no entry, and no fact, budget, measure, head, receipt or signal.
+#[test]
+fn a_refused_send_s_verdict_carries_nothing_of_its_own() {
+    let cases = [
+        (
+            send(),
+            sending(vec![line("repeats")], 1),
+            refused_whole("repeat", Some("repeats")),
+        ),
+        (
+            made("cy", Some(seat("agent", "ana")), "s1", send().stated),
+            sending(vec![line("repeats")], 0),
+            refused_whole("not_holder", None),
+        ),
+    ];
+
+    for (act, world, whole) in cases {
+        let (verdict, _) = converse::<Admit>(&act, &world);
+        assert_eq!(verdict, Ok(whole));
     }
 }

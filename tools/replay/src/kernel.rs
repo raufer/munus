@@ -16,8 +16,7 @@
 //! state is seen at the step that makes it. Every read is a reader's (§8.3): the kit names none,
 //! and the driver reads each thing as a party that §8.3 says sees its envelope: "A fact's
 //! stakeholders, the parties that its envelope names, always see its envelope." So it reads a
-//! task and its message as its sender, a
-//! hold as its holder, a seat and its head as a principal that attends the seat. The envelope
+//! task, its budget and its message as its sender, a hold as its holder, a seat and its head as a principal that attends the seat. The envelope
 //! holds every field the kit reads. This is the driver's choice of a reader, and no rule of the
 //! kit; a thing that no such party reads is not built.
 //!
@@ -49,7 +48,7 @@ use kernel::ledger::{self, State};
 use kernel::project::{Project, Read, Reader, Seen, Thing};
 use kernel::saying::task;
 use kernel::shape::ask::{Answers, Asked, Decider, Verdict, decide};
-use kernel::shape::ledger::{Fact, Id, Time};
+use kernel::shape::ledger::{Fact, Id, Meter, Name, Time};
 use kernel::shape::parties::{Credential, Party};
 use kernel::shape::seats::{Holder, Region, Seat};
 use serde_json::{Map, Value};
@@ -273,6 +272,15 @@ impl<P: Decider<Happened = Read, Output = Seen>> Abstraction for Seeing<'_, P> {
     fn message(&self, message: &Value) -> Result<Built<Value>, Fault> {
         self.seen("message", id(message).map(Thing::Message))
     }
+    fn budget(&self, budget: &Value, meter: &Value) -> Result<Built<Value>, Fault> {
+        let meter = meter.as_str().map(|named| Meter(Name(named.to_owned())));
+        self.seen(
+            "budget",
+            id(budget)
+                .zip(meter)
+                .map(|(task, meter)| Thing::Budget(task, meter)),
+        )
+    }
 }
 
 /// The id a query names.
@@ -294,7 +302,7 @@ fn reader(space: &Kernel, thing: &Thing) -> Option<Reader> {
     };
     match thing {
         Thing::Seat(seat) | Thing::Head(seat) => as_seat(seat),
-        Thing::Hold(id) | Thing::Task(id) | Thing::Message(id) => {
+        Thing::Hold(id) | Thing::Task(id) | Thing::Message(id) | Thing::Budget(id, _) => {
             match space.state.facts.get(id)? {
                 Fact::Task(found) => sender(task::envelope(found)),
                 Fact::Message(message) => sender(&message.envelope),

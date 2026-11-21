@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A `send` to one seat (§4.2, §8.1): its checks in §8.1's order, the seat it is made as, its
-//! lookups, what falls due on its author's chain, its parent and turn, the guards, and its wake.
+//! lookups, what falls due on its author's chain, its parent and turn, the guards, its budget,
+//! and its wake.
 
 use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::admit::entry::{admitted, entry, refused};
+use crate::ledger::{budget, meter};
 use crate::rules::guards::{self, Guard};
 use crate::saying::send::{self, Send, Sent};
 use crate::shape::act::Act;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Fact, Grouped, Id, Measure, Name, Outcome, Time};
+use crate::shape::ledger::{Budget, Fact, Grouped, Id, Measure, Name, Outcome, Time};
 use crate::shape::machine::Receipt;
 use crate::shape::parties::{Author, Principal};
 use crate::shape::rules::Scope;
@@ -22,8 +24,9 @@ const MESSAGE: &str = "message";
 const TASK: &str = "task";
 
 /// Names every read the send needs once its id is looked up: the chain at the seat it is made
-/// as, both roles, the rules that may match, its group of the repeats guard, the holds of its
-/// address, the revision and the ids it makes; then, from those answers, the turn its
+/// as, both roles, the rules that may match, its group of the repeats guard, each meter its
+/// budget names that is not built in, the holds of its address, the revision and the ids it
+/// makes; then, from those answers, the turn its
 /// registration has open at the seat and the door of each registration at the address.
 pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: &mut Round<'_>) {
     let Some(seat) = &made.seat else {
@@ -34,6 +37,13 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     round.read::<kind::Role>(send.to.role.clone());
     round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
     round.read::<kind::Measure>(repeats(seat, send, now));
+    for (named, _) in send
+        .budget
+        .iter()
+        .filter(|(named, _)| !meter::built_in(named))
+    {
+        round.read::<kind::Meter>(named.clone());
+    }
     let holders = round.read::<kind::Holders>(send.to.clone());
     round.read::<kind::Revision>(());
     round.read::<kind::Made>((Name(MESSAGE.into()), 1));
@@ -98,6 +108,9 @@ pub fn checks(
             return Ok(refused("repeat", Some(Guard::Repeats.name())));
         }
     }
+    if let Some(refusal) = undeclared(send, round)? {
+        return Ok(refusal);
+    }
     let holders = round.need::<kind::Holders>(send.to.clone())?;
     for registration in holders.iter().filter_map(registration) {
         if round.need::<kind::Door>(registration.clone())?.is_some() {
@@ -111,10 +124,16 @@ pub fn checks(
         sender: seat.clone(),
         message: round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone(),
         task: round.need::<kind::Made>((Name(TASK.into()), 1))?.clone(),
+        budgets: given(send),
     };
     let (message, task) = (making.message.clone(), making.task.clone());
+    let carried = making
+        .budgets
+        .iter()
+        .map(|given| budget::given(task.clone(), given.clone()))
+        .collect();
     let opened = send::opened(send, making, now);
-    Ok(admitted(
+    let mut verdict = admitted(
         entry(made, author(principal, seat), at, now, &[&message, &task]),
         vec![Fact::Message(opened.message), Fact::Task(opened.task)],
         vec![opened.served],
@@ -122,7 +141,40 @@ pub fn checks(
             refers: task,
             outcome: Some(Outcome::Admitted),
         }),
-    ))
+    );
+    verdict.budgets = carried;
+    Ok(verdict)
+}
+
+/// Returns the refusal of a send whose budget names a meter that is neither built in nor
+/// declared (§1.5), the meters in the order it names them; none where each may be named.
+fn undeclared(send: &Send, round: &mut Round<'_>) -> Result<Option<Verdict>, Stop> {
+    for (named, _) in send
+        .budget
+        .iter()
+        .filter(|(named, _)| !meter::built_in(named))
+    {
+        let declared = round.need::<kind::Meter>(named.clone())?;
+        if let Err(why) = meter::named(named, declared.as_deref()) {
+            return Ok(Some(refused(why.code(), None)));
+        }
+    }
+    Ok(None)
+}
+
+/// Returns the budget a send to one seat gives its task on each meter it names (§1.5). The
+/// nearest budget above is that of the task its turn fetched; a send that names no turn, the one
+/// this admission takes, draws on nothing, so nothing bounds what it gives, and each budget is
+/// stamped as drawn on none.
+fn given(send: &Send) -> Vec<Budget> {
+    send.budget
+        .iter()
+        .map(|(named, amount)| Budget {
+            meter: named.clone(),
+            amount: *amount,
+            drawn_on: None,
+        })
+        .collect()
 }
 
 /// The key of the send's group of the repeats guard, at `now`.

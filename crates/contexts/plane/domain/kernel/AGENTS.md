@@ -12,6 +12,7 @@ The crate `kernel`, the plane's domain: what every other crate of the plane stan
 - **A position is a case of a closed sum that carries only its own fields, and a transition takes the case it leaves by value and names every field of it,** so that a field added later stops the build until each transition says what becomes of it. Held by `clippy::rest_pattern_accessible_field`, denied in `src/lib.rs`.
 - **A position is read by a `match` that names every case, so that a case added later stops the build.** Held by `wildcard_enum_match_arm` and SUM-001, which refuses `if let … else`, `let … else` and `matches!` on the sums of positions.
 - **Every decider is written in two halves, the reads it needs and then its checks, over a typed table of answers with one map for each kind of question** (`src/shape/ask.rs`), so that it names every read it can at once; a check it meets and has not built stops it as not built (§13), never passing. Each act's test holds each round's questions, so that a read left out of the first half is seen (`tests/kernel/form.rs`), and each check not built (`tests/kernel/send.rs`).
+- **What applies a verdict or a signal asks nothing and computes nothing,** so that a replay applies outcomes and never decides again (§9, clause 10): a verdict carries each new value and each append, a refused act's only what fell due on its way, and a signal takes no revision (§9, clause 7). Held by the signature of `ledger::apply`, each act's test of its refusals, and `tests/kernel/ledger/`.
 - **A clause lives in the folder named for the section that states it, a decider in its part of §8's,** and `src/shape/` holds the nouns alone, each citing its section; `shape` imports no other folder, nor a section's folder a decider's, and no module names an ancestor of its own (a `use` never ends at `crate` or `super`); `src/lib.rs` declares the folders and nothing else. Held by MAP-009.
 
 ## Map
@@ -19,7 +20,7 @@ The crate `kernel`, the plane's domain: what every other crate of the plane stan
 <!-- begin generated map -->
 - [`src/acts/`](src/acts/AGENTS.md): the acts as their authors make them (§7): who acts, as which seat, and what each states.
 - [`src/admit/`](src/admit/AGENTS.md): admission (§8.1): an act's checks in the specification's order, and its verdict.
-- [`src/ledger/`](src/ledger/AGENTS.md): state (§1): a space as the fold of the verdicts committed into it, and what applies one.
+- [`src/ledger/`](src/ledger/AGENTS.md): state (§1): the fold of a space's verdicts and signals, and how a measure and a budget move.
 - [`src/project/`](src/project/AGENTS.md): projection (§8.3): what a reader sees of a thing, as of one revision.
 - [`src/rules/`](src/rules/AGENTS.md): rules (§6): the default guards a send meets (§6.7).
 - [`src/saying/`](src/saying/AGENTS.md): saying and owing (§4): what a send opens, and what a task reads as.
