@@ -1,0 +1,419 @@
+=== case adapter: `cargo xtask verify --fast` exited 1
+
+=== verify
+[ast-grep] tools/xtask/src/rules/commonmark.rs:15: The adapter names `pulldown_cmark` outside a private `use`, so an item of the reader can reach the rest of the tool through it. — fix: Bring the reader's items in with a `use` that has no visibility, and give the rest of the tool the adapter's own `Block`.
+[ast-grep] tools/xtask/src/rules/planted/reader.rs:6: The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it. — fix: Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.
+[ast-grep] tools/xtask/src/rules/planted/reader.rs:8: The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it. — fix: Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.
+[ast-grep] tools/xtask/src/rules/planted/reader.rs:12: The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it. — fix: Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.
+[ast-grep] tools/xtask/src/rules/planted/reader.rs:18: The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it. — fix: Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.
+[ast-grep] tools/xtask/src/rules/planted/reader.rs:24: The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it. — fix: Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.
+
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --json=stream tools/xtask
+exit 1
+{"text":"pulldown_cmark","range":{"byteOffset":{"start":598,"end":612},"start":{"line":14,"column":8},"end":{"line":14,"column":22}},"file":"tools/xtask/src/rules/commonmark.rs","lines":"pub use pulldown_cmark::Parser as Reader;","charCount":{"leading":8,"trailing":19},"language":"Rust","ruleId":"commonmark-use","severity":"error","note":"Bring the reader's items in with a `use` that has no visibility, and give the rest of the tool the adapter's own `Block`.","message":"The adapter names `pulldown_cmark` outside a private `use`, so an item of the reader can reach the rest of the tool through it.","labels":[{"text":"pulldown_cmark","range":{"byteOffset":{"start":598,"end":612},"start":{"line":14,"column":8},"end":{"line":14,"column":22}},"style":"primary"}]}
+{"text":"pulldown_cmark","range":{"byteOffset":{"start":233,"end":247},"start":{"line":5,"column":4},"end":{"line":5,"column":18}},"file":"tools/xtask/src/rules/planted/reader.rs","lines":"use pulldown_cmark::{Event, Parser};","charCount":{"leading":4,"trailing":18},"language":"Rust","ruleId":"commonmark-name","severity":"error","note":"Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.","message":"The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it.","labels":[{"text":"pulldown_cmark","range":{"byteOffset":{"start":233,"end":247},"start":{"line":5,"column":4},"end":{"line":5,"column":18}},"style":"primary"}]}
+{"text":"pulldown_cmark","range":{"byteOffset":{"start":280,"end":294},"start":{"line":7,"column":13},"end":{"line":7,"column":27}},"file":"tools/xtask/src/rules/planted/reader.rs","lines":"extern crate pulldown_cmark as cm;","charCount":{"leading":13,"trailing":7},"language":"Rust","ruleId":"commonmark-name","severity":"error","note":"Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.","message":"The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it.","labels":[{"text":"pulldown_cmark","range":{"byteOffset":{"start":280,"end":294},"start":{"line":7,"column":13},"end":{"line":7,"column":27}},"style":"primary"}]}
+{"text":"pulldown_cmark","range":{"byteOffset":{"start":421,"end":435},"start":{"line":11,"column":17},"end":{"line":11,"column":31}},"file":"tools/xtask/src/rules/planted/reader.rs","lines":"    let events = pulldown_cmark::Parser::new(text);","charCount":{"leading":17,"trailing":20},"language":"Rust","ruleId":"commonmark-name","severity":"error","note":"Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.","message":"The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it.","labels":[{"text":"pulldown_cmark","range":{"byteOffset":{"start":421,"end":435},"start":{"line":11,"column":17},"end":{"line":11,"column":31}},"style":"primary"}]}
+{"text":"pulldown_cmark","range":{"byteOffset":{"start":594,"end":608},"start":{"line":17,"column":31},"end":{"line":17,"column":45}},"file":"tools/xtask/src/rules/planted/reader.rs","lines":"fn first(text: &str) -> Option<pulldown_cmark::Event<'_>> {","charCount":{"leading":31,"trailing":14},"language":"Rust","ruleId":"commonmark-name","severity":"error","note":"Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.","message":"The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it.","labels":[{"text":"pulldown_cmark","range":{"byteOffset":{"start":594,"end":608},"start":{"line":17,"column":31},"end":{"line":17,"column":45}},"style":"primary"}]}
+{"text":"pulldown_cmark","range":{"byteOffset":{"start":729,"end":743},"start":{"line":23,"column":20},"end":{"line":23,"column":34}},"file":"tools/xtask/src/rules/planted/reader.rs","lines":"    format!(\"{:?}\", pulldown_cmark::Options::empty())","charCount":{"leading":20,"trailing":19},"language":"Rust","ruleId":"commonmark-name","severity":"error","note":"Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.","message":"The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it.","labels":[{"text":"pulldown_cmark","range":{"byteOffset":{"start":729,"end":743},"start":{"line":23,"column":20},"end":{"line":23,"column":34}},"style":"primary"}]}
+
+=== /r/tools/xtask/src/rules/commonmark.rs
+// SPDX-License-Identifier: Apache-2.0
+//! The blocks at the top of a text, as `CommonMark` reads them with no
+//! extension: the one module of the tool that names its reader,
+//! `pulldown-cmark`, which the rules `commonmark-name` and `commonmark-use`
+//! hold. The rest of the tool sees a [`Block`] alone.
+//!
+//! No extension is on, so a table, a footnote, a definition list and a block
+//! of metadata read as `CommonMark` reads their lines; the tests name each
+//! extension that would read a block otherwise.
+
+use std::ops::Range;
+
+use pulldown_cmark::{Event, Options, Parser, Tag};
+
+pub use pulldown_cmark::Parser as Reader;
+
+/// Holds one block at the top of a text, as the tool reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Block {
+    /// A paragraph, with its text as written, its lines joined by `\n` and
+    /// trimmed at both ends.
+    Paragraph(String),
+    /// A list, with the text of each of its items as written, from its
+    /// marker on.
+    List(Vec<String>),
+    /// Any other block: a heading, a code block, fenced or indented, a block
+    /// quote, an HTML block or a thematic break.
+    Other,
+}
+
+/// Returns the blocks at the top of `text`, in their order; what stands
+/// inside a block, a list's item but its own text, is no block of the top.
+#[must_use]
+pub fn blocks(text: &str) -> Vec<Block> {
+    read(text, Options::empty())
+}
+
+/// Returns the blocks at the top of `text`, read with `options`.
+fn read(text: &str, options: Options) -> Vec<Block> {
+    let written = |range: Range<usize>| text.get(range).unwrap_or_default().trim().to_owned();
+    let mut found = Vec::new();
+    let mut depth = 0_usize;
+    for (event, range) in Parser::new_ext(text, options).into_offset_iter() {
+        if let Event::Start(tag) = event {
+            if depth == 0 {
+                found.push(if let Tag::Paragraph = tag {
+                    Block::Paragraph(written(range))
+                } else if let Tag::List(_) = tag {
+                    Block::List(Vec::new())
+                } else {
+                    Block::Other
+                });
+            } else if depth == 1
+                && let (Tag::Item, Some(Block::List(items))) = (tag, found.last_mut())
+            {
+                items.push(written(range));
+            }
+            depth += 1;
+        } else if let Event::End(_) = event {
+            depth = depth.saturating_sub(1);
+        } else if depth == 0 {
+            // A thematic break is the one block that has no start of its own.
+            found.push(Block::Other);
+        }
+    }
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Block, Options, blocks, read};
+
+    /// Returns a paragraph of `text`.
+    fn paragraph(text: &str) -> Block {
+        Block::Paragraph(text.to_owned())
+    }
+
+    /// Returns a list of `items`.
+    fn list(items: &[&str]) -> Block {
+        Block::List(items.iter().map(|item| (*item).to_owned()).collect())
+    }
+
+    /// Each block at the top of a text is read as `CommonMark` reads it, and nothing inside one is.
+    ///
+    /// Scenario: a table of texts, each beside its blocks: a paragraph over two
+    /// lines and one indented by two spaces; a list with an item that holds a
+    /// list; an indented item under a paragraph; fences of backticks, tildes
+    /// and four backticks, and one never closed; an indented code block, and
+    /// an indented line that continues a paragraph; a block quote; a heading
+    /// of each kind; an HTML block that runs to its closing tag, and one that
+    /// ends at an empty line; a thematic break; a link's definition; no text;
+    /// and a list beside a block quote that holds one. What varies is the
+    /// text.
+    ///
+    /// Expected behavior:
+    /// - each text reads as the blocks beside it.
+    #[test]
+    fn each_block_at_the_top_is_read_as_commonmark_reads_it_and_nothing_inside_one() {
+        let cases = [
+            (
+                "A.\nover two.\n\n  B.",
+                vec![paragraph("A.\nover two."), paragraph("B.")],
+            ),
+            ("- a\n  - b\n- c", vec![list(&["- a\n  - b", "- c"])]),
+            ("A.\n  - y.", vec![paragraph("A."), list(&["- y."])]),
+            ("```text\nScenario: x.\n```", vec![Block::Other]),
+            ("~~~\nA.\n~~~", vec![Block::Other]),
+            ("````\n```\nA.\n````", vec![Block::Other]),
+            ("```\nA.\n\nB.", vec![Block::Other]),
+            ("    Scenario: x.", vec![Block::Other]),
+            (
+                "A.\n    Scenario: x.",
+                vec![paragraph("A.\n    Scenario: x.")],
+            ),
+            ("> Scenario: x.\n> - y.", vec![Block::Other]),
+            (
+                "# Scenario: x.\n\nScenario: y.\n---",
+                vec![Block::Other, Block::Other],
+            ),
+            ("<pre>\n\nScenario: x.\n</pre>", vec![Block::Other]),
+            (
+                "<div>\n\nScenario: x.",
+                vec![Block::Other, paragraph("Scenario: x.")],
+            ),
+            (
+                "A.\n\n---\n\nB.",
+                vec![paragraph("A."), Block::Other, paragraph("B.")],
+            ),
+            ("[a]: https://example.invalid\n\nA.", vec![paragraph("A.")]),
+            ("", vec![]),
+            ("- a\n\n> - b", vec![list(&["- a"]), Block::Other]),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(blocks(text), expected, "{text:?}");
+        }
+    }
+
+    /// No extension is on, so no text reads as an extension would read it.
+    ///
+    /// Scenario: one text for each extension that would read a block
+    /// otherwise: a table, a footnote's definition, under the footnotes of
+    /// either kind, a block of metadata between `---` lines and one between
+    /// `+++` lines, and a definition list; each beside its blocks with no
+    /// extension. What varies is the extension and its text.
+    ///
+    /// Expected behavior:
+    /// - each text reads as the blocks beside it;
+    /// - each reads otherwise with its extension on, so that each row would
+    ///   find it switched on.
+    #[test]
+    fn no_extension_is_on_so_no_text_reads_as_an_extension_would_read_it() {
+        let cases = [
+            (
+                Options::ENABLE_TABLES,
+                "| A. |\n|---|",
+                vec![paragraph("| A. |\n|---|")],
+            ),
+            (Options::ENABLE_FOOTNOTES, "[^1]: A.", vec![]),
+            (Options::ENABLE_OLD_FOOTNOTES, "[^1]: A.", vec![]),
+            (
+                Options::ENABLE_YAML_STYLE_METADATA_BLOCKS,
+                "---\nScenario: x.\n\nB.\n---",
+                vec![Block::Other, paragraph("Scenario: x."), Block::Other],
+            ),
+            (
+                Options::ENABLE_PLUSES_DELIMITED_METADATA_BLOCKS,
+                "+++\nA.\n+++",
+                vec![paragraph("+++\nA.\n+++")],
+            ),
+            (
+                Options::ENABLE_DEFINITION_LIST,
+                "A.\n: B.",
+                vec![paragraph("A.\n: B.")],
+            ),
+        ];
+        for (option, text, expected) in cases {
+            assert_eq!(blocks(text), expected, "{text:?}");
+            assert_ne!(read(text, option), expected, "{text:?}");
+        }
+    }
+
+    /// The extensions that change only what a block holds inline read no block otherwise.
+    ///
+    /// Scenario: the extensions of strikethrough, task lists, smart
+    /// punctuation, a heading's attributes, mathematics, the block quotes
+    /// that name a kind, superscript, subscript and wiki links, each over
+    /// texts that would show them. What varies is the extension and the text.
+    ///
+    /// Expected behavior:
+    /// - each text reads the same blocks with the extension on as with none.
+    #[test]
+    fn the_extensions_that_change_only_what_a_block_holds_inline_read_no_block_otherwise() {
+        let options = [
+            Options::ENABLE_STRIKETHROUGH,
+            Options::ENABLE_TASKLISTS,
+            Options::ENABLE_SMART_PUNCTUATION,
+            Options::ENABLE_HEADING_ATTRIBUTES,
+            Options::ENABLE_MATH,
+            Options::ENABLE_GFM,
+            Options::ENABLE_SUPERSCRIPT,
+            Options::ENABLE_SUBSCRIPT,
+            Options::ENABLE_WIKILINKS,
+        ];
+        let texts = [
+            "~~Scenario:~~ x.",
+            "Expected behavior:\n- [x] y.",
+            "A \"b\" -- c.",
+            "# Scenario: x {#a}\n\nScenario: y. {#b}",
+            "$$\n\nScenario: x.\n\n$$",
+            "> [!NOTE]\n\nScenario: x.",
+            "A^b^ ~c~.",
+            "[[Scenario: x]]",
+        ];
+        for option in options {
+            for text in texts {
+                assert_eq!(read(text, option), blocks(text), "{option:?} {text:?}");
+            }
+        }
+    }
+
+    /// The tool's manifest pins its reader of `CommonMark` exactly, under its own name, with no feature.
+    ///
+    /// Scenario: the tool's manifest as the tree holds it, read for every line
+    /// that is no comment and names `pulldown-cmark`.
+    ///
+    /// Expected behavior:
+    /// - one line names it, and it requires version `=0.13.6` with the
+    ///   default features off and no other.
+    #[test]
+    fn the_tool_s_manifest_pins_its_reader_exactly_under_its_own_name_with_no_feature() {
+        let named: Vec<&str> = include_str!("../../Cargo.toml")
+            .lines()
+            .filter(|line| !line.trim_start().starts_with('#') && line.contains("pulldown-cmark"))
+            .collect();
+
+        assert_eq!(
+            named,
+            [r#"pulldown-cmark = { version = "=0.13.6", default-features = false }"#]
+        );
+    }
+}
+
+=== /r/tools/xtask/src/rules/planted/reader.rs
+// SPDX-License-Identifier: Apache-2.0
+//! A planted module, not compiled: a second reader of Markdown beside the
+//! adapter, naming `pulldown_cmark` in each way a module can, and in a doc
+//! and a string, which read nothing.
+
+use pulldown_cmark::{Event, Parser};
+
+extern crate pulldown_cmark as cm;
+
+/// Returns the count of events in `text`, read by `pulldown_cmark`.
+fn count(text: &str) -> usize {
+    let events = pulldown_cmark::Parser::new(text);
+    let name = "pulldown_cmark";
+    events.count() + name.len()
+}
+
+/// Returns the first event of `text`.
+fn first(text: &str) -> Option<pulldown_cmark::Event<'_>> {
+    Parser::new(text).next()
+}
+
+/// Returns the options shown.
+fn shown() -> String {
+    format!("{:?}", pulldown_cmark::Options::empty())
+}
+
+/// Returns the blocks of `text`, through what the adapter gives again.
+fn again(text: &str) -> usize {
+    crate::rules::commonmark::Reader::new(text).count()
+}
+
+=== /r/tools/xtask/src/rules/ast-grep/rules/commonmark-name.yml
+# SPDX-License-Identifier: Apache-2.0
+# The reader of CommonMark, `pulldown_cmark`, named anywhere in the tool's
+# sources but its one adapter, `rules/commonmark.rs`, is a second reader of
+# Markdown growing beside the first. The rule sees the crate's name as a
+# name of the code: in a `use`, an `extern crate`, a path in an expression
+# or a type, and the tokens of a macro or an attribute. It does not see the
+# name in a comment, a doc or a string, which reads nothing, nor a crate
+# renamed in the manifest, which the adapter's test of the manifest refuses.
+# What the adapter gives the rest of the tool is `commonmark-use`'s. The
+# findings carry the stage's own id, which its `metadata` names.
+id: commonmark-name
+language: Rust
+severity: error
+message: The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it.
+note: Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.
+files:
+  - "**/tools/xtask/**/*.rs"
+ignores:
+  - "**/tools/xtask/src/rules/commonmark.rs"
+rule:
+  kind: identifier
+  regex: ^pulldown_cmark$
+metadata:
+  lint: ast-grep
+
+=== /r/tools/xtask/src/rules/ast-grep/tests/commonmark-name-test.yml
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match the rule that the reader of CommonMark is named in
+# its one adapter alone, and each of `invalid` must: each as a module of the
+# tool other than the adapter would hold it.
+id: commonmark-name
+valid:
+  - |
+    use crate::rules::commonmark::{self, Block};
+  - |
+    let blocks = commonmark::blocks(&text);
+  - |
+    /// Read by `pulldown_cmark`, in its adapter.
+    fn read() {}
+  - |
+    let name = "pulldown_cmark";
+  - |
+    let pulldown = cmark::Parser::new(text);
+invalid:
+  - |
+    use pulldown_cmark::{Event, Parser};
+  - |
+    use pulldown_cmark as cm;
+  - |
+    extern crate pulldown_cmark;
+  - |
+    let events = pulldown_cmark::Parser::new(text);
+  - |
+    fn read(event: pulldown_cmark::Event<'_>) {}
+  - |
+    let shown = format!("{:?}", pulldown_cmark::Options::empty());
+  - |
+    #[expect(pulldown_cmark::lint, reason = "a name in an attribute's tokens")]
+    fn read() {}
+
+=== /r/tools/xtask/src/rules/ast-grep/rules/commonmark-use.yml
+# SPDX-License-Identifier: Apache-2.0
+# The one adapter of the reader of CommonMark, `rules/commonmark.rs`, names
+# `pulldown_cmark` in a private `use` alone, so that no item of the reader
+# reaches the rest of the tool through it: a `pub use` of it, under any
+# visibility or name, would let a second file read Markdown with the reader
+# while naming only the adapter, which `commonmark-name` does not see. The
+# rule sees the crate's name anywhere in the adapter but inside a `use` with
+# no visibility: a re-export, a path in a type or an expression, the tokens of
+# a macro. It does not see an item that the private `use` brings in and that
+# a public signature of the adapter shows; review holds that the adapter
+# gives a `Block` alone. The findings carry the stage's own id, which its
+# `metadata` names.
+id: commonmark-use
+language: Rust
+severity: error
+message: The adapter names `pulldown_cmark` outside a private `use`, so an item of the reader can reach the rest of the tool through it.
+note: Bring the reader's items in with a `use` that has no visibility, and give the rest of the tool the adapter's own `Block`.
+files:
+  - "**/tools/xtask/src/rules/commonmark.rs"
+rule:
+  kind: identifier
+  regex: ^pulldown_cmark$
+  not:
+    inside:
+      stopBy: end
+      kind: use_declaration
+      not:
+        has: { kind: visibility_modifier }
+metadata:
+  lint: ast-grep
+
+=== /r/tools/xtask/src/rules/ast-grep/tests/commonmark-use-test.yml
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match the rule that the adapter names the reader of
+# CommonMark in a private `use` alone, and each of `invalid` must: each as
+# the adapter, `rules/commonmark.rs`, would hold it.
+id: commonmark-use
+valid:
+  - |
+    use pulldown_cmark::{Event, Options, Parser, Tag};
+  - |
+    use pulldown_cmark::Options as Extensions;
+  - |
+    mod tests {
+        use super::{Block, Options, blocks};
+    }
+invalid:
+  - |
+    pub use pulldown_cmark::Parser;
+  - |
+    pub(crate) use pulldown_cmark as reader;
+  - |
+    pub use pulldown_cmark::*;
+  - |
+    pub type Event<'a> = pulldown_cmark::Event<'a>;
+  - |
+    fn read(text: &str) { let events = pulldown_cmark::Parser::new(text); }
+  - |
+    mod inner {
+        pub(super) use pulldown_cmark::Event;
+    }
+
+=== end

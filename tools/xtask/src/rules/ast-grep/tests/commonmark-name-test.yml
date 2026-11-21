@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match the rule that the reader of CommonMark is named in
+# its one adapter alone, and each of `invalid` must: each as a module of the
+# tool other than the adapter would hold it.
+id: commonmark-name
+valid:
+  - |
+    use crate::rules::commonmark::{self, Block};
+  - |
+    let blocks = commonmark::blocks(&text);
+  - |
+    /// Read by `pulldown_cmark`, in its adapter.
+    fn read() {}
+  - |
+    let name = "pulldown_cmark";
+  - |
+    let pulldown = cmark::Parser::new(text);
+invalid:
+  - |
+    use pulldown_cmark::{Event, Parser};
+  - |
+    use pulldown_cmark as cm;
+  - |
+    extern crate pulldown_cmark;
+  - |
+    let events = pulldown_cmark::Parser::new(text);
+  - |
+    fn read(event: pulldown_cmark::Event<'_>) {}
+  - |
+    let shown = format!("{:?}", pulldown_cmark::Options::empty());
+  - |
+    #[expect(pulldown_cmark::lint, reason = "a name in an attribute's tokens")]
+    fn read() {}

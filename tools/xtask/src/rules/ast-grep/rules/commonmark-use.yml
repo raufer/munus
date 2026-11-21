@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# The one adapter of the reader of CommonMark, `rules/commonmark.rs`, names
+# `pulldown_cmark` in a private `use` alone, so that no item of the reader
+# reaches the rest of the tool through it: a `pub use` of it, under any
+# visibility or name, would let a second file read Markdown with the reader
+# while naming only the adapter, which `commonmark-name` does not see. The
+# rule sees the crate's name anywhere in the adapter but inside a `use` with
+# no visibility: a re-export, a path in a type or an expression, the tokens of
+# a macro. It does not see an item that the private `use` brings in and that
+# a public signature of the adapter shows; review holds that the adapter
+# gives a `Block` alone. The findings carry the stage's own id, which its
+# `metadata` names.
+id: commonmark-use
+language: Rust
+severity: error
+message: The adapter names `pulldown_cmark` outside a private `use`, so an item of the reader can reach the rest of the tool through it.
+note: Bring the reader's items in with a `use` that has no visibility, and give the rest of the tool the adapter's own `Block`.
+files:
+  - "**/tools/xtask/src/rules/commonmark.rs"
+rule:
+  kind: identifier
+  regex: ^pulldown_cmark$
+  not:
+    inside:
+      stopBy: end
+      kind: use_declaration
+      not:
+        has: { kind: visibility_modifier }
+metadata:
+  lint: ast-grep

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `TEST-005`: every test carries a docstring in the one form, so that a
 //! reader of a failing test learns what it holds, the situation it sets up
-//! and what it expects. The rule holds three parts, in their order: a first
-//! line that is not empty; the label `Scenario:` opening a paragraph; and the
-//! label `Expected behavior:` followed by at least one item. It gives one
-//! finding for each test, at the test's line, naming every part missing, with
-//! the doc's skeleton as the fix. It judges the form alone: the items'
-//! punctuation, and whether each item is asserted, are review's.
+//! and what it expects. The rule holds three parts, in their order, read from
+//! the doc's blocks as `CommonMark` reads them: a first paragraph that opens
+//! with neither label; a paragraph that opens with the label `Scenario:`; and
+//! the label `Expected behavior:` as a paragraph by itself, followed by a list
+//! with at least one item ([`form`] states each). It gives one finding for
+//! each test, at the test's line, naming every part missing, with the doc's
+//! skeleton as the fix. It judges the form alone: the items' punctuation, and
+//! whether each item is asserted, are review's.
 //!
 //! ast-grep, the tree's one reader of syntax, reads the tests and their docs
 //! for it, inside the stage `ast-grep` and over the same crates; this module
@@ -20,12 +22,9 @@
 //!   function inside a function's body or a `const` block is none, since the
 //!   harness does not collect it.
 //! - **Its doc** is its `///` lines, above its attributes or between them and
-//!   `fn`, other attributes and comments among them. A block comment or a
-//!   `doc` attribute reads as no doc. Each line is read without its marker and
-//!   the spaces after it.
-//! - **`Scenario:`** opens a line whose line above is empty; **`Expected
-//!   behavior:`** opens a line; **an item** is a later line that opens with
-//!   `- `. A part may run over several lines.
+//!   `fn`, other attributes and comments among them, as rustdoc reads them:
+//!   each line without its marker, then without the margin that every line
+//!   opens with. A block comment or a `doc` attribute reads as no doc.
 //! - **Not seen:** a test that a macro makes (a property test's block, a table
 //!   macro), which is no function to a reader of syntax; review holds it. A
 //!   doc test is an example, and owes none.
@@ -33,6 +32,8 @@
 //! What a language gives the rule is a [`Language`]: how its tests and their
 //! docs are read, and where its fix says a doc sits. The parts, their order
 //! and the finding's words are every language's.
+//!
+//! [`form`]: crate::rules::form
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -41,20 +42,12 @@ use serde_json::Value;
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, relative};
+use crate::rules::form::{self, EXPECTED, SCENARIO};
 use crate::stage::tool::Tool;
 use crate::system::{Invocation, Parser, System};
 
 /// The id of a test whose docstring is missing or not in the form.
 pub const LINT: &str = "TEST-005";
-
-/// The label that opens the scenario's paragraph.
-const SCENARIO: &str = "Scenario:";
-
-/// The label that opens the list of what the test expects.
-const EXPECTED: &str = "Expected behavior:";
-
-/// What opens each item of that list.
-const ITEM: &str = "- ";
 
 /// The fix's sentence that every language shares.
 const FIX: &str = "Write the doc in three parts, in this order: a first line that says what the test holds, a paragraph that opens with `Scenario:`, and `Expected behavior:` followed by a list of what must come of it, each item on a line that opens with `- `.";
@@ -93,73 +86,6 @@ pub struct Test {
     pub doc: Vec<String>,
 }
 
-/// Names a part of the form that a doc lacks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Part {
-    /// A first line that is not empty.
-    FirstLine,
-    /// A paragraph that opens with `Scenario:`.
-    Scenario,
-    /// A line that opens with `Expected behavior:`.
-    Expected,
-    /// An item under `Expected behavior:`.
-    Item,
-}
-
-impl Part {
-    /// Returns what the doc holds no part of, as the finding words it.
-    #[must_use]
-    pub const fn words(self) -> &'static str {
-        match self {
-            Self::FirstLine => "no first line that says what the test holds",
-            Self::Scenario => "no paragraph that opens with `Scenario:`",
-            Self::Expected => "no `Expected behavior:` list",
-            Self::Item => "no item under `Expected behavior:`",
-        }
-    }
-}
-
-/// Holds what a doc lacks of the form.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Judged {
-    /// Each part missing, in the form's order.
-    pub missing: Vec<Part>,
-    /// Whether `Expected behavior:` comes before `Scenario:`.
-    pub out_of_order: bool,
-}
-
-/// Returns what the doc of `lines`, each without its marker, lacks of the
-/// form; a doc of no line lacks every part.
-#[must_use]
-pub fn judge(lines: &[String]) -> Judged {
-    let lines: Vec<&str> = lines.iter().map(|line| line.trim_start()).collect();
-    let scenario = lines
-        .windows(2)
-        .position(|pair| matches!(pair, [above, line] if above.trim().is_empty() && line.starts_with(SCENARIO)))
-        .map(|above| above + 1);
-    let expected = lines.iter().position(|line| line.starts_with(EXPECTED));
-    let mut missing = Vec::new();
-    if lines.first().is_none_or(|first| first.trim().is_empty()) {
-        missing.push(Part::FirstLine);
-    }
-    if scenario.is_none() {
-        missing.push(Part::Scenario);
-    }
-    match expected {
-        None => missing.push(Part::Expected),
-        Some(at) => {
-            let later = lines.get(at + 1..).unwrap_or_default();
-            if !later.iter().any(|line| line.starts_with(ITEM)) {
-                missing.push(Part::Item);
-            }
-        }
-    }
-    Judged {
-        missing,
-        out_of_order: matches!((scenario, expected), (Some(scenario), Some(expected)) if expected < scenario),
-    }
-}
-
 /// Returns what happened to the test named `name` whose doc is `lines`, as
 /// the finding words it, or `None` when the doc is in the form.
 #[must_use]
@@ -169,7 +95,7 @@ pub fn message(name: &str, lines: &[String]) -> Option<String> {
             "The test `{name}` has no doc, so nothing states its scenario or what it expects."
         ));
     }
-    let judged = judge(lines);
+    let judged = form::judge(lines);
     let mut said = Vec::new();
     let words: Vec<&str> = judged.missing.iter().map(|part| part.words()).collect();
     match words.as_slice() {
@@ -298,10 +224,10 @@ mod tests {
     /// form with an indented item; each part missing alone, a first line of
     /// spaces among them; the labels out of order; two and three parts
     /// missing; two missing with the labels out of order; a `Scenario:` with
-    /// no empty line above it; a first line that opens with `Scenario:`; each
-    /// label written inside a sentence and opening no line; and a line that
-    /// opens with `- ` above `Expected behavior:`, none below it. What varies
-    /// is the doc.
+    /// no empty line above it; a first line that opens with `Scenario:`, which
+    /// is no first line; each label written inside a sentence and opening no
+    /// line; and a line that opens with `- ` above `Expected behavior:`, a
+    /// paragraph and no item below it. What varies is the doc.
     ///
     /// Expected behavior:
     /// - each doc gives the words beside it, and the docs in the form give
@@ -327,7 +253,7 @@ mod tests {
                 Some("holds no `Expected behavior:` list."),
             ),
             (
-                "A.\n\nScenario: x.\n\nExpected behavior:\nnone.",
+                "A.\n\nScenario: x.\n\nExpected behavior:\n\nnone.",
                 Some("holds no item under `Expected behavior:`."),
             ),
             (
@@ -358,7 +284,7 @@ mod tests {
             ),
             (
                 "Scenario: x.\n\nExpected behavior:\n- y.",
-                Some("holds no paragraph that opens with `Scenario:`."),
+                Some("holds no first line that says what the test holds."),
             ),
             (
                 "A.\n\nIt names Scenario: inside a sentence.\n\nExpected behavior:\n- y.",
@@ -369,7 +295,7 @@ mod tests {
                 Some("holds no `Expected behavior:` list."),
             ),
             (
-                "A.\n\nScenario: x.\n- an item above the label.\n\nExpected behavior:\nnone.",
+                "A.\n\nScenario: x.\n- an item above the label.\n\nExpected behavior:\n\nnone.",
                 Some("holds no item under `Expected behavior:`."),
             ),
         ];

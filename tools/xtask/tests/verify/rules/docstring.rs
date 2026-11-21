@@ -86,16 +86,17 @@ fn a_test_with_no_doc_or_only_a_block_comment_or_a_doc_attribute_has_none() {
 /// Scenario: a recorded change plants a module of seven tests, each doc short
 /// of the form by one thing: an empty first line; no `Scenario:`; a
 /// `Scenario:` with no empty line above it; a first line that opens with
-/// `Scenario:`; no `Expected behavior:`; no item under it, its one line
-/// opening with no `- `; and `Expected behavior:` above `Scenario:`.
+/// `Scenario:`; no `Expected behavior:`; a line with no `- ` under it in its
+/// paragraph; and `Expected behavior:` above `Scenario:`.
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1;
 /// - its findings are seven `TEST-005`, one at each test's `fn`, in the
 ///   module's order;
-/// - each names its one part missing, the two docs whose `Scenario:` opens
-///   no paragraph and the first line that opens with it among them, or says
-///   that the doc states `Expected behavior:` before `Scenario:`.
+/// - each names its one part missing: the first paragraph that opens with
+///   `Scenario:` is no first line, and the label with a line under it in
+///   its paragraph is no `Expected behavior:` list; or it says that the doc
+///   states `Expected behavior:` before `Scenario:`.
 #[test]
 fn each_part_missing_alone_and_the_labels_out_of_order_are_one_finding_each() {
     let case = include_str!("../cases/docstrings/parts.txt");
@@ -120,9 +121,9 @@ fn each_part_missing_alone_and_the_labels_out_of_order_are_one_finding_each() {
             "holds no first line that says what the test holds.",
             "holds no paragraph that opens with `Scenario:`.",
             "holds no paragraph that opens with `Scenario:`.",
-            "holds no paragraph that opens with `Scenario:`.",
+            "holds no first line that says what the test holds.",
             "holds no `Expected behavior:` list.",
-            "holds no item under `Expected behavior:`.",
+            "holds no `Expected behavior:` list.",
             "states `Expected behavior:` before `Scenario:`.",
         ]
     );
@@ -131,16 +132,16 @@ fn each_part_missing_alone_and_the_labels_out_of_order_are_one_finding_each() {
 /// A doc missing several parts is one finding that names each.
 ///
 /// Scenario: a recorded change plants a module of three tests: one whose doc
-/// is its first line alone; one whose first line is empty and that holds no
-/// label; and one whose first line is empty and whose `Expected behavior:`,
-/// holding no item, stands above `Scenario:`.
+/// is its first line alone; one whose doc line above its first paragraph is
+/// empty, which makes no block, and that holds no label; and one whose first
+/// line is empty and whose `Expected behavior:`, holding no item, stands
+/// above `Scenario:`.
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1;
 /// - it gives one `TEST-005` finding for each test, at its `fn`;
-/// - the first names two parts joined by "and", the second three as "no A,
-///   no B and no C", and the third two parts and then the order, each
-///   asserted whole.
+/// - the first two each name two parts joined by "and", and the third two
+///   parts and then the order, each asserted whole.
 #[test]
 fn a_doc_missing_several_parts_is_one_finding_that_names_each() {
     let case = include_str!("../cases/docstrings/several.txt");
@@ -160,7 +161,7 @@ fn a_doc_missing_several_parts_is_one_finding_that_names_each() {
         said,
         [
             " of the test `a_test_with_a_first_line_alone` holds no paragraph that opens with `Scenario:` and no `Expected behavior:` list.",
-            " of the test `a_test_with_no_part_of_the_form` holds no first line that says what the test holds, no paragraph that opens with `Scenario:` and no `Expected behavior:` list.",
+            " of the test `a_test_with_no_part_of_the_form` holds no paragraph that opens with `Scenario:` and no `Expected behavior:` list.",
             " of the test `a_test_with_two_parts_missing_and_its_labels_out_of_order` holds no first line that says what the test holds and no item under `Expected behavior:`, and states `Expected behavior:` before `Scenario:`.",
         ]
     );
@@ -242,6 +243,128 @@ fn a_test_under_a_cfg_attr_up_to_three_deep_is_read_and_a_fourth_or_its_conditio
     );
 }
 
+/// A label or an item inside a code block or a block quote counts for nothing, and a doc in the form beside one owes nothing.
+///
+/// Scenario: a recorded change plants a module of eleven tests whose docs are
+/// each in the form line by line. In eight a label or the item stands in
+/// another block: `Scenario:` in a fence of backticks and as indented code;
+/// `Expected behavior:` in a fence of tildes and as indented code; the item
+/// in a fence of four backticks, as indented code and in a block quote; and
+/// the whole doc in one fence. Three are in the form: one beside a fence that
+/// holds labels, one with a later list in a fence, and one with every line
+/// four spaces in.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - its findings are eight `TEST-005`, one at the `fn` of each test whose
+///   label or item stands in another block, in the module's order, and none
+///   for the three docs in the form;
+/// - each names the one part that its block hides, and the doc wholly inside
+///   a fence names all three.
+#[test]
+fn a_label_or_an_item_inside_a_code_block_or_a_block_quote_counts_for_nothing() {
+    let case = include_str!("../cases/docstrings/blocks.txt");
+
+    let found = found_at_their_tests(case);
+
+    let lines: Vec<&str> = found.iter().map(|(head, _)| head.as_str()).collect();
+    let at = "[TEST-005] tools/xtask/src/rules/planted/blocks.rs";
+    assert_eq!(
+        lines,
+        [17, 30, 44, 55, 67, 79, 92, 104].map(|line| format!("{at}:{line}"))
+    );
+    let (_, _, printed) = recorded(case);
+    let said: Vec<&str> = printed
+        .iter()
+        .filter_map(|line| line.split_once("` ")?.1.split_once(" — fix: "))
+        .map(|(what, _)| what)
+        .collect();
+    let scenario = "holds no paragraph that opens with `Scenario:`.";
+    let expected = "holds no `Expected behavior:` list.";
+    let item = "holds no item under `Expected behavior:`.";
+    assert_eq!(
+        said,
+        [
+            scenario,
+            expected,
+            item,
+            scenario,
+            expected,
+            item,
+            "holds no first line that says what the test holds, no paragraph that opens with `Scenario:` and no `Expected behavior:` list.",
+            item,
+        ]
+    );
+}
+
+/// What the rule `commonmark-name` says of a reader named outside its adapter.
+const NAMED: &str = "The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it. — fix: Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.";
+
+/// What the rule `commonmark-use` says of an adapter that gives the reader out.
+const GIVEN: &str = "The adapter names `pulldown_cmark` outside a private `use`, so an item of the reader can reach the rest of the tool through it. — fix: Bring the reader's items in with a `use` that has no visibility, and give the rest of the tool the adapter's own `Block`.";
+
+/// The reader of `CommonMark` named outside its one adapter, or given out by it, is a finding of the stage.
+///
+/// Scenario: a recorded change plants a second reader beside the adapter,
+/// which names `pulldown_cmark` in a `use`, an `extern crate`, a path in an
+/// expression, a type and a macro's tokens, and in a doc and a string; and it
+/// adds to the adapter a re-export of the reader under another name, which
+/// the second reader reaches through the adapter.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - its findings are six `[ast-grep]`, each whole: one at the adapter's
+///   re-export, which says the adapter names the reader outside a private
+///   `use`, and five in the second reader, at each line that names the crate
+///   as code, which say it is named outside its one adapter; none at the
+///   doc, the string or the use through the adapter;
+/// - each finding's line of its planted file names `pulldown_cmark`;
+/// - the case holds the two rules as the tree holds them.
+#[test]
+fn the_reader_named_outside_its_one_adapter_or_given_out_by_it_is_a_finding() {
+    let case = include_str!("../cases/docstrings/adapter.txt");
+    let (fake, _, _) = recorded(case);
+
+    let heads = replayed(case);
+
+    let adapter = "tools/xtask/src/rules/commonmark.rs";
+    let reader = "tools/xtask/src/rules/planted/reader.rs";
+    let mut expected = vec![format!("[ast-grep] {adapter}:15: {GIVEN}")];
+    expected.extend([6, 8, 12, 18, 24].map(|line| format!("[ast-grep] {reader}:{line}: {NAMED}")));
+    let (_, _, printed) = recorded(case);
+    assert_eq!(printed, expected);
+    for head in heads {
+        let (path, at) = head
+            .trim_start_matches("[ast-grep] ")
+            .rsplit_once(':')
+            .unwrap_or_default();
+        let text = fake
+            .files
+            .iter()
+            .find(|(file, _)| file.ends_with(path))
+            .and_then(|(_, text)| text.lines().nth(at.parse::<usize>().ok()? - 1))
+            .unwrap_or_default();
+        assert!(text.contains("pulldown_cmark"), "{head}: {text}");
+    }
+    for (rule, held) in [
+        (
+            "commonmark-name.yml",
+            include_str!("../../../src/rules/ast-grep/rules/commonmark-name.yml"),
+        ),
+        (
+            "commonmark-use.yml",
+            include_str!("../../../src/rules/ast-grep/rules/commonmark-use.yml"),
+        ),
+    ] {
+        let recorded = fake
+            .files
+            .iter()
+            .find(|(file, _)| file.ends_with(rule))
+            .map(|(_, text)| text.as_str());
+        assert_eq!(recorded, Some(held), "{rule}");
+    }
+}
+
 /// `TEST-005` is never a known finding.
 ///
 /// Scenario: the recorded module of tests with no doc, and a `known.toml`
@@ -278,7 +401,7 @@ fn test_005_is_never_a_known_finding() {
 }
 
 /// The recorded cases, each beside its name.
-const CASES: [(&str, &str); 6] = [
+const CASES: [(&str, &str); 7] = [
     ("no-doc", include_str!("../cases/docstrings/no-doc.txt")),
     ("parts", include_str!("../cases/docstrings/parts.txt")),
     ("several", include_str!("../cases/docstrings/several.txt")),
@@ -288,11 +411,12 @@ const CASES: [(&str, &str); 6] = [
         include_str!("../cases/docstrings/owes-nothing.txt"),
     ),
     ("cfg-attr", include_str!("../cases/docstrings/cfg-attr.txt")),
+    ("blocks", include_str!("../cases/docstrings/blocks.txt")),
 ];
 
 /// Each case was recorded by the rules that the tree holds, so that a change to them is recorded again.
 ///
-/// Scenario: the six recorded cases, each holding the file of rules by
+/// Scenario: the seven recorded cases of docs, each holding the file of rules by
 /// which its real scan ran, beside that file as the tree holds it. What
 /// varies is the case.
 ///
