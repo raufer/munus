@@ -124,16 +124,20 @@ pub enum Region {
         /// The segments.
         prefix: Name,
     },
-    /// Every seat whose point lies between two, both included.
+    /// Every seat whose point is a number from the first up to and not including the last,
+    /// `within` an exact type, as a slot is within a room (§3.1). A seat's point lies in it where
+    /// it is the type, a `/`, and the number in decimal with no leading zero.
     Interval {
         /// The space.
         space: Space,
         /// The role.
         role: Name,
-        /// The first point.
-        from: Name,
-        /// The last point.
-        to: Name,
+        /// The exact type the points are within.
+        within: Name,
+        /// The first point, included.
+        from: u64,
+        /// The point it runs up to, not included.
+        to: u64,
     },
     /// Every seat of the role.
     All {

@@ -15,13 +15,13 @@ use alloc::vec::Vec;
 use crate::parties::acting;
 use crate::parties::capacity::{self, InCapacity};
 use crate::saying::task::{self, Position};
-use crate::seats::read;
+use crate::seats::{read, region};
 use crate::shape::ask::{Decider, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::Envelope;
 use crate::shape::ledger::{Carried, Grouped, Id, Measure, Meter, Name, Time};
 use crate::shape::parties::{Capacity, Credential, Party, Principal};
 use crate::shape::saying::Message;
-use crate::shape::seats::{Hold, Holder, Region, Seat, Token};
+use crate::shape::seats::{Hold, Holder, Seat, Token};
 use crate::shape::task::Task;
 use crate::shape::turn::Served;
 
@@ -253,9 +253,9 @@ fn hold_seen(
     seat: &Seat,
     round: &mut Round<'_>,
 ) -> Result<Seen, Stop> {
-    let (holder, region) = read::held(hold);
+    let (holder, covered) = read::held(hold);
     let holds = match holder {
-        Holder::Principal(who) => who == principal && *region == Region::Seat(seat.clone()),
+        Holder::Principal(who) => who == principal && region::covers(covered, seat),
         Holder::Seat(who) => who == seat,
     };
     if !holds {
