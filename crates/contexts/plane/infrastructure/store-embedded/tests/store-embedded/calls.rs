@@ -181,17 +181,18 @@ fn a_step_whose_fact_covers_a_prefix_or_an_interval_of_seats_is_not_built_and_wr
     }
 }
 
-/// The reads by a prefix, by an interval and by due time, and every call of three groups, the
-/// courier's, followers' and the operator's, are not built.
+/// The reads by a prefix, by an interval and by due time, what is due, a follower's saved cursor
+/// and every call of the operator are not built.
 ///
 /// Scenario: a store in memory asked to read by the seats of a role whose point begins with `x`,
-/// by those from `a` to `m`, and by a due time, for what is due, for a feed, to save and read a
-/// cursor, and for a backup, a restore, an export and an import.
+/// by those from `a` to `m`, and by a due time, for what is due, to save and read a follower's
+/// cursor, and for a backup, a restore, an export and an import. The feed is built, and the
+/// storage suite's group of followers holds it.
 ///
 /// Expected behavior:
-/// - each of the eleven answers `not_built`.
+/// - each of the ten answers `not_built`.
 #[test]
-fn the_reads_by_a_prefix_an_interval_and_due_time_and_three_groups_are_not_built() {
+fn the_reads_the_courier_a_saved_cursor_and_the_operator_that_are_not_built_answer_so() {
     let store = opened("unbuilt");
     let (a, follower, lock) = (
         space(),
@@ -215,7 +216,6 @@ fn the_reads_by_a_prefix_an_interval_and_due_time_and_three_groups_are_not_built
         drive(store.read(&a, By::Region(interval))).err(),
         drive(store.read(&a, By::Due(Time(5)))).err(),
         drive(store.due(Time(5), 10)).err(),
-        drive(store.feed(&a, at(0, 0), 10)).err(),
         drive(store.save(&follower, &a, at(0, 0))).err(),
         drive(store.cursor(&follower, &a)).err(),
     ];
@@ -226,7 +226,7 @@ fn the_reads_by_a_prefix_an_interval_and_due_time_and_three_groups_are_not_built
         drive(store.import(&mut Nowhere, Era(1))).err(),
     ];
 
-    assert_eq!(reads, [Some(Error::NotBuilt); 7]);
+    assert_eq!(reads, [Some(Error::NotBuilt); 6]);
     assert_eq!(operator, [Some(Error::NotBuilt); 4]);
 }
 

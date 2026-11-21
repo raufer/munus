@@ -56,6 +56,8 @@ Two cases must fail on every such store, so that the harness is known to bite:
 - a child that says a step was acknowledged before it commits it;
 - the store opened with its journal switched off, or its nearest setting.
 
+The embedded store on a file answers a commit once it is flushed: on Linux the flush is whole, and on macOS it reaches the drive, whose own cache a power cut can lose.
+
 ## The one commit
 
 A step carries:

@@ -1,0 +1,361 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The place on a file: the one opener that makes the file, the opening of a store made before,
+//! and the connections of the handles opened on it.
+//!
+//! The file's journal is SQLite's write-ahead log, with every commit flushed: `synchronous` is
+//! `FULL`, so a commit answers only once its frames are flushed to the log. On macOS the flush
+//! is the system's `fsync`, which leaves the drive's own cache to the drive, so a power cut can
+//! lose what that cache held; on Linux it is flushed whole. The write-ahead log is the one
+//! setting a database keeps in its own header, so it is set once, by [`File::new`], before any
+//! other connection opens the file: connections that open a new file at once and each set it
+//! answer `SQLITE_BUSY`, which no busy timeout waits out. Every other connection only reads it.
+//!
+//! Every connection takes its busy timeout before its first statement, and then every setting it
+//! depends on is read back and compared exactly: the journal's mode, the synchronisation, the
+//! busy timeout. A connection that answers another value is refused, since a commit on it would
+//! be answered before it is flushed, and no kill of a process shows that. A connection is
+//! refused too when the file's schema is of another version than the one the store reads. An
+//! opening that answers `SQLITE_BUSY` is made again, a bounded number of times, and on no other
+//! failure.
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use rusqlite::{Connection, ErrorCode, OpenFlags};
+use store::Error;
+
+use crate::fault::fault;
+use crate::handle::{BUSY, Kept, Shared};
+use crate::{Clock, Embedded, schema};
+
+/// How many times an opening is made before an `SQLITE_BUSY` is answered as unavailable.
+const ATTEMPTS: u32 = 3;
+
+/// SQLite's word for the write-ahead log, as `journal_mode` answers it.
+const WRITE_AHEAD: &str = "wal";
+
+/// SQLite's number for `synchronous = FULL`.
+const FULL: i64 = 2;
+
+/// Names why a store on a file was not opened.
+///
+/// # Examples
+///
+/// ```
+/// use munus_store_embedded::Unopened;
+///
+/// let older = Unopened::Version { holds: 3, reads: 4 };
+/// assert_eq!(
+///     older.to_string(),
+///     "the file holds the store's schema at version 3, and the store reads version 4"
+/// );
+/// assert_eq!(store::Error::from(older), store::Error::Unreadable);
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unopened {
+    /// What the store answers in place of an opening: SQLite failed, or the file is missing.
+    Store(Error),
+    /// The file holds the schema at another version than the one the store reads, which
+    /// moving a file forward, a command of the host's, would bring it to.
+    Version {
+        /// The version the file holds, as `user_version` says it.
+        holds: i64,
+        /// The version the store reads: the number of its migrations.
+        reads: i64,
+    },
+    /// A connection answers a setting with another value than the one the store gives it.
+    Setting {
+        /// The setting, as SQLite names it.
+        setting: &'static str,
+        /// What the connection answered.
+        answered: String,
+        /// What the store gives it.
+        given: String,
+    },
+}
+
+impl fmt::Display for Unopened {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Store(error) => write!(formatter, "{error}"),
+            Self::Version { holds, reads } => write!(
+                formatter,
+                "the file holds the store's schema at version {holds}, and the store reads \
+                 version {reads}"
+            ),
+            Self::Setting {
+                setting,
+                answered,
+                given,
+            } => write!(
+                formatter,
+                "a connection answers `{setting}` as `{answered}`, where the store gives it \
+                 `{given}`"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for Unopened {}
+
+impl From<Unopened> for Error {
+    /// Returns what the port answers for a store not opened: what the store answered, a schema
+    /// of another version as unreadable, and a setting not taken as unavailable.
+    fn from(unopened: Unopened) -> Self {
+        match unopened {
+            Unopened::Store(error) => error,
+            Unopened::Version { .. } => Self::Unreadable,
+            Unopened::Setting { .. } => Self::Unavailable,
+        }
+    }
+}
+
+/// Holds a store on a file at its path, which handles are opened on.
+///
+/// # Examples
+///
+/// ```no_run
+/// use std::path::Path;
+///
+/// use kernel::shape::ledger::Time;
+/// use munus_store_embedded::{Clock, File};
+///
+/// struct Noon;
+///
+/// impl Clock for Noon {
+///     fn now(&self) -> Time {
+///         Time(43_200)
+///     }
+/// }
+///
+/// let made = File::new(Path::new("ledger.db"), Noon)?;
+/// let store = made.open()?;
+/// let again = File::at(Path::new("ledger.db"), Noon)?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Debug)]
+pub struct File<C> {
+    /// What the place shares with its handles.
+    shared: Arc<Shared<C>>,
+    /// The file's path.
+    path: PathBuf,
+    /// How each connection on it is opened.
+    journal: Journal,
+}
+
+/// Names how a connection on a file is opened: in the write-ahead log, as every store's, or with
+/// no journal, the kill harness's control alone, which only the crate's tests can open.
+#[derive(Clone, Copy, Debug)]
+enum Journal {
+    /// In the write-ahead log, its settings read back.
+    WriteAhead,
+    /// With no journal.
+    #[cfg(test)]
+    Off,
+}
+
+impl<C: Clock> File<C> {
+    /// Returns a new store on a file at `path`, which holds none: it makes the file, sets the
+    /// write-ahead log before any other connection opens it, and makes the schema.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unavailable`] when SQLite cannot make the file, when a setting is not taken, or
+    /// when the file already holds a store.
+    pub fn new(path: &Path, clock: C) -> Result<Self, Error> {
+        let mut opener = again(|| made(path))?;
+        schema::make(&mut opener)?;
+        drop(opener);
+        Ok(Self::kept(path, Journal::WriteAhead, clock))
+    }
+
+    /// Returns a store made before on a file at `path`, which a handle of another process may
+    /// hold at once.
+    ///
+    /// # Errors
+    ///
+    /// [`Unopened::Store`] when the file is missing or SQLite fails; [`Unopened::Setting`] when
+    /// a connection on it does not take a setting, the write-ahead log among them;
+    /// [`Unopened::Version`] when it holds the schema at another version.
+    pub fn at(path: &Path, clock: C) -> Result<Self, Unopened> {
+        drop(connect(path)?);
+        Ok(Self::kept(path, Journal::WriteAhead, clock))
+    }
+
+    /// Returns a handle on the store, a connection of its own.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unavailable`] when SQLite cannot open the connection or it does not take a
+    /// setting; [`Error::Unreadable`] when the file holds the schema at another version.
+    pub fn open(&self) -> Result<Embedded<C>, Error> {
+        let connection = match self.journal {
+            Journal::WriteAhead => connect(&self.path)?,
+            #[cfg(test)]
+            Journal::Off => unjournalled(&self.path)?,
+        };
+        Ok(Embedded::on(&self.shared, connection))
+    }
+
+    /// Returns the place on the file at `path`, each connection opened as `journal` says.
+    fn kept(path: &Path, journal: Journal, clock: C) -> Self {
+        Self {
+            shared: Arc::new(Shared {
+                kept: Kept::File,
+                clock,
+            }),
+            path: path.to_owned(),
+            journal,
+        }
+    }
+
+    /// Returns a store made before on a file at `path`, each connection opened with no journal:
+    /// the kill harness's control alone, which must break it.
+    #[cfg(test)]
+    pub(crate) fn unjournalled(path: &Path, clock: C) -> Result<Self, Error> {
+        drop(unjournalled(path)?);
+        Ok(Self::kept(path, Journal::Off, clock))
+    }
+}
+
+/// Holds why one opening failed: SQLite's failure, which may be `SQLITE_BUSY`, or a refusal.
+#[derive(Debug)]
+pub(crate) enum Attempt {
+    /// SQLite failed.
+    Failed(rusqlite::Error),
+    /// The connection or the file was refused.
+    Refused(Unopened),
+}
+
+impl From<rusqlite::Error> for Attempt {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Failed(error)
+    }
+}
+
+/// Returns what an opening gives, made again where it answered `SQLITE_BUSY`, at most
+/// [`ATTEMPTS`] times in all; any other failure, and a refusal, is answered at once.
+pub(crate) fn again<T>(mut attempt: impl FnMut() -> Result<T, Attempt>) -> Result<T, Unopened> {
+    let mut made = 1;
+    loop {
+        match attempt() {
+            Ok(opened) => return Ok(opened),
+            Err(Attempt::Failed(failure))
+                if made < ATTEMPTS
+                    && failure.sqlite_error_code() == Some(ErrorCode::DatabaseBusy) =>
+            {
+                made += 1;
+            }
+            Err(Attempt::Failed(failure)) => return Err(Unopened::Store(fault(failure))),
+            Err(Attempt::Refused(refused)) => return Err(refused),
+        }
+    }
+}
+
+/// Returns a connection on a store made before on a file at `path`, with its settings read back
+/// and the schema's version held, made again where it answered `SQLITE_BUSY`.
+pub(crate) fn connect(path: &Path) -> Result<Connection, Unopened> {
+    again(|| {
+        let connection = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        let connection = settled(connection, settings)?;
+        held(&connection)?;
+        Ok(connection)
+    })
+}
+
+/// Returns the opener's connection on a new file at `path`: it makes the file and sets the
+/// write-ahead log, and its settings are read back.
+fn made(path: &Path) -> Result<Connection, Attempt> {
+    let connection = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    settled(connection, |connection| {
+        settings(connection)?;
+        // The mode the journal took is read back with the other settings.
+        connection
+            .pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get::<_, String>(0))
+            .map(drop)
+    })
+}
+
+/// Gives a connection the settings every connection takes: the busy timeout first, before any
+/// statement, then the synchronisation and temporary data in memory.
+pub(crate) fn settings(connection: &Connection) -> Result<(), rusqlite::Error> {
+    connection.busy_timeout(BUSY)?;
+    connection.pragma_update(None, "synchronous", "FULL")?;
+    connection.pragma_update(None, "temp_store", "MEMORY")
+}
+
+/// Returns `connection` once `settle` has given it its settings and each is read back as the
+/// store gives it: the journal's mode, the synchronisation and the busy timeout.
+pub(crate) fn settled(
+    connection: Connection,
+    settle: impl FnOnce(&Connection) -> Result<(), rusqlite::Error>,
+) -> Result<Connection, Attempt> {
+    settle(&connection)?;
+    let journal: String = connection.query_row("PRAGMA journal_mode", [], |row| row.get(0))?;
+    exactly("journal_mode", journal.as_str(), WRITE_AHEAD)?;
+    let synchronous: i64 = connection.query_row("PRAGMA synchronous", [], |row| row.get(0))?;
+    exactly("synchronous", synchronous, FULL)?;
+    let busy: i64 = connection.query_row("PRAGMA busy_timeout", [], |row| row.get(0))?;
+    exactly(
+        "busy_timeout",
+        busy,
+        i64::try_from(BUSY.as_millis()).unwrap_or(i64::MAX),
+    )?;
+    Ok(connection)
+}
+
+/// Holds that a connection answered a setting as the store gives it.
+fn exactly<T: PartialEq + ToString + Copy>(
+    setting: &'static str,
+    answered: T,
+    given: T,
+) -> Result<(), Attempt> {
+    if answered == given {
+        Ok(())
+    } else {
+        Err(Attempt::Refused(Unopened::Setting {
+            setting,
+            answered: answered.to_string(),
+            given: given.to_string(),
+        }))
+    }
+}
+
+/// Holds that the file holds the schema at the version the store reads.
+fn held(connection: &Connection) -> Result<(), Attempt> {
+    let holds: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    let reads = schema::version();
+    if holds == reads {
+        Ok(())
+    } else {
+        Err(Attempt::Refused(Unopened::Version { holds, reads }))
+    }
+}
+
+/// Returns a connection on a store made before on a file at `path`, with no journal: the kill
+/// harness's control alone, so it holds no check of the journal.
+#[cfg(test)]
+pub(crate) fn unjournalled(path: &Path) -> Result<Connection, Error> {
+    let connection = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(fault)?;
+    settings(&connection).map_err(fault)?;
+    connection
+        .pragma_update_and_check(None, "journal_mode", "OFF", |row| row.get::<_, String>(0))
+        .map_err(fault)?;
+    Ok(connection)
+}
+
+#[cfg(test)]
+mod tests;

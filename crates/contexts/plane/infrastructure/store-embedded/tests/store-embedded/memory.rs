@@ -125,3 +125,22 @@ fn the_store_s_time_is_its_clock_s_and_never_runs_back_when_the_clock_does() {
     assert_eq!(read, [Time(5), Time(9), Time(9), Time(12)]);
     assert_eq!(other, Time(12));
 }
+
+/// A clock past what SQLite's integer holds leaves the store's time unavailable.
+///
+/// Scenario: a store whose clock gives 7 and then 2^63, read twice on one handle: no clock reaches
+/// 2^63 seconds, so such a reading is the clock's failure, and `too_large` is only for a number a
+/// call names (§1.1).
+///
+/// Expected behavior:
+/// - the first read gives 7;
+/// - the second answers `unavailable`.
+#[test]
+fn a_clock_past_what_sqlite_s_integer_holds_leaves_the_store_s_time_unavailable() {
+    let place = Memory::new("time past", Scripted(Mutex::new(vec![7, 1 << 63]))).unwrap();
+    let store = place.open().unwrap();
+
+    let read = [drive(store.time()), drive(store.time())];
+
+    assert_eq!(read, [Ok(Time(7)), Err(Error::Unavailable)]);
+}
