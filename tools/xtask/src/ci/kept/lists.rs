@@ -226,13 +226,14 @@ mod tests {
     /// Scenario: four texts read as nextest's list under the root `/r`: a
     /// list cut in its middle; JSON with no `rust-suites`; a list whose one
     /// binary holds no test; and the list of three tests read under the
-    /// root `/elsewhere`.
+    /// root `/elsewhere`, and under `/r/cr`, which only begins its folder.
     ///
     /// Expected behavior:
     /// - the cut list is refused as not JSON;
     /// - the JSON with no suites is refused for that;
     /// - the empty list is refused as listing no test;
-    /// - the list under another root is refused, naming the suite's folder.
+    /// - the list under each other root is refused, naming the suite's
+    ///   folder.
     #[test]
     fn a_list_that_is_cut_empty_or_elsewhere_is_no_list() {
         let read = |text: &str, root: &str| nextest(text, root, &mut Listed::default());
@@ -252,7 +253,12 @@ mod tests {
             ),
             Err("It lists no test.".to_owned())
         );
-        assert!(read(LIST, "/elsewhere").is_err_and(|why| why.contains("`/r/crates/a`")));
+        for root in ["/elsewhere", "/r/cr"] {
+            assert!(
+                read(LIST, root).is_err_and(|why| why.contains("`/r/crates/a`")),
+                "{root}"
+            );
+        }
     }
 
     /// pytest's collection gives each node id before its summary, and one

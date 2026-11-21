@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Instant;
 
-use xtask::ci::shape::required::REQUIRED;
+use xtask::ci::shape::required::{Held, REQUIRED};
 use xtask::context::{Change, Context, Reads};
 use xtask::stage::Stage;
 use xtask::stages::nextest::Nextest;
@@ -237,4 +237,56 @@ fn the_job_collects_each_model_with_the_pytest_stage_s_own_command_line() {
             .find(|(name, _)| name == "PYTHONDONTWRITEBYTECODE")
     );
     assert_eq!(run.map(|run| run.cwd), Some(PathBuf::from("/r/models/m")));
+}
+
+/// Each listing step moves the checkout to its side before it records the
+/// commit and lists, the base to the plan's base and the change to the
+/// run's own commit.
+///
+/// Scenario: the two listing steps of the job `kept`, as `REQUIRED` states
+/// them, each with its `env:`.
+///
+/// Expected behavior:
+/// - the base's step opens with `git checkout --quiet --detach "$BASE"`,
+///   and `BASE` is the plan's `against`;
+/// - the change's opens with `git checkout --quiet --detach "$CHANGE"`, and
+///   `CHANGE` is the run's `github.sha`;
+/// - in each, the commit is recorded after the checkout and before nextest
+///   lists.
+#[test]
+fn each_listing_step_moves_the_checkout_to_its_side_before_it_lists() {
+    let steps: Vec<&Held> = REQUIRED
+        .iter()
+        .filter(|(job, _)| *job == "kept")
+        .flat_map(|(_, steps)| steps.iter())
+        .filter(|step| step.name.starts_with("List the tests"))
+        .collect();
+    let at = |script: &[&str], part: &str| script.iter().position(|line| line.contains(part));
+
+    assert_eq!(
+        steps
+            .iter()
+            .map(|step| (step.name, step.script.first().copied(), step.env.to_vec()))
+            .collect::<Vec<_>>(),
+        [
+            (
+                "List the tests at the base",
+                Some("git checkout --quiet --detach \"$BASE\""),
+                vec![("BASE", "${{ needs.plan.outputs.against }}")]
+            ),
+            (
+                "List the tests in the change",
+                Some("git checkout --quiet --detach \"$CHANGE\""),
+                vec![("CHANGE", "${{ github.sha }}")]
+            ),
+        ]
+    );
+    for step in &steps {
+        let (name, script) = (step.name, step.script);
+        let (commit, listed) = (at(script, "git rev-parse HEAD"), at(script, "nextest list"));
+        assert!(
+            commit.is_some_and(|commit| commit > 0) && commit < listed,
+            "{name}: {commit:?} {listed:?}"
+        );
+    }
 }
