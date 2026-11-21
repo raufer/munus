@@ -4,9 +4,8 @@
 //! clause 7). A walk of the kernel calls them after each step.
 
 use munus_kernel::ledger::State;
-use munus_kernel::ledger::budget::{self, tree};
+use munus_kernel::ledger::budget::tree;
 use munus_kernel::ledger::measure::{Kind, Summary, folded};
-use munus_kernel::ledger::order;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ledger::{Bookmark, Fact, Outcome};
 use munus_kernel::shape::seats::Hold;
@@ -59,7 +58,7 @@ pub fn p10(state: &State) -> Result<(), String> {
         let Fact::Hold(Hold::Live(live)) = fact else {
             continue;
         };
-        if order::older(live.token.generation, head) {
+        if live.token.generation < head.generation {
             return Err(format!(
                 "P10: the live hold {:?} shows a token of {:?}, older than the head's {:?}",
                 live.id, live.token.generation, head.generation
@@ -86,23 +85,24 @@ pub fn p10(state: &State) -> Result<(), String> {
 }
 
 /// P19, its second sentence: wherever what is used under a budget, with what is allotted under
-/// it, is more than the budget, an overrun is recorded there.
-pub fn p19(state: &State) -> Result<(), String> {
-    match state
-        .budgets
-        .values()
-        .find(|carried| budget::passed(carried) && !carried.overrun)
-    {
-        None => Ok(()),
-        Some(carried) => Err(format!(
-            "P19: {:?} on {:?} is passed, {} used and {} allotted under {}, with no overrun",
-            carried.carrier,
-            carried.budget.meter,
-            carried.used.0,
-            carried.allotted.0,
-            carried.budget.amount.0
-        )),
+/// it, is more than the budget, an overrun is recorded there. What is allotted and used is
+/// computed from scratch from the tree of budgets and `costs`, and "more than" is said here; only
+/// whether an overrun was recorded is read off the numbers kept.
+pub fn p19(state: &State, costs: &[tree::Cost]) -> Result<(), String> {
+    let all: Vec<_> = state.budgets.values().cloned().collect();
+    for carried in &all {
+        let (carrier, meter) = (&carried.carrier, &carried.budget.meter);
+        let allotted = tree::allotted(&all, carrier, meter).0;
+        let used = tree::used(&all, costs, carrier, meter).0;
+        if used + allotted > carried.budget.amount.0 && !carried.overrun {
+            return Err(format!(
+                "P19: {carrier:?} on {meter:?} is passed, {used} used and {allotted} allotted under {}, \
+                 with no overrun",
+                carried.budget.amount.0
+            ));
+        }
     }
+    Ok(())
 }
 
 /// The law of the tree (§1.5): the numbers kept for each budget are those computed from
@@ -143,7 +143,9 @@ pub fn signal_moves_no_revision(before: &State, after: &State) -> Result<(), Str
 }
 
 /// Each measure's law (§1.4): the summary of two runs joined, the earlier first, is the two
-/// runs' summaries combined, and the empty summary changes nothing on either side.
+/// runs' summaries combined, and the empty summary changes nothing on either side. The law is not
+/// the whole of a measure: a depth combined to the shallower, or an age to the later start, keeps
+/// it too, since the least and the greatest both join; what each reads is held apart.
 pub fn joins(kind: Kind, earlier: &[Summary], later: &[Summary]) -> Result<(), String> {
     let whole: Vec<_> = earlier.iter().chain(later).cloned().collect();
     let joined = folded(kind, &whole);

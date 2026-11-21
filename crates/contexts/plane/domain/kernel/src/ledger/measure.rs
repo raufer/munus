@@ -233,13 +233,16 @@ pub fn folded<'a>(kind: Kind, parts: impl IntoIterator<Item = &'a Summary>) -> O
 
 /// Returns whether `window`, read at `now`, holds what was recorded at `at` (§6.2): a rolling
 /// one what was recorded less than its length before `now`; a fixed one what was recorded from
-/// its start and before its end.
+/// its start and before its end. Neither holds what was recorded after `now`: a read can stand
+/// behind a row, where a replay or a decider is given an earlier time than a row's step, and it
+/// counts what was recorded up to the time it is read at.
 #[must_use]
 pub const fn holds(window: Window, now: Time, at: Time) -> bool {
-    match window {
-        Window::Rolling(length) => at.0 <= now.0 && at.0.saturating_add(length.0) > now.0,
-        Window::Fixed { from, to } => at.0 >= from.0 && at.0 < to.0,
-    }
+    at.0 <= now.0
+        && match window {
+            Window::Rolling(length) => at.0.saturating_add(length.0) > now.0,
+            Window::Fixed { from, to } => at.0 >= from.0 && at.0 < to.0,
+        }
 }
 
 /// Returns the sum of the amounts appended to one group of a measure, each at the time of its

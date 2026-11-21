@@ -177,7 +177,8 @@ fn on_a_walk_the_numbers_kept_are_the_tree_s_and_every_budget_passed_is_overrun(
             let state = &walk.space.state;
             kept_is_the_tree(state, &walk.space.costs)
                 .unwrap_or_else(|broke| panic!("seed {seed}, move {step}: {broke}"));
-            p19(state).unwrap_or_else(|broke| panic!("seed {seed}, move {step}: {broke}"));
+            p19(state, &walk.space.costs)
+                .unwrap_or_else(|broke| panic!("seed {seed}, move {step}: {broke}"));
             for key in overrun {
                 assert!(
                     state

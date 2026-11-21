@@ -293,3 +293,62 @@ fn folding_verdicts_puts_each_budget_at_its_last_numbers_and_appends_each_measur
         BTreeMap::from([((measure, group), vec![(Time(7), 3), (Time(9), 2)])])
     );
 }
+
+/// A measure is appended at the time of its verdict's last entry, and a verdict with no entry
+/// appends nothing.
+///
+/// Scenario: a verdict whose entry of the plane, fallen due on its way at revision 1, stands at
+/// time 3, before its act's entry at revision 2 at time 7, and that adds 3 to bo's group of the
+/// measure `spent`; then a verdict refused with nothing fallen due on its way, which makes no
+/// entry, carrying 5 for the same group, folded after it (§1.4, §8.1, step 6).
+///
+/// Expected behavior:
+/// - the group holds 3 at time 7, the time of the act's entry, and not at 3;
+/// - the refused verdict appends nothing to it.
+#[test]
+fn a_measure_is_appended_at_its_verdict_s_last_entry_and_a_verdict_with_none_appends_nothing() {
+    let measure = munus_kernel::shape::ledger::Measure {
+        name: name("spent"),
+    };
+    let group = vec![munus_kernel::shape::ledger::Grouped::Party(
+        munus_kernel::shape::parties::Party::Seat(seat("agent", "bo")),
+    )];
+    let appended = |amount| {
+        vec![munus_kernel::shape::ledger::Appended {
+            measure: measure.clone(),
+            group: group.clone(),
+            amount,
+        }]
+    };
+    let mut stepped = verdict(
+        vec![Entry {
+            time: Time(3),
+            ..entry(1)
+        }],
+        Ok(Entry {
+            time: Time(7),
+            ..entry(2)
+        }),
+        Vec::new(),
+        Vec::new(),
+    );
+    stepped.measures = appended(3);
+    let mut refused = verdict(
+        Vec::new(),
+        Err(Refusal {
+            code: Name("repeat".to_owned()),
+            rule: None,
+            nearest: Vec::new(),
+        }),
+        Vec::new(),
+        Vec::new(),
+    );
+    refused.measures = appended(5);
+
+    let state = [stepped, refused].iter().fold(State::default(), apply);
+
+    assert_eq!(
+        state.measures,
+        BTreeMap::from([((measure, group), vec![(Time(7), 3)])])
+    );
+}

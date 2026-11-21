@@ -2,6 +2,7 @@
 //! The order of a space's entries (§1.1, §9, clause 4) on a walk drawn from a seed: P8, the half
 //! of P10 the ledger owns, and the place a restore takes.
 
+use munus_kernel::ledger::budget::given;
 use munus_kernel::ledger::order::{next, older, restored};
 use munus_kernel::ledger::signal::{Kept, Signalled, kept};
 use munus_kernel::ledger::{State, apply};
@@ -10,11 +11,13 @@ use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::Verdict;
 use munus_kernel::shape::envelope::Declared;
 use munus_kernel::shape::ledger::{
-    Bookmark, Digest, Effect, Entry, Fact, Generation, Id, Outcome, Revision, Signal, Time,
+    Amount, Appended, Bookmark, Budget, Digest, Effect, Entry, Fact, Generation, Grouped, Id,
+    Measure, Meter, Outcome, Revision, Signal, Time,
 };
 use munus_kernel::shape::machine::{Reaction, Refusal};
-use munus_kernel::shape::parties::{Author, Plane};
+use munus_kernel::shape::parties::{Author, Party, Plane};
 use munus_kernel::shape::seats::{Ending, Hold, Lapse};
+use munus_kernel::shape::turn::{Item, Served};
 
 use crate::ledger::properties::{p8, p10};
 use crate::ledger::seeded::Seeded;
@@ -107,7 +110,8 @@ impl Walk {
     }
 
     /// A take of a seat not taken before, after what falls due on its way: its hold's token is
-    /// the place of its entry.
+    /// the place of its entry. Its verdict also declares a role, serves a head, gives a budget and
+    /// appends to a measure, so that the state holds every part a signal must leave as it is.
     fn take(&mut self, seeded: &mut Seeded) -> Move {
         let (due, place) = self.due(seeded, self.head());
         self.taken += 1;
@@ -122,8 +126,42 @@ impl Walk {
             at,
             self.now,
         );
-        let act = entry(at, self.now, Act::Take, Outcome::Admitted, vec![hold]);
-        self.apply(due, Ok(act), vec![Fact::Hold(fact)]);
+        let act = entry(
+            at,
+            self.now,
+            Act::Take,
+            Outcome::Admitted,
+            vec![hold.clone()],
+        );
+        let taken = seat("agent", &format!("k{}", self.taken));
+        let task = Id(format!("task-{}", self.taken));
+        self.fold(&Verdict {
+            due,
+            act: Ok(act),
+            facts: vec![Fact::Role(agent()), Fact::Hold(fact)],
+            measures: vec![Appended {
+                measure: Measure {
+                    name: name("taken"),
+                },
+                group: vec![Grouped::Party(Party::Seat(taken.clone()))],
+                amount: 1,
+            }],
+            budgets: vec![given(
+                task,
+                Budget {
+                    meter: Meter(name("money")),
+                    amount: Amount(i64::try_from(self.taken).unwrap()),
+                    drawn_on: None,
+                },
+            )],
+            heads: vec![Served {
+                seat: taken,
+                word: Item::Task,
+                fact: hold,
+            }],
+            receipt: None,
+            signals: Vec::new(),
+        });
         Move::Verdict
     }
 
@@ -204,7 +242,7 @@ impl Walk {
 
     /// Applies a verdict of `due`, then `act`, carrying `facts`, and keeps the highest revision.
     fn apply(&mut self, due: Vec<Entry>, act: Result<Entry, Refusal>, facts: Vec<Fact>) {
-        let verdict = Verdict {
+        self.fold(&Verdict {
             due,
             act,
             facts,
@@ -213,8 +251,12 @@ impl Walk {
             heads: Vec::new(),
             receipt: None,
             signals: Vec::new(),
-        };
-        self.state = apply(std::mem::take(&mut self.state), &verdict);
+        });
+    }
+
+    /// Folds `verdict`, and keeps the highest revision issued.
+    fn fold(&mut self, verdict: &Verdict) {
+        self.state = apply(std::mem::take(&mut self.state), verdict);
         self.highest = Revision(self.highest.0.max(self.head().revision.0));
     }
 }
@@ -287,4 +329,26 @@ fn on_a_walk_the_order_never_runs_back_and_no_hold_of_an_earlier_generation_stay
             }
         }
     }
+}
+
+/// A token or a cursor is older, and refused, only where its generation is earlier than the
+/// head's.
+///
+/// Scenario: a head at generation 2, revision 9, after a restore; tokens of the generations 1,
+/// 2 and 3 shown against it (§9, clause 4).
+///
+/// Expected behavior:
+/// - the token of generation 1 is older;
+/// - those of generations 2 and 3 are not.
+#[test]
+fn a_token_is_older_only_where_its_generation_is_earlier_than_the_head_s() {
+    let head = Bookmark {
+        generation: Generation(2),
+        revision: Revision(9),
+    };
+
+    assert_eq!(
+        [1, 2, 3].map(|generation| older(Generation(generation), head)),
+        [true, false, false]
+    );
 }

@@ -185,3 +185,31 @@ fn a_window_holds_what_was_recorded_less_than_its_length_before_and_the_read_sum
     assert_eq!(summed(&rows, Window::Rolling(Time(100)), now), 14);
     assert_eq!(summed(&rows, fixed, now), 6);
 }
+
+/// A read holds nothing recorded after the time it is read at, in either kind of window.
+///
+/// Scenario: amounts 1 and 2 appended to one group at the times 50 and 70, read at time 60,
+/// behind the second row, as a replay or a decider given an earlier time reads: over a rolling
+/// window of 60 seconds, and over the fixed window from 0 to 100, whose end is past both rows
+/// (§1.4, §6.2).
+///
+/// Expected behavior:
+/// - neither window holds the row at 70;
+/// - each sums 1, the row at 50 alone.
+#[test]
+fn a_read_holds_nothing_recorded_after_the_time_it_is_read_at() {
+    let rows = [(Time(50), 1), (Time(70), 2)];
+    let now = Time(60);
+    let windows = [
+        Window::Rolling(Time(60)),
+        Window::Fixed {
+            from: Time(0),
+            to: Time(100),
+        },
+    ];
+
+    for window in windows {
+        assert!(!holds(window, now, Time(70)), "{window:?}");
+        assert_eq!(summed(&rows, window, now), 1, "{window:?}");
+    }
+}
