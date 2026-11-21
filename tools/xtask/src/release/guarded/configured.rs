@@ -16,15 +16,19 @@
 //!   refuses a lock it would change (`--locked`), fetches what it names by
 //!   its checksum, and `crates` builds the packages with no credential, which
 //!   the publishing job compares byte for byte;
-//! - `.npmrc`, npm's configuration of the project at the root, and
-//!   `package.json`, which makes a folder npm's project.
+//! - `.npmrc`, npm's configuration of a project, which `publish-npm` reads at
+//!   the root and `chooser` in a folder of its own, and `package.json`,
+//!   which makes a folder npm's project.
 //!
 //! Each is held to a form the stage admits: no `rust-toolchain`; a
 //! `rust-toolchain.toml` whose one table, `toolchain`, names its channel by a
 //! version number, with only `components`, `targets` and `profile` beside it;
-//! a `.cargo/` that holds `config.toml` alone, whose one table is `alias`
-//! (cargo ignores an alias of a command of its own); and no `.npmrc` at the
-//! root. `cargo package` and `cargo publish` run with `--no-verify`, which
+//! a `.cargo/` that holds `config.toml` alone, whose one table, `alias`,
+//! holds the aliases of `ALIASES` and no other (cargo ignores an alias of
+//! a built-in command, but an alias wins over an external one, `cargo about`
+//! or `cargo cyclonedx`, which `boms` and the producer run); no `.npmrc`
+//! anywhere in the tree but the site's, which holds `engine-strict=true`
+//! alone and no stated job reads; and no `package.json` at the root. `cargo package` and `cargo publish` run with `--no-verify`, which
 //! `stated.yml` holds, so no build script or procedural macro of a
 //! dependency runs beside the credential. And every file of the tree that a
 //! stated job's `run` names lies where a change to it runs the stage.
@@ -48,6 +52,18 @@ pub const WOKEN: [&str; 5] = [
     ".npmrc",
     "package.json",
 ];
+
+/// The aliases of cargo that `.cargo/config.toml` may hold, each with its
+/// one command: the tool's own, which `boms` runs as `cargo xtask`.
+const ALIASES: [(&str, &str); 1] = [("xtask", "run --quiet --package xtask --")];
+
+/// The one `.npmrc` the tree may hold, and the one setting it may make: the
+/// site's, which no stated job reads.
+const NPMRC: (&str, &str) = ("site/.npmrc", "engine-strict=true");
+
+/// The folders that the search for an `.npmrc` leaves out: git's own, and
+/// what a build or an install writes, which no change commits.
+const UNSEARCHED: [&str; 4] = [".git", "target", "node_modules", ".venv"];
 
 /// The keys that the toolchain's table may hold beside `channel`.
 const TOOLCHAIN: [&str; 3] = ["components", "targets", "profile"];
@@ -106,19 +122,70 @@ fn cargo_config(context: &Context, system: &dyn System) -> Vec<Finding> {
                 DeTable::parse(&text).is_ok_and(|document| {
                     let document = document.get_ref();
                     document.iter().all(|(key, value)| {
-                        key.get_ref() == "alias" && matches!(value.get_ref(), DeValue::Table(_))
+                        key.get_ref() == "alias"
+                            && matches!(value.get_ref(), DeValue::Table(aliases) if aliases.iter().all(|(name, command)| {
+                                ALIASES.iter().any(|(stated, said)| {
+                                    name.get_ref() == stated
+                                        && matches!(command.get_ref(), DeValue::String(text) if text == said)
+                                })
+                            }))
                     })
                 })
             });
         if !admitted {
             found.push(at(
                 &path,
-                &format!("`{path}` is a file of `.cargo/` other than `config.toml` with its one table `alias`, and the stage admits no other, since cargo reads it beside crates.io's credential: a credential provider is run with the token, and a source can replace the registry"),
-                "Keep `.cargo/` to `config.toml`, holding `[alias]` alone.",
+                &format!("`{path}` is a file of `.cargo/` other than `config.toml` with its one table `alias` holding the stage's aliases alone, and the stage admits no other, since cargo reads it beside crates.io's credential and in the jobs that make the notices and the bills: a credential provider is run with the token, a source can replace the registry, and an alias wins over an external command such as `cargo about`"),
+                &format!("Keep `.cargo/` to `config.toml`, holding `[alias]` with {} alone; a new alias is stated in `ALIASES` of `tools/xtask/src/release/guarded/configured.rs`.", ALIASES.map(|(name, command)| format!("`{name} = \"{command}\"`")).join(", ")),
             ));
         }
     }
     found
+}
+
+/// Every file named `name` under `folder`, at any depth, but in the
+/// folders of [`UNSEARCHED`].
+fn anywhere(system: &dyn System, folder: &Path, name: &str, found: &mut Vec<std::path::PathBuf>) {
+    for entry in system.list(folder) {
+        let base = entry
+            .file_name()
+            .and_then(|base| base.to_str())
+            .unwrap_or_default();
+        if UNSEARCHED.contains(&base) {
+            continue;
+        }
+        if base == name {
+            found.push(entry.clone());
+        }
+        anywhere(system, &entry, name, found);
+    }
+}
+
+/// The finding of each `.npmrc` of the tree but the site's in its one form.
+fn npmrc(context: &Context, system: &dyn System) -> Vec<Finding> {
+    let mut files = Vec::new();
+    anywhere(system, &context.root, ".npmrc", &mut files);
+    let (site, setting) = NPMRC;
+    files
+        .into_iter()
+        .filter_map(|file| {
+            let path = crate::finding::relative(&file.display().to_string(), &context.root);
+            let admitted = path == site
+                && system.read(&file).is_ok_and(|text| {
+                    text.lines()
+                        .map(str::trim)
+                        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+                        .all(|line| line == setting)
+                });
+            (!admitted).then(|| {
+                at(
+                    &path,
+                    &format!("The tree holds `{path}`, which `npm` reads as the configuration of the project it stands in, as `publish-npm` reads one at the root beside npm's credential and `chooser` in a folder of its own, and the stage admits none but `{site}` holding `{setting}` alone"),
+                    &format!("Take `{path}` out of the tree."),
+                )
+            })
+        })
+        .collect()
 }
 
 /// Whether a change to `path`, from the root, runs the stage.
@@ -198,8 +265,8 @@ pub fn configured(context: &Context, system: &dyn System, workflow: &str) -> Vec
             "which `rustup` prefers to `rust-toolchain.toml` and which can name a folder's own `cargo` and `rustc`",
         ),
         (
-            ".npmrc",
-            "which `npm` reads as the project's configuration, beside npm's credential",
+            "package.json",
+            "which makes the root the project whose `.npmrc` and settings `npm` reads in `publish-npm`, beside npm's credential",
         ),
     ] {
         if system.read(&context.root.join(path)).is_ok() {
@@ -214,6 +281,7 @@ pub fn configured(context: &Context, system: &dyn System, workflow: &str) -> Vec
         found.extend(toolchain(&text));
     }
     found.extend(cargo_config(context, system));
+    found.extend(npmrc(context, system));
     found.extend(named(context, system, workflow));
     found
 }

@@ -2,12 +2,13 @@
 # The forms that the stage `release` states for the release's workflow
 # (`guarded/stated.rs`): its own `defaults` and `env`, which reach every job,
 # and, step by step, each job that holds a credential or makes and checks
-# the sums, and every job one of those reads, by its outputs or an artefact
-# (`guarded/reach.rs`): all of the workflow but `review`, `prove`,
-# `prove-musl` and `verify`, which only read and fail a run. A step's `name`
-# is free text and an action is compared up to its `@`, whose commit
-# `ci shape` holds; every other key is held as written. A change to one of
-# these jobs changes this file in the same change.
+# the sums, every job one of those reads, by its outputs or an artefact
+# (`guarded/reach.rs`), and `review`, for what it shows the person who signs:
+# all of the workflow but `prove`, `prove-musl` and `verify`, which only read
+# and fail a run. A step's `name` is free text and an action is compared up
+# to its `@`, whose commit the record of the held jobs holds; every other
+# key is held as written. A change to one of these jobs changes this file
+# in the same change.
 defaults:
   run:
     # A failed command stops its step, in a pipe too, and so does an unset
@@ -65,6 +66,26 @@ jobs:
             echo "names=$names"
           } >> "$GITHUB_OUTPUT"
           python3 -I packaging/package.py files
+  review:
+    name: what the release changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # to read the environment `release`, as the publishing jobs do
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Write the commits, the paths and the crates that changed since the last published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I packaging/review.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Say whether the environment `release` is a gate, as a publishing job will
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I packaging/gate.py --report | tee -a "$GITHUB_STEP_SUMMARY"
   build:
     name: build ${{ matrix.target }}
     needs: [plan, boms]
@@ -360,10 +381,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NAME: ${{ matrix.name }}
           WORKFLOW: ${{ github.repository }}/.github/workflows/release.yml
+          # This run's commit: a bundle of another run, on `main` or not, is refused.
+          SHA: ${{ github.sha }}
         run: |
           while read -r subject; do
-            gh attestation verify "$subject" --bundle "bundles/$NAME.provenance.sigstore.json" --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --predicate-type https://slsa.dev/provenance/v1
-            gh attestation verify "$subject" --bundle "bundles/$NAME.sbom.sigstore.json" --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --predicate-type https://cyclonedx.org/bom
+            gh attestation verify "$subject" --bundle "bundles/$NAME.provenance.sigstore.json" --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SHA" --signer-digest "$SHA" --predicate-type https://slsa.dev/provenance/v1
+            gh attestation verify "$subject" --bundle "bundles/$NAME.sbom.sigstore.json" --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SHA" --signer-digest "$SHA" --predicate-type https://cyclonedx.org/bom
           done <<< "$SUBJECTS"
       - if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -634,10 +657,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WORKFLOW: ${{ github.repository }}/.github/workflows/release.yml
+          # This run's commit: a bundle of another run, on `main` or not, is refused.
+          SHA: ${{ github.sha }}
         run: |
           python3 -I packaging/package.py attestations --bundles artefacts --subjects artefacts > checks.txt
           while read -r predicate bundle subject; do
-            gh attestation verify "$subject" --bundle "$bundle" --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --predicate-type "$predicate"
+            gh attestation verify "$subject" --bundle "$bundle" --repo "$GITHUB_REPOSITORY" --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SHA" --signer-digest "$SHA" --predicate-type "$predicate"
           done < checks.txt
       - name: Check the signed approval, and what this job uploads against the signed sums
         env:

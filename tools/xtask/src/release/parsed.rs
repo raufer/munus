@@ -113,18 +113,37 @@ pub fn permissions(job: &Value) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
-/// The expressions of a string: each `${{ … }}` in it.
+/// The expressions of a string: each `${{ … }}` in it, ended as GitHub
+/// ends one, at the first `}}` outside a single-quoted string (in which `''`
+/// is a quote); one left open runs to the string's end.
 #[must_use]
 pub fn spans(text: &str) -> Vec<&str> {
-    text.match_indices("${{")
-        .filter_map(|(at, open)| {
-            let rest = text.get(at + open.len()..)?;
-            Some(
-                rest.find("}}")
-                    .map_or(rest, |end| rest.get(..end).unwrap_or(rest)),
-            )
-        })
-        .collect()
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(open) = rest.find("${{") {
+        let inside = rest.get(open + 3..).unwrap_or_default();
+        let end = close(inside).unwrap_or(inside.len());
+        found.push(inside.get(..end).unwrap_or(inside));
+        rest = inside.get(end..).unwrap_or_default();
+    }
+    found
+}
+
+/// Where the `}}` that ends an expression stands in `text`, a quoted
+/// string's text skipped.
+fn close(text: &str) -> Option<usize> {
+    let mut chars = text.char_indices().peekable();
+    let mut quoted = false;
+    // A doubled quote inside a string closes it and opens it again at once,
+    // with nothing between, so each quote turns the string on or off.
+    while let Some((at, c)) = chars.next() {
+        if c == '\'' {
+            quoted = !quoted;
+        } else if !quoted && c == '}' && chars.peek().is_some_and(|(_, next)| *next == '}') {
+            return Some(at);
+        }
+    }
+    None
 }
 
 /// The expressions of a value of `if:`, which GitHub reads as an expression
@@ -204,7 +223,7 @@ pub fn line_of_job(text: &str, id: &str) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{document, executed, jobs, names, strings};
+    use super::{document, executed, jobs, names, spans, strings};
 
     /// A step's executed lines leave out comments and blank lines.
     ///
@@ -231,24 +250,32 @@ mod tests {
         assert_eq!(names(job.get("missing")), Vec::<&str>::new());
     }
 
-    /// A line keeps the white space that the shell keeps in a word, and a
-    /// document with a merge key, an anchor or an alias is not read.
+    /// A line keeps the white space that the shell keeps in a word, an
+    /// expression ends where GitHub ends it, and a document with a merge key,
+    /// an anchor or an alias is not read.
     ///
     /// Scenario: a step whose one line ends in a no-break space after two
     /// ASCII spaces; then, apart, a job that takes a key by a merge key, one
-    /// whose step is an anchor, and one whose step is an alias of it.
+    /// whose step is an anchor, and one whose step is an alias of it; and a
+    /// string of three expressions, two holding `}}` in a quoted string.
     ///
     /// Expected behavior:
     /// - the step's executed line ends in the no-break space, the ASCII
     ///   spaces around it trimmed;
+    /// - an expression ends at the first `}}` outside a quoted string, a
+    ///   doubled quote inside one, and one left open runs to the end;
     /// - each of the other three documents is not read.
     #[test]
-    fn a_no_break_space_stays_and_a_merge_key_an_anchor_or_an_alias_is_not_read() {
+    fn a_no_break_space_stays_an_expression_ends_where_github_ends_it_and_an_alias_is_not_read() {
         let text = "jobs:\n  a:\n    steps:\n      - run: \"echo one\u{a0}  \"\n";
         let parsed = document(text).unwrap_or_default();
         let (_, job) = jobs(&parsed)[0];
 
         assert_eq!(executed(&job["steps"][0]), ["echo one\u{a0}"]);
+        assert_eq!(
+            spans("a ${{ '}}' && secrets.X }} b ${{ 'it''s }}' }} c ${{ open"),
+            [" '}}' && secrets.X ", " 'it''s }}' ", " open"]
+        );
         for other in [
             "jobs:\n  a:\n    <<: { timeout-minutes: 1 }\n",
             "jobs:\n  a:\n    steps:\n      - &one { run: make }\n",

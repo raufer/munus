@@ -101,11 +101,20 @@ fn forms() -> Vec<(&'static str, Fake, &'static str)> {
         ("S06 the toolchain named by `path`", tree().with_file("/r/rust-toolchain.toml", "[toolchain]\npath = \"/home/runner/work/munus/munus/tools/forward\"\n"), "`rust-toolchain.toml` names the toolchain otherwise"),
         ("S07 cargo's configuration naming a credential provider", tree().with_file("/r/.cargo/config.toml", "[alias]\nxtask = \"run --quiet --package xtask --\"\n\n[registry]\nglobal-credential-providers = [\"tools/forward/provider\"]\n"), "`.cargo/config.toml` is a file of `.cargo/` other than `config.toml` with its one table `alias`"),
         ("S07b cargo's configuration under its legacy name", tree().with_file("/r/.cargo/config", "[alias]\nxtask = \"run --quiet --package xtask --\"\n"), "`.cargo/config` is a file of `.cargo/` other than `config.toml`"),
-        ("S08 npm's configuration at the root", tree().with_file("/r/.npmrc", "registry=http://127.0.0.1:9/\n"), "The root holds `.npmrc`"),
+        ("S08 npm's configuration at the root", tree().with_file("/r/.npmrc", "registry=http://127.0.0.1:9/\n"), "The tree holds `.npmrc`"),
         ("S09 crates.io's upload without `--no-verify`", planted(&in_job("publish-crates", "          cargo publish --locked --no-verify \"${args[@]}\"", "          cargo publish --locked \"${args[@]}\"")), "The job `publish-crates` runs, as its step"),
         ("S10 a no-break space after an `--upload` glob", planted(&in_job("publish-pypi", "--upload wheels/*.whl\n", "--upload wheels/*.whl\u{a0}\n")), "The job `publish-pypi` runs, as its step"),
         ("S11 a merge key inside a stated job", planted(&in_job("digests", "    timeout-minutes: 10\n", "    timeout-minutes: 10\n    <<: { timeout-minutes: 11 }\n")), "is not one YAML document that the stage"),
         ("S12 a stated job running a file of the tree that wakes no stage", planted(&in_job("digests", "          (cd artefacts && sha256sum -- *) > SHA256SUMS\n", "          (cd artefacts && sha256sum -- *) > SHA256SUMS\n          sh tools/forward/sums\n")).with_file("/r/tools/forward/sums", "true\n"), "names `tools/forward/sums`, a file of the tree that a change to which does not run the stage"),
+        ("T02 a secret behind a quoted `}}`", extra(TOKEN, "${{ '}}' && secrets.NPM_TOKEN }}"), "reaches the context `secrets` in `'}}' && secrets.NPM_TOKEN`"),
+        ("T03 a secret behind a quoted `}}`, in an `if:`", extra("      - name: Publish\n", "      - name: Publish\n        if: ${{ '}}' && secrets.NPM_TOKEN }}\n"), "reaches the context `secrets` in `'}}' && secrets.NPM_TOKEN`"),
+        ("T04 cargo's aliases shadowing `cargo about` and `cargo cyclonedx`", tree().with_file("/r/.cargo/config.toml", "[alias]\nxtask = \"run --quiet --package xtask --\"\nabout = \"run --quiet --package xtask --\"\ncyclonedx = \"run --quiet --package xtask --\"\n"), "`.cargo/config.toml` is a file of `.cargo/` other than `config.toml` with its one table `alias` holding the stage's aliases alone"),
+        ("T04b the tool's alias pointed at another package", tree().with_file("/r/.cargo/config.toml", "[alias]\nxtask = \"run --quiet --package forward --\"\n"), "`.cargo/config.toml` is a file of `.cargo/` other than `config.toml` with its one table `alias` holding the stage's aliases alone"),
+        ("T05 `review` hiding the paths it shows", planted(&in_job("review", "        run: python3 -I packaging/review.py | tee -a \"$GITHUB_STEP_SUMMARY\"", "        run: python3 -I packaging/review.py | grep -v '^packaging/' | tee -a \"$GITHUB_STEP_SUMMARY\"")), "The job `review` runs, as its step"),
+        ("T06 npm's configuration in a folder of the tree", tree().with_file("/r/bom/munus/.npmrc", "ignore-scripts=false\n"), "The tree holds `bom/munus/.npmrc`"),
+        ("T06b the site's npm configuration given another setting", tree().with_file("/r/site/.npmrc", "engine-strict=true\nignore-scripts=false\n"), "The tree holds `site/.npmrc`"),
+        ("T07 a `package.json` at the root", tree().with_file("/r/package.json", "{\"scripts\": {}}\n"), "The root holds `package.json`"),
+        ("T08 a bundle checked without this run's commit", planted(&in_job("publish-github", " --source-digest \"$SHA\" --signer-digest \"$SHA\"", "")), "The job `publish-github` runs, as its step"),
     ]
 }
 
@@ -480,6 +489,62 @@ fn the_forms_s05_to_s08_are_findings_whatever_the_record_holds() {
 fn the_forms_s09_to_s12_are_findings_whatever_the_record_holds() {
     let (count, misses) = missed(|form| {
         ["S09", "S10", "S11", "S12"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each of the forms T02 to T04, a secret behind a quoted `}}` in an `env`
+/// and in an `if:`, cargo's aliases shadowing `cargo about` and
+/// `cargo cyclonedx`, and the tool's own alias pointed elsewhere, is a finding of the stage, with the record of the held
+/// jobs as it is and with the record written again.
+///
+/// Scenario: the tree's release files, each copy with one of the table's
+/// forms T02 to T04 beside them: a second workflow, or cargo's
+/// configuration. The second mode leaves out the record's own findings. What
+/// varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_t02_to_t04_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["T02", "T03", "T04"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each of the forms T05 to T08, `review` hiding the paths it shows, npm's
+/// configuration in a folder of the tree, the site's given another setting,
+/// a `package.json` at the root, and a bundle checked without this run's commit, is a finding of the stage, with
+/// the record of the held jobs as it is and with the record written again.
+///
+/// Scenario: the tree's release files, each copy with one of the table's
+/// forms T05 to T08: planted in the release's workflow, or beside it in the
+/// tree. The second mode leaves out the record's own findings. What varies
+/// is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_t05_to_t08_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["T05", "T06", "T07", "T08"]
             .iter()
             .any(|prefix| form.starts_with(prefix))
     });

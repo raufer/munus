@@ -3,10 +3,14 @@
 //! to the form the stage states in `stated.yml`, never to a list of refused
 //! forms: the workflow's own `defaults` and `env`, which reach every job; and
 //! each job that holds a credential (the four publishing jobs and `attest`),
-//! `digests`, which writes the sums, `approval`, which checks them, and every
+//! `digests`, which writes the sums, `approval`, which checks them, every
 //! job whose outputs or artefacts one of them reads, which [`super::reach`]
-//! derives from the workflow, each held as a whole and step by step. A job's `name` and a step's are free
-//! text; an action is compared up to its `@`, whose commit `ci shape` holds;
+//! derives from the workflow, and `review`, for what it shows the person who
+//! signs; each held as a whole and step by step. A job's `name` and a step's
+//! are free text; an action is compared up to its `@`, its commit pinned
+//! (`ci shape`) and held by the record of the held jobs alone, since this
+//! file and the record are both of the tree, and the stage cannot tell that
+//! a commit is the action's own;
 //! a step's `run` is compared by the lines it executes; every other key, a
 //! step's `if:`, `env`, `shell` or `working-directory`, a job's `env`,
 //! `defaults`, `strategy` or `permissions`, is held as stated. So no step
