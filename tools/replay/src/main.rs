@@ -9,6 +9,12 @@
 //! too; with `--write`, that file is written with every vector that passed. The exit is 0 when
 //! no vector failed and nothing breached the file, 1 when one did, and 2 when a path cannot be
 //! read or written or the command line is not one it takes.
+//!
+//! `replay --walk FIRST[-LAST] --steps N --record FOLDER`, from the repository's root, walks the
+//! reference model and the kernel from each seed ([`replay::walk`]), and writes each walk to the
+//! folder as a vector that the command above replays. Each walk that differed is a finding, and
+//! the seeds and the census are notes; the exit is 0 when none differed, 1 when one did, and 2
+//! when the model cannot be run or the command line is not one it takes.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -56,6 +62,9 @@ struct Ran {
 fn main() -> ExitCode {
     let mut out = std::io::stdout().lock();
     let mut err = std::io::stderr().lock();
+    if std::env::args().any(|arg| arg == "--walk") {
+        return walks(&mut out, &mut err);
+    }
     let written = match run() {
         Ok(ran) => {
             let code = if floor::failed(&ran.vectors, &ran.breaches) {
@@ -85,6 +94,66 @@ fn main() -> ExitCode {
         Err(failed) => writeln!(err, "tool `replay` failed: {failed}").map(|()| ExitCode::from(2)),
     };
     written.unwrap_or_else(|_| ExitCode::from(2))
+}
+
+/// Walks the model and the kernel from the seeds the command line names, run from the
+/// repository's root ([`replay::walk::run`]), and says what came of it: each walk that differed
+/// a finding on `out`, the seeds and the census as notes on `err`.
+fn walks(out: &mut impl std::io::Write, err: &mut impl std::io::Write) -> ExitCode {
+    let ran = walked()
+        .and_then(|asked| replay::walk::run::run(Path::new("."), &asked).map_err(|fault| fault.0));
+    let written = match ran {
+        Ok(said) => said
+            .notes
+            .first()
+            .map_or(Ok(()), |seeds| writeln!(err, "note: {seeds}"))
+            .and_then(|()| {
+                said.findings
+                    .iter()
+                    .try_for_each(|line| writeln!(out, "{line}"))
+            })
+            .and_then(|()| {
+                said.notes
+                    .iter()
+                    .skip(1)
+                    .try_for_each(|line| writeln!(err, "note: {line}"))
+            })
+            .map(|()| {
+                if said.findings.is_empty() {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::FAILURE
+                }
+            }),
+        Err(failed) => writeln!(err, "tool `replay` failed: {failed}").map(|()| ExitCode::from(2)),
+    };
+    written.unwrap_or_else(|_| ExitCode::from(2))
+}
+
+/// Reads the command line of a run of walks: `--walk FIRST[-LAST] --steps N --record FOLDER`.
+fn walked() -> Result<replay::walk::run::Asked, String> {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let refused = |args: &[String]| {
+        format!(
+            "the command line `{}` is not one this command takes. — fix: Give `--walk FIRST[-LAST] --steps N --record FOLDER`.",
+            args.join(" ")
+        )
+    };
+    let seeds = take(&mut args, "--walk").unwrap_or_default();
+    let steps = take(&mut args, "--steps").and_then(|steps| steps.parse().ok());
+    let record = take(&mut args, "--record").filter(|folder| !folder.is_empty());
+    let (first, last) = seeds.split_once('-').unwrap_or((&seeds, &seeds));
+    match (first.parse(), last.parse(), steps, record) {
+        (Ok(first), Ok(last), Some(steps), Some(record)) if args.is_empty() && first <= last => {
+            Ok(replay::walk::run::Asked {
+                first,
+                last,
+                steps,
+                record: PathBuf::from(record),
+            })
+        }
+        (Ok(_) | Err(_), Ok(_) | Err(_), Some(_) | None, Some(_) | None) => Err(refused(&args)),
+    }
 }
 
 /// Takes `<flag> <value>` out of `args`, where it is given.

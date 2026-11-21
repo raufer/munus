@@ -63,12 +63,12 @@ fn the_repository_s_workflow_and_action_hold_their_shape() {
 #[test]
 fn ci_ok_that_does_not_run_always_or_does_not_need_every_job_is_found() {
     let skipped = planted(
-        "    needs: [plan, verify, advisories, rules]\n    if: ${{ always() }}\n",
-        "    needs: [plan, verify, advisories, rules]\n",
+        "    needs: [plan, verify, advisories, rules, walk]\n    if: ${{ always() }}\n",
+        "    needs: [plan, verify, advisories, rules, walk]\n",
     );
     let unneeded = planted(
-        "    needs: [plan, verify, advisories, rules]\n",
-        "    needs: [plan, advisories, rules]\n",
+        "    needs: [plan, verify, advisories, rules, walk]\n",
+        "    needs: [plan, advisories, rules, walk]\n",
     );
 
     assert_eq!(skipped.len(), 1);

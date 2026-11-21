@@ -3,7 +3,8 @@
 //! takes; each act that admission decides, a take made as a seat among them, in its rounds, its
 //! verdict, its refusals and each check it meets that is not built; who acts, in what capacity,
 //! and the nearest valid values where a capacity is not held; what a reader sees; what applies a
-//! verdict; and the ledger's laws, held over cases generated from a seed.
+//! verdict; the ledger's laws, held over cases generated from a seed; and the round trip of what
+//! the kernel reads.
 
 #[cfg(test)]
 mod bind;
@@ -11,6 +12,8 @@ mod bind;
 mod fold;
 #[cfg(test)]
 mod form;
+#[cfg(test)]
+mod laws;
 #[cfg(test)]
 mod ledger;
 #[cfg(test)]

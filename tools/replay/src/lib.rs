@@ -10,8 +10,9 @@
 //! comes out passed, failed at its first difference, or out of scope at the first input or read
 //! that the driver answers as not built. [`kernel`] is the kernel's driver and the place where
 //! each kind of read is mapped from the kernel's state; [`report`] says each result in the
-//! repository's one form of finding, or as one line of JSON; and [`floor`] holds a run to the
-//! file of the vectors that pass, which only grows.
+//! repository's one form of finding, or as one line of JSON; [`floor`] holds a run to the
+//! file of the vectors that pass, which only grows; and [`walk`] walks the reference model and
+//! the kernel from a seed, step for step, to the first step on which they differ.
 
 pub mod driver;
 pub mod floor;
@@ -20,3 +21,4 @@ pub mod kernel;
 pub mod names;
 pub mod replay;
 pub mod report;
+pub mod walk;

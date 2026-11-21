@@ -23,7 +23,8 @@ on:
     types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
-  # The advisories and the rules of `main`, which change with no change here.
+  # The advisories and the rules of `main`, which change with no change here,
+  # and the walk of the model and the kernel from fresh seeds.
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
@@ -493,11 +494,58 @@ jobs:
       - name: Hold the rules of main to what the repository expects
         run: '"$RUNNER_TEMP/judge" ci rules --rules "$RUNNER_TEMP/rules.json"'
 
+  # The reference model and the kernel walked step for step from seeds that no
+  # run used before, a hundred from the run's number: on the schedule, never
+  # on a change. A walk that differs fails the job, and the walks are kept, so
+  # that each is replayed alone or walked again from its seed (`docs/kit.md`).
+  walk:
+    needs: plan
+    if: ${{ contains(needs.plan.outputs.due, 'walk') }}
+    runs-on: ubuntu-24.04
+    # The toolchain, a cold build of the tool and the replayer, the model's
+    # environment, and a hundred walks of sixty steps.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the toolchain that rust-toolchain.toml names
+        run: rustup toolchain install
+
+      - name: Read the pins
+        id: pins
+        run: cargo xtask ci pins | tee -a "$GITHUB_OUTPUT"
+
+      - name: Install uv at its pin
+        uses: $/.github/actions/release-tool
+        with:
+          name: uv
+          url: https://github.com/astral-sh/uv/releases/download/${{ steps.pins.outputs.uv }}/uv-x86_64-unknown-linux-gnu.tar.gz
+          sha256: ${{ steps.pins.outputs.uv-sha256 }}
+          programs: uv uvx
+
+      - name: Walk the model and the kernel from fresh seeds
+        env:
+          RUN: ${{ github.run_number }}
+        run: cargo run --locked --quiet --release --package replay -- --walk "$((RUN * 100))-$((RUN * 100 + 99))" --steps 60 --record "$RUNNER_TEMP/walks"
+
+      - name: Keep the walks
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: walks-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/walks
+          if-no-files-found: ignore
+          retention-days: 30
+
   # The one required check. It runs whatever happened before it, and answers
   # from the run's own list of jobs: green only when every job the run was due
   # succeeded, and no job that ran failed.
   ci-ok:
-    needs: [plan, verify, advisories, rules]
+    needs: [plan, verify, advisories, rules, walk]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     # Two requests to the API and one judgement.

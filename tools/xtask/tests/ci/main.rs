@@ -324,7 +324,7 @@ fn change(paths: &[&str]) -> Change {
 /// - the first pull request is due `plan` and `verify`;
 /// - the pull request that changes a manifest is due `plan`, `verify` and
 ///   `advisories`;
-/// - the schedule is due `plan`, `advisories` and `rules`;
+/// - the schedule is due `plan`, `advisories`, `rules` and `walk`;
 /// - the run by hand on a branch is refused, and the one on `main` is planned.
 #[test]
 fn the_plan_is_due_verify_on_every_change_and_the_advisories_on_a_dependency_or_the_schedule() {
@@ -342,7 +342,7 @@ fn the_plan_is_due_verify_on_every_change_and_the_advisories_on_a_dependency_or_
     );
     assert_eq!(
         plan::due("schedule", None, &change(&[])),
-        Ok(vec!["plan", "advisories", "rules"])
+        Ok(vec!["plan", "advisories", "rules", "walk"])
     );
     assert!(plan::due("workflow_dispatch", Some("refs/heads/topic"), &change(&[])).is_err());
     assert!(plan::due("workflow_dispatch", Some(plan::MAIN), &change(&[])).is_ok());
