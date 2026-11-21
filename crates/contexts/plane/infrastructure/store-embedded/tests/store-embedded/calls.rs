@@ -134,8 +134,9 @@ fn at_a_later_generation_an_entry_takes_a_later_revision_and_never_the_same_or_a
 /// A step whose fact covers a prefix or an interval of seats is not built, and writes nothing.
 ///
 /// Scenario: two steps on the empty head, each of one entry and one fact: the fact of one covers
-/// the seats of the role `lock` whose point begins with `x`, and that of the other the seats from
-/// `a` to `m`; what overlaps either waits for the kernel's own function of it (§3.1).
+/// the seats of the role `lock` whose point begins with `x`, and that of the other the seats of
+/// the type `slot` from 0 up to 12; what overlaps either waits for the store's next change,
+/// which takes it from the kernel's function (§3.1).
 ///
 /// Expected behavior:
 /// - each is answered `not_built`;
@@ -164,8 +165,9 @@ fn a_step_whose_fact_covers_a_prefix_or_an_interval_of_seats_is_not_built_and_wr
     let interval = Region::Interval {
         space: space(),
         role: lock,
-        from: Name("a".to_owned()),
-        to: Name("m".to_owned()),
+        within: Name("slot".to_owned()),
+        from: 0,
+        to: 12,
     };
 
     let answered = [
@@ -185,8 +187,8 @@ fn a_step_whose_fact_covers_a_prefix_or_an_interval_of_seats_is_not_built_and_wr
 /// courier's, followers' and the operator's, are not built.
 ///
 /// Scenario: a store in memory asked to read by the seats of a role whose point begins with `x`,
-/// by those from `a` to `m`, and by a due time, for what is due, for a feed, to save and read a
-/// cursor, and for a backup, a restore, an export and an import.
+/// by those of the type `slot` from 0 up to 12, and by a due time, for what is due, for a feed,
+/// to save and read a cursor, and for a backup, a restore, an export and an import.
 ///
 /// Expected behavior:
 /// - each of the eleven answers `not_built`.
@@ -206,8 +208,9 @@ fn the_reads_by_a_prefix_an_interval_and_due_time_and_three_groups_are_not_built
     let interval = Region::Interval {
         space: space(),
         role: lock,
-        from: Name("a".to_owned()),
-        to: Name("m".to_owned()),
+        within: Name("slot".to_owned()),
+        from: 0,
+        to: 12,
     };
 
     let reads = [

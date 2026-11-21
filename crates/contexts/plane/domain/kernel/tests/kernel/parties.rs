@@ -304,19 +304,20 @@ fn a_capacity_of_a_grant_or_of_a_hold_with_a_lease_is_not_built() {
     }
 }
 
-/// A chain that does not fit what was asked is a fault, and a registration of a region is not
-/// built.
+/// A chain that does not fit what was asked is a fault, and a registration of a region attends
+/// each seat it covers.
 ///
 /// Scenario: ana's chain at `agent/ana`, answered as: bo's registration of it; her registration
-/// of `agent/bo`; her registration of every seat of `agent`; and, in the capacity of `hold-7`, a
-/// binding `hold-3` that bo's seat holds (§2).
+/// of `agent/bo`; her registration of every seat of `team`; her registration of every seat of
+/// `agent`; and, in the capacity of `hold-7`, a binding `hold-3` that bo's seat holds (§2, §3.1).
 ///
 /// Expected behavior:
-/// - the first two are faults of whoever answered;
-/// - the third stops as not built;
-/// - the fourth, looked up as the capacity, is a fault.
+/// - the first three are faults of whoever answered, the third for a region that covers no
+///   seat of `agent`;
+/// - by the fourth, ana attends `agent/ana`;
+/// - the fifth, looked up as the capacity, is a fault.
 #[test]
-fn a_chain_that_does_not_fit_is_a_fault_and_a_registration_of_a_region_is_not_built() {
+fn a_chain_that_does_not_fit_is_a_fault_and_a_registration_of_a_region_attends_what_it_covers() {
     let (ana, at) = (principal("ana"), seat("agent", "ana"));
     let registered = |holder: Holder, region: Region| Chain {
         registration: Live {
@@ -332,13 +333,16 @@ fn a_chain_that_does_not_fit_is_a_fault_and_a_registration_of_a_region_is_not_bu
         Holder::Principal(ana.clone()),
         Region::Seat(seat("agent", "bo")),
     );
-    let region = registered(
-        Holder::Principal(ana.clone()),
-        Region::All {
-            space: space(),
-            role: name("agent"),
-        },
-    );
+    let every = |role: &str| {
+        registered(
+            Holder::Principal(ana.clone()),
+            Region::All {
+                space: space(),
+                role: name(role),
+            },
+        )
+    };
+    let (other_role, region) = (every("team"), every("agent"));
     let wrong = chain(Some(binding("hold-3", "bo", "x")));
     let named = Capacity::Hold(Id("hold-7".to_owned()));
 
@@ -349,14 +353,15 @@ fn a_chain_that_does_not_fit_is_a_fault_and_a_registration_of_a_region_is_not_bu
     );
     assert_eq!(
         acting::attending(&ana, &at, Some(&elsewhere)),
-        Err(fault("a chain whose registration is of another seat"))
+        Err(fault("a chain whose registration covers another seat"))
     );
     assert_eq!(
-        acting::attending(&ana, &at, Some(&region)),
-        Err(Stop::NotBuilt(NotBuilt(
-            "attending a seat by a registration of a region"
-        )))
+        acting::attending(&ana, &at, Some(&other_role)),
+        Err(fault("a chain whose registration covers another seat"))
     );
+    let attends =
+        acting::attending(&ana, &at, Some(&region)).map(|found| found.map(|a| a.seat().clone()));
+    assert_eq!(attends, Ok(Some(at.clone())));
     let attending = acting::attending(&ana, &at, Some(&wrong)).unwrap().unwrap();
     assert_eq!(
         capacity::held(&attending, Some(&named)),
@@ -367,21 +372,23 @@ fn a_chain_that_does_not_fit_is_a_fault_and_a_registration_of_a_region_is_not_bu
 }
 
 /// A binding found that is not the capacity named is a fault, each way it can differ, and a
-/// binding of a region is not built.
+/// binding of a region is held as the seat named in it, and not built where it is named by id.
 ///
 /// Scenario: a table of ana's chain at `agent/ana`, attended, each with the binding the chain's
 /// answer gives for the capacity named. Each fault case differs from a fitting one in one thing:
 /// the binding `hold-7` of `team/x`, named as `hold-7`, held by bo's seat; the binding `hold-9`,
 /// held by ana's seat, named as `hold-7`; the binding `hold-7` of `team/x`, held by ana's seat,
 /// named as the seat `team/z`; and the binding `hold-7`, held by ana's seat, of every seat of
-/// `team`. The two that fit are `hold-7` of `team/x`, held by ana's seat, named as `hold-7` and
-/// as the seat `team/x` (§2; §8.1, step 5). What varies is the binding and the name.
+/// `team`, named as `hold-7` and as the seat `agent/x`. The three that fit are `hold-7` of
+/// `team/x`, held by ana's seat, named as `hold-7` and as the seat `team/x`, and `hold-7` of every
+/// seat of `team`, named as the seat `team/x` (§2; §3.1; §8.1, step 5). What varies is the
+/// binding and the name.
 ///
 /// Expected behavior:
-/// - the two that fit are held, as named, under `hold-7`, which covers `team/x`;
-/// - another seat's binding, another hold's id and another seat are each the fault that the
-///   binding found is not the capacity its seat names;
-/// - the binding of a region stops as not built.
+/// - the three that fit are held, as named, under `hold-7`, standing for `team/x`;
+/// - another seat's binding, another hold's id, another seat and a seat of another role are
+///   each the fault that the binding found is not the capacity its seat names;
+/// - the binding of a region named by its id stops as not built.
 #[test]
 fn a_binding_that_is_not_the_capacity_named_is_a_fault_each_way_it_differs() {
     let (ana, at) = (principal("ana"), seat("agent", "ana"));
@@ -411,10 +418,20 @@ fn a_binding_that_is_not_the_capacity_named_is_a_fault_each_way_it_differs() {
             not_named(),
         ),
         (
+            of_region.clone(),
+            Capacity::Seat(seat("team", "x")),
+            Ok(true),
+        ),
+        (
+            of_region.clone(),
+            Capacity::Seat(seat("agent", "x")),
+            not_named(),
+        ),
+        (
             of_region,
             hold("hold-7"),
             Err(Stop::NotBuilt(NotBuilt(
-                "a capacity that is a binding of a region",
+                "a capacity that is a binding of a region, named by its id",
             ))),
         ),
     ];

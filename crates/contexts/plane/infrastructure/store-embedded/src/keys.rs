@@ -108,6 +108,7 @@ pub(crate) fn region(region: &Region) -> Option<(String, String)> {
         | Region::Interval {
             space: _,
             role: _,
+            within: _,
             from: _,
             to: _,
         } => None,
