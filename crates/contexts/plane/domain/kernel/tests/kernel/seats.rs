@@ -1,15 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Seats and holds (§3): each law as a plain function over regions and seats, apart from the
-//! cases that hold it, so that a walk of the kernel can call the same functions; and the tests
-//! that hold each.
+//! Seats and holds (§3): each law and property as a plain function over regions, seats or a
+//! state, apart from the cases that hold it, so that a walk of the kernel can call the same
+//! functions; and the tests that hold each.
 //!
-//! [`laws`] holds the laws of regions; [`region`] holds the one function that says whether two
-//! regions overlap to its table of known answers and to those laws; [`covered`] what a
-//! registration of a region holds up to; [`due`] when a hold next falls due by the clock; and
-//! [`ended`] a release and a revoke of a hold, taken as acts and not built.
+//! [`laws`] holds the laws of regions, and [`properties`] P1, P10's last sentence and P14 over a
+//! state and the acts that made it; [`walk`] walks a space of one role by the kernel's own
+//! admission, answering each question from the state as a store would. [`region`] holds the one
+//! function that says whether two regions overlap to its table of known answers and to the laws;
+//! [`held`] the properties on walks drawn from a seed, and the two takes of a last place searched
+//! in both orders; [`token`] P10 at a resource. [`taking`] a take beyond a free place, and [`fallen`] what falls due on its way; [`covered`]
+//! what a registration of a region holds up to; [`due`] when a hold next falls due by the clock;
+//! [`ended`] a release and a revoke of a hold; [`beat`] the decider of a heartbeat; and [`work`]
+//! an act in the capacity of a binding whose lease work breaks.
 
+mod beat;
 mod covered;
 mod due;
 mod ended;
+mod fallen;
+mod held;
 pub mod laws;
+pub mod properties;
 mod region;
+pub mod taking;
+mod token;
+pub mod walk;
+mod work;

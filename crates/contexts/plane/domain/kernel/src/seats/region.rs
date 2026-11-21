@@ -11,7 +11,7 @@
 //! store's index by overlap of regions answers by, in every adapter (§3.3, rule 2).
 
 use crate::shape::ledger::{Name, Space};
-use crate::shape::seats::{Region, Seat};
+use crate::shape::seats::{Match, Region, Role, Seat};
 
 /// What a region covers within its space and role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +24,21 @@ enum Part<'a> {
     Range(&'a Name, u64, u64),
     /// Every point.
     Every,
+}
+
+/// Returns the region a take of `seat` covers under its role's `match` (§3.1): the seat itself
+/// where regions are exact, and the seat with every seat under its point where they match by
+/// prefix. A take of an interval names its interval, which no take of a seat is.
+#[must_use]
+pub fn taken(role: &Role, seat: &Seat) -> Region {
+    match role.matching {
+        Match::Exact | Match::Interval => Region::Seat(seat.clone()),
+        Match::Prefix => Region::Prefix {
+            space: seat.space.clone(),
+            role: seat.role.clone(),
+            prefix: seat.point.clone(),
+        },
+    }
 }
 
 /// Returns the space and the role a region is of.

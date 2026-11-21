@@ -5,14 +5,21 @@
 //! is known lets it name: the principal, then the entry under the act's id alone (§8.1, step 2),
 //! then all the act needs at once. Its second half makes the checks in the order of §8.1, each
 //! read taken with [`Round::need`]: the steps every act shares here, and each act's own in its
-//! module, `rule`, `take` and `send`. Each clause it calls lives in its section's folder. Where a
+//! module, `rule`, `take`, `send` and `hold`, and what falls due on the holds an act names in
+//! `due`. Each clause it calls lives in its section's folder. Where a
 //! lookup misses, [`nearest`] picks the nearest of the values that the section gives as valid.
+//!
+//! A signal has a decider of its own, a file each, whose `Happened` is the signal as the section
+//! that builds it makes it and whose output is a `Heard`: [`beat`] for a heartbeat.
 //!
 //! Admission is built in part. A check that an act meets and that is not built stops the act as
 //! not built ([`NotBuilt`]), and never passes it: so a vector is out of scope where the kernel
 //! cannot yet decide it, and nothing is admitted on a check that nobody made.
 
+pub mod beat;
+mod due;
 mod entry;
+mod hold;
 pub mod nearest;
 mod rule;
 mod send;
@@ -45,7 +52,12 @@ impl Decider for Admit {
             Stated::Rule(stated) => rule::reads(made, stated, principal, round),
             Stated::Take(Taking::Seat(stated)) => take::reads(made, stated, principal, round),
             Stated::Send(stated) => send::reads(made, stated, principal, now, round),
-            Stated::Release(_) | Stated::Revoke(_) => {}
+            Stated::Release(Releasing::Hold(release)) => {
+                hold::reads(made, &release.hold, principal, round);
+            }
+            Stated::Revoke(Revoking::Hold(revoke)) => {
+                hold::reads(made, &revoke.hold, principal, round);
+            }
         }
     }
 
@@ -55,11 +67,11 @@ impl Decider for Admit {
             Stated::Rule(stated) => rule::checks(made, stated, principal, now, round),
             Stated::Take(Taking::Seat(stated)) => take::checks(made, stated, principal, now, round),
             Stated::Send(stated) => send::checks(made, stated, principal, now, round),
-            Stated::Release(Releasing::Hold(_)) => {
-                Err(Stop::NotBuilt(NotBuilt("a release of a hold")))
+            Stated::Release(Releasing::Hold(stated)) => {
+                hold::release(made, stated, principal, now, round)
             }
-            Stated::Revoke(Revoking::Hold(_)) => {
-                Err(Stop::NotBuilt(NotBuilt("a revoke of a hold")))
+            Stated::Revoke(Revoking::Hold(stated)) => {
+                hold::revoke(made, stated, principal, now, round)
             }
         }
     }

@@ -146,6 +146,8 @@ pub fn declaration() -> Declaration {
         lease: None,
         term: None,
         delay: None,
+        matching: None,
+        keepalive: None,
     }
 }
 
@@ -161,12 +163,14 @@ pub fn registration(who: &str, at: &Seat, revision: u64) -> Live {
         holder: Holder::Principal(principal(who)),
         region: Region::Seat(at.clone()),
         units: 1,
+        limit: Some(1),
         generation: Generation(1),
         token: Token {
             generation: Generation(1),
             revision: Some(Revision(revision)),
         },
         began: Time(0),
+        taken: Revision(revision),
         renewed: Time(0),
         source: None,
     }

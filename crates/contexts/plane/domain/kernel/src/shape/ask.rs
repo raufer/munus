@@ -127,9 +127,10 @@ questions! {
         => Option<crate::shape::parties::Chain>;
     /// A hold, by its id (§3.3, rule 3).
     Hold, hold: crate::shape::ledger::Id => Option<crate::shape::seats::Hold>;
-    /// How many holds have begun at a seat, which a hold's generation counts (§3.3, rule 3;
-    /// §9, clause 3).
-    Begun, begun: crate::shape::seats::Seat => u64;
+    /// How many holds have begun at a region, which a hold's generation counts: a count kept
+    /// with the ledger, never a scan, of the holds begun at that exact region, a prefix and a seat
+    /// under it apart (§3.3, rule 3; §9, clause 3).
+    Begun, begun: crate::shape::seats::Region => u64;
     /// Whether a principal is revoked in a scope, where it may take nothing again (§10).
     Revoked, revoked: (crate::shape::parties::Principal, crate::shape::rules::Scope) => bool;
     /// Whether a seat is offered to a principal by `assign` (§3.2, §3.3, rule 1).
@@ -137,6 +138,12 @@ questions! {
     /// Every live hold that covers a seat: its holders, and what a take there meets (§8.1,
     /// step 4; §4.7).
     Holders, holders: crate::shape::seats::Seat => alloc::vec::Vec<crate::shape::seats::Hold>;
+    /// Every hold of a role whose region overlaps a region, as the store's read by overlap of
+    /// regions answers it: each live one, and each ended one still keyed by its region. An ended
+    /// hold stays keyed only while its place is unavailable, a lapse inside its role's `delay`;
+    /// one of a role with no `delay`, and one released, keeps no key; what clears a key once the
+    /// delay has passed is the courier's (§3.3, rule 2; §8.1, step 4).
+    Overlapping, overlapping: crate::shape::seats::Region => alloc::vec::Vec<crate::shape::seats::Hold>;
     /// Every live hold that a seat holds, its bindings, where the holders of a seat are those
     /// that cover it: what the capacity an act names could have been, asked only where a
     /// refusal needs them (§2, §8.1).
@@ -145,6 +152,9 @@ questions! {
     Members, members: crate::shape::rules::Scope => alloc::vec::Vec<crate::shape::seats::Seat>;
     /// A role's declaration (§3.2).
     Role, role: crate::shape::ledger::Name => Option<crate::shape::seats::Role>;
+    /// The name of every role the space declares: whether its charter is empty, and what a
+    /// role's name that missed is near (§3.2, §8.1).
+    Roles, roles: () => alloc::vec::Vec<crate::shape::ledger::Name>;
     /// A grant, by its id, where an act names one as its capacity (§2).
     Grant, grant: crate::shape::ledger::Id => Option<crate::shape::rules::Grant>;
     /// The clauses that may match an act in a scope, for the kernel to match (§8.1, step 5).

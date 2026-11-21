@@ -3,7 +3,7 @@
 
 use munus_kernel::shape::ask::kind;
 use munus_kernel::shape::ledger::Id;
-use munus_kernel::shape::seats::Hold;
+use munus_kernel::shape::seats::{Hold, Region};
 
 use crate::laws::answer_round_trip;
 use crate::talk::{agent, at, name, principal, registration, scope, seat};
@@ -12,9 +12,10 @@ use crate::talk::{agent, at, name, principal, registration, scope, seat};
 /// under its own key alone, and a question fills a table only from a table that holds its answer.
 ///
 /// Scenario: a table of one question of each of seven kinds, with its answer and another key of
-/// its kind: the revision the answers are read at, the holds begun at `agent/ana`, whether ana is
-/// revoked in the space, the holds that cover `agent/ana`, the role `agent`, the first id made
-/// of a hold, and the principal of a credential (§8.1). What varies is the kind.
+/// its kind: the revision the answers are read at, the holds begun at the region of `agent/ana`
+/// alone, whether ana is revoked in the space, the holds that cover `agent/ana`, the role
+/// `agent`, the first id made of a hold, and the principal of a credential (§8.1). What varies is
+/// the kind.
 ///
 /// Expected behavior:
 /// - each kind's round trip holds: the answer reads back under its key alone, and fills a table
@@ -30,7 +31,11 @@ fn each_answer_the_kernel_reads_comes_back_as_it_was_put_under_its_own_key_alone
         ),
         (
             "Begun",
-            answer_round_trip::<kind::Begun>(&ana, &2, &seat("agent", "bo")),
+            answer_round_trip::<kind::Begun>(
+                &Region::Seat(ana.clone()),
+                &2,
+                &Region::Seat(seat("agent", "bo")),
+            ),
         ),
         (
             "Revoked",
