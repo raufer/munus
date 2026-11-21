@@ -58,7 +58,7 @@ fn team_with(change: impl FnOnce(&mut Role)) -> Role {
 }
 
 /// `agent/<who>`'s live binding of `team/x`, made at revision `revision`, of one place.
-fn binding(who: &str, revision: u64) -> Live {
+pub fn binding(who: &str, revision: u64) -> Live {
     Live {
         id: Id(format!("{who}'s binding")),
         holder: Holder::Seat(seat("agent", who)),

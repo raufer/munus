@@ -17,7 +17,7 @@ use munus_kernel::shape::seats::{
 };
 use munus_kernel::shape::turn::{Item, Served};
 
-use crate::bind::{bind, binding_world, team};
+use crate::bind::{bind, binding, binding_world, team};
 use crate::seats::taking::{ended, refused};
 use crate::seats::walk::Walk;
 use crate::take::{agent_with, take, taking};
@@ -142,6 +142,70 @@ fn a_binding_whose_registration_fell_due_on_its_way_is_refused_not_holder_after_
         ))]
     );
     assert_eq!(refused(&verdict), Some(("not_holder", &Values::None)));
+}
+
+/// A binding whose lease presence breaks ends on a take's way where no principal attends the seat
+/// that holds it, a registration that fell due on the way and a hold of a seat attending none.
+///
+/// Scenario: `team` declared with a lease of no silence that presence breaks, and `agent/bo` holds
+/// a live binding of `team/x` taken at revision 4; bo attends `agent/bo` by a registration taken
+/// at revision 3, under a lease of no silence that work breaks, so that it has run out by time 0;
+/// bo takes `team/x` as `agent/bo`, the answers read at revision 6. The seat `agent/bo` is covered
+/// by bo's registration alone; by it and cy's live registration, which is on no chain of the
+/// take's; and by it and a hold that the seat `agent/cy` holds, no principal's. The registration
+/// falls due on the take's chain (§8.1, step 4), and whether the binding falls due then rests on
+/// who attends its seat once it has (§3.2, a lease that presence breaks).
+///
+/// Expected behavior:
+/// - covered by bo's registration alone, the plane's end of the registration comes at revision 7
+///   and the plane's end of the binding by its lease at revision 8, both at the act's time, both
+///   holds are put as lapsed by their lease in that order, and the take is refused `not_holder`;
+/// - covered by cy's registration too, only bo's registration ends, at revision 7, and is put as
+///   lapsed by its lease, nothing ending the binding, and the take is refused `not_holder`;
+/// - covered by a seat's hold too, both end as where bo's registration covers it alone.
+#[test]
+fn a_binding_whose_lease_presence_breaks_ends_on_the_way_where_no_principal_attends_its_seat() {
+    let bo = registration("bo", &seat("agent", "bo"), 3);
+    let bound = binding("bo", 4);
+    let lapsed = |live: &Live| Fact::Hold(ended(live, Ending::Lapse(Lapse::Lease)));
+    let by_presence = Role {
+        lease: Some(Lease {
+            silence: Time(0),
+            breaks: Breaks::Presence,
+        }),
+        keepalive: false,
+        ..team(1)
+    };
+    let covered = |also: Option<Live>| {
+        let mut world = binding_world(
+            Some(by_presence.clone()),
+            vec![Hold::Live(bound.clone())],
+            1,
+        );
+        world.put::<kind::Role>(name("agent"), Some(run_out(None)));
+        let mut covering = vec![Hold::Live(bo.clone())];
+        covering.extend(also.map(Hold::Live));
+        world.put::<kind::Holders>(seat("agent", "bo"), covering);
+        converse::<Admit>(&bind(), &world).0.unwrap()
+    };
+    let held_by_a_seat = Live {
+        id: Id("agent/cy's hold of agent/bo".to_owned()),
+        holder: Holder::Seat(seat("agent", "cy")),
+        ..bo.clone()
+    };
+
+    let alone = covered(None);
+    let beside_cy = covered(Some(registration("cy", &seat("agent", "bo"), 2)));
+    let beside_a_seat = covered(Some(held_by_a_seat));
+
+    for verdict in [&alone, &beside_a_seat] {
+        assert_eq!(due(verdict), [end_of(&bo, 7), end_of(&bound, 8)]);
+        assert_eq!(verdict.facts, [lapsed(&bo), lapsed(&bound)]);
+        assert_eq!(refused(verdict), Some(("not_holder", &Values::None)));
+    }
+    assert_eq!(due(&beside_cy), [end_of(&bo, 7)]);
+    assert_eq!(beside_cy.facts, [lapsed(&bo)]);
+    assert_eq!(refused(&beside_cy), Some(("not_holder", &Values::None)));
 }
 
 /// What falls due at a place ends in the order of the takes that began the holds, and a crossing
