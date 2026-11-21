@@ -85,6 +85,7 @@ fn read(who: &str, thing: Thing) -> Read {
         reader: Reader {
             credential: Credential(who.to_owned()),
             seat: seat("agent", who),
+            capacity: None,
         },
         of: thing,
     }

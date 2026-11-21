@@ -6,7 +6,6 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::seats::take::units;
-use crate::shape::ask::NotBuilt;
 use crate::shape::parties::Principal;
 use crate::shape::seats::{Hold, Holder, Live, Region, Role, Token};
 
@@ -28,14 +27,41 @@ pub const fn held(hold: &Hold) -> (&Holder, &Region) {
 }
 
 /// Returns the token that each principal acting under a live hold shows (§3.3, rule 3): for a
-/// registration, its principal's, which its take fixed.
-///
-/// # Errors
-///
-/// [`NotBuilt`] for a binding, whose token is that of the chain each principal acts under.
-pub fn tokens(live: &Live) -> Result<Vec<(Principal, Token)>, NotBuilt> {
+/// registration, its principal's, which its take fixed; for a binding, that of each principal
+/// whose live registration among `under`, the holds that cover the seat holding the binding, is
+/// of that seat, the chain it acts under (§2). A chain's token is the space's generation with, where
+/// the binding was of one place, the revision of the latest take among the chain's holds of one
+/// place; else it orders nothing.
+#[must_use]
+pub fn tokens(live: &Live, under: &[Hold]) -> Vec<(Principal, Token)> {
     match &live.holder {
-        Holder::Principal(principal) => Ok(vec![(principal.clone(), live.token)]),
-        Holder::Seat(_) => Err(NotBuilt("the tokens of a binding")),
+        Holder::Principal(principal) => vec![(principal.clone(), live.token)],
+        Holder::Seat(holder) => under
+            .iter()
+            .filter_map(|hold| match hold {
+                Hold::Live(registration) => match &registration.holder {
+                    Holder::Principal(principal)
+                        if registration.region == Region::Seat(holder.clone()) =>
+                    {
+                        Some((principal.clone(), chained(live, registration)))
+                    }
+                    Holder::Principal(_) | Holder::Seat(_) => None,
+                },
+                Hold::Ended(_) => None,
+            })
+            .collect(),
+    }
+}
+
+/// Returns the token of the chain of a registration and the binding its seat holds (§3.3, rule 3).
+fn chained(binding: &Live, registration: &Live) -> Token {
+    Token {
+        generation: binding.token.generation,
+        revision: binding.token.revision.map(|bound| {
+            registration
+                .token
+                .revision
+                .map_or(bound, |registered| bound.max(registered))
+        }),
     }
 }

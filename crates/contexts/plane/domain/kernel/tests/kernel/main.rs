@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kernel's tests: the form in which every decider is asked, with the number of rounds each
-//! takes; each act that admission decides, in its rounds, its verdict, its refusals and each
-//! check it meets that is not built; what a reader sees; and what applies a verdict.
+//! takes; each act that admission decides, a take made as a seat among them, in its rounds, its
+//! verdict, its refusals and each check it meets that is not built; who acts, in what capacity,
+//! and the nearest valid values where a capacity is not held; what a reader sees; and what
+//! applies a verdict.
 
+#[cfg(test)]
+mod bind;
 #[cfg(test)]
 mod fold;
 #[cfg(test)]
 mod form;
+#[cfg(test)]
+mod nearest;
+#[cfg(test)]
+mod parties;
 #[cfg(test)]
 mod project;
 #[cfg(test)]

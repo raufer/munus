@@ -217,7 +217,7 @@ fn a_principal_that_may_not_take_a_seat_is_refused_revoked_or_not_eligible() {
 /// passes it.
 ///
 /// Scenario: a table of a take of `agent/ana`, each in the world above with one thing
-/// changed: it is made as a seat, a binding; it names a capacity; `agent` is not declared;
+/// changed: it names a capacity; `agent` is not declared;
 /// a hold covers the seat and `agent` states a lease; ana already attends the seat; or bo's
 /// registration fills its one place. What varies is that thing.
 ///
@@ -227,8 +227,6 @@ fn a_principal_that_may_not_take_a_seat_is_refused_revoked_or_not_eligible() {
 #[test]
 fn each_check_a_take_meets_and_that_is_not_built_stops_it_and_never_passes_it() {
     let ana = seat("agent", "ana");
-    let mut as_seat = take();
-    as_seat.seat = Some(seat("agent", "bo"));
     let mut in_capacity = take();
     in_capacity.capacity = Some(Capacity::Seat(seat("review", "space")));
     let leased = agent_with(|role| {
@@ -239,11 +237,6 @@ fn each_check_a_take_meets_and_that_is_not_built_stops_it_and_never_passes_it() 
     });
     let bo = || vec![Hold::Live(registration("bo", &ana, 1))];
     let cases = [
-        (
-            as_seat,
-            taking(Some(agent()), Vec::new(), 0),
-            "a take made as a seat: a binding",
-        ),
         (
             in_capacity,
             taking(Some(agent()), Vec::new(), 0),
