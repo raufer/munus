@@ -364,34 +364,6 @@ fn the_tasks_held_under_a_hold_are_those_whose_custody_s_source_it_is() {
     assert_eq!(binding, Some(vec!["task-2".to_owned()]));
 }
 
-/// A task past its deadline among the tasks held under a hold stops the driver after a step of
-/// time, as one that any other answer names does.
-///
-/// Scenario: ana holds `task-2`, whose deadline is 30, under her binding of `review/space`, and
-/// `task-1`, whose deadline is the default of fourteen days, under her registration; the clock
-/// moves on by 40 (§5; §8.1, step 4). The driver looks at its answer of the tasks held under each.
-///
-/// Expected behavior:
-/// - under the binding, it gives the words of a task past its deadline;
-/// - under the registration, it gives none.
-#[test]
-fn a_task_past_its_deadline_among_those_held_under_a_hold_is_looked_at() {
-    let mut space = held_under_two();
-    space.now = Time(space.now.0 + 40);
-    let looked = |under: Id| {
-        let mut known = Answers::default();
-        let question = Question::Sourced(under);
-        answer(&space, &mut Handed::new(), &question, &mut known).unwrap();
-        crate::kernel::due::past(&space, &question, &known)
-    };
-
-    let binding = looked(hold_of(&space, "review", "space"));
-    let registration = looked(hold_of(&space, "agent", "ana"));
-
-    assert_eq!(binding, Some(crate::kernel::due::TASK));
-    assert_eq!(registration, None);
-}
-
 /// Among several bindings of the seat acted as that cover the seat named as a capacity, the chain
 /// names the one of exactly that seat, and else the one taken first, whatever their ids.
 ///

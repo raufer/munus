@@ -173,6 +173,7 @@ fn on_the_way(
         due: chain.due,
         holds: Vec::new(),
         returned: chain.returned,
+        ..Fallen::default()
     };
     let at_place = due::fallen(role, met, after, at, now, round)?;
     let mut holds = chain.holds;
@@ -181,6 +182,7 @@ fn on_the_way(
         due: at_place.due,
         holds,
         returned: at_place.returned.clone(),
+        ..Fallen::default()
     };
     Ok((fallen, at_place.holds))
 }

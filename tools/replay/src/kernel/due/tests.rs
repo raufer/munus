@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A step of time, and the stop of what names a fact past its due time.
+//! A step of time, and what is read and recorded after one.
 
-use kernel::shape::ask::{Answers, Question, kind};
-use kernel::shape::ledger::{Fact, Id, Measure, Name, Space, Time};
-use kernel::shape::parties::{Capacity, Chain, Principal};
-use kernel::shape::seats::{Hold, Seat};
-use kernel::shape::task::{
-    By, Closed, Custodian, Custody, Ending, Gated, Milestones, Reason, Taken, Task, Waiting,
-    Working,
-};
 use serde_json::{Map, Value, json};
 
 use crate::driver::{Built, Driver};
@@ -111,347 +103,77 @@ fn a_step_of_time_moves_the_clock_and_nothing_else() {
     );
 }
 
-/// What names a task past its deadline, or a hold past its lease, stops as not built, what
-/// names neither is answered, and a take applies what fell due on the holds of its place.
+/// A read reads each fact as it stands past its due time, and an act records first what fell
+/// due on what it names.
 ///
-/// Scenario: the space of `sent`, read after 20 seconds, when nothing is due, and after 40,
-/// when the task's deadline of 30 has passed and cy's lease of 50 has not; and after 60, when
-/// cy's lease has passed too, dee's take of `desk/cy`, which cy's hold covers (§5; §8.1, step 4).
+/// Scenario: the space of `sent`, read after 40 seconds, when the task's deadline of 30 has
+/// passed and cy's lease of 50 has not, and after 60, when cy's lease has passed too; then, after
+/// 40, bo's take of the task, and after 60, dee's take of `desk/cy`, which cy's hold covers (§5;
+/// §8.1, step 4; §8.3).
 ///
 /// Expected behavior:
-/// - after 20, the task reads as waiting, and bo's seat reads;
-/// - after 40, the task's read and bo's seat's read, which counts it, stop as not built, in the
-///   words of a task past its deadline, and cy's hold still reads;
-/// - after 60, the read of cy's hold stops, in the words of a hold past its lease or its term;
-/// - dee's take is admitted, after the end of cy's hold, applied as due at 50.
+/// - after 40, the task reads as waiting and bo's seat counts it unattended;
+/// - after 60, cy's hold reads as live;
+/// - bo's take of the task is refused `closed`, after the plane's `end` of it, due at 30;
+/// - dee's take is admitted, after the end of cy's hold, due at 50.
 #[test]
-fn what_names_a_fact_past_its_due_time_stops_and_what_names_none_is_answered() {
+fn a_read_reads_each_fact_as_it_stands_and_an_act_records_what_fell_due_on_what_it_names() {
     let at = |seconds: u64| {
         let mut steps = sent();
         steps.push(json!({"do": "time", "advance": seconds}));
         after(&steps)
     };
-    let task = || json!({"task": "task-1"});
-    let task_words = "read task: what fell due on a task past its deadline".to_owned();
-    let hold_words = "read hold: what fell due on a hold past its lease or its term".to_owned();
+    let late = at(40);
+    let lapsed = at(60);
+    let taken = |space: Kernel, act: Value| {
+        let answered = KernelDriver.step(space, &step(&act));
+        let Ok(Built::Answered((_, observed))) = answered else {
+            panic!("not taken: {answered:?}");
+        };
+        let field = |name: &str| -> Vec<Value> {
+            observed
+                .entries
+                .iter()
+                .map(|entry| entry[name].clone())
+                .collect()
+        };
+        (observed.outcome.clone(), field("act"), field("due"))
+    };
 
-    let early = at(20);
     assert_eq!(
-        read(&early, task())
+        read(&late, json!({"task": "task-1"}))
             .ok()
             .map(|seen| seen["position"].clone()),
         Some(json!("waiting"))
     );
-    assert!(read(&early, json!({"seat": "agent/bo"})).is_ok());
-
-    let late = at(40);
-    assert_eq!(read(&late, task()), Err(task_words));
     assert_eq!(
-        read(&late, json!({"seat": "agent/bo"})),
-        Err("read seat: what fell due on a task past its deadline".to_owned())
+        read(&late, json!({"seat": "agent/bo"}))
+            .ok()
+            .map(|seen| seen["unattended"].clone()),
+        Some(json!(1))
     );
-    assert!(read(&late, json!({"hold": "hold-3"})).is_ok());
-
-    let lapsed = at(60);
-    assert_eq!(read(&lapsed, json!({"hold": "hold-3"})), Err(hold_words));
-    let answered = KernelDriver.step(
-        lapsed,
-        &step(&json!({"do": "act", "act": "take", "by": "dee", "as": null, "seat": "desk/cy"})),
-    );
-    let Ok(Built::Answered((_, taken))) = answered else {
-        panic!("not taken: {answered:?}");
-    };
-    let words = |field: &str| -> Vec<Value> {
-        taken
-            .entries
-            .iter()
-            .map(|entry| entry[field].clone())
-            .collect()
-    };
     assert_eq!(
-        (taken.outcome.as_str(), words("act"), words("due")),
+        read(&lapsed, json!({"hold": "hold-3"}))
+            .ok()
+            .map(|seen| seen["live"].clone()),
+        Some(json!(true))
+    );
+    assert_eq!(
+        taken(
+            late,
+            json!({"do": "act", "act": "take", "by": "bo", "as": "agent/bo", "task": "task-1"})
+        ),
+        ("refused".to_owned(), vec![json!("end")], vec![json!(30)])
+    );
+    assert_eq!(
+        taken(
+            lapsed,
+            json!({"do": "act", "act": "take", "by": "dee", "as": null, "seat": "desk/cy"})
+        ),
         (
-            "admitted",
+            "admitted".to_owned(),
             vec![json!("end"), json!("take")],
             vec![json!(50), Value::Null]
         )
     );
-}
-
-/// A task that has ended names nothing due, past its deadline or not.
-///
-/// Scenario: the space of `sent` after 40 seconds, its task past its deadline of 30 as it
-/// stands, and the same space with that task ended by its sender's cancel at 10 (§4.5, §5).
-///
-/// Expected behavior:
-/// - the open task's read stops as not built;
-/// - the ended task reads as closed.
-#[test]
-fn a_task_that_has_ended_names_nothing_due() {
-    let mut steps = sent();
-    steps.push(json!({"do": "time", "advance": 40}));
-    let open = after(&steps);
-    let mut ended = open.clone();
-    let id = Id("task-1".to_owned());
-    let Some(Fact::Task(Task::Waiting(waiting))) = open.state.facts.get(&id).cloned() else {
-        panic!("no waiting task");
-    };
-    let closed = Task::Closed(Closed {
-        id: waiting.id,
-        envelope: waiting.envelope,
-        message: waiting.message,
-        to: waiting.to,
-        ended: Time(10),
-        ending: Ending::Canceled,
-        history: waiting.history,
-    });
-    ended.state.facts.insert(id, Fact::Task(closed));
-
-    assert!(read(&open, json!({"task": "task-1"})).is_err());
-    assert_eq!(
-        read(&ended, json!({"task": "task-1"}))
-            .ok()
-            .map(|seen| seen["position"].clone()),
-        Some(json!("closed"))
-    );
-}
-
-/// A task past its deadline is looked at in each open position, and in no way of closing.
-///
-/// Scenario: the space of `sent` after 40 seconds, its task past its deadline of 30, put by hand
-/// in each open position: gated at a cap of its address, waiting at the plane, taken under
-/// `hold-2` at `agent/bo`, and taken on there; and closed at 10 in each way: completed by
-/// attention, an answer or a report, refused as declined, failed or gone, canceled, and expired.
-/// Each is the answer to a read of the task, and the space's task under a count of open tasks
-/// (§4.2, §4.5, §5).
-///
-/// Expected behavior:
-/// - each open position is in the words of a task past its deadline, read and counted;
-/// - each closed one names nothing due, read or counted.
-#[test]
-fn a_task_past_its_deadline_is_looked_at_in_each_open_position_and_no_closed_one() {
-    let mut steps = sent();
-    steps.push(json!({"do": "time", "advance": 40}));
-    let space = after(&steps);
-    let id = Id("task-1".to_owned());
-    let Some(Fact::Task(Task::Waiting(waiting))) = space.state.facts.get(&id).cloned() else {
-        panic!("no waiting task");
-    };
-    let (open, closed) = positions(&waiting);
-    let count = (
-        Measure {
-            name: Name("unattended".to_owned()),
-        },
-        Vec::new(),
-        Time(0),
-    );
-    let looked = |task: &Task| {
-        let mut known = Answers::default();
-        known.put::<kind::Task>(id.clone(), Some(task.clone()));
-        known.put::<kind::Measure>(count.clone(), 0);
-        let mut counted = space.clone();
-        counted
-            .state
-            .facts
-            .insert(id.clone(), Fact::Task(task.clone()));
-        (
-            super::past(&space, &Question::Task(id.clone()), &known),
-            super::past(&counted, &Question::Measure(count.clone()), &known),
-        )
-    };
-
-    for task in &open {
-        assert_eq!(
-            looked(task),
-            (Some(super::TASK), Some(super::TASK)),
-            "{task:?}"
-        );
-    }
-    for task in &closed {
-        assert_eq!(looked(task), (None, None), "{task:?}");
-    }
-}
-
-/// Returns `waiting` in each open position, gated, waiting, taken under `hold-2` at the address
-/// and taken on there at 5; and closed at 10 in each of the eight ways of closing.
-fn positions(waiting: &Waiting) -> ([Task; 4], [Task; 8]) {
-    let custody = Custody {
-        custodian: Custodian::Seat {
-            seat: waiting.to.clone(),
-            principal: kernel::shape::parties::Principal(kernel::shape::ledger::Name(
-                "bo".to_owned(),
-            )),
-        },
-        source: Id("hold-2".to_owned()),
-        milestones: Milestones::default(),
-    };
-    let open = [
-        Task::Gated(Gated {
-            id: waiting.id.clone(),
-            envelope: waiting.envelope.clone(),
-            message: waiting.message.clone(),
-            to: waiting.to.clone(),
-            history: waiting.history.clone(),
-        }),
-        Task::Waiting(waiting.clone()),
-        Task::Taken(Taken {
-            id: waiting.id.clone(),
-            envelope: waiting.envelope.clone(),
-            message: waiting.message.clone(),
-            to: waiting.to.clone(),
-            custody: custody.clone(),
-            taken_on: None,
-            history: waiting.history.clone(),
-        }),
-        Task::Working(Working {
-            id: waiting.id.clone(),
-            envelope: waiting.envelope.clone(),
-            message: waiting.message.clone(),
-            to: waiting.to.clone(),
-            custody,
-            taken_on: Time(5),
-            history: waiting.history.clone(),
-        }),
-    ];
-    let closed = [
-        Ending::Completed(By::Attention),
-        Ending::Completed(By::Answer),
-        Ending::Completed(By::Report),
-        Ending::Refused(Reason::Declined),
-        Ending::Refused(Reason::Failed),
-        Ending::Refused(Reason::Gone),
-        Ending::Canceled,
-        Ending::Expired,
-    ]
-    .map(|ending| {
-        Task::Closed(Closed {
-            id: waiting.id.clone(),
-            envelope: waiting.envelope.clone(),
-            message: waiting.message.clone(),
-            to: waiting.to.clone(),
-            ended: Time(10),
-            ending,
-            history: waiting.history.clone(),
-        })
-    });
-    (open, closed)
-}
-
-/// The answers by hand of the test below, over `space`: cy's hold `hold-3` as the hold, the holds
-/// that cover `desk/cy` and those it holds; a chain of it alone, and one of ana's registration
-/// binding it; the task `task-1`; a count of open tasks; and the role `desk` as not declared.
-type ByHand = (
-    Answers,
-    Seat,
-    (Principal, Seat, Option<Capacity>),
-    (Principal, Seat, Option<Capacity>),
-    Id,
-    (Measure, Vec<kernel::shape::ledger::Grouped>, Time),
-);
-
-/// Returns the answers by hand of the test below, over `space`.
-fn answers(space: &Kernel) -> ByHand {
-    let fact = |space: &Kernel, id: &str| space.state.facts.get(&Id(id.to_owned())).cloned();
-    let Some(Fact::Hold(cy)) = fact(space, "hold-3") else {
-        panic!("no hold of cy");
-    };
-    let Some(Fact::Hold(Hold::Live(ana))) = fact(space, "hold-1") else {
-        panic!("no hold of ana");
-    };
-    let Hold::Live(live) = cy.clone() else {
-        panic!("cy's hold has ended");
-    };
-    let desk = Seat {
-        space: Space(Name("kit".to_owned())),
-        role: Name("desk".to_owned()),
-        point: Name("cy".to_owned()),
-    };
-    let principal = |who: &str| Principal(Name(who.to_owned()));
-    let mut known = Answers::default();
-    known.put::<kind::Hold>(Id("hold-3".to_owned()), Some(cy.clone()));
-    known.put::<kind::Holders>(desk.clone(), vec![cy.clone()]);
-    known.put::<kind::Held>(desk.clone(), vec![cy]);
-    let alone = (principal("cy"), desk.clone(), None);
-    let bound = (principal("ana"), desk.clone(), None::<Capacity>);
-    known.put::<kind::Chain>(
-        alone.clone(),
-        Some(Chain {
-            registration: live.clone(),
-            binding: None,
-        }),
-    );
-    known.put::<kind::Chain>(
-        bound.clone(),
-        Some(Chain {
-            registration: ana,
-            binding: Some(live),
-        }),
-    );
-    let task = Id("task-1".to_owned());
-    let Some(Fact::Task(found)) = fact(space, "task-1") else {
-        panic!("no task");
-    };
-    known.put::<kind::Task>(task.clone(), Some(found));
-    let count = (
-        Measure {
-            name: Name("unattended".to_owned()),
-        },
-        Vec::new(),
-        Time(0),
-    );
-    known.put::<kind::Measure>(count.clone(), 0);
-    known.put::<kind::Role>(Name("desk".to_owned()), None);
-    (known, desk, alone, bound, task, count)
-}
-
-/// Each answer that names a hold or a task, and each count of open tasks, is looked at, and what
-/// is due is due at its instant.
-///
-/// Scenario: the space of `sent`, one second before and at the instant when the task's deadline
-/// of 30 comes, and when cy's lease of 50 runs out; each answer given by hand: the hold
-/// `hold-3`; the holds that cover `desk/cy`, and those a seat holds, each `hold-3`; a chain
-/// whose registration is `hold-3`, and one whose registration is ana's and whose binding is
-/// `hold-3`; the task `task-1`; a count of open tasks; and a role (§5; §8.1, step 4).
-///
-/// Expected behavior:
-/// - before each instant nothing is due;
-/// - at 50 the hold, the holds of a seat, the holds it holds and either chain are in the words of
-///   a hold past its lease or its term;
-/// - at 30 the task and the count are in the words of a task past its deadline;
-/// - a role names nothing due.
-#[test]
-fn each_answer_that_names_a_hold_or_a_task_is_looked_at_at_its_instant() {
-    let at = |seconds: u64| {
-        let mut steps = sent();
-        steps.push(json!({"do": "time", "advance": seconds}));
-        after(&steps)
-    };
-    let (known, desk, alone, bound, task, count) = answers(&at(50));
-    let holds = [
-        Question::Hold(Id("hold-3".to_owned())),
-        Question::Holders(desk.clone()),
-        Question::Held(desk),
-        Question::Chain(alone),
-        Question::Chain(bound),
-    ];
-    let tasks = [Question::Task(task), Question::Measure(count)];
-
-    for question in &holds {
-        assert_eq!(super::past(&at(49), question, &known), None, "{question:?}");
-        assert_eq!(
-            super::past(&at(50), question, &known),
-            Some(super::HOLD),
-            "{question:?}"
-        );
-    }
-    for question in &tasks {
-        assert_eq!(super::past(&at(29), question, &known), None, "{question:?}");
-        assert_eq!(
-            super::past(&at(30), question, &known),
-            Some(super::TASK),
-            "{question:?}"
-        );
-    }
-    let role = Question::Role(Name("desk".to_owned()));
-    assert_eq!(super::past(&at(60), &role, &known), None);
 }
