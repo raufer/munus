@@ -14,8 +14,7 @@ use crate::fake::{Answer, Fake, exits, metadata, run, tool_lines};
 use crate::known::{recorded, replayed};
 
 /// The command line by which the stage reads the tests of `tools/xtask`.
-const SCAN: &str =
-    "ast-grep scan --rule tools/xtask/src/rules/docstring.yml --json=stream tools/xtask";
+const SCAN: &str = "ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --rule tools/xtask/src/rules/docstring.yml --json=stream tools/xtask";
 
 /// Returns the line of each finding that the recorded `case` printed, with the
 /// test it names, after checking that the line of its planted module holds
@@ -404,7 +403,7 @@ fn the_rule_reads_each_of_the_crates_that_a_change_affects_and_no_other() {
     assert_eq!(
         fake.lines("docstring.yml"),
         [
-            "ast-grep scan --rule tools/xtask/src/rules/docstring.yml --json=stream crates/wire crates/cli/cli"
+            "ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --rule tools/xtask/src/rules/docstring.yml --json=stream crates/wire crates/cli/cli"
         ]
     );
 }

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What would change what ast-grep reads, which the stage `ast-grep` finds
 //! under its own id. The tool starts ast-grep one way alone,
-//! [`Invocation::parser`](crate::system::Invocation::parser): under the
-//! tool's own configuration, obeying no `.ignore` file. Two things of the
-//! tree could still change what it reads, and each is a finding.
+//! [`Invocation::parser`](crate::system::Invocation::parser). Two things of
+//! the tree could still change what it reads, and each is a finding.
 //!
 //! - **A configuration of ast-grep beside the tool's own:** a file of
 //!   [`NAMES`] anywhere in the tree but the tool's `sgconfig.yml`. No scan
@@ -22,21 +21,31 @@
 //!   pattern that matches it (`git check-ignore --no-index -v`). It is
 //!   judged over every tracked file, since a pattern changed in one file
 //!   hides files that the change does not touch.
-//!
-//! Not held: the walk also passes over a file or a folder whose name opens
-//! with a dot.
 
 use std::path::Path;
 
 use crate::changed::judged;
 use crate::context::{Change, Context};
+use crate::doctor::Pinned;
 use crate::finding::Finding;
 use crate::stage::Decision;
-use crate::stage::tool::rust_decision;
+use crate::stage::tool::{Tool, rust_decision};
 use crate::system::{Invocation, PARSER_FOLDER, System};
 
 /// The id of the stage `ast-grep`'s own findings.
 pub const LINT: &str = "ast-grep";
+
+/// Returns ast-grep as the tool that a scan launches: its name as its pin
+/// spells it, and how to install it at that pin.
+#[must_use]
+pub fn tool(context: &Context) -> Tool {
+    let name = Pinned::AstGrep.name();
+    let version = context.pin(name).unwrap_or("its pinned version");
+    Tool::new(
+        name,
+        &format!("Install it with `cargo install --locked {name} --version {version}`."),
+    )
+}
 
 /// The names of a file that ast-grep reads as its configuration.
 pub const NAMES: [&str; 2] = ["sgconfig.yml", "sgconfig.yaml"];

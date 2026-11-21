@@ -2,7 +2,7 @@
 
 === verify
 
-=== $ ast-grep scan --rule tools/xtask/src/rules/docstring.yml --json=stream tools/xtask
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --rule tools/xtask/src/rules/docstring.yml --json=stream tools/xtask
 exit 0
 
 === /r/tools/xtask/src/rules/docstring.yml

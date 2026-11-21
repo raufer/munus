@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # The tool starts ast-grep one way alone, `Invocation::parser` in
-# `src/system.rs`, which gives it the tool's own configuration and makes a
-# walk obey no `.ignore` file, so that no file of the tree, nor one above it,
-# changes what a scan reads. A start of ast-grep by `Invocation::new`, or by
-# an `Invocation` written out, goes round it; asking ast-grep its version
-# reads nothing, and is no start. ast-grep holds one rule to one id, so the
-# rule's id is its own, and its findings carry the stage's own id, which its
-# `metadata` names. What it does not see: the program named through a
-# constant or a variable. Review holds that.
+# `src/system.rs`, so that no file of the tree, nor one above it, changes
+# what a scan reads. A start of ast-grep by `Invocation::new`, or by an
+# `Invocation` written out, goes round it, in any file but that one; asking
+# ast-grep its version reads nothing, and is no start. ast-grep holds one
+# rule to one id, so the rule's id is its own, and its findings carry the
+# stage's own id, which its `metadata` names. The program named through a
+# constant or a variable is `parser-name`'s.
 id: parser-start
 language: Rust
 severity: error

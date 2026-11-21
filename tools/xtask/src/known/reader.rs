@@ -23,10 +23,11 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::context::Context;
+use crate::doctor::Pinned;
 use crate::finding::{Outcome, ToolFailure, relative};
 use crate::known::branch::{LINE, at_base, batches};
 use crate::known::facts::{self, Facts, RULES};
-use crate::stage::tool::Tool;
+use crate::rules::parser;
 use crate::system::{Invocation, Parser, System};
 
 /// The folder under the target directory that holds each checkout's copies.
@@ -352,11 +353,7 @@ fn run(
     separator: &[&str],
     files: &[String],
 ) -> Result<String, Outcome> {
-    let version = context.pin("ast-grep").unwrap_or("its pinned version");
-    let tool = Tool::new(
-        "ast-grep",
-        &format!("Install it with `cargo install --locked ast-grep --version {version}`."),
-    );
+    let tool = parser::tool(context);
     let mut args = vec!["--inline-rules", rules, "--json=stream"];
     args.extend_from_slice(separator);
     args.extend(files.iter().map(String::as_str));
@@ -383,7 +380,7 @@ pub fn given(file: String, files: &[String], context: &Context) -> String {
 /// The failure of ast-grep for a text that it gave no answer for.
 fn passed_over(text: &Held) -> ToolFailure {
     ToolFailure::new(
-        "ast-grep",
+        Pinned::AstGrep.name(),
         &format!(
             "`ast-grep scan` gave no answer for `{}` as {} holds it, a file of {} bytes, so its tests cannot be read.",
             text.path,
@@ -410,7 +407,7 @@ mod tests {
     ///   it was.
     #[test]
     fn the_words_that_make_ast_grep_disregard_are_spelt_otherwise_and_nothing_moves() {
-        let marker = ["ast-grep", "ignore"].join("-");
+        let marker = ["ast", "grep", "ignore"].join("-");
         let text = format!(
             "// {marker}: rust-skip\n#[test]\nfn t() {{}} /* {marker} */\nconst S: &str = \"{marker}\";\n"
         );

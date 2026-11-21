@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# The program's name as a whole string, anywhere in the tool's sources but
+# four files, is how a start of ast-grep goes round `Invocation::parser`
+# when the name reaches the call through a constant or a variable, which
+# `parser-start` does not see. The four may name it: `system.rs`, the one
+# way, which starts it; `doctor.rs`, the pin's name, and the start that
+# asks its version and reads no file; `rules/parser.rs`, the stage's own id,
+# which is the program's name; `known/list.rs`, that stage among those whose
+# findings may be known. Elsewhere the tool is `rules::parser::tool` and the
+# pin `Pinned::AstGrep`. What it does not see: the name built from parts, or
+# taken from a value one of the four gives; review holds that. The findings
+# carry the stage's own id, which its `metadata` names.
+id: parser-name
+language: Rust
+severity: error
+message: The program `ast-grep` is named in a string outside the files that may name it, so a scan can start it round `Invocation::parser`.
+note: Start ast-grep with `Invocation::parser`; take its name as a tool from `rules::parser::tool`, and its pin from `Pinned::AstGrep`.
+files:
+  - "**/tools/xtask/src/**/*.rs"
+ignores:
+  - "**/tools/xtask/src/system.rs"
+  - "**/tools/xtask/src/doctor.rs"
+  - "**/tools/xtask/src/rules/parser.rs"
+  - "**/tools/xtask/src/known/list.rs"
+rule:
+  any:
+    - { kind: string_literal, regex: '^[bc]?"ast-grep"$' }
+    - { kind: raw_string_literal, regex: '^[bc]?r#*"ast-grep"#*$' }
+metadata:
+  lint: ast-grep

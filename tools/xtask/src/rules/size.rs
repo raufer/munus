@@ -22,8 +22,8 @@ use serde_json::Value;
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
-use crate::rules::crate_folders;
-use crate::stage::tool::{Tool, rust_decision};
+use crate::rules::{crate_folders, parser};
+use crate::stage::tool::rust_decision;
 use crate::stage::{Decision, Kind, Stage};
 use crate::system::{Invocation, Parser, System};
 
@@ -177,11 +177,7 @@ fn docstrings(
     system: &dyn System,
     paths: &[&str],
 ) -> Result<BTreeMap<String, BTreeSet<usize>>, Outcome> {
-    let version = context.pin("ast-grep").unwrap_or("its pinned version");
-    let tool = Tool::new(
-        "ast-grep",
-        &format!("Install it with `cargo install --locked ast-grep --version {version}`."),
-    );
+    let tool = parser::tool(context);
     let mut args = vec!["--inline-rules", DOCSTRINGS, "--json=stream"];
     args.extend(paths);
     let scan = Invocation::parser(Parser::Scan, &context.home, &args, &context.root);

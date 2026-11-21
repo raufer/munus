@@ -31,7 +31,7 @@ use serde_json::Value;
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, relative};
 use crate::rules::{crate_folders, docstring, parser};
-use crate::stage::tool::{Tool, at_file};
+use crate::stage::tool::at_file;
 use crate::stage::{Decision, Kind, Stage};
 use crate::system::{Invocation, PARSER_FOLDER, Parser, System};
 
@@ -65,7 +65,7 @@ pub struct Structural;
 
 impl Stage for Structural {
     fn name(&self) -> &'static str {
-        "ast-grep"
+        LINT
     }
 
     fn kind(&self) -> Kind {
@@ -77,11 +77,7 @@ impl Stage for Structural {
     }
 
     fn run(&self, context: &Context, system: &dyn System) -> Outcome {
-        let version = context.pin("ast-grep").unwrap_or("its pinned version");
-        let tool = Tool::new(
-            "ast-grep",
-            &format!("Install it with `cargo install --locked ast-grep --version {version}`."),
-        );
+        let tool = parser::tool(context);
         let folder = format!("{}/{FOLDER}", context.home);
         let mut outcome = Outcome::found(uncovered(system, &context.root, &folder));
         outcome.absorb(Outcome::found(parser::findings(context, system)));

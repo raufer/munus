@@ -6,13 +6,9 @@
 //! no test starts a program, touches a file or reads the time.
 //!
 //! The tool starts ast-grep, the parser of its structural scans, one way
-//! alone: [`Invocation::parser`]. It is given the tool's own configuration,
-//! so that no `sgconfig.yml` in the tree or in a folder above it changes
-//! what it reads, and a command that walks folders obeys no `.ignore` file,
-//! in the tree or above it. It still obeys git's ignore rules, which say
-//! what the tree holds; the stage `ast-grep` finds a tracked file that they
-//! hide (`rules/parser.rs`), and the structural rule `parser-start` a start
-//! of ast-grep that goes another way.
+//! alone: [`Invocation::parser`]. The stage `ast-grep` finds what could
+//! still change what it reads (`rules/parser.rs`), and the structural rules
+//! `parser-start` and `parser-name` a start of it that goes another way.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -66,8 +62,13 @@ impl Invocation {
 
     /// Returns an invocation of ast-grep's `command` with `args`, run in
     /// `root`, under the tool's own configuration, the `sgconfig.yml` of
-    /// [`PARSER_FOLDER`] in `home`, the tool's folder from the root; a
-    /// command that walks folders also obeys no `.ignore` file.
+    /// [`PARSER_FOLDER`] in `home`, the tool's folder from the root, so that
+    /// no configuration in the tree or above it changes what it reads. A
+    /// command that walks folders also obeys no `.ignore` file, in the tree
+    /// or above it, and enters a folder whose name opens with a dot, which it
+    /// passes over otherwise (a hidden file it reads either way), but git's
+    /// own folder at any depth. It still obeys git's ignore rules, which say
+    /// what the tree holds.
     #[must_use]
     pub fn parser(command: Parser, home: &str, args: &[&str], root: &Path) -> Self {
         let config = format!("{home}/{PARSER_FOLDER}/sgconfig.yml");
@@ -78,7 +79,15 @@ impl Invocation {
         };
         let mut all = vec![name, "--config", config.as_str()];
         if walks {
-            all.extend(["--no-ignore", "dot"]);
+            // `--no-ignore hidden` alone would walk into git's own folder.
+            all.extend([
+                "--no-ignore",
+                "dot",
+                "--no-ignore",
+                "hidden",
+                "--globs",
+                "!.git",
+            ]);
         }
         all.extend_from_slice(args);
         Self::new("ast-grep", &all, root)
@@ -401,7 +410,8 @@ mod tests {
     }
 
     /// Every command of ast-grep starts under the tool's own configuration,
-    /// and one that walks folders obeys no `.ignore` file.
+    /// and one that walks folders obeys no `.ignore` file and passes over no
+    /// hidden folder but git's own.
     ///
     /// Scenario: the tool's folder `tools/xtask`, and each command of ast-grep
     /// that the tool starts, `scan`, `run` and `test`, given one argument of
@@ -409,14 +419,14 @@ mod tests {
     ///
     /// Expected behavior:
     /// - `scan` runs as `ast-grep scan --config
-    ///   tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot` and its
-    ///   argument;
+    ///   tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot
+    ///   --no-ignore hidden --globs !.git` and its argument;
     /// - `run` the same, with `run`;
     /// - `test` runs with the same `--config` and its argument, and no
-    ///   `--no-ignore`, since it walks no folder;
+    ///   `--no-ignore` nor `--globs`, since it walks no folder;
     /// - each runs at the root.
     #[test]
-    fn ast_grep_starts_under_the_tool_s_configuration_and_a_walk_obeys_no_ignore_file() {
+    fn ast_grep_starts_under_the_tool_s_configuration_and_a_walk_passes_over_only_git_s_own() {
         let root = Path::new("/r");
         let line = |command| Invocation::parser(command, "tools/xtask", &["x"], root);
 
@@ -425,8 +435,8 @@ mod tests {
         assert_eq!(
             started.iter().map(Invocation::shown).collect::<Vec<_>>(),
             [
-                "ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot x",
-                "ast-grep run --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot x",
+                "ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git x",
+                "ast-grep run --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git x",
                 "ast-grep test --config tools/xtask/src/rules/ast-grep/sgconfig.yml x",
             ]
         );
