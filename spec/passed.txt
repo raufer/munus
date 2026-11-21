@@ -2,6 +2,7 @@
 # The vectors of `vectors/` that pass against the kernel's driver, one name a line, in the order
 # of their names. `cargo run -q -p replay -- --write spec/passed.txt spec/vectors` writes it, and it
 # only grows: the stage `replay` of `cargo xtask verify` holds every vector it names to pass.
+test_deliberate_mistakes__test_the_same_scenario_without_the_mistake_is_clean_a_budget_drawn_from_outside_the_task_chain_
 test_deliberate_mistakes__test_the_same_scenario_without_the_mistake_is_clean_a_pair_counted_one_way_
 test_deliberate_mistakes__test_the_same_scenario_without_the_mistake_is_clean_a_principal_holding_a_role_that_is_not_an_agents_
 test_deliberate_mistakes__test_the_same_scenario_without_the_mistake_is_clean_a_seat_holding_an_agents_seat_

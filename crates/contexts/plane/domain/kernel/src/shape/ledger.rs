@@ -50,8 +50,8 @@ pub struct Bookmark {
     pub revision: Revision,
 }
 
-/// One entry of the ledger: one admitted act, one gated act, or one reaction of the plane
-/// (§1.1). An entry never changes.
+/// One entry of the ledger: one admitted act, one gated act, one reaction of the plane, or a
+/// gated act's taking effect at its pass (§1.1). An entry never changes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     /// The space's own generation.
@@ -148,11 +148,38 @@ pub enum Grouped {
     About(Option<Id>),
 }
 
-/// A number the plane keeps about the record, a declared name of a closed list (§1.4).
+/// A number the plane keeps about the record, a declared name of a closed list, taken over live
+/// facts or over entries in a window (§1.4).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Measure {
     /// Its declared name.
     pub name: Name,
+}
+
+/// The entries a measure over a window is taken over (§1.4, §6.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Window {
+    /// Rolling: what was recorded less than this length before the time it is read at.
+    Rolling(Time),
+    /// Fixed between two stated times: what was recorded from the first and before the second.
+    Fixed {
+        /// The first time it holds.
+        from: Time,
+        /// The first time it no longer holds.
+        to: Time,
+    },
+}
+
+/// What a step adds to one group of a measure over a window, in the step that changes it
+/// (§1.4, §8.1, step 6).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Appended {
+    /// The measure.
+    pub measure: Measure,
+    /// The values of the group it adds to.
+    pub group: Vec<Grouped>,
+    /// The amount it adds.
+    pub amount: i64,
 }
 
 /// A named unit of cost: `money`, `tokens`, or a declared name (§1.5).
@@ -163,8 +190,8 @@ pub struct Meter(pub Name);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Amount(pub i64);
 
-/// **budget**: an allotment that acts draw down, never passed on larger than it was (§12,
-/// §1.5). On a meter, a task carries one, with the task it was drawn on.
+/// **budget**: an amount on one meter, carried by a task, and nothing else (§12, §1.5). It
+/// names the task it was drawn on.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Budget {
     /// The meter.
@@ -173,6 +200,25 @@ pub struct Budget {
     pub amount: Amount,
     /// The task it was drawn on, or none where nothing above carried one.
     pub drawn_on: Option<Id>,
+}
+
+/// A budget as what carries it keeps it, on its meter (§1.5): the budget, what carries it, whether
+/// that is open, what is allotted and what is used under it, and whether an overrun was
+/// recorded at it. What is left is the budget less what is allotted and what is used.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Carried {
+    /// The task that carries it, or the gated send that holds what it drew while it waits.
+    pub carrier: Id,
+    /// The budget.
+    pub budget: Budget,
+    /// Whether the task is open, or the gated send still waits.
+    pub open: bool,
+    /// What is allotted under it.
+    pub allotted: Amount,
+    /// What is used under it.
+    pub used: Amount,
+    /// Whether an overrun was recorded at it; it is never cleared.
+    pub overrun: bool,
 }
 
 /// **legal hold**: an owner's instruction that named evidence be kept past the life its kind

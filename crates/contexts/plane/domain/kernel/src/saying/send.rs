@@ -5,7 +5,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::shape::envelope::{Declared, End, Envelope, Kind, Label, Lifetime, Source};
-use crate::shape::ledger::{Digest, Generation, Id, Name, Time};
+use crate::shape::ledger::{Amount, Budget, Digest, Generation, Id, Meter, Name, Time};
 use crate::shape::machine::{Audience, Grade, Timing};
 use crate::shape::parties::{Author, Party};
 use crate::shape::rules::Scope;
@@ -15,7 +15,8 @@ use crate::shape::task::{Task, Waiting};
 use crate::shape::turn::{Item, Served};
 
 /// A `send` to one seat (§4.2, §7): its address, the digest of its content, which the plane
-/// compares and never reads, and the deadline its author stated.
+/// compares and never reads, the deadline its author stated, and the budget it gives its task on
+/// each meter (§1.5).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Send {
     /// The seat it is to.
@@ -24,6 +25,8 @@ pub struct Send {
     pub content: Digest,
     /// The deadline its author stated, where it stated one.
     pub deadline: Option<Time>,
+    /// The amount it gives its task on each meter it names, in the order it names them.
+    pub budget: Vec<(Meter, Amount)>,
 }
 
 /// A task's deadline where its sender and its kind state none: fourteen days (§4.2).
@@ -41,8 +44,9 @@ pub struct Opened {
     pub served: Served,
 }
 
-/// Who and what a send is: the act's id and author, the seat it is made as, and the ids the
-/// plane makes for its message and its task.
+/// Who and what a send is: the act's id and author, the seat it is made as, the ids the plane
+/// makes for its message and its task, and the budgets its task carries, each stamped with the
+/// task it was drawn on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sent {
     /// The act's id.
@@ -55,12 +59,15 @@ pub struct Sent {
     pub message: Id,
     /// The task's id.
     pub task: Id,
+    /// The budget its task carries on each meter, with the task it was drawn on (§1.5).
+    pub budgets: Vec<Budget>,
 }
 
 /// Returns what `send`, made as `by` says, opens at `now`: one message, to the address, about
 /// nothing, so that it starts a thread of its own (§4.1); and one task, the address's copy, waiting
 /// with the plane, its deadline the sender's or else [`DEADLINE`] from now (§4.2), served to the
-/// address's head as a `task` (§4.6). Its stakeholders are its sender, owed, and its address,
+/// address's head as a `task` (§4.6), carrying the budgets the send gives it, as admission
+/// stamped them (§1.5). Its stakeholders are its sender, owed, and its address,
 /// owing; and nobody else sees it, at no grade beyond theirs (§8.1, step 3).
 #[must_use]
 pub fn opened(send: &Send, by: Sent, now: Time) -> Opened {
@@ -105,9 +112,11 @@ pub fn opened(send: &Send, by: Sent, now: Time) -> Opened {
         synopsis: None,
         content: send.content.clone(),
     };
+    let mut owed = envelope(Kind::Task(None), vec![End::Deadline(deadline)]);
+    owed.declared.budgets = by.budgets;
     let task = Task::Waiting(Waiting {
         id: by.task.clone(),
-        envelope: envelope(Kind::Task(None), vec![End::Deadline(deadline)]),
+        envelope: owed,
         message: by.message,
         to: send.to.clone(),
         taken_on: None,

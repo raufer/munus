@@ -72,6 +72,25 @@ pub fn refusal(verdict: &Verdict) -> Option<(&str, Option<&str>)> {
     })
 }
 
+/// The whole verdict of an act refused with `code`, under `rule`, on whose way nothing fell due:
+/// no entry, and no fact, budget, measure, head, receipt or signal of its own.
+pub fn refused_whole(code: &str, rule: Option<&str>) -> Verdict {
+    Verdict {
+        due: Vec::new(),
+        act: Err(munus_kernel::shape::machine::Refusal {
+            code: name(code),
+            rule: rule.map(name),
+            nearest: Vec::new(),
+        }),
+        facts: Vec::new(),
+        measures: Vec::new(),
+        budgets: Vec::new(),
+        heads: Vec::new(),
+        receipt: None,
+        signals: Vec::new(),
+    }
+}
+
 /// A name.
 pub fn name(text: &str) -> Name {
     Name(text.to_owned())

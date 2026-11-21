@@ -68,6 +68,7 @@ fn send_in(capacity: Capacity) -> munus_kernel::acts::Made {
             to: seat("agent", "bo"),
             content: Digest("x".to_owned()),
             deadline: None,
+            budget: Vec::new(),
         }),
     );
     act.capacity = Some(capacity);
@@ -238,6 +239,7 @@ fn the_address_is_looked_up_before_the_capacity_and_the_seat_before_both() {
         to,
         content: Digest("x".to_owned()),
         deadline: None,
+        budget: Vec::new(),
     });
     let mut by_cy = send_in(Capacity::Hold(Id("hold-8".to_owned())));
     by_cy.credential = Credential("cy".to_owned());

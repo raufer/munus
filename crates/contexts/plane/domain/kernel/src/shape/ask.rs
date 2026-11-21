@@ -23,7 +23,7 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use crate::shape::ledger::{Entry, Fact, Id, Signal, Time};
+use crate::shape::ledger::{Appended, Carried, Entry, Fact, Id, Signal, Time};
 use crate::shape::machine::{Receipt, Refusal};
 use crate::shape::turn::Served;
 
@@ -150,8 +150,15 @@ questions! {
     /// The clauses that may match an act in a scope, for the kernel to match (§8.1, step 5).
     Rules, rules: (crate::shape::rules::Scope, crate::shape::act::Act)
         => alloc::vec::Vec<crate::shape::rules::Clause>;
-    /// One group of a measure, by the values it is grouped by, read at a time (§1.4).
+    /// One group of a measure over live facts, by the values it is grouped by, read at a time:
+    /// a count of the facts it selects there, which an index keeps and no verdict appends to;
+    /// a measure over a window is a `Sum` (§1.4).
     Measure, measure: (crate::shape::ledger::Measure, alloc::vec::Vec<crate::shape::ledger::Grouped>, crate::shape::ledger::Time)
+        => i64;
+    /// One group of a measure over a window, read at a time: the sum of what verdicts appended
+    /// to the group in the steps the window holds; a count over live facts is a `Measure`
+    /// (§1.4).
+    Sum, sum: (crate::shape::ledger::Measure, alloc::vec::Vec<crate::shape::ledger::Grouped>, crate::shape::ledger::Window, crate::shape::ledger::Time)
         => i64;
     /// A task, by its id (§4.2).
     Task, task: crate::shape::ledger::Id => Option<crate::shape::task::Task>;
@@ -168,9 +175,13 @@ questions! {
         => Option<crate::shape::act::Gated>;
     /// The gated acts and the sets that wait on a fact the act moves (§5).
     Waiting, waiting: crate::shape::ledger::Id => alloc::vec::Vec<crate::shape::ledger::Id>;
-    /// A task's budget on a meter, with what is allotted and what is used under it (§1.5).
+    /// A budget on a meter as the task, or the gated send, that carries it keeps it, with what
+    /// is allotted and what is used under it; none where it carries none on that meter (§1.5).
     Budget, budget: (crate::shape::ledger::Id, crate::shape::ledger::Meter)
-        => (crate::shape::ledger::Budget, crate::shape::ledger::Amount, crate::shape::ledger::Amount);
+        => Option<crate::shape::ledger::Carried>;
+    /// A meter as the space declares it: the parties that may record usage against it; none
+    /// where it is not declared (§1.5).
+    Meter, meter: crate::shape::ledger::Meter => Option<alloc::vec::Vec<crate::shape::parties::Party>>;
     /// A turn, by the registration that pulled it and its name (§4.6).
     Turn, turn: (crate::shape::ledger::Id, crate::shape::ledger::Name) => Option<crate::shape::turn::Turn>;
     /// The turn a registration has open at a seat, where it has one (§10).
@@ -358,6 +369,12 @@ pub struct Verdict {
     pub act: Result<Entry, Refusal>,
     /// Each fact the commit makes or moves, at its new value (§8.1, step 6).
     pub facts: Vec<Fact>,
+    /// What the commit adds to each group of a measure over a window, in the same step (§1.4,
+    /// §8.1, step 6). A measure over live facts is kept by an index, and is never appended.
+    pub measures: Vec<Appended>,
+    /// Each budget the commit gives or moves, at its new numbers (§1.5): folded up the tree of
+    /// tasks by the decider, and no measure.
+    pub budgets: Vec<Carried>,
     /// What the commit serves to each seat's head, in order (§4.6).
     pub heads: Vec<Served>,
     /// What the act answers its author, where it answers anything (§13).
