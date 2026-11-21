@@ -51,6 +51,13 @@ const FULL: i64 = 2;
 ///     "the file holds the store's schema at version 3, and the store reads version 4"
 /// );
 /// assert_eq!(store::Error::from(older), store::Error::Unreadable);
+///
+/// let journal = Unopened::Setting {
+///     setting: "journal_mode",
+///     answered: "delete".to_owned(),
+///     given: "wal".to_owned(),
+/// };
+/// assert_eq!(store::Error::from(journal), store::Error::Unavailable);
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unopened {
@@ -162,7 +169,8 @@ impl<C: Clock> File<C> {
     /// # Errors
     ///
     /// [`Error::Unavailable`] when SQLite cannot make the file, when a setting is not taken, or
-    /// when the file already holds a store.
+    /// when the file already holds a database, a store or any other, or is no database; such a
+    /// file is left as it was.
     pub fn new(path: &Path, clock: C) -> Result<Self, Error> {
         let mut opener = again(|| made(path))?;
         schema::make(&mut opener)?;
@@ -276,8 +284,15 @@ fn made(path: &Path) -> Result<Connection, Attempt> {
             | OpenFlags::SQLITE_OPEN_CREATE
             | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
+    settings(&connection)?;
+    // A file that holds any database, a store or another, is not taken, so that its journal is
+    // never switched; one that is no database answers SQLite's failure here.
+    let held: i64 =
+        connection.query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get(0))?;
+    if held != 0 {
+        return Err(Attempt::Refused(Unopened::Store(Error::Unavailable)));
+    }
     settled(connection, |connection| {
-        settings(connection)?;
         // The mode the journal took is read back with the other settings.
         connection
             .pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get::<_, String>(0))

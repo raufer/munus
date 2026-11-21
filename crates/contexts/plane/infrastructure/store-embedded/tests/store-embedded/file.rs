@@ -127,6 +127,76 @@ fn a_file_is_opened_again_only_where_it_holds_a_store_in_the_write_ahead_log_at_
     }
 }
 
+/// The opener leaves a file that holds another database, or that is no database, as it was.
+///
+/// Scenario: a store is asked to be made on a file where SQLite alone made a database of a table
+/// of its own, at version 0 and in its default journal, and on a file of a thousand bytes that is
+/// no database.
+///
+/// Expected behavior:
+/// - each making answers `unavailable`;
+/// - the database keeps its journal, `delete`, and its one table, and gains none of the store's;
+/// - the file that is no database keeps its bytes.
+#[test]
+fn the_opener_leaves_a_file_that_holds_another_database_or_none_as_it_was() {
+    let (other, none) = (path("other database.db"), path("no database.db"));
+    for each in [&other, &none] {
+        remove(each);
+    }
+    Connection::open(&other)
+        .unwrap()
+        .execute_batch("CREATE TABLE theirs (x INTEGER)")
+        .unwrap();
+    let bytes = vec![b'x'; 1000];
+    std::fs::write(&none, &bytes).unwrap();
+
+    let made = [&other, &none].map(|each| File::new(each, Backward::default()).err());
+
+    assert_eq!(made, [Some(Error::Unavailable), Some(Error::Unavailable)]);
+    let tables: Vec<String> = Connection::open(&other)
+        .unwrap()
+        .prepare("SELECT name FROM sqlite_schema")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        (pragma(&other, "journal_mode"), tables),
+        ("delete".to_owned(), vec!["theirs".to_owned()])
+    );
+    assert_eq!(std::fs::read(&none).unwrap(), bytes);
+    for each in [&other, &none] {
+        remove(each);
+    }
+}
+
+/// A handle on a file whose journal is no longer the write-ahead log is unavailable.
+///
+/// Scenario: a store is made on a file and its place kept; then a connection of the test's own
+/// sets the file's journal to `DELETE`, and a handle is asked of the place through the port's own
+/// error, as a host asks it. A setting not taken is the connection's, not what the file holds.
+///
+/// Expected behavior:
+/// - the handle answers `unavailable`, and not `unreadable`.
+#[test]
+fn a_handle_on_a_file_whose_journal_is_no_longer_the_write_ahead_log_is_unavailable() {
+    let file = path("journal moved.db");
+    remove(&file);
+    let place = File::new(&file, Backward::default()).unwrap();
+    Connection::open(&file)
+        .unwrap()
+        .pragma_update_and_check(None, "journal_mode", "DELETE", |row| {
+            row.get::<_, String>(0)
+        })
+        .unwrap();
+
+    let handle = place.open().err();
+
+    assert_eq!(handle, Some(Error::Unavailable));
+    remove(&file);
+}
+
 /// A store on a file lacks failover and a backup, and nothing else.
 ///
 /// Scenario: a handle on a store on a file is asked what it lacks: it keeps what it commits and
