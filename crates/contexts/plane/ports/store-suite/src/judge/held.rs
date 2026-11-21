@@ -13,9 +13,12 @@ use super::{bytes, fed, few, shown};
 pub(crate) struct Held {
     /// The store's era.
     pub(crate) era: Era,
-    /// Each space, its head, its feed, its facts and its sum.
-    pub(crate) spaces: Vec<(Space, Bookmark, Vec<Fed>, Vec<Row>, i64)>,
+    /// Each space as the store holds it.
+    pub(crate) spaces: Vec<Holding>,
 }
+
+/// One space as a store holds it: the space, its head, its feed, its facts and its sum.
+pub(crate) type Holding = (Space, Bookmark, Vec<Fed>, Vec<Row>, i64);
 
 /// Returns heads in words, each space with its bookmark.
 fn listed(heads: &[(Space, Bookmark)]) -> String {

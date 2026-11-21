@@ -4,7 +4,7 @@
 use store::{By, Capability, Error, Followers, Ledger, Operator};
 
 use super::bytes::{Given, Kept, ODD};
-use super::covered::{covered, keyed};
+use super::covered::{Covers, covered, keyed};
 use super::{
     Clause, Taken, after, at_era, backed, backed_after, backup, holding, restore,
     taken_beside_a_writer,
@@ -49,7 +49,7 @@ where
             let (b, c) = (space("b"), space("c"));
             steps(&store, &a, era, 1, 5).await?;
             steps(&store, &b, era, 1, 3).await?;
-            let keys_at = keyed(&store, (&c, era), EMPTY, true).await?;
+            let keys_at = keyed(&store, (&c, era), EMPTY, Covers::Regions).await?;
             let before = holding(&store, &["a", "b"]).await?;
             let mut kept = Kept::default();
             let heads = backup(&store, &mut kept).await?;
@@ -61,7 +61,7 @@ where
             judge::heads("the backup", &heads, &due)?;
             steps(&store, &a, era, 6, 10).await?;
             steps(&store, &b, era, 4, 5).await?;
-            keyed(&store, (&c, era), keys_at, false).await?;
+            keyed(&store, (&c, era), keys_at, Covers::Nothing).await?;
             let restored = restore(&store, &mut kept.cut(ODD), after(era)).await?;
             judge::heads("the restore", &restored, &due)?;
             let now = holding(&store, &["a", "b"]).await?;

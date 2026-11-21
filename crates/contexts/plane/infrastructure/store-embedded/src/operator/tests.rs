@@ -2,7 +2,10 @@
 //! The operator without the storage suite: a copy at one revision while another handle commits
 //! inside it, a restore that fails inside its transaction, the triggers after a restore, what a
 //! restore and an import refuse, a write-ahead image, the bytes of an export, and a signal decided
-//! at a revision a restore lost and the plane issued again.
+//! at a revision a restore lost and the plane issued again; and, in `after`, what a store does
+//! after a copy.
+
+mod after;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};

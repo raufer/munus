@@ -334,9 +334,7 @@ async fn holding<S: Ledger + Followers>(store: &S, names: &[&str]) -> Result<Hel
         let fed = fed_whole(store, &s, 100).await?;
         let mut facts = read(store, &s, By::Party(party())).await?.rows;
         facts.sort_by(|one, other| one.id.cmp(&other.id));
-        let summed = store
-            .sum(&s, &measure(), &grouped(), ever, SUMMED_AT)
-            .await;
+        let summed = store.sum(&s, &measure(), &grouped(), ever, SUMMED_AT).await;
         let sum = answered("sum", summed)?.sum;
         held.spaces.push((s, at, fed, facts, sum));
     }

@@ -83,15 +83,24 @@ fn asked(s: &Space) -> [Region; 6] {
     ]
 }
 
-/// Commits in `s`, on the head `on`, one step whose facts are those of [`covering`], each with
-/// its regions, the last falling due at 7, or with no region and no due time where `kept` is
-/// false; returns the head after it.
+/// Says what the facts of the step [`keyed`] commits cover.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Covers {
+    /// Each fact its regions of [`covering`], the last falling due at 7.
+    Regions,
+    /// No fact any region, nor a due time.
+    Nothing,
+}
+
+/// Commits in `s`, on the head `on`, one step whose facts are those of [`covering`], each
+/// covering what `covers` says; returns the head after it.
 pub(super) async fn keyed<L: Ledger>(
     store: &L,
     (s, era): (&Space, Era),
     on: Bookmark,
-    kept: bool,
+    covers: Covers,
 ) -> Result<Bookmark, String> {
+    let kept = covers == Covers::Regions;
     let facts = covering(s)
         .into_iter()
         .map(|(id, regions)| {

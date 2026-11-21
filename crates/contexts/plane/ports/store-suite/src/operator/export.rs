@@ -6,7 +6,7 @@ use kernel::shape::ledger::{Space, Time};
 use store::{By, Courier, Error, Followers, Ledger, Operator, Read};
 
 use super::bytes::{Given, Kept, ODD};
-use super::covered::{covered, keyed};
+use super::covered::{Covers, covered, keyed};
 use super::{
     Clause, Taken, after, at_era, export, exported, holding, import, taken_beside_a_writer,
 };
@@ -73,7 +73,7 @@ where
             let jump = step(&a, era, last, vec![later.clone()], Vec::new());
             judge::landed(&commit(&from, jump).await, later.at)?;
             steps(&from, &b, era, 1, 3).await?;
-            let keys_at = keyed(&from, (&b, era), head_after(3), true).await?;
+            let keys_at = keyed(&from, (&b, era), head_after(3), Covers::Regions).await?;
             let before = holding(&from, &["a", "b"]).await?;
             let mut kept = Kept::default();
             let heads = export(&from, &mut kept).await?;
