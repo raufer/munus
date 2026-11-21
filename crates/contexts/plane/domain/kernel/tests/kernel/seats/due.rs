@@ -117,3 +117,33 @@ fn what_has_fallen_due_by_an_act_s_time_is_its_lease_its_term_or_its_absence() {
         );
     }
 }
+
+/// Where a hold's lease and its term have both run out by an act's time, the lease ends it at its
+/// own end, in either order, while the hold first fell due at the earlier of the two.
+///
+/// Scenario: ana's registration of `agent/ana`, taken and renewed at 0, looked at 200: under a
+/// lease of 140 broken by work and a term of 100; under a lease of 100 and a term of 140; and,
+/// under the first, looked at 120, when only the term has run out (§3.2; §8.1, step 4).
+///
+/// Expected behavior:
+/// - with the term the earlier, it ends by its lease at 140, and first fell due at 100;
+/// - with the lease the earlier, it ends by its lease at 100, and first fell due at 100;
+/// - at 120, with only the term run out, it ends by its term at 100.
+#[test]
+fn where_lease_and_term_have_both_run_out_the_lease_ends_the_hold_in_either_order() {
+    let live = registration("ana", &seat("agent", "ana"), 1);
+    let term_first = role(Some((140, Breaks::Work)), Some(100));
+    let lease_first = role(Some((100, Breaks::Work)), Some(140));
+
+    let ended = |role: &Role, now: u64| end::due(role, &live, None, None, Time(now));
+
+    assert_eq!(
+        (ended(&term_first, 200), due(&term_first, &live)),
+        (Ok(Some((Time(140), Lapse::Lease))), Some(Time(100)))
+    );
+    assert_eq!(
+        (ended(&lease_first, 200), due(&lease_first, &live)),
+        (Ok(Some((Time(100), Lapse::Lease))), Some(Time(100)))
+    );
+    assert_eq!(ended(&term_first, 120), Ok(Some((Time(100), Lapse::Term))));
+}

@@ -34,12 +34,9 @@ pub fn due(role: &Role, live: &Live) -> Option<Time> {
 /// renewal and that heartbeat, where the role keeps its lease alive by one (§3.2).
 #[must_use]
 pub fn next(role: &Role, live: &Live, beat: Option<Time>) -> Option<Time> {
-    let broken = beat
-        .filter(|_| role.keepalive)
-        .map_or(live.renewed, |beat| beat.max(live.renewed));
     let lease = role
         .lease
-        .map(|lease| Time(broken.0.saturating_add(lease.silence.0)));
+        .map(|lease| Time(silent(role, live, beat).0.saturating_add(lease.silence.0)));
     let term = role
         .term
         .map(|term| Time(live.began.0.saturating_add(term.0)));
@@ -48,6 +45,15 @@ pub fn next(role: &Role, live: &Live, beat: Option<Time>) -> Option<Time> {
         (Some(at), None) | (None, Some(at)) => Some(at),
         (None, None) => None,
     }
+}
+
+/// Returns when the silence of a live hold's lease last began: when it was last renewed or, where
+/// its role keeps the lease alive by a heartbeat, when the last heartbeat that named it came,
+/// `beat`, whichever is later (§3.2).
+#[must_use]
+pub fn silent(role: &Role, live: &Live, beat: Option<Time>) -> Time {
+    beat.filter(|_| role.keepalive)
+        .map_or(live.renewed, |beat| beat.max(live.renewed))
 }
 
 /// Returns who holds a hold and the seats it covers, live or ended.

@@ -3,6 +3,7 @@
 //! or by an act, its holder's `release` or a `revoke`. Which acts end a hold, and what each names,
 //! is in `acts`; how the hold reads once it has ended, and what its end records, is here.
 
+use crate::seats::read;
 use crate::shape::ledger::{Id, Name, Time};
 use crate::shape::seats::{Breaks, Ended, Ending, Hold, Lapse, Live, Role};
 
@@ -24,7 +25,9 @@ pub struct Revoke {
 
 /// What has fallen due on a live hold of `role` by `now`: the time its lease's silence ran out,
 /// broken by work or, where the role keeps it alive, by the last heartbeat that named the hold,
-/// `beat`; or its term (§3.2); none where neither has.
+/// `beat`; or its term (§3.2); none where neither has. Where both have run out, the lease ends it,
+/// at its own end, though the term's came first: the model looks at the lease before the term.
+/// When the hold first fell due, the earlier of the two, is `read::next`'s.
 ///
 /// # Errors
 ///
@@ -47,10 +50,11 @@ pub fn due(
                 Some(true) => {}
             },
             Breaks::Work => {
-                let broken = beat
-                    .filter(|_| role.keepalive)
-                    .map_or(live.renewed, |beat| beat.max(live.renewed));
-                let at = Time(broken.0.saturating_add(lease.silence.0));
+                let at = Time(
+                    read::silent(role, live, beat)
+                        .0
+                        .saturating_add(lease.silence.0),
+                );
                 if now.0 >= at.0 {
                     return Ok(Some((at, Lapse::Lease)));
                 }
