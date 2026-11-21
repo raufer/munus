@@ -448,20 +448,23 @@ def test_a_step_whose_answer_made_a_message_no_entry_names_is_known_and_a_send_s
 def test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_known_and_a_take_and_a_report_on_work_are_not():
     """An answer, a completion report, a refuse, a release and a take of an amendment, made under the hold of the
     task's seat where that hold's role states a lease work breaks, are each a known difference; a take of the task and
-    a report on work, which the model counts as work, are not, and nor is any of them under a hold of no lease but by
-    another clause.
+    a report on work, which the model counts as work, are not, nor is a refused act or a completion once the task has
+    ended, and nor is any of them under a hold of no lease, or of a lease presence breaks, but by another clause.
 
     Scenario: `agent` declared, and `review` with a lease of 100 seconds; p1 registers `agent/k1` and binds
     `review/space` as that seat, and p2 registers `agent/k2` and sends `x` to `review/space`, which p1 takes, and whose
-    deadline p2 then offers to amend. Beside it, the same with `agent` declared with a lease of 100 and the task sent
-    to `agent/k1`, held under p1's registration; and the same as the first with `review` declared with no lease (§3.2:
-    work under a hold is any admitted act that names it as its custody). Each act is p1's, as `agent/k1`.
+    deadline p2 then offers to amend; beside the five, p1's refuse for a reason of no class, and his completion report
+    after p2 cancels the task. Beside it, the same with `agent` declared with a lease of 100 and the task sent to
+    `agent/k1`, held under p1's registration; and the same as the first with `review` declared with no lease, and with
+    a lease of 100 that presence breaks (§3.2: work under a hold is any admitted act that names it as its custody).
+    Each act is p1's, as `agent/k1`.
 
     Expected behavior:
     - under the binding and under the registration, each of the five is known, by the clause of §3.2;
-    - under each, p1's take of the task before he holds it, and his report on work, are not;
-    - under the binding of no lease, the answer is known by the clause of §1.1 on its message, and none of the other
-      six is known.
+    - under each, p1's take of the task before he holds it, his report on work, his refused refuse and his late
+      completion are not;
+    - under the binding of no lease, and of a lease presence breaks, the answer is known by the clause of §1.1 on its
+      message, and none of the other eight is known.
     """
     def held(agent, review, to):
         start = [rule("agent", agent), rule("review", review), take("p1", "agent/k1"),
@@ -477,14 +480,19 @@ def test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_known_and_a_ta
                 (taken, dict(by_p1, act="report", task=task, kind="completion")),
                 (taken, dict(by_p1, act="refuse", task=task)), (taken, dict(by_p1, act="release", task=task)),
                 (offered, dict(by_p1, act="take", amend=task))]
-        works = [(sent, dict(by_p1, act="take", task=task)), (taken, dict(by_p1, act="report", task=task))]
+        canceled, _ = DM.step(taken, {"do": "act", "act": "cancel", "by": "p2", "as": "agent/k2", "task": task})
+        works = [(sent, dict(by_p1, act="take", task=task)), (taken, dict(by_p1, act="report", task=task)),
+                 (taken, dict(by_p1, act="refuse", task=task, reason="bored")),
+                 (canceled, dict(by_p1, act="report", task=task, kind="completion"))]
         return [WALK.known(w, raw) for w, raw in ends], [WALK.known(w, raw) for w, raw in works]
 
     key = {"scope": "key", "eligible": "any"}
     bound = held(key, {"eligible": "any", "lease": 100}, "review/space")
     registered = held(dict(key, lease=100), {"eligible": "any"}, "agent/k1")
     unleased = held(key, {"eligible": "any"}, "review/space")
+    present = held(key, {"eligible": "any", "lease": 100, "by_presence": True}, "review/space")
 
-    assert bound == ([WALK.WORK] * 5, [None] * 2)
-    assert registered == ([WALK.WORK] * 5, [None] * 2)
-    assert unleased == ([WALK.MESSAGE] + [None] * 4, [None] * 2)
+    assert bound == ([WALK.WORK] * 5, [None] * 4)
+    assert registered == ([WALK.WORK] * 5, [None] * 4)
+    assert unleased == ([WALK.MESSAGE] + [None] * 4, [None] * 4)
+    assert present == ([WALK.MESSAGE] + [None] * 4, [None] * 4)
