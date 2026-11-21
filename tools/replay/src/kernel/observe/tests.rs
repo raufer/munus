@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How an entry's author is written in the kit's words.
+//! How an entry's author, what an act stated, its act's word and a refusal's values are written
+//! in the kit's words.
 
-use kernel::shape::ledger::{Id, Name, Space};
+use kernel::shape::act::Act;
+use kernel::shape::ask::Verdict;
+use kernel::shape::envelope::{Declared, Said};
+use kernel::shape::ledger::{
+    Amount, Digest, Entry, Generation, Id, Name, Outcome, Revision, Space, Time,
+};
+use kernel::shape::machine::{Reaction, Values};
 use kernel::shape::parties::{Author, Capacity, Principal};
-use kernel::shape::seats::Seat;
+use kernel::shape::seats::{Holder, Seat};
 use serde_json::json;
 
-use super::author;
+use super::{act, author, observation, said, values};
 
 /// Returns the seat of `role` at `point`, in the kit's space.
 fn seat(role: &str, point: &str) -> Seat {
@@ -50,5 +57,141 @@ fn an_author_s_capacity_is_written_as_it_was_named() {
     assert_eq!(
         by(Some(Capacity::Grant(Id("grant-1".to_owned())))),
         written(json!("grant-1"))
+    );
+}
+
+/// Each kind of a refusal's values is written under the kit's key for it, and nothing is written
+/// for none or for no nearest name.
+///
+/// Scenario: the values a refusal carries beside its code (§8.1, §13): none; no nearest name;
+/// the nearest names `agent` and `agents`; the id `task-1` recorded under the act's id; 10 left
+/// of a budget; and who holds a full seat's places, in this order: the seat `agent/cy`, holding
+/// a binding, the principal ana, holding a registration, and the seat `agent/bo`.
+///
+/// Expected behavior:
+/// - none, and no nearest name, write nothing;
+/// - the others write `nearest`, `recorded`, `left` and `holders`, with the names, the id and
+///   the number;
+/// - the holders are written in the order given, a seat as `<role>/<point>` and a principal by
+///   its name: `agent/cy`, `ana`, `agent/bo`.
+#[test]
+fn each_kind_of_a_refusal_s_values_is_written_under_its_key() {
+    let names = |listed: &[&str]| listed.iter().map(|name| Name((*name).to_owned())).collect();
+
+    assert_eq!(values(&Values::None), None);
+    assert_eq!(values(&Values::Nearest(Vec::new())), None);
+    assert_eq!(
+        values(&Values::Nearest(names(&["agent", "agents"]))),
+        Some(("nearest", json!(["agent", "agents"])))
+    );
+    assert_eq!(
+        values(&Values::Recorded(Id("task-1".to_owned()))),
+        Some(("recorded", json!("task-1")))
+    );
+    assert_eq!(values(&Values::Left(Amount(10))), Some(("left", json!(10))));
+    assert_eq!(
+        values(&Values::Holders(vec![
+            Holder::Seat(seat("agent", "cy")),
+            Holder::Principal(Principal(Name("ana".to_owned()))),
+            Holder::Seat(seat("agent", "bo")),
+        ])),
+        Some(("holders", json!(["agent/cy", "ana", "agent/bo"])))
+    );
+}
+
+/// What an act stated is written as the kit writes it: a name and a number bare, a seat as
+/// `<role>/<point>`.
+///
+/// Scenario: four things an act may state (§1.1): the name `cost`, the number 29, the number -3,
+/// since a budget on a send may be below zero and is not refused for it (§1.5), and the seat
+/// `agent/bo`.
+///
+/// Expected behavior:
+/// - they are written as the string `cost`, the number 29, the number -3 with its sign and the
+///   string `agent/bo`.
+#[test]
+fn what_an_act_stated_is_written_as_the_kit_writes_it() {
+    assert_eq!(said(&Said::Name(Name("cost".to_owned()))), json!("cost"));
+    assert_eq!(said(&Said::Number(29)), json!(29));
+    assert_eq!(said(&Said::Number(-3)), json!(-3));
+    assert_eq!(said(&Said::Seat(seat("agent", "bo"))), json!("agent/bo"));
+}
+
+/// A reaction's entry is written with the reaction's word of §8.2.
+///
+/// Scenario: the plane's entries of three reactions that the thin path makes none of: an `end`,
+/// a `take back` and an `overrun` (§8.2).
+///
+/// Expected behavior:
+/// - their acts are written `end`, `take back` and `overrun`.
+#[test]
+fn a_reaction_s_entry_is_written_with_its_word() {
+    assert_eq!(act(Act::Reaction(Reaction::End)), "end");
+    assert_eq!(act(Act::Reaction(Reaction::TakeBack)), "take back");
+    assert_eq!(act(Act::Reaction(Reaction::Overrun)), "overrun");
+}
+
+/// An entry's pairs follow what it stated bare, in the order of their names, each value as it was
+/// said.
+///
+/// Scenario: the entry of a cost's record (§1.1, §1.5) that states `cost` bare, and names, in this
+/// order, its meter `money`, its amount 29 and who recorded it, `custodian`.
+///
+/// Expected behavior:
+/// - its `declared` is `cost`, then `[amount, 29]`, `[by, custodian]` and `[meter, money]`, the
+///   amount a number.
+#[test]
+fn an_entry_s_pairs_follow_its_bare_part_in_the_order_of_their_names() {
+    let name = |text: &str| Name(text.to_owned());
+    let entry = Entry {
+        generation: Generation(1),
+        revision: Revision(9),
+        time: Time(0),
+        author: Author::Principal {
+            principal: Principal(name("bo")),
+            seat: seat("agent", "bo"),
+            capacity: None,
+            chain: Vec::new(),
+        },
+        act: Act::Witness,
+        declared: Declared {
+            said: vec![Said::Name(name("cost"))],
+            fields: vec![
+                (name("meter"), Said::Name(name("money"))),
+                (name("amount"), Said::Number(29)),
+                (name("by"), Said::Name(name("custodian"))),
+            ],
+            budgets: Vec::new(),
+        },
+        id: Id("act-9".to_owned()),
+        digest: Digest("d".to_owned()),
+        outcome: Outcome::Admitted,
+        effects: Vec::new(),
+    };
+    // The entry alone: the verdict carries no fact, so its effects are empty.
+    let verdict = Verdict {
+        act: Ok(entry),
+        receipt: None,
+        due: Vec::new(),
+        facts: Vec::new(),
+        heads: Vec::new(),
+        measures: Vec::new(),
+        budgets: Vec::new(),
+        signals: Vec::new(),
+    };
+
+    let observed = observation(&verdict).unwrap();
+
+    assert_eq!(
+        observed
+            .entries
+            .first()
+            .and_then(|entry| entry.get("declared")),
+        Some(&json!([
+            "cost",
+            ["amount", 29],
+            ["by", "custodian"],
+            ["meter", "money"]
+        ]))
     );
 }

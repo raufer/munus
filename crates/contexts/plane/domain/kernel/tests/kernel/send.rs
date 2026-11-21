@@ -11,7 +11,7 @@ use munus_kernel::shape::envelope::{Declared, End, Said};
 use munus_kernel::shape::ledger::{
     Digest, Effect, Entry, Fact, Generation, Grouped, Id, Measure, Outcome, Revision, Time,
 };
-use munus_kernel::shape::machine::{Receipt, Refusal};
+use munus_kernel::shape::machine::{Receipt, Refusal, Values};
 use munus_kernel::shape::parties::{Author, Party};
 use munus_kernel::shape::seats::{Breaks, Lease};
 use munus_kernel::shape::task::Task;
@@ -147,7 +147,7 @@ fn a_message_said_again_while_the_first_counts_is_refused_under_the_guard_s_name
         Err(Refusal {
             code: name("repeat"),
             rule: Some(name("repeats")),
-            nearest: Vec::new(),
+            values: Values::None,
         })
     );
     assert!(verdict.facts.is_empty() && verdict.heads.is_empty() && verdict.receipt.is_none());

@@ -9,7 +9,7 @@ use munus_kernel::project::{Project, Read, Reader, Seen, Thing};
 use munus_kernel::seats::declare::{self, Declaration};
 use munus_kernel::shape::ask::{Answers, Fault, NotBuilt, Stop, kind};
 use munus_kernel::shape::ledger::{Digest, Generation, Grouped, Id, Measure, Name, Revision, Time};
-use munus_kernel::shape::machine::Refusal;
+use munus_kernel::shape::machine::{Refusal, Values};
 use munus_kernel::shape::parties::{Author, Capacity, Chain, Credential, Party};
 use munus_kernel::shape::seats::{
     Breaks, Ended, Ending, Hold, Holder, Lease, Live, Region, Role, Seat, Token,
@@ -181,7 +181,7 @@ fn a_capacity_not_held_is_refused_capacity_ended_with_the_nearest_held() {
         Some(Refusal {
             code: name("capacity_ended"),
             rule: None,
-            nearest: nearest.iter().map(|value| name(value)).collect(),
+            values: Values::Nearest(nearest.iter().map(|value| name(value)).collect()),
         })
     };
 

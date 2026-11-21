@@ -4,20 +4,37 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::shape::ledger::{Id, Name, Outcome, Revision};
+use crate::shape::ledger::{Amount, Id, Name, Outcome, Revision};
 use crate::shape::parties::Party;
-use crate::shape::seats::Seat;
+use crate::shape::seats::{Holder, Seat};
 
-/// What admission returns for an act it did not admit: the code, the rule, and the nearest
-/// valid values where a lookup missed (§8.1). It makes no entry (§1.1).
+/// What admission returns for an act it did not admit: the code, the rule, and the values that
+/// §8.1 asks for where its case has them (§8.1, §13). It makes no entry (§1.1).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Refusal {
     /// The code.
     pub code: Name,
     /// The rule that refused, where one did.
     pub rule: Option<Name>,
-    /// The nearest valid values, where a lookup missed.
-    pub nearest: Vec<Name>,
+    /// The values its case asks for, one kind of them or none.
+    pub values: Values,
+}
+
+/// The values a refusal carries beside its code, as §8.1 asks for them and §13 observes them:
+/// one kind for each case, or none.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Values {
+    /// None: the refusal's case asks for no values.
+    None,
+    /// The nearest valid names, where a lookup missed.
+    Nearest(Vec<Name>),
+    /// What the entry recorded under the act's id refers to, where the digest differs.
+    Recorded(Id),
+    /// What is left of the budget a send would draw on, where its sum is more.
+    Left(Amount),
+    /// Who holds a full seat's places, each as it holds, where a take finds no place free: a
+    /// principal for a registration, the agent's seat its taker acted as for a binding.
+    Holders(Vec<Holder>),
 }
 
 /// What an act answers its author: what it opened or holds, and the outcome recorded with it,
@@ -30,38 +47,84 @@ pub struct Receipt {
     pub outcome: Option<Outcome>,
 }
 
-/// A reaction of the plane, the courier's closed sum (§8.2). Each is the plane's own entry,
-/// and records when it was due.
+/// A reaction of the plane, the courier's closed sum (§8.2), one case for each of its words.
+/// Each is the plane's own entry, and records when it was due.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Reaction {
-    /// Hand a task at a door.
+    /// `hand`: hand a task at a door.
     Hand,
-    /// Wake what runs at a door.
+    /// `wake`: wake what runs at a door.
     Wake,
-    /// Let a gated act pass.
+    /// `pass`: let a gated act pass.
     Pass,
-    /// End a fact at its deadline.
-    Deadline,
-    /// End a fact at its lease.
-    Lease,
-    /// End a fact at its term.
-    Term,
-    /// End a fact at the end of its source.
-    Source,
-    /// Close a set whose line is met.
+    /// `end`: end a fact at its deadline, its lease, its term or the end of its source, or right
+    /// after what caused its end (§1.1).
+    End,
+    /// `close`: close a set whose line is met.
     Close,
-    /// Take a task back.
+    /// `take back`: take a task back.
     TakeBack,
-    /// Set a task aside, where its lines say so.
+    /// `set aside`: set a task aside, where its lines say so.
     SetAside,
-    /// Apply a default that was declared in advance.
-    Default,
-    /// Record a breach.
-    Breach,
-    /// Change a status.
-    Status,
-    /// Reveal.
+    /// `apply default`: apply a default that was declared in advance.
+    ApplyDefault,
+    /// `record breach`: record a breach.
+    RecordBreach,
+    /// `change status`: change a status.
+    ChangeStatus,
+    /// `reveal`: reveal.
     Reveal,
+    /// `overrun`: record an overrun (§1.5).
+    Overrun,
+    /// `gate`: gate a task at a cap (§6.7).
+    Gate,
+    /// `unanswered`: tell a custodian that its question went unanswered (§5).
+    Unanswered,
+    /// `restore`: record a restore (§9, clause 4).
+    Restore,
+}
+
+/// Each reaction, in the order in which §8.2 lists their words.
+pub const REACTIONS: [Reaction; 15] = [
+    Reaction::Hand,
+    Reaction::Wake,
+    Reaction::Pass,
+    Reaction::End,
+    Reaction::Close,
+    Reaction::TakeBack,
+    Reaction::SetAside,
+    Reaction::ApplyDefault,
+    Reaction::RecordBreach,
+    Reaction::ChangeStatus,
+    Reaction::Reveal,
+    Reaction::Overrun,
+    Reaction::Gate,
+    Reaction::Unanswered,
+    Reaction::Restore,
+];
+
+impl Reaction {
+    /// Returns the reaction's one word in an entry (§8.2).
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Hand => "hand",
+            Self::Wake => "wake",
+            Self::Pass => "pass",
+            Self::End => "end",
+            Self::Close => "close",
+            Self::TakeBack => "take back",
+            Self::SetAside => "set aside",
+            Self::ApplyDefault => "apply default",
+            Self::RecordBreach => "record breach",
+            Self::ChangeStatus => "change status",
+            Self::Reveal => "reveal",
+            Self::Overrun => "overrun",
+            Self::Gate => "gate",
+            Self::Unanswered => "unanswered",
+            Self::Restore => "restore",
+        }
+    }
 }
 
 /// **grade**: how much of a fact a reader sees (§8.3).
