@@ -14,6 +14,7 @@ The crate `kernel`, the plane's domain: what every other crate of the plane stan
 - **Every decider is written in two halves, the reads it needs and then its checks, over a typed table of answers with one map for each kind of question** (`src/shape/ask.rs`), so that it names every read it can at once; a check it meets and has not built stops it as not built (§13), never passing. Each act's test holds each round's questions, so that a read left out of the first half is seen (`tests/kernel/form.rs`), and each check not built (`tests/kernel/send.rs`).
 - **What applies a verdict or a signal asks nothing and computes nothing,** so that a replay applies outcomes and never decides again (§9, clause 10): a verdict carries each new value and each append, a refused act's only what fell due on its way, and a signal takes no revision (§9, clause 7). Held by the signature of `ledger::apply`, each act's test of its refusals, and `tests/kernel/ledger/`.
 - **An act's seat and capacity are looked up as it names them, never searched for,** so that an act has one author (§2): `src/parties/` reads both in the one answer of the chain of holds. Held by `tests/kernel/parties.rs` and `tests/kernel/bind.rs`.
+- **Whether two regions overlap is one function, `seats::region::overlaps`,** so that the kernel, the store's index by overlap of regions and every adapter agree on which holds meet. Held by its table of known answers and its laws in `tests/kernel/seats/`.
 - **A clause lives in the folder named for the section that states it, a decider in its part of §8's,** and `src/shape/` holds the nouns alone, each citing its section; `shape` imports no other folder, nor a section's folder a decider's, and no module names an ancestor of its own (a `use` never ends at `crate` or `super`); `src/lib.rs` declares the folders and nothing else. Held by MAP-009.
 
 ## Map
@@ -26,7 +27,7 @@ The crate `kernel`, the plane's domain: what every other crate of the plane stan
 - [`src/project/`](src/project/AGENTS.md): projection (§8.3): what a reader sees of a thing, as of one revision.
 - [`src/rules/`](src/rules/AGENTS.md): rules (§6): the default guards a send meets (§6.7).
 - [`src/saying/`](src/saying/AGENTS.md): saying and owing (§4): what a send opens, and what a task reads as.
-- [`src/seats/`](src/seats/AGENTS.md): seats and holds (§3): a role's declaration, the take of a seat, and what a hold reads as.
+- [`src/seats/`](src/seats/AGENTS.md): seats and holds (§3): a role's declaration, the regions of seats, a take, and a hold's reading.
 - [`src/shape/`](src/shape/AGENTS.md): the nouns: one type for each word of the specification, and the form the kernel is asked in.
 <!-- end generated map -->
 

@@ -12,6 +12,7 @@ use alloc::format;
 use alloc::vec::Vec;
 
 use crate::parties::acting::Attending;
+use crate::seats::region;
 use crate::shape::ask::{Fault, NotBuilt, Stop};
 use crate::shape::ledger::Name;
 use crate::shape::parties::Capacity;
@@ -56,7 +57,8 @@ impl<'a> InCapacity<'a> {
 ///
 /// # Errors
 ///
-/// [`Stop::NotBuilt`] for a grant named as the capacity, and for a binding of a region;
+/// [`Stop::NotBuilt`] for a grant named as the capacity, and for a binding of a region named by
+/// its id, which stands for no one seat;
 /// [`Stop::Fault`] for a binding found that is not the seat's, or not the one named.
 pub fn held<'a>(
     attending: &Attending<'a>,
@@ -73,15 +75,18 @@ pub fn held<'a>(
     let Some(binding) = attending.chain().binding.as_ref() else {
         return Ok(None);
     };
-    let Region::Seat(seat) = &binding.region else {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "a capacity that is a binding of a region",
-        )));
+    let seat = match (covered(&binding.region), named) {
+        (Some(seat), _) | (None, Capacity::Seat(seat)) => seat,
+        (None, Capacity::Hold(_) | Capacity::Grant(_)) => {
+            return Err(Stop::NotBuilt(NotBuilt(
+                "a capacity that is a binding of a region, named by its id",
+            )));
+        }
     };
     let fits = binding.holder == Holder::Seat(attending.seat().clone())
         && match named {
             Capacity::Hold(id) => binding.id == *id,
-            Capacity::Seat(covered) => seat == covered,
+            Capacity::Seat(covered) => region::covers(&binding.region, covered),
             Capacity::Grant(_) => false,
         };
     if !fits {
