@@ -1,11 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-# MAP-009, its first half: in the kernel, `shape` imports no other folder,
-# since it holds the nouns that every folder stands on. A path into another
-# folder is refused wherever it is written as syntax: in a `use`, alone or in
-# a list, as a whole path in code or in a type, as `crate::*`, or climbing out
-# of `shape` by `super::super`. What it does not see: a path inside a macro's
-# tokens, which ast-grep reads as no syntax; review holds that. The second
-# half is `map-009-sections.yml`, under the same lint.
+# MAP-009, on `shape` below its root file: in the kernel, `shape` imports no
+# other folder, since it holds the nouns that every folder stands on. The rule
+# states the one form a path may take, and refuses every other: `crate` stands
+# only as `crate::shape`, never alone, renamed, globbed or before a list; and
+# a chain of `super`, `self::` before it or not, never climbs two steps, which
+# from a file of `shape` reaches the crate's root. `shape/mod.rs`, from which
+# one `super` reaches the root, is `map-009-shape-root.yml`; the sections'
+# half is `map-009-sections.yml`; all three give findings under `MAP-009`.
+# What it does not see: a path inside a macro's tokens, which ast-grep reads
+# as no syntax; a module that `#[path]` or `include!` brings in from another
+# folder; and a file two folders below `shape`, from which two steps of
+# `super` stay inside it, so that the rule would refuse them, while none
+# exists. Review holds those.
 id: MAP-009
 language: Rust
 severity: error
@@ -13,32 +19,23 @@ message: A module of `shape` uses another folder of the kernel, and `shape` hold
 note: Move what `shape` needs into `shape`, or move the code that needs the other folder out of `shape`.
 files:
   - "**/contexts/plane/domain/kernel/src/shape/**"
+ignores:
+  - "**/contexts/plane/domain/kernel/src/shape/mod.rs"
 rule:
   any:
-    # `crate::<folder>…`, alone or as the start of a longer path.
+    # `crate`, anywhere but as the start of `crate::shape` or in `pub(crate)`.
+    - kind: crate
+      not:
+        any:
+          - inside: { kind: scoped_identifier, regex: '^crate::shape$' }
+          - inside: { kind: visibility_modifier }
+          - inside: { kind: token_tree, stopBy: end }
+    # `extern crate self as …`, the crate under another name.
+    - kind: extern_crate_declaration
+    # Two steps of `super`, with `self::` before them or not.
     - kind: scoped_identifier
-      has: { field: path, kind: crate }
-      not: { has: { field: name, regex: '^shape$' } }
-    - kind: scoped_type_identifier
-      has: { field: path, kind: crate }
-    # `use crate::{<folder>…, …}`: an item of the list that is not `shape`.
+      regex: '^(self::)?super::super$'
     - kind: scoped_use_list
-      all:
-        - has: { field: path, kind: crate }
-        - has:
-            field: list
-            has:
-              any:
-                - { kind: identifier, not: { regex: '^shape$' } }
-                - { kind: scoped_identifier, not: { regex: '^shape::' } }
-                - { kind: scoped_use_list, not: { regex: '^shape::' } }
-                - { kind: use_as_clause, not: { regex: '^shape(::|\s)' } }
-    # `use crate::*`: every folder at once.
-    - kind: use_wildcard
-      regex: '^crate::\*'
-    # `super::super…` climbs out of `shape` to the crate's root.
-    - kind: scoped_identifier
-      regex: '^super::super\b'
-      not: { inside: { kind: scoped_identifier } }
+      regex: '^(self::)?super::super::\{'
 metadata:
   lint: MAP-009

@@ -3,7 +3,10 @@
 //! new value, declares each role and serves each head, and a refusal leaves only what fell
 //! due on its way.
 
+use std::collections::BTreeMap;
+
 use munus_kernel::ledger::{State, apply};
+use munus_kernel::saying::send::{self, Send, Sent};
 use munus_kernel::shape::ask::Verdict;
 use munus_kernel::shape::envelope::Declared;
 use munus_kernel::shape::ledger::{
@@ -14,7 +17,7 @@ use munus_kernel::shape::parties::{Author, Plane};
 use munus_kernel::shape::seats::Hold;
 use munus_kernel::shape::turn::{Item, Served};
 
-use crate::talk::{agent, name, registration, seat};
+use crate::talk::{agent, name, principal, registration, seat};
 
 /// An entry at `revision`, by the plane, of no act's own.
 fn entry(revision: u64) -> Entry {
@@ -129,4 +132,73 @@ fn a_refused_verdict_leaves_the_state_but_for_what_fell_due_on_its_way() {
 
     assert_eq!(state.entries, [entry(1)]);
     assert!(state.roles.is_empty() && state.facts.is_empty() && state.heads.is_empty());
+}
+
+/// What ana's send of `x` to bo opens: its message and its task.
+fn opened() -> send::Opened {
+    send::opened(
+        &Send {
+            to: seat("agent", "bo"),
+            content: Digest("x".to_owned()),
+            deadline: None,
+        },
+        Sent {
+            act: Id("s1".to_owned()),
+            author: Author::Principal {
+                principal: principal("ana"),
+                seat: seat("agent", "ana"),
+                capacity: None,
+                chain: Vec::new(),
+            },
+            sender: seat("agent", "ana"),
+            message: Id("message-1".to_owned()),
+            task: Id("task-1".to_owned()),
+        },
+        Time(0),
+    )
+}
+
+/// Each kind of fact a verdict carries is kept under its own key, and nothing under another.
+///
+/// Scenario: a table of verdicts, each admitted at revision 1 and carrying one fact, folded
+/// into a space's start: the role `agent`, ana's registration `ana's hold`, the message
+/// `message-1` and the task `task-1` that ana's send to bo opens. What varies is the fact.
+///
+/// Expected behavior:
+/// - the role is declared under its name, `agent`, and no fact is held;
+/// - each other fact is held under its own id, whole, and no other fact is held and no role
+///   declared.
+#[test]
+fn each_kind_of_fact_is_kept_under_its_own_key_and_nothing_under_another() {
+    let opened = opened();
+    let cases = [
+        (Fact::Role(agent()), None),
+        (
+            Fact::Hold(Hold::Live(registration("ana", &seat("agent", "ana"), 1))),
+            Some("ana's hold"),
+        ),
+        (Fact::Message(opened.message), Some("message-1")),
+        (Fact::Task(opened.task), Some("task-1")),
+    ];
+
+    for (fact, id) in cases {
+        let state = apply(
+            State::default(),
+            &verdict(Vec::new(), Ok(entry(1)), vec![fact.clone()], Vec::new()),
+        );
+        match id {
+            None => {
+                assert_eq!(state.roles, BTreeMap::from([(name("agent"), agent())]));
+                assert!(state.facts.is_empty());
+            }
+            Some(id) => {
+                assert_eq!(
+                    state.facts,
+                    BTreeMap::from([(Id(id.to_owned()), fact)]),
+                    "{id}"
+                );
+                assert!(state.roles.is_empty(), "{id}");
+            }
+        }
+    }
 }

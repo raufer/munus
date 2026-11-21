@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-# MAP-009, its second half: in the kernel, no section's folder imports a
+# MAP-009, on the sections: in the kernel, no section's folder imports a
 # decider's, since a decider stands on the sections, never the other way. The
 # sections' folders are §1's to §7's, `ledger` to `acts`; the deciders' are
-# §8's, `admit`, `react`, `project` and `doors`. A path into a decider's folder
-# is refused wherever it is written as syntax, from `crate::` or climbing by
-# `super`, alone or in a list. What it does not see: a path inside a macro's
-# tokens, which ast-grep reads as no syntax; review holds that. ast-grep holds
-# one rule to one id, so this rule's id is its own, and its findings carry the
-# lint its `metadata` names, as `rules/structural.rs` reads it.
+# §8's, `admit`, `react`, `project` and `doors`. `crate` stands only at the
+# start of a path, never alone, renamed or globbed; and no path that opens
+# with `crate`, `super` or `self` names a decider's folder as any of its
+# segments, alone or in a list. ast-grep holds one rule to one id, so this
+# rule's id is its own, and its findings carry the lint its `metadata` names,
+# as `rules/structural.rs` reads it. What it does not see: a path inside a
+# macro's tokens, which ast-grep reads as no syntax; and a module that
+# `#[path]` or `include!` brings in from a decider's folder. Review holds
+# those.
 id: MAP-009-sections
 language: Rust
 severity: error
@@ -23,17 +26,26 @@ files:
   - "**/contexts/plane/domain/kernel/src/acts/**"
 rule:
   any:
+    # `crate` alone, renamed or globbed: the whole crate under one name.
+    - kind: crate
+      any:
+        - inside: { kind: use_as_clause }
+        - inside: { kind: use_wildcard }
+        - inside: { kind: use_declaration }
+    - kind: extern_crate_declaration
+    # A path from an opening that can reach the root, a decider's folder among its segments.
     - kind: scoped_identifier
-      regex: '^(crate|super)(::super)*::(admit|react|project|doors)\b'
-      not: { inside: { kind: scoped_identifier } }
+      regex: '^(self|crate|super)(::\w+)*::(admit|react|project|doors)$'
     - kind: scoped_use_list
-      regex: '^(crate|super)(::super)*::\{'
+      regex: '^(self|crate|super)(::\w+)*::\{'
       has:
         field: list
         has:
           any:
             - { kind: identifier, regex: '^(admit|react|project|doors)$' }
-            - { kind: scoped_identifier, regex: '^(admit|react|project|doors)::' }
-            - { kind: scoped_use_list, regex: '^(admit|react|project|doors)::' }
+            - { kind: scoped_identifier, regex: '^(\w+::)*(admit|react|project|doors)(::|$)' }
+            - { kind: scoped_use_list, regex: '^(\w+::)*(admit|react|project|doors)(::|$)' }
+            - { kind: use_as_clause, regex: '^(\w+::)*(admit|react|project|doors)(::|\s)' }
+            - { kind: use_wildcard, regex: '^(\w+::)*(admit|react|project|doors)::\*' }
 metadata:
   lint: MAP-009

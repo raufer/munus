@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# `valid` must not match the second half of MAP-009, and each of `invalid`
+# `valid` must not match the sections' rule of MAP-009, and each of `invalid`
 # must: each as a module of a section's folder of the kernel would hold it.
 id: MAP-009-sections
 valid:
@@ -10,15 +10,29 @@ valid:
   - |
     use super::declare::Declaration;
   - |
+    use self::super::take::Take;
+  - |
     fn opened() { crate::saying::send::opened(); }
+  - |
+    pub(crate) fn inside() {}
 invalid:
   - |
     use crate::admit::Admit;
   - |
     use super::super::project::Seen;
   - |
+    pub const PLANTED: self::super::super::admit::Admit = self::super::super::admit::Admit;
+  - |
     use crate::{seats::take::Take, react::Due};
   - |
     fn step() { crate::admit::step(); }
   - |
     use crate::doors::*;
+  - |
+    use crate as k;
+  - |
+    use crate::*;
+  - |
+    use super::super::{admit::Admit, shape::ask::Round};
+  - |
+    extern crate self as k;
