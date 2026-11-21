@@ -8,7 +8,8 @@
 //! The tool starts ast-grep, the parser of its structural scans, one way
 //! alone: [`Invocation::parser`]. The stage `ast-grep` finds what could
 //! still change what it reads (`rules/parser.rs`), and the structural rules
-//! `parser-start` and `parser-name` a start of it that goes another way.
+//! `parser-start`, `parser-name` and `parser-program` a start of it that goes
+//! another way.
 
 use std::io;
 use std::path::{Path, PathBuf};

@@ -6,15 +6,16 @@
 # way, which starts it; `doctor.rs`, the pin's name, and the start that
 # asks its version and reads no file; `rules/parser.rs`, the stage's own id,
 # which is the program's name; `known/list.rs`, that stage among those whose
-# findings may be known. Elsewhere the tool is `rules::parser::tool` and the
-# pin `Pinned::AstGrep`. What it does not see: the name built from parts, or
-# taken from a value one of the four gives; review holds that. The findings
-# carry the stage's own id, which its `metadata` names.
+# findings may be known. Elsewhere ast-grep as a tool is
+# `rules::parser::tool`. A start whose program is a value the four give (the
+# pin's name among them) is `parser-program`'s. What it does not see: the
+# name built from parts; review holds that. The findings carry the stage's
+# own id, which its `metadata` names.
 id: parser-name
 language: Rust
 severity: error
 message: The program `ast-grep` is named in a string outside the files that may name it, so a scan can start it round `Invocation::parser`.
-note: Start ast-grep with `Invocation::parser`; take its name as a tool from `rules::parser::tool`, and its pin from `Pinned::AstGrep`.
+note: Start ast-grep with `Invocation::parser`, and take it as a tool from `rules::parser::tool`.
 files:
   - "**/tools/xtask/src/**/*.rs"
 ignores:

@@ -191,12 +191,14 @@ mod tests {
     ///
     /// Scenario: the tool in `tools/xtask`, and the paths `sgconfig.yml`,
     /// `crates/wire/sgconfig.yaml`, the tool's own
-    /// `tools/xtask/src/rules/ast-grep/sgconfig.yml`, a file named
-    /// `sgconfig.yml.bak` and `docs/sgconfig.md`.
+    /// `tools/xtask/src/rules/ast-grep/sgconfig.yml`, beside it
+    /// `sgconfig.yaml`, in its folder `rules/` below it `sgconfig.yml`, a
+    /// file named `sgconfig.yml.bak` and `docs/sgconfig.md`.
     ///
     /// Expected behavior:
-    /// - the findings are at `sgconfig.yml:1` and
-    ///   `crates/wire/sgconfig.yaml:1`, under `ast-grep`, and no other;
+    /// - the findings are at `sgconfig.yml:1`, `crates/wire/sgconfig.yaml:1`,
+    ///   and the two in the tool's own folder, under `ast-grep`, and no
+    ///   other;
     /// - the first reads, whole, as the stage prints it.
     #[test]
     fn a_configuration_of_ast_grep_is_a_finding_under_either_name_anywhere_but_the_tool_s_own() {
@@ -204,6 +206,8 @@ mod tests {
             "sgconfig.yml",
             "crates/wire/sgconfig.yaml",
             "tools/xtask/src/rules/ast-grep/sgconfig.yml",
+            "tools/xtask/src/rules/ast-grep/sgconfig.yaml",
+            "tools/xtask/src/rules/ast-grep/rules/sgconfig.yml",
             "sgconfig.yml.bak",
             "docs/sgconfig.md",
         ]
@@ -218,7 +222,9 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 "[ast-grep] sgconfig.yml:1",
-                "[ast-grep] crates/wire/sgconfig.yaml:1"
+                "[ast-grep] crates/wire/sgconfig.yaml:1",
+                "[ast-grep] tools/xtask/src/rules/ast-grep/sgconfig.yaml:1",
+                "[ast-grep] tools/xtask/src/rules/ast-grep/rules/sgconfig.yml:1"
             ]
         );
         assert_eq!(

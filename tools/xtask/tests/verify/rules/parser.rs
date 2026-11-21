@@ -161,6 +161,67 @@ fn a_pattern_that_names_only_a_file_git_does_not_track_is_no_finding() {
     );
 }
 
+/// A change that only adds a configuration outside every crate runs the stage, which finds it.
+///
+/// Scenario: in git, the change against `main` adds `docs/sgconfig.yml` and
+/// touches nothing else; no crate holds the folder `docs/`.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1, with one finding, the stage `ast-grep`'s at
+///   `docs/sgconfig.yml:1`;
+/// - the stage's note says it read no crate, since the change touches none,
+///   and judged what would change what ast-grep reads.
+#[test]
+fn a_change_that_only_adds_a_configuration_outside_every_crate_runs_the_stage() {
+    let fake = Fake::clean().in_git("A\0docs/sgconfig.yml\0", "");
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(
+        (run.exit, heads(&run.out)),
+        (
+            Exit::Findings,
+            vec!["[ast-grep] docs/sgconfig.yml:1".to_owned()]
+        )
+    );
+    assert!(
+        run.err
+            .iter()
+            .any(|note| note.starts_with("note: `ast-grep` ran in")
+                && note.ends_with(xtask::rules::parser::ALONE)),
+        "{:?}",
+        run.err
+    );
+}
+
+/// A change that touches no crate, no configuration and no `.gitignore` runs no stage `ast-grep`.
+///
+/// Scenario: the control of the case above: in git, the change against
+/// `main` modifies `docs/kit.md` and touches nothing else.
+///
+/// Expected behavior:
+/// - `verify --fast` gives no finding of the stage `ast-grep`;
+/// - the stage's note says it did not run, since the change touches no Rust
+///   crate, no file of the workspace's build, no configuration of ast-grep
+///   and no `.gitignore`.
+#[test]
+fn a_change_that_touches_no_crate_no_configuration_and_no_gitignore_runs_no_stage_ast_grep() {
+    let fake = Fake::clean().in_git("M\0docs/kit.md\0", "");
+
+    let run = run("verify --fast", &fake);
+
+    assert!(
+        !run.out.iter().any(|line| line.starts_with("[ast-grep]")),
+        "{:?}",
+        run.out
+    );
+    assert!(
+        run.err.contains(&"note: `ast-grep` did not run. The change touches no Rust crate, no file of the workspace's build, no configuration of ast-grep and no `.gitignore`.".to_owned()),
+        "{:?}",
+        run.err
+    );
+}
+
 /// Outside a known change, a configuration anywhere in the tree is found.
 ///
 /// Scenario: on the clean machine, outside git, so that the stage runs
