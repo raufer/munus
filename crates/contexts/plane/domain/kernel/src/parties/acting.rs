@@ -10,9 +10,10 @@
 use alloc::vec::Vec;
 
 use crate::parties::capacity::InCapacity;
-use crate::shape::ask::{Fault, NotBuilt, Stop};
+use crate::seats::region;
+use crate::shape::ask::{Fault, Stop};
 use crate::shape::parties::{Author, Chain, Principal};
-use crate::shape::seats::{Holder, Live, Region, Seat};
+use crate::shape::seats::{Holder, Live, Seat};
 
 /// An author that attends the seat it acts as, by a live registration of it (§2): its principal,
 /// that seat, and the chain of holds found there. Only [`attending`] makes one.
@@ -29,8 +30,7 @@ pub struct Attending<'a> {
 ///
 /// # Errors
 ///
-/// [`Stop::Fault`] for a chain whose registration is another's, or is of another seat;
-/// [`Stop::NotBuilt`] for a registration of a region, which a role's `match` declares (§3.1).
+/// [`Stop::Fault`] for a chain whose registration is another's, or covers no such seat.
 pub fn attending<'a>(
     principal: &'a Principal,
     seat: &'a Seat,
@@ -44,14 +44,9 @@ pub fn attending<'a>(
             "a chain whose registration is another principal's",
         )));
     }
-    let Region::Seat(registered) = &chain.registration.region else {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "attending a seat by a registration of a region",
-        )));
-    };
-    if registered != seat {
+    if !region::covers(&chain.registration.region, seat) {
         return Err(Stop::Fault(Fault(
-            "a chain whose registration is of another seat",
+            "a chain whose registration covers another seat",
         )));
     }
     Ok(Some(Attending {
