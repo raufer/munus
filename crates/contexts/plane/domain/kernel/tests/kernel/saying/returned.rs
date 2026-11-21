@@ -198,3 +198,52 @@ fn an_end_that_falls_due_on_an_act_s_way_returns_the_tasks_taken_under_it() {
         Some(Position::Taken)
     );
 }
+
+/// The end of the author's own registration, falling due on its take's way, returns the task
+/// taken under it to its seat, though the take is refused.
+///
+/// Scenario: bo holds `task-1` under his binding of `review/space` and `task-2` under his
+/// registration of `agent/bo`, both taken at 0; the owner then declares `agent` again with a term
+/// of 10 seconds, and at 20 bo takes `review/desk` as `agent/bo`, on whose way his registration
+/// ends by its term (§3.3, rule 5; §8.1, step 4; §1.1).
+///
+/// Expected behavior:
+/// - the take is refused `not_holder`;
+/// - `task-2` is with the plane, `waiting`, its custody ended as returned at 10;
+/// - `task-1`, held under the binding, is still bo's, `working`.
+#[test]
+fn an_end_of_the_author_s_own_registration_on_its_way_returns_the_tasks_taken_under_it() {
+    let (mut world, _) = held(None);
+    let mut agent = declaration();
+    agent.term = Some(Time(10));
+    world.must(
+        "owner",
+        None,
+        Stated::Rule(Rule::Role {
+            name: name("agent"),
+            declaration: agent,
+        }),
+    );
+    world.now = Time(20);
+
+    let came = world.act("bo", Some(seat("agent", "bo")), take("review", "desk"));
+
+    assert_eq!(
+        came.map(|decided| decided.map_err(|refusal| refusal.code.0)),
+        Ok(Err("not_holder".to_owned()))
+    );
+    let standing = |id: &Id| {
+        world.task(id).map(|found| {
+            let last = task::history(found)
+                .formers
+                .last()
+                .map(|former| (former.changed, former.ended));
+            (task::position(found), last)
+        })
+    };
+    assert_eq!(
+        standing(&second()),
+        Some((Position::Waiting, Some((Changed::Returned, Time(10)))))
+    );
+    assert_eq!(standing(&one()), Some((Position::Working, None)));
+}

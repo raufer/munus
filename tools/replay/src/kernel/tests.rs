@@ -225,3 +225,54 @@ fn an_act_on_a_task_at_a_seat_its_principal_does_not_attend_is_refused_and_not_s
     };
     assert_eq!(refused, Some("not_custodian".to_owned()));
 }
+
+/// A take of a seat, an end of a hold and a send apply what falls due on their chain themselves,
+/// and an act on a task applies nothing of it, whatever word it shares with them.
+///
+/// Scenario: a take of a seat and of a task, a release of a hold and of a task, and a report on a
+/// task, as the driver reads what each applies (§8.1, step 4). What varies is the act.
+///
+/// Expected behavior:
+/// - a take of a seat applies a take's, a release of a hold an end's;
+/// - a take of a task, a release of a task and a report apply nothing.
+#[test]
+fn only_an_act_on_a_hold_applies_what_falls_due_on_its_chain() {
+    use crate::kernel::due::Applies;
+    use kernel::acts::{Releasing, Stated, Taking};
+    let task = || kernel::shape::ledger::Id("task-1".to_owned());
+    let seat = kernel::seats::take::Take {
+        seat: kernel::shape::seats::Seat {
+            space: kernel::shape::ledger::Space(kernel::shape::ledger::Name("kit".to_owned())),
+            role: kernel::shape::ledger::Name("agent".to_owned()),
+            point: kernel::shape::ledger::Name("ana".to_owned()),
+        },
+        incarnation: None,
+    };
+    let release = kernel::seats::end::Release {
+        hold: kernel::shape::ledger::Id("hold-1".to_owned()),
+    };
+    let report = kernel::saying::on::Report {
+        task: task(),
+        completion: false,
+    };
+
+    let applied = [
+        Stated::Take(Taking::Seat(seat)),
+        Stated::Release(Releasing::Hold(release)),
+        Stated::Take(Taking::Task(task())),
+        Stated::Release(Releasing::Task(task())),
+        Stated::Report(report),
+    ]
+    .map(|stated| Applies::of(&stated));
+
+    assert_eq!(
+        applied,
+        [
+            Applies::Take,
+            Applies::End,
+            Applies::Nothing,
+            Applies::Nothing,
+            Applies::Nothing
+        ]
+    );
+}

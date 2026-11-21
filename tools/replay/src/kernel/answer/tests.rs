@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The driver's answers to the chain in a capacity and to the holds a seat holds.
+//! The driver's answers to the chain in a capacity, to the holds a seat holds, and to the tasks
+//! held under a hold.
 
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{Fact, Generation, Id, Name, Time};
@@ -289,4 +290,104 @@ fn the_holds_a_region_meets_keep_each_lapse_and_a_count_is_of_one_exact_region()
         .map(|region| into.get::<kind::Begun>(region).copied())
         .collect();
     assert_eq!(begun, [Some(1), Some(1), Some(0)]);
+}
+
+/// Returns a space where ana and bo register their agents' seats, ana binds `review/space` as
+/// `agent/ana`, bo sends `x` to `agent/ana` and `y` to `review/space` with a deadline of 30, and
+/// ana takes both: `task-1` under her registration and `task-2` under her binding.
+fn held_under_two() -> Kernel {
+    use crate::kernel::tests::{after, unlined};
+    after(
+        &unlined(),
+        &[
+            serde_json::json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "agent", "declaration": {"scope": "key", "eligible": "any"}}),
+            serde_json::json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "review", "declaration": {"eligible": "any"}}),
+            serde_json::json!({"do": "act", "act": "take", "by": "ana", "as": null, "seat": "agent/ana"}),
+            serde_json::json!({"do": "act", "act": "take", "by": "bo", "as": null, "seat": "agent/bo"}),
+            serde_json::json!({"do": "act", "act": "take", "by": "ana", "as": "agent/ana", "seat": "review/space"}),
+            serde_json::json!({"do": "act", "act": "send", "by": "bo", "as": "agent/bo", "to": "agent/ana", "content": "x"}),
+            serde_json::json!({"do": "act", "act": "send", "by": "bo", "as": "agent/bo", "to": "review/space", "content": "y", "deadline": 30}),
+            serde_json::json!({"do": "act", "act": "take", "by": "ana", "as": "agent/ana", "task": "task-1"}),
+            serde_json::json!({"do": "act", "act": "take", "by": "ana", "as": "agent/ana", "task": "task-2"}),
+        ],
+    )
+}
+
+/// Returns the id of the live hold whose region is the seat `role/point`.
+fn hold_of(space: &Kernel, role: &str, point: &str) -> Id {
+    space
+        .state
+        .facts
+        .values()
+        .find_map(|fact| match fact {
+            Fact::Hold(Hold::Live(live)) if live.region == Region::Seat(seat(role, point)) => {
+                Some(live.id.clone())
+            }
+            Fact::Hold(_) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+        })
+        .unwrap()
+}
+
+/// The driver answers the tasks held under a hold with those whose custody's source it is, and
+/// no task held under another.
+///
+/// Scenario: ana holds `task-1` under her registration of `agent/ana` and `task-2` under her
+/// binding of `review/space` (§3.3, rule 5; §4.4). The driver is asked the tasks held under each.
+///
+/// Expected behavior:
+/// - under the registration, `task-1` alone;
+/// - under the binding, `task-2` alone.
+#[test]
+fn the_tasks_held_under_a_hold_are_those_whose_custody_s_source_it_is() {
+    let space = held_under_two();
+    let ids = |under: &Id| {
+        let mut into = Answers::default();
+        answer(
+            &space,
+            &mut Handed::new(),
+            &Question::Sourced(under.clone()),
+            &mut into,
+        )
+        .unwrap();
+        into.get::<kind::Sourced>(under).map(|tasks| {
+            tasks
+                .iter()
+                .map(|found| kernel::saying::task::id(found).0.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+
+    let registration = ids(&hold_of(&space, "agent", "ana"));
+    let binding = ids(&hold_of(&space, "review", "space"));
+
+    assert_eq!(registration, Some(vec!["task-1".to_owned()]));
+    assert_eq!(binding, Some(vec!["task-2".to_owned()]));
+}
+
+/// A task past its deadline among the tasks held under a hold stops the driver after a step of
+/// time, as one that any other answer names does.
+///
+/// Scenario: ana holds `task-2`, whose deadline is 30, under her binding of `review/space`, and
+/// `task-1`, whose deadline is the default of fourteen days, under her registration; the clock
+/// moves on by 40 (§5; §8.1, step 4). The driver looks at its answer of the tasks held under each.
+///
+/// Expected behavior:
+/// - under the binding, it gives the words of a task past its deadline;
+/// - under the registration, it gives none.
+#[test]
+fn a_task_past_its_deadline_among_those_held_under_a_hold_is_looked_at() {
+    let mut space = held_under_two();
+    space.now = Time(space.now.0 + 40);
+    let looked = |under: Id| {
+        let mut known = Answers::default();
+        let question = Question::Sourced(under);
+        answer(&space, &mut Handed::new(), &question, &mut known).unwrap();
+        crate::kernel::due::past(&space, &question, &known)
+    };
+
+    let binding = looked(hold_of(&space, "review", "space"));
+    let registration = looked(hold_of(&space, "agent", "ana"));
+
+    assert_eq!(binding, Some(crate::kernel::due::TASK));
+    assert_eq!(registration, None);
 }
