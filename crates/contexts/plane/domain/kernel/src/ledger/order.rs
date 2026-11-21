@@ -19,19 +19,15 @@ pub const fn next(at: Bookmark) -> Bookmark {
     }
 }
 
-/// Returns the place a restore's own entry takes (§1.1, §9, clause 4): the space's generation
-/// one on from that of `head`, the head the space had before the restore, and the revision after
-/// every one issued before it, `highest`, which can stand past the head the restore rewinds to.
+/// Returns the place a restore's own entry takes (§1.1, §9, clause 4): one generation on from
+/// `generation`, the space's before the restore, and the revision after `highest`, the highest
+/// issued before it, which stands past the head of the backup the restore rewinds to wherever
+/// entries were made after that backup.
 #[must_use]
-pub const fn restored(head: Bookmark, highest: Revision) -> Bookmark {
-    let issued = if highest.0 > head.revision.0 {
-        highest
-    } else {
-        head.revision
-    };
+pub const fn restored(generation: Generation, highest: Revision) -> Bookmark {
     Bookmark {
-        generation: Generation(head.generation.0.saturating_add(1)),
-        revision: Revision(issued.0.saturating_add(1)),
+        generation: Generation(generation.0.saturating_add(1)),
+        revision: Revision(highest.0.saturating_add(1)),
     }
 }
 

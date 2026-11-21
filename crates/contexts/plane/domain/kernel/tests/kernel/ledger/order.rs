@@ -165,7 +165,7 @@ impl Walk {
             return Move::Backup;
         };
         let highest = self.highest;
-        let mut place = restored(self.head(), highest);
+        let mut place = restored(self.head().generation, highest);
         self.state = backup;
         let mut due = vec![entry(
             place,

@@ -239,3 +239,34 @@ fn on_a_walk_no_send_is_given_more_than_the_nearest_budget_above_had_left() {
         }
     }
 }
+
+/// A cost that passes two budgets records an overrun at each, the earliest given first.
+///
+/// Scenario: R carrying 10 on `money`, C given 5 under it and ended with nothing used; a late
+/// cost of 11 against C, which passes C's budget and, through C's end, R's (§1.5).
+///
+/// Expected behavior:
+/// - the cost records an overrun at R, then at C;
+/// - both R and C carry an overrun.
+#[test]
+fn a_cost_that_passes_two_budgets_records_an_overrun_at_each_the_earliest_given_first() {
+    let mut space = Budgets::default();
+    space.open(&["R"], None, &[("money", 10)]).unwrap();
+    space.open(&["C"], Some("R"), &[("money", 5)]).unwrap();
+    space.end("C");
+
+    let overruns = space.cost("C", "money", 11);
+
+    assert_eq!(
+        overruns
+            .iter()
+            .map(|carrier| carrier.0.as_str())
+            .collect::<Vec<_>>(),
+        ["R", "C"]
+    );
+    assert!(["R", "C"].iter().all(|carrier| {
+        space
+            .kept(carrier, &meter("money"))
+            .is_some_and(|carried| carried.overrun)
+    }));
+}
