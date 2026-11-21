@@ -64,6 +64,45 @@ pub enum By {
     Registration,
 }
 
+/// One thing served to a seat's head, by its word (§4.6): what a step records, and what a read
+/// of the head lists.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Served {
+    /// The seat whose head it advances.
+    pub seat: Seat,
+    /// Its word.
+    pub word: Item,
+    /// The fact served.
+    pub fact: Id,
+}
+
+/// The word under which a thing is served to a head, one of a closed list (§4.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Item {
+    /// `task`: a task's opening, or its start.
+    Task,
+    /// `joined`: a joined message, or an answer.
+    Joined,
+    /// `ending`: an ending.
+    Ending,
+    /// `crossing`: a take that crosses another hold.
+    Crossing,
+    /// `aside`: a task set aside.
+    Aside,
+    /// `unreached`: the start of `unreached`.
+    Unreached,
+    /// `ask`: an ask, or an escalation.
+    Ask,
+    /// `judged-gate`: a send that a judged clause gates, or an escalation on silence.
+    JudgedGate,
+    /// `unanswered`: a question's time to reply running out.
+    Unanswered,
+    /// `record-below-floor`: a judged record below its floor.
+    RecordBelowFloor,
+    /// `notice`: a notice that a subscription serves.
+    Notice,
+}
+
 /// A seat's head: a counter that advances in the step that records anything served to it
 /// (§4.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]

@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match the kernel root's rule of MAP-009, and each of
+# `invalid` must: each as the kernel's `src/lib.rs` would hold it.
+id: MAP-009-root
+valid:
+  - |
+    // SPDX-License-Identifier: Apache-2.0
+    //! The kernel: the specification's nouns, and how the kernel is asked and what it asks back.
+    // No `std`: the tests alone, which run on the machine, take its prelude.
+    #![cfg_attr(not(test), no_std)]
+    #![deny(clippy::rest_pattern_accessible_field)]
+
+    extern crate alloc;
+
+    pub mod acts;
+    pub mod admit;
+    pub mod ledger;
+    pub mod project;
+    pub mod rules;
+    pub mod saying;
+    pub mod seats;
+    pub mod shape;
+  - |
+    /// A folder to come.
+    #[cfg(test)]
+    pub mod react;
+invalid:
+  - |
+    use admit::Admit;
+  - |
+    pub use admit::Admit;
+  - |
+    /// Planted.
+    pub use admit::Admit as Decider;
+  - |
+    pub use self::admit::*;
+  - |
+    /// Planted.
+    pub fn decide() {}
+  - |
+    /// Planted.
+    pub type Decider = admit::Admit;
+  - |
+    /// Planted.
+    pub struct Decider;
+  - |
+    /// Planted.
+    pub const DECIDER: admit::Admit = admit::Admit;
+  - |
+    pub mod decider { pub use super::admit::Admit; }
+  - |
+    pub mod decider;
+  - |
+    #[path = "admit/mod.rs"]
+    pub mod decider;
+  - |
+    #[path = "admit/mod.rs"]
+    pub mod seats;
+  - |
+    pub mod seats {}
+  - |
+    extern crate self as k;
+  - |
+    planted! { pub use admit::Admit as Decider; }
+  - |
+    fn decide();
+  - |
+    pub enum Decider { Admit }
+  - |
+    pub union Decider { admit: u8 }
+  - |
+    pub static DECIDER: u8 = 0;
+  - |
+    pub trait Decider {}
+  - |
+    impl admit::Admit {}
+  - |
+    type Decider;
+  - |
+    extern "C" {}
+  - |
+    macro_rules! decider { () => {}; }
+  - |
+    let decider = 0;
+  - |
+    decide();
+  - |
+    ;

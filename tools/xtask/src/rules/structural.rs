@@ -2,15 +2,19 @@
 //! The structural rules, which ast-grep runs from `ast-grep/` beside this
 //! module: no inner `allow` (`LINTS-002`), no global slot (`PORT-001`), a
 //! unit test names no input or output (`TEST-002`), every test asserts
-//! something (`TEST-017`), and the kernel reads a position by a `match` that
-//! names every case of its sum (`SUM-001`). ast-grep also reads, over the same
+//! something (`TEST-017`), the kernel reads a position by a `match` that
+//! names every case of its sum (`SUM-001`), and the kernel's `shape` imports
+//! no other folder of it, nor a section's folder a decider's (`MAP-009`).
+//! ast-grep also reads, over the same
 //! crates, each test's docstring, which [`docstring`] judges (`TEST-005`).
 //!
 //! The stage holds four things. Each rule has a file of cases with at least
 //! one that must fail; `ast-grep test` passes every case; `ast-grep scan`
 //! finds nothing in the crates that the change affects; and no comment there
 //! silences a rule. A match is a finding under the rule's own id, with the
-//! rule's `note` as its fix.
+//! rule's `note` as its fix; a rule that names another lint in its
+//! `metadata`, `lint: <ID>`, gives its findings under that lint, so that one
+//! lint may be held by two rules, as ast-grep refuses two rules of one id.
 //!
 //! A comment that opens with `ast-grep-ignore` silences a rule for the code
 //! it sits by, and names no reason that anything judges; a suppression names
@@ -95,7 +99,14 @@ impl Stage for Structural {
         args.extend(crates.iter().map(String::as_str));
         let scan = Invocation::new("ast-grep", &args, &context.root);
         outcome.absorb(match tool.launch(system, &scan) {
-            Ok(output) => tool.judge(&scan, &output, matches(&output.stdout, &context.root)),
+            Ok(output) => {
+                let lints = lints(system, &context.root, &folder);
+                let found = matches(&output.stdout, &context.root)
+                    .into_iter()
+                    .map(|finding| named(finding, &lints))
+                    .collect();
+                tool.judge(&scan, &output, found)
+            }
             Err(failed) => failed,
         });
         outcome.absorb(docstring::judged(
@@ -155,6 +166,48 @@ fn uncovered(system: &dyn System, root: &Path, folder: &str) -> Vec<Finding> {
             })
         })
         .collect()
+}
+
+/// Returns the lint that each rule under `folder` names in its `metadata`,
+/// as `(rule's id, lint)`.
+fn lints(system: &dyn System, root: &Path, folder: &str) -> Vec<(String, String)> {
+    system
+        .list(&root.join(folder).join("rules"))
+        .iter()
+        .filter(|rule| rule.extension().is_some_and(|ext| ext == "yml"))
+        .filter_map(|rule| system.read(rule).ok())
+        .filter_map(|text| lint_of(&text))
+        .collect()
+}
+
+/// Returns a rule's id and the lint its `metadata` names, `lint: <ID>`, where
+/// it names one.
+#[must_use]
+pub fn lint_of(text: &str) -> Option<(String, String)> {
+    let id = text
+        .lines()
+        .find_map(|line| line.strip_prefix("id: "))?
+        .trim()
+        .to_owned();
+    let lint = text
+        .lines()
+        .skip_while(|line| line.trim_end() != "metadata:")
+        .skip(1)
+        .take_while(|line| line.starts_with(' '))
+        .find_map(|line| line.trim().strip_prefix("lint: "))?
+        .trim()
+        .to_owned();
+    Some((id, lint))
+}
+
+/// Returns `finding` under the lint that its rule names, where `lints` holds
+/// one for the rule.
+#[must_use]
+pub fn named(mut finding: Finding, lints: &[(String, String)]) -> Finding {
+    if let Some((_, lint)) = lints.iter().find(|(id, _)| *id == finding.lint) {
+        finding.lint.clone_from(lint);
+    }
+    finding
 }
 
 /// Returns whether a file of cases holds a case under `invalid:`.
@@ -265,7 +318,7 @@ fn start(found: &Value) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{failed_cases, matches, must_fail, suppressions};
+    use super::{failed_cases, lint_of, matches, must_fail, named, suppressions};
     use std::path::Path;
 
     /// Two matches that ast-grep 0.51.3 printed for a planted copy, cut to the
@@ -299,6 +352,52 @@ Error: 2 error(s) found in code."#;
                 "[PORT-001] tools/xtask/src/finding.rs:302: A global slot holds state that a caller cannot pass in, so a test cannot see or reset it. — fix: Pass the value in as a parameter, or as a field of the one value that holds the ports.",
                 "[TEST-017] tools/xtask/src/finding.rs:307: The test asserts nothing, so it passes whatever the code does. — fix: Assert the value that the code produces.",
             ]
+        );
+    }
+
+    /// Two rules that name one lint in their `metadata` give their findings
+    /// under it, and a rule that names none keeps its own id.
+    ///
+    /// Scenario: the two rules of `MAP-009`, as their files under `rules/`
+    /// open: `MAP-009`, and `MAP-009-sections`, ast-grep's own id for the
+    /// second, each naming `lint: MAP-009`; and `PORT-001`, which names no
+    /// lint. One match of each, as ast-grep prints its rule's id.
+    ///
+    /// Expected behavior:
+    /// - the rules name, in order, `MAP-009` and `MAP-009` as their lint, and
+    ///   `PORT-001` names none;
+    /// - the findings of the first two are `MAP-009` findings, and the third
+    ///   stays `PORT-001`.
+    #[test]
+    fn two_rules_that_name_one_lint_give_their_findings_under_it() {
+        let rules = [
+            "id: MAP-009\nlanguage: Rust\nmetadata:\n  lint: MAP-009\n",
+            "id: MAP-009-sections\nlanguage: Rust\nrule:\n  kind: use_declaration\nmetadata:\n  lint: MAP-009\n",
+            "id: PORT-001\nlanguage: Rust\n",
+        ];
+        let lints: Vec<(String, String)> = rules.iter().filter_map(|text| lint_of(text)).collect();
+        let finding = |rule: &str| {
+            named(
+                crate::finding::Finding::new(rule, "a.rs", 1, "it matched", "mend it"),
+                &lints,
+            )
+            .lint
+        };
+
+        assert_eq!(
+            lints,
+            [
+                ("MAP-009".to_owned(), "MAP-009".to_owned()),
+                ("MAP-009-sections".to_owned(), "MAP-009".to_owned()),
+            ]
+        );
+        assert_eq!(
+            [
+                finding("MAP-009"),
+                finding("MAP-009-sections"),
+                finding("PORT-001")
+            ],
+            ["MAP-009", "MAP-009", "PORT-001"]
         );
     }
 

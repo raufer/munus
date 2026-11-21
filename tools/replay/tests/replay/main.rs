@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The replayer against its own vectors, under `vectors/`, written from the kit's page: on a
 //! stand-in driver that holds just enough state to pass them, with a fault planted in its state
-//! that no answer shows for three steps; on the kernel's driver, against which none passes; the
-//! committed schemas; what a run says; and the floor under a run, the file of the vectors that
-//! pass.
+//! that no answer shows for three steps; on the kernel's driver, against the tool's own vectors
+//! and the kit's first; the committed schemas; what a run says; and the floor under a run, the
+//! file of the vectors that pass.
 
 #[cfg(test)]
 mod floor;
 #[cfg(test)]
 mod form;
+#[cfg(test)]
+mod kernel;
 #[cfg(test)]
 mod said;
 #[cfg(test)]

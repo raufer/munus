@@ -10,7 +10,7 @@ use crate::shape::ledger::{Budget, Digest, Generation, Id, Name, Time};
 use crate::shape::machine::Audience;
 use crate::shape::parties::{Author, Party, Principal};
 use crate::shape::rules::{Epoch, Scope};
-use crate::shape::seats::Lease;
+use crate::shape::seats::{Lease, Seat};
 
 /// The envelope of a fact (§1.2).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -140,14 +140,25 @@ pub enum End {
     Condition(Name),
 }
 
-/// What an author's act stated (§1.1, §1.2): its typed fields, as they were said, and the
-/// budget it gives, on each meter (§1.5).
+/// What an author's act stated (§1.1, §1.2): what it stated that is no fact, in the act's own
+/// order; its typed fields, as they were said; and the budget it gives, on each meter (§1.5).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Declared {
+    /// What the act stated that is no fact, in its own order: the bare part of `declared`.
+    pub said: Vec<Said>,
     /// Each typed field, by its declared name, as it was said.
     pub fields: Vec<(Name, String)>,
     /// The budget given, on each meter.
     pub budgets: Vec<Budget>,
+}
+
+/// One thing an act stated that is no fact, as `declared` writes it bare (§1.1).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Said {
+    /// A name: a role's, a point's, a kind's.
+    Name(Name),
+    /// A seat.
+    Seat(Seat),
 }
 
 /// What was recorded about a fact, by the plane or a witness (§1.2, §4.5, §6.4).
