@@ -13,6 +13,8 @@ use munus_kernel::shape::turn::{Item, Served};
 
 use crate::talk::{agent, converse, kinds, name, principal, registration, seat, world};
 
+mod budget;
+
 /// What ana's send of `x` to bo opened.
 fn opened() -> send::Opened {
     send::opened(

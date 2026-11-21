@@ -219,3 +219,77 @@ fn each_kind_of_fact_is_kept_under_its_own_key_and_nothing_under_another() {
         }
     }
 }
+
+/// The budget of 10 on `money` that `task-1` carries, with `used` used under it.
+fn carried(used: i64) -> munus_kernel::shape::ledger::Carried {
+    munus_kernel::shape::ledger::Carried {
+        carrier: Id("task-1".to_owned()),
+        budget: munus_kernel::shape::ledger::Budget {
+            meter: munus_kernel::shape::ledger::Meter(name("money")),
+            amount: munus_kernel::shape::ledger::Amount(10),
+            drawn_on: None,
+        },
+        open: true,
+        allotted: munus_kernel::shape::ledger::Amount(0),
+        used: munus_kernel::shape::ledger::Amount(used),
+        overrun: false,
+    }
+}
+
+/// Folding verdicts puts each budget at its last numbers and appends what each adds to a measure
+/// over a window at the time of its step.
+///
+/// Scenario: two verdicts folded from a space's start, admitted at revisions 1 and 2, at the
+/// times 7 and 9: the first gives `task-1` 10 on `money` and adds 3 to bo's group of the measure
+/// `spent`; the second puts the same budget with 4 used, and adds 2 to the same group (§1.4,
+/// §1.5).
+///
+/// Expected behavior:
+/// - the budget of `task-1` on `money` stands at the second verdict's numbers, 4 used;
+/// - bo's group of `spent` holds 3 at time 7, then 2 at time 9, and no other group is held.
+#[test]
+fn folding_verdicts_puts_each_budget_at_its_last_numbers_and_appends_each_measure_at_its_step() {
+    let measure = munus_kernel::shape::ledger::Measure {
+        name: name("spent"),
+    };
+    let group = vec![munus_kernel::shape::ledger::Grouped::Party(
+        munus_kernel::shape::parties::Party::Seat(seat("agent", "bo")),
+    )];
+    let at = |revision: u64, time: u64, used: i64, amount: i64| {
+        let mut stepped = verdict(
+            Vec::new(),
+            Ok(Entry {
+                time: Time(time),
+                ..entry(revision)
+            }),
+            Vec::new(),
+            Vec::new(),
+        );
+        stepped.budgets = vec![carried(used)];
+        stepped.measures = vec![munus_kernel::shape::ledger::Appended {
+            measure: measure.clone(),
+            group: group.clone(),
+            amount,
+        }];
+        stepped
+    };
+
+    let state = [at(1, 7, 0, 3), at(2, 9, 4, 2)]
+        .iter()
+        .fold(State::default(), apply);
+
+    assert_eq!(
+        state.budgets,
+        BTreeMap::from([(
+            (
+                Id("task-1".to_owned()),
+                munus_kernel::shape::ledger::Meter(name("money"))
+            ),
+            carried(4)
+        )])
+    );
+    assert_eq!(
+        state.measures,
+        BTreeMap::from([((measure, group), vec![(Time(7), 3), (Time(9), 2)])])
+    );
+}
