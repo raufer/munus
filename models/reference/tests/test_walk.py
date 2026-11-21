@@ -230,12 +230,15 @@ def test_a_take_that_ends_a_hold_by_its_lease_after_its_term_ran_out_is_known():
 
     Scenario: `agent` declared with a lease of 100 seconds and a term of 300, and p1's registration of `agent/k1`; p1
     takes the seat again at 90, 180 and 270, each a new start that renews the lease; then, at 400, p2 takes it, on whose
-    way the model ends p1's hold by its lease at 370, where its term ran out at 300; and, at 180, before either has,
-    p2's take (§5, a fact ends at the first of its ends; §8.1, step 4).
+    way the model ends p1's hold by its lease at 370, where its term ran out at 300; at 180, before either has,
+    p2's take; and, beside them, `agent` with a lease of 100 and a term of 100, p1's registration never renewed, and
+    p2's take at 150, on whose way the model ends p1's hold by its lease at 100, the instant its term ends too (§5, a
+    fact ends at the first of its ends, and at one instant by its lease; §8.1, step 4).
 
     Expected behavior:
     - p2's take at 400 is known, by the clause of §5;
-    - p2's take at 180 is not.
+    - p2's take at 180 is not;
+    - p2's take where the lease and the term run out at one instant is not.
     """
     declared = rule("agent", {"scope": "key", "eligible": "any", "lease": 100, "term": 300})
     renewed = [declared, take("p1", "agent/k1")]
@@ -243,9 +246,12 @@ def test_a_take_that_ends_a_hold_by_its_lease_after_its_term_ran_out_is_known():
         renewed += [{"do": "time", "advance": 90}, take("p1", "agent/k1")]
     late = state(renewed + [{"do": "time", "advance": 130}])
     early = state([declared, take("p1", "agent/k1"), {"do": "time", "advance": 180}])
+    together = state([rule("agent", {"scope": "key", "eligible": "any", "lease": 100, "term": 100}),
+                      take("p1", "agent/k1"), {"do": "time", "advance": 150}])
 
     assert WALK.known(late, take("p2", "agent/k1")) == WALK.TERM
     assert WALK.known(early, take("p2", "agent/k1")) is None
+    assert WALK.known(together, take("p2", "agent/k1")) is None
 
 
 def test_a_step_while_a_hold_whose_lease_presence_breaks_is_past_its_term_is_known():
