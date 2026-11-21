@@ -3,7 +3,8 @@
 //! the compiler nor Clippy can hold: every crate inherits the
 //! workspace's lints ([`inherit`]), the sizes of files and folders
 //! ([`size`]), the structural rules that ast-grep runs ([`structural`]), each
-//! test's docstring, which the structural stage reads ([`docstring`]), what
+//! test's docstring, which the structural stage reads ([`docstring`]) and
+//! judges by its form ([`form`]) over its blocks ([`commonmark`]), what
 //! would change what ast-grep reads ([`parser`]), and each test's time
 //! allowance ([`time`]).
 //!
@@ -12,7 +13,9 @@
 //! thresholds and lists of `clippy.toml`. Each stage here, as each lint
 //! there, ships with cases that must fail.
 
+pub mod commonmark;
 pub mod docstring;
+pub mod form;
 pub mod inherit;
 pub mod parser;
 pub mod size;
