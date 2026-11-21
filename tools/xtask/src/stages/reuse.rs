@@ -16,6 +16,7 @@ use std::path::Path;
 use crate::changed::untracked;
 use crate::context::Context;
 use crate::doctor::package;
+use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
 use crate::stage::tool::{Tool, at_file};
 use crate::stage::{Kind, Stage};
@@ -212,7 +213,7 @@ pub fn findings(stdout: &str, root: &Path) -> Vec<Finding> {
                 "Run `reuse lint` to read its whole report, and follow its advice."
             };
             at_file(
-                "reuse",
+                Staged::Reuse,
                 &relative(path, root),
                 &format!("`reuse lint` reports: {reason}"),
                 fix,

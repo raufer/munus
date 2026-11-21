@@ -18,6 +18,7 @@ use toml::de::{DeTable, DeValue};
 use crate::affected::{self, Scope};
 use crate::context::Context;
 use crate::finding::Finding;
+use crate::finding::lints::Staged;
 use crate::map::table::line_of;
 use crate::system::System;
 
@@ -52,7 +53,7 @@ const TARGETS: [&str; 5] = ["lib", "bin", "test", "example", "bench"];
 pub fn manifest_keys(
     context: &Context,
     system: &dyn System,
-    lint: &str,
+    lint: Staged,
     keys: &[&str],
 ) -> Vec<Finding> {
     refused(context, system, lint, keys, &ADMITTED)
@@ -64,7 +65,7 @@ pub fn manifest_keys(
 pub fn refused(
     context: &Context,
     system: &dyn System,
-    lint: &str,
+    lint: Staged,
     keys: &[&str],
     admitted: &[(&str, &str)],
 ) -> Vec<Finding> {
@@ -145,7 +146,7 @@ pub fn switched_off<'k>(manifest: &str, keys: &[&'k str]) -> Vec<(&'k str, Strin
     found
 }
 
-fn finding(id: &str, manifest: &str, line: u32, key: &str, table: &str) -> Finding {
+fn finding(id: Staged, manifest: &str, line: u32, key: &str, table: &str) -> Finding {
     let does = if key == "autotests" {
         "leaves the files under `tests/` out of the crate's tests"
     } else {

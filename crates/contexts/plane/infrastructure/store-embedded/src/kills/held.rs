@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The child of the control with no journal, held inside its fault: it commits as the store
-//! does, through the one write, and inside its fourth step, once the step's rows are written and
-//! before the space's head moves, it says the harness's word that it holds there and waits until
-//! it is ended; the parent ends it only once it has said so.
+//! The child of the kill harness's pair, held inside its fourth step: it commits as the store
+//! does, through the one write, and inside that step, once the step's rows are written and before
+//! the space's head moves, it says the harness's word that it holds there and waits until it is
+//! ended; the parent ends it only once it has said so.
 //!
-//! With the cache of one page that spills, all but the last pages the step made dirty are on the
-//! file there, and the head is not; so the file a kill leaves holds a step half-written, whatever
-//! page SQLite still keeps.
+//! At the commit's first point of that step, before any row is written, it waits for one byte on
+//! its standard input, so that the parent reads the store's files as the step found them. With
+//! the cache of one page that spills, all but the last pages the step made dirty are out of
+//! SQLite's cache at the hold, and the head is not: frames with no commit frame after them in the
+//! write-ahead log, or, with no journal, pages over the database's own.
 
+use std::io::Read as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 
@@ -19,7 +22,7 @@ use super::{Still, say};
 use crate::Embedded;
 use crate::commit::committed;
 
-/// The step, counted from the child's opening, inside which a child with no journal holds.
+/// The step, counted from the child's opening, inside which a child of the pair holds.
 pub(super) const HOLDS_AT: u64 = 4;
 
 /// A handle on the store that passes every call of the port to it, and commits through the one
@@ -49,6 +52,13 @@ impl<'a> Holding<'a> {
             self.begun.store(k, Ordering::SeqCst);
         }
     }
+}
+
+/// Waits until the parent says to go on, by one byte on the child's standard input.
+fn awaited() {
+    let mut byte = [0_u8; 1];
+    // A parent that is gone ends the child: what the read answers changes nothing.
+    let _ = std::io::stdin().read(&mut byte);
 }
 
 /// Says that the child holds inside step `k`, and waits until it is ended.
@@ -88,7 +98,12 @@ impl Ledger for Holding<'_> {
         let committed = committed(
             &mut self.store.connection(),
             &step,
-            |_| Ok(()),
+            |_| {
+                if asked == HOLDS_AT {
+                    awaited();
+                }
+                Ok(())
+            },
             |_| {
                 if asked == HOLDS_AT {
                     hold(self.begun.load(Ordering::SeqCst));

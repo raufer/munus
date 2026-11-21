@@ -96,6 +96,33 @@ fn a_branch_behind_main_no_code_owners_or_a_rewritable_history_is_found() {
     assert_eq!(heads(&forced).1, ["`main` may be force-pushed."]);
 }
 
+/// A finding of the rules prints whole, under their id, at the workflow.
+///
+/// Scenario: the answer for a `main` that holds every rule but the one
+/// against force-pushes.
+///
+/// Expected behavior:
+/// - the judgement prints the one line ``[rules] .github/workflows/ci.yml:1:
+///   `main` may be force-pushed. — fix: Give the ruleset for `main` the rule
+///   this check names; the ruleset is the owner's to change.``.
+#[test]
+fn a_finding_of_the_rules_prints_under_their_id() {
+    let forced = HELD.replace(r#"{"type": "non_fast_forward", "ruleset_id": 1},"#, "");
+
+    let printed: Vec<String> = judge(&forced)
+        .findings
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+
+    assert_eq!(
+        printed,
+        [
+            "[rules] .github/workflows/ci.yml:1: `main` may be force-pushed. — fix: Give the ruleset for `main` the rule this check names; the ruleset is the owner's to change."
+        ]
+    );
+}
+
 /// An answer that is not the list of rules is a tool failure.
 ///
 /// Scenario: GitHub's answer of an object that says `Not Found`, and an answer

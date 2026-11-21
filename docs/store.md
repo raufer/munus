@@ -91,6 +91,8 @@ Two cases must fail on every such store, so that what the harness reads after a 
 
 In each, the child holds itself inside its fault until it is ended, and the harness ends it there, so each breaks at its first kill on any machine. They say nothing of where in a step the kills of a run that must hold land.
 
+A kill of a process loses nothing the operating system already holds. What it shows is whether what had reached the operating system is a whole prefix of the commits that holds every acknowledged step; whether a commit was flushed it never shows, and the embedded store holds that by the settings it reads back at every opening. On a hosted runner most drawn kills fall after a step's rows are written and before its acknowledgment, when the whole step is already with the operating system. So the embedded store's tests also stand a pair at the instant a journal is for: a child held after a step's rows and before the space's head moves, with a page cache of one page that spills so that part of the step has already reached the store's files, and ended there. The store as it ships, opened by its own opener, holds there: every acknowledged step, nothing of the held step, its check passing, and the step then taken again and landed. The same store with no journal breaks there. No case stands between the writes of one commit, since holding a child there would need a shim on the file layer, which is unsafe code; the rule of recovery the pair shows covers it: the write-ahead log is read up to its last commit and nothing after it.
+
 The embedded store on a file answers a commit once it is flushed: on Linux the flush is whole, and on macOS it reaches the drive, whose own cache a power cut can lose.
 
 ## The one commit

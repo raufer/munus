@@ -27,6 +27,7 @@ use crate::affected;
 use crate::changed::judged;
 use crate::context::Context;
 use crate::finding::Finding;
+use crate::finding::lints::Staged;
 use crate::known;
 use crate::known::listed::listed;
 use crate::stage::Stage;
@@ -98,7 +99,12 @@ pub fn cargo_for(context: &Context, command: &[&str], whole: &str, rest: &[&str]
 /// lies below the root: in the change's paths, or every file that git
 /// tracks or would track when the change is unknown.
 #[must_use]
-pub fn nested(context: &Context, system: &dyn System, lint: &str, names: &[&str]) -> Vec<Finding> {
+pub fn nested(
+    context: &Context,
+    system: &dyn System,
+    lint: Staged,
+    names: &[&str],
+) -> Vec<Finding> {
     judged(context, system)
         .iter()
         .filter(|path| {

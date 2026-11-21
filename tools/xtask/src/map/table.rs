@@ -7,12 +7,13 @@
 //! unknown one is a fault, so that a mistyped rule never passes as no rule.
 
 use crate::finding::Finding;
+use crate::finding::lints::Staged;
 
 /// The map's path, from the repository's root.
 pub const PATH: &str = "crates/map.toml";
 
 /// The id of a fault in the map itself.
-pub const LINT: &str = "map";
+pub const LINT: Staged = Staged::Map;
 
 /// Names what a row's folder holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

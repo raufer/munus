@@ -10,12 +10,13 @@
 use std::collections::BTreeSet;
 
 use crate::finding::Finding;
+use crate::finding::lints::House;
 use crate::stages::guides::Scope;
 use crate::stages::guides::class::{CHAIN_BYTES, CHAIN_TOKENS};
 use crate::stages::guides::tree::{Tree, hub_path};
 
 /// The lint's id.
-pub const ID: &str = "GUIDE-002";
+pub const ID: House = House::Guide002;
 
 /// How far under its allowance a hub that the change grew ends, in percent.
 pub const HEADROOM: usize = 2;

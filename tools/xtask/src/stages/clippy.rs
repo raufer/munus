@@ -13,6 +13,7 @@
 
 use crate::context::Context;
 use crate::finding::Outcome;
+use crate::finding::lints::Staged;
 use crate::stage::cargo_lints::cargo_findings;
 use crate::stage::cargo_messages::{Levels, compiler_findings};
 use crate::stage::tool::{Tool, rust_decision};
@@ -61,7 +62,7 @@ impl Stage for Clippy {
         )
         .with_env("CARGO_BUILD_WARNINGS", "deny")
         .with_env("CLIPPY_CONF_DIR", &context.root.to_string_lossy());
-        let mut outcome = Outcome::found(nested(context, system, "clippy", &CONFIGURATIONS));
+        let mut outcome = Outcome::found(nested(context, system, Staged::Clippy, &CONFIGURATIONS));
         outcome.absorb(match tool.launch(system, &invocation) {
             Ok(output) => {
                 let mut findings = compiler_findings(

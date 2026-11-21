@@ -7,6 +7,7 @@
 //! that warning and every lint of the workspace with it; this stage holds it.
 
 use crate::context::Context;
+use crate::finding::lints::House;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::rules::crate_folders;
 use crate::stage::tool::rust_decision;
@@ -14,7 +15,7 @@ use crate::stage::{Decision, Kind, Stage};
 use crate::system::System;
 
 /// The id of a crate whose own `[lints]` do not inherit the workspace's.
-pub const LINT: &str = "LINTS-001";
+pub const LINT: House = House::Lints001;
 
 /// The stage that holds every crate to the workspace's lints.
 #[derive(Clone, Copy, Debug)]

@@ -6,11 +6,12 @@
 //! not its crate's.
 
 use crate::finding::Finding;
+use crate::finding::lints::House;
 use crate::map::table::{Holds, Table, quoted};
 use crate::map::workspace::{Member, PUBLISHED, published};
 
 /// The id of a crate that sits in no row, context, layer or tool.
-pub const LINT: &str = "MAP-002";
+pub const LINT: House = House::Map002;
 
 /// Names where the map puts a crate.
 #[derive(Clone, Debug, PartialEq, Eq)]

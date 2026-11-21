@@ -119,7 +119,7 @@ pub fn judge(
         && !outcome
             .findings
             .iter()
-            .any(|found| found.lint == producer.stage);
+            .any(|found| found.lint.as_str() == producer.stage);
     // A run over the whole workspace covers every path, so that an entry of
     // a path in no crate is judged there, and found stale.
     let folders = match (producer.covers, affected::scope(context)) {
@@ -140,7 +140,7 @@ pub fn judge(
         .map(|found| {
             entries
                 .iter()
-                .any(|entry| entry.lint == found.lint)
+                .any(|entry| entry.lint == found.lint.as_str())
                 .then(|| texts.key(found))
         })
         .collect();
@@ -174,7 +174,9 @@ fn matching(entry: &Entry, keys: &[Option<String>], findings: &[Finding]) -> Vec
     keys.iter()
         .zip(findings)
         .enumerate()
-        .filter(|(_, (key, found))| key.as_ref() == Some(&entry.key) && found.lint == entry.lint)
+        .filter(|(_, (key, found))| {
+            key.as_ref() == Some(&entry.key) && found.lint.as_str() == entry.lint
+        })
         .map(|(at, _)| at)
         .collect()
 }
