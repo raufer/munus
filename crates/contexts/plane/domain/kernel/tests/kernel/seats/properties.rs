@@ -22,7 +22,11 @@ pub fn p1(state: &State, universe: &[Seat]) -> Result<(), String> {
         .values()
         .filter_map(|fact| match fact {
             Fact::Hold(Hold::Live(live)) => Some(live),
-            Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+            Fact::Hold(Hold::Ended(_))
+            | Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Gated(_) => None,
         })
         .collect();
     for seat in universe {
@@ -95,7 +99,11 @@ pub fn p14(run: &[Decided]) -> Result<(), String> {
         let taker = Holder::Principal(decided.by.clone());
         let holds = decided.verdict.facts.iter().any(|fact| match fact {
             Fact::Hold(Hold::Live(live)) => live.holder == taker,
-            Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => false,
+            Fact::Hold(Hold::Ended(_))
+            | Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Gated(_) => false,
         });
         let was = decided
             .role

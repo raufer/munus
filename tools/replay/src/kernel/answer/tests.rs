@@ -323,7 +323,9 @@ fn hold_of(space: &Kernel, role: &str, point: &str) -> Id {
             Fact::Hold(Hold::Live(live)) if live.region == Region::Seat(seat(role, point)) => {
                 Some(live.id.clone())
             }
-            Fact::Hold(_) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+            Fact::Hold(_) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) => {
+                None
+            }
         })
         .unwrap()
 }

@@ -89,11 +89,13 @@ pub enum Taking {
     Amendment(Id),
 }
 
-/// What a `witness` records (§1.2, §1.5).
+/// What a `witness` records (§1.2, §1.5, §5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Witnessed {
     /// A cost spent on a task.
     Cost(Cost),
+    /// An approval of a gated act, by the id the plane made for it (§5).
+    Approval(Id),
 }
 
 /// What an `assign` offers (§4.5, §7).

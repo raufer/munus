@@ -73,9 +73,11 @@ impl Walk {
             .values()
             .filter_map(|fact| match fact {
                 Fact::Hold(Hold::Live(live)) => Some(live),
-                Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => {
-                    None
-                }
+                Fact::Hold(Hold::Ended(_))
+                | Fact::Role(_)
+                | Fact::Message(_)
+                | Fact::Task(_)
+                | Fact::Gated(_) => None,
             })
             .collect()
     }
@@ -159,7 +161,7 @@ impl Walk {
     fn holds(&self) -> impl Iterator<Item = &Hold> {
         self.state.facts.values().filter_map(|fact| match fact {
             Fact::Hold(hold) => Some(hold),
-            Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+            Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) => None,
         })
     }
 
@@ -208,7 +210,7 @@ impl Walk {
             .values()
             .filter_map(|fact| match fact {
                 Fact::Task(found) => Some(found),
-                Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) => None,
+                Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) | Fact::Gated(_) => None,
             })
             .filter(|found| {
                 munus_kernel::saying::task::custody(found).is_some_and(|held| held.source == *id)
@@ -232,10 +234,10 @@ impl Walk {
                 known.put::<kind::Chain>(key.clone(), self.chain(&key.0, &key.1));
             }
             Question::Hold(id) => {
-                let found = match self.state.facts.get(id) {
-                    Some(Fact::Hold(hold)) => Some(hold.clone()),
-                    Some(Fact::Role(_) | Fact::Message(_) | Fact::Task(_)) | None => None,
-                };
+                let found = self.state.facts.get(id).and_then(|fact| match fact {
+                    Fact::Hold(hold) => Some(hold.clone()),
+                    Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) => None,
+                });
                 known.put::<kind::Hold>(id.clone(), found);
             }
             Question::Begun(place) => known.put::<kind::Begun>(

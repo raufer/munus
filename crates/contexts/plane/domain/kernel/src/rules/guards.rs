@@ -12,7 +12,7 @@ use alloc::vec::Vec;
 use crate::shape::ask::NotBuilt;
 use crate::shape::ledger::{Digest, Grouped, Id, Measure, Name};
 use crate::shape::parties::Party;
-use crate::shape::rules::Clause;
+use crate::shape::rules::{Clause, Gate};
 use crate::shape::seats::Seat;
 
 /// A guard of the grammar, by its name in §6.7.
@@ -115,10 +115,17 @@ impl Guard {
 ///
 /// # Errors
 ///
-/// [`NotBuilt`] for a clause that is none of the grammar's guards: a rule that may match a send.
+/// [`NotBuilt`] for a clause that gates the act, whatever its name (§5), and for a clause that is
+/// none of the grammar's guards: a rule that may match a send.
 pub fn met(clauses: &[Clause]) -> Result<Vec<Guard>, NotBuilt> {
     let mut held = Vec::new();
     for clause in clauses {
+        match &clause.gate {
+            Some(Gate::Approval(_)) => {
+                return Err(NotBuilt("a rule that gates a send on an approval"));
+            }
+            None => {}
+        }
         held.push(Guard::of(clause).ok_or(NotBuilt("a rule that may match a send"))?);
     }
     Ok(SEND

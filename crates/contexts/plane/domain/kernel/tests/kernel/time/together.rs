@@ -66,7 +66,9 @@ fn live_hold(world: &World, holder: &Holder, at: &Seat) -> Id {
             {
                 Some(live.id.clone())
             }
-            Fact::Hold(_) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+            Fact::Hold(_) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) => {
+                None
+            }
         })
         .unwrap()
 }
@@ -250,7 +252,7 @@ fn an_expiry_that_passes_the_budget_above_carries_its_task_among_what_fell_due()
         .iter()
         .filter_map(|fact| match fact {
             Fact::Task(found) => Some((task::id(found).clone(), task::position(found))),
-            Fact::Hold(_) | Fact::Role(_) | Fact::Message(_) => None,
+            Fact::Hold(_) | Fact::Role(_) | Fact::Message(_) | Fact::Gated(_) => None,
         })
         .collect();
     assert_eq!(

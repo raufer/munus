@@ -381,7 +381,11 @@ fn an_end_met_late_is_recorded_at_the_act_s_time_and_applied_as_due_at_its_own()
     assert!(taken.act.is_ok());
     let lapsed = taken.facts.iter().find_map(|fact| match fact {
         Fact::Hold(Hold::Ended(ended)) => Some((ended.ended, ended.ending.clone())),
-        Fact::Hold(Hold::Live(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+        Fact::Hold(Hold::Live(_))
+        | Fact::Role(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Gated(_) => None,
     });
     assert_eq!(lapsed, Some((Time(10), Ending::Lapse(Lapse::Lease))));
 }

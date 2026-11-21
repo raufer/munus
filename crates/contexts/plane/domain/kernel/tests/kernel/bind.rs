@@ -302,9 +302,11 @@ fn each_check_a_binding_meets_is_decided_and_none_stops_its_take() {
                 Fact::Hold(Hold::Live(live)) => {
                     Some(format!("{} {}", live.id.0, live.generation.0))
                 }
-                Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => {
-                    None
-                }
+                Fact::Hold(Hold::Ended(_))
+                | Fact::Role(_)
+                | Fact::Message(_)
+                | Fact::Task(_)
+                | Fact::Gated(_) => None,
             }),
             Err(refusal) => Some(format!("{} {:?}", refusal.code.0, refusal.values)),
         }
