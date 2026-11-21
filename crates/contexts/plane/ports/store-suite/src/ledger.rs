@@ -261,8 +261,9 @@ impl Clause {
                 "a read by party answers each fact whose envelope names the party, once"
             }
             Self::AReadByRegionAnswersTheFactsWhoseRegionsOverlap => {
-                "a read by region answers each fact whose regions overlap it: a seat and every \
-                 seat of its role overlap, another role or another space does not"
+                "a read by region answers each fact one of whose regions overlaps it, as the \
+                 kernel's `overlaps` says, for every pair of a fixed set of seats, prefixes, \
+                 intervals and every seat of a role, and after each fact moves"
             }
             Self::AnAmountReadsBackInEveryWindowThatHoldsItsStep => {
                 "an amount a step adds to one group of a measure reads back in the sum over every \
