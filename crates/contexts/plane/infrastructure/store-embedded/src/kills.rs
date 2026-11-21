@@ -382,10 +382,12 @@ fn a_child_that_acknowledges_before_its_commit_breaks_the_kill_harness() {
 /// A store whose connections keep no journal breaks the kill harness within its count.
 ///
 /// Scenario: the run on every change, 60 kills, on a store on a file whose child and checks open
-/// each connection with its journal off, by an opener only this crate's tests have: the other of
-/// the suite's two cases that must fail.
+/// each connection with its journal off and a page cache of one page that spills at once, by an
+/// opener only this crate's tests have, so that a step's pages reach the file all through it:
+/// the other of the suite's two cases that must fail. A connection of that opener is read first.
 ///
 /// Expected behavior:
+/// - the opener's connection keeps no journal, a cache of one page, and spills its cache;
 /// - the harness's clause breaks, within the 60 kills;
 /// - what it found is in what the place holds after a kill, not in starting, saying, ending or
 ///   opening the child's store.
@@ -398,6 +400,19 @@ fn a_store_that_keeps_no_journal_breaks_the_kill_harness() {
         "kills::a_store_that_keeps_no_journal_breaks_the_kill_harness",
         Journal::Off,
     );
+    let place = drive(factory.place()).unwrap();
+    let opened = crate::file::unjournalled(&place.path).unwrap();
+    let setting = |name: &str| -> String {
+        opened
+            .query_row(
+                &format!("SELECT CAST({name} AS TEXT) FROM pragma_{name}"),
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    let settings = ["journal_mode", "cache_size", "cache_spill"].map(setting);
+    drop((opened, place));
 
     let run = drive(kills::every(
         &factory,
@@ -405,6 +420,7 @@ fn a_store_that_keeps_no_journal_breaks_the_kill_harness() {
         Acknowledges::AfterTheCommit,
     ));
 
+    assert_eq!(settings, ["off", "1", "1"]);
     let found = broke(&run).unwrap_or_default();
     assert!(found.starts_with("kill "), "{run}");
     let elsewhere = [
