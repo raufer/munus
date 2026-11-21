@@ -528,8 +528,8 @@ fn the_merged_commit_judged_as_main_s_run_judges_it_has_no_change_to_answer_for(
 /// request with no base, and a schedule.
 ///
 /// Expected behavior:
-/// - for the pull request, the jobs due are `plan` and `verify`, against
-///   `main`;
+/// - for the pull request, the jobs due are `plan`, `verify` and `kept`,
+///   against `main`;
 /// - for the push to `main`, the jobs due are `plan` and `verify`, against
 ///   `HEAD`;
 /// - for the pull request with no base, `ci plan` exits 2;
@@ -546,7 +546,7 @@ fn the_plan_gives_verify_a_pull_request_s_base_and_on_main_head() {
     let unbased = run("ci plan --event pull_request", &fake);
     let scheduled = run("ci plan --event schedule", &fake);
 
-    assert_eq!(pull_request.out, ["due=plan verify", "against=main"]);
+    assert_eq!(pull_request.out, ["due=plan verify kept", "against=main"]);
     assert_eq!(main.out, ["due=plan verify", "against=HEAD"]);
     assert_eq!(unbased.exit, Exit::ToolFailed);
     assert_eq!(scheduled.out, ["due=plan advisories rules"]);

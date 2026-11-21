@@ -22,8 +22,12 @@
 //!   toolchain.
 //! - `ci rules --rules FILE` holds the rules that GitHub applies to `main`, as
 //!   its API gives them, to what the repository expects ([`rules`]).
+//! - `ci kept --base DIR --change DIR --against REF` holds that every test
+//!   the base's runners run, by their own lists in `DIR`, is one that the
+//!   change's run ([`kept`]).
 
 pub mod held;
+pub mod kept;
 pub mod plan;
 pub mod rules;
 pub mod shape;
@@ -83,6 +87,15 @@ pub enum Ask {
         /// The file that holds the rules, as the API gave them.
         rules: PathBuf,
     },
+    /// Find each test that the base's runners run and the change's do not.
+    Kept {
+        /// The folder of the base's lists.
+        base: PathBuf,
+        /// The folder of the change's lists.
+        change: PathBuf,
+        /// The commit the base was listed at.
+        against: String,
+    },
 }
 
 impl Ask {
@@ -91,13 +104,13 @@ impl Ask {
     pub const fn reads_workspace(&self) -> bool {
         match self {
             Self::Pins | Self::Plan { .. } => true,
-            Self::Shape | Self::Verdict { .. } | Self::Rules { .. } => false,
+            Self::Shape | Self::Verdict { .. } | Self::Rules { .. } | Self::Kept { .. } => false,
         }
     }
 }
 
 /// The instruction that every refused `ci` command line gets.
-const USAGE: &str = "Run `cargo xtask ci pins`, `ci plan --event EVENT [--ref REF] [--base BASE]`, `ci shape`, `ci verdict --due JOBS --jobs FILE` or `ci rules --rules FILE`.";
+const USAGE: &str = "Run `cargo xtask ci pins`, `ci plan --event EVENT [--ref REF] [--base BASE]`, `ci shape`, `ci verdict --due JOBS --jobs FILE`, `ci rules --rules FILE` or `ci kept --base DIR --change DIR --against REF`.";
 
 /// Reads the arguments that follow `cargo xtask ci`.
 ///
@@ -120,6 +133,7 @@ pub fn parse(args: &[String]) -> Result<Ask, ToolFailure> {
             ("plan", "--event" | "--ref" | "--base")
                 | ("verdict", "--due" | "--jobs")
                 | ("rules", "--rules")
+                | ("kept", "--base" | "--change" | "--against")
         );
         if !known {
             return Err(refused(&format!("`ci {what}` takes no argument `{word}`.")));
@@ -154,6 +168,11 @@ pub fn parse(args: &[String]) -> Result<Ask, ToolFailure> {
         "rules" => Ok(Ask::Rules {
             rules: PathBuf::from(needed("--rules")?),
         }),
+        "kept" => Ok(Ask::Kept {
+            base: PathBuf::from(needed("--base")?),
+            change: PathBuf::from(needed("--change")?),
+            against: needed("--against")?,
+        }),
         other => Err(refused(&format!(
             "`ci {other}` names no command of `cargo xtask ci`."
         ))),
@@ -180,6 +199,11 @@ pub fn answer(ask: &Ask, system: &dyn System) -> Outcome {
             Ok(text) => rules::judge(&text),
             Err(failed) => failed,
         },
+        Ask::Kept {
+            base,
+            change,
+            against,
+        } => kept::judge(system, base, change, against),
         Ask::Pins | Ask::Plan { .. } => {
             Outcome::failed(refused("This command reads the workspace."))
         }
@@ -274,7 +298,9 @@ pub fn lines(ask: &Ask, context: &Context, system: &dyn System) -> Result<Vec<St
                 .chain(against.map(|against| format!("against={against}")))
                 .collect())
         }
-        Ask::Shape | Ask::Verdict { .. } | Ask::Rules { .. } => Err(answer(ask, system)),
+        Ask::Shape | Ask::Verdict { .. } | Ask::Rules { .. } | Ask::Kept { .. } => {
+            Err(answer(ask, system))
+        }
     }
 }
 
