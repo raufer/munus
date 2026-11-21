@@ -199,8 +199,9 @@ pub fn ids_in(line: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether `token` has the form of a lint id.
-fn is_id(token: &str) -> bool {
+/// Returns whether `token` has the form of a lint id.
+#[must_use]
+pub fn is_id(token: &str) -> bool {
     let Some((name, digits)) = token.split_once('-') else {
         return false;
     };

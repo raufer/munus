@@ -10,7 +10,7 @@ registered! {
         /// `GUIDE-001`.
         Guide001 => Entry {
             id: "GUIDE-001",
-            rule: "Every link, path, code name and lint id a hub names resolves, and every hub is reached from the root hub by links.",
+            rule: "Every link, path and code name a hub names resolves, every word of the house form whose family the registry holds names an entry, and every hub is reached from the root hub by links.",
             reason: "so that what an agent reads leads to what is there",
             fix: Fix::Said("Name the present path or item, name the lint that holds the rule, or remove the line when the thing is gone."),
             held: &["tools/xtask/src/stages/guides/claims.rs"],

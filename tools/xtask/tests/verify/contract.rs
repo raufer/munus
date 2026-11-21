@@ -319,10 +319,11 @@ fn a_command_line_that_cannot_be_read_exits_two_with_the_usage() {
 }
 
 /// What `cargo xtask` prints for every command, one line each.
-const LISTED: [&str; 4] = [
+const LISTED: [&str; 5] = [
     "cargo xtask verify [--fast | --tests] [--all] [--base REF] [--format text|json|github]  # Judges the change, and exits 0 when it is clean, 1 with findings and 2 when a tool failed.",
     "cargo xtask gen [--check] [--format text|json|github]  # Writes every generated file, or with `--check` writes none and names each stale one.",
     "cargo xtask doctor [--release] [--format text|json|github]  # Checks each pinned tool against the version in use, or with `--release` the tools that the release alone runs.",
+    "cargo xtask explain [ID] [--format text|json|github]  # Says what a lint holds, why, its fix, what holds it and its case that must fail, or with no id lists every id.",
     "cargo xtask ci COMMAND …  # Makes each decision of the workflow `.github/workflows/ci.yml`; `cargo xtask ci` alone names its commands.",
 ];
 
@@ -333,8 +334,8 @@ const LISTED: [&str; 4] = [
 ///
 /// Expected behavior:
 /// - both exit 0;
-/// - both print, on standard output, the same four lines, one for each
-///   command: `verify`, `gen`, `doctor` and `ci`, each with its usage and
+/// - both print, on standard output, the same five lines, one for each
+///   command: `verify`, `gen`, `doctor`, `explain` and `ci`, each with its usage and
 ///   the sentence that says what it does;
 /// - neither prints anything on standard error;
 /// - neither starts `cargo metadata`, so the list reads nothing of the
@@ -364,7 +365,7 @@ fn the_tool_alone_and_with_help_prints_every_command_and_exits_zero() {
 /// - `verfy` prints one tool line, which names `verify`:
 ///   ``tool `xtask` failed: `verfy` names no command of `cargo xtask`; `verify` begins with the same letter. — fix: Run `cargo xtask verify`; `cargo xtask` lists every command with what it does.``;
 /// - `fmt` prints one tool line, which names every command:
-///   ``tool `xtask` failed: `fmt` names no command of `cargo xtask`, and none begins with the same letter. — fix: Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor` or `cargo xtask ci`; `cargo xtask` lists every command with what it does.``.
+///   ``tool `xtask` failed: `fmt` names no command of `cargo xtask`, and none begins with the same letter. — fix: Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain` or `cargo xtask ci`; `cargo xtask` lists every command with what it does.``.
 #[test]
 fn a_command_that_does_not_exist_is_refused_with_the_nearest_named() {
     let cases = [
@@ -374,7 +375,7 @@ fn a_command_that_does_not_exist_is_refused_with_the_nearest_named() {
         ),
         (
             "fmt",
-            "tool `xtask` failed: `fmt` names no command of `cargo xtask`, and none begins with the same letter. — fix: Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor` or `cargo xtask ci`; `cargo xtask` lists every command with what it does.",
+            "tool `xtask` failed: `fmt` names no command of `cargo xtask`, and none begins with the same letter. — fix: Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain` or `cargo xtask ci`; `cargo xtask` lists every command with what it does.",
         ),
     ];
     for (line, refused) in cases {

@@ -10,15 +10,21 @@
 //! it is a path of Rust names whose first is a crate of the workspace, such
 //! as `cli::run`, `wire::Output::line()` or `munus_wire::Output`: its last name resolves when the
 //! crate's sources define an item of that name, wherever it is exported
-//! from. A lint id resolves when the tool's sources, `clippy.toml` or the
-//! root `Cargo.toml` name it: those are where a lint is held.
+//! from.
+//!
+//! A lint id is a word of the house form, a capital, then capitals or
+//! digits, a `-` and three digits, whose family, the part before the `-`,
+//! is the family of an id the registry holds ([`crate::finding::lints`]); it
+//! resolves when an entry holds it. A word of that form in no registered
+//! family, such as a digest's name, is no id, so no list of exceptions is
+//! kept.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::context::Context;
 use crate::finding::Finding;
-use crate::finding::lints::House;
+use crate::finding::lints::{House, Lint};
 use crate::map::workspace::word;
 use crate::stages::guides::Scope;
 use crate::stages::guides::markdown;
@@ -28,26 +34,22 @@ use crate::system::System;
 /// The lint's id.
 pub const ID: House = House::Guide001;
 
-/// The files outside the tool's sources that hold a lint, from the root.
-pub const LINT_FILES: [&str; 2] = ["clippy.toml", "Cargo.toml"];
-
 /// What a span that claims a path never holds.
 const NOT_IN_A_PATH: &[char] = &[
     '<', '>', '*', '{', '}', '$', '|', '=', '?', ',', ';', '(', ')', '[', ']', '"', '\'', ':', ' ',
 ];
 
-/// Returns `GUIDE-001`'s findings over the hubs that `scope` judges;
-/// `defined` holds every lint id that a lint's file names.
+/// Returns `GUIDE-001`'s findings over the hubs that `scope` judges.
 #[must_use]
 pub fn findings(
     tree: &Tree,
     scope: &Scope,
     context: &Context,
     system: &dyn System,
-    defined: &BTreeSet<String>,
 ) -> Vec<Finding> {
     let mut found = Vec::new();
     let mut sources = BTreeMap::new();
+    let families = families();
     for (folder, text) in tree.hubs.iter().filter(|(folder, _)| scope.covers(folder)) {
         let path = hub_path(folder);
         for (line, target) in markdown::links(text) {
@@ -96,13 +98,13 @@ pub fn findings(
             }
         }
         for (line, id) in markdown::ids(text) {
-            if !defined.contains(&id) {
+            if lacked(&families, &id) {
                 found.push(Finding::new(
                     ID,
                     &path,
                     line,
-                    &format!("`{id}` names no lint: no source of `tools/xtask/src/`, no `clippy.toml` and no root `Cargo.toml` holds it"),
-                    "Name the lint that holds the rule, or remove the id and keep the rule",
+                    &format!("`{id}` names no lint: `{}` is a family of the registry's ids, and no entry holds `{id}`", family(&id)),
+                    "Name the lint that holds the rule, as `cargo xtask explain` lists them, or remove the id and keep the rule",
                 ));
             }
         }
@@ -124,10 +126,25 @@ pub fn findings(
     found
 }
 
-/// Returns the lint ids that `text` names, for the set a hub's ids resolve in.
-#[must_use]
-pub fn ids(text: &str) -> BTreeSet<String> {
-    text.lines().flat_map(markdown::ids_in).collect()
+/// Returns the families of the registry's ids of the house form: the part
+/// of each before its `-`.
+fn families() -> BTreeSet<&'static str> {
+    Lint::every()
+        .map(Lint::id)
+        .filter(|id| markdown::is_id(id))
+        .map(family)
+        .collect()
+}
+
+/// Returns the family of an id of the house form: the part before its `-`.
+fn family(id: &str) -> &str {
+    id.split_once('-').map_or(id, |(family, _)| family)
+}
+
+/// Returns whether `word`, of the house form, is an id that the registry
+/// lacks: its family is one of `families`, and no entry holds it.
+fn lacked(families: &BTreeSet<&str>, word: &str) -> bool {
+    families.contains(family(word)) && Lint::find(word).is_none()
 }
 
 /// The folder of the crate that a code span names, and the last name of
@@ -304,7 +321,42 @@ fn unreached(tree: &Tree) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{claimed, defines, joined, link};
+    use super::{claimed, defines, families, joined, lacked, link};
+    use crate::finding::lints::{House, Staged};
+
+    /// A word of a family the registry holds is an id, lacked when no entry holds it, and a word of another family is none.
+    ///
+    /// Scenario: the registry as it stands, and words of the house form:
+    /// `MAP-099` and `TEST-001`, of families it holds, which no entry holds;
+    /// `MAP-001`, an entry; `SHA-256`, a digest's name, and `NOPE-001`, of
+    /// families it does not hold.
+    ///
+    /// Expected behavior:
+    /// - the families are those of the house's ids, `MAP` and `GUIDE`
+    ///   among them, and no stage's id adds one;
+    /// - `MAP-099` and `TEST-001` are lacked;
+    /// - `MAP-001` is not;
+    /// - `SHA-256` and `NOPE-001` are no ids, so neither is lacked.
+    #[test]
+    fn a_word_of_a_registered_family_is_an_id_and_one_of_another_family_is_none() {
+        let families = families();
+
+        for lint in House::ALL {
+            let id = lint.id();
+            assert!(
+                id.split_once('-')
+                    .is_some_and(|(family, _)| families.contains(family)),
+                "{id}"
+            );
+        }
+        assert!(families.contains("MAP") && families.contains("GUIDE"));
+        assert!(!families.contains(Staged::CiOk.id().split('-').next().unwrap_or_default()));
+        assert!(lacked(&families, "MAP-099"));
+        assert!(lacked(&families, "TEST-001"));
+        assert!(!lacked(&families, "MAP-001"));
+        assert!(!lacked(&families, "SHA-256"));
+        assert!(!lacked(&families, "NOPE-001"));
+    }
 
     /// An item is defined by its keyword, or as a variant.
     ///
