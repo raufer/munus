@@ -14,7 +14,8 @@ use crate::Error;
 
 /// Names what a store keeps beside the ledger, which takes no revision.
 pub trait Beside {
-    /// Keeps a signal's last value, for what it names, in place of the one before.
+    /// Keeps a signal's last value, for what it names, in place of the one before, whatever
+    /// its time: a store keeps what it is given, and decides nothing.
     ///
     /// # Errors
     ///
@@ -41,7 +42,9 @@ pub trait Beside {
         about: &Id,
     ) -> impl Future<Output = Result<Option<Kept>, Error>> + Send;
 
-    /// Counts a refusal, by its code, its rule and its author, and returns the count after.
+    /// Counts a refusal, by its code, its rule and its author, and returns the count after. Its
+    /// author is the principal and the seat it named, or the plane, and never the capacity or
+    /// the chain of holds it named; the nearest names are not counted by.
     ///
     /// # Errors
     ///
@@ -55,7 +58,7 @@ pub trait Beside {
     ) -> impl Future<Output = Result<u64, Error>> + Send;
 
     /// Keeps the last time the plane could admit anything for the space, in place of the one
-    /// before.
+    /// before, whatever its time.
     ///
     /// # Errors
     ///

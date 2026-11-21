@@ -40,15 +40,18 @@ pub trait Ledger {
     /// Commits a step in one short transaction, and answers only once it is durable.
     ///
     /// It lands only if the step's era is the store's, the space's head is the one the step
-    /// expects, and each signal the step rests on still has the value it was read at. Where the
-    /// head moved it says so, and checks no signal; where only a signal changed it names each
-    /// that did. Either way it writes nothing.
+    /// expects, and each signal the step rests on still has, as its last value, the one it was
+    /// read at. Where the head moved it says so, and checks no signal; where only a signal
+    /// changed it names each that did, in the order the step names them. A signal of which no
+    /// value was ever kept has changed. Either way it writes nothing.
     ///
     /// # Errors
     ///
     /// [`Error::StaleEra`] when the step's era is not the store's; [`Error::EmptyStep`],
     /// [`Error::NotNext`], [`Error::TimeBehind`] and [`Error::IdRecorded`] when the step is
-    /// not one the ledger can take, in that order; [`Error::Unavailable`] when the store does
+    /// not one the ledger can take, in that order, each checked over the whole step before the
+    /// next: an id recorded in its first entry does not hide its second entry out of order;
+    /// [`Error::Unavailable`] when the store does
     /// not answer, in which case the step may or may not have landed; [`Error::NotBuilt`] when
     /// the store has not built the call. Nothing is written on any error but the last two.
     fn commit(&self, step: Step) -> impl Future<Output = Result<Commit, Error>> + Send;
@@ -194,9 +197,10 @@ pub enum Moved {
         /// The head as it is now.
         now: Bookmark,
     },
-    /// The head is where the step expects, and these signals have a later value.
+    /// The head is where the step expects, and these signals have another last value than the
+    /// one the step was read at, or none.
     Signal {
-        /// Each signal that changed, by what it names.
+        /// Each signal that changed, by what it names, in the order of the step's guards.
         changed: Vec<(Signal, Id)>,
     },
 }

@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A store that has built nothing: it answers every call of every group as not built (§13), as
+//! an implementation built in parts does, and keeps the name of each call it was asked.
+//!
+//! It implements no clause, is no store, and leaves these tests for no crate. It is the one
+//! backend against which the suite proves that its clauses fail.
+
+use std::future::ready as answer;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use kernel::shape::ledger::{Bookmark, Id, Name, Signal, Space, Time};
+use kernel::shape::machine::Refusal;
+use kernel::shape::parties::Author;
+use munus_store_suite::Factory;
+use store::{
+    Beside, By, Capability, Commit, Courier, Due, Era, Error, Feed, Followers, Kept, Ledger,
+    Operator, Read, Sink, Step, Store, Supply,
+};
+
+/// The names of the calls a store was asked, in their order, shared with whoever reads them.
+pub type Asked = Arc<Mutex<Vec<&'static str>>>;
+
+/// A factory of stores that have built nothing, each lacking the capabilities given.
+pub struct Unbuilt {
+    /// What each store it opens says it lacks.
+    lacks: &'static [Capability],
+}
+
+impl Unbuilt {
+    /// Returns a factory whose stores lack the capabilities given.
+    pub const fn lacking(lacks: &'static [Capability]) -> Self {
+        Self { lacks }
+    }
+}
+
+impl Factory for Unbuilt {
+    type Place = ();
+    type Opened = Nothing;
+
+    fn place(&self) -> impl Future<Output = Result<(), Error>> + Send {
+        answer(Ok(()))
+    }
+
+    fn open(&self, (): &()) -> impl Future<Output = Result<Nothing, Error>> + Send {
+        answer(Ok(Nothing::lacking(self.lacks)))
+    }
+
+    fn apart<T, W>(&self, work: W) -> impl Future<Output = T> + Send
+    where
+        T: Send + 'static,
+        W: Future<Output = T> + Send + 'static,
+    {
+        work
+    }
+}
+
+/// A store that has built nothing, and keeps the name of each call it was asked.
+pub struct Nothing {
+    /// What it says it lacks.
+    lacks: &'static [Capability],
+    /// The calls it was asked.
+    asked: Asked,
+}
+
+impl Nothing {
+    /// Returns a store that has built nothing and lacks the capabilities given.
+    pub fn lacking(lacks: &'static [Capability]) -> Self {
+        Self {
+            lacks,
+            asked: Arc::default(),
+        }
+    }
+
+    /// Returns the calls it was asked, as they come.
+    pub fn asked(&self) -> Asked {
+        Arc::clone(&self.asked)
+    }
+
+    /// Keeps the call's name, and answers that it is not built.
+    fn not_built<T>(&self, call: &'static str) -> std::future::Ready<Result<T, Error>> {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(call);
+        answer(Err(Error::NotBuilt))
+    }
+}
+
+impl Ledger for Nothing {
+    fn read(&self, _: &Space, _: By) -> impl Future<Output = Result<Read, Error>> + Send {
+        self.not_built("read")
+    }
+
+    fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {
+        self.not_built("time")
+    }
+
+    fn commit(&self, _: Step) -> impl Future<Output = Result<Commit, Error>> + Send {
+        self.not_built("commit")
+    }
+}
+
+impl Beside for Nothing {
+    fn keep(
+        &self,
+        _: &Space,
+        _: Signal,
+        _: &Id,
+        _: Kept,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        self.not_built("keep")
+    }
+
+    fn signal(
+        &self,
+        _: &Space,
+        _: Signal,
+        _: &Id,
+    ) -> impl Future<Output = Result<Option<Kept>, Error>> + Send {
+        self.not_built("signal")
+    }
+
+    fn count(
+        &self,
+        _: &Space,
+        _: &Refusal,
+        _: &Author,
+    ) -> impl Future<Output = Result<u64, Error>> + Send {
+        self.not_built("count")
+    }
+
+    fn keep_last_able(&self, _: &Space, _: Time) -> impl Future<Output = Result<(), Error>> + Send {
+        self.not_built("keep_last_able")
+    }
+
+    fn last_able(&self, _: &Space) -> impl Future<Output = Result<Option<Time>, Error>> + Send {
+        self.not_built("last_able")
+    }
+}
+
+impl Courier for Nothing {
+    fn due(&self, _: Time, _: usize) -> impl Future<Output = Result<Vec<Due>, Error>> + Send {
+        self.not_built("due")
+    }
+}
+
+impl Followers for Nothing {
+    fn feed(
+        &self,
+        _: &Space,
+        _: Bookmark,
+        _: usize,
+    ) -> impl Future<Output = Result<Feed, Error>> + Send {
+        self.not_built("feed")
+    }
+
+    fn save(
+        &self,
+        _: &Name,
+        _: &Space,
+        _: Bookmark,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        self.not_built("save")
+    }
+
+    fn cursor(
+        &self,
+        _: &Name,
+        _: &Space,
+    ) -> impl Future<Output = Result<Option<Bookmark>, Error>> + Send {
+        self.not_built("cursor")
+    }
+}
+
+impl Operator for Nothing {
+    fn backup<S: Sink + Send>(
+        &self,
+        _: &mut S,
+    ) -> impl Future<Output = Result<Vec<(Space, Bookmark)>, Error>> + Send {
+        self.not_built("backup")
+    }
+
+    fn restore<S: Supply + Send>(
+        &self,
+        _: &mut S,
+        _: Era,
+    ) -> impl Future<Output = Result<Vec<(Space, Bookmark)>, Error>> + Send {
+        self.not_built("restore")
+    }
+
+    fn export<S: Sink + Send>(
+        &self,
+        _: &mut S,
+    ) -> impl Future<Output = Result<Vec<(Space, Bookmark)>, Error>> + Send {
+        self.not_built("export")
+    }
+
+    fn import<S: Supply + Send>(
+        &self,
+        _: &mut S,
+        _: Era,
+    ) -> impl Future<Output = Result<Vec<(Space, Bookmark)>, Error>> + Send {
+        self.not_built("import")
+    }
+}
+
+impl Store for Nothing {
+    fn lacks(&self) -> &[Capability] {
+        self.lacks
+    }
+}
+
+/// Bytes that go nowhere and come from nowhere, for the operator's calls.
+pub struct Nowhere;
+
+impl Sink for Nowhere {
+    fn write(&mut self, _: &[u8]) -> impl Future<Output = Result<(), Error>> + Send {
+        answer(Err(Error::NotBuilt))
+    }
+}
+
+impl Supply for Nowhere {
+    fn read(&mut self) -> impl Future<Output = Result<Option<Vec<u8>>, Error>> + Send {
+        answer(Err(Error::NotBuilt))
+    }
+}
