@@ -377,7 +377,7 @@ impl Driver for KernelDriver {
             return Ok(moved);
         }
         if let Some(heard) = signal::step(&space, input) {
-            return Ok(heard);
+            return heard;
         }
         step::<Admit>(space, input)
     }
