@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::context::Context;
+use crate::finding::lints::House;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
 use crate::rules::{crate_folders, parser};
 use crate::stage::tool::rust_decision;
@@ -28,10 +29,10 @@ use crate::stage::{Decision, Kind, Stage};
 use crate::system::{Invocation, Parser, System};
 
 /// The id of a file past its lines.
-pub const FILE_LINT: &str = "STRUCT-001";
+pub const FILE_LINT: House = House::Struct001;
 
 /// The id of a folder past its modules.
-pub const FOLDER_LINT: &str = "STRUCT-006";
+pub const FOLDER_LINT: House = House::Struct006;
 
 /// The lines a file holds at most.
 pub const FILE_LINES: usize = 500;

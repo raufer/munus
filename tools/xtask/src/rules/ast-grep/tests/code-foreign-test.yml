@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match the rule that another tool's code is written in the
+# tool's sources, and each of `invalid` must: each as a module of the tool
+# would hold it.
+id: code-foreign
+valid:
+  - |
+    let finding = Finding::new(Code::foreign(id), path, line, text, &fix);
+  - |
+    let finding = Finding::new(Code::foreign(&self.code), path, 1, text, fix);
+  - |
+    let finding = Finding::new(Staged::Gen, path, 1, text, fix);
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn sample() -> Finding {
+            Finding::new(Code::foreign("clippy::x"), "a.rs", 4, "m", "f")
+        }
+    }
+invalid:
+  - |
+    let finding = Finding::new(Code::foreign("MAP-099"), path, 1, text, fix);
+  - |
+    let finding = Finding::new(crate::finding::Code::foreign(r"newstage"), path, 1, text, fix);
+  - |
+    let finding = Finding::new(Code::foreign(&"newstage"), path, 1, text, fix);
+  - |
+    let finding = Finding::new(Code::Foreign(String::from("gen2")), path, 1, text, fix);
+  - |
+    let code = crate::finding::Code::Foreign(id.to_owned());

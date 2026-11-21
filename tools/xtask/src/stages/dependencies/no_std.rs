@@ -123,10 +123,10 @@ fn placed(finding: Finding, stdout: &str, manifest: &str) -> Finding {
             "`{dependency}`, which `{KERNEL}` depends on, does not build for `{TARGET}`. {}",
             finding.message
         );
-        Finding::new(&finding.lint, manifest, 1, &message, &fix)
-    } else if finding.lint == MISSING_CRATE {
+        Finding::new(finding.lint.clone(), manifest, 1, &message, &fix)
+    } else if finding.lint.as_str() == MISSING_CRATE {
         Finding::new(
-            &finding.lint,
+            finding.lint.clone(),
             &finding.path,
             finding.line,
             &finding.message,
@@ -173,6 +173,7 @@ fn not_installed(stdout: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{Finding, not_installed, placed};
+    use crate::finding::Code;
 
     const MEMCHR: &str = r#"{"reason":"compiler-message","package_id":"registry+https://github.com/rust-lang/crates.io-index#memchr@2.8.3","message":{"spans":[{"file_name":"/home/registry/memchr-2.8.3/src/lib.rs"}]}}"#;
 
@@ -191,7 +192,7 @@ mod tests {
     fn a_crate_the_build_cannot_find_says_why_the_kernel_has_no_std() {
         let found = placed(
             Finding::new(
-                "E0463",
+                Code::foreign("E0463"),
                 "k/src/lib.rs",
                 18,
                 "can't find crate for `std`",
@@ -201,7 +202,13 @@ mod tests {
             "k/Cargo.toml",
         );
         let other = placed(
-            Finding::new("E0425", "k/src/lib.rs", 3, "cannot find value", "x"),
+            Finding::new(
+                Code::foreign("E0425"),
+                "k/src/lib.rs",
+                3,
+                "cannot find value",
+                "x",
+            ),
             "",
             "k/Cargo.toml",
         );
@@ -229,7 +236,7 @@ mod tests {
     fn an_error_in_a_dependency_falls_on_the_kernel_s_manifest_and_names_it() {
         let found = placed(
             Finding::new(
-                "E0463",
+                Code::foreign("E0463"),
                 "/home/registry/memchr-2.8.3/src/lib.rs",
                 198,
                 "can't find crate for `std`",

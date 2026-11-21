@@ -18,12 +18,13 @@
 
 use serde_json::Value;
 
+use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure};
 
 use super::{CHECK, WORKFLOW};
 
 /// The id of every finding: the name of the job that answers.
-pub const LINT: &str = CHECK;
+pub const LINT: Staged = Staged::CiOk;
 
 /// The one way a job succeeds, as GitHub's API spells it.
 const SUCCESS: &str = "success";

@@ -27,7 +27,8 @@ use std::collections::{BTreeSet, VecDeque};
 use serde_json::Value;
 
 use crate::context::Context;
-use crate::finding::{Finding, Outcome};
+use crate::finding::lints::{House, Staged};
+use crate::finding::{Code, Finding, Outcome};
 use crate::stage::tool::{Tool, cargo};
 use crate::stage::{Decision, Kind, Stage};
 use crate::stages::dependencies::{Members, changes_declarations, section};
@@ -38,11 +39,11 @@ use words::{about, fix, message};
 pub const POLICY: &str = "deny.toml";
 
 /// The id of a crate that reaches a supplier other than through its wrapper.
-pub const SUPPLIERS: &str = "MAP-006";
+pub const SUPPLIERS: House = House::Map006;
 
 /// The id of an error that cargo-deny prints with no code of its own, and of
 /// a tree with no policy: the stage's own.
-pub const UNCODED: &str = "deny";
+pub const UNCODED: Staged = Staged::Deny;
 
 /// cargo-deny's code for a direct dependent of a supplier that is not its
 /// wrapper.
@@ -227,9 +228,9 @@ pub fn findings(diagnostics: &[Diagnostic], members: &Members) -> Vec<Finding> {
         .map(|diagnostic| {
             let (path, line) = place(diagnostic, members);
             let id = match diagnostic.code.as_str() {
-                UNMATCHED_WRAPPER => SUPPLIERS,
-                "" => UNCODED,
-                code => code,
+                UNMATCHED_WRAPPER => Code::from(SUPPLIERS),
+                "" => Code::from(UNCODED),
+                code => Code::foreign(code),
             };
             let about = about(diagnostic, members);
             Finding::new(

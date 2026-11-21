@@ -27,6 +27,7 @@
 use serde_json::{Map, Value};
 
 use crate::finding::Finding;
+use crate::finding::lints::Staged;
 
 use super::CHECK;
 
@@ -40,7 +41,7 @@ pub mod required;
 mod shell;
 
 /// The id of every finding of the shape.
-pub const LINT: &str = "ci";
+pub const LINT: Staged = Staged::Ci;
 
 /// The one shell that every script runs under.
 pub const SHELL: &str = "bash --noprofile --norc -euo pipefail {0}";

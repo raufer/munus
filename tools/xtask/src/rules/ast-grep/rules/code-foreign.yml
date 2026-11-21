@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# A finding of the tool's own is made from a lint that an entry of
+# `finding/lints/` holds, or it does not compile; another tool's code is
+# `Code::foreign`, which takes the code as that tool's report gives it. A
+# code written in the tool's sources, as a literal given to `Code::foreign`
+# or through the variant `Code::Foreign` itself, would print an id that no
+# entry holds. So outside `finding.rs`, which makes the variant, and outside
+# a test's module, neither is written. What it does not see: a literal that
+# reaches `Code::foreign` through a variable, a constant or a function's
+# parameter (the tool's name that the compiler's report falls back on comes
+# so); review holds those. The findings carry the stage's own id, which its
+# `metadata` names.
+id: code-foreign
+language: Rust
+severity: error
+message: Another tool's code is written in the tool's sources, so a finding can print an id that no entry of `finding/lints/` holds.
+note: Give the finding a lint of `finding::lints`, adding its entry, or pass `Code::foreign` the code as the tool's report gives it.
+files:
+  - "**/tools/xtask/src/**/*.rs"
+ignores:
+  - "**/tools/xtask/src/finding.rs"
+rule:
+  all:
+    - kind: call_expression
+    - any:
+        - has: { field: function, regex: '(^|::)Code\s*::\s*Foreign$' }
+        - all:
+            - has: { field: function, regex: '(^|::)Code\s*::\s*foreign$' }
+            - has:
+                field: arguments
+                has:
+                  nthChild: 1
+                  any:
+                    - kind: string_literal
+                    - kind: raw_string_literal
+                    - kind: reference_expression
+                      has:
+                        any:
+                          - kind: string_literal
+                          - kind: raw_string_literal
+    - not:
+        inside:
+          stopBy: end
+          kind: mod_item
+          follows:
+            kind: attribute_item
+            regex: cfg\(test\)
+metadata:
+  lint: ast-grep

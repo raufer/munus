@@ -22,6 +22,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::context::{Context, Package as Crate};
+use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::map::workspace::Section;
 use crate::stage::tool::{CARGO_INSTALL, Tool, cargo};
@@ -30,7 +31,7 @@ use crate::stages::dependencies::{Members, changes_declarations};
 use crate::system::System;
 
 /// The id of a feature that only the build of tests turns on.
-pub const LINT: &str = "features";
+pub const LINT: Staged = Staged::Features;
 
 /// The folder of the members that the product ships.
 const SHIPPED: &str = "crates/";
@@ -48,7 +49,7 @@ pub struct Features;
 
 impl Stage for Features {
     fn name(&self) -> &'static str {
-        LINT
+        LINT.id()
     }
 
     fn kind(&self) -> Kind {

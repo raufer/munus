@@ -28,12 +28,13 @@ use crate::changed::judged;
 use crate::context::{Change, Context};
 use crate::doctor::Pinned;
 use crate::finding::Finding;
+use crate::finding::lints::Staged;
 use crate::stage::Decision;
 use crate::stage::tool::{Tool, rust_decision};
 use crate::system::{Invocation, PARSER_FOLDER, System};
 
 /// The id of the stage `ast-grep`'s own findings.
-pub const LINT: &str = "ast-grep";
+pub const LINT: Staged = Staged::AstGrep;
 
 /// Returns ast-grep as the tool that a scan launches: its name as its pin
 /// spells it, and how to install it at that pin.

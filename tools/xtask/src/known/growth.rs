@@ -10,11 +10,12 @@
 //! nothing ([`branch::named`]).
 
 use crate::finding::Finding;
+use crate::finding::lints::House;
 use crate::known::branch::{self, KNOWN_FINDING, Spelling, Trailer};
 use crate::known::list::{Entry, List, PATH};
 
 /// The id of an entry that the list gains without a trailer that names it.
-pub const LINT: &str = "KNOWN-001";
+pub const LINT: House = House::Known001;
 
 /// Returns a finding for each entry of `head` that the base's list lacks, or
 /// whose size it raises, and that no trailer of `trailers` names.

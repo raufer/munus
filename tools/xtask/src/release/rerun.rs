@@ -88,7 +88,7 @@ pub const CASES: [(&str, &str, &str); 12] = [
 /// cannot start.
 pub fn ask(context: &Context, system: &dyn System) -> Result<(bool, String), Outcome> {
     let cases: Vec<&str> = CASES.iter().map(|(case, _, _)| *case).collect();
-    let path = context.scratch(LINT).join("published-cases.json");
+    let path = context.scratch(LINT.id()).join("published-cases.json");
     system
         .write(&path, &format!("[{}]", cases.join(",")))
         .map_err(|why| unwritten(&why))?;

@@ -16,6 +16,7 @@
 //! copy of a manifest: the stages that build give it at its line in the tree.
 
 use crate::context::{Context, Package as ContextPackage};
+use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome};
 use crate::r#gen::copies::LICENCE_FILES;
 use crate::stage::cargo_lints::cargo_findings;
@@ -24,7 +25,7 @@ use crate::stage::{Decision, Kind, Stage};
 use crate::system::System;
 
 /// The id of every finding of the stage.
-pub const LINT: &str = "package";
+pub const LINT: Staged = Staged::Package;
 
 /// The folder of the crates that may be published; a member outside it is a
 /// tool.
@@ -36,7 +37,7 @@ pub struct Package;
 
 impl Stage for Package {
     fn name(&self) -> &'static str {
-        LINT
+        LINT.id()
     }
 
     fn kind(&self) -> Kind {

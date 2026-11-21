@@ -25,6 +25,7 @@ pub mod held;
 use std::path::Path;
 
 use crate::context::Context;
+use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::junit::Failed;
 use crate::stage::tool::{Tool, at_file};
@@ -140,7 +141,7 @@ impl Pytest {
         let mut findings = Vec::new();
         if output.code == Some(NO_TESTS) {
             findings.push(at_file(
-                "pytest",
+                Staged::Pytest,
                 &format!("{}/pyproject.toml", self.model),
                 &format!("The suite of `{}` collected no test.", self.model),
                 &format!(
@@ -151,7 +152,7 @@ impl Pytest {
         }
         if output.stderr.contains("needs to be updated") {
             findings.push(at_file(
-                "uv",
+                Staged::Uv,
                 &format!("{}/uv.lock", self.model),
                 "The lock file does not match `pyproject.toml`.",
                 &format!(
@@ -301,7 +302,7 @@ impl Pytest {
         let left = counted.skipped + counted.deselected;
         (left > 0).then(|| {
             at_file(
-                "pytest",
+                Staged::Pytest,
                 &format!("{}/pyproject.toml", self.model),
                 &format!(
                     "The suite of `{}` ran {} of the {} test(s) it holds: {} skipped and {} deselected",
@@ -354,7 +355,7 @@ impl Pytest {
             "Run `uv run pytest {target}` in `{}` to read its output, and correct the test or the model.",
             self.model
         );
-        Finding::new("pytest", &path, line, &message, &fix)
+        Finding::new(Staged::Pytest, &path, line, &message, &fix)
     }
 }
 
@@ -362,6 +363,7 @@ impl Pytest {
 mod tests {
     use super::{Counts, Pytest, counts};
     use crate::junit::Failed;
+    use crate::system::Output;
 
     /// pytest's last line of counts gives how many tests the suite holds, and
     /// how many it left out.
@@ -516,6 +518,38 @@ mod tests {
         assert_eq!(
             (found.path.as_str(), found.line),
             ("models/m/pyproject.toml", 1)
+        );
+    }
+
+    /// A lock that does not match the project is one finding of `uv`, at the lock.
+    ///
+    /// Scenario: the suite of `models/m` ends as uv ends it when its lock
+    /// file is older than `pyproject.toml`: code 2, and on standard error
+    /// uv's line that the lock file needs to be updated.
+    ///
+    /// Expected behavior:
+    /// - it gives one finding, ``[uv] models/m/uv.lock:1: The lock file does
+    ///   not match `pyproject.toml`. — fix: Run `uv lock` in `models/m`, and
+    ///   keep the lock in the change.``, and no other.
+    #[test]
+    fn a_lock_that_does_not_match_the_project_is_a_finding_at_the_lock() {
+        let output = Output {
+            code: Some(2),
+            stdout: String::new(),
+            stderr: "error: The lockfile at `uv.lock` needs to be updated, but `--locked` was provided. To update the lockfile, run `uv lock`.\n".to_owned(),
+        };
+
+        let found: Vec<String> = Pytest::new("models/m")
+            .said(&output)
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+
+        assert_eq!(
+            found,
+            [
+                "[uv] models/m/uv.lock:1: The lock file does not match `pyproject.toml`. — fix: Run `uv lock` in `models/m`, and keep the lock in the change."
+            ]
         );
     }
 }

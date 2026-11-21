@@ -35,7 +35,7 @@ pub fn finding(finding: &Finding, format: Format) -> String {
             BTreeMap::from([
                 ("fix", json!(finding.fix)),
                 ("line", json!(finding.line)),
-                ("lint", json!(finding.lint)),
+                ("lint", json!(finding.lint.as_str())),
                 ("message", json!(finding.message)),
                 ("path", json!(finding.path)),
             ])
@@ -48,7 +48,7 @@ pub fn finding(finding: &Finding, format: Format) -> String {
             "::error file={},line={},title={}::{}",
             property(&finding.path),
             finding.line,
-            property(&finding.lint),
+            property(finding.lint.as_str()),
             data(&format!("{} — fix: {}", finding.message, finding.fix)),
         ),
     }
@@ -143,7 +143,13 @@ mod tests {
     use crate::finding::Finding;
 
     fn sample() -> Finding {
-        Finding::new("clippy::x", "a,b.rs", 4, "50% of it", "do `y`")
+        Finding::new(
+            crate::finding::Code::foreign("clippy::x"),
+            "a,b.rs",
+            4,
+            "50% of it",
+            "do `y`",
+        )
     }
 
     /// A finding rendered as text is the one format,

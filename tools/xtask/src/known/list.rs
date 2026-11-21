@@ -20,6 +20,7 @@ use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
 use crate::finding::Finding;
+use crate::finding::lints::Staged;
 use crate::map::LINTS as MAP_LINTS;
 use crate::map::table::{line_of, quoted as listed};
 use crate::rules::docstring::LINT as DOCSTRING_LINT;
@@ -32,7 +33,7 @@ pub const PATH: &str = "known.toml";
 /// The id of a fault of the list itself, as the map lint's own faults are
 /// `map`: a file that cannot be read, a table it may not hold, an entry of
 /// the wrong form, an entry whose finding is gone.
-pub const LINT: &str = "known";
+pub const LINT: Staged = Staged::Known;
 
 /// Names what a stage covers when it runs, so that an entry outside it is not
 /// judged.
@@ -59,7 +60,7 @@ pub struct Producer {
 pub const PRODUCERS: [Producer; 4] = [
     Producer {
         stage: "sizes",
-        lints: &[FILE_LINT, FOLDER_LINT],
+        lints: &[FILE_LINT.id(), FOLDER_LINT.id()],
         covers: Covers::Crates,
     },
     Producer {
@@ -80,7 +81,7 @@ pub const PRODUCERS: [Producer; 4] = [
 ];
 
 /// The lints whose rows hold a size, the ledger of sizes.
-pub const SIZED: [&str; 2] = [FILE_LINT, FOLDER_LINT];
+pub const SIZED: [&str; 2] = [FILE_LINT.id(), FOLDER_LINT.id()];
 
 /// The lints the list may never hold, whatever stage produces them: what
 /// happened, and what to do instead.
@@ -111,12 +112,12 @@ pub const NEVER: [(&str, &str, &str); 7] = [
         "Remove the table, and answer `TEST-016` with a `Test-Change` trailer that names the test.",
     ),
     (
-        DOCSTRING_LINT,
+        DOCSTRING_LINT.id(),
         "`TEST-005` is a test whose docstring is missing or not in the form, and a test's docstring is never a known finding.",
         "Remove the table, and write each test's docstring in the form that the finding's fix gives.",
     ),
     (
-        LINT,
+        LINT.id(),
         "`known` is a fault of this list itself.",
         "Remove the table, and correct the fault that `verify` reports.",
     ),

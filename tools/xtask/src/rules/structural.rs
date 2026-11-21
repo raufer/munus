@@ -29,7 +29,8 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::context::Context;
-use crate::finding::{Finding, Outcome, relative};
+use crate::finding::lints::{House, Lint, Staged};
+use crate::finding::{Code, Finding, Outcome, relative};
 use crate::rules::{crate_folders, docstring, parser};
 use crate::stage::tool::at_file;
 use crate::stage::{Decision, Kind, Stage};
@@ -40,12 +41,12 @@ pub const FOLDER: &str = PARSER_FOLDER;
 
 /// The id of a finding about the rules themselves: a rule with no case that
 /// must fail, or a case that does not hold.
-pub const LINT: &str = parser::LINT;
+pub const LINT: Staged = parser::LINT;
 
 /// The id of a comment that silences a structural rule: the rule that a
 /// suppression names its lint and its reason in place, which `LINTS-002`'s
 /// rule holds for an inner `allow`.
-pub const SUPPRESSION: &str = "LINTS-002";
+pub const SUPPRESSION: House = House::Lints002;
 
 /// The kinds of the syntax tree that hold a comment, a doc comment among them.
 const COMMENTS: &str = "line_comment, block_comment";
@@ -65,7 +66,7 @@ pub struct Structural;
 
 impl Stage for Structural {
     fn name(&self) -> &'static str {
-        LINT
+        LINT.id()
     }
 
     fn kind(&self) -> Kind {
@@ -204,10 +205,18 @@ pub fn lint_of(text: &str) -> Option<(String, String)> {
 /// one for the rule.
 #[must_use]
 pub fn named(mut finding: Finding, lints: &[(String, String)]) -> Finding {
-    if let Some((_, lint)) = lints.iter().find(|(id, _)| *id == finding.lint) {
-        finding.lint.clone_from(lint);
+    if let Some((_, lint)) = lints.iter().find(|(id, _)| *id == finding.lint.as_str()) {
+        finding.lint = coded(lint);
     }
     finding
+}
+
+/// Returns the code of a rule's id or of the lint its `metadata` names: the
+/// lint an entry holds, or the text as ast-grep gives it where none does,
+/// which the tests of `tools/xtask/tests/lints/` hold never happens.
+#[must_use]
+pub fn coded(id: &str) -> Code {
+    Lint::find(id).map_or_else(|| Code::foreign(id), Code::Lint)
 }
 
 /// Returns whether a file of cases holds a case under `invalid:`.
@@ -260,7 +269,7 @@ pub fn matches(stdout: &str, root: &Path) -> Vec<Finding> {
             let rule = text("ruleId")?;
             (!BUILT_IN.contains(&rule.as_str())).then_some(())?;
             Some(Finding::new(
-                &rule,
+                coded(&rule),
                 &relative(&text("file")?, root),
                 start(&found),
                 &text("message")?,
@@ -318,8 +327,33 @@ fn start(found: &Value) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{failed_cases, lint_of, matches, must_fail, named, suppressions};
+    use super::{coded, failed_cases, lint_of, matches, must_fail, named, suppressions};
+    use crate::finding::Code;
+    use crate::finding::lints::{House, Lint, Staged};
     use std::path::Path;
+
+    /// A rule's lint that an entry holds is that lint, and any other text is ast-grep's code.
+    ///
+    /// Scenario: three texts a rule may give: `MAP-009`, a rule of the house;
+    /// the id of the stage `ast-grep`; and `PLANTED-001`, which no entry
+    /// holds.
+    ///
+    /// Expected behavior:
+    /// - `MAP-009` is the house's lint `MAP-009`;
+    /// - `ast-grep` is the stage's own lint;
+    /// - `PLANTED-001` is another tool's code, as written.
+    #[test]
+    fn a_rule_s_lint_that_an_entry_holds_is_that_lint_and_any_other_text_is_a_foreign_code() {
+        assert!(matches!(
+            coded("MAP-009"),
+            Code::Lint(Lint::House(House::Map009))
+        ));
+        assert!(matches!(
+            coded(Staged::AstGrep.id()),
+            Code::Lint(Lint::Staged(Staged::AstGrep))
+        ));
+        assert!(matches!(coded("PLANTED-001"), Code::Foreign(code) if code == "PLANTED-001"));
+    }
 
     /// Two matches that ast-grep 0.51.3 printed for a planted copy, cut to the
     /// fields that are read.
@@ -378,10 +412,17 @@ Error: 2 error(s) found in code."#;
         let lints: Vec<(String, String)> = rules.iter().filter_map(|text| lint_of(text)).collect();
         let finding = |rule: &str| {
             named(
-                crate::finding::Finding::new(rule, "a.rs", 1, "it matched", "mend it"),
+                crate::finding::Finding::new(
+                    super::coded(rule),
+                    "a.rs",
+                    1,
+                    "it matched",
+                    "mend it",
+                ),
                 &lints,
             )
             .lint
+            .to_string()
         };
 
         assert_eq!(

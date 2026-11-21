@@ -20,7 +20,8 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::context::Context;
-use crate::finding::{Finding, Outcome, ToolFailure, relative};
+use crate::finding::lints::Staged;
+use crate::finding::{Code, Finding, Outcome, ToolFailure, relative};
 use crate::stage::cargo_messages::place;
 use crate::stage::tool::{Tool, rust_decision};
 use crate::stage::{Decision, Kind, Note, Report, Stage};
@@ -29,6 +30,9 @@ use crate::system::System;
 
 /// The stage's name, and the id of its findings.
 pub const NAME: &str = "rustfmt";
+
+/// The id of the stage's own findings.
+pub const LINT: Staged = Staged::Rustfmt;
 
 /// How the message of a file that does not parse opens.
 const UNPARSED: &str = "The file does not parse: ";
@@ -83,7 +87,7 @@ impl Stage for Format {
         outcome.absorb(Outcome::found(nested(
             context,
             system,
-            NAME,
+            LINT,
             &CONFIGURATIONS,
         )));
         outcome
@@ -150,7 +154,7 @@ pub fn unparsed(stderr: &str, root: &Path) -> Vec<Finding> {
         let path = relative(&path, root);
         if found.iter().all(|finding| finding.path != path) {
             found.push(Finding::new(
-                NAME,
+                LINT,
                 &path,
                 line,
                 &format!("{UNPARSED}{message}"),
@@ -171,12 +175,12 @@ pub fn yield_to_compiler(report: &mut Report) {
         .outcome
         .findings
         .iter()
-        .filter(|finding| compiler(&finding.lint))
+        .filter(|finding| compiler(finding.lint.as_str()))
         .map(|finding| finding.path.clone())
         .collect();
     let before = report.outcome.findings.len();
     report.outcome.findings.retain(|finding| {
-        !(finding.lint == NAME
+        !(finding.lint == Code::from(LINT)
             && finding.message.starts_with(UNPARSED)
             && compiled.contains(&finding.path))
     });
@@ -221,7 +225,7 @@ pub fn findings(stdout: &str, root: &Path) -> Vec<Finding> {
         let path = relative(&path, root);
         if findings.iter().all(|finding| finding.path != path) {
             findings.push(Finding::new(
-                NAME,
+                LINT,
                 &path,
                 line,
                 "The file is not laid out as `rustfmt` lays it out.",
