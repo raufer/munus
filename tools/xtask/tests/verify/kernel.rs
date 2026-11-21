@@ -303,3 +303,27 @@ fn map_009_is_no_lint_that_the_list_of_known_findings_may_hold() {
         (None, None)
     );
 }
+
+/// Both rules that hold `MAP-009` name it as the lint of their findings.
+///
+/// Scenario: the two committed rules of `MAP-009` under `rules/ast-grep/rules/`: its first
+/// half, on `shape`, and its second, on the sections' folders, whose id for ast-grep is its own.
+///
+/// Expected behavior:
+/// - the first names `MAP-009` as its id's lint, and the second `MAP-009` for its id
+///   `MAP-009-sections`.
+#[test]
+fn both_rules_that_hold_map_009_name_it_as_the_lint_of_their_findings() {
+    let rules = [
+        include_str!("../../src/rules/ast-grep/rules/map-009.yml"),
+        include_str!("../../src/rules/ast-grep/rules/map-009-sections.yml"),
+    ];
+
+    assert_eq!(
+        rules.map(xtask::rules::structural::lint_of),
+        [
+            Some(("MAP-009".to_owned(), "MAP-009".to_owned())),
+            Some(("MAP-009-sections".to_owned(), "MAP-009".to_owned())),
+        ]
+    );
+}
