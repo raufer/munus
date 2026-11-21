@@ -3,7 +3,8 @@
 //! step was acknowledged: below both the harness and the judgments of what it said.
 
 /// Names what a child says, one line each: the step the store held when it opened, each step
-/// it begins, each step acknowledged, or that it stopped and why.
+/// it begins, each step acknowledged, that it stopped and why, or, said only by a child of a case
+/// that must fail, that it holds itself inside its fault.
 ///
 /// # Examples
 ///
@@ -24,6 +25,9 @@ pub enum Word {
     Acknowledged(u64),
     /// The child stopped, and says why.
     Stopped(String),
+    /// The child holds itself inside this step, its fault, and waits to be ended: said only by
+    /// a child of a case that must fail, as its last word.
+    Held(u64),
 }
 
 impl Word {
@@ -35,6 +39,7 @@ impl Word {
             Self::Begun(k) => format!("begun {k}"),
             Self::Acknowledged(k) => format!("acknowledged {k}"),
             Self::Stopped(why) => format!("stopped {}", why.replace('\n', " ")),
+            Self::Held(k) => format!("held {k}"),
         }
     }
 
@@ -49,6 +54,7 @@ impl Word {
             "begun" => number().map(Self::Begun),
             "acknowledged" => number().map(Self::Acknowledged),
             "stopped" => Some(Self::Stopped(rest.to_owned())),
+            "held" => number().map(Self::Held),
             _ => None,
         }
     }
@@ -60,7 +66,10 @@ impl Word {
 pub enum Acknowledges {
     /// After the commit answered that the step landed.
     AfterTheCommit,
-    /// Before the commit is made: a lie that a store's tests run as a case that must fail.
+    /// Before the commit is made: a lie that a store's tests run as a case that must fail. The
+    /// child acknowledges its first steps after their commits, then acknowledges one it never
+    /// commits, says that it holds there and waits to be ended; the harness ends it only once it
+    /// has said so.
     BeforeTheCommit,
 }
 

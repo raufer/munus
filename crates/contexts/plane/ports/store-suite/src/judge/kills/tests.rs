@@ -157,3 +157,53 @@ fn kills_between_commits_are_not_inside_a_step_and_too_few_are_found() {
         "[`acknowledged 2`, `begun 3`, `acknowledged 3`, `begun 4`]"
     );
 }
+
+/// A child's word that it holds is in order only right after its fault, in the step it began,
+/// and as its last word.
+///
+/// Scenario: children that opened at step 0, each saying that it holds: one inside step 4, which
+/// it began and had acknowledged first; one inside step 4, which it began; one inside step 3,
+/// where it began step 4; one that holds before it began any step; and one that says a word after
+/// it holds.
+///
+/// Expected behavior:
+/// - the first two are in order, and neither stopped;
+/// - the third and the fourth are out of order;
+/// - the fifth says it spoke after it held inside step 4.
+#[test]
+fn a_child_s_word_that_it_holds_is_in_order_only_right_after_its_fault_and_last() {
+    let mut early = resumed(0, 3);
+    early.extend([Word::Acknowledged(4), Word::Held(4)]);
+    let mut journal = resumed(0, 3);
+    journal.push(Word::Held(4));
+    let mut behind = resumed(0, 3);
+    behind.push(Word::Held(3));
+    let mut after = resumed(0, 3);
+    after.extend([Word::Held(4), Word::Begun(5)]);
+
+    let judged = [
+        in_order(&early),
+        in_order(&journal),
+        in_order(&behind),
+        in_order(&[Word::Opened(0), Word::Held(0)]),
+        in_order(&after),
+    ];
+
+    assert_eq!(
+        (not_stopped(&early), not_stopped(&journal)),
+        (Ok(()), Ok(()))
+    );
+    assert_eq!(
+        judged,
+        [
+            Ok(()),
+            Ok(()),
+            Err("the child said `held 3` after step 4 began, out of order".to_owned()),
+            Err("the child said `held 0` after step 0 was acknowledged, out of order".to_owned()),
+            Err(
+                "the child said `begun 5` after it said it held inside step 4, out of order"
+                    .to_owned()
+            ),
+        ]
+    );
+}

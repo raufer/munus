@@ -53,10 +53,12 @@ A backup and an export give the head of each space that holds an entry, and a st
 
 A store that keeps what it commits past its process is held to it by a harness that ends a process in the middle of a commit, again and again. A child process commits steps and says, before each, that it begins it, and, after it, that it was acknowledged; the harness ends it with a signal it cannot catch, and then checks the store: every acknowledged step is there, nothing half-written is, and the store's own check of its data passes. A store that lacks durability is not run on it.
 
-Two cases must fail on every such store, so that the harness is known to bite:
+Two cases must fail on every such store, so that what the harness reads after a kill is known to find a fault where a kill falls inside it:
 
 - a child that says a step was acknowledged before it commits it;
 - the store opened with its journal switched off, or its nearest setting.
+
+In each, the child holds itself inside its fault until it is ended, and the harness ends it there, so each breaks at its first kill on any machine. They say nothing of where in a step the kills of a run that must hold land.
 
 The embedded store on a file answers a commit once it is flushed: on Linux the flush is whole, and on macOS it reaches the drive, whose own cache a power cut can lose.
 

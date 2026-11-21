@@ -18,6 +18,7 @@ fn each_word_reads_back_from_the_line_a_child_writes_of_it() {
         Word::Begun(4),
         Word::Acknowledged(4),
         Word::Stopped("`commit` answered\n`unavailable`".to_owned()),
+        Word::Held(4),
     ];
 
     let lines: Vec<String> = words.iter().map(Word::line).collect();
@@ -29,7 +30,8 @@ fn each_word_reads_back_from_the_line_a_child_writes_of_it() {
             "opened 3",
             "begun 4",
             "acknowledged 4",
-            "stopped `commit` answered `unavailable`"
+            "stopped `commit` answered `unavailable`",
+            "held 4"
         ]
     );
     assert_eq!(
@@ -39,6 +41,7 @@ fn each_word_reads_back_from_the_line_a_child_writes_of_it() {
             Some(Word::Begun(4)),
             Some(Word::Acknowledged(4)),
             Some(Word::Stopped("`commit` answered `unavailable`".to_owned())),
+            Some(Word::Held(4)),
         ]
     );
 }
@@ -58,10 +61,11 @@ fn a_line_that_is_no_word_of_the_harness_reads_as_none() {
         "begun",
         "acknowledged four",
         "acknowl",
+        "held",
         "",
     ];
 
     let read: Vec<Option<Word>> = lines.iter().map(|line| Word::parse(line)).collect();
 
-    assert_eq!(read, vec![None; 6]);
+    assert_eq!(read, vec![None; 7]);
 }
