@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The storage suite's harness that ends a process in the middle of a commit, on the store on a
-//! file, and its two cases that must fail: a child that acknowledges a step before its commit,
-//! and a store whose connections keep no journal, which only this crate's tests can open.
+//! file; its case that must fail of a child that acknowledges a step before its commit; and the
+//! pair, a step ended after its rows and before its head on the store as it ships, which holds,
+//! and on the store with no journal, which breaks.
 //!
 //! The child is this test binary, started again with its test's exact name and the place in its
 //! environment: each kill test first asks whether it is that child, and if so commits until it
@@ -10,40 +11,43 @@
 //! parent ends the child with a signal it cannot catch, and checks the place with SQLite's own
 //! check of the file.
 //!
-//! Each case's child holds itself inside its fault until it is ended, and the parent ends it
-//! there: the child that acknowledges first once it has acknowledged the step it never commits,
-//! the child with no journal once it says it holds inside its fourth step (`src/kills/held.rs`),
-//! each saying so in the harness's one word for it. So
-//! each breaks at its first kill on any machine, and proves that what the harness reads after a
-//! kill finds its fault where a kill falls inside it; neither says where in a step the drawn kills
-//! of the run that must hold land.
+//! The run on every change is 60 kills, 30 on each place, at least half of them inside a step,
+//! drawn wherever the machine happens to be. The long run is the same test with more kills,
+//! started by hand: `MUNUS_STORE_KILLS` gives their count, as the store's hub says. The child that
+//! acknowledges first holds itself once it has acknowledged the step it never commits, and is
+//! ended there, so its case breaks at its first kill on any machine.
 //!
-//! The run on every change is 60 kills, 30 on each place, at least half of them inside a step.
-//! The long run is the same test with more kills, started by hand: `MUNUS_STORE_KILLS` gives
-//! their count, as the store's hub says.
+//! The pair stands at the one instant the drawn kills seldom reach and a journal is there for:
+//! after a step's rows are written and before the space's head moves, with part of the step
+//! already out of SQLite's cache. Both halves run one function, [`held_after_the_rows`], that
+//! takes the opener of every connection on the place and nothing else: the store's own opener
+//! with a cache of one page that spills (`file::spilling`), and the same cache with no journal
+//! (`file::unjournalled`). Each child commits three steps through the one write and holds inside
+//! its fourth (`src/kills/held.rs`), and the parent reads the store's files when the step begins
+//! and when the child holds, so a half that wrote nothing of its step is found
+//! (`src/kills/running.rs`).
 
+mod files;
 mod held;
 mod running;
 
 use std::io::Write;
 use std::path::PathBuf;
 use std::pin::pin;
-use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, Thread};
 
 use kernel::shape::ledger::{Id, Measure, Name, Space, Time, Window};
-use rusqlite::{Connection, OpenFlags};
-use store::{By, Error, Ledger};
-use store_suite::Factory;
-use store_suite::kills::{self, Acknowledges, Ends, Harness, Word};
+use store::{By, Ledger};
+use store_suite::kills::{self, Acknowledges, Harness, Tally, Word};
+use store_suite::{Broken, Factory, Ran};
 
+use self::files::{Files, Opened, handle};
 use self::held::Holding;
-use self::running::{Holds, Running};
-use crate::scratch::Scratch;
-use crate::{Clock, Embedded, File};
+use self::running::{Holds, Reached};
+use crate::Clock;
+use crate::file::{self, Opener};
 
 /// The variable that names the place a child opens; a process started with it is a child.
 const PLACE: &str = "MUNUS_STORE_CHILD_PLACE";
@@ -64,135 +68,23 @@ const EVERY_CHANGE: Harness = Harness {
     seed: 1,
 };
 
+/// The harness each half of the pair runs: 30 kills on one place, each at the child's hold and so
+/// inside a step, with the seed 6, whose first kill spins from the child's start, so that the
+/// parent's wait for the hold is what ends the child there.
+const PAIR: Harness = Harness {
+    kills: 30,
+    per_place: 30,
+    spins: 20_000,
+    inside: 30,
+    seed: 6,
+};
+
 /// A clock that stands at one time: no clause of the harness reads the store's time.
 struct Still;
 
 impl Clock for Still {
     fn now(&self) -> Time {
         Time(1)
-    }
-}
-
-/// Names how a place's connections are opened: as every store's, or with no journal.
-#[derive(Clone, Copy, Debug)]
-enum Journal {
-    /// In the write-ahead log, as [`File::at`] opens them.
-    Kept,
-    /// With no journal: the case that must fail.
-    Off,
-}
-
-/// A place on a file of the factory's folder.
-struct Place {
-    /// The file's path.
-    path: PathBuf,
-    /// The store made on it.
-    file: File<Still>,
-}
-
-/// A factory of places on files in a folder of the test's own, whose children are this binary
-/// running the test named.
-struct Files {
-    /// The folder the places are made in.
-    scratch: Scratch,
-    /// How many places it made.
-    made: AtomicU64,
-    /// How each connection on a place is opened.
-    opened: Journal,
-    /// The exact name of the test a child runs.
-    test: &'static str,
-}
-
-impl Files {
-    /// Returns a factory of places opened as `opened`, whose children run the test named.
-    fn new(test: &'static str, opened: Journal) -> Self {
-        Self {
-            scratch: Scratch::new(test.trim_start_matches("kills::")),
-            made: AtomicU64::new(0),
-            opened,
-            test,
-        }
-    }
-}
-
-/// Returns a handle on the store at `path`, opened as `opened` says.
-fn handle(path: &std::path::Path, opened: Journal) -> Result<Embedded<Still>, Error> {
-    match opened {
-        Journal::Kept => File::at(path, Still)?.open(),
-        Journal::Off => File::unjournalled(path, Still)?.open(),
-    }
-}
-
-impl Factory for Files {
-    type Place = Place;
-    type Opened = Embedded<Still>;
-
-    fn place(&self) -> impl Future<Output = Result<Place, Error>> + Send {
-        let made = self.made.fetch_add(1, Ordering::SeqCst);
-        let path = self.scratch.path(&format!("{made}.db"));
-        let place = File::new(&path, Still).map(|file| Place { path, file });
-        std::future::ready(place)
-    }
-
-    fn open(&self, place: &Place) -> impl Future<Output = Result<Self::Opened, Error>> + Send {
-        std::future::ready(match self.opened {
-            Journal::Kept => place.file.open(),
-            Journal::Off => handle(&place.path, self.opened),
-        })
-    }
-
-    fn apart<T, W>(&self, work: W) -> impl Future<Output = T> + Send
-    where
-        T: Send + 'static,
-        W: Future<Output = T> + Send + 'static,
-    {
-        let running = thread::spawn(move || drive(work));
-        async move { running.join().unwrap() }
-    }
-}
-
-impl Ends for Files {
-    type Child = Running;
-
-    fn start(
-        &self,
-        place: &Place,
-        acknowledges: Acknowledges,
-    ) -> impl Future<Output = Result<Running, Error>> + Send {
-        let when = match acknowledges {
-            Acknowledges::AfterTheCommit => "after",
-            Acknowledges::BeforeTheCommit => "before",
-        };
-        let started = std::env::current_exe().and_then(|binary| {
-            Command::new(binary)
-                .args(["--exact", self.test, "--nocapture"])
-                .env(PLACE, &place.path)
-                .env(ACKNOWLEDGES, when)
-                .stdin(Stdio::null())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .spawn()
-        });
-        let holds = match self.opened {
-            Journal::Kept => Holds::Never,
-            Journal::Off => Holds::InsideAStep,
-        };
-        let running = started.map(|process| Running::new(process, holds));
-        std::future::ready(running.map_err(|_| Error::Unavailable))
-    }
-
-    fn sound(&self, place: &Place) -> impl Future<Output = Result<(), Error>> + Send {
-        let checked = Connection::open_with_flags(
-            &place.path,
-            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )
-        .and_then(|connection| {
-            connection.query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0))
-        });
-        std::future::ready(match checked {
-            Ok(said) if said == "ok" => Ok(()),
-            Ok(_) | Err(_) => Err(Error::Unreadable),
-        })
     }
 }
 
@@ -208,19 +100,15 @@ fn say(word: &Word) {
 }
 
 /// Runs as the harness's child when this process was started as one, opening its place as
-/// `opened` says and committing until it is ended, held inside its fourth step where it keeps no
-/// journal; returns whether it was a child.
-fn child(opened: Journal) -> bool {
-    let holds = match opened {
-        Journal::Kept => Holds::Never,
-        Journal::Off => Holds::InsideAStep,
-    };
-    child_held(opened, holds)
+/// `opened` says and committing until it is ended, held inside its fourth step where it is a
+/// child of the pair; returns whether it was a child.
+fn child(opened: Opened) -> bool {
+    child_held(opened, opened.holds())
 }
 
 /// Runs as the harness's child as [`child`] does, held inside its fourth step where `holds`
-/// says, whatever its journal; returns whether it was a child.
-fn child_held(opened: Journal, holds: Holds) -> bool {
+/// says, whatever its opener; returns whether it was a child.
+fn child_held(opened: Opened, holds: Holds) -> bool {
     let Some(path) = std::env::var_os(PLACE) else {
         return false;
     };
@@ -271,13 +159,62 @@ impl Wake for Unpark {
     }
 }
 
+/// Holds what one half of the pair gave: its opener's settings read back, how the harness's
+/// clause ran, how its kills fell, and what each held step had left in the store's files.
+struct Pair {
+    /// `journal_mode`, `cache_size` and `cache_spill`, as a connection of the opener answers them.
+    settings: [String; 3],
+    /// How the harness's one clause ran.
+    ran: Result<Ran, Broken>,
+    /// How the kills fell, as far as the run went.
+    tally: Tally,
+    /// What each child's hold reached, in the order the children held.
+    reached: Vec<Reached>,
+}
+
+/// Runs a half of the pair: the harness's clause on a place whose every connection, the child's
+/// and the parent's, `opener` opens, each child held inside its fourth step after its rows and
+/// before its head and ended there; the child is this binary running `test`.
+fn held_after_the_rows(test: &'static str, opener: Opener) -> Pair {
+    let factory = Files::new(test, Opened::Held(opener));
+    let place = drive(factory.place()).unwrap();
+    let connection = opener(&place.path).unwrap();
+    let setting = |name: &str| -> String {
+        connection
+            .query_row(
+                &format!("SELECT CAST({name} AS TEXT) FROM pragma_{name}"),
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    let settings = ["journal_mode", "cache_size", "cache_spill"].map(setting);
+    drop((connection, place));
+
+    let (ran, tally) = drive(kills::tallied(
+        &factory,
+        &PAIR,
+        Acknowledges::AfterTheCommit,
+    ));
+
+    Pair {
+        settings,
+        ran,
+        tally,
+        reached: factory.reached(),
+    }
+}
+
 /// The kill harness holds on the store on a file.
 ///
 /// Scenario: a child process commits workload steps on a store on a file, and is ended with a
 /// signal it cannot catch, again and again, on a new place every 30 kills; after each kill
 /// SQLite's check of the file runs and the store is read on a new handle (§9, clause 2). On every
 /// change it is 60 kills with the seed 1, at least 30 of them inside a step; a long run started by
-/// hand gives the count in `MUNUS_STORE_KILLS`, half of them due inside a step.
+/// hand gives the count in `MUNUS_STORE_KILLS`, half of them due inside a step. The drawn kills end
+/// the child wherever the machine happens to be (opening, recovering, inside a step or between
+/// steps), so that what the store does at instants no one chose is held too; the instants a kill
+/// must reach are held by construction, beside it.
 ///
 /// Expected behavior:
 /// - the harness's one clause holds: every acknowledged step is there, nothing half-written is,
@@ -285,10 +222,10 @@ impl Wake for Unpark {
 /// - no clause is left unrun: a store on a file keeps what it commits.
 #[test]
 fn the_kill_harness_holds_on_a_file() {
-    if child(Journal::Kept) {
+    if child(Opened::Shipped) {
         return;
     }
-    let factory = Files::new("kills::the_kill_harness_holds_on_a_file", Journal::Kept);
+    let factory = Files::new("kills::the_kill_harness_holds_on_a_file", Opened::Shipped);
     let kills = std::env::var(KILLS)
         .ok()
         .and_then(|count| count.parse().ok())
@@ -324,7 +261,7 @@ fn broke(run: &store_suite::Run) -> Option<String> {
 /// - what it found is that the child ended by itself before it was ended.
 #[test]
 fn a_child_that_ends_by_itself_is_judged_so() {
-    let factory = Files::new("kills::no test of this name", Journal::Kept);
+    let factory = Files::new("kills::no test of this name", Opened::Shipped);
 
     let run = drive(kills::every(
         &factory,
@@ -355,12 +292,12 @@ fn a_child_that_ends_by_itself_is_judged_so() {
 /// - what it found is that the store holds step 3, where step 4 was acknowledged.
 #[test]
 fn a_child_that_acknowledges_before_its_commit_breaks_the_kill_harness() {
-    if child(Journal::Kept) {
+    if child(Opened::Shipped) {
         return;
     }
     let factory = Files::new(
         "kills::a_child_that_acknowledges_before_its_commit_breaks_the_kill_harness",
-        Journal::Kept,
+        Opened::Shipped,
     );
 
     let run = drive(kills::every(
@@ -380,75 +317,100 @@ fn a_child_that_acknowledges_before_its_commit_breaks_the_kill_harness() {
 
 /// A store whose connections keep no journal breaks the kill harness at its first kill.
 ///
-/// Scenario: the run on every change, 60 kills, on a store on a file whose child and checks open
-/// each connection with its journal off and a page cache of one page that spills at once, by an
-/// opener only this crate's tests have: the other of the suite's two cases that must fail. The
-/// child commits its first three steps through the one write, and inside its fourth, once the
-/// step's rows are written and before the space's head moves, says that it holds and waits; the harness
-/// ends it once it has said so. It runs with the seed 1, whose first kill waits for step 40, and
-/// with the seed 6, whose first kill spins from the child's start, so that the parent's wait for
-/// it to say so is what ends the child there. It proves that what the harness reads after a kill finds
-/// a step half-written, where a kill falls inside it; it says nothing of where in a step the
-/// drawn kills of the run that must hold land. A connection of that opener is read first.
+/// Scenario: the half of the pair that must break: a store on a file whose child and checks open
+/// every connection with its journal off and a page cache of one page that spills, by an opener
+/// only this crate's tests have, run through the one function the other half runs. Each child
+/// commits three steps through the one write and, inside its fourth, once the step's rows are
+/// written and before the space's head moves, says that it holds and waits; the harness ends it
+/// once it has said so. Its 30 kills run with the seed 6, whose first kill spins from the child's
+/// start, so that the parent's wait for the hold is what ends the child there. It proves that what
+/// the harness reads after a kill finds a step half-written, where a kill falls inside it. A
+/// connection of that opener is read first.
 ///
 /// Expected behavior:
 /// - the opener's connection keeps no journal, a cache of one page, and spills its cache;
-/// - under each seed the harness's clause breaks at its first kill, the child's last words
-///   `begun 4` and `held 4`;
-/// - what each found is the place's own: SQLite's check of the file, or a read by party that is no
-///   whole step, as the page SQLite still keeps decides.
+/// - the harness's clause breaks at its first kill, the child's last words `begun 4` and `held 4`;
+/// - what it found is the place's own: SQLite's check of the file, or a read by party that is no
+///   whole step, as the page SQLite still keeps decides;
+/// - at that hold, part of step 4 had reached the store's files.
 #[test]
 fn a_store_that_keeps_no_journal_breaks_the_kill_harness() {
-    if child(Journal::Off) {
+    if child(Opened::Held(file::unjournalled)) {
         return;
     }
-    let factory = Files::new(
+
+    let pair = held_after_the_rows(
         "kills::a_store_that_keeps_no_journal_breaks_the_kill_harness",
-        Journal::Off,
+        file::unjournalled,
     );
-    let place = drive(factory.place()).unwrap();
-    let opened = crate::file::unjournalled(&place.path).unwrap();
-    let setting = |name: &str| -> String {
-        opened
-            .query_row(
-                &format!("SELECT CAST({name} AS TEXT) FROM pragma_{name}"),
-                [],
-                |row| row.get(0),
-            )
-            .unwrap()
-    };
-    let settings = ["journal_mode", "cache_size", "cache_spill"].map(setting);
-    drop((opened, place));
 
-    let found: Vec<String> = [1, 6]
-        .map(|seed| {
-            let harness = Harness {
-                seed,
-                ..EVERY_CHANGE
-            };
-            broke(&drive(kills::every(
-                &factory,
-                &harness,
-                Acknowledges::AfterTheCommit,
-            )))
-            .unwrap_or_default()
-        })
-        .into();
+    assert_eq!(pair.settings, ["off", "1", "1"]);
+    let found = pair
+        .ran
+        .map_or_else(|broken| broken.found, |held| format!("{held:?}"));
+    let (at, why) = found.split_once("]: ").unwrap_or_default();
+    assert_eq!(
+        at,
+        "kill 0 of 30, seed 6, aimed at step 0 with 12143 spins, after the child said [`begun 3`, \
+         `acknowledged 3`, `begun 4`, `held 4`",
+        "{found}"
+    );
+    let unsound = why == "`sound` answered `unreadable`";
+    let not_whole = why.starts_with("a read of the workload's facts by party saw ")
+        && why.ends_with(", which is no whole step");
+    assert!(unsound || not_whole, "{found}");
+    assert_eq!(pair.reached, [Reached::Part(4)]);
+}
 
-    assert_eq!(settings, ["off", "1", "1"]);
-    let said = "after the child said [`begun 3`, `acknowledged 3`, `begun 4`, `held 4`";
-    let kills = [
-        format!("kill 0 of 60, seed 1, aimed at step 40 with 15804 spins, {said}"),
-        format!("kill 0 of 60, seed 6, aimed at step 0 with 12143 spins, {said}"),
-    ];
-    for (found, kill) in found.iter().zip(kills) {
-        let (at, why) = found.split_once("]: ").unwrap_or_default();
-        assert_eq!(at, kill, "{found}");
-        let unsound = why == "`sound` answered `unreadable`";
-        let not_whole = why.starts_with("a read of the workload's facts by party saw ")
-            && why.ends_with(", which is no whole step");
-        assert!(unsound || not_whole, "{found}");
+/// A store that keeps its journal holds a step ended after its rows and before its head, where
+/// the store with no journal breaks.
+///
+/// Scenario: the half of the pair that must hold: a store on a file whose child and checks open
+/// every connection by the store's own opener, in the write-ahead log with every commit flushed,
+/// and then give it a page cache of one page that spills, run through the one function the half
+/// with no journal runs. Each child commits three steps through the one write and, inside its
+/// fourth, once the step's rows are written and before the space's head moves, says that it holds
+/// and waits, frames of its step in the write-ahead log with no commit frame after them; the
+/// harness ends it once it has said so. Its 30 kills on one place run with the seed 6. After each
+/// kill the harness runs SQLite's check of the file and reads the store on a new handle (§9,
+/// clause 2); the next child on the place opens at the step before the one held, which the
+/// harness holds, and takes that step again, whose acknowledgment the next check holds. A
+/// connection of the opener is read first.
+///
+/// Expected behavior:
+/// - at each of the 30 holds, in steps 4, 7, 10 and on by three, part of the step had reached
+///   the store's files, so that the case did not hold by having written nothing;
+/// - the harness's clause holds: every acknowledged step is there, nothing of a held step is,
+///   SQLite's check passes, and each held step but the last is taken again and lands;
+/// - all 30 kills fell inside a step, 6 of them spun from the child's start, and after none
+///   did the store hold a step that landed and was never acknowledged;
+/// - the opener's connection is in the write-ahead log, with a cache of one page that spills.
+#[test]
+fn a_store_that_keeps_its_journal_holds_where_the_store_with_no_journal_breaks() {
+    if child(Opened::Held(file::spilling)) {
+        return;
     }
+
+    let pair = held_after_the_rows(
+        "kills::a_store_that_keeps_its_journal_holds_where_the_store_with_no_journal_breaks",
+        file::spilling,
+    );
+
+    let held: Vec<Reached> = (0..30).map(|n| Reached::Part(4 + 3 * n)).collect();
+    assert_eq!(
+        pair.reached, held,
+        "a hold at which nothing of its step had reached the store's files shows nothing: {:?}",
+        pair.ran
+    );
+    assert_eq!(pair.ran, Ok(Ran::Held), "{:?}", pair.ran);
+    let tally = Tally {
+        kills: 30,
+        inside: 30,
+        at_start: 6,
+        landed_unacknowledged: 0,
+    };
+    assert_eq!(pair.tally, tally);
+    assert_eq!(pair.settings, ["wal", "1", "1"]);
 }
 
 /// A child of the store with no journal that ends, or begins a step past the one it holds
@@ -456,39 +418,46 @@ fn a_store_that_keeps_no_journal_breaks_the_kill_harness() {
 ///
 /// Scenario: the run on every change on a store on a file whose connections keep no journal, its
 /// children ended only once they say that they hold: in one, the children are this binary asked for a
-/// test of no name it holds, so each runs no test and its output ends at once; in the other they
-/// are this test's own, which commit through the store itself and so never hold. What varies is
-/// the child.
+/// test of no name it holds, so each runs no test and its output ends at once; in the others they
+/// are this test's own, which commit through the store itself and so never hold, once with the
+/// seed 1, whose first kill waits for step 40, and once with the seed 6, whose first kill spins
+/// from the child's start, so that the parent reads every word from the opening on. What varies
+/// is the child and the seed.
 ///
 /// Expected behavior:
 /// - each breaks at its first kill, saying that the child stopped before it was ended;
 /// - the first, that its output ended before it said that it holds;
-/// - the second, that it began step 40 without saying that it holds inside step 4.
+/// - the second, that it began step 40 without saying that it holds inside step 4;
+/// - the third, that it began step 5 without saying that it holds inside step 4.
 #[test]
 fn a_child_with_no_journal_that_never_holds_is_judged_so() {
-    if child_held(Journal::Off, Holds::Never) {
+    if child_held(Opened::Held(file::unjournalled), Holds::Never) {
         return;
     }
-    let found: Vec<String> = [
-        "kills::no test of this name",
-        "kills::a_child_with_no_journal_that_never_holds_is_judged_so",
-    ]
-    .into_iter()
-    .map(|test| {
-        let factory = Files::new(test, Journal::Off);
-        let run = drive(kills::every(
-            &factory,
-            &EVERY_CHANGE,
-            Acknowledges::AfterTheCommit,
-        ));
-        broke(&run).unwrap_or_default()
-    })
-    .collect();
+    let own = "kills::a_child_with_no_journal_that_never_holds_is_judged_so";
+    let found: Vec<String> = [("kills::no test of this name", 1), (own, 1), (own, 6)]
+        .into_iter()
+        .map(|(test, seed)| {
+            let factory = Files::new(test, Opened::Held(file::unjournalled));
+            let harness = Harness {
+                seed,
+                ..EVERY_CHANGE
+            };
+            let run = drive(kills::every(
+                &factory,
+                &harness,
+                Acknowledges::AfterTheCommit,
+            ));
+            broke(&run).unwrap_or_default()
+        })
+        .collect();
 
     let ends = [
         "the child stopped before it was ended: the child's output ended before it said that it \
          holds",
         "the child stopped before it was ended: the child began step 40 without saying that it \
+         holds inside step 4",
+        "the child stopped before it was ended: the child began step 5 without saying that it \
          holds inside step 4",
     ];
     for (found, end) in found.iter().zip(ends) {

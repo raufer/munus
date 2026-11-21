@@ -163,13 +163,14 @@ fn kills_between_commits_are_not_inside_a_step_and_too_few_are_found() {
 ///
 /// Scenario: children that opened at step 0, each saying that it holds: one inside step 4, which
 /// it began and had acknowledged first; one inside step 4, which it began; one inside step 3,
-/// where it began step 4; one that holds before it began any step; and one that says a word after
-/// it holds.
+/// where it began step 4; one that holds before it began any step; one that says a word after it
+/// holds inside the step it began; and one that says a word after it holds inside the step it
+/// began and had acknowledged first.
 ///
 /// Expected behavior:
 /// - the first two are in order, and neither stopped;
 /// - the third and the fourth are out of order;
-/// - the fifth says it spoke after it held inside step 4.
+/// - the fifth and the sixth each say it spoke after it held inside step 4.
 #[test]
 fn a_child_s_word_that_it_holds_is_in_order_only_right_after_its_fault_and_last() {
     let mut early = resumed(0, 3);
@@ -180,6 +181,8 @@ fn a_child_s_word_that_it_holds_is_in_order_only_right_after_its_fault_and_last(
     behind.push(Word::Held(3));
     let mut after = resumed(0, 3);
     after.extend([Word::Held(4), Word::Begun(5)]);
+    let mut after_early = early.clone();
+    after_early.push(Word::Begun(5));
 
     let judged = [
         in_order(&early),
@@ -187,6 +190,7 @@ fn a_child_s_word_that_it_holds_is_in_order_only_right_after_its_fault_and_last(
         in_order(&behind),
         in_order(&[Word::Opened(0), Word::Held(0)]),
         in_order(&after),
+        in_order(&after_early),
     ];
 
     assert_eq!(
@@ -204,6 +208,38 @@ fn a_child_s_word_that_it_holds_is_in_order_only_right_after_its_fault_and_last(
                 "the child said `begun 5` after it said it held inside step 4, out of order"
                     .to_owned()
             ),
+            Err(
+                "the child said `begun 5` after it said it held inside step 4, out of order"
+                    .to_owned()
+            ),
         ]
     );
+}
+
+/// A kill falls inside a step at a hold only right after the child began the step it holds
+/// inside.
+///
+/// Scenario: children that opened at step 0 and had steps 1 to 3 acknowledged, each ended right
+/// after it said that it holds: one that began step 4 and holds inside it; one that holds inside
+/// step 3, with no step begun after its acknowledgment; and one that began step 4 and holds inside
+/// step 3. Each is judged as a child that acknowledges after the commit, and the first also as one
+/// that acknowledges first. What varies is the child.
+///
+/// Expected behavior:
+/// - the first fell inside a step, judged either way;
+/// - the second and the third did not.
+#[test]
+fn a_kill_at_a_hold_is_inside_a_step_only_right_after_the_step_it_holds_inside_began() {
+    let mut held = resumed(0, 3);
+    held.push(Word::Held(4));
+    let mut unbegun = resumed(0, 3);
+    unbegun.pop();
+    unbegun.push(Word::Held(3));
+    let mut another = resumed(0, 3);
+    another.push(Word::Held(3));
+
+    let judged = [&held, &unbegun, &another].map(|said| inside(said, Acknowledges::AfterTheCommit));
+
+    assert_eq!(judged, [true, false, false]);
+    assert!(inside(&held, Acknowledges::BeforeTheCommit));
 }
