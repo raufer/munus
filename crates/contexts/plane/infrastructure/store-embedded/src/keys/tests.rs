@@ -4,10 +4,10 @@
 use kernel::shape::ledger::{Digest, Generation, Grouped, Id, Name, Signal, Space};
 use kernel::shape::parties::{Author, Capacity, Party, Plane, Principal, Selection};
 use kernel::shape::rules::{Compartment, Enactment, Installation, Scope};
-use kernel::shape::seats::{Region, Seat};
+use kernel::shape::seats::Seat;
 use store::Error;
 
-use super::{author, group, natural, number, party, region, rule, seat, signal, space};
+use super::{author, group, natural, number, party, role, rule, seat, signal, space};
 
 /// Returns the space of the given name.
 fn named(name: &str) -> Space {
@@ -201,51 +201,25 @@ fn a_number_past_what_sqlite_s_integer_holds_is_too_large_and_one_below_zero_doe
     assert_eq!(read, (Ok(7), Err(Error::Unreadable)));
 }
 
-/// A region is kept as its role and its point, every seat of a role at `every()`, and a prefix and
-/// an interval are not kept.
+/// A region's role is kept as its space and its name, so a role of another space is another role.
 ///
-/// Scenario: the seat of `lock` at `x` in space `a`, every seat of `lock` in `a`, and the seats of
-/// `lock` in `a` whose point begins with `x`, and those of the type `slot` from 0 up to 12 (§3.1).
+/// Scenario: the role `lock` of the space `a`, the same role of the space `b`, and the role `ock`
+/// of the space `al`, whose two texts run together as the first's do (§3.1).
 ///
 /// Expected behavior:
-/// - the seat is kept under the role `1:a4:lock` at the point `point(1:x)`;
-/// - every seat of the role under the same role, at `every()`;
-/// - the prefix and the interval are kept as nothing.
+/// - each is kept as its space's text and its name's, each with its length: `1:a4:lock`,
+///   `1:b4:lock` and `2:al3:ock`.
 #[test]
-fn a_region_is_kept_as_its_role_and_its_point_and_a_prefix_and_an_interval_are_not() {
-    let (a, lock) = (named("a"), Name("lock".to_owned()));
-    let regions = [
-        Region::Seat(at("lock", "x")),
-        Region::All {
-            space: a.clone(),
-            role: lock.clone(),
-        },
-        Region::Prefix {
-            space: a.clone(),
-            role: lock.clone(),
-            prefix: Name("x".to_owned()),
-        },
-        Region::Interval {
-            space: a,
-            role: lock,
-            within: Name("slot".to_owned()),
-            from: 0,
-            to: 12,
-        },
+fn a_region_s_role_is_kept_as_its_space_and_its_name() {
+    let lock = Name("lock".to_owned());
+
+    let kept = [
+        role(&named("a"), &lock),
+        role(&named("b"), &lock),
+        role(&named("al"), &Name("ock".to_owned())),
     ];
 
-    let kept: Vec<_> = regions.iter().map(region).collect();
-
-    let role = || "1:a4:lock".to_owned();
-    assert_eq!(
-        kept,
-        [
-            Some((role(), "point(1:x)".to_owned())),
-            Some((role(), "every()".to_owned())),
-            None,
-            None
-        ]
-    );
+    assert_eq!(kept, ["1:a4:lock", "1:b4:lock", "2:al3:ock"]);
 }
 
 /// A signal is kept as its word, and a refusal's rule as `rule(…)` or `none()`.

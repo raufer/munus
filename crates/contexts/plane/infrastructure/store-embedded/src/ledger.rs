@@ -6,10 +6,8 @@
 //!
 //! A read's first statement fixes what the transaction sees, so the era, the head and the rows
 //! it gives are of one revision (§8.3). In memory a read holds a writer's commit until it ends.
-//! A read by overlap answers, for one seat, the facts that cover that seat or every seat of its
-//! role, and for every seat of a role, the facts that cover any seat of it, each once. A prefix
-//! or an interval of seats waits for the kernel's own function of what overlaps, and the read by
-//! due time for the courier's piece: neither is built.
+//! A read by overlap answers each fact one of whose regions overlaps the region asked, each once,
+//! as `cover` finds them. The read by due time waits for the courier's piece, and is not built.
 //!
 //! The read of one group over a window takes every amount appended to the group, each at the
 //! time of its step's last entry and in the order of the steps, and sums them by the kernel's own
@@ -22,6 +20,7 @@ use rusqlite::{Connection, Params, TransactionBehavior, params};
 use store::{By, Commit, Error, Ledger, Read, Row, Step, Summed};
 
 use crate::commit::{self, era, head};
+use crate::cover;
 use crate::fault::fault;
 use crate::keys;
 use crate::{Clock, Embedded};
@@ -135,30 +134,22 @@ fn sum(
     Ok(Summed { era, head, sum })
 }
 
-/// Returns each fact of the space whose regions overlap `region`, once: for one seat, those that
-/// cover the seat or every seat of its role; for every seat of a role, those that cover any.
-///
-/// # Errors
-///
-/// [`Error::NotBuilt`] for a prefix or an interval of seats.
+/// Returns each fact of the space one of whose regions overlaps `region`, once, in the order of
+/// the ids.
 fn overlapping(connection: &Connection, space: &str, region: &Region) -> Result<Vec<Row>, Error> {
-    let (role, point) = keys::region(region).ok_or(Error::NotBuilt)?;
-    let facts = "SELECT DISTINCT fact.id, fact.written FROM fact_region JOIN fact
-                     ON fact.space = fact_region.space AND fact.id = fact_region.fact
-                 WHERE fact_region.space = ?1 AND fact_region.role = ?2";
-    if point == keys::EVERY {
-        rows(
-            connection,
-            &format!("{facts} ORDER BY fact.id"),
-            params![space, role],
-        )
-    } else {
-        rows(
-            connection,
-            &format!("{facts} AND fact_region.point IN (?3, ?4) ORDER BY fact.id"),
-            params![space, role, point, keys::EVERY],
-        )
-    }
+    let ids = cover::overlapping(connection, space, region)?;
+    let mut fact = connection.prepare(cover::FACT).map_err(fault)?;
+    ids.iter()
+        .map(|id| {
+            fact.query_row(params![space, id], |row| {
+                Ok(Row {
+                    id: Id(row.get(0)?),
+                    written: row.get(1)?,
+                })
+            })
+            .map_err(fault)
+        })
+        .collect()
 }
 
 /// Returns the rows a query of ids and what was written of them finds.

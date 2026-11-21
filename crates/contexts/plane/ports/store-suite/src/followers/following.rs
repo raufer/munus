@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use kernel::shape::ledger::{Bookmark, Name, Space};
-use store::{Era, Fed, Followers, Ledger};
+use store::{Era, Error, Fed, Followers, Ledger};
 
 use super::{Clause, feed};
 use crate::calls::{fed_whole, head_is, opened, steps};
@@ -114,12 +114,17 @@ async fn follows<S: Followers>(
 }
 
 /// Holds that a follower's cursor is kept in place of the one before, whatever it is, for each
-/// follower and each space, and takes no revision.
+/// follower and each space, the empty cursor among them, that one past 2^63 is refused whole, and
+/// that it takes no revision.
 ///
 /// Before any is saved, a follower has none. One saved is read back, on its handle and on
 /// another; an earlier one saved after it takes its place, and so does one that names no entry.
-/// Another follower in the same space, and the same follower in another space, have none. The
-/// head, and the whole feed, read as they did before any was saved.
+/// Then a second follower in the same space, and the first follower in another space, each save
+/// a cursor of their own, and the first saves again in the first space: each of the three reads
+/// back its own. A third follower saves the empty cursor and reads it back as the empty cursor,
+/// not as none. A cursor whose generation or revision is 2^63 is refused as `too_large`, and the
+/// one before reads still. A follower that saved nothing, and a follower in a space where it
+/// saved nothing, have none. The head, and the whole feed, read as they did before any was saved.
 ///
 /// # Errors
 ///
@@ -130,6 +135,7 @@ pub async fn a_follower_s_cursor_is_saved_and_read_back<F: Factory>(
 where
     F::Opened: Ledger + Followers,
 {
+    const PAST: u64 = 1 << 63;
     let clause = Clause::AFollowerSCursorIsSavedAndReadBack;
     clause.judged(
         async {
@@ -137,7 +143,9 @@ where
             let other = again(factory, &place).await?;
             let head = steps(&store, &a, era, 1, 3).await?;
             let before = fed_whole(&store, &a, 100).await?;
-            let (one, two) = (Name("one".to_owned()), Name("two".to_owned()));
+            let b = space("b");
+            let [one, two, three, four] =
+                ["one", "two", "three", "four"].map(|name| Name(name.to_owned()));
             let none = cursor(&store, &one, &a).await?;
             judge::equal("the cursor of `one` in `a`, never saved", &none, &None)?;
             for saved in [at(1, 3), at(1, 1), at(9, 999)] {
@@ -151,9 +159,27 @@ where
                     judge::equal(&what, &found, &Some(saved))?;
                 }
             }
+            let each = [
+                (&two, &a, at(1, 2), "of `two` in `a`"),
+                (&one, &b, at(4, 4), "of `one` in `b`"),
+                (&one, &a, at(2, 7), "of `one` in `a`, saved again"),
+                (&three, &a, EMPTY, "of `three` in `a`, the empty cursor"),
+            ];
+            for (follower, s, saved, _) in each {
+                answered("save", store.save(follower, s, saved).await)?;
+            }
+            for past in [at(PAST, 1), at(1, PAST)] {
+                let refused = store.save(&one, &a, past).await;
+                let what = format!("a save of {}", judge::shown(past));
+                judge::equal(&what, &refused, &Err(Error::TooLarge))?;
+            }
+            for (follower, s, saved, which) in each {
+                let found = cursor(&other, follower, s).await?;
+                judge::equal(&format!("the cursor {which}"), &found, &Some(saved))?;
+            }
             let elsewhere = [
-                (&two, &a, "of `two` in `a`"),
-                (&one, &space("b"), "of `one` in `b`"),
+                (&four, &a, "of `four` in `a`"),
+                (&two, &b, "of `two` in `b`"),
             ];
             for (follower, s, which) in elsewhere {
                 let found = cursor(&store, follower, s).await?;

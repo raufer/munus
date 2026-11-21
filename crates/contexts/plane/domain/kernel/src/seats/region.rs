@@ -151,8 +151,24 @@ fn under(point: &str, prefix: &str) -> bool {
 }
 
 /// Returns the number a seat's point names within the type `within`: the type, a `/`, and the
-/// number in decimal with no leading zero; none for a point of any other form.
-fn numbered(point: &Name, within: &Name) -> Option<u64> {
+/// number in decimal with no leading zero; none for a point of any other form, and none for a
+/// number past the largest a `u64` holds. It is the one reading of a numbered point, which a
+/// store's index takes too.
+///
+/// # Examples
+///
+/// ```
+/// use munus_kernel::seats::region::numbered;
+/// use munus_kernel::shape::ledger::Name;
+///
+/// let slot = Name("slot".to_owned());
+/// assert_eq!(numbered(&Name("slot/12".to_owned()), &slot), Some(12));
+/// assert_eq!(numbered(&Name("slot/012".to_owned()), &slot), None);
+/// assert_eq!(numbered(&Name("slot/+12".to_owned()), &slot), None);
+/// assert_eq!(numbered(&Name("slot/".to_owned()), &slot), None);
+/// ```
+#[must_use]
+pub fn numbered(point: &Name, within: &Name) -> Option<u64> {
     let digits = point.0.strip_prefix(within.0.as_str())?.strip_prefix('/')?;
     let canonical = !digits.is_empty()
         && digits.bytes().all(|byte| byte.is_ascii_digit())

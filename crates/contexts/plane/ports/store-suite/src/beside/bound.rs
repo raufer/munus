@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clause of the bound on a store's numbers: a generation, a revision, a time and an era are
-//! below 2^63, and a step or a signal that names a greater one is refused whole.
+//! The clause of the bound on a store's numbers: a generation, a revision, a time, an era and an
+//! interval of seats' first and last points are below 2^63, and a step, a read or a signal that
+//! names a greater one is refused whole.
 
-use kernel::shape::ledger::{Bookmark, Signal, Space, Time};
+use kernel::shape::ledger::{Bookmark, Name, Signal, Space, Time};
+use kernel::shape::seats::Region;
 use store::{Beside, By, Era, Error, Guard, Keys, Ledger, Step};
 
 use super::{Clause, begun, value};
-use crate::calls::{commit, found, head_is, unwritten};
+use crate::calls::{commit, found, head_is, read, unwritten};
 use crate::factory::answered;
-use crate::fixture::{EMPTY, at, author, entry, fact, id, step};
+use crate::fixture::{EMPTY, at, author, entry, fact, id, space, step};
 use crate::{Broken, Factory, Ran, judge};
 
 /// The least number a store's integer does not hold: 2^63.
@@ -17,17 +19,19 @@ const PAST: u64 = 1 << 63;
 /// The largest number a store's integer holds.
 const LARGEST: u64 = PAST - 1;
 
-/// Holds that a step or a signal that names a generation, a revision, a time or an era not below
-/// 2^63 is refused whole as `too_large`, before a stale era or a moved head, and writes nothing,
-/// and that one just below it is kept.
+/// Holds that a step, a read or a signal that names a generation, a revision, a time, an era or
+/// an interval's first or last point not below 2^63 is refused whole as `too_large`, before a
+/// stale era or a moved head, and writes nothing, and that one just below it is kept.
 ///
 /// After one step, steps of one entry on its head each name one number at 2^63: the era, the
-/// head expected, an entry's generation, its revision and its time, a guard's time and a fact's
-/// due time; each is committed as it is, beside a stale era, and on a moved head. Each is
-/// refused as `too_large`, and the head, the entries and the fact are as before. A value of a
-/// signal, and a last time the plane could admit, whose time or due time is 2^63 are refused as
-/// `too_large`, and the value kept before reads still. A step, a signal's value and a last time
-/// at 2^63 - 1 are each kept and read back.
+/// head expected, an entry's generation, its revision and its time, a guard's time, a fact's
+/// due time, and the first and the last point of an interval a fact covers; each is committed as
+/// it is, beside a stale era, and on a moved head. Each is refused as `too_large`, and the head,
+/// the entries and the facts are as before. A read by an interval up to 2^63 is refused as
+/// `too_large`. A value of a signal, and a last time the plane could admit, whose time or due
+/// time is 2^63 are refused as `too_large`, and the value kept before reads still. A step whose
+/// fact covers an interval up to 2^63 - 1, a signal's value and a last time at 2^63 - 1 are each
+/// kept and read back, the fact by a read by the interval's last point.
 ///
 /// # Errors
 ///
@@ -53,18 +57,26 @@ where
             head_is(&store, &s, on).await?;
             let refused = ["era", "expected", "generation", "revision", "time", "guard"];
             unwritten(&store, &s, &refused).await?;
-            unwritten(&store, &s, &["due"]).await?;
-            found(&store, &s, By::Fact(id("due")), &[]).await?;
+            for covered in ["due", "from", "to"] {
+                unwritten(&store, &s, &[covered]).await?;
+                found(&store, &s, By::Fact(id(covered)), &[]).await?;
+            }
+            let past = read(&store, &s, By::Region(slots(LARGEST, PAST))).await;
+            let refused = past.map_err(|found| found.ends_with("answered `too_large`"));
+            judge::equal(
+                "a read by an interval up to 2^63",
+                &refused.err(),
+                &Some(true),
+            )?;
             let mut largest = named("largest", at(2, LARGEST), LARGEST);
-            largest.facts = vec![fact("largest", b"largest", due(LARGEST))];
+            let mut keys = due(LARGEST);
+            keys.regions = vec![slots(0, LARGEST)];
+            largest.facts = vec![fact("largest", b"largest", keys)];
             judge::landed(&commit(&store, largest).await, at(2, LARGEST))?;
-            found(
-                &store,
-                &s,
-                By::Fact(id("largest")),
-                &[("largest", b"largest")],
-            )
-            .await?;
+            let kept = [("largest", b"largest".as_slice())];
+            found(&store, &s, By::Fact(id("largest")), &kept).await?;
+            let last = By::Region(slots(LARGEST - 1, LARGEST));
+            found(&store, &s, last, &kept).await?;
             let (t, beat) = (id("t"), Signal::Heartbeat);
             let kept = value(5, "kept", Some(6));
             answered("keep", store.keep(&s, beat, &t, kept.clone()).await)?;
@@ -100,6 +112,14 @@ fn too_large(named: &impl Fn(&str, Bookmark, u64) -> Step, era: Era) -> Vec<Step
     }];
     let mut due_past = named("due", at(1, 2), 1);
     due_past.facts = vec![fact("due", b"due", due(PAST))];
+    let covering = |region| Keys {
+        regions: vec![region],
+        ..Keys::default()
+    };
+    let mut from_past = named("from", at(1, 2), 1);
+    from_past.facts = vec![fact("from", b"from", covering(slots(PAST, PAST + 1)))];
+    let mut to_past = named("to", at(1, 2), 1);
+    to_past.facts = vec![fact("to", b"to", covering(slots(0, PAST)))];
     let each = [
         past_era,
         expected,
@@ -108,6 +128,8 @@ fn too_large(named: &impl Fn(&str, Bookmark, u64) -> Step, era: Era) -> Vec<Step
         named("time", at(1, 2), PAST),
         guard,
         due_past,
+        from_past,
+        to_past,
     ];
     each.into_iter()
         .flat_map(|past| {
@@ -120,6 +142,18 @@ fn too_large(named: &impl Fn(&str, Bookmark, u64) -> Step, era: Era) -> Vec<Step
             [past, stale, moved]
         })
         .collect()
+}
+
+/// Returns the numbered points of the type `slot` of the role `lock` in space `a` from `from` up
+/// to and not including `to`.
+fn slots(from: u64, to: u64) -> Region {
+    Region::Interval {
+        space: space("a"),
+        role: Name("lock".to_owned()),
+        within: Name("slot".to_owned()),
+        from,
+        to,
+    }
 }
 
 /// Returns the keys of a fact due at the time given.
