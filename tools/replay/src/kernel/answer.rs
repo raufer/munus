@@ -162,19 +162,27 @@ fn chain(
 ) -> Option<Chain> {
     let holder = Holder::Seat(seat.clone());
     let binding = capacity.and_then(|capacity| {
-        holds(space).filter_map(live).find(|binding| {
-            binding.holder == holder
-                && match capacity {
-                    Capacity::Hold(id) => binding.id == *id,
-                    Capacity::Seat(named) => covers(&binding.region, named),
-                    Capacity::Grant(_) => false,
-                }
-        })
+        let mut held = holds(space)
+            .filter_map(live)
+            .filter(|binding| binding.holder == holder);
+        match capacity {
+            Capacity::Hold(id) => held.find(|binding| binding.id == *id),
+            Capacity::Seat(named) => covering(held, named),
+            Capacity::Grant(_) => None,
+        }
     });
     registration(space, principal, seat).map(|registration| Chain {
         registration: registration.clone(),
         binding: binding.cloned(),
     })
+}
+
+/// The binding among `held` that an act in the capacity of the seat `named` is made under: of those
+/// that cover it, the one of exactly that seat, else the one taken first.
+fn covering<'a>(held: impl Iterator<Item = &'a Live>, named: &Seat) -> Option<&'a Live> {
+    let exact = Region::Seat(named.clone());
+    held.filter(|binding| covers(&binding.region, named))
+        .min_by_key(|binding| (binding.region != exact, binding.taken))
 }
 
 /// The name of a turn that the registration `id`, at the incarnation it now holds, has open at

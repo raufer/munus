@@ -391,3 +391,72 @@ fn a_task_past_its_deadline_among_those_held_under_a_hold_is_looked_at() {
     assert_eq!(binding, Some(crate::kernel::due::TASK));
     assert_eq!(registration, None);
 }
+
+/// Among several bindings of the seat acted as that cover the seat named as a capacity, the chain
+/// names the one of exactly that seat, and else the one taken first, whatever their ids.
+///
+/// Scenario: ana registers `agent/ana` by `hold-0`, and `agent/ana` binds, of `team`, the seat
+/// `a/x` by `hold-5`, taken at revision 5, and the prefix `a` by `hold-1`, taken at revision 1; in
+/// a second space alike, `agent/ana` binds the prefix `a` by `hold-1`, taken at revision 3, and by
+/// `hold-9`, taken at revision 2 (§2; §3.1). The driver answers ana's chain at `agent/ana` in the
+/// capacity of the seat `team/a/x` in each.
+///
+/// Expected behavior:
+/// - with a binding of exactly `team/a/x`, the chain names `hold-5`;
+/// - with two that only cover it, the chain names `hold-9`, taken first.
+#[test]
+fn among_bindings_that_cover_a_seat_the_chain_names_the_exact_one_else_the_first_taken() {
+    let ana = seat("agent", "ana");
+    let prefix = Region::Prefix {
+        space: kernel::shape::ledger::Space(Name("kit".to_owned())),
+        role: Name("team".to_owned()),
+        prefix: Name("a".to_owned()),
+    };
+    let bound = |id: &str, region: &Region, taken: u64| Live {
+        region: region.clone(),
+        taken: kernel::shape::ledger::Revision(taken),
+        ..live(id, Holder::Seat(ana.clone()), seat("team", "a/x"))
+    };
+    let named = |holds: Vec<Live>| {
+        let Ok(Built::Answered(mut space)) = new(&Map::new()) else {
+            panic!("no space");
+        };
+        let registration = live("hold-0", Holder::Principal(principal()), ana.clone());
+        for hold in holds.into_iter().chain([registration]) {
+            space
+                .state
+                .facts
+                .insert(hold.id.clone(), Fact::Hold(Hold::Live(hold)));
+        }
+        let key = (
+            principal(),
+            ana.clone(),
+            Some(Capacity::Seat(seat("team", "a/x"))),
+        );
+        let mut into = Answers::default();
+        answer(
+            &space,
+            &mut Handed::new(),
+            &Question::Chain(key.clone()),
+            &mut into,
+        )
+        .unwrap();
+        into.get::<kind::Chain>(&key)
+            .cloned()
+            .flatten()
+            .and_then(|chain| chain.binding)
+            .map(|binding| binding.id.0)
+    };
+
+    let exact = named(vec![
+        bound("hold-5", &Region::Seat(seat("team", "a/x")), 5),
+        bound("hold-1", &prefix, 1),
+    ]);
+    let covering = named(vec![
+        bound("hold-1", &prefix, 3),
+        bound("hold-9", &prefix, 2),
+    ]);
+
+    assert_eq!(exact, Some("hold-5".to_owned()));
+    assert_eq!(covering, Some("hold-9".to_owned()));
+}

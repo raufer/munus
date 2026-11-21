@@ -123,6 +123,8 @@ questions! {
     /// The chain of holds at the seat a principal acts as, in the capacity it names (§2): none
     /// where it holds no live registration of the seat; else that registration, and the live
     /// binding of the seat that is the hold named, or covers the seat named, where there is one.
+    /// Where several cover the seat named, it is the one of exactly that seat, else the one taken
+    /// first.
     Chain, chain: (crate::shape::parties::Principal, crate::shape::seats::Seat, Option<crate::shape::parties::Capacity>)
         => Option<crate::shape::parties::Chain>;
     /// A hold, by its id (§3.3, rule 3).

@@ -5,6 +5,7 @@
 //! admission over a space that answers from its own state.
 
 pub mod acts;
+mod covered;
 mod guards;
 mod holders;
 mod owing;

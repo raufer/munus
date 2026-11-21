@@ -15,6 +15,7 @@ use crate::admit::entry::{reaction, refused};
 use crate::ledger::budget::{self, Moved};
 use crate::ledger::order::next;
 use crate::parties::acting::{self, Attending};
+use crate::parties::capacity::{self, InCapacity};
 use crate::saying::ending;
 use crate::saying::on::{self, Stands};
 use crate::saying::task;
@@ -23,7 +24,7 @@ use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Bookmark, Carried, Entry, Fact, Id, Meter, Name, Time};
 use crate::shape::machine::Reaction;
 use crate::shape::parties::{Author, Capacity, Principal};
-use crate::shape::seats::{Breaks, Hold, Holder, Lease, Live, Region, Seat};
+use crate::shape::seats::{Breaks, Hold, Lease, Live, Seat};
 use crate::shape::task::{Ending, Task};
 use crate::shape::turn::Served;
 
@@ -212,25 +213,37 @@ pub fn attends<'a, 'r: 'a>(
     Ok(Some(attending))
 }
 
-/// Returns the live binding of `to` that `seat`, attended by `principal`, holds, where it holds
-/// one: how a holder of a seat that parties hold holds a task there (§3.1, §4.4).
+/// Returns the live binding that `seat`, attended by `principal`, holds and whose region covers
+/// `to`, where it holds one: how a holder of a seat that parties hold holds a task there, a hold
+/// of a seat being any that covers it (§3.1, §4.4). The chain is looked up in the capacity of `to`
+/// and its binding read as a capacity is, by `capacity::held`.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the chain is not known; [`Stop::Fault`] for a chain that is another
+/// principal's, or a binding found that is not the seat's or does not cover `to`.
 fn bound<'r>(
     principal: &Principal,
     seat: &Seat,
     to: &Seat,
     round: &mut Round<'r>,
 ) -> Result<Option<&'r Live>, Stop> {
-    let key = (
-        principal.clone(),
-        seat.clone(),
-        Some(Capacity::Seat(to.clone())),
-    );
+    let named = Capacity::Seat(to.clone());
+    let key = (principal.clone(), seat.clone(), Some(named.clone()));
     let Some(chain) = round.need::<kind::Chain>(key)? else {
         return Ok(None);
     };
-    Ok(chain.binding.as_ref().filter(|binding| {
-        binding.holder == Holder::Seat(seat.clone()) && binding.region == Region::Seat(to.clone())
-    }))
+    let Some(attending) = acting::attending(principal, seat, Some(chain))? else {
+        return Ok(None);
+    };
+    match capacity::held(&attending, Some(&named))? {
+        Some(InCapacity::Held {
+            named: _,
+            binding: _,
+            seat: _,
+        }) => Ok(chain.binding.as_ref()),
+        Some(InCapacity::Alone) | None => Ok(None),
+    }
 }
 
 /// Returns whether an act under `binding`, the live binding of `to` that the author's seat holds,

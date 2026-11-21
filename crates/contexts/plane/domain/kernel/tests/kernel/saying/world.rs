@@ -237,7 +237,12 @@ impl World {
         clippy::too_many_lines,
         reason = "one arm for each kind of question, closed"
     )]
-    fn answer(&self, question: &Question, handed: &mut BTreeMap<String, u32>, known: &mut Answers) {
+    pub fn answer(
+        &self,
+        question: &Question,
+        handed: &mut BTreeMap<String, u32>,
+        known: &mut Answers,
+    ) {
         let state = &self.state;
         match question {
             Question::Principal(credential) => known.put::<kind::Principal>(
@@ -254,15 +259,17 @@ impl World {
             Question::Owner(_) => known.put::<kind::Owner>(scope(), Some(principal("owner"))),
             Question::Chain(key) => {
                 let (who, at, capacity) = key;
-                let binding = capacity.as_ref().and_then(|capacity| {
-                    self.live().find(|live| {
-                        live.holder == Holder::Seat(at.clone())
-                            && match capacity {
-                                Capacity::Hold(id) => live.id == *id,
-                                Capacity::Seat(named) => live.region == Region::Seat(named.clone()),
-                                Capacity::Grant(_) => false,
-                            }
-                    })
+                let mut held = self
+                    .live()
+                    .filter(|live| live.holder == Holder::Seat(at.clone()));
+                let binding = capacity.as_ref().and_then(|capacity| match capacity {
+                    Capacity::Hold(id) => held.find(|live| live.id == *id),
+                    Capacity::Seat(named) => held
+                        .filter(|live| munus_kernel::seats::region::covers(&live.region, named))
+                        .min_by_key(|live| {
+                            (live.region != Region::Seat(named.clone()), live.taken)
+                        }),
+                    Capacity::Grant(_) => None,
                 });
                 let chain = self.registration(who, at).map(|registration| Chain {
                     registration: registration.clone(),
