@@ -100,9 +100,16 @@ fn main() -> ExitCode {
 /// repository's root ([`replay::walk::run`]), and says what came of it: each walk that differed
 /// a finding on `out`, the seeds and the census as notes on `err`.
 fn walks(out: &mut impl std::io::Write, err: &mut impl std::io::Write) -> ExitCode {
-    let ran = walked()
-        .and_then(|asked| replay::walk::run::run(Path::new("."), &asked).map_err(|fault| fault.0));
-    let written = match ran {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let asked = match replay::walk::run::Asked::read(&args) {
+        Ok(asked) => asked,
+        Err(refused) => {
+            return writeln!(err, "tool `replay` failed: {refused}")
+                .map_or_else(|_| ExitCode::from(2), |()| ExitCode::from(2));
+        }
+    };
+    let ran = replay::walk::run::run(Path::new("."), &asked);
+    let written = match &ran {
         Ok(said) => said
             .notes
             .first()
@@ -117,43 +124,13 @@ fn walks(out: &mut impl std::io::Write, err: &mut impl std::io::Write) -> ExitCo
                     .iter()
                     .skip(1)
                     .try_for_each(|line| writeln!(err, "note: {line}"))
-            })
-            .map(|()| {
-                if said.findings.is_empty() {
-                    ExitCode::SUCCESS
-                } else {
-                    ExitCode::FAILURE
-                }
             }),
-        Err(failed) => writeln!(err, "tool `replay` failed: {failed}").map(|()| ExitCode::from(2)),
+        Err(fault) => writeln!(err, "tool `replay` failed: {}", fault.0),
     };
-    written.unwrap_or_else(|_| ExitCode::from(2))
-}
-
-/// Reads the command line of a run of walks: `--walk FIRST[-LAST] --steps N --record FOLDER`.
-fn walked() -> Result<replay::walk::run::Asked, String> {
-    let mut args: Vec<String> = std::env::args().skip(1).collect();
-    let refused = |args: &[String]| {
-        format!(
-            "the command line `{}` is not one this command takes. — fix: Give `--walk FIRST[-LAST] --steps N --record FOLDER`.",
-            args.join(" ")
-        )
-    };
-    let seeds = take(&mut args, "--walk").unwrap_or_default();
-    let steps = take(&mut args, "--steps").and_then(|steps| steps.parse().ok());
-    let record = take(&mut args, "--record").filter(|folder| !folder.is_empty());
-    let (first, last) = seeds.split_once('-').unwrap_or((&seeds, &seeds));
-    match (first.parse(), last.parse(), steps, record) {
-        (Ok(first), Ok(last), Some(steps), Some(record)) if args.is_empty() && first <= last => {
-            Ok(replay::walk::run::Asked {
-                first,
-                last,
-                steps,
-                record: PathBuf::from(record),
-            })
-        }
-        (Ok(_) | Err(_), Ok(_) | Err(_), Some(_) | None, Some(_) | None) => Err(refused(&args)),
-    }
+    written.map_or_else(
+        |_| ExitCode::from(2),
+        |()| ExitCode::from(replay::walk::run::exit(&ran)),
+    )
 }
 
 /// Takes `<flag> <value>` out of `args`, where it is given.

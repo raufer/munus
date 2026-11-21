@@ -25,20 +25,30 @@ pub struct Running {
     output: BufReader<ChildStdout>,
 }
 
+/// Returns the command that starts the model of the repository whose root is `root`: its walk,
+/// through `uv`, in its own folder and its own locked environment.
+#[must_use]
+pub fn model(root: &Path) -> Command {
+    let mut command = Command::new("uv");
+    command
+        .args(["run", "--locked", "--quiet", "python", "-B", WALK])
+        .current_dir(root.join(MODEL));
+    command
+}
+
 impl Running {
-    /// Starts the model of the repository whose root is `root`.
+    /// Starts the model by `command`, the model's own ([`model`]) or another, its standard
+    /// input and output piped to the walk.
     ///
     /// # Errors
     ///
-    /// A [`Fault`] where `uv` cannot be started.
-    pub fn start(root: &Path) -> Result<Self, Fault> {
-        let mut child = Command::new("uv")
-            .args(["run", "--locked", "--quiet", "python", "-B", WALK])
-            .current_dir(root.join(MODEL))
+    /// A [`Fault`] where the command cannot be started.
+    pub fn start(mut command: Command) -> Result<Self, Fault> {
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
-            .map_err(|error| Fault(format!("the model cannot be started with `uv`: {error}")))?;
+            .map_err(|error| Fault(format!("the model cannot be started: {error}")))?;
         let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
             return Err(Fault("the model's streams cannot be reached".to_owned()));
         };

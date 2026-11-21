@@ -3,13 +3,16 @@
 //! seeds, replayed against the kernel's driver with every standing read and, after every step,
 //! the fold of the verdicts and the ledger's laws; faults planted in the kernel's state and in
 //! its answers, each found at its step; what reads the kernel's state holds; the walk with a
-//! model that answers from a script; what a run of walks says; and the round trips of a seat's
+//! model that answers from a script; the model as a child process; a run of walks, its command
+//! line, its exit, its judge and what it says; and the round trips of a seat's
 //! words.
 
+mod child;
 mod laws;
 mod live;
 mod plants;
 mod recorded;
+mod run;
 mod said;
 mod state;
 mod words;

@@ -23,10 +23,11 @@ on:
     types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
-  # The advisories and the rules of `main`, which change with no change here,
-  # and the walk of the model and the kernel from fresh seeds.
+  # The advisories and the rules of `main`, which change with no change here.
   schedule:
     - cron: "17 5 * * *"
+  # By hand on `main`: the schedule's jobs, and the walk of the model and the
+  # kernel from fresh seeds, started when the kernel has changed.
   workflow_dispatch:
 
 # A newer push to a pull request cancels the run it supersedes. A run on
@@ -495,9 +496,10 @@ jobs:
         run: '"$RUNNER_TEMP/judge" ci rules --rules "$RUNNER_TEMP/rules.json"'
 
   # The reference model and the kernel walked step for step from seeds that no
-  # run used before, a hundred from the run's number: on the schedule, never
-  # on a change. A walk that differs fails the job, and the walks are kept, so
-  # that each is replayed alone or walked again from its seed (`docs/kit.md`).
+  # run used before, a hundred from the run's number: on a run started by hand
+  # on `main` alone, never on a change or the schedule. A walk that differs
+  # fails the job, and the walks are kept, so that each is replayed alone or
+  # walked again from its seed (`docs/kit.md`).
   walk:
     needs: plan
     if: ${{ contains(needs.plan.outputs.due, 'walk') }}

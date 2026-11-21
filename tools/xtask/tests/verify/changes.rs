@@ -533,8 +533,7 @@ fn the_merged_commit_judged_as_main_s_run_judges_it_has_no_change_to_answer_for(
 /// - for the push to `main`, the jobs due are `plan` and `verify`, against
 ///   `HEAD`;
 /// - for the pull request with no base, `ci plan` exits 2;
-/// - for the schedule, the jobs due are `plan`, `advisories`, `rules` and
-///   `walk`.
+/// - for the schedule, the jobs due are `plan`, `advisories` and `rules`.
 #[test]
 fn the_plan_gives_verify_a_pull_request_s_base_and_on_main_head() {
     let fake = Fake::clean().in_git("M\0README.md\0", "");
@@ -550,5 +549,5 @@ fn the_plan_gives_verify_a_pull_request_s_base_and_on_main_head() {
     assert_eq!(pull_request.out, ["due=plan verify", "against=main"]);
     assert_eq!(main.out, ["due=plan verify", "against=HEAD"]);
     assert_eq!(unbased.exit, Exit::ToolFailed);
-    assert_eq!(scheduled.out, ["due=plan advisories rules walk"]);
+    assert_eq!(scheduled.out, ["due=plan advisories rules"]);
 }

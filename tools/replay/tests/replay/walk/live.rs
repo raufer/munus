@@ -221,6 +221,47 @@ fn a_difference_ends_the_walk_at_its_step_with_both_answers() {
     assert_eq!(told.len(), 15);
 }
 
+/// A step kept before, which the kernel answers as not built on a later replay, is a difference
+/// at that step, and is never withdrawn.
+///
+/// Scenario: a model whose script gives the head and the first two steps of the walk recorded
+/// with the seed 15; a kernel that replays the vector of one step to its end, and the vector of
+/// two steps out of scope at step 1, the step it kept before, where `a check` is not built (§13).
+///
+/// Expected behavior:
+/// - the walk differs at its line 2, step 1: a step kept before is now not built;
+/// - the model is told the walk and that step 1 is kept, and nothing of step 2.
+#[test]
+fn a_step_kept_before_and_not_built_on_a_later_replay_is_a_difference() {
+    let (walk, told) = walked(15, lines(15, 2), &mut |vector| {
+        if vector.steps.len() < 2 {
+            Replayed::Passed { steps: 1 }
+        } else {
+            Replayed::OutOfScope {
+                line: 2,
+                at: "step 1".to_owned(),
+                not_built: "a check".to_owned(),
+            }
+        }
+    });
+
+    assert_eq!(
+        walk.ended,
+        Ended::Differed {
+            line: 2,
+            at: "step 1".to_owned(),
+            why: "an earlier step, kept before, is now not built: a check".to_owned(),
+        }
+    );
+    assert_eq!(
+        told,
+        [
+            json!({"walk": {"seed": 15, "steps": 60}}),
+            json!({"kept": true})
+        ]
+    );
+}
+
 /// Each step of a space whose settings the kernel has not built is withdrawn, counted by the
 /// setting.
 ///

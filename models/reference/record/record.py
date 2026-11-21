@@ -54,6 +54,10 @@ HOLDERS = frozenset("tests/test_vectors.py::" + name for name in (
     "test_every_section_of_the_text_carries_a_vector_or_a_mark",
 ))
 
+# The tests of the walk for the replayer (`record/walk.py`): they walk the model and are no scenarios, and the suite
+# that the report accounts for, `tests/test_*.py`, does not hold them; so they are never recorded.
+WALK = "tests/walk_test.py::"
+
 # ---- the model's inputs, and what each is in the specification's terms ----
 INPUTS = {
     H: ["declare", "take", "assign", "release", "revoke", "heartbeat", "amend_role", "tick", "courier", "outage",
@@ -1200,7 +1204,10 @@ def pytest_configure(config):
 
 
 def pytest_collection_modifyitems(config, items):
-    """Leaves the holders out of the run, since they read what the run writes, and puts each in the report."""
+    """Leaves the holders out of the run, since they read what the run writes, and puts each in the report; and leaves
+    out the walk's own tests (`WALK`), which are no part of the suite the report accounts for."""
+    for item in [item for item in items if item.nodeid.startswith(WALK)]:
+        items.remove(item)
     for item in [item for item in items if item.nodeid in HOLDERS]:
         items.remove(item)
         RESULTS.append(dict(nodeid=item.nodeid, status="excluded",

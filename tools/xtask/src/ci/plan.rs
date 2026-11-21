@@ -8,11 +8,12 @@
 //! | `verify` | on a pull request and on a push to `main` |
 //! | `advisories` | on the schedule, and on a change to a manifest, the lockfile or `deny.toml`, or to the site's manifest or lockfile |
 //! | `rules` | on the schedule: it holds the rules of `main`, which no change moves |
-//! | `walk` | on the schedule: it walks the reference model and the kernel from seeds no run used before, which no change chooses |
+//! | `walk` | on a run started by hand on `main` alone: it walks the reference model and the kernel from seeds no run used before, and is started when the kernel has changed |
 //!
-//! A run started by hand (`workflow_dispatch`) is planned as the schedule's
-//! when its ref is `main`, and refused on any other ref: the schedule's jobs
-//! do not include `verify`, so on a branch such a run would put a green
+//! A run started by hand (`workflow_dispatch`) is planned as the schedule's,
+//! with the walk beside them, when its ref is `main`, and refused on any
+//! other ref: those jobs do not include `verify`, so on a branch such a run
+//! would put a green
 //! `ci-ok` on a commit that `verify` never judged. A refused plan fails, and
 //! so `ci-ok` is red.
 //!
@@ -43,7 +44,10 @@ const ALWAYS: [&str; 1] = ["plan"];
 pub const MAIN: &str = "refs/heads/main";
 
 /// The jobs of the schedule, beside `plan`.
-const SCHEDULED: [&str; 3] = ["advisories", "rules", "walk"];
+const SCHEDULED: [&str; 2] = ["advisories", "rules"];
+
+/// The jobs of a run started by hand on `main` alone, beside the schedule's.
+const BY_HAND: [&str; 1] = ["walk"];
 
 /// The name of a manifest, whose change anywhere in the tree makes the
 /// advisories due.
@@ -85,7 +89,10 @@ pub fn due(
             }
         }
         "schedule" => due.extend(SCHEDULED),
-        "workflow_dispatch" if reference == Some(MAIN) => due.extend(SCHEDULED),
+        "workflow_dispatch" if reference == Some(MAIN) => {
+            due.extend(SCHEDULED);
+            due.extend(BY_HAND);
+        }
         "workflow_dispatch" => {
             return Err(format!(
                 "A run started by hand on `{}` is refused: by hand, only `{MAIN}` is planned, as the schedule's run, which does not verify the change.",
@@ -341,21 +348,21 @@ mod tests {
         assert_eq!(refused, Err(true));
     }
 
-    /// The schedule is due the advisories, the rules and the walk, and an
-    /// event the workflow does not answer is refused.
+    /// The schedule is due the advisories and the rules, and an event the
+    /// workflow does not answer is refused.
     ///
     /// Scenario: a run of the schedule that changes `README.md`, and a run
     /// started by `pull_request_target`.
     ///
     /// Expected behavior:
-    /// - the schedule's run is due `plan`, `advisories`, `rules` and `walk`;
+    /// - the schedule's run is due `plan`, `advisories` and `rules`;
     /// - the run of `pull_request_target` is refused, with a reason that names
     ///   `pull_request_target`.
     #[test]
     fn the_schedule_is_due_the_advisories_and_the_rules_and_another_event_is_refused() {
         assert_eq!(
             due("schedule", None, &change(&["README.md"])),
-            Ok(vec!["plan", "advisories", "rules", "walk"])
+            Ok(vec!["plan", "advisories", "rules"])
         );
         let refused = due("pull_request_target", None, &change(&[]))
             .map_err(|why| why.contains("`pull_request_target`"));
