@@ -364,6 +364,53 @@ fn the_tasks_held_under_a_hold_are_those_whose_custody_s_source_it_is() {
     assert_eq!(binding, Some(vec!["task-2".to_owned()]));
 }
 
+/// The driver answers the last work under a hold as the kernel's fold keeps it, and none for a
+/// hold under which no work came.
+///
+/// Scenario: a space where ana registers `agent/ana` and bo `agent/bo`; `team` states a lease of
+/// 100 that work breaks, and `agent/ana` binds `team/x`; at 20 ana sends `x` to bo as `agent/ana`
+/// in the capacity of that binding (§3.2, work under a hold). The driver is asked the last work
+/// under the binding and under ana's registration.
+///
+/// Expected behavior:
+/// - under the binding, 20;
+/// - under the registration, none.
+#[test]
+fn the_last_work_under_a_hold_is_answered_as_the_fold_keeps_it() {
+    use crate::kernel::tests::{after, unlined};
+    let mut space = after(
+        &unlined(),
+        &[
+            serde_json::json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "agent", "declaration": {"scope": "key", "eligible": "any"}}),
+            serde_json::json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "team", "declaration": {"eligible": "any", "lease": 100}}),
+            serde_json::json!({"do": "act", "act": "take", "by": "ana", "as": null, "seat": "agent/ana"}),
+            serde_json::json!({"do": "act", "act": "take", "by": "bo", "as": null, "seat": "agent/bo"}),
+            serde_json::json!({"do": "act", "act": "take", "by": "ana", "as": "agent/ana", "seat": "team/x"}),
+        ],
+    );
+    let binding = hold_of(&space, "team", "x");
+    space.now = Time(20);
+    let input = serde_json::json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "capacity": binding.0});
+    let taken = crate::kernel::step::<kernel::admit::Admit>(space, input.as_object().unwrap());
+    let Ok(Built::Answered((space, _))) = taken else {
+        panic!("the send was not taken: {taken:?}");
+    };
+    let worked = |under: &Id| {
+        let mut into = Answers::default();
+        answer(
+            &space,
+            &mut Handed::new(),
+            &Question::Worked(under.clone()),
+            &mut into,
+        )
+        .unwrap();
+        into.get::<kind::Worked>(under).copied()
+    };
+
+    assert_eq!(worked(&binding), Some(Some(Time(20))));
+    assert_eq!(worked(&hold_of(&space, "agent", "ana")), Some(None));
+}
+
 /// Among several bindings of the seat acted as that cover the seat named as a capacity, the chain
 /// names the one of exactly that seat, and else the one taken first, whatever their ids.
 ///

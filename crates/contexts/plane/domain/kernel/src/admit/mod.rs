@@ -102,7 +102,7 @@ impl Decider for Admit {
             }
             Stated::Take(Taking::Amendment(id)) => {
                 custody::holding(made, principal, id, now, round, |on, order, _| {
-                    custody::amendment(made, id, &on, order, now)
+                    Ok(custody::amendment(made, id, &on, order, now))
                 })
             }
             Stated::Send(stated) => send::checks(made, stated, principal, now, round),
