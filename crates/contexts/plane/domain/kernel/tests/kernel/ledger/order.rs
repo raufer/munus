@@ -14,7 +14,7 @@ use munus_kernel::shape::ledger::{
     Amount, Appended, Bookmark, Budget, Digest, Effect, Entry, Fact, Generation, Grouped, Id,
     Measure, Meter, Outcome, Revision, Signal, Time,
 };
-use munus_kernel::shape::machine::{Reaction, Refusal};
+use munus_kernel::shape::machine::{Reaction, Refusal, Values};
 use munus_kernel::shape::parties::{Author, Party, Plane};
 use munus_kernel::shape::seats::{Ending, Hold, Holder, Lapse};
 use munus_kernel::shape::turn::{Item, Served};
@@ -101,7 +101,7 @@ impl Walk {
             due.push(entry(
                 place,
                 self.now,
-                Act::Reaction(Reaction::Deadline),
+                Act::Reaction(Reaction::End),
                 Outcome::Applied { due: when },
                 Vec::new(),
             ));
@@ -171,7 +171,7 @@ impl Walk {
         let refusal = Refusal {
             code: name("repeat"),
             rule: None,
-            nearest: Vec::new(),
+            values: Values::None,
         };
         self.apply(due, Err(refusal), Vec::new());
         Move::Verdict
@@ -208,7 +208,7 @@ impl Walk {
         let mut due = vec![entry(
             place,
             self.now,
-            Act::Reaction(Reaction::Status),
+            Act::Reaction(Reaction::Restore),
             Outcome::Applied { due: self.now },
             Vec::new(),
         )];
@@ -221,7 +221,7 @@ impl Walk {
             due.push(entry(
                 place,
                 self.now,
-                Act::Reaction(Reaction::Source),
+                Act::Reaction(Reaction::End),
                 Outcome::Applied { due: self.now },
                 vec![live.id.clone()],
             ));
@@ -319,7 +319,7 @@ fn on_a_walk_the_order_never_runs_back_and_no_hold_of_an_earlier_generation_stay
                     .entries
                     .iter()
                     .rev()
-                    .find(|entry| entry.act == Act::Reaction(Reaction::Status))
+                    .find(|entry| entry.act == Act::Reaction(Reaction::Restore))
                     .unwrap();
                 assert!(
                     own.revision > highest && own.generation > generation,

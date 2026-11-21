@@ -4,7 +4,7 @@
 //! under no rule counted apart from one under a rule of any name.
 
 use kernel::shape::ledger::{Id, Name, Signal, Space, Time};
-use kernel::shape::machine::Refusal;
+use kernel::shape::machine::{Refusal, Values};
 use kernel::shape::seats::{Region, Seat};
 use munus_store_embedded::{Embedded, Memory};
 use store::{Beside, By, Commit, Fact, Guard, Kept, Keys, Ledger, Moved};
@@ -160,7 +160,7 @@ fn a_refusal_under_no_rule_is_counted_apart_from_one_under_a_rule_of_any_name() 
     let refusal = |rule: Option<&str>| Refusal {
         code: Name("full".to_owned()),
         rule: rule.map(|named| Name(named.to_owned())),
-        nearest: Vec::new(),
+        values: Values::None,
     };
 
     let counts: Vec<u64> = [None, Some("none"), None]
@@ -192,7 +192,7 @@ fn counts_from_many_writers_at_once_are_each_answered_once_and_none_is_lost() {
     let refusal = Refusal {
         code: Name("full".to_owned()),
         rule: None,
-        nearest: Vec::new(),
+        values: Values::None,
     };
     let writers: Vec<_> = (0..WRITERS)
         .map(|_| {

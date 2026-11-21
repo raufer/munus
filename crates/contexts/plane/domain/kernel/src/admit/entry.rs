@@ -8,7 +8,7 @@ use crate::acts::Made;
 use crate::ledger::order::next;
 use crate::shape::ask::Verdict;
 use crate::shape::ledger::{Bookmark, Effect, Entry, Fact, Id, Name, Outcome, Time};
-use crate::shape::machine::{Receipt, Refusal};
+use crate::shape::machine::{Receipt, Refusal, Values};
 use crate::shape::parties::Author;
 use crate::shape::turn::Served;
 
@@ -58,24 +58,24 @@ pub fn admitted(
 /// (§8.1): it makes no entry, nothing fell due on its way, and so it carries nothing else.
 #[must_use]
 pub fn refused(code: &str, rule: Option<&str>) -> Verdict {
-    refusal(code, rule, Vec::new())
+    refusal(code, rule, Values::None)
 }
 
 /// The verdict of an act refused with `code` where a lookup missed, with the nearest valid values
 /// (§8.1): it makes no entry, and nothing fell due on its way.
 #[must_use]
 pub fn missed(code: &str, nearest: Vec<Name>) -> Verdict {
-    refusal(code, None, nearest)
+    refusal(code, None, Values::Nearest(nearest))
 }
 
-/// The verdict of a refusal with its code, its rule and its nearest valid values.
-fn refusal(code: &str, rule: Option<&str>, nearest: Vec<Name>) -> Verdict {
+/// The verdict of a refusal with its code, its rule and the values its case asks for.
+fn refusal(code: &str, rule: Option<&str>, values: Values) -> Verdict {
     Verdict {
         due: Vec::new(),
         act: Err(Refusal {
             code: Name(code.into()),
             rule: rule.map(|rule| Name(rule.into())),
-            nearest,
+            values,
         }),
         facts: Vec::new(),
         measures: Vec::new(),

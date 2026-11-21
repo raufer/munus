@@ -893,10 +893,13 @@ jobs:
 
   # The rehearsal of the tag's line, started by hand with `rehearse` and
   # without `publish`, from `main`, after the environment's approval: the
-  # release App's token makes the tag `v0.0.0-rehearsal.<run id>` at this
-  # commit, which no release names, reads it back and deletes it; the job
-  # fails naming the tag if it cannot delete it, and its last step reads, with
-  # the run's own token, that the tag is gone.
+  # release App's token first removes every tag an earlier rehearsal left,
+  # under the rehearsals' own prefix alone, then makes the tag
+  # `v0.0.0-rehearsal.<run id>` at this commit, which no release names, reads
+  # it back and deletes it; the job fails naming the tag if it cannot delete
+  # it, and its last step reads, with the run's own token, that the tag is
+  # gone. With the rule on `v*` tags on, the App alone can delete such a tag,
+  # so a rehearsal run again is what removes one a failed rehearsal left.
   rehearse-tag:
     name: rehearse the tag
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.rehearse && !inputs.publish && github.ref == 'refs/heads/main' && !github.event.repository.private }}
@@ -924,16 +927,25 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
       - id: tag
-        name: Make the rehearsal's tag at this commit, read it back, and delete it
+        name: Remove what an earlier rehearsal left, make the rehearsal's tag at this commit, read it back, and delete it
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           TAG: v0.0.0-rehearsal.${{ github.run_id }}
           SHA: ${{ github.sha }}
         run: |
+          # What an earlier rehearsal left: the tags under the rehearsals' own
+          # prefix, and no other.
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.0.0-rehearsal." --jq '.[].ref' > left.txt
+          while read -r ref; do
+            case "$ref" in
+              refs/tags/v0.0.0-rehearsal.*) gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/$ref" ;;
+              *) echo "The rehearsal reads \`$ref\` under its prefix, and removes nothing but its own tags."; exit 1 ;;
+            esac
+          done < left.txt
           gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" > /dev/null
           if ! made=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha); then made=nothing; fi
           if ! gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG"; then
-            echo "The rehearsal's tag \`$TAG\` could not be deleted: delete it by hand."
+            echo "The rehearsal's tag \`$TAG\` could not be deleted: run a rehearsal again, which removes what an earlier one left."
             exit 1
           fi
           if [ "$made" != "$SHA" ]; then
@@ -946,7 +958,7 @@ jobs:
           TAG: v0.0.0-rehearsal.${{ github.run_id }}
         run: |
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
-            echo "The rehearsal's tag \`$TAG\` is still there: delete it by hand."
+            echo "The rehearsal's tag \`$TAG\` is still there: run a rehearsal again, which removes what an earlier one left."
             exit 1
           fi
           echo "The rehearsal's tag \`$TAG\` was made by the release App, read back, and deleted."

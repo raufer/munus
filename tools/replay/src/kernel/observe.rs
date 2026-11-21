@@ -14,7 +14,7 @@ use kernel::shape::act::Act;
 use kernel::shape::ask::Verdict;
 use kernel::shape::envelope::{Kind, Said};
 use kernel::shape::ledger::{Entry, Fact, Outcome};
-use kernel::shape::machine::Reaction;
+use kernel::shape::machine::Values;
 use kernel::shape::parties::{Author, Capacity, Party};
 use kernel::shape::seats::{Ending, Hold, Holder, Lapse, Region};
 use kernel::shape::task::{By, Custodian, Ending as Ended, Reason, Task};
@@ -39,10 +39,8 @@ pub fn observation(verdict: &Verdict) -> Result<Observation, Fault> {
             if let Some(rule) = &refusal.rule {
                 said.insert("rule".to_owned(), json!(rule.0));
             }
-            if !refusal.nearest.is_empty() {
-                let nearest: Vec<&str> =
-                    refusal.nearest.iter().map(|name| name.0.as_str()).collect();
-                said.insert("nearest".to_owned(), json!(nearest));
+            if let Some((key, value)) = values(&refusal.values) {
+                said.insert(key.to_owned(), value);
             }
             ("refused", Some(Value::Object(said)))
         }
@@ -83,21 +81,13 @@ fn entry(entry: &Entry, verdict: &Verdict) -> Result<Value, Fault> {
             Ok(json!({"kind": kind, "id": effect.fact.0}))
         })
         .collect::<Result<Vec<_>, Fault>>()?;
-    let mut declared: Vec<Value> = entry
-        .declared
-        .said
-        .iter()
-        .map(|said| match said {
-            Said::Name(name) => json!(name.0),
-            Said::Seat(seat) => json!(text(seat)),
-        })
-        .collect();
+    let mut declared: Vec<Value> = entry.declared.said.iter().map(said).collect();
     let mut fields = entry.declared.fields.clone();
     fields.sort();
     declared.extend(
         fields
-            .into_iter()
-            .map(|(name, value)| json!([name.0, value])),
+            .iter()
+            .map(|(name, value)| json!([name.0, said(value)])),
     );
     if !entry.declared.budgets.is_empty() {
         return Err(Fault(
@@ -114,6 +104,30 @@ fn entry(entry: &Entry, verdict: &Verdict) -> Result<Value, Fault> {
         "outcome": outcome(entry.outcome),
         "effects": effects,
     }))
+}
+
+/// One thing an act stated, as `declared` writes it (§1.1).
+fn said(said: &Said) -> Value {
+    match said {
+        Said::Name(name) => json!(name.0),
+        Said::Seat(seat) => json!(text(seat)),
+        Said::Number(number) => json!(number),
+    }
+}
+
+/// The values a refusal carries, by the kit's key for their kind; none where it carries none, or
+/// no nearest name (§8.1, §13).
+fn values(values: &Values) -> Option<(&'static str, Value)> {
+    match values {
+        Values::None => None,
+        Values::Nearest(names) if names.is_empty() => None,
+        Values::Nearest(names) => {
+            Some(("nearest", names.iter().map(|name| json!(name.0)).collect()))
+        }
+        Values::Recorded(id) => Some(("recorded", json!(id.0))),
+        Values::Left(left) => Some(("left", json!(left.0))),
+        Values::Holders(holders) => Some(("holders", holders.iter().map(holder).collect())),
+    }
 }
 
 /// The kind of `fact`, as an effect names it, where its id is `id`.
@@ -184,19 +198,7 @@ const fn act(act: Act) -> &'static str {
         Act::Grant => "grant",
         Act::Open => "open",
         Act::Redact => "redact",
-        Act::Reaction(reaction) => match reaction {
-            Reaction::Hand => "hand",
-            Reaction::Wake => "wake",
-            Reaction::Pass => "pass",
-            Reaction::Deadline | Reaction::Lease | Reaction::Term | Reaction::Source => "end",
-            Reaction::Close => "close",
-            Reaction::TakeBack => "take back",
-            Reaction::SetAside => "set aside",
-            Reaction::Default => "apply default",
-            Reaction::Breach => "record breach",
-            Reaction::Status => "change status",
-            Reaction::Reveal => "reveal",
-        },
+        Act::Reaction(reaction) => reaction.word(),
     }
 }
 
@@ -315,10 +317,7 @@ fn hold_read(
             "the kit's words for a hold of a region are not spelled".to_owned(),
         ));
     };
-    let holder = match holder {
-        Holder::Principal(principal) => json!(principal.0.0),
-        Holder::Seat(seat) => json!(text(seat)),
-    };
+    let holder = self::holder(holder);
     let (live, ended, ended_at) = match hold {
         Hold::Live(_) => (true, Value::Null, Value::Null),
         Hold::Ended(ended) => (false, json!(ending(&ended.ending)?), json!(ended.ended.0)),
@@ -341,6 +340,14 @@ fn hold_read(
         fields.insert("token".to_owned(), Value::Object(token));
     }
     Ok(read)
+}
+
+/// Who holds, as the kit writes it: a principal by its name, a seat as `<role>/<point>`.
+fn holder(holder: &Holder) -> Value {
+    match holder {
+        Holder::Principal(principal) => json!(principal.0.0),
+        Holder::Seat(seat) => json!(text(seat)),
+    }
 }
 
 /// How a hold ended, as the kit writes it.
