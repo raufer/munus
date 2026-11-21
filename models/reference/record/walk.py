@@ -153,16 +153,23 @@ def seat_of(text):
 
 def in_reach(w, raw, b):
     """Whether the hold `b` is among what `raw` brings up to date by the text (§8.1, step 4, with §2): the fact it
-    names, its author's chain at the seat it acts as, the registration and what that seat holds, or a hold that covers
-    the place a take would take."""
+    names, by its id or as its capacity; its author's chain at the seat it acts as, the registration by which it attends
+    it and the binding that seat holds of the capacity it names; or a hold that covers the place a take would take."""
     if b["id"] in (raw.get("hold"), raw.get("capacity")):
         return True
     acting = seat_of(raw.get("as"))
-    if acting is not None:
+    if acting is not None and acting[0] in w.roles:
         role, point = acting
-        if b["holder"] == raw.get("by") and b["role"] == role and H.covers(w.roles[role]["match"], b["region"], point):
+
+        def registers(x):
+            return (x["holder"] == raw.get("by") and x["role"] == role
+                    and H.covers(w.roles[role]["match"], x["region"], point))
+        if registers(b):
             return True
-        if b["holder"] == acting:
+        lent = seat_of(raw.get("capacity"))
+        if (lent is not None and b["holder"] == acting and b["role"] == lent[0] and lent[0] in w.roles
+                and H.covers(w.roles[lent[0]]["match"], b["region"], lent[1])
+                and any(x["live"] and registers(x) for x in w.bindings.values())):
             return True
     place = seat_of(raw.get("seat")) if raw.get("act") == "take" else None
     if place is not None and b["role"] == place[0] and place[0] in w.roles:

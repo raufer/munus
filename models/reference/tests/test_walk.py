@@ -272,20 +272,25 @@ def test_a_step_that_ends_a_hold_outside_its_chain_and_its_place_is_known_and_on
 
     Scenario: `agent` declared, and `review` with a term of 300; p2 registers `agent/k2` and binds `review/x` as that
     seat, and p3 registers `agent/k3`; at 400, when p2's binding is past its term: p2's take of `agent/k4` in its own
-    name, which names neither that binding nor its place; p3's take of `review/x` as `agent/k3`, whose place the binding
-    covers; and p2's take of `review/y` as `agent/k2`, whose seat holds the binding (§2; §8.1, step 4).
+    name; p2's take of `review/y` as `agent/k2`, whose seat holds the binding, which it names in no capacity; and
+    p3's take of `review/x` as `agent/k3`, whose place the binding covers. Beside them, `agent` with a term of 300,
+    and p2's take of `review/y` as `agent/k2` at 400, when its own registration, its chain, is past its term (§2;
+    §8.1, step 4).
 
     Expected behavior:
-    - p2's take of `agent/k4` is known, by the clause of §8.1, step 4;
-    - p3's take of `review/x` and p2's of `review/y` are not.
+    - p2's take of `agent/k4`, and of `review/y` beside its binding, are known, by the clause of §8.1, step 4;
+    - p3's take of `review/x`, and p2's beside its own registration past its term, are not.
     """
     w = state([rule("agent", {"scope": "key", "eligible": "any"}), rule("review", {"eligible": "any", "term": 300}),
                take("p2", "agent/k2"), take("p2", "review/x", "agent/k2"), take("p3", "agent/k3"),
                {"do": "time", "advance": 400}])
+    chained = state([rule("agent", {"scope": "key", "eligible": "any", "term": 300}), rule("review", {"eligible": "any"}),
+                     take("p2", "agent/k2"), {"do": "time", "advance": 400}])
 
     assert WALK.known(w, take("p2", "agent/k4")) == WALK.CHAIN
+    assert WALK.known(w, take("p2", "review/y", "agent/k2")) == WALK.CHAIN
     assert WALK.known(w, take("p3", "review/x", "agent/k3")) is None
-    assert WALK.known(w, take("p2", "review/y", "agent/k2")) is None
+    assert WALK.known(chained, take("p2", "review/y", "agent/k2")) is None
 
 
 def test_a_step_the_model_refuses_from_an_earlier_act_s_world_is_known():
