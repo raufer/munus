@@ -9,11 +9,12 @@ use munus_kernel::project::{Project, Read, Reader, Seen, Thing};
 use munus_kernel::seats::declare::{self, Declaration};
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ask::{Answers, NotBuilt, kind};
-use munus_kernel::shape::ledger::{Fact, Generation, Id, Revision, Time};
+use munus_kernel::shape::ledger::{Fact, Generation, Id, Revision, Signal, Time};
 use munus_kernel::shape::parties::{Author, Chain, Credential};
 use munus_kernel::shape::seats::{
-    Breaks, Eligible, Ended, Ending, Hold, Holder, Lease, Live, Places, Region, Role, Token,
+    Breaks, Eligible, Ended, Ending, Hold, Holder, Lease, Live, Places, Region, Role, Seat, Token,
 };
+use munus_kernel::shape::turn::{Item, Served};
 
 use crate::talk::{
     at, converse, declaration, kinds, made, name, principal, refusal, registration, scope, seat,
@@ -21,19 +22,20 @@ use crate::talk::{
 };
 
 /// bo's take of `team/x`, made as `agent/bo`, under the id `t1`.
-fn bind() -> Made {
+pub fn bind() -> Made {
     made(
         "bo",
         Some(seat("agent", "bo")),
         "t1",
         Stated::Take(Taking::Seat(Take {
             seat: seat("team", "x"),
+            incarnation: None,
         })),
     )
 }
 
 /// The role `team`, whose seats are not keys, any principal eligible, of `upper` places.
-fn team(upper: u32) -> Role {
+pub fn team(upper: u32) -> Role {
     declare::role(
         name("team"),
         &Declaration {
@@ -56,18 +58,20 @@ fn team_with(change: impl FnOnce(&mut Role)) -> Role {
 }
 
 /// `agent/<who>`'s live binding of `team/x`, made at revision `revision`, of one place.
-fn binding(who: &str, revision: u64) -> Live {
+pub fn binding(who: &str, revision: u64) -> Live {
     Live {
         id: Id(format!("{who}'s binding")),
         holder: Holder::Seat(seat("agent", who)),
         region: Region::Seat(seat("team", "x")),
         units: 1,
+        limit: Some(1),
         generation: Generation(1),
         token: Token {
             generation: Generation(1),
             revision: Some(Revision(revision)),
         },
         began: Time(0),
+        taken: Revision(revision),
         renewed: Time(0),
         source: None,
     }
@@ -76,7 +80,7 @@ fn binding(who: &str, revision: u64) -> Live {
 /// A world for bo's take of `team/x` as `agent/bo`, which bo attends by a registration taken at
 /// revision 3: `team` declared as `role`, the seat held by `holders`, with `begun` holds begun
 /// there, and the answers read at revision 6.
-fn binding_world(role: Option<Role>, holders: Vec<Hold>, begun: u64) -> Answers {
+pub fn binding_world(role: Option<Role>, holders: Vec<Hold>, begun: u64) -> Answers {
     let (bo, x) = (seat("agent", "bo"), seat("team", "x"));
     let mut world = world(&["bo", "cy"], "t1", std::slice::from_ref(&bo));
     world.put::<kind::Chain>(
@@ -88,27 +92,30 @@ fn binding_world(role: Option<Role>, holders: Vec<Hold>, begun: u64) -> Answers 
     );
     world.put::<kind::Chain>((principal("cy"), bo, None), None);
     world.put::<kind::Role>(name("team"), role);
-    world.put::<kind::Holders>(x.clone(), holders);
+    world.put::<kind::Role>(name("agent"), Some(crate::talk::agent()));
+    world.put::<kind::Roles>((), vec![name("agent"), name("team")]);
+    world.put::<kind::Holders>(x.clone(), holders.clone());
+    world.put::<kind::Overlapping>(Region::Seat(x.clone()), holders);
     for who in ["bo", "cy"] {
         world.put::<kind::Revoked>((principal(who), scope()), false);
         world.put::<kind::Offered>((x.clone(), principal(who)), false);
     }
-    world.put::<kind::Begun>(x, begun);
+    world.put::<kind::Begun>(Region::Seat(x), begun);
     world.put::<kind::Revision>((), at(6));
     world.put::<kind::Made>((name("hold"), 1), Id("hold-5".to_owned()));
     world
 }
 
 /// A take made as an agent's seat its taker attends begins a binding of the seat, held by the
-/// agent's seat, in three rounds.
+/// agent's seat, in four rounds.
 ///
 /// Scenario: bo, attending `agent/bo`, takes `team/x` as that seat at time 0, where `team` is
 /// declared with one place for any principal, its seats no keys, no hold covers `team/x` or has
 /// begun there, and the answers are read at revision 6 (§2, §3.1).
 ///
 /// Expected behavior:
-/// - its rounds are, by kind, `Principal`, then `Entry`, then `Role`, `Chain`, `Holders`,
-///   `Revoked`, `Begun`, `Revision` and `Made`;
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Role`, `Chain`, the role of the
+///   seat it is made as, `Revoked`, `Revision` and `Made`, then `Overlapping` and `Begun`;
 /// - its entry is admitted at revision 7, by bo as `agent/bo` with no capacity, whose effect is
 ///   `hold-5`;
 /// - it begins `hold-5`, a live binding of `team/x` held by `agent/bo`, of one unit, at
@@ -123,7 +130,8 @@ fn a_take_made_as_an_agent_s_seat_begins_a_binding_held_by_that_seat() {
         [
             "Principal",
             "Entry",
-            "Role Chain Holders Revoked Begun Revision Made"
+            "Role Chain Role Revoked Revision Made",
+            "Overlapping Begun"
         ]
     );
     let entry = verdict.act.clone().unwrap();
@@ -231,11 +239,13 @@ fn a_take_made_as_a_seat_not_attended_is_refused_not_holder_and_otherwise_as_a_t
     let mut of_agent = bind();
     of_agent.stated = Stated::Take(Taking::Seat(Take {
         seat: seat("agent", "ana"),
+        incarnation: None,
     }));
     let mut agent_world = binding_world(None, vec![], 0);
     agent_world.put::<kind::Role>(name("agent"), Some(crate::talk::agent()));
     agent_world.put::<kind::Holders>(seat("agent", "ana"), Vec::new());
-    agent_world.put::<kind::Begun>(seat("agent", "ana"), 0);
+    agent_world.put::<kind::Overlapping>(Region::Seat(seat("agent", "ana")), Vec::new());
+    agent_world.put::<kind::Begun>(Region::Seat(seat("agent", "ana")), 0);
     let declarer = team_with(|role| role.eligible = Eligible::Declarer);
     let cases = [
         (by_cy, cy_revoked, "not_holder"),
@@ -254,18 +264,21 @@ fn a_take_made_as_a_seat_not_attended_is_refused_not_holder_and_otherwise_as_a_t
     }
 }
 
-/// Each check that a binding meets and that is not built stops its take as not built, and never
-/// passes it.
+/// Each check that a binding meets is decided, and none stops its take as not built.
 ///
 /// Scenario: a table of bo's take of `team/x` as `agent/bo`, each with one thing changed: `team`
-/// names cy alone as eligible; it states a lease, a term, or a delay; `agent/bo` already binds
-/// `team/x`; or cy's binding fills its one place. What varies is that thing.
+/// names cy alone as eligible; it states a lease, a term, or a delay, with nothing yet due;
+/// `agent/bo` already binds `team/x`; or cy's binding fills its one place (§3.2; §3.3, rules 1
+/// and 2). What varies is that thing.
 ///
 /// Expected behavior:
-/// - each stops as not built, at the check it changed, in words that name it, and gives no
-///   verdict.
+/// - the take where cy alone is eligible is refused `not_eligible`;
+/// - with a lease, a term or a delay, it is admitted and begins `hold-5`;
+/// - where `agent/bo` already binds `team/x`, it is admitted and renews that binding, at its own
+///   id and generation;
+/// - where cy's binding fills the place, it is refused `full`, naming `agent/cy` as the holder.
 #[test]
-fn each_check_a_binding_meets_and_that_is_not_built_stops_its_take() {
+fn each_check_a_binding_meets_is_decided_and_none_stops_its_take() {
     let named = team_with(|role| role.eligible = Eligible::Principals(vec![principal("cy")]));
     let leased = team_with(|role| {
         role.lease = Some(Lease {
@@ -275,44 +288,57 @@ fn each_check_a_binding_meets_and_that_is_not_built_stops_its_take() {
     });
     let termed = team_with(|role| role.term = Some(Time(60)));
     let delayed = team_with(|role| role.delay = Some(Time(60)));
-    let lasting = "a binding whose role states a lease, a term or a delay";
+    let mut leased = binding_world(Some(leased), vec![], 0);
+    leased.put::<kind::Signal>((Signal::Heartbeat, Id("bo's hold".to_owned())), None);
+    let outcome = |world: &Answers| {
+        let (verdict, _) = converse::<Admit>(&bind(), world);
+        let verdict = verdict.unwrap();
+        match &verdict.act {
+            Ok(_) => verdict.facts.iter().find_map(|fact| match fact {
+                Fact::Hold(Hold::Live(live)) => {
+                    Some(format!("{} {}", live.id.0, live.generation.0))
+                }
+                Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => {
+                    None
+                }
+            }),
+            Err(refusal) => Some(format!("{} {:?}", refusal.code.0, refusal.values)),
+        }
+    };
     let cases = [
-        (
-            binding_world(Some(named), vec![], 0),
-            "who may bind, where the role names those eligible",
-        ),
-        (binding_world(Some(leased), vec![], 0), lasting),
-        (binding_world(Some(termed), vec![], 0), lasting),
-        (binding_world(Some(delayed), vec![], 0), lasting),
+        (binding_world(Some(named), vec![], 0), "not_eligible None"),
+        (leased, "hold-5 1"),
+        (binding_world(Some(termed), vec![], 0), "hold-5 1"),
+        (binding_world(Some(delayed), vec![], 0), "hold-5 1"),
         (
             binding_world(Some(team(3)), vec![Hold::Live(binding("bo", 4))], 1),
-            "a binding's renewal, of a seat its seat already holds",
+            "bo's binding 1",
         ),
         (
             binding_world(Some(team(1)), vec![Hold::Live(binding("cy", 4))], 1),
-            "a full seat's holders, in a refusal",
+            "full Holders([Seat(Seat { space: Space(Name(\"work\")), role: Name(\"agent\"), point: Name(\"cy\") })])",
         ),
     ];
 
-    for (world, why) in cases {
-        let (decided, _) = converse::<Admit>(&bind(), &world);
-        assert_eq!(decided.map(|_| ()), Err(NotBuilt(why)), "{why}");
+    for (world, expected) in cases {
+        assert_eq!(outcome(&world).as_deref(), Some(expected));
     }
 }
 
-/// A binding of a seat whose `places` has no upper end stops as not built where it crosses
-/// another hold, and lands where it crosses none.
+/// A binding of a seat whose `places` has no upper end crosses the hold it meets, served to each
+/// holder as a `crossing`, and lands alone where it meets none.
 ///
 /// Scenario: bo takes `team/x` as `agent/bo`, where `team`'s `places` is `any`, from 0 with no
-/// upper end: once while cy's seat binds `team/x`, which the model answers by serving a
-/// `crossing` to each holder's head, and once while no hold covers it (§3.1, §4.6, §8.1).
+/// upper end: once while cy's seat binds `team/x`, and once while no hold covers it (§3.1; §3.3,
+/// rule 6; §4.6's table).
 ///
 /// Expected behavior:
-/// - beside cy's binding, the take stops as not built, a take that crosses another hold, and
-///   gives no verdict;
-/// - beside none, it is admitted and begins a live binding of `team/x` held by `agent/bo`.
+/// - beside cy's binding, it is admitted, and serves `agent/cy`'s head a `crossing` naming the
+///   new hold `hold-5` and `agent/bo`'s head one naming cy's binding;
+/// - beside none, it is admitted, serves nothing, and begins a live binding of `team/x` held by
+///   `agent/bo`.
 #[test]
-fn a_binding_that_crosses_another_hold_stops_as_not_built_and_one_that_crosses_none_lands() {
+fn a_binding_that_crosses_another_hold_serves_a_crossing_to_each_holder_and_one_alone_lands() {
     let any = team_with(|role| {
         role.places = Places {
             lower: 0,
@@ -324,14 +350,21 @@ fn a_binding_that_crosses_another_hold_stops_as_not_built_and_one_that_crosses_n
     let (crossing, _) = converse::<Admit>(&bind(), &beside_cy);
     let (alone, _) = converse::<Admit>(&bind(), &binding_world(Some(any), vec![], 0));
 
+    let served = |seat: Seat, fact: &str| Served {
+        seat,
+        word: Item::Crossing,
+        fact: Id(fact.to_owned()),
+    };
     assert_eq!(
-        crossing.map(|_| ()),
-        Err(NotBuilt(
-            "a take that crosses another hold, served to each holder as a `crossing`"
-        ))
+        crossing.map(|verdict| verdict.heads),
+        Ok(vec![
+            served(seat("agent", "cy"), "hold-5"),
+            served(seat("agent", "bo"), "cy's binding"),
+        ])
     );
-    let facts = alone.unwrap().facts;
-    let [Fact::Hold(Hold::Live(live))] = facts.as_slice() else {
+    let alone = alone.unwrap();
+    assert_eq!(alone.heads, []);
+    let [Fact::Hold(Hold::Live(live))] = alone.facts.as_slice() else {
         panic!("no hold begun");
     };
     assert_eq!(

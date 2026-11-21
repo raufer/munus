@@ -41,6 +41,8 @@ pub fn observation(verdict: &Verdict) -> Result<Observation, Fault> {
             }
             if let Some((key, value)) = values(&refusal.values) {
                 said.insert(key.to_owned(), value);
+            } else if refusal.code.0 == UNDECLARED {
+                said.insert("nearest".to_owned(), json!([]));
             }
             ("refused", Some(Value::Object(said)))
         }
@@ -142,6 +144,10 @@ fn said(said: &Said) -> Value {
         Said::Number(number) => json!(number),
     }
 }
+
+/// The code of a name that is not declared, whose refusal states its nearest valid names even
+/// where none is near, as the kit writes it (§8.1); a capacity not held states none then.
+const UNDECLARED: &str = "undeclared";
 
 /// The values a refusal carries, by the kit's key for their kind; none where it carries none, or
 /// no nearest name (§8.1, §13).
@@ -348,10 +354,19 @@ fn hold_read(
         Hold::Live(live) => (&live.holder, &live.region, live.generation, live.units),
         Hold::Ended(ended) => (&ended.holder, &ended.region, ended.generation, ended.units),
     };
-    let Region::Seat(seat) = region else {
-        return Err(Fault(
-            "the kit's words for a hold of a region are not spelled".to_owned(),
-        ));
+    let seat = match region {
+        Region::Seat(seat) => text(seat),
+        Region::Prefix {
+            space: _,
+            role,
+            prefix,
+        } => format!("{}/{}", role.0, prefix.0),
+        Region::Interval { .. } | Region::All { .. } => {
+            return Err(Fault(
+                "the kit's words for a hold of an interval or of every seat are not spelled"
+                    .to_owned(),
+            ));
+        }
     };
     let holder = self::holder(holder);
     let (live, ended, ended_at) = match hold {
@@ -359,7 +374,7 @@ fn hold_read(
         Hold::Ended(ended) => (false, json!(ending(&ended.ending)?), json!(ended.ended.0)),
     };
     let mut read = json!({
-        "seat": text(seat), "holder": holder, "live": live, "ended": ended,
+        "seat": seat, "holder": holder, "live": live, "ended": ended,
         "ended_at": ended_at, "generation": generation.0, "units": units,
     });
     if live && let Value::Object(fields) = &mut read {

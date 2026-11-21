@@ -78,12 +78,14 @@ impl World {
         for who in agents {
             let take = Take {
                 seat: seat("agent", who),
+                incarnation: None,
             };
             world.must(who, None, Stated::Take(Taking::Seat(take)));
         }
         for who in reviewers {
             let take = Take {
                 seat: seat("review", "space"),
+                incarnation: None,
             };
             world.must(
                 who,
@@ -280,8 +282,8 @@ impl World {
                     .facts
                     .values()
                     .filter(|fact| match fact {
-                        Fact::Hold(Hold::Live(live)) => live.region == Region::Seat(at.clone()),
-                        Fact::Hold(Hold::Ended(ended)) => ended.region == Region::Seat(at.clone()),
+                        Fact::Hold(Hold::Live(live)) => live.region == *at,
+                        Fact::Hold(Hold::Ended(ended)) => ended.region == *at,
                         Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => false,
                     })
                     .count();
@@ -305,8 +307,19 @@ impl World {
                     .collect();
                 known.put::<kind::Held>(at.clone(), held);
             }
+            Question::Overlapping(at) => {
+                let met = self
+                    .live()
+                    .filter(|live| munus_kernel::seats::region::overlaps(&live.region, at))
+                    .map(|live| Hold::Live(live.clone()))
+                    .collect();
+                known.put::<kind::Overlapping>(at.clone(), met);
+            }
             Question::Role(named) => {
                 known.put::<kind::Role>(named.clone(), state.roles.get(named).cloned());
+            }
+            Question::Roles(()) => {
+                known.put::<kind::Roles>((), state.roles.keys().cloned().collect());
             }
             Question::Rules(key) => {
                 let mut lines = vec![line("repeats")];

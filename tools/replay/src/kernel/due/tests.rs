@@ -111,8 +111,8 @@ fn a_step_of_time_moves_the_clock_and_nothing_else() {
     );
 }
 
-/// What names a task past its deadline, or a hold past its lease, stops as not built, and what
-/// names neither is answered.
+/// What names a task past its deadline, or a hold past its lease, stops as not built, what
+/// names neither is answered, and a take applies what fell due on the holds of its place.
 ///
 /// Scenario: the space of `sent`, read after 20 seconds, when nothing is due, and after 40,
 /// when the task's deadline of 30 has passed and cy's lease of 50 has not; and after 60, when
@@ -122,8 +122,8 @@ fn a_step_of_time_moves_the_clock_and_nothing_else() {
 /// - after 20, the task reads as waiting, and bo's seat reads;
 /// - after 40, the task's read and bo's seat's read, which counts it, stop as not built, in the
 ///   words of a task past its deadline, and cy's hold still reads;
-/// - after 60, the read of cy's hold and dee's take each stop, in the words of a hold past its
-///   lease or its term.
+/// - after 60, the read of cy's hold stops, in the words of a hold past its lease or its term;
+/// - dee's take is admitted, after the end of cy's hold, applied as due at 50.
 #[test]
 fn what_names_a_fact_past_its_due_time_stops_and_what_names_none_is_answered() {
     let at = |seconds: u64| {
@@ -158,12 +158,23 @@ fn what_names_a_fact_past_its_due_time_stops_and_what_names_none_is_answered() {
         lapsed,
         &step(&json!({"do": "act", "act": "take", "by": "dee", "as": null, "seat": "desk/cy"})),
     );
+    let Ok(Built::Answered((_, taken))) = answered else {
+        panic!("not taken: {answered:?}");
+    };
+    let words = |field: &str| -> Vec<Value> {
+        taken
+            .entries
+            .iter()
+            .map(|entry| entry[field].clone())
+            .collect()
+    };
     assert_eq!(
-        answered.ok().and_then(|sent| match sent {
-            Built::NotBuilt(what) => Some(what),
-            Built::Answered(_) => None,
-        }),
-        Some("act take: what fell due on a hold past its lease or its term".to_owned())
+        (taken.outcome.as_str(), words("act"), words("due")),
+        (
+            "admitted",
+            vec![json!("end"), json!("take")],
+            vec![json!(50), Value::Null]
+        )
     );
 }
 

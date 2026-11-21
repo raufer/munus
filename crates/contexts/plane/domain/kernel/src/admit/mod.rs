@@ -5,25 +5,29 @@
 //! is known lets it name: the principal, then the entry under the act's id alone (§8.1, step 2),
 //! then all the act needs at once. Its second half makes the checks in the order of §8.1, each
 //! read taken with [`Round::need`]: the steps every act shares here, and each act's own in its
-//! module: `rule`, `take` of a seat and `send`; what every act on a task shares in `task`; the
-//! acts of a task's holder in `custody`; its sender's and a redrive in `owed`; `attend`; and a
-//! cost's record in `cost`. Each clause it calls lives in its section's folder. Where a
-//! lookup misses, [`nearest`] picks the nearest of the values that the section gives as valid.
+//! module: `rule`, `take` of a seat, `send` and `hold`, and what falls due on the holds an act
+//! names in `due`; what every act on a task shares in `task`; the acts of a task's holder in
+//! `custody`; its sender's and a redrive in `owed`; `attend`; and a cost's record in `cost`. Each
+//! clause it calls lives in its section's folder. Where a lookup misses, [`nearest`] picks the
+//! nearest of the values that the section gives as valid.
 //!
 //! A signal has a decider of its own, a file each, whose `Happened` is the signal as the section
-//! that builds it makes it and whose output is a `Heard`: [`pull`] for a pull, [`cursor`] for a
-//! cursor.
+//! that builds it makes it and whose output is a `Heard`: [`beat`] for a heartbeat, [`pull`] for
+//! a pull, [`cursor`] for a cursor.
 //!
 //! Admission is built in part. A check that an act meets and that is not built stops the act as
 //! not built ([`NotBuilt`]), and never passes it: so a vector is out of scope where the kernel
 //! cannot yet decide it, and nothing is admitted on a check that nobody made.
 
 mod attend;
+pub mod beat;
 mod cost;
 pub mod cursor;
 mod custody;
+mod due;
 mod endings;
 mod entry;
+mod hold;
 pub mod nearest;
 mod owed;
 pub mod pull;
@@ -77,7 +81,12 @@ impl Decider for Admit {
             Stated::Witness(Witnessed::Cost(stated)) => {
                 cost::reads(made, stated, principal, round);
             }
-            Stated::Release(Releasing::Hold(_)) | Stated::Revoke(_) => {}
+            Stated::Release(Releasing::Hold(release)) => {
+                hold::reads(made, &release.hold, principal, round);
+            }
+            Stated::Revoke(Revoking::Hold(revoke)) => {
+                hold::reads(made, &revoke.hold, principal, round);
+            }
         }
     }
 
@@ -130,11 +139,11 @@ impl Decider for Admit {
                     endings::release(made, id, on, order, now)
                 })
             }
-            Stated::Release(Releasing::Hold(_)) => {
-                Err(Stop::NotBuilt(NotBuilt("a release of a hold")))
+            Stated::Release(Releasing::Hold(stated)) => {
+                hold::release(made, stated, principal, now, round)
             }
-            Stated::Revoke(Revoking::Hold(_)) => {
-                Err(Stop::NotBuilt(NotBuilt("a revoke of a hold")))
+            Stated::Revoke(Revoking::Hold(stated)) => {
+                hold::revoke(made, stated, principal, now, round)
             }
         }
     }

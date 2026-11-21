@@ -8,7 +8,9 @@ use munus_kernel::parties::{acting, capacity};
 use munus_kernel::project::{Project, Read, Reader, Seen, Thing};
 use munus_kernel::seats::declare::{self, Declaration};
 use munus_kernel::shape::ask::{Answers, Fault, NotBuilt, Stop, kind};
-use munus_kernel::shape::ledger::{Digest, Generation, Grouped, Id, Measure, Name, Revision, Time};
+use munus_kernel::shape::ledger::{
+    Digest, Generation, Grouped, Id, Measure, Name, Revision, Signal, Time,
+};
 use munus_kernel::shape::machine::{Refusal, Values};
 use munus_kernel::shape::parties::{Author, Capacity, Chain, Credential, Party};
 use munus_kernel::shape::seats::{
@@ -38,12 +40,14 @@ fn binding(id: &str, who: &str, point: &str) -> Live {
         holder: Holder::Seat(seat("agent", who)),
         region: Region::Seat(seat("team", point)),
         units: 1,
+        limit: Some(1),
         generation: Generation(1),
         token: Token {
             generation: Generation(1),
             revision: Some(Revision(4)),
         },
         began: Time(0),
+        taken: Revision(4),
         renewed: Time(0),
         source: None,
     }
@@ -58,7 +62,7 @@ fn chain(binding: Option<Live>) -> Chain {
 }
 
 /// ana's send of `x` to bo, as `agent/ana`, in the capacity `capacity`.
-fn send_in(capacity: Capacity) -> munus_kernel::acts::Made {
+pub fn send_in(capacity: Capacity) -> munus_kernel::acts::Made {
     let mut act = made(
         "ana",
         Some(seat("agent", "ana")),
@@ -80,7 +84,7 @@ fn send_in(capacity: Capacity) -> munus_kernel::acts::Made {
 /// `hold-7` and `team/y` by `hold-9`, bo's seat binds `team/x` by `hold-3`, and an ended hold of
 /// ana's seat is `hold-1`; the chain at `agent/ana` in the capacity of `hold-7`, or of `team/x`,
 /// is ana's registration with `hold-7`, and in any other capacity it is her registration alone.
-fn lending() -> Answers {
+pub fn lending() -> Answers {
     let ana = seat("agent", "ana");
     let mut world = sending(vec![line("repeats")], 0);
     let seven = binding("hold-7", "ana", "x");
@@ -211,14 +215,15 @@ fn a_capacity_not_held_is_refused_capacity_ended_with_the_nearest_held() {
 /// which cy does not attend (§8.1, "Which refusal").
 ///
 /// Expected behavior:
-/// - ana's send stops at the address's lookup, whose nearest names are not built, and is not
-///   refused for its capacity;
+/// - ana's send is refused `undeclared` at the address's lookup, with no role's name near
+///   `nobody`, and is not refused for its capacity;
 /// - cy's is refused `not_holder`.
 #[test]
 fn the_address_is_looked_up_before_the_capacity_and_the_seat_before_both() {
     let mut world = lending();
     let to = seat("nobody", "bo");
     world.put::<kind::Role>(name("nobody"), None);
+    world.put::<kind::Roles>((), vec![name("agent"), name("team")]);
     world.put::<kind::Holders>(to.clone(), Vec::new());
     world.put::<kind::Measure>(
         (
@@ -259,10 +264,12 @@ fn the_address_is_looked_up_before_the_capacity_and_the_seat_before_both() {
     let (unattended, _) = converse::<Admit>(&by_cy, &world);
 
     assert_eq!(
-        address.map(|_| ()),
-        Err(NotBuilt(
-            "the nearest valid names of an address not declared"
-        ))
+        address.unwrap().act.err(),
+        Some(Refusal {
+            code: name("undeclared"),
+            rule: None,
+            values: Values::Nearest(Vec::new()),
+        })
     );
     assert_eq!(
         unattended.unwrap().act.err().map(|refusal| refusal.code),
@@ -270,22 +277,25 @@ fn the_address_is_looked_up_before_the_capacity_and_the_seat_before_both() {
     );
 }
 
-/// A capacity that is a grant, or a hold whose role states a lease, stops the send as not built.
+/// A capacity that is a grant, or a hold whose lease has run out, stops the send as not built.
 ///
-/// Scenario: ana sends `x` to bo as `agent/ana`, in the world above with one thing changed: it
-/// names the grant `grant-1` as its capacity; or it names `hold-7`, and `team` states a lease
-/// (§2; §8.1, step 4). What varies is that thing.
+/// Scenario: ana sends `x` to bo as `agent/ana` at time 0, in the world above with one thing
+/// changed: it names the grant `grant-1` as its capacity; or it names `hold-7`, taken at time 0,
+/// and `team` states a lease whose silence is nought, so that it has run out by the send; the end
+/// it would record returns to its seat each task the hold was the source of custody for, which
+/// the section on saying builds (§2; §3.3, rule 5; §8.1, step 4). What varies is that thing.
 ///
 /// Expected behavior:
 /// - each stops as not built, in words that name the check, and gives no verdict.
 #[test]
-fn a_capacity_of_a_grant_or_of_a_hold_with_a_lease_is_not_built() {
+fn a_capacity_of_a_grant_or_of_a_hold_past_its_lease_is_not_built() {
     let mut leased = lending();
     let mut role = team();
     role.lease = Some(Lease {
-        silence: Time(60),
+        silence: Time(0),
         breaks: Breaks::Work,
     });
+    leased.put::<kind::Signal>((Signal::Heartbeat, Id("hold-7".to_owned())), None);
     leased.put::<kind::Role>(name("team"), Some(role));
     let cases = [
         (
@@ -296,8 +306,7 @@ fn a_capacity_of_a_grant_or_of_a_hold_with_a_lease_is_not_built() {
         (
             Capacity::Hold(Id("hold-7".to_owned())),
             leased,
-            "a capacity whose role states a lease or a term: what falls due on it, and the work \
-             that renews it",
+            "what falls due on the author's chain, and the custody its end returns",
         ),
     ];
 

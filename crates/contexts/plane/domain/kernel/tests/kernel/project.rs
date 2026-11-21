@@ -264,12 +264,14 @@ fn lending() -> Answers {
         holder: Holder::Seat(ana.clone()),
         region: Region::Seat(x.clone()),
         units: 1,
+        limit: Some(1),
         generation: Generation(1),
         token: Token {
             generation: Generation(1),
             revision: Some(Revision(4)),
         },
         began: Time(0),
+        taken: Revision(4),
         renewed: Time(0),
         source: None,
     };

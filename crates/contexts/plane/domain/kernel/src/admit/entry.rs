@@ -9,12 +9,51 @@ use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::ledger::order::next;
-use crate::shape::ask::Verdict;
+use crate::parties::acting;
+use crate::parties::capacity::InCapacity;
+use crate::shape::ask::{Round, Stop, Verdict, kind};
 use crate::shape::envelope::Declared;
 use crate::shape::ledger::{Bookmark, Effect, Entry, Fact, Generation, Id, Name, Outcome, Time};
 use crate::shape::machine::{Reaction, Receipt, Refusal, Values};
-use crate::shape::parties::{Author, Plane};
+use crate::shape::parties::{Author, Plane, Principal};
+use crate::shape::rules::Scope;
+use crate::shape::seats::{Live, Seat};
 use crate::shape::turn::Served;
+
+/// Who makes an act that the scope's owner may make in no seat, and any principal as a seat it
+/// attends: its author and, made as a seat, that seat with the registration by which its author
+/// attends it; or its refusal.
+pub type Authored<'m> = Result<(Author, Option<(&'m Seat, Live)>), Verdict>;
+
+/// Returns who makes an act that the scope's owner may make in no seat, and any principal as a
+/// seat it attends (§1.1, §2, §12): made as a seat its author does not attend, or in no seat by
+/// another than the owner, it is refused `not_holder`.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::Fault`] for a chain that is
+/// another principal's.
+pub fn by_owner_or_seat<'m>(
+    made: &'m Made,
+    principal: &Principal,
+    round: &mut Round<'_>,
+) -> Result<Authored<'m>, Stop> {
+    let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
+    match &made.seat {
+        Some(seat) => {
+            let found = round.need::<kind::Chain>((principal.clone(), seat.clone(), None))?;
+            let Some(attending) = acting::attending(principal, seat, found.as_ref())? else {
+                return Ok(Err(refused("not_holder", None)));
+            };
+            let author = attending.author(&InCapacity::Alone);
+            Ok(Ok((author, Some((seat, attending.registration().clone())))))
+        }
+        None if owner.as_ref() == Some(principal) => {
+            Ok(Ok((Author::Owner(principal.clone()), None)))
+        }
+        None => Ok(Err(refused("not_holder", None))),
+    }
+}
 
 /// The entry an admitted act records (§1.1): it takes the revision after `at`, the one its
 /// answers were read at, and states what its act stated.

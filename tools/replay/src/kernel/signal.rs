@@ -4,10 +4,12 @@
 //! kernel has not built is not built, in the step's own words, and so is a step of a signal that
 //! names none, which the kit's form gives no meaning.
 
+use kernel::admit::beat::Beat;
 use kernel::admit::cursor::Sight;
 use kernel::admit::pull::Fetch;
 use kernel::ledger;
 use kernel::saying::turn::{Pull, Show};
+use kernel::seats::beat::Heartbeat;
 use kernel::shape::ask::{Decider, Heard};
 use kernel::shape::ledger::{Id, Name};
 use kernel::shape::parties::Credential;
@@ -43,7 +45,10 @@ pub fn step(
             Ok(pull) => heard::<Fetch>(space, &pull, "pull"),
             Err(what) => Ok(Built::NotBuilt(format!("signal pull: {what}"))),
         },
-        "heartbeat" => Ok(Built::NotBuilt("signal heartbeat".to_owned())),
+        "heartbeat" => match heartbeat(step) {
+            Ok(heartbeat) => heard::<Beat>(space, &heartbeat, "heartbeat"),
+            Err(what) => Ok(Built::NotBuilt(format!("signal heartbeat: {what}"))),
+        },
         "progress" => Ok(Built::NotBuilt("signal progress".to_owned())),
         "wait" => Ok(Built::NotBuilt("signal wait".to_owned())),
         other => Ok(Built::NotBuilt(format!("signal {other}"))),
@@ -128,6 +133,18 @@ fn by(step: &Map<String, Value>) -> Credential {
             .unwrap_or_default()
             .to_owned(),
     )
+}
+
+/// A heartbeat, `{"signal": "heartbeat", "by", "hold"}`, in the kernel's words.
+fn heartbeat(step: &Map<String, Value>) -> Result<Heartbeat, String> {
+    let field = |key: &str| step.get(key).and_then(Value::as_str).map(str::to_owned);
+    let (Some(by), Some(hold)) = (field("by"), field("hold")) else {
+        return Err("a heartbeat that names no principal or hold".to_owned());
+    };
+    Ok(Heartbeat {
+        credential: Credential(by),
+        hold: Id(hold),
+    })
 }
 
 #[cfg(test)]

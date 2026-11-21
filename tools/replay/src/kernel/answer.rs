@@ -14,6 +14,7 @@
 use kernel::ledger;
 use kernel::saying;
 use kernel::saying::task;
+use kernel::seats::region::{covers, overlaps};
 use kernel::shape::act::Act;
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{
@@ -21,7 +22,7 @@ use kernel::shape::ledger::{
 };
 use kernel::shape::parties::{Attributes, Author, Capacity, Chain, Party, Principal};
 use kernel::shape::rules::Scope;
-use kernel::shape::seats::{Hold, Holder, Live, Region, Seat};
+use kernel::shape::seats::{Ending, Hold, Holder, Live, Region, Seat};
 use kernel::shape::task::Task;
 use kernel::shape::turn::{Cursor, Turn};
 
@@ -49,19 +50,8 @@ pub fn answer(
             credential.clone(),
             (Principal(Name(credential.0.clone())), Attributes::new()),
         ),
-        Question::Entry(key) => {
-            let (principal, seat, id) = key;
-            let found = state
-                .entries
-                .iter()
-                .find(|entry| entry.id == *id && authored(entry, principal, seat.as_ref()));
-            into.put::<kind::Entry>(key.clone(), found.cloned());
-        }
-        Question::Owner(scope) => {
-            let owner = (*scope == Scope::Space(space.start.space.clone()))
-                .then(|| space.start.owner.clone());
-            into.put::<kind::Owner>(scope.clone(), owner);
-        }
+        Question::Entry(key) => into.put::<kind::Entry>(key.clone(), recorded(space, key)),
+        Question::Owner(scope) => into.put::<kind::Owner>(scope.clone(), owner(space, scope)),
         Question::Chain(key) => {
             let (principal, seat, capacity) = key;
             into.put::<kind::Chain>(
@@ -70,10 +60,17 @@ pub fn answer(
             );
         }
         Question::Hold(id) => into.put::<kind::Hold>(id.clone(), hold(space, id).cloned()),
-        Question::Begun(seat) => into.put::<kind::Begun>(seat.clone(), begun(space, seat)),
+        Question::Begun(at) => into.put::<kind::Begun>(at.clone(), begun(space, at)),
         Question::Revoked(key) => into.put::<kind::Revoked>(key.clone(), false),
         Question::Offered(key) => into.put::<kind::Offered>(key.clone(), false),
         Question::Holders(seat) => into.put::<kind::Holders>(seat.clone(), holders(space, seat)),
+        Question::Overlapping(at) => {
+            into.put::<kind::Overlapping>(at.clone(), overlapping(space, at));
+        }
+        Question::Roles(()) => into.put::<kind::Roles>((), state.roles.keys().cloned().collect()),
+        Question::Signal(key) => {
+            into.put::<kind::Signal>(key.clone(), state.signals.get(key).map(|kept| kept.at));
+        }
         Question::Held(seat) => into.put::<kind::Held>(seat.clone(), held(space, seat)),
         Question::Role(name) => {
             into.put::<kind::Role>(name.clone(), state.roles.get(name).cloned());
@@ -113,7 +110,6 @@ pub fn answer(
         | Question::Set(_)
         | Question::Gated(_)
         | Question::Waiting(_)
-        | Question::Signal(_)
         | Question::Due(_)
         | Question::Hands(_)
         | Question::Live(_)
@@ -123,6 +119,24 @@ pub fn answer(
         | Question::Draw(_) => return Err(unanswered(question)),
     }
     Ok(())
+}
+
+/// The entry recorded under an id by its author, the principal and the seat it named.
+fn recorded(
+    space: &Kernel,
+    (principal, seat, id): &(Principal, Option<Seat>, Id),
+) -> Option<Entry> {
+    space
+        .state
+        .entries
+        .iter()
+        .find(|entry| entry.id == *id && authored(entry, principal, seat.as_ref()))
+        .cloned()
+}
+
+/// The principal that holds a scope's `owner` seat: the space's owner, named when it was made.
+fn owner(space: &Kernel, scope: &Scope) -> Option<Principal> {
+    (*scope == Scope::Space(space.start.space.clone())).then(|| space.start.owner.clone())
 }
 
 /// One group of a measure over a window, read at a time: the sum the kernel reads off what the
@@ -151,7 +165,7 @@ fn chain(
             binding.holder == holder
                 && match capacity {
                     Capacity::Hold(id) => binding.id == *id,
-                    Capacity::Seat(named) => binding.region == Region::Seat(named.clone()),
+                    Capacity::Seat(named) => covers(&binding.region, named),
                     Capacity::Grant(_) => false,
                 }
         })
@@ -243,18 +257,29 @@ fn made(space: &Kernel, handed: &mut Handed, word: &Name, n: u32) -> Id {
     Id(format!("{}-{}", word.0, made.saturating_add(u64::from(n))))
 }
 
-/// How many holds have begun at `seat`.
-fn begun(space: &Kernel, seat: &Seat) -> u64 {
-    let begun = holds(space)
-        .filter(|hold| region(hold) == &Region::Seat(seat.clone()))
-        .count();
+/// How many holds have begun at the region `at`, that exact region, as the ledger counts them.
+fn begun(space: &Kernel, at: &Region) -> u64 {
+    let begun = holds(space).filter(|hold| region(hold) == at).count();
     u64::try_from(begun).unwrap_or(u64::MAX)
 }
 
 /// The live holds that cover `seat`.
 fn holders(space: &Kernel, seat: &Seat) -> Vec<Hold> {
     holds(space)
-        .filter(|hold| live(hold).is_some() && region(hold) == &Region::Seat(seat.clone()))
+        .filter(|hold| live(hold).is_some() && covers(region(hold), seat))
+        .cloned()
+        .collect()
+}
+
+/// The holds whose region overlaps `at`, as the store's read by overlap of regions answers it:
+/// each live one, and each that lapsed, whose place a `delay` may still hold.
+fn overlapping(space: &Kernel, at: &Region) -> Vec<Hold> {
+    holds(space)
+        .filter(|hold| match hold {
+            Hold::Live(_) => true,
+            Hold::Ended(ended) => matches!(ended.ending, Ending::Lapse(_)),
+        })
+        .filter(|hold| overlaps(region(hold), at))
         .cloned()
         .collect()
 }
@@ -333,8 +358,7 @@ const fn region(hold: &Hold) -> &Region {
 #[must_use]
 pub fn registration<'a>(space: &'a Kernel, principal: &Principal, seat: &Seat) -> Option<&'a Live> {
     holds(space).filter_map(live).find(|live| {
-        live.holder == Holder::Principal(principal.clone())
-            && live.region == Region::Seat(seat.clone())
+        live.holder == Holder::Principal(principal.clone()) && covers(&live.region, seat)
     })
 }
 
@@ -343,7 +367,7 @@ pub fn registration<'a>(space: &'a Kernel, principal: &Principal, seat: &Seat) -
 pub fn bound<'a>(space: &'a Kernel, seat: &Seat) -> Option<(&'a Seat, &'a Principal)> {
     holds(space)
         .filter_map(live)
-        .filter(|binding| binding.region == Region::Seat(seat.clone()))
+        .filter(|binding| covers(&binding.region, seat))
         .find_map(|binding| match &binding.holder {
             Holder::Seat(agent) => attending(space, agent).map(|principal| (agent, principal)),
             Holder::Principal(_) => None,
@@ -355,7 +379,7 @@ pub fn bound<'a>(space: &'a Kernel, seat: &Seat) -> Option<(&'a Seat, &'a Princi
 pub fn attending<'a>(space: &'a Kernel, seat: &Seat) -> Option<&'a Principal> {
     holds(space)
         .filter_map(live)
-        .filter(|live| live.region == Region::Seat(seat.clone()))
+        .filter(|live| covers(&live.region, seat))
         .find_map(|live| match &live.holder {
             Holder::Principal(principal) => Some(principal),
             Holder::Seat(_) => None,

@@ -246,3 +246,142 @@ def test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_known():
     assert WALK.known(w, dict(refuse, by="p1", **{"as": "agent/k1"})) == WALK.OTHER_SEAT
     assert WALK.known(w, dict(refuse, by="p1", **{"as": "agent/k2"})) is None
     assert WALK.known(w, dict(refuse, by="p3", **{"as": "agent/k4"})) is None
+
+
+def test_a_take_that_ends_a_hold_by_its_lease_after_its_term_ran_out_is_known():
+    """A step on whose way the model ends a hold by its lease, though its term ran out first, is a known difference.
+
+    Scenario: `agent` declared with a lease of 100 seconds and a term of 300, and p1's registration of `agent/k1`; p1
+    takes the seat again at 90, 180 and 270, each a new start that renews the lease; then, at 400, p2 takes it, on whose
+    way the model ends p1's hold by its lease at 370, where its term ran out at 300; at 180, before either has,
+    p2's take; and, beside them, `agent` with a lease of 100 and a term of 100, p1's registration never renewed, and
+    p2's take at 150, on whose way the model ends p1's hold by its lease at 100, the instant its term ends too (§5, a
+    fact ends at the first of its ends, and at one instant by its lease; §8.1, step 4).
+
+    Expected behavior:
+    - p2's take at 400 is known, by the clause of §5;
+    - p2's take at 180 is not;
+    - p2's take where the lease and the term run out at one instant is not.
+    """
+    declared = rule("agent", {"scope": "key", "eligible": "any", "lease": 100, "term": 300})
+    renewed = [declared, take("p1", "agent/k1")]
+    for _ in range(3):
+        renewed += [{"do": "time", "advance": 90}, take("p1", "agent/k1")]
+    late = state(renewed + [{"do": "time", "advance": 130}])
+    early = state([declared, take("p1", "agent/k1"), {"do": "time", "advance": 180}])
+    together = state([rule("agent", {"scope": "key", "eligible": "any", "lease": 100, "term": 100}),
+                      take("p1", "agent/k1"), {"do": "time", "advance": 150}])
+
+    assert WALK.known(late, take("p2", "agent/k1")) == WALK.TERM
+    assert WALK.known(early, take("p2", "agent/k1")) is None
+    assert WALK.known(together, take("p2", "agent/k1")) is None
+
+
+def test_a_step_while_a_hold_whose_lease_presence_breaks_is_past_its_term_is_known():
+    """A step while a hold of a role whose lease presence breaks is past its term is a known difference.
+
+    Scenario: `agent` declared with a lease broken by presence and a term of 100, and p1's registration of `agent/k1`;
+    p2's take of `agent/k2` at 150, when p1's hold is past its term, and at 50, when it is not (§3.2).
+
+    Expected behavior:
+    - the take at 150 is known, by the clause of §3.2;
+    - the take at 50 is not.
+    """
+    declared = rule("agent", {"scope": "key", "eligible": "any", "by_presence": True, "term": 100})
+    start = [declared, take("p1", "agent/k1")]
+    late, early = state(start + [{"do": "time", "advance": 150}]), state(start + [{"do": "time", "advance": 50}])
+
+    assert WALK.known(late, take("p2", "agent/k2")) == WALK.PRESENCE
+    assert WALK.known(early, take("p2", "agent/k2")) is None
+
+
+def test_a_step_that_ends_a_hold_outside_its_chain_and_its_place_is_known_and_one_inside_is_not():
+    """A step on whose way the model ends a hold outside the act's chain and the place it takes is a known difference;
+    one whose due hold is in its chain, or covers the place it takes, is walked.
+
+    Scenario: `agent` declared, and `review` with a term of 300; p2 registers `agent/k2` and binds `review/x` as that
+    seat, and p3 registers `agent/k3`; at 400, when p2's binding is past its term: p2's take of `agent/k4` in its own
+    name; p2's take of `review/y` as `agent/k2`, whose seat holds the binding, which it names in no capacity; and
+    p3's take of `review/x` as `agent/k3`, whose place the binding covers. Beside them, `agent` with a term of 300,
+    and p2's take of `review/y` as `agent/k2` at 400, when its own registration, its chain, is past its term (§2;
+    §8.1, step 4).
+
+    Expected behavior:
+    - p2's take of `agent/k4`, and of `review/y` beside its binding, are known, by the clause of §8.1, step 4;
+    - p3's take of `review/x`, and p2's beside its own registration past its term, are not.
+    """
+    w = state([rule("agent", {"scope": "key", "eligible": "any"}), rule("review", {"eligible": "any", "term": 300}),
+               take("p2", "agent/k2"), take("p2", "review/x", "agent/k2"), take("p3", "agent/k3"),
+               {"do": "time", "advance": 400}])
+    chained = state([rule("agent", {"scope": "key", "eligible": "any", "term": 300}), rule("review", {"eligible": "any"}),
+                     take("p2", "agent/k2"), {"do": "time", "advance": 400}])
+
+    assert WALK.known(w, take("p2", "agent/k4")) == WALK.CHAIN
+    assert WALK.known(w, take("p2", "review/y", "agent/k2")) == WALK.CHAIN
+    assert WALK.known(w, take("p3", "review/x", "agent/k3")) is None
+    assert WALK.known(chained, take("p2", "review/y", "agent/k2")) is None
+
+
+def test_a_step_the_model_refuses_from_an_earlier_act_s_world_is_known():
+    """A step the model refuses from the world an earlier act left standing is a known difference, and the same
+    refusal from a world no act left is not.
+
+    Scenario: `agent` declared, and `desk` with a term of 100; p1 registers `agent/k1` and binds `desk/x` as that seat;
+    at 200, p2 registers `agent/k2` and takes `desk/x` as that seat, which ends p1's binding on its way and lands; then
+    p4's rule that declares `desk`, which the model refuses `not_holder` before anything falls due on its way. Beside
+    it, the same rule where nothing ended on an earlier act's way (§1.1).
+
+    Expected behavior:
+    - the rule after the take is known, by the clause of §1.1;
+    - the rule with nothing ended before it is not.
+    """
+    start = [rule("agent", {"scope": "key", "eligible": "any"}), rule("desk", {"eligible": "any", "term": 100}),
+             take("p1", "agent/k1"), take("p1", "desk/x", "agent/k1"), {"do": "time", "advance": 200},
+             take("p2", "agent/k2")]
+    after_an_end = state(start + [take("p2", "desk/x", "agent/k2")])
+    nothing_ended = state(start)
+    refused = dict(rule("desk", {"eligible": "any"}), by="p4")
+
+    assert WALK.known(after_an_end, refused) == WALK.REFUSED
+    assert WALK.known(nothing_ended, refused) is None
+
+
+def test_an_act_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_known():
+    """An act the model refuses for the seat it is made as, after ending on its way a hold the act names, is a known
+    difference; the same act by a principal that attends the seat, with nothing due, or by one whose attending ends
+    only on the act's way, is not.
+
+    Scenario: `agent` declared, and `lock` with a term of 100; p1 registers `agent/k1` and binds `lock/x` as that seat,
+    then releases its registration, and p2 registers `agent/k1`; at 200, when the binding is past its term, a send as
+    `agent/k1` that names the binding as its capacity, by p1, who no longer attends the seat, which the model refuses
+    `not_holder` after ending the binding on its way; the same send by p2, who attends it; and p1's send at once, when
+    nothing is due, which the model refuses with nothing ended. Beside them, `agent` with a lease of 10, and p1's send
+    at 200, when its own registration of `agent/k1` is past its lease too: p1 attends the seat when the act is made,
+    and the model ends the registration on its way before it refuses `not_holder` (§8.1, steps 3 and 4: the seat an
+    act is made as is checked before anything is brought up to date).
+
+    Expected behavior:
+    - p1's send at 200 is known, by the clause of §8.1, steps 3 and 4;
+    - p2's send at 200 is not;
+    - p1's send at once is not;
+    - p1's send beside its own registration past its lease is not.
+    """
+    w = state([rule("agent", {"scope": "key", "eligible": "any"}), rule("lock", {"eligible": "any", "term": 100}),
+               take("p1", "agent/k1"), take("p1", "lock/x", "agent/k1")])
+    registration = next(k for k, b in w.bindings.items() if b["holder"] == "p1")
+    binding = next(k for k, b in w.bindings.items() if not isinstance(b["holder"], str))
+    for step in ({"do": "act", "act": "release", "by": "p1", "as": "agent/k1", "hold": registration},
+                 take("p2", "agent/k1")):
+        w, _ = DM.step(w, step)
+    late, _ = DM.step(w, {"do": "time", "advance": 200})
+    lapsing = state([rule("agent", {"scope": "key", "eligible": "any", "lease": 10}),
+                     rule("lock", {"eligible": "any", "term": 100}), take("p1", "agent/k1"),
+                     take("p1", "lock/x", "agent/k1"), {"do": "time", "advance": 200}])
+    lapsing_binding = next(k for k, b in lapsing.bindings.items() if not isinstance(b["holder"], str))
+    send = {"do": "act", "act": "send", "by": "p1", "as": "agent/k1", "content": "a", "to": "agent/k2",
+            "capacity": binding}
+
+    assert WALK.known(late, send) == WALK.SEAT
+    assert WALK.known(late, dict(send, by="p2")) is None
+    assert WALK.known(w, send) is None
+    assert WALK.known(lapsing, dict(send, capacity=lapsing_binding)) is None

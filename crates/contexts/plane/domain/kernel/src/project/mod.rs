@@ -175,9 +175,7 @@ impl Decider for Project {
         let found =
             round.need::<kind::Chain>((principal.clone(), seat.clone(), capacity.cloned()))?;
         let Some(attending) = acting::attending(principal, seat, found.as_ref())? else {
-            return Err(Stop::NotBuilt(NotBuilt(
-                "a reader that does not attend the seat it reads as",
-            )));
+            return own_registration(read, principal, seat, round);
         };
         let Some(lent) = capacity::held(&attending, capacity)? else {
             return Err(Stop::NotBuilt(NotBuilt(
@@ -300,6 +298,36 @@ fn hold_seen(
         hold: hold.clone(),
         tokens,
     })
+}
+
+/// What a principal that does not attend the seat it reads as sees: its own registration of that
+/// seat, whole, once it has ended, as a fenced runtime of the same principal always could read it
+/// (§3.3, the same principal supersedes itself); any other read stops as not built.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for every other
+/// read by a principal that does not attend the seat it reads as.
+fn own_registration(
+    read: &Read,
+    principal: &Principal,
+    seat: &Seat,
+    round: &mut Round<'_>,
+) -> Result<Seen, Stop> {
+    if let Thing::Hold(id) = &read.of
+        && let Some(hold) = round.need::<kind::Hold>(id.clone())?
+        && let Hold::Ended(ended) = hold
+        && ended.holder == Holder::Principal(principal.clone())
+        && region::covers(&ended.region, seat)
+    {
+        return Ok(Seen::Hold {
+            hold: hold.clone(),
+            tokens: Vec::new(),
+        });
+    }
+    Err(Stop::NotBuilt(NotBuilt(
+        "a reader that does not attend the seat it reads as",
+    )))
 }
 
 /// What a reader sees of a task's budget on a meter: a stakeholder of the task sees it, and

@@ -6822,12 +6822,37 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
+  "test": "tests/test_walk.py::test_a_step_that_ends_a_hold_outside_its_chain_and_its_place_is_known_and_one_inside_is_not",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
+  "test": "tests/test_walk.py::test_a_step_the_model_refuses_from_an_earlier_act_s_world_is_known",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
+  "test": "tests/test_walk.py::test_a_step_while_a_hold_whose_lease_presence_breaks_is_past_its_term_is_known",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
   "test": "tests/test_walk.py::test_a_step_withdrawn_leaves_the_names_the_reads_and_the_state_as_they_were",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
+  "test": "tests/test_walk.py::test_a_take_that_ends_a_hold_by_its_lease_after_its_term_ran_out_is_known",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
   "test": "tests/test_walk.py::test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_known",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
+  "test": "tests/test_walk.py::test_an_act_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_known",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },

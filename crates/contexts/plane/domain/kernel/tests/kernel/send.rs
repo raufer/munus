@@ -9,7 +9,7 @@ use munus_kernel::seats::declare;
 use munus_kernel::shape::ask::{Answers, NotBuilt, kind};
 use munus_kernel::shape::envelope::{Declared, End, Said};
 use munus_kernel::shape::ledger::{
-    Digest, Effect, Entry, Fact, Generation, Grouped, Id, Measure, Outcome, Revision, Time,
+    Digest, Effect, Entry, Fact, Generation, Grouped, Id, Measure, Outcome, Revision, Signal, Time,
 };
 use munus_kernel::shape::machine::{Receipt, Refusal, Values};
 use munus_kernel::shape::parties::{Author, Party};
@@ -186,8 +186,9 @@ fn a_send_as_a_seat_not_attended_or_as_none_is_refused_not_holder() {
 /// built, and never passes it.
 ///
 /// Scenario: a table of ana's send of `x` to bo, each in the world above with one thing
-/// changed: her agent's role states a lease; the address's role is
-/// not declared; her registration has a turn open at her seat; the rules in force hold, beside
+/// changed: her agent's role states a lease that presence breaks after a silence, which the
+/// model starts counting when its courier first looks; her registration has a turn open at her
+/// seat; the rules in force hold, beside
 /// repeats, a line of hops, of the rate, of the burst, of the limit for a pair, of the cap of
 /// unattended tasks, of the cap of gated tasks, or of a principal's share; the rules hold a
 /// clause that is none of the grammar's guards; bo's registration has a door; or an entry is
@@ -204,6 +205,28 @@ fn each_check_a_send_meets_and_that_is_not_built_stops_it_and_never_passes_it() 
     }
 }
 
+/// A send to a seat of a role not declared is refused `undeclared`, with the nearest names of the
+/// roles that are.
+///
+/// Scenario: ana sends `x` to `nobody/bo`, where `nobody` is not declared and `agent` and
+/// `nobodies` are (§3.1; §8.1, "Which refusal").
+///
+/// Expected behavior:
+/// - it is refused `undeclared`, with no rule, naming `nobodies` as the nearest valid name.
+#[test]
+fn a_send_to_a_role_not_declared_is_refused_undeclared_with_the_nearest_names() {
+    let (verdict, _) = converse::<Admit>(&to_nobody(), &with(nobody));
+
+    assert_eq!(
+        verdict.unwrap().act.err(),
+        Some(Refusal {
+            code: name("undeclared"),
+            rule: None,
+            values: Values::Nearest(vec![name("nobodies")]),
+        })
+    );
+}
+
 /// Each world and act of the table of sends that meet a check not built, with the check.
 fn not_built() -> Vec<(Answers, munus_kernel::acts::Made, &'static str)> {
     let guard = |guard: &str| sending(vec![line("repeats"), line(guard)], 0);
@@ -216,14 +239,10 @@ fn not_built() -> Vec<(Answers, munus_kernel::acts::Made, &'static str)> {
         (
             with(|world| {
                 world.put::<kind::Role>(name("agent"), Some(leased.clone()));
+                world.put::<kind::Signal>((Signal::Heartbeat, Id("ana's hold".to_owned())), None);
             }),
             send(),
-            "what falls due on the author's chain",
-        ),
-        (
-            with(nobody),
-            to_nobody(),
-            "the nearest valid names of an address not declared",
+            "a lease broken by presence, with a silence",
         ),
         (guard("hops"), send(), "the guard on hops, with a line"),
         (guard("rate"), send(), "the rate, with a line"),
@@ -284,10 +303,12 @@ fn with(change: impl FnOnce(&mut Answers)) -> Answers {
     world
 }
 
-/// The world above, where the role `nobody` is not declared and nothing is at its seat `bo`.
+/// The world above, where the role `nobody` is not declared, the roles `agent` and `nobodies`
+/// are, and nothing is at its seat `bo`.
 fn nobody(world: &mut Answers) {
     let to = seat("nobody", "bo");
     world.put::<kind::Role>(name("nobody"), None);
+    world.put::<kind::Roles>((), vec![name("agent"), name("nobodies")]);
     world.put::<kind::Holders>(to.clone(), Vec::new());
     world.put::<kind::Measure>(
         (

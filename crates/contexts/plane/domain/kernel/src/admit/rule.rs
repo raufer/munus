@@ -6,12 +6,11 @@ use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::acts::rule::Rule;
-use crate::admit::entry::{admitted, entry, refused};
-use crate::parties::acting;
+use crate::admit::entry::{admitted, by_owner_or_seat, entry, refused};
 use crate::seats::declare;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Fact, Time};
-use crate::shape::parties::{Author, Principal};
+use crate::shape::parties::Principal;
 use crate::shape::rules::Scope;
 
 /// Names every read the rule needs once its id is looked up: the chain at the seat it is made
@@ -49,29 +48,37 @@ pub fn checks(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    if let Some(seat) = &made.seat {
-        let found = round.need::<kind::Chain>((principal.clone(), seat.clone(), None))?;
-        if acting::attending(principal, seat, found.as_ref())?.is_none() {
-            return Ok(refused("not_holder", None));
-        }
-        return Err(Stop::NotBuilt(NotBuilt("a rule made by a party as a seat")));
-    }
+    let author = match by_owner_or_seat(made, principal, round)? {
+        Ok((author, _)) => author,
+        Err(refusal) => return Ok(refusal),
+    };
     let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
-    if owner.as_ref() != Some(principal) {
-        return Ok(refused("not_holder", None));
-    }
     if made.capacity.is_some() {
         return Err(Stop::NotBuilt(NotBuilt("an act in a capacity")));
     }
     let (name, declaration) = match rule {
         Rule::Role { name, declaration } => (name, declaration),
     };
-    if round.need::<kind::Role>(name.clone())?.is_some() {
-        return Err(Stop::NotBuilt(NotBuilt("a role declared again")));
-    }
     let at = *round.need::<kind::Revision>(())?;
+    if let Some(standing) = round.need::<kind::Role>(name.clone())? {
+        if owner.as_ref() != Some(principal) && standing.declarer != *principal {
+            return Ok(refused("no_power", None));
+        }
+        let mut written = entry(made, author, at, now, &[]);
+        written
+            .declared
+            .said
+            .push(crate::shape::envelope::Said::Name(
+                crate::shape::ledger::Name("amend".into()),
+            ));
+        return Ok(admitted(
+            written,
+            vec![Fact::Role(declare::amended(standing, declaration))],
+            Vec::new(),
+            None,
+        ));
+    }
     let declared = declare::role(name.clone(), declaration, principal.clone());
-    let author = Author::Owner(principal.clone());
     Ok(admitted(
         entry(made, author, at, now, &[]),
         vec![Fact::Role(declared)],

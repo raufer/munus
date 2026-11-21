@@ -263,6 +263,7 @@ fn a_sender_s_act_as_another_seat_or_under_a_guard_on_messages_is_not_built() {
     let mut world = sent(&seat("agent", "bo"));
     let take = munus_kernel::seats::take::Take {
         seat: seat("agent", "ana2"),
+        incarnation: None,
     };
     world.must("ana", None, Stated::Take(Taking::Seat(take)));
     assert_eq!(
@@ -337,6 +338,7 @@ fn a_custody_is_acted_under_as_its_seat_and_a_leased_chain_is_not_built() {
     let mut world = sent(&seat("agent", "bo"));
     let take = munus_kernel::seats::take::Take {
         seat: seat("agent", "bo2"),
+        incarnation: None,
     };
     world.must("bo", None, Stated::Take(Taking::Seat(take)));
     world.must(

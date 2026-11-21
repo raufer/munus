@@ -41,6 +41,7 @@ pub mod abstraction;
 pub mod answer;
 pub mod due;
 pub mod observe;
+pub mod resource;
 pub mod signal;
 pub mod spell;
 pub mod start;
@@ -65,6 +66,7 @@ use crate::driver::{Built, Driver, Fault, Observation};
 use crate::form::Query;
 pub use crate::kernel::abstraction::Abstraction;
 use crate::kernel::answer::Handed;
+use crate::kernel::due::Applies;
 use crate::kernel::start::Start;
 
 /// The most rounds a decider is given before the driver gives up on it.
@@ -84,6 +86,8 @@ pub struct Kernel {
     pub steps: u64,
     /// The ledger's time.
     pub now: Time,
+    /// What lies outside the ledger: the tokens runtimes were issued, and the resources.
+    pub outside: resource::Outside,
 }
 
 /// The kernel's state as a decider of a read `P` reads it: the abstraction function over a
@@ -214,11 +218,26 @@ fn reader(space: &Kernel, thing: &Thing) -> Option<Reader> {
                             seat: seat.clone(),
                             capacity: None,
                         }),
-                        (Holder::Seat(seat), _) => as_seat(seat),
                         (
-                            Holder::Principal(_),
-                            Region::Prefix { .. } | Region::Interval { .. } | Region::All { .. },
-                        ) => None,
+                            Holder::Principal(principal),
+                            Region::Prefix {
+                                space,
+                                role,
+                                prefix,
+                            },
+                        ) => Some(Reader {
+                            credential: Credential(principal.0.0.clone()),
+                            seat: Seat {
+                                space: space.clone(),
+                                role: role.clone(),
+                                point: prefix.clone(),
+                            },
+                            capacity: None,
+                        }),
+                        (Holder::Seat(seat), _) => as_seat(seat),
+                        (Holder::Principal(_), Region::Interval { .. } | Region::All { .. }) => {
+                            None
+                        }
                     }
                 }
                 Fact::Role(_) => None,
@@ -239,6 +258,21 @@ pub fn converse<D: Decider>(
     space: &Kernel,
     handed: &mut Handed,
 ) -> Result<Built<D::Output>, Fault> {
+    applying::<D>(happened, space, handed, Applies::Nothing)
+}
+
+/// Calls the decider `D` as [`converse`] does, where it applies itself what falls due on the holds
+/// `applies` says, so that the driver stops it only for what else is due.
+///
+/// # Errors
+///
+/// As [`converse`].
+pub fn applying<D: Decider>(
+    happened: &D::Happened,
+    space: &Kernel,
+    handed: &mut Handed,
+    applies: Applies,
+) -> Result<Built<D::Output>, Fault> {
     let mut known = Answers::default();
     for _ in 0..ROUNDS {
         match decide::<D>(happened, space.now, &known).map_err(|fault| Fault(fault.0.to_owned()))? {
@@ -247,7 +281,7 @@ pub fn converse<D: Decider>(
             Asked::Questions(questions) => {
                 for question in &questions {
                     answer::answer(space, handed, question, &mut known)?;
-                    if let Some(what) = due::past(space, question, &known) {
+                    if let Some(what) = due::unapplied(space, question, &known, applies) {
                         return Ok(Built::NotBuilt(what.to_owned()));
                     }
                 }
@@ -324,6 +358,7 @@ pub fn new(settings: &Map<String, Value>) -> Result<Built<Kernel>, Fault> {
             made: BTreeMap::new(),
             steps: 0,
             now: Time(0),
+            outside: resource::Outside::default(),
         }),
         Built::NotBuilt(what) => Built::NotBuilt(what),
     })
@@ -348,7 +383,8 @@ pub fn verdict<A: Decider<Happened = Made, Output = Verdict>>(
         return Ok(Built::NotBuilt(format!("{}: {what}", words(step))));
     }
     let mut handed = Handed::new();
-    Ok(match converse::<A>(&made, space, &mut handed)? {
+    let applies = Applies::of(&made.stated);
+    Ok(match applying::<A>(&made, space, &mut handed, applies)? {
         Built::Answered(verdict) => Built::Answered((verdict, handed)),
         Built::NotBuilt(what) => Built::NotBuilt(format!("{}: {what}", words(step))),
     })
@@ -455,12 +491,27 @@ impl Driver for KernelDriver {
             return Ok(moved);
         }
         if let Some(heard) = signal::step(&space, input) {
-            return heard;
+            return heard.map(issued);
         }
-        step::<Admit>(space, input)
+        if let Some(shown) = resource::step(&space, input) {
+            return Ok(shown);
+        }
+        step::<Admit>(space, input).map(issued)
     }
 
     fn read(&mut self, space: &Kernel, query: &Query) -> Result<Built<Value>, Fault> {
         read(&Seeing::<Project>::new(space), query)
+    }
+}
+
+/// Returns a step's outcome with the tokens its state now issues recorded outside the ledger, as
+/// each runtime keeps the one last issued to it.
+fn issued(taken: Built<(Kernel, Observation)>) -> Built<(Kernel, Observation)> {
+    match taken {
+        Built::Answered((mut space, observed)) => {
+            resource::issue(&mut space);
+            Built::Answered((space, observed))
+        }
+        Built::NotBuilt(what) => Built::NotBuilt(what),
     }
 }

@@ -27,12 +27,14 @@ fn live(id: &str, holder: Holder, at: Seat) -> Live {
         holder,
         region: Region::Seat(at),
         units: 1,
+        limit: None,
         generation: Generation(1),
         token: Token {
             generation: Generation(1),
             revision: None,
         },
         began: Time(0),
+        taken: kernel::shape::ledger::Revision(0),
         renewed: Time(0),
         source: None,
     }
@@ -206,4 +208,85 @@ fn the_turn_open_at_a_seat_is_one_of_its_registration_s_incarnation_now() {
 
     assert_eq!(before, Ok(Some(None)));
     assert_eq!(after, Ok(Some(Some(Name("now".to_owned())))));
+}
+
+/// The driver answers the store's read by overlap of regions with every live hold and every
+/// lapsed one, and counts the holds begun at one exact region.
+///
+/// Scenario: a space where ana registers the prefix `a` of `agent` by `hold-1`; bo `agent/a/x` by
+/// `hold-2`; cy registered `agent/a/y` by `hold-3`, which lapsed; and dee `agent/a/z` by `hold-4`,
+/// which was released. The driver answers the holds that overlap the prefix `a`, and how many
+/// began at it, at `agent/a/x` and at `agent/a` (§3.3, rules 2 and 3).
+///
+/// Expected behavior:
+/// - the prefix meets `hold-1`, `hold-2` and the lapsed `hold-3`, and not the released `hold-4`;
+/// - one hold began at the prefix, one at `agent/a/x`, and none at `agent/a`.
+#[test]
+fn the_holds_a_region_meets_keep_each_lapse_and_a_count_is_of_one_exact_region() {
+    let Ok(Built::Answered(mut space)) = new(&Map::new()) else {
+        panic!("no space");
+    };
+    let prefix = Region::Prefix {
+        space: kernel::shape::ledger::Space(Name("kit".to_owned())),
+        role: Name("agent".to_owned()),
+        prefix: Name("a".to_owned()),
+    };
+    let who = |name: &str| Holder::Principal(Principal(Name(name.to_owned())));
+    let gone = |id: &str, name: &str, point: &str, ending: Ending| {
+        Hold::Ended(kernel::shape::seats::Ended {
+            id: Id(id.to_owned()),
+            holder: who(name),
+            region: Region::Seat(seat("agent", point)),
+            units: 1,
+            generation: Generation(1),
+            ended: Time(0),
+            ending,
+        })
+    };
+    let holds = [
+        Hold::Live(Live {
+            region: prefix.clone(),
+            ..live("hold-1", who("ana"), seat("agent", "a"))
+        }),
+        Hold::Live(live("hold-2", who("bo"), seat("agent", "a/x"))),
+        gone(
+            "hold-3",
+            "cy",
+            "a/y",
+            Ending::Lapse(kernel::shape::seats::Lapse::Lease),
+        ),
+        gone("hold-4", "dee", "a/z", Ending::Release),
+    ];
+    space.state.facts.extend(holds.into_iter().map(|hold| {
+        let (Hold::Live(Live { id, .. }) | Hold::Ended(kernel::shape::seats::Ended { id, .. })) =
+            hold.clone();
+        (id, Fact::Hold(hold))
+    }));
+    let mut into = Answers::default();
+    let regions = [
+        prefix.clone(),
+        Region::Seat(seat("agent", "a/x")),
+        Region::Seat(seat("agent", "a")),
+    ];
+    let mut asked = vec![Question::Overlapping(prefix.clone())];
+    asked.extend(regions.iter().cloned().map(Question::Begun));
+    for question in &asked {
+        answer(&space, &mut Handed::new(), question, &mut into).unwrap();
+    }
+
+    let met: Option<Vec<&str>> = into.get::<kind::Overlapping>(&prefix).map(|holds| {
+        holds
+            .iter()
+            .map(|hold| match hold {
+                Hold::Live(live) => live.id.0.as_str(),
+                Hold::Ended(ended) => ended.id.0.as_str(),
+            })
+            .collect()
+    });
+    assert_eq!(met, Some(vec!["hold-1", "hold-2", "hold-3"]));
+    let begun: Vec<Option<u64>> = regions
+        .iter()
+        .map(|region| into.get::<kind::Begun>(region).copied())
+        .collect();
+    assert_eq!(begun, [Some(1), Some(1), Some(0)]);
 }

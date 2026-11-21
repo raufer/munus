@@ -6,11 +6,11 @@ use alloc::vec::Vec;
 
 use crate::shape::ledger::{Name, Time};
 use crate::shape::parties::Principal;
-use crate::shape::seats::{Eligible, Lands, Lease, OnFull, Places, Role};
+use crate::shape::seats::{Eligible, Lands, Lease, Match, OnFull, Places, Role};
 
 /// What a `rule` that declares a role states of it (§3.2): each field it names, and none for
 /// a field it leaves to its default.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Declaration {
     /// Whether its seats are its keys, as `scope: key` says: an agent (§3.1).
     pub keys: bool,
@@ -26,6 +26,10 @@ pub struct Declaration {
     pub term: Option<Time>,
     /// How long a place that lapsed stays unavailable.
     pub delay: Option<Time>,
+    /// How the regions of its seats match.
+    pub matching: Option<Match>,
+    /// Whether a heartbeat that names a hold breaks its lease.
+    pub keepalive: Option<bool>,
 }
 
 /// `places` where a role states none: a single place, the range from 1 to 1 (§3.1, §3.2).
@@ -52,6 +56,8 @@ pub fn role(name: Name, declaration: &Declaration, declarer: Principal) -> Role 
         eligible,
         carries: declaration.carries.clone(),
         places: declaration.places.unwrap_or(ONE_PLACE),
+        matching: declaration.matching.unwrap_or(Match::Exact),
+        keepalive: declaration.keepalive.unwrap_or(true),
         on_full: OnFull::Refuse,
         lands: Lands::Take,
         lease: declaration.lease,
@@ -59,4 +65,36 @@ pub fn role(name: Name, declaration: &Declaration, declarer: Principal) -> Role 
         delay: declaration.delay,
         cooloff: None,
     }
+}
+
+/// Returns `role` changed by what `declaration` states of it, each field it leaves out kept
+/// (§3.3, a change to a role revokes nobody).
+#[must_use]
+pub fn amended(role: &Role, declaration: &Declaration) -> Role {
+    let mut changed = role.clone();
+    if let Some(eligible) = &declaration.eligible {
+        changed.eligible = eligible.clone();
+    }
+    if let Some(places) = declaration.places {
+        changed.places = places;
+    }
+    if let Some(matching) = declaration.matching {
+        changed.matching = matching;
+    }
+    if let Some(keepalive) = declaration.keepalive {
+        changed.keepalive = keepalive;
+    }
+    if declaration.lease.is_some() {
+        changed.lease = declaration.lease;
+    }
+    if declaration.term.is_some() {
+        changed.term = declaration.term;
+    }
+    if declaration.delay.is_some() {
+        changed.delay = declaration.delay;
+    }
+    if !declaration.carries.is_empty() {
+        changed.carries.clone_from(&declaration.carries);
+    }
+    changed
 }
