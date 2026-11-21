@@ -170,3 +170,48 @@ fn a_refusal_under_no_rule_is_counted_apart_from_one_under_a_rule_of_any_name() 
 
     assert_eq!(counts, [1, 1, 2]);
 }
+
+/// How many writers count one refusal at once, each on a thread and a handle of its own.
+const WRITERS: u64 = 8;
+
+/// How many times each of them counts it.
+const EACH: u64 = 250;
+
+/// Counts from many writers at once are each answered once, and none is lost.
+///
+/// Scenario: eight writers, each with a handle of its own on one store in memory and a thread of
+/// its own, count one refusal 250 times each, all at once: enough that a count read in one
+/// statement and written in another would be overtaken between the two (§9, clause 7).
+///
+/// Expected behavior:
+/// - the counts the writers were answered are each of 1 to 2000 once;
+/// - one more count answers 2001.
+#[test]
+fn counts_from_many_writers_at_once_are_each_answered_once_and_none_is_lost() {
+    let place = Memory::new("counts at once", Backward::default()).unwrap();
+    let refusal = Refusal {
+        code: Name("full".to_owned()),
+        rule: None,
+        nearest: Vec::new(),
+    };
+    let writers: Vec<_> = (0..WRITERS)
+        .map(|_| {
+            let (writer, refusal) = (place.open().unwrap(), refusal.clone());
+            std::thread::spawn(move || {
+                (0..EACH)
+                    .map(|_| drive(writer.count(&space(), &refusal, &author())).unwrap())
+                    .collect::<Vec<u64>>()
+            })
+        })
+        .collect();
+
+    let mut answered: Vec<u64> = writers
+        .into_iter()
+        .flat_map(|writer| writer.join().unwrap())
+        .collect();
+    answered.sort_unstable();
+    let after = drive(place.open().unwrap().count(&space(), &refusal, &author())).unwrap();
+
+    assert_eq!(answered, (1..=WRITERS * EACH).collect::<Vec<u64>>());
+    assert_eq!(after, WRITERS * EACH + 1);
+}

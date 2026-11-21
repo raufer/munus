@@ -23,7 +23,7 @@ const LARGEST: u64 = PAST - 1;
 ///
 /// After one step, steps of one entry on its head each name one number at 2^63: the era, the
 /// head expected, an entry's generation, its revision and its time, a guard's time and a fact's
-/// due time; and two name a time at 2^63 beside a stale era and beside a moved head. Each is
+/// due time; each is committed as it is, beside a stale era, and on a moved head. Each is
 /// refused as `too_large`, and the head, the entries and the fact are as before. A value of a
 /// signal, and a last time the plane could admit, whose time or due time is 2^63 are refused as
 /// `too_large`, and the value kept before reads still. A step, a signal's value and a last time
@@ -53,7 +53,7 @@ where
             head_is(&store, &s, on).await?;
             let refused = ["era", "expected", "generation", "revision", "time", "guard"];
             unwritten(&store, &s, &refused).await?;
-            unwritten(&store, &s, &["due", "stale", "moved"]).await?;
+            unwritten(&store, &s, &["due"]).await?;
             found(&store, &s, By::Fact(id("due")), &[]).await?;
             let mut largest = named("largest", at(2, LARGEST), LARGEST);
             largest.facts = vec![fact("largest", b"largest", due(LARGEST))];
@@ -84,8 +84,9 @@ where
     )
 }
 
-/// Returns the steps of one entry on the head at (1, 1) that each name a number at 2^63, two of
-/// them beside a stale era and a moved head.
+/// Returns the steps of one entry on the head at (1, 1) that each name one number at 2^63, each
+/// as it is, beside a stale era, and on a moved head, so that a number left unchecked is answered
+/// by the check that comes after the bound.
 fn too_large(named: &impl Fn(&str, Bookmark, u64) -> Step, era: Era) -> Vec<Step> {
     let mut past_era = named("era", at(1, 2), 1);
     past_era.era = Era(PAST);
@@ -99,11 +100,7 @@ fn too_large(named: &impl Fn(&str, Bookmark, u64) -> Step, era: Era) -> Vec<Step
     }];
     let mut due_past = named("due", at(1, 2), 1);
     due_past.facts = vec![fact("due", b"due", due(PAST))];
-    let mut stale = named("stale", at(1, 2), PAST);
-    stale.era = Era(era.0.wrapping_add(1));
-    let mut moved = named("moved", at(1, 2), PAST);
-    moved.expected = EMPTY;
-    vec![
+    let each = [
         past_era,
         expected,
         named("generation", at(PAST, 2), 1),
@@ -111,9 +108,18 @@ fn too_large(named: &impl Fn(&str, Bookmark, u64) -> Step, era: Era) -> Vec<Step
         named("time", at(1, 2), PAST),
         guard,
         due_past,
-        stale,
-        moved,
-    ]
+    ];
+    each.into_iter()
+        .flat_map(|past| {
+            let mut stale = past.clone();
+            stale.era = Era(stale.era.0.max(era.0).wrapping_add(1));
+            let mut moved = past.clone();
+            if moved.expected == at(1, 1) {
+                moved.expected = EMPTY;
+            }
+            [past, stale, moved]
+        })
+        .collect()
 }
 
 /// Returns the keys of a fact due at the time given.
