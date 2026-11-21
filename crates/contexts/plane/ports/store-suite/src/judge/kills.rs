@@ -119,10 +119,15 @@ pub(crate) fn kept(said: &[Word], (acked, landed): (u64, u64), found: u64) -> Re
 }
 
 /// Returns whether a kill fell inside a step: after the child began it and before its commit was
-/// acknowledged, or, where the child acknowledges first, right after that word.
+/// acknowledged, or right after it said that it holds inside the step it began last, or, where the
+/// child acknowledges first, right after that word.
 pub(crate) fn inside(said: &[Word], acknowledges: Acknowledges) -> bool {
     match (acknowledges, said) {
         (Acknowledges::AfterTheCommit, [.., Word::Begun(_)]) => true,
+        (
+            Acknowledges::AfterTheCommit | Acknowledges::BeforeTheCommit,
+            [.., Word::Begun(k), Word::Held(held)],
+        ) => k == held,
         (Acknowledges::BeforeTheCommit, [.., Word::Begun(k), Word::Acknowledged(acked)]) => {
             k == acked
         }

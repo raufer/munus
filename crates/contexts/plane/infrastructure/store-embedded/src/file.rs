@@ -148,18 +148,23 @@ pub struct File<C> {
     /// The file's path.
     path: PathBuf,
     /// How each connection on it is opened.
-    journal: Journal,
+    opening: Opening,
 }
 
-/// Names how a connection on a file is opened: in the write-ahead log, as every store's, or with
-/// no journal, the kill harness's control alone, which only the crate's tests can open.
+/// Opens a connection on a store made before on a file: an opener of the kill harness's pair,
+/// which only the crate's tests have.
+#[cfg(test)]
+pub(crate) type Opener = fn(&Path) -> Result<Connection, Error>;
+
+/// Names how a connection on a file is opened: by [`connect`], as every store's, or by an opener
+/// of the kill harness's pair, which only the crate's tests can give.
 #[derive(Clone, Copy, Debug)]
-enum Journal {
-    /// In the write-ahead log, its settings read back.
+enum Opening {
+    /// By [`connect`]: in the write-ahead log, its settings read back.
     WriteAhead,
-    /// With no journal.
+    /// By the opener given.
     #[cfg(test)]
-    Off,
+    By(Opener),
 }
 
 impl<C: Clock> File<C> {
@@ -175,7 +180,7 @@ impl<C: Clock> File<C> {
         let mut opener = again(|| made(path))?;
         schema::make(&mut opener)?;
         drop(opener);
-        Ok(Self::kept(path, Journal::WriteAhead, clock))
+        Ok(Self::kept(path, Opening::WriteAhead, clock))
     }
 
     /// Returns a store made before on a file at `path`, which a handle of another process may
@@ -188,7 +193,7 @@ impl<C: Clock> File<C> {
     /// [`Unopened::Version`] when it holds the schema at another version.
     pub fn at(path: &Path, clock: C) -> Result<Self, Unopened> {
         drop(connect(path)?);
-        Ok(Self::kept(path, Journal::WriteAhead, clock))
+        Ok(Self::kept(path, Opening::WriteAhead, clock))
     }
 
     /// Returns a handle on the store, a connection of its own.
@@ -198,32 +203,32 @@ impl<C: Clock> File<C> {
     /// [`Error::Unavailable`] when SQLite cannot open the connection or it does not take a
     /// setting; [`Error::Unreadable`] when the file holds the schema at another version.
     pub fn open(&self) -> Result<Embedded<C>, Error> {
-        let connection = match self.journal {
-            Journal::WriteAhead => connect(&self.path)?,
+        let connection = match self.opening {
+            Opening::WriteAhead => connect(&self.path)?,
             #[cfg(test)]
-            Journal::Off => unjournalled(&self.path)?,
+            Opening::By(opener) => opener(&self.path)?,
         };
         Ok(Embedded::on(&self.shared, connection))
     }
 
-    /// Returns the place on the file at `path`, each connection opened as `journal` says.
-    fn kept(path: &Path, journal: Journal, clock: C) -> Self {
+    /// Returns the place on the file at `path`, each connection opened as `opening` says.
+    fn kept(path: &Path, opening: Opening, clock: C) -> Self {
         Self {
             shared: Arc::new(Shared {
                 kept: Kept::File,
                 clock,
             }),
             path: path.to_owned(),
-            journal,
+            opening,
         }
     }
 
-    /// Returns a store made before on a file at `path`, each connection opened with no journal:
-    /// the kill harness's control alone, which must break it.
+    /// Returns a store made before on a file at `path`, each connection opened by `opener`: a
+    /// half of the kill harness's pair alone.
     #[cfg(test)]
-    pub(crate) fn unjournalled(path: &Path, clock: C) -> Result<Self, Error> {
-        drop(unjournalled(path)?);
-        Ok(Self::kept(path, Journal::Off, clock))
+    pub(crate) fn by(path: &Path, opener: Opener, clock: C) -> Result<Self, Error> {
+        drop(opener(path)?);
+        Ok(Self::kept(path, Opening::By(opener), clock))
     }
 }
 
@@ -356,16 +361,18 @@ fn held(connection: &Connection) -> Result<(), Attempt> {
     }
 }
 
-/// Returns a connection on a store made before on a file at `path`, with no journal and no page
-/// cache to hold a step in: the kill harness's control alone, so it holds no check of the
-/// journal.
-///
-/// With the journal off alone, SQLite keeps a step's pages in its cache and writes them to the
-/// file in one short burst at COMMIT: a child held after its step's rows and ended there, 60
-/// times, left the file whole every time. So the cache holds one page (`cache_size = 1`) and
-/// spills as soon as it holds more than one (`cache_spill = 1`): each page a step makes dirty is
-/// written to the file as the next page is fetched, and once the step's rows are written all but
-/// the last pages it made dirty are on the file, while the space's head is not.
+/// Returns a connection on a store made before on a file at `path`, opened by [`connect`] as
+/// every store's and then given a page cache that spills ([`spilled`]): the half of the kill
+/// harness's pair that must hold. It states no setting of the journal or of the flush, so it
+/// keeps whatever the store's own opener gives.
+#[cfg(test)]
+pub(crate) fn spilling(path: &Path) -> Result<Connection, Error> {
+    spilled(connect(path)?)
+}
+
+/// Returns a connection on a store made before on a file at `path`, with no journal and a page
+/// cache that spills ([`spilled`]): the half of the kill harness's pair that must break, so it
+/// holds no check of the journal.
 #[cfg(test)]
 pub(crate) fn unjournalled(path: &Path) -> Result<Connection, Error> {
     let connection = Connection::open_with_flags(
@@ -377,6 +384,21 @@ pub(crate) fn unjournalled(path: &Path) -> Result<Connection, Error> {
     connection
         .pragma_update_and_check(None, "journal_mode", "OFF", |row| row.get::<_, String>(0))
         .map_err(fault)?;
+    spilled(connection)
+}
+
+/// Returns `connection` with a page cache of one page that spills, so that a step's pages reach
+/// the store's files while the step is written: the one setting of the kill harness's pair.
+///
+/// With its own cache, SQLite keeps a step's pages in memory and writes them out in one short
+/// burst at COMMIT: a child held after its step's rows and ended there, 60 times, left the file
+/// whole every time. So the cache holds one page (`cache_size = 1`) and spills as soon as it holds
+/// more than one (`cache_spill = 1`): each page a step makes dirty is written out as the next
+/// page is fetched, to the write-ahead log as frames with no commit frame after them, or, with no
+/// journal, over the database's own pages. Once the step's rows are written all but the last
+/// pages it made dirty are out, while the space's head is not.
+#[cfg(test)]
+fn spilled(connection: Connection) -> Result<Connection, Error> {
     connection
         .pragma_update(None, "cache_size", 1)
         .map_err(fault)?;
