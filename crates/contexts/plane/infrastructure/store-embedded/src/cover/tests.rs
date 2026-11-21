@@ -360,18 +360,14 @@ fn searched(step: &str) -> Option<(String, String, Vec<String>)> {
 /// id, clears a fact's rows, and reads a follower's cursor, on a database with the store's schema
 /// made. What is held is the table, the index and the columns each step searches by, and that no
 /// step scans; not the rest of the plan's words. The reads of the intervals of a type, and of a
-/// type in a range of texts, constrain only the columns that both of `cover_interval`'s indexes
-/// open with, so either is as good and SQLite may take either: for those two the index is held to
-/// be one of the two, and for every other statement it is held exactly.
+/// type in a range of texts, are held by the test after this one.
 ///
 /// Expected behavior:
 /// - no step of any plan is a scan;
 /// - each plan's one step searches its table on every column of the index that the statement
 ///   constrains, by the index it is written for: the role's every seat, a seat's point, a seat's
 ///   number, a prefix's text, a prefix's number, an interval's type and fork with its first or
-///   its last number, or the primary key;
-/// - the reads of the intervals of a type, and of a type in a range of texts, search
-///   `cover_interval` on its space, role and type by either of its two indexes.
+///   its last number, or the primary key.
 #[test]
 fn every_statement_of_the_index_is_a_search_by_the_index_it_is_written_for() {
     let mut connection = Connection::open_in_memory().unwrap();
@@ -386,7 +382,6 @@ fn every_statement_of_the_index_is_a_search_by_the_index_it_is_written_for() {
     let point = ["space", "role", "point"];
     let numbered = ["space", "role", "within", "number"];
     let text = ["space", "role", "prefix"];
-    let within = ["space", "role", "within"];
     let forked = ["space", "role", "within", "fork"];
     let reaching = ["space", "role", "within", "fork", "last"];
     let starting = ["space", "role", "within", "fork", "first"];
@@ -434,7 +429,36 @@ fn every_statement_of_the_index_is_a_search_by_the_index_it_is_written_for() {
         (CURSOR, key("cursor", "PRIMARY KEY", &["space", "follower"])),
     ];
 
+    for (query, due) in written {
+        let steps = plan(&connection, query);
+        let scans: Vec<&String> = steps
+            .iter()
+            .filter(|step| step.starts_with("SCAN"))
+            .collect();
+        let found: Vec<_> = steps.iter().map(|step| searched(step)).collect();
+        assert_eq!(scans, Vec::<&String>::new(), "{query}");
+        assert_eq!(found, [due], "{query}: {steps:?}");
+    }
+}
+
+/// The reads of the intervals of a type, and of a type in a range of texts, search by either of
+/// the two indexes of `cover_interval`, on its space, its role and its type.
+///
+/// Scenario: SQLite's plan of the two reads, on a database with the store's schema made. They
+/// constrain only the columns that both of `cover_interval`'s indexes open with, so either index
+/// is as good and SQLite may take either from one release to the next; what is held is that the
+/// one it takes is one of the two, and the columns it searches by.
+///
+/// Expected behavior:
+/// - each plan's one step searches `cover_interval` by one of its two indexes, on its space, its
+///   role and its type.
+#[test]
+fn the_reads_of_an_interval_s_type_search_by_either_of_its_two_indexes() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    schema::make(&mut connection).unwrap();
     let either = ["cover_interval_first", "cover_interval_last"];
+    let within = ["space", "role", "within"].map(str::to_owned).to_vec();
+
     for query in [INTERVALS_OF, INTERVALS_FROM] {
         let steps = plan(&connection, query);
         let found: Vec<_> = steps
@@ -445,21 +469,7 @@ fn every_statement_of_the_index_is_a_search_by_the_index_it_is_written_for() {
                 })
             })
             .collect();
-        let due = Some((
-            "cover_interval".to_owned(),
-            true,
-            within.map(str::to_owned).to_vec(),
-        ));
-        assert_eq!(found, [due], "{query}: {steps:?}");
-    }
-    for (query, due) in written {
-        let steps = plan(&connection, query);
-        let scans: Vec<&String> = steps
-            .iter()
-            .filter(|step| step.starts_with("SCAN"))
-            .collect();
-        let found: Vec<_> = steps.iter().map(|step| searched(step)).collect();
-        assert_eq!(scans, Vec::<&String>::new(), "{query}");
+        let due = Some(("cover_interval".to_owned(), true, within.clone()));
         assert_eq!(found, [due], "{query}: {steps:?}");
     }
 }
