@@ -5,7 +5,7 @@
 //! a step that is no act is read by the laws alone, a signal's two states by clause 7.
 
 use kernel::ledger::State;
-use kernel::ledger::signal::Kept;
+use kernel::shape::ledger::Kept;
 use kernel::shape::ledger::{Fact, Generation, Id, Name, Signal, Time};
 use kernel::shape::seats::Seat;
 use kernel::shape::turn::{Open, Turn};

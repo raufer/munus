@@ -18,7 +18,7 @@ mod rule;
 mod send;
 mod take;
 
-use crate::acts::{Made, Stated, Taking};
+use crate::acts::{Made, Releasing, Revoking, Stated, Taking};
 use crate::shape::ask::{Decider, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::Time;
 use crate::shape::parties::Principal;
@@ -45,6 +45,7 @@ impl Decider for Admit {
             Stated::Rule(stated) => rule::reads(made, stated, principal, round),
             Stated::Take(Taking::Seat(stated)) => take::reads(made, stated, principal, round),
             Stated::Send(stated) => send::reads(made, stated, principal, now, round),
+            Stated::Release(_) | Stated::Revoke(_) => {}
         }
     }
 
@@ -54,6 +55,12 @@ impl Decider for Admit {
             Stated::Rule(stated) => rule::checks(made, stated, principal, now, round),
             Stated::Take(Taking::Seat(stated)) => take::checks(made, stated, principal, now, round),
             Stated::Send(stated) => send::checks(made, stated, principal, now, round),
+            Stated::Release(Releasing::Hold(_)) => {
+                Err(Stop::NotBuilt(NotBuilt("a release of a hold")))
+            }
+            Stated::Revoke(Revoking::Hold(_)) => {
+                Err(Stop::NotBuilt(NotBuilt("a revoke of a hold")))
+            }
         }
     }
 }
