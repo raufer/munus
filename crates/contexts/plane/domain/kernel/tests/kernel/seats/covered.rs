@@ -5,10 +5,10 @@
 
 use munus_kernel::project::{Project, Read, Reader, Seen, Thing};
 use munus_kernel::seats::read;
-use munus_kernel::shape::ask::kind;
+use munus_kernel::shape::ask::{NotBuilt, kind};
 use munus_kernel::shape::ledger::{Generation, Id, Revision, Time};
 use munus_kernel::shape::parties::{Chain, Credential};
-use munus_kernel::shape::seats::{Hold, Holder, Live, Region, Token};
+use munus_kernel::shape::seats::{Hold, Holder, Live, Region, Seat, Token};
 
 use crate::talk::{converse, name, principal, registration, seat, space, world};
 
@@ -71,13 +71,17 @@ fn a_binding_under_a_registration_of_a_region_shows_its_registrants_token() {
     );
 }
 
-/// A principal reads its registration of a region as a seat it covers.
+/// A principal reads its registration of a region as a seat it covers, and not as a seat of its
+/// role outside it.
 ///
 /// Scenario: ana attends `agent/ana/desk` by her registration of the prefix `ana` of `agent`,
-/// and reads that registration, by its id, as `agent/ana/desk` (§3.1, §8.3).
+/// and `agent/bo` by a registration of that seat alone; she reads her registration of the
+/// prefix, by its id, as each of the two seats (§3.1, §8.3).
 ///
 /// Expected behavior:
-/// - she sees it whole, with her own token.
+/// - as `agent/ana/desk` she sees it whole, with her own token;
+/// - as `agent/bo`, which it does not cover, the read stops as not built, as a reader that does
+///   not hold the hold it reads.
 #[test]
 fn a_principal_reads_its_registration_of_a_region_as_a_seat_it_covers() {
     let desk = seat("agent", "ana/desk");
@@ -92,17 +96,33 @@ fn a_principal_reads_its_registration_of_a_region_as_a_seat_it_covers() {
         }),
     );
     answers.put::<kind::Hold>(hold.id.clone(), Some(Hold::Live(hold.clone())));
-    let reading = Read {
+    let bo = seat("agent", "bo");
+    answers.put::<kind::Chain>(
+        (principal("ana"), bo.clone(), None),
+        Some(Chain {
+            registration: Live {
+                id: Id("ana's of bo".to_owned()),
+                ..registration("ana", &bo, 3)
+            },
+            binding: None,
+            custody: None,
+        }),
+    );
+    let reading = |at: &Seat| Read {
         reader: Reader {
             credential: Credential("ana".to_owned()),
-            seat: desk,
+            seat: at.clone(),
             capacity: None,
         },
         of: Thing::Hold(hold.id.clone()),
     };
 
     assert_eq!(
-        converse::<Project>(&reading, &answers).0,
+        converse::<Project>(&reading(&bo), &answers).0,
+        Err(NotBuilt("a reader that does not hold the hold it reads"))
+    );
+    assert_eq!(
+        converse::<Project>(&reading(&desk), &answers).0,
         Ok(Seen::Hold {
             tokens: vec![(principal("ana"), hold.token)],
             hold: Hold::Live(hold),
