@@ -130,26 +130,44 @@ def test_a_read_named_unread_is_never_stated_again():
     """A read that the replayer names unread is never stated again in the walk.
 
     Scenario: the seed 4 walked for 60 steps with every step kept; the first read that the walk states at two steps or
-    more; then the same seed walked again, the replayer naming that read unread at the first step that states it.
+    more; then the same seed walked again, the replayer naming that read unread at the first step that states it; and
+    walked a third time, the replayer naming it unread at the step after that, which does not state it, as a replayer
+    does with a read that an earlier step answered and that the state now leaves no reader for.
 
     Expected behavior:
     - in the first walk, the read is stated again after its first step;
-    - in the second, it is stated at no step after its first.
+    - in the second, it is stated at no step after its first;
+    - in the third, it is stated at no step after the one it was named unread at, and the walk keeps it neither as
+      stated nor as last answered, and holds it as unread.
     """
     walked = walk(4, 60, kept)
     stated = [(line["step"], read) for line in walked[1:] for read in reads(line)]
     query = next(read for _, read in stated if sum(1 for _, other in stated if other == read) > 1)
     first = next(step for step, read in stated if read == query)
 
-    def unread_at_first(line):
-        if line["step"] == first and query in reads(line):
-            return {"kept": True, "unread": [json.loads(query)]}
-        return {"kept": True}
+    def unread_at(step):
+        def answer(line):
+            if line["step"] == step:
+                return {"kept": True, "unread": [json.loads(query)]}
+            return {"kept": True}
+        return answer
 
-    again = walk(4, 60, unread_at_first)
+    again = walk(4, 60, unread_at(first))
+    walker = WALK.Walk(4, 60)
+    later = []
+    while (line := walker.candidate()) is not None:
+        if "known" in line:
+            continue
+        walker.answered(unread_at(first + 1)(line))
+        later.append(line)
+    raw = walker.raw.get(query)
 
     assert any(step > first for step, read in stated if read == query)
     assert [line["step"] for line in again[1:] if line["step"] > first and query in reads(line)] == []
+    assert query not in reads(later[first])
+    assert [line["step"] for line in later if line["step"] > first + 1 and query in reads(line)] == []
+    assert raw is not None and raw in walker.unread
+    assert raw not in walker.stated and raw not in walker.last
 
 
 def rule(name, declaration):
