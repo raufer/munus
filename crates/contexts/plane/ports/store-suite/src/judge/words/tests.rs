@@ -2,7 +2,8 @@
 //! The words of the judgments: a step says its entries' authors, and a list says its first few
 //! items and how many more.
 
-use kernel::shape::parties::{Author, Plane};
+use kernel::shape::ledger::Id;
+use kernel::shape::parties::{Author, Capacity, Plane};
 use store::Era;
 
 use super::{about, few};
@@ -52,6 +53,29 @@ fn a_step_s_words_name_each_entry_s_author() {
     let mut apart = words.to_vec();
     apart.dedup();
     assert_eq!(apart.len(), 5);
+}
+
+/// A step's words name a capacity that is a hold by the hold's id.
+///
+/// Scenario: a step of one entry under the id `x`, by the principal `p` at its own agent's seat,
+/// in the capacity of the hold `hold-5` (§2).
+///
+/// Expected behavior:
+/// - its words name `p` at `a/agent/p` in the capacity of the hold `hold-5`.
+#[test]
+fn a_step_s_words_name_a_capacity_that_is_a_hold_by_its_id() {
+    let mut held = author("p");
+    if let Author::Principal { capacity, .. } = &mut held {
+        *capacity = Some(Capacity::Hold(Id("hold-5".to_owned())));
+    }
+
+    let words = by(&held);
+
+    assert_eq!(
+        words,
+        "the step in `a` of era 0 on the head at (0, 0), with the entries [`x` by `p` at \
+         `a/agent/p` in the capacity of the hold `hold-5`]"
+    );
 }
 
 /// A list says its first eight items and how many more, however long it is.
