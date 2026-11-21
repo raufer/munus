@@ -13,6 +13,11 @@ publish = false
 workspace = true
 
 [dependencies]
+# The reader of CommonMark by which `TEST-005` reads a test's doc as blocks,
+# named by `rules/commonmark.rs` alone. It is pinned exactly, and its default
+# features are off: they bring its program's option parser and an HTML
+# renderer, which the tool does not use. MIT.
+pulldown-cmark = { version = "=0.13.6", default-features = false }
 quick-xml = "0.42.0"
 # The parser of the workflows that `cargo xtask ci shape` judges: maintained,
 # panic-free by design, refusing a key given twice; MIT OR Apache-2.0.

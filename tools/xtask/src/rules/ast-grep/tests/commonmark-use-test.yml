@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match the rule that the adapter names the reader of
+# CommonMark in a private `use` alone, and each of `invalid` must: each as
+# the adapter, `rules/commonmark.rs`, would hold it.
+id: commonmark-use
+valid:
+  - |
+    use pulldown_cmark::{Event, Options, Parser, Tag};
+  - |
+    use pulldown_cmark::Options as Extensions;
+  - |
+    mod tests {
+        use super::{Block, Options, blocks};
+    }
+invalid:
+  - |
+    pub use pulldown_cmark::Parser;
+  - |
+    pub use r#pulldown_cmark::Parser;
+  - |
+    pub(crate) use pulldown_cmark as reader;
+  - |
+    pub use pulldown_cmark::*;
+  - |
+    pub type Event<'a> = pulldown_cmark::Event<'a>;
+  - |
+    fn read(text: &str) { let events = pulldown_cmark::Parser::new(text); }
+  - |
+    mod inner {
+        pub(super) use pulldown_cmark::Event;
+    }

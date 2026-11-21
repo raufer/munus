@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# The reader of CommonMark, `pulldown_cmark`, named anywhere in the tool's
+# sources but its one adapter, `rules/commonmark.rs`, is a second reader of
+# Markdown growing beside the first. The rule sees the crate's name as a
+# name of the code, plain or raw (`r#pulldown_cmark`): in a `use`, an
+# `extern crate`, a path in an expression or a type, and the tokens of a
+# macro or an attribute. It does not see the name in a comment, a doc or a
+# string, which reads nothing, nor a crate renamed in the manifest, which
+# the adapter's test of the manifest refuses.
+# What the adapter gives the rest of the tool is `commonmark-use`'s. The
+# findings carry the stage's own id, which its `metadata` names.
+id: commonmark-name
+language: Rust
+severity: error
+message: The reader of CommonMark `pulldown_cmark` is named outside its one adapter, so a second reader of Markdown can grow beside it.
+note: Read the text's blocks with `rules::commonmark::blocks`, and name `pulldown_cmark` in `rules/commonmark.rs` alone.
+files:
+  - "**/tools/xtask/**/*.rs"
+ignores:
+  - "**/tools/xtask/src/rules/commonmark.rs"
+rule:
+  kind: identifier
+  regex: ^(r#)?pulldown_cmark$
+metadata:
+  lint: ast-grep
