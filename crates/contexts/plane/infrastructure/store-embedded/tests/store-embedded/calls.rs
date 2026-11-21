@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the store answers that the suite does not ask: a first entry at generation 0, a number
 //! past what SQLite's integer holds in a step, a read over a window or a feed's cursor, a seat
-//! numbered past it, the operator's calls it has not built, a read by id that stays in its space, and the time
-//! a head keeps.
+//! numbered past it, the operator's calls given no bytes or an era past it, a read by id that
+//! stays in its space, and the time a head keeps.
 
 use std::future::ready;
 
@@ -198,26 +198,42 @@ fn a_seat_numbered_past_2_63_is_kept_and_found_by_itself_and_its_prefixes_and_by
     assert_eq!(found(slots(top, top + 1)), Err(Error::TooLarge));
 }
 
-/// Every call of the operator is not built.
+/// The operator takes no bytes as nothing, and an era past 2^63 as too large.
 ///
-/// Scenario: a store in memory asked for a backup, a restore, an export and an import. The read
-/// by due time and what is due are built, and the storage suite's group of the courier holds
-/// them; so are the feed and a follower's saved cursor, which the group of followers holds.
+/// Scenario: a store in memory that holds no ledger is asked for a backup and an export into a
+/// sink that keeps nothing, and for a restore and an import from a supply that gives no bytes,
+/// at era 1 and at era 2^63, past what SQLite's integer holds.
 ///
 /// Expected behavior:
-/// - each of the four answers `not_built`.
+/// - the backup and the export each give no head;
+/// - at era 1, the restore and the import each answer `unreadable`;
+/// - at era 2^63, each answers `too_large`, before it reads its supply.
 #[test]
-fn every_call_of_the_operator_is_not_built() {
-    let store = opened("unbuilt");
+fn the_operator_takes_no_bytes_as_nothing_and_an_era_past_2_63_as_too_large() {
+    let store = opened("no bytes");
+    let past = Era(1 << 63);
 
-    let operator = [
-        drive(store.backup(&mut Nowhere)).err(),
+    let given = [
+        drive(store.backup(&mut Nowhere)),
+        drive(store.export(&mut Nowhere)),
+    ];
+    let taken = [
         drive(store.restore(&mut Nowhere, Era(1))).err(),
-        drive(store.export(&mut Nowhere)).err(),
         drive(store.import(&mut Nowhere, Era(1))).err(),
+        drive(store.restore(&mut Nowhere, past)).err(),
+        drive(store.import(&mut Nowhere, past)).err(),
     ];
 
-    assert_eq!(operator, [Some(Error::NotBuilt); 4]);
+    assert_eq!(given, [Ok(Vec::new()), Ok(Vec::new())]);
+    assert_eq!(
+        taken,
+        [
+            Some(Error::Unreadable),
+            Some(Error::Unreadable),
+            Some(Error::TooLarge),
+            Some(Error::TooLarge)
+        ]
+    );
 }
 
 /// A feed from a cursor past what SQLite's integer holds is too old.

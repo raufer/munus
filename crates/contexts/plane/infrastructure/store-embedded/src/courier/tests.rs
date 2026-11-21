@@ -15,7 +15,7 @@ use crate::cover::tests::{plan, searched};
 use crate::{Clock, Memory, schema};
 
 /// A clock that always reads 1.
-struct Still;
+pub(crate) struct Still;
 
 impl Clock for Still {
     fn now(&self) -> Time {
@@ -25,7 +25,7 @@ impl Clock for Still {
 
 /// Returns what a call of the store answers, polled until it does: every call answers at its
 /// first poll.
-fn answered<T>(call: impl Future<Output = T>) -> T {
+pub(crate) fn answered<T>(call: impl Future<Output = T>) -> T {
     let mut call = pin!(call);
     loop {
         if let Poll::Ready(answer) = call.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
@@ -35,7 +35,7 @@ fn answered<T>(call: impl Future<Output = T>) -> T {
 }
 
 /// Returns the space `a`.
-fn space() -> Space {
+pub(crate) fn space() -> Space {
     Space(Name("a".to_owned()))
 }
 
@@ -60,8 +60,9 @@ const fn first() -> Bookmark {
 /// - no step of any plan is a scan, and none sorts in a temporary b-tree;
 /// - what falls due in every space is one search of `fact_due` on `due`, the index covering it;
 /// - the read by due time is one search of `fact_space_due` on `space` and `due`;
-/// - the move is a search of `fact` by its primary key on `space` and `id`, then a correlated
-///   subquery that searches `entry` by its primary key on `space` and `revision`.
+/// - the move is a search of `fact` by its primary key on `space` and `id`, then a subquery that
+///   searches `entry` by its primary key on `space` and `revision` for the bookmark it was decided
+///   at, then a correlated subquery that searches `entry` the same way for the fact's last move.
 #[test]
 fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() {
     let mut connection = Connection::open_in_memory().unwrap();
@@ -80,6 +81,8 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
             MOVES,
             vec![
                 key("fact", "PRIMARY KEY", &["space", "id"]),
+                None,
+                key("entry", "PRIMARY KEY", &["space", "revision"]),
                 None,
                 key("entry", "PRIMARY KEY", &["space", "revision"]),
             ],
@@ -101,7 +104,36 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
         covering,
         ["SEARCH fact USING COVERING INDEX fact_due (due<?)"]
     );
-    assert_eq!(plan(&connection, MOVES)[1], "CORRELATED SCALAR SUBQUERY 1");
+    let moves = plan(&connection, MOVES);
+    assert_eq!(
+        (moves[1].as_str(), moves[3].as_str()),
+        ("SCALAR SUBQUERY 2", "CORRELATED SCALAR SUBQUERY 1")
+    );
+}
+
+/// Returns the step in `a` at era 0 of one entry of the plane at (1, 1), on the empty head, which
+/// makes the facts given.
+fn made(facts: Vec<Fact>) -> Step {
+    Step {
+        space: space(),
+        era: Era(0),
+        expected: Bookmark {
+            generation: Generation(0),
+            revision: Revision(0),
+        },
+        signals: Vec::new(),
+        entries: vec![Recorded {
+            at: first(),
+            time: Time(1),
+            author: Author::Plane(Plane),
+            id: Id("made".to_owned()),
+            written: b"made".to_vec(),
+            content: Vec::new(),
+        }],
+        facts,
+        measures: Vec::new(),
+        heads: Vec::new(),
+    }
 }
 
 /// A keep whose move of a due time fails keeps no value, since the two are one transaction.
@@ -121,33 +153,14 @@ fn a_keep_whose_move_of_a_due_time_fails_keeps_no_value() {
     let place = Memory::new("a keep whose move fails", Still).unwrap();
     let store = place.open().unwrap();
     let (s, f) = (space(), Id("f".to_owned()));
-    let step = Step {
-        space: s.clone(),
-        era: Era(0),
-        expected: Bookmark {
-            generation: Generation(0),
-            revision: Revision(0),
+    let step = made(vec![Fact {
+        id: f.clone(),
+        written: b"f".to_vec(),
+        keys: Keys {
+            due: Some(Time(10)),
+            ..Keys::default()
         },
-        signals: Vec::new(),
-        entries: vec![Recorded {
-            at: first(),
-            time: Time(1),
-            author: Author::Plane(Plane),
-            id: Id("made".to_owned()),
-            written: b"made".to_vec(),
-            content: Vec::new(),
-        }],
-        facts: vec![Fact {
-            id: f.clone(),
-            written: b"f".to_vec(),
-            keys: Keys {
-                due: Some(Time(10)),
-                ..Keys::default()
-            },
-        }],
-        measures: Vec::new(),
-        heads: Vec::new(),
-    };
+    }]);
     assert_eq!(answered(store.commit(step)), Ok(Commit::Landed(first())));
     let value = |at: u64, due: Option<u64>| Kept {
         at: Time(at),
@@ -189,5 +202,41 @@ fn a_keep_whose_move_of_a_due_time_fails_keeps_no_value() {
             answered(store.due(Time(100), 10))
         ),
         (Ok(Some(value(6, Some(20)))), Ok(due_at(20)))
+    );
+}
+
+/// What is due, asked with the largest limit a machine has, gives every item.
+///
+/// Scenario: a store in memory holds three facts of one step, due at 30, 10 and 20, and the due
+/// list is asked by 100 with `usize::MAX` as its limit, past what SQLite's integer holds, which
+/// the store reads as that integer's largest.
+///
+/// Expected behavior:
+/// - it gives the three items, the earliest first.
+#[test]
+fn what_is_due_asked_with_the_largest_limit_a_machine_has_gives_every_item() {
+    let place = Memory::new("the largest limit", Still).unwrap();
+    let store = place.open().unwrap();
+    let fact = |id: &str, due: u64| Fact {
+        id: Id(id.to_owned()),
+        written: id.as_bytes().to_vec(),
+        keys: Keys {
+            due: Some(Time(due)),
+            ..Keys::default()
+        },
+    };
+    let step = made(vec![fact("f3", 30), fact("f1", 10), fact("f2", 20)]);
+    assert_eq!(answered(store.commit(step)), Ok(Commit::Landed(first())));
+    let item = |id: &str, at: u64| Due {
+        space: space(),
+        about: Id(id.to_owned()),
+        at: Time(at),
+    };
+
+    let listed = answered(store.due(Time(100), usize::MAX));
+
+    assert_eq!(
+        listed,
+        Ok(vec![item("f1", 10), item("f2", 20), item("f3", 30)])
     );
 }
