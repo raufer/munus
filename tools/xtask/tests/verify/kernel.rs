@@ -306,19 +306,21 @@ fn map_009_is_no_lint_that_the_list_of_known_findings_may_hold() {
 
 /// Each rule that holds `MAP-009` names it as the lint of its findings.
 ///
-/// Scenario: the three committed rules of `MAP-009` under `rules/ast-grep/rules/`: on `shape`
-/// below its root file; on `shape/mod.rs`, whose id for ast-grep is its own; and on the
-/// sections' folders, whose id is its own too.
+/// Scenario: the four committed rules of `MAP-009` under `rules/ast-grep/rules/`: on `shape`
+/// below its root file; on `shape/mod.rs`, whose id for ast-grep is its own; on the sections'
+/// folders, whose id is its own too; and on the kernel's root file, `src/lib.rs`, with its own.
 ///
 /// Expected behavior:
 /// - the first names `MAP-009` as its id's lint, the second `MAP-009` for its id
-///   `MAP-009-shape-root`, and the third `MAP-009` for its id `MAP-009-sections`.
+///   `MAP-009-shape-root`, the third `MAP-009` for its id `MAP-009-sections`, and the fourth
+///   `MAP-009` for its id `MAP-009-root`.
 #[test]
-fn both_rules_that_hold_map_009_name_it_as_the_lint_of_their_findings() {
+fn each_rule_that_holds_map_009_names_it_as_the_lint_of_its_findings() {
     let rules = [
         include_str!("../../src/rules/ast-grep/rules/map-009.yml"),
         include_str!("../../src/rules/ast-grep/rules/map-009-shape-root.yml"),
         include_str!("../../src/rules/ast-grep/rules/map-009-sections.yml"),
+        include_str!("../../src/rules/ast-grep/rules/map-009-root.yml"),
     ];
 
     assert_eq!(
@@ -327,6 +329,7 @@ fn both_rules_that_hold_map_009_name_it_as_the_lint_of_their_findings() {
             Some(("MAP-009".to_owned(), "MAP-009".to_owned())),
             Some(("MAP-009-shape-root".to_owned(), "MAP-009".to_owned())),
             Some(("MAP-009-sections".to_owned(), "MAP-009".to_owned())),
+            Some(("MAP-009-root".to_owned(), "MAP-009".to_owned())),
         ]
     );
 }
@@ -340,12 +343,14 @@ fn both_rules_that_hold_map_009_name_it_as_the_lint_of_their_findings() {
 /// folder in one step; a module of `shape` that names the crate `k` and reaches `ledger`
 /// through it; and a section's folder that names the root `k`, by `use super::super as k;`
 /// with no `crate` written, or by `use crate::{self as k};` inside a list, and reaches `admit`
-/// through it. What varies is the change.
+/// through it; and the kernel's root file that gives `admit::Admit` the name `Decider`, by
+/// `pub use`, which a section's folder then uses as `crate::Decider`. What varies is the
+/// change.
 ///
 /// Expected behavior:
 /// - each replay prints what its real run printed, and exits 1, with one `MAP-009` finding: at
 ///   `seats/read.rs:43`, `seats/read.rs:44`, `shape/mod.rs:87`, `shape/task.rs:169`,
-///   `seats/read.rs:43` and `seats/read.rs:43`, in turn, under
+///   `seats/read.rs:43`, `seats/read.rs:43` and `lib.rs:29`, in turn, under
 ///   `crates/contexts/plane/domain/kernel/src/`.
 #[test]
 fn a_path_outside_the_form_that_map_009_admits_is_refused_however_it_is_spelled() {
@@ -374,6 +379,10 @@ fn a_path_outside_the_form_that_map_009_admits_is_refused_however_it_is_spelled(
         (
             include_str!("cases/kernel/map-009-crate-in-list.txt"),
             "seats/read.rs:43",
+        ),
+        (
+            include_str!("cases/kernel/map-009-root-renamed.txt"),
+            "lib.rs:29",
         ),
     ];
 

@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+# MAP-009, on the kernel's root file, `src/lib.rs`: it declares the kernel's
+# folders and nothing else, so that no name of a decider reaches a section
+# through the crate's root (`crate::Decider`, `super::super::Decider`) with no
+# decider's folder named in its path. The file holds no `use` of any kind,
+# and so no re-export; no item but the declaration of a module, by a name
+# among the folders that §1 to §8 give the kernel, with no body and no
+# `#[path]`; and beside those only its doc, its comments, its attributes and
+# `extern crate alloc;`: of the kinds the grammar lets a file hold, the rule
+# names each other one. Nothing in the kernel uses an item of its root, so
+# the rule costs nothing. ast-grep holds one rule to one id, so this rule's
+# id is its own, and its findings carry the lint its `metadata` names, as
+# `rules/structural.rs` reads it. What it does not see: a kind that a later
+# grammar adds to what a file may hold, until the rule names it; and an inner
+# attribute that changes what a folder's name resolves to, which none here
+# does. A macro's call is refused itself, so its tokens need no reading.
+# Review holds those.
+id: MAP-009-root
+language: Rust
+severity: error
+message: The kernel's root file holds more than the declarations of its folders, and a name it gives would reach a section with no folder named.
+note: Declare the folder alone here, and let each module name what it uses by the folder that holds it.
+files:
+  - "**/contexts/plane/domain/kernel/src/lib.rs"
+rule:
+  any:
+    # A `use`, anywhere in the file: no re-export, renamed or not.
+    - kind: use_declaration
+    # Any other item, anywhere in the file: each kind but a module's declaration, a
+    # comment, an attribute and `extern crate` that the grammar lets a file hold.
+    - any:
+        - kind: function_item
+        - kind: function_signature_item
+        - kind: struct_item
+        - kind: enum_item
+        - kind: union_item
+        - kind: type_item
+        - kind: const_item
+        - kind: static_item
+        - kind: trait_item
+        - kind: impl_item
+        - kind: associated_type
+        - kind: foreign_mod_item
+        - kind: macro_definition
+        - kind: macro_invocation
+        - kind: let_declaration
+        - kind: expression_statement
+        - kind: empty_statement
+    # An `extern crate` other than `alloc`, under its own name.
+    - kind: extern_crate_declaration
+      not: { regex: '^extern crate alloc;$' }
+    # A module with a body, or one whose name is no folder of the kernel.
+    - kind: mod_item
+      inside: { kind: source_file }
+      any:
+        - has: { kind: declaration_list }
+        - not: { has: { field: name, regex: '^(shape|ledger|parties|seats|saying|time|rules|acts|admit|react|project|doors)$' } }
+    # A module declared at another file than its name's.
+    - kind: attribute_item
+      has: { kind: attribute, has: { kind: identifier, regex: '^path$' } }
+metadata:
+  lint: MAP-009
