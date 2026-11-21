@@ -225,6 +225,59 @@ fn a_read_answered_once_and_stopped_by_the_state_later_is_unread_and_counted_apa
     );
 }
 
+/// A read answered before that the newest step states again, with a new answer, and that the
+/// state stops there is taken out of that step too, counted once, and the walk goes on.
+///
+/// Scenario: a model whose script gives the first 13 steps of the walk recorded with the seed 2,
+/// whose step 2 states the read of `agent/k4`, and whose step 11 states it again with a new answer,
+/// as the model does where an answer changed; the kernel's state that step 11 leaves has lost
+/// p4's hold, so the driver finds no party to read `agent/k4` by at that step (§13).
+///
+/// Expected behavior:
+/// - the walk runs to its end, step 11 kept without the read of `agent/k4`;
+/// - the model is told that read unread once, at step 11;
+/// - the census counts it once among the reads answered before, and none in the plain group.
+#[test]
+fn a_read_answered_before_and_stated_again_by_the_step_that_stops_it_is_taken_out_of_that_step() {
+    let seat = json!({"seat": "agent/k4"});
+    let mut script = lines(2, 13);
+    if let Some(Value::Array(reads)) = script
+        .get_mut(11)
+        .and_then(|line| line.pointer_mut("/expect/reads"))
+    {
+        reads.push(json!({"read": seat, "answer": {"unattended": 5, "gated": 0, "vacant": false}}));
+    }
+    script.push(json!({"end": true}));
+
+    let (walk, told) = walked(2, script, &mut |vector| {
+        replay::replay::vector(&mut Planted::state(11, forget_hold), vector)
+    });
+    let unread_seat = told
+        .iter()
+        .filter_map(|said| said.get("unread").and_then(Value::as_array))
+        .flatten()
+        .filter(|query| **query == seat)
+        .count();
+    let step_11_states_it = walk
+        .lines
+        .get(11)
+        .and_then(|line| line.pointer("/expect/reads"))
+        .and_then(Value::as_array)
+        .is_some_and(|reads| reads.iter().any(|read| read.get("read") == Some(&seat)));
+
+    assert_eq!(walk.ended, Ended::Walked);
+    assert_eq!(walk.lines.len(), 14);
+    assert!(!step_11_states_it);
+    assert_eq!(unread_seat, 1);
+    assert_eq!(
+        walk.census
+            .answered
+            .get("read seat: a thing that no party attends to read"),
+        Some(&1)
+    );
+    assert_eq!(walk.census.unread, BTreeMap::new());
+}
+
 /// A read stopped as not built at an earlier step, on a later replay of the lines kept, is a
 /// difference: those lines no longer replay.
 ///
