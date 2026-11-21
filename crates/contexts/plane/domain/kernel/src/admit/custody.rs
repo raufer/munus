@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The acts of a task's holder (§4.4, §4.5, §7, §8.1): a `take` of the task and of an amendment
-//! offered, and a `report` on it; an `answer` and a `refuse` are in `endings`, on the same ground.
+//! offered, and a `report` on it; an `answer`, a `refuse` and a `release` are in `endings`, on the
+//! same ground.
 //! Each is made by its custodian, or, where
 //! nobody holds the task, by a holder of its seat, whose act lands the take first in the same step
 //! (§8.4, rule 3); any other is refused `not_custodian`, and an act on a task that waits at a cap
@@ -22,6 +23,8 @@ use crate::shape::machine::Receipt;
 use crate::shape::parties::Principal;
 use crate::shape::task::{Acted, By, Ending, Task};
 use crate::shape::turn::Served;
+
+pub mod endings;
 
 /// Names every read an act of a task's holder needs once its id is looked up: what every act on a
 /// task needs.
@@ -122,10 +125,33 @@ pub struct Acting<'a> {
     pub task: Task,
 }
 
+/// The words of an act admitted under a binding whose lease work breaks.
+const WORK: &str = "work under a hold whose lease work breaks";
+
+/// Holds that the act of `on`, which would be admitted under the hold of the task's seat its author
+/// holds, is no work under a binding whose lease work breaks: such work starts the lease's silence
+/// again (§3.2), and the kernel keeps no time of it yet.
+///
+/// # Errors
+///
+/// [`Stop::NotBuilt`] for work under such a binding.
+fn unworked(on: &On<'_>) -> Result<(), Stop> {
+    if on.work {
+        return Err(Stop::NotBuilt(NotBuilt(WORK)));
+    }
+    Ok(())
+}
+
 /// Returns the act's standing once it may act on an open task (§4.4, §4.5, §8.4, rule 3): a
 /// task that waits at a cap is refused `gated`; its custodian acts on it as it is; a holder of its
 /// seat, where nobody holds it, lands the take first, at the next place after `order`'s; anyone
-/// else is refused `not_custodian`. `lands` says who may land the take.
+/// else is refused `not_custodian`. `lands` says who may land the take. Where it may act, the act
+/// is work under the hold of the task's seat, which stops as not built where that is a binding
+/// whose lease work breaks.
+///
+/// # Errors
+///
+/// As [`take`], and [`Stop::NotBuilt`] for work under a binding whose lease work breaks.
 pub fn acting<'a>(
     made: &Made,
     on: On<'a>,
@@ -137,11 +163,14 @@ pub fn acting<'a>(
         return Ok(Err(refused("gated", None)));
     }
     match on.stands {
-        Stands::Custodian => Ok(Ok(Acting {
-            task: on.task.clone(),
-            landed: None,
-            on,
-        })),
+        Stands::Custodian => {
+            unworked(&on)?;
+            Ok(Ok(Acting {
+                task: on.task.clone(),
+                landed: None,
+                on,
+            }))
+        }
         Stands::Neither => Ok(Err(refused("not_custodian", None))),
         Stands::Lands if lands == Lands::AtAnAgentsSeat && read::to(on.task) != on.seat => {
             Ok(Err(refused("not_custodian", None)))
@@ -162,12 +191,14 @@ pub fn acting<'a>(
 ///
 /// # Errors
 ///
-/// [`Stop::NotBuilt`] for a take of a task set aside; [`Stop::Fault`] for a task the plane does
-/// not have, or a take with no hold of the task's seat.
+/// [`Stop::NotBuilt`] for a take of a task set aside, and for one under a binding whose lease work
+/// breaks; [`Stop::Fault`] for a task the plane does not have, or a take with no hold of the
+/// task's seat.
 pub fn take(made: &Made, on: &On<'_>, now: Time, order: &mut Order) -> Result<(Task, Entry), Stop> {
     if read::position(on.task) == read::Position::SetAside {
         return Err(Stop::NotBuilt(NotBuilt("a take of a task set aside")));
     }
+    unworked(on)?;
     let Some(hold) = on.hold else {
         return Err(Stop::Fault(Fault("a take with no hold of the task's seat")));
     };
@@ -278,15 +309,25 @@ pub fn task(
 /// Makes a `take` of the amendment offered of a task and returns its verdict (§7): only its
 /// custodian takes it, and the offered deadline then holds under a new generation; anything else
 /// is refused `no_offer`.
-#[must_use]
-pub fn amendment(made: &Made, id: &Id, on: &On<'_>, mut order: Order, now: Time) -> Verdict {
+///
+/// # Errors
+///
+/// [`Stop::NotBuilt`] for a take under a binding whose lease work breaks.
+pub fn amendment(
+    made: &Made,
+    id: &Id,
+    on: &On<'_>,
+    mut order: Order,
+    now: Time,
+) -> Result<Verdict, Stop> {
     let taken = match on.stands {
         Stands::Custodian => amend::take_offer(on.task.clone()),
         Stands::Lands | Stands::Neither => None,
     };
     let Some(taken) = taken else {
-        return refused("no_offer", None);
+        return Ok(refused("no_offer", None));
     };
+    unworked(on)?;
     let entry = stating(
         made,
         on.author.clone(),
@@ -295,13 +336,13 @@ pub fn amendment(made: &Made, id: &Id, on: &On<'_>, mut order: Order, now: Time)
         now,
         &[id],
     );
-    verdict(
+    Ok(verdict(
         None,
         entry,
         vec![Fact::Task(taken)],
         Vec::new(),
         Some(receipt(id)),
-    )
+    ))
 }
 
 /// Makes a `report` on a task and returns its verdict (§4.4, §4.5): a report on work takes the

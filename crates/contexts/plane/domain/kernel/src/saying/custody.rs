@@ -4,6 +4,8 @@
 //! to its seat. Each transition takes the position it leaves by value and names every field of
 //! it; a custody that ends becomes a [`Former`] of the task's history, with how it changed.
 
+use alloc::vec::Vec;
+
 use crate::saying::turn::RELEASES;
 use crate::shape::ask::Fault;
 use crate::shape::ledger::Time;
@@ -174,6 +176,19 @@ pub fn back(task: Task, changed: Changed, now: Time) -> Result<Task, Fault> {
         aside: None,
         history,
     }))
+}
+
+/// Returns each of `tasks`, held under a hold that ended at `at`, back with the plane at its seat,
+/// its custody ended as returned (§3.3, rule 5; §4.4): what was owed stays at the thing.
+///
+/// # Errors
+///
+/// A [`Fault`] for a task that no holder has in hand.
+pub fn returned(tasks: &[Task], at: Time) -> Result<Vec<Task>, Fault> {
+    tasks
+        .iter()
+        .map(|task| back(task.clone(), Changed::Returned, at))
+        .collect()
 }
 
 /// Returns a task the plane takes back at one of its two lines at `now`, set aside: with the

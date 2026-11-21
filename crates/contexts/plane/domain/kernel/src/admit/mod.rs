@@ -25,7 +25,6 @@ mod cost;
 pub mod cursor;
 mod custody;
 mod due;
-mod endings;
 mod entry;
 mod hold;
 pub mod nearest;
@@ -73,7 +72,7 @@ impl Decider for Admit {
                 task: id,
                 reason: _,
             }) => custody::reads(made, principal, id, round),
-            Stated::Answer(id) => endings::answer_reads(made, principal, id, round),
+            Stated::Answer(id) => custody::endings::answer_reads(made, principal, id, round),
             Stated::Amend(stated) => owed::amend_reads(made, principal, &stated.task, round),
             Stated::Assign(Assigned::Task(id)) => owed::assign_reads(made, principal, id, round),
             Stated::Send(stated) => send::reads(made, stated, principal, now, round),
@@ -102,7 +101,7 @@ impl Decider for Admit {
             }
             Stated::Take(Taking::Amendment(id)) => {
                 custody::holding(made, principal, id, now, round, |on, order, _| {
-                    Ok(custody::amendment(made, id, &on, order, now))
+                    custody::amendment(made, id, &on, order, now)
                 })
             }
             Stated::Send(stated) => send::checks(made, stated, principal, now, round),
@@ -116,7 +115,7 @@ impl Decider for Admit {
             ),
             Stated::Answer(id) => {
                 custody::holding(made, principal, id, now, round, |on, order, round| {
-                    endings::answer(made, id, on, order, now, round)
+                    custody::endings::answer(made, id, on, order, now, round)
                 })
             }
             Stated::Refuse(stated) => custody::holding(
@@ -125,7 +124,7 @@ impl Decider for Admit {
                 &stated.task,
                 now,
                 round,
-                |on, order, round| endings::refuse(made, stated, on, order, now, round),
+                |on, order, round| custody::endings::refuse(made, stated, on, order, now, round),
             ),
             Stated::Cancel(id) => owed::cancel(made, id, principal, now, round),
             Stated::Amend(stated) => owed::amend(made, stated, principal, now, round),
@@ -136,7 +135,7 @@ impl Decider for Admit {
             }
             Stated::Release(Releasing::Task(id)) => {
                 custody::holding(made, principal, id, now, round, |on, order, _| {
-                    endings::release(made, id, on, order, now)
+                    custody::endings::release(made, id, on, order, now)
                 })
             }
             Stated::Release(Releasing::Hold(stated)) => {

@@ -75,6 +75,7 @@ fn ending(hold: Option<Hold>, role: Role) -> Answers {
     world.put::<kind::Role>(name("agent"), Some(agent()));
     world.put::<kind::Role>(name("team"), Some(role));
     world.put::<kind::Hold>(Id("hold-7".to_owned()), hold);
+    world.put::<kind::Sourced>(Id("hold-7".to_owned()), Vec::new());
     world.put::<kind::Signal>((Signal::Heartbeat, Id("hold-7".to_owned())), None);
     world.put::<kind::Revision>((), at(6));
     world

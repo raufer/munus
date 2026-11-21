@@ -358,6 +358,19 @@ impl World {
             }
             Question::Meter(named) => known.put::<kind::Meter>(named.clone(), None),
             Question::Task(id) => known.put::<kind::Task>(id.clone(), self.task(id).cloned()),
+            Question::Sourced(id) => {
+                let held = state
+                    .facts
+                    .values()
+                    .filter_map(|fact| match fact {
+                        Fact::Task(found) => Some(found),
+                        Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) => None,
+                    })
+                    .filter(|found| task::custody(found).is_some_and(|held| held.source == *id))
+                    .cloned()
+                    .collect();
+                known.put::<kind::Sourced>(id.clone(), held);
+            }
             Question::Message(id) => {
                 let found = match state.facts.get(id) {
                     Some(Fact::Message(message)) => Some(message.clone()),
@@ -409,6 +422,9 @@ impl World {
             }
             Question::Door(id) => known.put::<kind::Door>(id.clone(), None),
             Question::Revision(()) => known.put::<kind::Revision>((), self.head()),
+            Question::Signal(key) => {
+                known.put::<kind::Signal>(key.clone(), state.signals.get(key).map(|kept| kept.at));
+            }
             Question::Made(key) => {
                 let count = self.made.get(&key.0.0).copied().unwrap_or_default();
                 let most = handed.entry(key.0.0.clone()).or_default();
@@ -423,7 +439,6 @@ impl World {
             | Question::Set(_)
             | Question::Gated(_)
             | Question::Waiting(_)
-            | Question::Signal(_)
             | Question::Due(_)
             | Question::Hands(_)
             | Question::Live(_)

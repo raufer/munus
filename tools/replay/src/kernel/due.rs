@@ -138,6 +138,12 @@ pub fn past(space: &Kernel, question: &Question, known: &Answers) -> Option<&'st
                 .as_ref()
                 .and_then(|found| overdue(space, found));
         }
+        Question::Sourced(id) => {
+            return known
+                .get::<kind::Sourced>(id)?
+                .iter()
+                .find_map(|found| overdue(space, found));
+        }
         Question::Measure(_) => return counted(space),
         Question::Principal(_)
         | Question::Entry(_)

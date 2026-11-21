@@ -88,6 +88,7 @@ pub fn answer(
         }
         Question::Meter(named) => into.put::<kind::Meter>(named.clone(), None),
         Question::Task(id) => into.put::<kind::Task>(id.clone(), found_task(space, id).cloned()),
+        Question::Sourced(id) => into.put::<kind::Sourced>(id.clone(), sourced(space, id)),
         Question::Message(id) => into.put::<kind::Message>(id.clone(), message(space, id).cloned()),
         Question::Head(seat) => into.put::<kind::Head>(
             seat.clone(),
@@ -336,6 +337,22 @@ fn found_task<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Task> {
         Some(Fact::Task(task)) => Some(task),
         Some(Fact::Role(_) | Fact::Message(_) | Fact::Hold(_)) | None => None,
     }
+}
+
+/// The tasks a holder has in hand under the hold `id`, whose custody's source it is, in the order
+/// of their ids.
+fn sourced(space: &Kernel, id: &Id) -> Vec<Task> {
+    space
+        .state
+        .facts
+        .values()
+        .filter_map(|fact| match fact {
+            Fact::Task(found) => Some(found),
+            Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) => None,
+        })
+        .filter(|found| task::custody(found).is_some_and(|custody| custody.source == *id))
+        .cloned()
+        .collect()
 }
 
 /// A hold, where it is live.

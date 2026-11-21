@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What falls due on the holds an act names, recorded before it is decided (§8.1, step 4): for
 //! each live hold whose lease's silence or term has run out by the act's time, the plane's own
-//! `end`, in the order of the takes that began them (§8.2), and the hold as it stands after. The
-//! ends stay when the act is refused (§1.1).
+//! `end`, in the order of the takes that began them (§8.2), the hold as it stands after, and each
+//! task held under it, returned to its seat (§3.3, rule 5). The ends stay when the act is refused
+//! (§1.1).
 
 use alloc::format;
 use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
+use crate::saying::custody;
 use crate::seats::end;
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
@@ -19,15 +21,18 @@ use crate::shape::ledger::{
 use crate::shape::machine::Reaction;
 use crate::shape::parties::{Author, Plane, Principal};
 use crate::shape::seats::{Breaks, Ending, Hold, Holder, Live, Role};
+use crate::shape::task::Task;
 
-/// What fell due on the holds an act names: the plane's entries, and each hold as it stands
-/// after them.
+/// What fell due on the holds an act names: the plane's entries, each hold as it stands after
+/// them, and the tasks their ends returned.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Fallen {
     /// The plane's `end` of each hold that lapsed, in order.
     pub due: Vec<Entry>,
     /// Each hold named, at its value after them.
     pub holds: Vec<Hold>,
+    /// Each task held under a hold that lapsed, back with the plane at its seat (§3.3, rule 5).
+    pub returned: Vec<Task>,
 }
 
 impl Fallen {
@@ -53,7 +58,8 @@ impl Fallen {
     }
 
     /// Returns `verdict` with what fell due on its way: the plane's entries first, and each hold
-    /// they ended among its facts, whether or not the act was admitted (§1.1).
+    /// they ended and each task they returned among its facts, whether or not the act was admitted
+    /// (§1.1).
     #[must_use]
     pub fn carried(&self, mut verdict: Verdict) -> Verdict {
         if self.due.is_empty() {
@@ -64,6 +70,7 @@ impl Fallen {
             Hold::Live(_) => false,
         });
         let mut facts: Vec<Fact> = ended.cloned().map(Fact::Hold).collect();
+        facts.extend(self.returned.iter().cloned().map(Fact::Task));
         facts.append(&mut verdict.facts);
         verdict.facts = facts;
         let mut due = self.due.clone();
@@ -75,7 +82,8 @@ impl Fallen {
 
 /// Names the reads that what falls due on the live holds `holds` of `role` needs: the last
 /// heartbeat about each, where the role keeps a lease alive by one, and, for a binding whose
-/// lease presence breaks, the holds that cover the seat that holds it.
+/// lease presence breaks, the holds that cover the seat that holds it. The tasks held under a
+/// hold are asked once its end is decided.
 pub fn reads(role: &Role, holds: &[Hold], round: &mut Round<'_>) {
     let Some(lease) = role.lease else {
         return;
@@ -104,14 +112,14 @@ pub fn chained(made: &Made, principal: &Principal, round: &mut Round<'_>) {
 }
 
 /// Returns what fell due by `now` on `holds`, each of `role`, after `fallen`: the end of each live
-/// hold whose lease or term has run out, ordered by the takes that began them (§8.1, step 4;
-/// §8.2).
+/// hold whose lease or term has run out, ordered by the takes that began them, and each task held
+/// under it returned to its seat at that end (§8.1, step 4; §8.2; §3.3, rule 5).
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a lease broken
 /// by presence that states a silence, whose silence the model starts when the courier first
-/// looks.
+/// looks; [`Stop::Fault`] for a task held under a hold that no holder has in hand.
 pub fn fallen(
     role: &Role,
     holds: &[Hold],
@@ -158,6 +166,9 @@ pub fn fallen(
             effects: vec![Effect::from(live.id.clone())],
         });
         fallen.holds.push(end::ended(live, when, ending));
+        let held = round.need::<kind::Sourced>(live.id.clone())?;
+        let returned = custody::returned(held, when).map_err(Stop::Fault)?;
+        fallen.returned.extend(returned);
     }
     Ok(fallen)
 }

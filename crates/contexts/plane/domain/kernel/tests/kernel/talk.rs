@@ -254,3 +254,11 @@ pub fn sending(lines: Vec<Clause>, counted: i64) -> Answers {
     world.put::<kind::Made>((name("task"), 1), Id("task-1".to_owned()));
     world
 }
+
+/// Returns the id of a hold, live or ended.
+pub const fn held(hold: &Hold) -> &Id {
+    match hold {
+        Hold::Live(live) => &live.id,
+        Hold::Ended(ended) => &ended.id,
+    }
+}

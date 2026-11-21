@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A hold's end by an act (§3.3, rule 4; §8.1): its holder's `release`, and a `revoke` by the
-//! role's declarer or the scope's owner, which takes effect at its entry. Each would first record
+//! role's declarer or the scope's owner, which takes effect at its entry and returns each task
+//! held under the hold to its seat (§3.3, rule 5). Each would first record
 //! what fell due on the hold it names and on its author's chain (step 4), where the model records
 //! nothing; so each stops as not built where anything there has fallen due, and no vector is
 //! decided against the text.
@@ -13,6 +14,7 @@ use crate::admit::due;
 use crate::admit::entry::{admitted, by_owner_or_seat, entry, refused};
 use crate::parties::acting;
 use crate::parties::capacity::InCapacity;
+use crate::saying::custody;
 use crate::seats::end::{self, Release, Revoke};
 use crate::seats::{read, region};
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
@@ -29,8 +31,8 @@ const PAST: &str = "an end by an act of a hold past its due time, which §8.1, s
 const NONE: &str = "an end by an act of a hold that does not exist";
 
 /// Names every read a release or a revoke needs: the chain at the seat it is made as and that
-/// seat's role, the scope's owner, the hold and its role, with what its end rests on, and the
-/// revision.
+/// seat's role, the scope's owner, the hold and its role, with what its end rests on, the tasks
+/// held under it, which its end returns, and the revision.
 pub fn reads(made: &Made, hold: &Id, principal: &Principal, round: &mut Round<'_>) {
     due::chained(made, principal, round);
     round.read::<kind::Owner>(Scope::Space(made.space.clone()));
@@ -40,6 +42,7 @@ pub fn reads(made: &Made, hold: &Id, principal: &Principal, round: &mut Round<'_
             due::reads(role, core::slice::from_ref(found), round);
         }
     }
+    round.read::<kind::Sourced>(hold.clone());
     round.read::<kind::Revision>(());
 }
 
@@ -79,7 +82,7 @@ pub fn release(
         return Ok(refused("not_holder", None));
     }
     let author = attending.author(&InCapacity::Alone);
-    Ok(ended(made, author, at, now, live, Ending::Release))
+    ended(made, author, at, now, live, Ending::Release, round)
 }
 
 /// Makes a revoke's checks: by the scope's owner, or by the role's declarer as a seat it attends
@@ -114,14 +117,15 @@ pub fn revoke(
         return Ok(refused("no_power", None));
     }
     match hold {
-        Hold::Live(live) => Ok(ended(
+        Hold::Live(live) => ended(
             made,
             author,
             at,
             now,
             live,
             Ending::Lapse(Lapse::Revoke),
-        )),
+            round,
+        ),
         Hold::Ended(_) => Ok(refused("closed", None)),
     }
 }
@@ -188,7 +192,13 @@ fn current(
 }
 
 /// The verdict of an act that ends the live hold `live` at its entry, as `ending` says: the
-/// entry names the hold, and the hold is put ended.
+/// entry names the hold, the hold is put ended, and each task held under it is back with the plane
+/// at its seat (§3.3, rule 5).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the tasks held under it are not known; [`Stop::Fault`] for one that no
+/// holder has in hand.
 fn ended(
     made: &Made,
     author: Author,
@@ -196,11 +206,20 @@ fn ended(
     now: Time,
     live: &Live,
     ending: Ending,
-) -> Verdict {
-    admitted(
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
+    let held = round.need::<kind::Sourced>(live.id.clone())?;
+    let mut facts = vec![Fact::Hold(end::ended(live, now, ending))];
+    facts.extend(
+        custody::returned(held, now)
+            .map_err(Stop::Fault)?
+            .into_iter()
+            .map(Fact::Task),
+    );
+    Ok(admitted(
         entry(made, author, at, now, &[&live.id]),
-        vec![Fact::Hold(end::ended(live, now, ending))],
+        facts,
         Vec::new(),
         None,
-    )
+    ))
 }

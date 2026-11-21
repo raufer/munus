@@ -172,6 +172,9 @@ questions! {
         => i64;
     /// A task, by its id (§4.2).
     Task, task: crate::shape::ledger::Id => Option<crate::shape::task::Task>;
+    /// The tasks a holder has in hand under a hold, whose custody's source it is: those its end
+    /// returns to their seat (§3.3, rule 5; §4.4).
+    Sourced, sourced: crate::shape::ledger::Id => alloc::vec::Vec<crate::shape::task::Task>;
     /// A message, by its id (§4.1).
     Message, message: crate::shape::ledger::Id => Option<crate::shape::saying::Message>;
     /// What has been served to a seat's head, in the order served (§4.6).

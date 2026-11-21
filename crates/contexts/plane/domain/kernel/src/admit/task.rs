@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What every act on a task shares (§4.4, §4.5, §8.1): the seat it is made as, attended; what
 //! falls due on its chain and on the task; the hold of the task's seat its author holds, its
-//! registration at an agent's seat or the binding its seat holds of a seat that parties hold;
-//! how it stands to the task; its author, in the capacity of the task's seat where that is
-//! another; and what an ending moves, with the plane's entries that follow it.
+//! registration at an agent's seat or the binding its seat holds of a seat that parties hold,
+//! with whether an act under it is work that breaks its lease; how it stands to the task; its
+//! author, in the capacity of the task's seat where that is another; and what an ending moves,
+//! with the plane's entries that follow it.
 
 use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
+use crate::admit::due;
 use crate::admit::entry::{reaction, refused};
 use crate::ledger::budget::{self, Moved};
 use crate::ledger::order::next;
@@ -21,7 +23,7 @@ use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Bookmark, Carried, Entry, Fact, Id, Meter, Name, Time};
 use crate::shape::machine::Reaction;
 use crate::shape::parties::{Author, Capacity, Principal};
-use crate::shape::seats::{Holder, Live, Region, Seat};
+use crate::shape::seats::{Breaks, Hold, Holder, Lease, Live, Region, Seat};
 use crate::shape::task::{Ending, Task};
 use crate::shape::turn::Served;
 
@@ -40,6 +42,9 @@ pub struct On<'a> {
     pub task: &'a Task,
     /// The hold of the task's seat its author holds, where it holds one.
     pub hold: Option<&'a Live>,
+    /// Whether that hold is a binding whose role states a lease that work breaks, so that an act
+    /// admitted under it is work that starts the lease's silence again (§3.2).
+    pub work: bool,
     /// How the author stands to the task.
     pub stands: Stands,
     /// The author its entries record.
@@ -47,8 +52,9 @@ pub struct On<'a> {
 }
 
 /// Names the reads an act on the task `id` needs once its id is looked up: the chain at the seat
-/// it is made as, its role, the task and the revision; and once the task is known, the chain in
-/// the capacity of the task's seat where that is another seat.
+/// it is made as, its role, the task and the revision; and once the task is known, where its seat
+/// is another, the chain in the capacity of that seat, its role, and what falls due on the binding
+/// found there.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
     let Some(seat) = &made.seat else {
         return;
@@ -60,13 +66,21 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
         && task::to(found) != seat
     {
         let to = task::to(found).clone();
-        round.read::<kind::Chain>((principal.clone(), seat.clone(), Some(Capacity::Seat(to))));
+        let role = round.read::<kind::Role>(to.role.clone());
+        let chain =
+            round.read::<kind::Chain>((principal.clone(), seat.clone(), Some(Capacity::Seat(to))));
+        if let (Some(Some(role)), Some(Some(chain))) = (role, chain)
+            && let Some(binding) = &chain.binding
+        {
+            due::reads(role, &[Hold::Live(binding.clone())], round);
+        }
     }
 }
 
 /// Makes the checks every act on the task `id` shares, in §8.1's order, and returns what it finds,
 /// or the act's refusal: the seat it is made as, attended (§2, step 3; `not_holder`); what falls
-/// due on the author's chain and on the task (step 4); and the hold of the task's seat.
+/// due on the author's chain, the binding of the task's seat among it, and on the task (step 4);
+/// and the hold of the task's seat, with whether its lease is one that work breaks.
 ///
 /// # Errors
 ///
@@ -87,10 +101,15 @@ pub fn on<'a, 'r: 'a>(
     let seat = attending.seat();
     let found = open(id, now, round)?;
     let to = task::to(found);
-    let hold = if to == seat {
-        Some(attending.registration())
+    let (hold, work) = if to == seat {
+        (Some(attending.registration()), false)
     } else {
-        bound(principal, seat, to, round)?
+        let hold = bound(principal, seat, to, round)?;
+        let work = match hold {
+            Some(binding) => worked(binding, to, now, round)?,
+            None => false,
+        };
+        (hold, work)
     };
     let stands = on::stands(found, principal, seat, hold);
     Ok(Ok(On {
@@ -99,6 +118,7 @@ pub fn on<'a, 'r: 'a>(
         registration: attending.registration(),
         task: found,
         hold,
+        work,
         stands,
         author: Author::Principal {
             principal: principal.clone(),
@@ -211,6 +231,38 @@ fn bound<'r>(
     Ok(chain.binding.as_ref().filter(|binding| {
         binding.holder == Holder::Seat(seat.clone()) && binding.region == Region::Seat(to.clone())
     }))
+}
+
+/// Returns whether an act under `binding`, the live binding of `to` that the author's seat holds,
+/// would be work that breaks its lease (§3.2): its role states a lease that work breaks. Nothing
+/// may have fallen due on it by `now` (§8.1, step 4).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] where something has
+/// fallen due on it, whose end the act would record first; [`Stop::Fault`] for a seat whose role
+/// is not declared.
+fn worked(binding: &Live, to: &Seat, now: Time, round: &mut Round<'_>) -> Result<bool, Stop> {
+    let Some(role) = round.need::<kind::Role>(to.role.clone())? else {
+        return Err(Stop::Fault(Fault(
+            "a task at a seat whose role is not declared",
+        )));
+    };
+    let at = *round.need::<kind::Revision>(())?;
+    let bound = [Hold::Live(binding.clone())];
+    let fallen = due::fallen(role, &bound, due::Fallen::default(), at, now, round)?;
+    if !fallen.due.is_empty() {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "what falls due on the author's chain",
+        )));
+    }
+    Ok(matches!(
+        role.lease,
+        Some(Lease {
+            breaks: Breaks::Work,
+            silence: _,
+        })
+    ))
 }
 
 /// The places in the order that one step's entries take, one after another from the revision its

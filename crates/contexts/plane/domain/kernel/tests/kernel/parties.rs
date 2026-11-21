@@ -297,6 +297,7 @@ fn a_capacity_of_a_grant_or_of_a_hold_past_its_lease_is_not_built() {
     });
     leased.put::<kind::Signal>((Signal::Heartbeat, Id("hold-7".to_owned())), None);
     leased.put::<kind::Role>(name("team"), Some(role));
+    leased.put::<kind::Sourced>(Id("hold-7".to_owned()), Vec::new());
     let cases = [
         (
             Capacity::Grant(Id("grant-1".to_owned())),
