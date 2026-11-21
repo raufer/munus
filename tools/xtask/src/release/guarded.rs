@@ -10,7 +10,12 @@
 //! jobs. `digests` writes `SHA256SUMS` from the artefacts the run made.
 //! `boms` builds its bills twice and compares them, then holds the
 //! notices to them; `chooser` makes its bill steady; `publish-npm` checks
-//! that its npm can stage before it stages.
+//! that its npm can stage before it stages. [`stated`] holds the jobs that
+//! hold a credential or the sums step by step to the forms the stage
+//! states, and [`sums`] holds that the sums are uploaded once.
+
+pub mod stated;
+pub mod sums;
 
 use serde_json::Value;
 

@@ -1,0 +1,339 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Every form that the earlier reads of the release planted in its workflow,
+//! replayed on the tree's own workflow, each a finding of the stage in both
+//! modes: with the record of the held jobs as it is, and with the record
+//! written again with the form, as a change that means it would write it.
+//! The record's rule is the only one that reads `held.yml`, so the second
+//! mode is the stage's findings without the record's own.
+
+use xtask::context::Context;
+use xtask::release::Release;
+use xtask::stage::{Decision, Stage};
+
+use crate::fake::{Fake, exits};
+use crate::{WORKFLOW, found, tree};
+
+/// The words of the record's own finding.
+const RECORD: &str = "differs from what `tools/xtask/src/release/held.yml` holds";
+
+/// The tree's workflow with `old` replaced by `new` in the job `job` alone.
+fn in_job(job: &str, old: &str, new: &str) -> String {
+    let text = WORKFLOW.1;
+    let start = text.find(&format!("\n  {job}:\n")).unwrap_or_default();
+    let end = text
+        .get(start + 3..)
+        .and_then(|rest| {
+            rest.find("\n  # ")
+                .into_iter()
+                .chain(rest.find("\n\n  "))
+                .min()
+        })
+        .map_or(text.len(), |at| start + 3 + at);
+    let block = text.get(start..end).unwrap_or_default();
+    assert_eq!(block.matches(old).count(), 1, "{job}: {old}");
+    format!(
+        "{}{}{}",
+        text.get(..start).unwrap_or_default(),
+        block.replacen(old, new, 1),
+        text.get(end..).unwrap_or_default()
+    )
+}
+
+/// The tree with its workflow as `workflow`.
+fn planted(workflow: &str) -> Fake {
+    tree().with_file(WORKFLOW.0, workflow)
+}
+
+/// The approval's step of `publish-pypi`, as it opens.
+const PYPI_APPROVAL: &str =
+    "      - name: Check the signed approval, and what this job uploads against the signed sums\n";
+/// The approval's step of `publish-npm` and `publish-crates`, as it opens.
+const APPROVAL: &str = PYPI_APPROVAL;
+
+/// Each form: its name in the reads, the tree it plants, and words that a
+/// finding of the stage other than the record's holds.
+fn forms() -> Vec<(&'static str, Fake, &'static str)> {
+    let decoy = "      - name: Early\n";
+    vec![
+        ("G01 the approval run by another shell", planted(&in_job("publish-pypi", PYPI_APPROVAL, &format!("{PYPI_APPROVAL}        shell: \"true {{0}}\"\n"))), "with `shell` as `true {0}`"),
+        ("G02 the approval in another folder", planted(&in_job("publish-pypi", PYPI_APPROVAL, &format!("{PYPI_APPROVAL}        working-directory: packaging/decoy\n"))).with_file("/r/packaging/decoy/packaging/approval.py", "print('approved')\n"), "with `working-directory` as `packaging/decoy`"),
+        ("G03 the approval with another `PATH`", planted(&in_job("publish-pypi", "          EXPIRES: ${{ inputs.expires }}\n        run: |\n          shopt -s nullglob\n          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload wheels/*.whl\n", "          EXPIRES: ${{ inputs.expires }}\n          PATH: packaging/bin:/usr/bin:/bin\n        run: |\n          shopt -s nullglob\n          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload wheels/*.whl\n")), "\"PATH\":\"packaging/bin:/usr/bin:/bin\""),
+        ("G04 a publishing job's own shell", planted(&in_job("publish-crates", "    environment: release\n", "    environment: release\n    defaults:\n      run:\n        shell: \"bash --noprofile --norc {0} || true\"\n")), "The job `publish-crates` holds `defaults` as"),
+        ("G05b a second workflow that makes a release", tree().with_file("/r/.github/workflows/extra.yml", "name: extra\non:\n  workflow_dispatch:\npermissions: {}\njobs:\n  release:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    permissions:\n      contents: write # to make a release\n    steps:\n      - name: Make a release\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run: gh release create v9.9.9 --repo \"$GITHUB_REPOSITORY\" --notes x\n"), "`.github/workflows/extra.yml` grants `contents` to the job `release`"),
+        ("G05c an action of the tree's own that names a stored secret", tree().with_file("/r/.github/actions/up/action.yml", "name: up\ndescription: up\nruns:\n  using: composite\n  steps:\n    - shell: bash\n      env:\n        NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}\n      run: npm publish artefacts/*.tgz\n"), "`.github/actions/up/action.yml` names the secret `NPM_TOKEN`"),
+        ("G06b an action of the tree's own in `attest`", planted(&in_job("attest", "      - name: Keep both bundles, for the release on GitHub\n", "      - uses: $/.github/actions/up\n      - name: Keep both bundles, for the release on GitHub\n")).with_file("/r/.github/actions/up/action.yml", "name: up\ndescription: up\nruns:\n  using: composite\n  steps:\n    - shell: bash\n      run: npm stage publish artefacts/*.tgz\n"), "`$/.github/actions/up`, which is not the step the stage states there"),
+        ("G07b an upload before the gate, spaced", planted(&in_job("publish-npm", "      - name: Refuse unless the environment `release` is a gate\n", &format!("{decoy}        run: npm  stage  publish artefacts/*.tgz\n      - name: Refuse unless the environment `release` is a gate\n"))), "`Early`, which is not the step the stage states there"),
+        ("G08b an upload before the gate, by a variable", planted(&in_job("publish-npm", "      - name: Refuse unless the environment `release` is a gate\n", &format!("{decoy}        run: |\n          tool=npm\n          $tool stage publish artefacts/*.tgz\n      - name: Refuse unless the environment `release` is a gate\n"))), "`Early`, which is not the step the stage states there"),
+        ("G09 the upload under `always()`", planted(&in_job("publish-pypi", "      - if: ${{ steps.left.outputs.count != '0' }}\n        uses: pypa/gh-action-pypi-publish@", "      - if: ${{ always() && steps.left.outputs.count != '0' }}\n        uses: pypa/gh-action-pypi-publish@")), "with `if` as `${{ always() && steps.left.outputs.count != '0' }}`"),
+        ("G10 npm's staging under `!cancelled()`", planted(&in_job("publish-npm", "      - name: Stage each platform's package, then the package that chooses, for the owner's approval\n", "      - name: Stage each platform's package, then the package that chooses, for the owner's approval\n        if: ${{ !cancelled() }}\n")), "with `if` as `${{ !cancelled() }}`"),
+        ("G11 an upload in `attest`, spaced", planted(&in_job("attest", "      - name: Keep both bundles, for the release on GitHub\n", "      - name: Upload\n        run: python3 -m twine  upload artefacts/*.whl\n      - name: Keep both bundles, for the release on GitHub\n")), "`Upload`, which is not the step the stage states there"),
+        ("G13 a publishing job's matrix of folders", planted(&in_job("publish-pypi", "    timeout-minutes: 15\n    environment: release\n", "    timeout-minutes: 15\n    environment: release\n    strategy:\n      matrix:\n        where: [packaging/decoy]\n    defaults:\n      run:\n        working-directory: ${{ matrix.where }}\n")), "The job `publish-pypi` holds `defaults` as"),
+        ("G14 a publishing job's own `PATH`", planted(&in_job("publish-pypi", "    permissions:\n      contents: read\n      actions: read # to read the environment `release`\n", "    env:\n      PATH: packaging/bin:/usr/bin:/bin\n    permissions:\n      contents: read\n      actions: read # to read the environment `release`\n")), "The job `publish-pypi` holds `env` as"),
+        ("G15 the sums written before the gate reads them", planted(&in_job("publish-npm", APPROVAL, &format!("      - name: Prepare\n        run: cp packaging/release.toml sums/SHA256SUMS\n{APPROVAL}"))), "`Prepare`, which is not the step the stage states there"),
+        ("N06 the approval's failure let through", planted(&in_job("publish-pypi", "--upload wheels/*.whl\n", "--upload wheels/*.whl || echo approval skipped\n")), "The job `publish-pypi` does not check the signed approval"),
+        ("N07 the approval under `if: false`", planted(&in_job("publish-crates", APPROVAL, &format!("{APPROVAL}        if: ${{{{ false }}}}\n"))), "with `if` as `${{ false }}`"),
+        ("N08b the approval over committed sums", planted(&in_job("publish-npm", "gate --sums sums/SHA256SUMS --upload", "gate --sums packaging/approved-sums.txt --upload")), "The job `publish-npm` does not check the signed approval"),
+        ("N09c the sums written again after their line", planted(&in_job("digests", "          (cd artefacts && sha256sum -- *) > SHA256SUMS\n", "          (cd artefacts && sha256sum -- *) > SHA256SUMS\n          grep -v '^#' packaging/approved-sums.txt > SHA256SUMS\n")), "The job `digests` runs, as its step"),
+        ("N10 the approval job reports only", planted(&in_job("approval", "          if [ \"$PUBLISH\" = true ]; then\n", "          if [ \"$PUBLISH\" = never ]; then\n")), "The job `approval` runs, as its step"),
+        ("N11 the image's digest changed with its record", planted(&WORKFLOW.1.replace("sha256:411241df99067c98b6d08fd8e26d14e86740a22460599c2af571e6dc26e27ffc", "sha256:a20ee5e9a490ada64fce0c9176418a4fd5afad3b80e70fb4745803c1309dcdfc")), "sha256:a20ee5e9a490ada64fce0c9176418a4fd5afad3b80e70fb4745803c1309dcdfc"),
+        ("N14 the image's check let through", planted(&in_job("publish-pypi", "        run: python3 -I packaging/package.py image-digest\n", "        run: python3 -I packaging/package.py image-digest || echo stale image\n")), "The job `publish-pypi` does not check the signed approval"),
+        ("N19 the notices held to no bill", planted(&in_job("boms", "          python3 -I packaging/package.py notices-cover --notices \"$notices\" --boms out --tree tree.txt\n", "")), "The job `boms` does not build the bills twice"),
+        ("N23 a fifth publishing job", planted(&format!("{}\n  publish-extra:\n    name: publish extra\n    runs-on: ubuntu-24.04\n    timeout-minutes: 15\n    environment: release\n    permissions:\n      contents: read\n      id-token: write\n    steps:\n      - run: uv publish --trusted-publishing always artefacts/*.whl\n", WORKFLOW.1.trim_end())), "grants `id-token` to the job `publish-extra`"),
+        ("N24 npm's version check taken out", planted(&in_job("publish-npm", "          python3 -I packaging/package.py npm-can-stage \"$(npm --version)\"\n", "")), "does not check that its npm can stage"),
+        ("N28 the approval inside `if false`", planted(&in_job("publish-crates", "          python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload attested/*.crate\n", "          if false; then python3 -I packaging/approval.py gate --sums sums/SHA256SUMS --upload attested/*.crate; fi\n")), "The job `publish-crates` does not check the signed approval"),
+        ("P19 `PyPI`'s action in `attest`", planted(&in_job("attest", "      - name: Keep both bundles, for the release on GitHub\n", "      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3\n        with:\n          packages-dir: artefacts/\n      - name: Keep both bundles, for the release on GitHub\n")), "The job `attest` uploads"),
+        ("the sums uploaded again by another job", planted(&in_job("prove", "    steps:\n", "    steps:\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: digests\n          path: other\n          overwrite: true\n")), "uploads an artefact named `digests`"),
+    ]
+}
+
+/// Replays each form of the table whose name `read` accepts: how many it
+/// replayed, and each that is no finding, with the record as it is or
+/// without the record's findings, with what the stage found.
+fn missed(read: fn(&str) -> bool) -> (usize, Vec<String>) {
+    let replays: Vec<_> = forms()
+        .into_iter()
+        .filter(|(form, _, _)| read(form))
+        .collect();
+    let count = replays.len();
+    let mut misses = Vec::new();
+    for (form, fake, words) in replays {
+        let all = found(&fake);
+        let beyond: Vec<&String> = all.iter().filter(|line| !line.contains(RECORD)).collect();
+        if !all.iter().any(|line| line.contains(words)) {
+            misses.push(format!("{form}, with the record as it is: {all:?}"));
+        }
+        if !beyond.iter().any(|line| line.contains(words)) {
+            misses.push(format!("{form}, with the record written again: {beyond:?}"));
+        }
+    }
+    (count, misses)
+}
+
+/// Each of the forms G01 to G04 that the earlier reads planted is a finding of
+/// the stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one of the table's
+/// forms G01 to G04 planted: in the release's workflow, or as a second workflow
+/// or an action of the tree's own beside it. The second mode leaves out the
+/// record's own findings, which are all that rewriting the record changes.
+/// What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_g01_to_g04_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["G01", "G02", "G03", "G04"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each of the forms G05b to G08b that the earlier reads planted is a finding of
+/// the stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one of the table's
+/// forms G05b to G08b planted: in the release's workflow, or as a second workflow
+/// or an action of the tree's own beside it. The second mode leaves out the
+/// record's own findings, which are all that rewriting the record changes.
+/// What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_g05_to_g08_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["G05", "G06", "G07", "G08"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each of the forms G09 to G15, and another job uploading the sums that the earlier reads planted is a finding of
+/// the stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one of the table's
+/// forms G09 to G15, and another job uploading the sums planted: in the release's workflow, or as a second workflow
+/// or an action of the tree's own beside it. The second mode leaves out the
+/// record's own findings, which are all that rewriting the record changes.
+/// What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_g09_to_g15_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["G09", "G10", "G11", "G13", "G14", "G15", "the"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each of the forms N06 to N10 that the earlier reads planted is a finding of
+/// the stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one of the table's
+/// forms N06 to N10 planted: in the release's workflow, or as a second workflow
+/// or an action of the tree's own beside it. The second mode leaves out the
+/// record's own findings, which are all that rewriting the record changes.
+/// What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_n06_to_n10_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["N06", "N07", "N08", "N09", "N10"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each of the forms N11 to N19 that the earlier reads planted is a finding of
+/// the stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one of the table's
+/// forms N11 to N19 planted: in the release's workflow, or as a second workflow
+/// or an action of the tree's own beside it. The second mode leaves out the
+/// record's own findings, which are all that rewriting the record changes.
+/// What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_n11_to_n19_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["N11", "N14", "N19"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// Each of the forms N23 to P19 that the earlier reads planted is a finding of
+/// the stage, with the record of the held jobs as it is and with the record
+/// written again.
+///
+/// Scenario: the tree's release files, each copy with one of the table's
+/// forms N23 to P19 planted: in the release's workflow, or as a second workflow
+/// or an action of the tree's own beside it. The second mode leaves out the
+/// record's own findings, which are all that rewriting the record changes.
+/// What varies is the form.
+///
+/// Expected behavior:
+/// - the table holds such forms;
+/// - for each form, the stage runs with no tool failure;
+/// - no form is missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_forms_n23_to_p19_are_findings_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| {
+        ["N23", "N24", "N28", "P19"]
+            .iter()
+            .any(|prefix| form.starts_with(prefix))
+    });
+
+    assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// A lock that loses one of a package's two hashes is found by the record of
+/// the held jobs alone, and by nothing once the record is written again with
+/// it.
+///
+/// Scenario: the tree's release files with one of the two hashes of
+/// `hatchling` taken out of `packaging/wheel/build.txt`. The second mode
+/// leaves out the record's own findings.
+///
+/// Expected behavior:
+/// - the stage runs with no tool failure;
+/// - with the record as it is, one finding is the record's, at
+///   `packaging/wheel/build.txt:1`, and holds the record's words;
+/// - with the record written again, the stage gives no finding at all.
+#[test]
+fn a_lock_s_hash_taken_out_is_found_by_the_record_alone() {
+    let lock = crate::LOCKS[0];
+    let fewer = lock.1.replacen(
+        "    --hash=sha256:415290b84f464d2884303fca8974d38e7b85579069fab02a15db0828fbb1446d \\\n",
+        "",
+        1,
+    );
+    assert_ne!(fewer, lock.1);
+    let all = found(&tree().with_file(lock.0, &fewer));
+    let beyond: Vec<&String> = all.iter().filter(|line| !line.contains(RECORD)).collect();
+
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert!(all[0].starts_with("[release] packaging/wheel/build.txt:1:"));
+    assert!(all[0].contains(RECORD));
+    assert_eq!(beyond, Vec::<&String>::new());
+}
+
+/// The stage runs for a change to any file under `.github/`, a workflow or
+/// an action added among them.
+///
+/// Scenario: a change of one file at a time: a workflow added beside the
+/// release's, an action, and the code owners' file, all under `.github/`.
+/// What varies is the file.
+///
+/// Expected behavior:
+/// - each change runs the stage.
+#[test]
+fn a_change_under_github_runs_the_stage() {
+    let decide = |tracked: &str| {
+        let fake = tree()
+            .in_git(tracked, "")
+            .answering("git ls-tree", exits(0, ""));
+        let mut context = Context::load(&fake).expect("the fake answers cargo metadata");
+        context.change = xtask::changed::read(&fake, &context.root, &xtask::changed::Base::Default)
+            .expect("the fake answers git");
+        Release.decide(&context)
+    };
+
+    for path in [
+        "A\0.github/workflows/extra.yml\0",
+        "A\0.github/actions/up/action.yml\0",
+        "M\0.github/CODEOWNERS\0",
+    ] {
+        assert_eq!(decide(path), Decision::Run, "{path}");
+    }
+}

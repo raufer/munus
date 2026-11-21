@@ -32,10 +32,10 @@ pub const CHOOSER_CASES: &str = "packaging/npm/check.js";
 /// the argument that runs them, and how many cases it holds.
 pub const SCRIPTS: [(&str, &str, usize); 5] = [
     ("packaging/package.py", "check", 72),
-    ("packaging/review.py", "check", 8),
+    ("packaging/review.py", "check", 9),
     ("packaging/gate.py", "check", 17),
     ("packaging/published.py", "cases", 13),
-    ("packaging/approval.py", "check", 59),
+    ("packaging/approval.py", "check", 60),
 ];
 
 /// The most lines a Python file of `packaging/` holds, the number that
