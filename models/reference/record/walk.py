@@ -141,6 +141,8 @@ CHAIN = ("§8.1, step 4, with §2: an act brings up to date its own chain and th
          "take, where the model ends a hold of its author's principal outside them")
 REFUSED = ("§1.1: a refused act changes nothing, where the model answers it from the world an earlier act left "
            "standing")
+SEAT = ("§8.1, steps 3 and 4: an act made as a seat its principal does not attend is refused before anything is "
+        "brought up to date, where the model first ends a hold the act names")
 
 
 def seat_of(text):
@@ -205,6 +207,11 @@ def known(w, raw):
         return None
     if observed.get("outcome") == "refused" and len(after.entries) < len(w.entries):
         return REFUSED
+    acting = seat_of(raw.get("as"))
+    if acting is not None and not H.acts_as(w, raw["by"], acting) and any(
+            w.bindings.get(bid, {}).get("live") and not after.bindings[bid]["live"]
+            for bid in (raw.get("hold"), raw.get("capacity"))):
+        return SEAT
     for bid, b in w.bindings.items():
         d, ended = w.roles[b["role"]], after.bindings.get(bid)
         if (b["live"] and ended is not None and not ended["live"] and ended["how"] == "lapsed"

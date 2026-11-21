@@ -63,6 +63,11 @@ WALKERS = frozenset("tests/test_walk.py::" + name for name in (
     "test_a_read_named_unread_is_never_stated_again",
     "test_a_heartbeat_on_a_binding_from_one_that_attends_its_seat_and_did_not_take_it_is_known",
     "test_a_release_with_something_due_on_what_it_names_is_known",
+    "test_a_take_that_ends_a_hold_by_its_lease_after_its_term_ran_out_is_known",
+    "test_a_step_while_a_hold_whose_lease_presence_breaks_is_past_its_term_is_known",
+    "test_a_step_that_ends_a_hold_outside_its_chain_and_its_place_is_known_and_one_inside_is_not",
+    "test_a_step_the_model_refuses_from_an_earlier_act_s_world_is_known",
+    "test_an_act_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_known",
 ))
 
 # Each test that is no scenario, with the reason the report gives for it.
