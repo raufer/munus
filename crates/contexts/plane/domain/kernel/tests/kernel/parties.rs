@@ -7,11 +7,13 @@ use munus_kernel::admit::Admit;
 use munus_kernel::parties::{acting, capacity};
 use munus_kernel::project::{Project, Read, Reader, Seen, Thing};
 use munus_kernel::seats::declare::{self, Declaration};
+use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::{Answers, Fault, NotBuilt, Stop, kind};
+use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{
-    Digest, Generation, Grouped, Id, Measure, Name, Revision, Signal, Time,
+    Digest, Effect, Fact, Generation, Grouped, Id, Measure, Name, Revision, Signal, Time,
 };
-use munus_kernel::shape::machine::{Refusal, Values};
+use munus_kernel::shape::machine::{Reaction, Refusal, Values};
 use munus_kernel::shape::parties::{Author, Capacity, Chain, Credential, Party};
 use munus_kernel::shape::seats::{
     Breaks, Ended, Ending, Hold, Holder, Lease, Live, Region, Role, Seat, Token,
@@ -278,18 +280,21 @@ fn the_address_is_looked_up_before_the_capacity_and_the_seat_before_both() {
     );
 }
 
-/// A capacity that is a grant, or a hold whose lease has run out, stops the send as not built.
+/// A capacity that is a grant stops the send as not built, and one whose lease has run out is
+/// ended on the send's way and is no live hold.
 ///
 /// Scenario: ana sends `x` to bo as `agent/ana` at time 0, in the world above with one thing
 /// changed: it names the grant `grant-1` as its capacity; or it names `hold-7`, taken at time 0,
-/// and `team` states a lease whose silence is nought, so that it has run out by the send; the end
-/// it would record returns to its seat each task the hold was the source of custody for, which
-/// the section on saying builds (§2; §3.3, rule 5; §8.1, step 4). What varies is that thing.
+/// and `team` states a lease whose silence is nought, so that it has run out by the send, and
+/// nothing is held under it (§2; §3.3, rule 5; §8.1, steps 4 and 5).
 ///
 /// Expected behavior:
-/// - each stops as not built, in words that name the check, and gives no verdict.
+/// - the grant stops as not built, in words that name the check;
+/// - the send in the capacity of `hold-7` is refused `capacity_ended`, with the nearest of the
+///   holds `agent/ana` still holds, `hold-9`, and its verdict carries first the plane's `end` of
+///   `hold-7`, `lapsed`, and the hold ended.
 #[test]
-fn a_capacity_of_a_grant_or_of_a_hold_past_its_lease_is_not_built() {
+fn a_capacity_of_a_grant_is_not_built_and_one_past_its_lease_ends_on_the_way() {
     let mut leased = lending();
     let mut role = team();
     role.lease = Some(Lease {
@@ -299,23 +304,46 @@ fn a_capacity_of_a_grant_or_of_a_hold_past_its_lease_is_not_built() {
     leased.put::<kind::Signal>((Signal::Heartbeat, Id("hold-7".to_owned())), None);
     leased.put::<kind::Role>(name("team"), Some(role));
     leased.put::<kind::Sourced>(Id("hold-7".to_owned()), Vec::new());
-    let cases = [
-        (
-            Capacity::Grant(Id("grant-1".to_owned())),
-            lending(),
-            "an act in the capacity of a grant",
-        ),
-        (
-            Capacity::Hold(Id("hold-7".to_owned())),
-            leased,
-            "what falls due on the author's chain, and the custody its end returns",
-        ),
-    ];
 
-    for (capacity, world, why) in cases {
-        let (decided, _) = converse::<Admit>(&send_in(capacity), &world);
-        assert_eq!(decided.map(|_| ()), Err(NotBuilt(why)), "{why}");
-    }
+    let (granted, _) = converse::<Admit>(
+        &send_in(Capacity::Grant(Id("grant-1".to_owned()))),
+        &lending(),
+    );
+    let (lapsed, _) = converse::<Admit>(&send_in(Capacity::Hold(Id("hold-7".to_owned()))), &leased);
+
+    assert_eq!(
+        granted.map(|_| ()),
+        Err(NotBuilt("an act in the capacity of a grant"))
+    );
+    let lapsed = lapsed.unwrap();
+    assert_eq!(
+        lapsed.act.err(),
+        Some(Refusal {
+            code: name("capacity_ended"),
+            rule: None,
+            values: Values::Nearest(vec![name("hold-9")]),
+        })
+    );
+    assert_eq!(
+        lapsed
+            .due
+            .iter()
+            .map(|entry| (
+                entry.act,
+                entry.declared.said.clone(),
+                entry.effects.clone()
+            ))
+            .collect::<Vec<_>>(),
+        vec![(
+            Act::Reaction(Reaction::End),
+            vec![Said::Name(name("lapsed"))],
+            vec![Effect::from(Id("hold-7".to_owned()))]
+        )]
+    );
+    assert!(matches!(
+        lapsed.facts.as_slice(),
+        [Fact::Hold(Hold::Ended(ended))] if ended.id == Id("hold-7".to_owned())
+    ));
 }
 
 /// A chain that does not fit what was asked is a fault, and a registration of a region attends

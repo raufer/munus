@@ -14,6 +14,7 @@ use munus_kernel::saying::task;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Time};
+use munus_kernel::shape::machine::Reaction;
 use munus_kernel::shape::parties::{Capacity, Credential};
 use munus_kernel::shape::task::{Gated, Task, Waiting};
 
@@ -324,17 +325,22 @@ fn the_owner_s_redrive_offers_a_task_set_aside_again() {
 }
 
 /// A custody is acted under as the seat it was taken as: its taker acting as another seat of its
-/// own is no custodian; and an act made as a seat whose role states a lease stops as not built.
+/// own is no custodian; and an act whose author's registration has lapsed records the lapse and
+/// is refused.
 ///
 /// Scenario: ana sends `x` to bo; bo, who also registers `agent/bo2`, takes `task-1` as
 /// `agent/bo`, then reports on it as `agent/bo2` (§4.4). Then the role `agent` is put as stating
-/// a lease of 90 seconds, and bo reports on it as `agent/bo` (§8.1, step 4).
+/// a lease of 90 seconds that work breaks, and bo reports on it as `agent/bo` at 0, and again at
+/// 200, when its registration's silence has run out (§8.1, steps 3 and 4; §3.3, rule 5).
 ///
 /// Expected behavior:
 /// - the report as `agent/bo2` is refused `not_custodian`;
-/// - under the lease, the report stops as not built: what falls due on the author's chain.
+/// - under the lease, the report at 0 is admitted: nothing has fallen due on its chain;
+/// - the report at 200 is refused `not_holder`, after the plane's `end` of bo's registration,
+///   `lapsed`, due at 90;
+/// - `task-1` is back with the plane at its seat.
 #[test]
-fn a_custody_is_acted_under_as_its_seat_and_a_leased_chain_is_not_built() {
+fn a_custody_is_acted_under_as_its_seat_and_a_lapsed_chain_is_recorded_first() {
     let mut world = sent(&seat("agent", "bo"));
     let take = munus_kernel::seats::take::Take {
         seat: seat("agent", "bo2"),
@@ -362,9 +368,29 @@ fn a_custody_is_acted_under_as_its_seat_and_a_leased_chain_is_not_built() {
             breaks: munus_kernel::shape::seats::Breaks::Work,
         });
     }
+    assert!(matches!(by(&mut world, "bo", report()), Ok(Ok(_))));
+    world.now = Time(200);
+    let Ok(Err(refused)) = by(&mut world, "bo", report()) else {
+        panic!("the report at 200 was not refused");
+    };
+    let ends: Vec<_> = world
+        .state
+        .entries
+        .iter()
+        .filter(|entry| entry.act == Act::Reaction(Reaction::End))
+        .map(|entry| (entry.declared.said.clone(), entry.outcome))
+        .collect();
+    assert_eq!(refused, refusal("not_holder"));
     assert_eq!(
-        by(&mut world, "bo", report()),
-        Err(NotBuilt("what falls due on the author's chain"))
+        ends,
+        vec![(
+            vec![bare("lapsed")],
+            munus_kernel::shape::ledger::Outcome::Applied { due: Time(90) }
+        )]
+    );
+    assert_eq!(
+        world.task(&one()).map(task::position),
+        Some(task::Position::Waiting)
     );
 }
 

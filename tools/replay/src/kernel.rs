@@ -67,7 +67,6 @@ use crate::driver::{Built, Driver, Fault, Observation};
 use crate::form::Query;
 pub use crate::kernel::abstraction::Abstraction;
 use crate::kernel::answer::Handed;
-use crate::kernel::due::Applies;
 use crate::kernel::start::Start;
 
 /// The most rounds a decider is given before the driver gives up on it.
@@ -259,21 +258,6 @@ pub fn converse<D: Decider>(
     space: &Kernel,
     handed: &mut Handed,
 ) -> Result<Built<D::Output>, Fault> {
-    applying::<D>(happened, space, handed, Applies::Nothing)
-}
-
-/// Calls the decider `D` as [`converse`] does, where it applies itself what falls due on the holds
-/// `applies` says, so that the driver stops it only for what else is due.
-///
-/// # Errors
-///
-/// As [`converse`].
-pub fn applying<D: Decider>(
-    happened: &D::Happened,
-    space: &Kernel,
-    handed: &mut Handed,
-    applies: Applies,
-) -> Result<Built<D::Output>, Fault> {
     let mut known = Answers::default();
     for _ in 0..ROUNDS {
         match decide::<D>(happened, space.now, &known).map_err(|fault| Fault(fault.0.to_owned()))? {
@@ -282,9 +266,6 @@ pub fn applying<D: Decider>(
             Asked::Questions(questions) => {
                 for question in &questions {
                     answer::answer(space, handed, question, &mut known)?;
-                    if let Some(what) = due::unapplied(space, question, &known, applies) {
-                        return Ok(Built::NotBuilt(what.to_owned()));
-                    }
                 }
             }
         }
@@ -384,8 +365,7 @@ pub fn verdict<A: Decider<Happened = Made, Output = Verdict>>(
         return Ok(Built::NotBuilt(format!("{}: {what}", words(step))));
     }
     let mut handed = Handed::new();
-    let applies = Applies::of(&made.stated);
-    Ok(match applying::<A>(&made, space, &mut handed, applies)? {
+    Ok(match converse::<A>(&made, space, &mut handed)? {
         Built::Answered(verdict) => Built::Answered((verdict, handed)),
         Built::NotBuilt(what) => Built::NotBuilt(format!("{}: {what}", words(step))),
     })

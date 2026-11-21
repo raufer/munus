@@ -55,6 +55,13 @@ pub const COMMANDS: &[Listed] = &[
         read: doctor_options,
     },
     Listed {
+        word: "explain",
+        takes: "[ID] [--format text|json|github]",
+        options: &["--format"],
+        does: "Says what a lint holds, why, its fix, what holds it and its case that must fail, or with no id lists every id.",
+        read: explain_options,
+    },
+    Listed {
         word: "ci",
         takes: "COMMAND …",
         options: &[],
@@ -185,6 +192,32 @@ fn doctor_options(listed: &Listed, rest: &[String]) -> Result<Command, ToolFailu
     Ok(Command::Doctor {
         format: given.format,
         tools: given.tools,
+    })
+}
+
+/// Reads the id and the options of `explain`: one id at most, before or
+/// after its options, the word after `--format` being the format's.
+fn explain_options(listed: &Listed, rest: &[String]) -> Result<Command, ToolFailure> {
+    let mut options = Vec::new();
+    let mut ids = Vec::new();
+    let mut words = rest.iter();
+    while let Some(word) = words.next() {
+        if !word.starts_with("--") {
+            ids.push(word);
+            continue;
+        }
+        options.push(word.clone());
+        if word == "--format" {
+            options.extend(words.next().cloned());
+        }
+    }
+    let given = listed.given(&options)?;
+    if let Some(second) = ids.get(1) {
+        return Err(listed.takes_no(second));
+    }
+    Ok(Command::Explain {
+        id: ids.first().map(|id| (*id).clone()),
+        format: given.format,
     })
 }
 

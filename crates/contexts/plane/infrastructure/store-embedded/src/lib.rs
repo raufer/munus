@@ -27,13 +27,12 @@
 //! | `cover` | the index by overlap of regions: what each fact covers, and what overlaps a region |
 //! | `courier` | the due list: each fact's one due time, what falls due by a time, and a signal's move of a due time |
 //! | `followers` | the feed from a cursor, and a follower's saved cursor |
-//! | `operator` | the operator's group |
+//! | `operator` | the operator's group: a backup, a restore, an export and an import, and the export's format |
 //! | `fault` | what a failure of SQLite answers |
 //!
 //! A number of the kernel is kept as SQLite's integer, so a call that names a generation, a
 //! revision, a time, an era, or an interval of seats whose first or last point is not below
-//! 2^63 is refused whole with [`store::Error::TooLarge`]. What the store has not built answers
-//! [`store::Error::NotBuilt`] and writes nothing: every call of the operator.
+//! 2^63 is refused whole with [`store::Error::TooLarge`].
 
 mod beside;
 mod commit;

@@ -6862,6 +6862,11 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
+  "test": "tests/test_walk.py::test_an_act_that_names_a_task_past_its_deadline_is_known_where_the_model_applies_nothing",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
   "test": "tests/test_what_the_text_says_plainly.py::test_a_completion_report_or_release_on_a_handed_task_lands_the_take",
   "status": "recorded",
   "vectors": {

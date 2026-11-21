@@ -81,14 +81,15 @@ fn a_store_in_memory_is_shared_by_its_handles_and_gone_once_nothing_holds_it() {
     assert_eq!((after.head, after.rows.len()), (at(0, 0), 0));
 }
 
-/// A store in memory lacks durability, failover and a backup, and not several writers.
+/// A store in memory lacks durability and failover, and not a backup or several writers.
 ///
-/// Scenario: a handle on a store in memory is asked what it lacks.
+/// Scenario: a handle on a store in memory is asked what it lacks: its backup and restore are
+/// the same as on a file.
 ///
 /// Expected behavior:
-/// - it lacks durability, failover and a backup, in that order, and nothing else.
+/// - it lacks durability and failover, in that order, and nothing else.
 #[test]
-fn a_store_in_memory_lacks_durability_failover_and_a_backup_and_not_several_writers() {
+fn a_store_in_memory_lacks_durability_and_failover_and_not_a_backup_or_several_writers() {
     let store = Memory::new("lacks", Backward::default())
         .unwrap()
         .open()
@@ -96,14 +97,7 @@ fn a_store_in_memory_lacks_durability_failover_and_a_backup_and_not_several_writ
 
     let lacks = store.lacks();
 
-    assert_eq!(
-        lacks,
-        [
-            Capability::Durability,
-            Capability::Failover,
-            Capability::Backup
-        ]
-    );
+    assert_eq!(lacks, [Capability::Durability, Capability::Failover]);
 }
 
 /// The store's time is its clock's, and never runs back when the clock does.

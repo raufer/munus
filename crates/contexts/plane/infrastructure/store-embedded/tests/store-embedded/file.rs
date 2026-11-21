@@ -197,15 +197,15 @@ fn a_handle_on_a_file_whose_journal_is_no_longer_the_write_ahead_log_is_unavaila
     remove(&file);
 }
 
-/// A store on a file lacks failover and a backup, and nothing else.
+/// A store on a file lacks failover, and nothing else.
 ///
-/// Scenario: a handle on a store on a file is asked what it lacks: it keeps what it commits and
-/// serves several writers, has no replica, and its backup is not built.
+/// Scenario: a handle on a store on a file is asked what it lacks: it keeps what it commits,
+/// serves several writers, takes a backup and a restore, and has no replica.
 ///
 /// Expected behavior:
-/// - it lacks failover and a backup, in that order, and nothing else.
+/// - it lacks failover, and nothing else.
 #[test]
-fn a_store_on_a_file_lacks_failover_and_a_backup_and_nothing_else() {
+fn a_store_on_a_file_lacks_failover_and_nothing_else() {
     let file = path("lacks.db");
     remove(&file);
     let store = File::new(&file, Backward::default())
@@ -215,7 +215,7 @@ fn a_store_on_a_file_lacks_failover_and_a_backup_and_nothing_else() {
 
     let lacks = store.lacks().to_vec();
 
-    assert_eq!(lacks, [Capability::Failover, Capability::Backup]);
+    assert_eq!(lacks, [Capability::Failover]);
     remove(&file);
 }
 

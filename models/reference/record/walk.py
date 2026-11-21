@@ -133,7 +133,8 @@ def draw(rng, w, n):
 # such step is given to the replayer as known, with its clause, and never walked.
 HEARTBEAT = ("§3.1: a heartbeat on a binding from a principal that attends the seat that holds it, which the model "
              "takes from the binding's taker alone")
-RELEASE = "§8.1, step 4: a release applies first what is due on the fact it names, which the model does not"
+RELEASE = ("§8.1, step 4: a release, a refuse, a cancel, an amend, a report on work and a cost apply first what is "
+           "due on the fact they name, which the model does not")
 OTHER_SEAT = ("§2: an act on a task at another agent's seat its principal attends, made as the seat it names, which "
               "the text refuses and the model makes as the task's seat")
 # The acts on a task the walk draws, by the field that names the task.
@@ -149,6 +150,22 @@ SEAT = ("§8.1, steps 3 and 4: an act made as a seat its principal does not atte
         "brought up to date, where the model first ends a hold the act names")
 MESSAGE = ("§1.1: an answer's entry names its task or set alone, where its message is a fact it made, so a read of "
            "that message binds nothing")
+
+
+def unapplied(raw):
+    """The fact that an act names and on which the model applies nothing that is due, where the text applies it first
+    (§8.1, step 4): the hold or the task of a release; the task of a refuse, a cancel, an amend or a report on work; the
+    task a cost is recorded on. None for any other act, which the model brings up to date as the text does."""
+    if raw.get("do") != "act":
+        return None
+    act = raw.get("act")
+    if act == "release":
+        return raw.get("hold", raw.get("task"))
+    if act in ("refuse", "cancel", "amend") or (act == "report" and raw.get("kind") != "completion"):
+        return raw.get("task")
+    if act == "witness" and isinstance(raw.get("cost"), dict):
+        return raw["cost"].get("task")
+    return None
 
 
 def seat_of(text):
@@ -199,8 +216,8 @@ def known(w, raw):
         if (DM.seat_t(raw["as"]) != to and isinstance(to, tuple) and w.roles.get(to[0], {}).get("scope") == "key"
                 and DM.H.acts_as(w, raw["by"], to)):
             return OTHER_SEAT
-    if raw.get("act") == "release":
-        named = raw.get("hold", raw.get("task"))
+    named = unapplied(raw)
+    if named is not None:
         try:
             _, swept = DM.step(w, {"do": "courier"})
         except Exception:                               # nothing the courier could do here

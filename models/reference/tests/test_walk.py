@@ -225,6 +225,42 @@ def test_a_release_with_something_due_on_what_it_names_is_known():
     assert WALK.known(early, release) is None
 
 
+def test_an_act_that_names_a_task_past_its_deadline_is_known_where_the_model_applies_nothing():
+    """An act that names a task past its deadline is a known difference where the model brings nothing up to date for
+    it, and is walked where it does.
+
+    Scenario: `agent` declared; p1 registers `agent/k1`, p2 `agent/k2`; p1 sends p2 a task with a deadline of 10, and a
+    send gated on an approval that expires at 10; p2 takes the task; then, after 20 seconds, each act that names the
+    task or the gated act (§5; §8.1, step 4).
+
+    Expected behavior:
+    - p2's release, refuse, report on work and cost of the task, and p1's cancel and amend of it, are each known, by the
+      clause of §8.1, step 4;
+    - p2's take and answer of the task, his completion report, and the owner's approval of the gated act are not.
+    """
+    start = [rule("agent", {"scope": "key", "eligible": "any"}), take("p1", "agent/k1"), take("p2", "agent/k2"),
+             {"do": "act", "act": "send", "by": "p1", "as": "agent/k1", "to": "agent/k2", "content": "x",
+              "deadline": 10},
+             {"do": "act", "act": "send", "by": "p1", "as": "agent/k1", "to": "agent/k2", "content": "g",
+              "gate": "approval", "expires": 10}]
+    sent = state(start)
+    task, gated = next(iter(sent.tasks)), next(iter(sent.gated))
+    w = state(start + [{"do": "act", "act": "take", "by": "p2", "as": "agent/k2", "task": task},
+                       {"do": "time", "advance": 20}])
+    by_p2 = {"do": "act", "by": "p2", "as": "agent/k2"}
+    by_p1 = {"do": "act", "by": "p1", "as": "agent/k1"}
+    cost = {"task": task, "meter": "money", "amount": 1}
+    known = [dict(by_p2, act="release", task=task), dict(by_p2, act="refuse", task=task),
+             dict(by_p2, act="report", task=task), dict(by_p2, act="witness", cost=cost),
+             dict(by_p1, act="cancel", task=task), dict(by_p1, act="amend", task=task, deadline=100)]
+    walked = [dict(by_p2, act="take", task=task), dict(by_p2, act="answer", to=task),
+              dict(by_p2, act="report", task=task, kind="completion"),
+              {"do": "act", "act": "witness", "by": "owner", "as": None, "gated": gated}]
+
+    assert [WALK.known(w, raw) for raw in known] == [WALK.RELEASE] * len(known)
+    assert [WALK.known(w, raw) for raw in walked] == [None] * len(walked)
+
+
 def test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_known():
     """An act on a task at another agent's seat its principal attends, made as the seat it names, is a known
     difference; made as the task's own seat, or by a principal that attends only the seat it names, it is not.

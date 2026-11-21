@@ -4,6 +4,7 @@
 use store::{By, Capability, Error, Followers, Ledger, Operator};
 
 use super::bytes::{Given, Kept, ODD};
+use super::covered::{Covers, covered, keyed};
 use super::{
     Clause, Taken, after, at_era, backed, backed_after, backup, holding, restore,
     taken_beside_a_writer,
@@ -11,7 +12,7 @@ use super::{
 use crate::calls::{Clock, commit, fed_whole, read, steps, unwritten};
 use crate::factory::again;
 use crate::fixture::{
-    at, author, entries_of, entry, fed_of, head_after, ids, party, space, step, workload,
+    EMPTY, at, author, entries_of, entry, fed_of, head_after, ids, party, space, step, workload,
 };
 use crate::followers::feed;
 use crate::judge;
@@ -20,11 +21,15 @@ use crate::{Broken, Factory, Ran};
 /// Holds that a restore puts back what the backup holds, each space at the head the backup gave,
 /// its ids with it, and begins the era it is given (§9, clause 4).
 ///
-/// Five workload steps in one space and three in another are backed up, the backup giving each
-/// space's head; five more steps follow in the first, and two in the second. The restore, of the
-/// bytes cut otherwise than they were written, at the era after the store's, gives the backup's
-/// heads; the store then reads at that era, each space at its head with its feed and its facts as
-/// they were at the backup; the ids of the later steps in both are unwritten, and the sixth step
+/// Five workload steps in one space and three in another, and in a third a step whose facts cover
+/// a seat, a numbered seat, a prefix, a prefix under a numbered point, an interval and every seat
+/// of a role, are backed up, the backup giving each
+/// space's head; five more steps follow in the first, two in the second, and in the third a step
+/// that moves those facts to cover nothing. The restore, of the bytes cut otherwise than they were
+/// written, at the era after the store's, gives the backup's heads; the store then reads at that
+/// era, each space at its head with its feed, its facts and the sum of the workload's measure as
+/// they were at the backup, and in the third a read by overlap of each kind finds what the kernel
+/// says overlaps it; the ids of the later steps in all three are unwritten, and the sixth step
 /// lands again at that era. It is not run on a store that lacks a backup.
 ///
 /// # Errors
@@ -42,26 +47,34 @@ where
             let Some((_place, store, a, era)) = backed(factory).await? else {
                 return Ok(Ran::Lacked(Capability::Backup));
             };
-            let b = space("b");
+            let (b, c) = (space("b"), space("c"));
             steps(&store, &a, era, 1, 5).await?;
             steps(&store, &b, era, 1, 3).await?;
+            let keys_at = keyed(&store, (&c, era), EMPTY, Covers::Regions).await?;
             let before = holding(&store, &["a", "b"]).await?;
             let mut kept = Kept::default();
             let heads = backup(&store, &mut kept).await?;
-            let due = [(a.clone(), head_after(5)), (b.clone(), head_after(3))];
+            let due = [
+                (a.clone(), head_after(5)),
+                (b.clone(), head_after(3)),
+                (c.clone(), keys_at),
+            ];
             judge::heads("the backup", &heads, &due)?;
             steps(&store, &a, era, 6, 10).await?;
             steps(&store, &b, era, 4, 5).await?;
+            keyed(&store, (&c, era), keys_at, Covers::Nothing).await?;
             let restored = restore(&store, &mut kept.cut(ODD), after(era)).await?;
             judge::heads("the restore", &restored, &due)?;
             let now = holding(&store, &["a", "b"]).await?;
             judge::held("after the restore", &now, &at_era(&before, after(era)))?;
+            covered(&store, &c, "after the restore").await?;
             for k in 6..=10 {
                 unwritten(&store, &a, &ids(k)).await?;
             }
             for k in 4..=5 {
                 unwritten(&store, &b, &ids(k)).await?;
             }
+            unwritten(&store, &c, &["unkeyed"]).await?;
             steps(&store, &a, after(era), 6, 6).await?;
             Ok(Ran::Held)
         }
