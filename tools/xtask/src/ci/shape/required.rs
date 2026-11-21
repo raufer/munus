@@ -342,7 +342,7 @@ mod tests {
     /// - `strict+=(…)` and `strict=(…)` each name `strict=`;
     /// - `.betterleaksignore` does not name `betterleaks`;
     /// - a message in quotes names nothing;
-    /// - six jobs hold steps.
+    /// - seven jobs hold steps.
     #[test]
     fn a_name_is_its_words_in_a_row_and_an_assignment_by_its_start() {
         let words = |text: &str| super::shell::words(text);
@@ -360,6 +360,6 @@ mod tests {
             &words("echo \"`cargo xtask doctor` found\""),
             &["xtask", "doctor"]
         ));
-        assert_eq!(REQUIRED.len(), 6);
+        assert_eq!(REQUIRED.len(), 7);
     }
 }

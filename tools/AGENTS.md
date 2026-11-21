@@ -14,7 +14,7 @@ Members outside the rows: `xtask` imports nothing of the workspace, `replay` onl
 - **The workspace's lints are set once, in `[workspace.lints]` of the root `Cargo.toml`, and each is denied,** so that `cargo clippy` alone gives `verify`'s verdict. Every crate inherits them: `cargo::missing_lints_inheritance` refuses a manifest with no `[lints]`, and `LINTS-001` one whose `[lints]` lack `workspace = true`.
 - **A suppression is `#[expect(lint, reason = "…")]` on the item where the lint fires,** so that it is judged where it sits and fails once stale. Held by `clippy::allow_attributes` and `LINTS-002`.
 - **The known findings only shrink,** so that debt is never added in silence. Held by `known` and `KNOWN-001`.
-- **A test removed, skipped, loosened or unhooked needs a trailer that names it with a reason,** so that coverage never falls in silence. Held by `TEST-016`.
+- **A test removed, skipped, loosened or unhooked needs a trailer that names it with a reason,** so that coverage never falls in silence. Held by `TEST-016`; a test the runners' own lists lose, by the job `kept` (`xtask/src/ci/kept.rs`).
 - **A lint enters with a case that must fail and one entry of `xtask/src/finding/lints/`,** so that it is known to bite and `cargo xtask explain` answers for it; `xtask/tests/verify/main.rs` states where each kind keeps its case. Held by `xtask/tests/lints/`.
 - **The map lint judges a crate by its folder and declared dependencies, and its modules by their uses,** so that what may import what is a fact. Held by `map` and `MAP-011`. `xtask/src/lib.rs` tables the order of `xtask`'s modules, and says what holds it.
 - **The dependencies meet `deny.toml`,** so that no licence, source or second way to a supplier enters unseen. Held by `deny` and `MAP-006`.
