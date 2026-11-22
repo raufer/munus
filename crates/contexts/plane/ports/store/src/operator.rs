@@ -5,7 +5,7 @@
 //!
 //! A backup's bytes are its adapter's own, and come back only into a store of that adapter.
 //! The format of an export is one for every adapter, so that one store's export is another's
-//! import; it is stated with the first adapter that writes it. A restore only begins the era
+//! import: [`kept::export`](crate::kept::export). A restore only begins the era
 //! it is given: each space's generation then advances by the plane's own entries, committed
 //! as steps (§9, clause 4), the first of them past the anchor's highest revision issued (§1.1).
 //!

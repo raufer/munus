@@ -9,9 +9,10 @@ use kernel::shape::ledger::{Grouped, Id, Measure, Name, Signal, Time};
 use kernel::shape::machine::{Refusal, Values};
 use kernel::shape::parties::{Author, Party, Plane};
 use kernel::shape::seats::{Region, Seat};
+use store::kept::export::{Kind, Record};
+use store::records::Field;
 use store::{Appended, Beside, Commit, Fact, Followers, Kept, Keys, Ledger, Recorded, Step};
 
-use super::super::export::{Field, Kind, Record};
 use super::super::{exported, imported};
 use super::{Set, at, memory, space};
 use crate::Memory;

@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The format of an export, one for every store: what a store holds, as records of fixed kinds
-//! in a fixed order, and their bytes. It names nothing of SQLite, so that its kinds move to the
-//! port's crate when a second store reads it; `rows` fills and drains it.
+//! in a fixed order, and their bytes. It names no database, so that one store's export is
+//! another's import; each store fills it from its tables and builds them again from it.
 //!
 //! The bytes open with `munus export` and a line feed, then the format's number, 1, which may
 //! change until the first release, and hold the records of [`Kind::ALL`] in the port's form of
-//! records' bytes, `store::records`: their fields, and an end record with their count and a hash
+//! records' bytes, [`crate::records`]: their fields, and an end record with their count and a hash
 //! that finds an export torn, cut or changed by accident.
 
-use store::Error;
-use store::records::{self, Format, Shape};
-
-pub(crate) use store::records::Field;
+use crate::Error;
+use crate::records::{self, Format, Shape};
 
 /// The opening of an export's bytes, and the number of its format.
 const EXPORT: Format = Format {
@@ -20,9 +18,9 @@ const EXPORT: Format = Format {
 };
 
 /// Names a kind of record, in the order an export holds them; a key in its kept form is the form
-/// `keys` writes.
+/// [`keys`](super::keys) writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Kind {
+pub enum Kind {
     /// The store's time: the latest it gave.
     Time,
     /// A space's head: the space, its generation, revision and time.
@@ -63,7 +61,7 @@ pub(crate) enum Kind {
 
 impl Kind {
     /// Every kind, in the order an export holds them.
-    pub(crate) const ALL: [Self; 15] = [
+    pub const ALL: [Self; 15] = [
         Self::Time,
         Self::Head,
         Self::Entry,
@@ -108,7 +106,7 @@ impl records::Kind for Kind {
 }
 
 /// Holds one record of an export: its kind and its fields, of the kind's types.
-pub(crate) type Record = records::Record<Kind>;
+pub type Record = records::Record<Kind>;
 
 /// Returns the bytes of an export of these records, each of its kind's types and the kinds in
 /// their order.
@@ -117,8 +115,8 @@ pub(crate) type Record = records::Record<Kind>;
 ///
 /// [`Error::Unreadable`] when a record is out of order or not of its kind's types, or a number is
 /// not below 2^63: what the store holds does not read back as an export.
-pub(crate) fn written(records: &[Record]) -> Result<Vec<u8>, Error> {
-    store::records::written(&EXPORT, records)
+pub fn written(records: &[Record]) -> Result<Vec<u8>, Error> {
+    records::written(&EXPORT, records)
 }
 
 /// Returns the records an export's bytes hold, in their order.
@@ -128,6 +126,9 @@ pub(crate) fn written(records: &[Record]) -> Result<Vec<u8>, Error> {
 /// [`Error::Unreadable`] when the bytes are no export: another opening, another format's number,
 /// a kind out of order or unknown, a field that does not read, no end record, another count of
 /// records, or another hash, as bytes torn, cut or changed give.
-pub(crate) fn read(bytes: &[u8]) -> Result<Vec<Record>, Error> {
+pub fn read(bytes: &[u8]) -> Result<Vec<Record>, Error> {
     records::read(&EXPORT, bytes)
 }
+
+#[cfg(test)]
+mod tests;

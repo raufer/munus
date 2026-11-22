@@ -34,12 +34,13 @@
 //! writes of an entry; a read of content; the start of an era at the promotion of a replica; a
 //! read of a seat's head, which a step writes and nothing reads back yet.
 //! Migrations are no call: each adapter carries its own, with its schema's version. The
-//! format of an export is one for every adapter, and is stated with the first adapter that
-//! writes it; [`records`] is the form of its bytes, which the anchor kept as a file shares.
+//! format of an export is one for every adapter, [`kept::export`]; [`records`] is the form of
+//! its bytes, which the anchor kept as a file shares.
 //!
 //! What every store keeps alike, and that names no database, is [`kept`]: the form each key is
-//! kept in, the rows and searches of the index by overlap, and the checks of a step's form in
-//! the port's order, which each adapter takes in place of writing them again.
+//! kept in, the rows and searches of the index by overlap, the checks of a step's form in the
+//! port's order, and the records of an export, which each adapter takes in place of writing them
+//! again.
 
 mod anchor;
 mod beside;
