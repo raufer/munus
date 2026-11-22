@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The anchor's file: what an anchor holds as records in the port's form of records' bytes,
-//! `store::records`, under the opening `munus anchor` at format 1.
+//! The form an anchor is kept in, as a file or as an object: what it holds as records in the
+//! port's form of records' bytes, [`crate::records`], under the opening `munus anchor` at format
+//! 1, and the hash at their end, so that bytes torn, cut or of another kind read as no anchor.
 //!
 //! The records are of five kinds, in this order: the era, once; each space's generation; each
 //! count of made ids, by its space and the word of its kind; each space's highest revision issued;
@@ -11,19 +12,20 @@
 use std::collections::BTreeMap;
 
 use kernel::shape::ledger::{Generation, Name, Revision, Space};
-use store::records::{self, Field, Format, Record, Shape};
-use store::{Anchored, Checkpoint, Era, Error};
 
-/// The number of the format this crate reads and writes.
-pub(crate) const NUMBER: u64 = 1;
+use crate::records::{self, Field, Format, Record, Shape};
+use crate::{Anchored, Checkpoint, Era, Error};
 
-/// The opening of an anchor's file, and the number of its format.
+/// The number of the format this module reads and writes.
+pub const NUMBER: u64 = 1;
+
+/// The opening of an anchor's bytes, and the number of its format.
 const ANCHOR: Format = Format {
     opening: b"munus anchor\n",
     number: NUMBER,
 };
 
-/// Names a kind of record of an anchor's file, in the order the file holds them.
+/// Names a kind of record of an anchor's bytes, in the order they hold them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {
     /// The store's era: its number.
@@ -60,7 +62,7 @@ impl records::Kind for Kind {
     }
 }
 
-/// Returns the records of what an anchor holds, in the file's order.
+/// Returns the records of what an anchor holds, in their order.
 fn records_of(held: &Anchored) -> Vec<Record<Kind>> {
     let text = |name: &Name| Field::Text(name.0.clone());
     let era = std::iter::once(Record {
@@ -93,29 +95,44 @@ fn records_of(held: &Anchored) -> Vec<Record<Kind>> {
         .collect()
 }
 
-/// Returns the bytes of an anchor's file that holds what is given.
+/// Returns the bytes of an anchor that holds what is given.
 ///
 /// # Errors
 ///
 /// [`Error::Unreadable`] when a number it holds is not below 2^63, which the port's rule never
 /// lets an anchor hold.
-pub(crate) fn written(held: &Anchored) -> Result<Vec<u8>, Error> {
+///
+/// # Examples
+///
+/// ```
+/// use munus_store::Anchored;
+/// use munus_store::kept::anchor;
+///
+/// let bytes = anchor::written(&Anchored::default()).unwrap();
+/// assert_eq!(anchor::read(&bytes), Ok(Anchored::default()));
+/// assert_eq!(anchor::numbered(&bytes), Ok(anchor::NUMBER));
+/// ```
+pub fn written(held: &Anchored) -> Result<Vec<u8>, Error> {
     records::written(&ANCHOR, &records_of(held))
 }
 
-/// Returns the bytes of an anchor's file at a format of another number, for the crate's tests.
-#[cfg(test)]
-pub(crate) fn written_at(number: u64, held: &Anchored) -> Result<Vec<u8>, Error> {
+/// Returns the bytes of an anchor at a format of another number, whose hash is whole: what a
+/// later format would write, for an anchor's tests that such bytes are refused in words.
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] when a number it holds is not below 2^63.
+pub fn written_at(number: u64, held: &Anchored) -> Result<Vec<u8>, Error> {
     records::written(&Format { number, ..ANCHOR }, &records_of(held))
 }
 
-/// Returns the number of the format an anchor's file holds, once its opening and its hash are
+/// Returns the number of the format an anchor's bytes hold, once their opening and their hash are
 /// whole.
 ///
 /// # Errors
 ///
-/// [`Error::Unreadable`] when the bytes are no anchor's file, torn, cut or changed.
-pub(crate) fn numbered(bytes: &[u8]) -> Result<u64, Error> {
+/// [`Error::Unreadable`] when the bytes are no anchor's, or are torn, cut or changed.
+pub fn numbered(bytes: &[u8]) -> Result<u64, Error> {
     records::numbered(ANCHOR.opening, bytes)
 }
 
@@ -161,7 +178,7 @@ fn taken(held: &mut Read, record: &Record<Kind>) -> Result<(), Error> {
     Ok(())
 }
 
-/// Holds what is read of a file so far: its era once its record is read, and the rest.
+/// Holds what is read of an anchor's bytes so far: its era once its record is read, and the rest.
 #[derive(Default)]
 struct Read {
     /// The era, once read.
@@ -176,14 +193,14 @@ struct Read {
     checkpoint: Option<Checkpoint>,
 }
 
-/// Returns what an anchor's file holds.
+/// Returns what an anchor's bytes hold.
 ///
 /// # Errors
 ///
-/// [`Error::Unreadable`] when the bytes are no anchor's file at this format: another opening or
+/// [`Error::Unreadable`] when the bytes are no anchor's at this format: another opening or
 /// number, torn, cut or changed bytes, no era, a kind held once held twice, or a key out of order
 /// or named twice.
-pub(crate) fn read(bytes: &[u8]) -> Result<Anchored, Error> {
+pub fn read(bytes: &[u8]) -> Result<Anchored, Error> {
     let mut held = Read::default();
     for record in records::read::<Kind>(&ANCHOR, bytes)? {
         taken(&mut held, &record)?;

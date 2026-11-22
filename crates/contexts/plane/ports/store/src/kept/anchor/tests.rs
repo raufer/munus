@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The anchor's file as bytes: what it holds reads back whole, and a file that would read two ways,
-//! or at another format, is refused.
+//! An anchor's bytes: what it holds reads back whole, a file that would read two ways, or at
+//! another format, is refused, and the bytes of a known anchor are these, byte for byte.
 
 use std::collections::BTreeMap;
 
 use kernel::shape::ledger::{Generation, Name, Revision, Space};
-use store::records::{self, Field, Record};
-use store::{Anchored, Checkpoint, Era, Error};
 
 use super::{ANCHOR, Kind, numbered, read, written, written_at};
+use crate::records::{self, Field, Record};
+use crate::{Anchored, Checkpoint, Era, Error};
 
 /// Returns the space of the given name.
 fn space(name: &str) -> Space {
@@ -148,4 +148,50 @@ fn a_file_of_another_format_gives_its_number_and_is_not_read() {
 
     assert_eq!(number, Ok(2));
     assert_eq!(held, Err(Error::Unreadable));
+}
+
+/// The bytes of a known anchor, computed from the format's text and not from this code: era 3,
+/// space `a` at generation 2, its count of tasks at 7 and its highest revision issued at 9, and
+/// checkpoint 5 signed `signed 5`.
+const KNOWN: [u8; 138] = [
+    0x6d, 0x75, 0x6e, 0x75, 0x73, 0x20, 0x61, 0x6e, 0x63, 0x68, 0x6f, 0x72, 0x0a, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x02, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x61, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02,
+    0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x61, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x04, 0x74, 0x61, 0x73, 0x6b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0x04, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x61, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x09,
+    0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x08, 0x73, 0x69, 0x67, 0x6e, 0x65, 0x64, 0x20, 0x35, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x05, 0xce, 0xc0, 0x9f, 0xd1, 0x54, 0x8e, 0xcc, 0x44,
+];
+
+/// A known anchor is written as these bytes, byte for byte, and they read back as it.
+///
+/// Scenario: an anchor at era 3, with space `a` at generation 2, its count of tasks at 7 and its
+/// highest revision issued at 9, and checkpoint 5 signed `signed 5`; its bytes as the format's text
+/// gives them, each record and the hash of every byte before it, which an anchor's file written
+/// before the format moved into the port holds.
+///
+/// Expected behavior:
+/// - the anchor is written as exactly those 138 bytes;
+/// - those bytes read back as the anchor, at format 1.
+#[test]
+fn a_known_anchor_is_written_byte_for_byte_as_before() {
+    let a = space("a");
+    let held = Anchored {
+        era: Era(3),
+        generations: BTreeMap::from([(a.clone(), Generation(2))]),
+        checkpoint: Some(Checkpoint {
+            number: 5,
+            signed: b"signed 5".to_vec(),
+        }),
+        counts: BTreeMap::from([((a.clone(), Name("task".to_owned())), 7)]),
+        issued: BTreeMap::from([(a, Revision(9))]),
+    };
+
+    let bytes = written(&held);
+
+    assert_eq!(bytes.as_deref(), Ok(KNOWN.as_slice()));
+    assert_eq!(read(&KNOWN), Ok(held));
+    assert_eq!(numbered(&KNOWN), Ok(1));
 }

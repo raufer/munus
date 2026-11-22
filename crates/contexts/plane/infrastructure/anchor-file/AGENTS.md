@@ -8,7 +8,7 @@ The crate `anchor-file`, an adapter of the plane with no supplier: it imports `s
 - **A change takes the lock on `<name>.lock`, reads the file as it stands, and writes it whole by `<name>.next`, flushed, renamed over it, then the folder flushed,** so a process's end leaves what stood or what was answered. Held by `src/write/tests.rs` and `src/kills.rs`.
 - **`FileAnchor::new` alone makes the file, where nothing is; a missing file is never made again,** because a new anchor would hide a restore. Held by `tests/anchor-file/opened.rs`.
 - **The rule is the port's alone,** `store::Anchored::advanced` and `store::Anchored::recorded`. Held by the storage suite's group `anchor`.
-- **The file is the port's form of records under `munus anchor`, format 1; another format is refused in words.** Held by `src/format/tests.rs`.
+- **The file holds the port's form of an anchor, `store::kept::anchor`: records under `munus anchor`, format 1; another format is refused in words.** Held by the port's tests of that module and `tests/anchor-file/opened.rs`.
 
 ## Commands
 
