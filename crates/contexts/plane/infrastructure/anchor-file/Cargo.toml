@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# An adapter of the plane with no supplier: it imports the store's port and
+# the kernel of the workspace, and reaches the file system through `std`.
+[package]
+name = "munus-anchor-file"
+description = "The anchor as a file: the store port's anchor kept in one file outside what a backup of the store restores, written whole and never in place."
+# An internal crate: it promises no stable interface, and is numbered
+# `0.0.N` with the other internal crates, as `packaging/release.toml` says.
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+[dependencies]
+kernel.workspace = true
+store.workspace = true
+
+[dev-dependencies]
+# The storage suite, whose group of the anchor the crate's tests run, and
+# whose words of a child the kill tests speak.
+store-suite.workspace = true
