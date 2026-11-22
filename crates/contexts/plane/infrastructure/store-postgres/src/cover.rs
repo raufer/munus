@@ -4,9 +4,9 @@
 //! each fact one of whose regions overlaps the region asked. The rows, the tree an interval is
 //! kept in and the searches are the port's `kept::cover`, which every store shares.
 //!
-//! A read by overlap is one flight in one `REPEATABLE READ READ ONLY` transaction: the era and the
-//! head, then a statement for each search, each joined to the facts it finds, so that what it
-//! answers is of the one revision its first statement read. A commit clears each fact's rows in
+//! A read by overlap is one statement, which sees one snapshot: the era and the head, joined to
+//! the facts every search finds, the searches joined by `UNION`, so that each fact comes once and
+//! all is of one revision, and the server plans the read once. A commit clears each fact's rows in
 //! the four tables and writes them again, a statement a table for the whole step.
 
 use kernel::shape::seats::Region;
@@ -49,12 +49,58 @@ impl Value {
 
 /// Returns the searches a read by `region` makes, each as its statement; none for an interval
 /// that holds no seat.
+fn searches(region: &Region) -> Result<Vec<Search>, Error> {
+    Ok(seeks(region)?.iter().flat_map(search).collect())
+}
+
+/// Returns the body of the read by overlap of `region`, to follow its era and head: every search's
+/// facts, each once, in the order of their ids; and its values after the space, in order. An
+/// interval that holds no seat finds nothing.
 ///
 /// # Errors
 ///
 /// [`Error::TooLarge`] for an interval whose first or last point is not below 2^63.
-pub(crate) fn searches(region: &Region) -> Result<Vec<Search>, Error> {
-    Ok(seeks(region)?.iter().flat_map(search).collect())
+pub(crate) fn overlapping(region: &Region) -> Result<(String, Vec<Value>), Error> {
+    let mut texts = Vec::new();
+    let mut values = Vec::new();
+    for search in searches(region)? {
+        // `$1` is the space; each search's role and values follow those before it.
+        texts.push(renumbered(&search.text, values.len() + 2));
+        values.push(Value::Key(search.role));
+        values.extend(search.values);
+    }
+    if texts.is_empty() {
+        texts.push("SELECT NULL::bytea AS id, NULL::bytea AS written WHERE false".to_owned());
+    }
+    let body = format!(
+        "LEFT JOIN LATERAL ({}) AS found ON true ORDER BY found.id",
+        texts.join(" UNION ")
+    );
+    Ok((body, values))
+}
+
+/// Returns a search's text with its parameters from `$2` on, its role and its values, numbered
+/// from `role` on; `$1`, the space, stays.
+fn renumbered(text: &str, role: usize) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('$') {
+        let (before, after) = rest.split_at(at);
+        out.push_str(before);
+        let after = after.get(1..).unwrap_or_default();
+        let end = after
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(after.len());
+        let (number, tail) = after.split_at(end);
+        out.push('$');
+        match number.parse::<usize>() {
+            Ok(number) if number >= 2 => out.push_str(&(role + number - 2).to_string()),
+            Ok(_) | Err(_) => out.push_str(number),
+        }
+        rest = tail;
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Returns the statements of one search: one, or one for each kind for every seat of a role.
@@ -326,5 +372,33 @@ impl Columns {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::renumbered;
+
+    /// A search's role and values are numbered after those before it, and its space stays.
+    ///
+    /// Scenario: a search's condition on its space `$1`, its role `$2` and three values `$3` to
+    /// `$5`, renumbered to follow nothing and to follow twenty parameters, where a role at `$21`
+    /// would rewrite values numbered `$22` and `$23` if they were renumbered one after another.
+    ///
+    /// Expected behavior:
+    /// - following nothing, the text is as it was;
+    /// - following twenty, the role is `$21` and the values `$22` to `$24`, and the space `$1`.
+    #[test]
+    fn a_search_s_role_and_values_are_numbered_after_those_before_it_and_its_space_stays() {
+        let text = "space = $1 AND role = $2 AND a = $3 AND b BETWEEN $4 AND $5";
+
+        let first = renumbered(text, 2);
+        let later = renumbered(text, 21);
+
+        assert_eq!(first, text);
+        assert_eq!(
+            later,
+            "space = $1 AND role = $21 AND a = $22 AND b BETWEEN $23 AND $24"
+        );
     }
 }

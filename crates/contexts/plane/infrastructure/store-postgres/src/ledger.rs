@@ -3,11 +3,10 @@
 //! regions, and the read of one group of a measure over a window, each with the era and the head
 //! it was read at; the store's time; and the commit, which `commit` holds.
 //!
-//! A read by id, by party or by due time, and the read of a measure, is one statement, which sees
-//! one snapshot, so the era, the head and the rows it gives are of one revision (§8.3): the era
-//! and the head joined to what is found, a row of the era and head alone where nothing is. A read
-//! by overlap makes several searches (`cover`), so it is one flight in one `REPEATABLE READ READ
-//! ONLY` transaction, whose first statement fixes what the others see. Keys order by their bytes:
+//! Each read, and the read of a measure, is one statement, which sees one snapshot, so the era, the
+//! head and the rows it gives are of one revision (§8.3): the era and the head joined to what is
+//! found, a row of the era and head alone where nothing is; a read by overlap joins every search
+//! it makes (`cover`) into that one statement. Keys order by their bytes:
 //! a read by party answers in the order of the facts' ids, a read by id in the order of the
 //! entries' revisions, a read by due time the earliest first, and a read by overlap in the order
 //! of the ids, each fact once.
@@ -16,11 +15,8 @@
 //! time of its step's last entry and in the order of the steps, and sums them by the kernel's own
 //! function, so that what a window holds is said in one place, the kernel's.
 
-use std::collections::BTreeMap;
-
 use kernel::ledger::measure;
 use kernel::shape::ledger::{Grouped, Id, Measure, Space, Time, Window};
-use kernel::shape::seats::Region;
 use store::kept::form::{self, standing};
 use store::kept::keys::{self, natural, number};
 use store::{By, Commit, Era, Error, Ledger, Read, Row, Step, Summed};
@@ -28,9 +24,8 @@ use tokio_postgres::types::{ToSql, Type};
 
 use crate::Postgres;
 use crate::commit;
-use crate::cover::searches;
+use crate::cover::{Value, overlapping};
 use crate::fault::{column, fault, text};
-use crate::flight::{Open, Sent, all};
 
 /// The era and the space's head, the head of every read.
 const HEAD: &str = "SELECT era.era, head.generation, head.revision, head.time";
@@ -62,24 +57,31 @@ const APPENDED: &str = "LEFT JOIN LATERAL (SELECT time, amount, revision, place 
         WHERE space = $1 AND measure = $2 AND grouped = $3) AS added ON true
     ORDER BY added.revision, added.place";
 
-/// The opening of a read by overlap: fixed text, no value in it.
-const BEGIN: &str = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY";
-
 impl Ledger for Postgres {
     async fn read(&self, space: &Space, by: By) -> Result<Read, Error> {
         let kept = keys::space(space).as_bytes().to_vec();
-        let (body, key): (&str, Key) = match &by {
-            By::Fact(id) => (BY_FACT, Key::Bytes(id.0.as_bytes().to_vec())),
-            By::Entry(id) => (BY_ENTRY, Key::Bytes(id.0.as_bytes().to_vec())),
-            By::Party(party) => (BY_PARTY, Key::Bytes(keys::party(party).into_bytes())),
-            By::Due(time) => (BY_DUE, Key::Number(number(time.0)?)),
-            By::Region(region) => return self.overlapping(&kept, region).await,
+        let (body, values): (String, Vec<Value>) = match &by {
+            By::Fact(id) => (
+                BY_FACT.to_owned(),
+                vec![Value::Key(id.0.as_bytes().to_vec())],
+            ),
+            By::Entry(id) => (
+                BY_ENTRY.to_owned(),
+                vec![Value::Key(id.0.as_bytes().to_vec())],
+            ),
+            By::Party(party) => (
+                BY_PARTY.to_owned(),
+                vec![Value::Key(keys::party(party).into_bytes())],
+            ),
+            By::Due(time) => (BY_DUE.to_owned(), vec![Value::Number(number(time.0)?)]),
+            By::Region(region) => overlapping(region)?,
         };
         let statement = self.sql(&format!("{HEAD}, found.id, found.written {JOINED} {body}"));
-        let (key, kind) = key.parameter();
+        let mut parameters: Vec<(&(dyn ToSql + Sync), Type)> = vec![(&kept, Type::BYTEA)];
+        parameters.extend(values.iter().map(Value::parameter));
         let client = self.client().await;
         let rows = client
-            .query_typed(&statement, &[(&kept, Type::BYTEA), (key, kind)])
+            .query_typed(&statement, &parameters)
             .await
             .map_err(fault)?;
         drop(client);
@@ -150,24 +152,6 @@ impl Ledger for Postgres {
     }
 }
 
-/// Holds the key a read is by: a key kept as bytes, or a time.
-enum Key {
-    /// A key, kept as its bytes.
-    Bytes(Vec<u8>),
-    /// A time below 2^63.
-    Number(i64),
-}
-
-impl Key {
-    /// Returns the key as a statement's parameter, with its type.
-    fn parameter(&self) -> (&(dyn ToSql + Sync), Type) {
-        match self {
-            Self::Bytes(bytes) => (bytes, Type::BYTEA),
-            Self::Number(number) => (number, Type::INT8),
-        }
-    }
-}
-
 /// Returns the era and the space's head a read's first row gives.
 ///
 /// # Errors
@@ -189,65 +173,4 @@ fn headed(
         .zip(time)
         .map(|((generation, revision), time)| (generation, revision, time));
     Ok((era, standing(kept)?.at))
-}
-
-impl Postgres {
-    /// Reads the facts of a space one of whose regions overlaps `region`, each once and in the
-    /// order of their ids, in one flight of one `REPEATABLE READ READ ONLY` transaction.
-    async fn overlapping(&self, space: &Vec<u8>, region: &Region) -> Result<Read, Error> {
-        let searched = searches(region)?;
-        let head = self.sql(&format!("{HEAD} {JOINED}"));
-        let texts: Vec<String> = searched
-            .iter()
-            .map(|search| self.sql(&search.text))
-            .collect();
-        let first: [(&(dyn ToSql + Sync), Type); 1] = [(space, Type::BYTEA)];
-        let parameters: Vec<Vec<(&(dyn ToSql + Sync), Type)>> = searched
-            .iter()
-            .map(|search| {
-                let mut each: Vec<(&(dyn ToSql + Sync), Type)> =
-                    vec![(space, Type::BYTEA), (&search.role, Type::BYTEA)];
-                each.extend(search.values.iter().map(crate::cover::Value::parameter));
-                each
-            })
-            .collect();
-        let client = self.client().await;
-        let mut open = Open::on(&client);
-        let mut flight: Vec<Sent<'_, _>> = vec![Box::pin(async {
-            client.batch_execute(BEGIN).await.map(|()| Vec::new())
-        })];
-        flight.push(Box::pin(client.query_typed(&head, &first)));
-        for (text, each) in texts.iter().zip(&parameters) {
-            flight.push(Box::pin(client.query_typed(text, each)));
-        }
-        flight.push(Box::pin(async {
-            client.batch_execute("COMMIT").await.map(|()| Vec::new())
-        }));
-        let answers = all(flight).await;
-        open.ended();
-        drop(open);
-        drop(client);
-        let mut answers = answers
-            .into_iter()
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(fault)?
-            .into_iter()
-            .skip(1);
-        let (era, head) = headed(answers.next().unwrap_or_default().first())?;
-        let mut found = BTreeMap::new();
-        for row in answers.flatten() {
-            let (id, written): (Vec<u8>, Vec<u8>) = (column(&row, 0)?, column(&row, 1)?);
-            found.insert(id, written);
-        }
-        let rows = found
-            .into_iter()
-            .map(|(id, written)| {
-                Ok(Row {
-                    id: Id(text(id)?),
-                    written,
-                })
-            })
-            .collect::<Result<_, Error>>()?;
-        Ok(Read { era, head, rows })
-    }
 }
