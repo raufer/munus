@@ -3,13 +3,15 @@
 //! holds a tree of rules and cases in memory and answers `cargo metadata`,
 //! git and a fake perch as each test says, recording what it was asked:
 //! the form of the rules and cases (`form`), each rule judged over its cases
-//! and a change judged by every rule (`judged`), and the guards on perch's
-//! key and on what perch answers (`key`). The tree's own `.perch/` is held
-//! by `tree`, which reads the repository.
+//! and a change judged by every rule (`judged`), a change's issues read
+//! from an answer recorded in perch's own shapes (`scanned`), and the guards
+//! on perch's key and on what perch answers (`key`). The tree's own
+//! `.perch/` is held by `tree`, which reads the repository.
 
 mod form;
 mod judged;
 mod key;
+mod scanned;
 mod tree;
 
 use std::collections::BTreeMap;
