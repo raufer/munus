@@ -9,7 +9,7 @@ use munus_kernel::saying::task;
 use munus_kernel::saying::turn::{self, Pull, Show};
 use munus_kernel::seats::end;
 use munus_kernel::shape::act::Act;
-use munus_kernel::shape::ask::{Heard, NotBuilt};
+use munus_kernel::shape::ask::{Answers, Asked, Fault, Heard, NotBuilt, Question, decide, kind};
 use munus_kernel::shape::ledger::{Fact, Generation, Id, Revision, Signalled, Time};
 use munus_kernel::shape::machine::Refusal;
 use munus_kernel::shape::parties::{Credential, Runtime};
@@ -203,6 +203,62 @@ fn a_pull_at_a_seat_that_parties_hold_is_made_under_the_registration_of_the_agen
             .map(|fetched| fetched.task.clone())
             .collect::<Vec<_>>(),
         [one()]
+    );
+}
+
+/// A chain at an agent's seat holding a seat that parties hold, answered with another principal's
+/// registration, is a fault of whoever answered.
+///
+/// Scenario: ana sends `x` to `review/space`, which ana and bo each hold by a binding of their
+/// agent's seat, and bo takes it as `agent/bo`; bo pulls at `review/space`, and the chain asked at
+/// each agent's seat in the capacity of `review/space` is answered with ana's registration (§4.6,
+/// §2).
+///
+/// Expected behavior:
+/// - the pull is the fault of a chain whose registration is another principal's.
+#[test]
+fn a_chain_of_another_principal_answered_to_a_pull_at_a_seat_that_parties_hold_is_a_fault() {
+    let mut world = sent(&seat("review", "space"));
+    world.must(
+        "bo",
+        Some(seat("agent", "bo")),
+        Stated::Take(Taking::Task(one())),
+    );
+    let mut made = pull("bo", "u", &["task-1"]);
+    made.seat = seat("review", "space");
+    let ana = world.state.facts.get(&Id("hold-1".to_owned())).cloned();
+    let Some(Fact::Hold(Hold::Live(ana))) = ana else {
+        panic!("no registration of ana: {ana:?}");
+    };
+
+    let mut known = Answers::default();
+    let mut handed = std::collections::BTreeMap::new();
+    let mut fault = None;
+    for _ in 0..16 {
+        match decide::<Fetch>(&made, world.now, &known) {
+            Ok(Asked::Questions(questions)) => {
+                for question in &questions {
+                    world.answer(question, &mut handed, &mut known);
+                    if let Question::Chain(key) = question
+                        && key.2.is_some()
+                        && let Some(Some(mut chain)) = known.get::<kind::Chain>(key).cloned()
+                    {
+                        chain.registration = ana.clone();
+                        known.put::<kind::Chain>(key.clone(), Some(chain));
+                    }
+                }
+            }
+            Ok(Asked::Output(_) | Asked::NotBuilt(_)) => break,
+            Err(found) => {
+                fault = Some(found);
+                break;
+            }
+        }
+    }
+
+    assert_eq!(
+        fault,
+        Some(Fault("a chain whose registration is another principal's"))
     );
 }
 

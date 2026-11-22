@@ -12,6 +12,7 @@ use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Name, Outcome};
 use munus_kernel::shape::machine::Receipt;
 use munus_kernel::shape::parties::{Author, Capacity};
+use munus_kernel::shape::rules::{Clause, Gate, Layer, Modal, RolloutState};
 use munus_kernel::shape::saying::Message;
 use munus_kernel::shape::seats::Seat;
 use munus_kernel::shape::task::{Custodian, Task};
@@ -19,7 +20,7 @@ use munus_kernel::shape::turn::{Item, Served};
 
 use crate::saying::acts::{AGENTS, bare, by, one, refusal, send, sent, words};
 use crate::saying::world::{Came, World};
-use crate::talk::{name, seat};
+use crate::talk::{name, scope, seat};
 
 /// A message of `x` to `to` about the fact `about`.
 pub fn about(to: &Seat, about: &str) -> Send {
@@ -49,25 +50,8 @@ fn landed(came: &Came) -> (Option<Receipt>, Vec<Id>) {
     (verdict.receipt, effects)
 }
 
-/// A message about a task joins it by which of the task's two seats it is said as, to the other,
-/// and never by principal: a message from another seat, its sender's principal's included, opens a
-/// task of its own.
-///
-/// Scenario: ana sends `x` to bo, and ana also attends `agent/ana2` (§4.3, §2). bo, as
-/// `agent/bo`, says about the task to `agent/ana`; ana, as `agent/ana`, says about it to
-/// `agent/bo`; ana, as `agent/ana2`, says about it to `agent/bo`; cy says about it to `agent/bo`.
-///
-/// Expected behavior:
-/// - bo's message lands its take first, then `send` stating `about` and naming the task alone; its
-///   receipt is its message, `message-2`, with no outcome, served to `agent/ana` as `joined`;
-/// - the task is then bo's, `working`;
-/// - ana's message as `agent/ana` joins too: its `send` states `about`, and `message-3` is
-///   served to `agent/bo` as `joined`;
-/// - ana's as `agent/ana2` and cy's each open a task of their own, two new tasks, admitted, each
-///   message about the task and in its thread;
-/// - the task holds the two messages that joined it, in order.
-#[test]
-fn a_message_about_a_task_joins_it_by_the_task_s_two_seats_and_never_by_principal() {
+/// A space in which ana, who also attends `agent/ana2`, sent `x` to bo.
+fn two_seats() -> World {
     let mut world = World::new(&AGENTS, &[]);
     let take = Take {
         seat: seat("agent", "ana2"),
@@ -79,6 +63,24 @@ fn a_message_about_a_task_joins_it_by_the_task_s_two_seats_and_never_by_principa
         Some(seat("agent", "ana")),
         Stated::Send(send(&seat("agent", "bo"), Vec::new())),
     );
+    world
+}
+
+/// A message about a task said by one of the task's two seats to the other joins it.
+///
+/// Scenario: ana sends `x` to bo (§4.3). bo, as `agent/bo`, says about the task to `agent/ana`;
+/// ana, as `agent/ana`, says about it to `agent/bo`.
+///
+/// Expected behavior:
+/// - bo's message lands its take first, then `send` stating `about` and naming the task alone; its
+///   receipt is its message, `message-2`, with no outcome, served to `agent/ana` as `joined`;
+/// - the task is then bo's, `working`, and bo's message is the one act on it kept for its turns;
+/// - ana's message as `agent/ana` joins too: its `send` states `about`, names the task alone, and
+///   `message-3` is served to `agent/bo` as `joined`;
+/// - the task holds the two messages that joined it, in order.
+#[test]
+fn a_message_about_a_task_said_by_one_of_its_two_seats_to_the_other_joins_it() {
+    let mut world = two_seats();
 
     let bo = by(
         &mut world,
@@ -88,16 +90,6 @@ fn a_message_about_a_task_joins_it_by_the_task_s_two_seats_and_never_by_principa
     let ana = by(
         &mut world,
         "ana",
-        Stated::Send(about(&seat("agent", "bo"), "task-1")),
-    );
-    let other = world.act(
-        "ana",
-        Some(seat("agent", "ana2")),
-        Stated::Send(about(&seat("agent", "bo"), "task-1")),
-    );
-    let third = by(
-        &mut world,
-        "cy",
         Stated::Send(about(&seat("agent", "bo"), "task-1")),
     );
 
@@ -125,10 +117,56 @@ fn a_message_about_a_task_joins_it_by_the_task_s_two_seats_and_never_by_principa
         task::custody(found).map(|held| &held.custodian),
         Some(Custodian::Runtime(runtime)) if runtime.principal.0 .0 == "bo"
     ));
+    let sent_as = bo.clone().unwrap().unwrap().act.unwrap().revision;
+    let acts: Vec<_> = task::history(found)
+        .acts
+        .iter()
+        .map(|acted| acted.revision)
+        .collect();
+    assert_eq!(acts, [sent_as]);
     assert_eq!(words(&ana), [(Act::Send, vec![bare("about")])]);
+    assert_eq!(landed(&ana).1, [one()]);
     assert!(world.state.heads[&seat("agent", "bo")].contains(&joined("bo", "message-3")));
+    let found = world.task(&one()).expect("the task");
+    assert_eq!(
+        task::history(found).joined,
+        [Id("message-2".to_owned()), Id("message-3".to_owned())]
+    );
+}
+
+/// A message about a task that neither of its two seats says to the other opens a task of its
+/// own, never by principal: the sender's principal at another of its seats is a third party.
+///
+/// Scenario: ana, who also attends `agent/ana2`, sends `x` to bo (§4.3, §2). Four messages about
+/// the task: ana as `agent/ana2` to `agent/bo`, cy to `agent/bo`, cy to `agent/ana`, and ana as
+/// `agent/ana` to `agent/cy`.
+///
+/// Expected behavior:
+/// - each opens a task of its own, four new tasks, admitted, each message about the task and in
+///   its thread;
+/// - the task holds no message joined.
+#[test]
+fn a_message_about_a_task_that_neither_of_its_seats_says_to_the_other_opens_a_task_of_its_own() {
+    let mut world = two_seats();
+
+    let neither: Vec<Came> = [
+        ("ana", "ana2", "bo"),
+        ("cy", "cy", "bo"),
+        ("cy", "cy", "ana"),
+        ("ana", "ana", "cy"),
+    ]
+    .into_iter()
+    .map(|(who, at, to)| {
+        world.act(
+            who,
+            Some(seat("agent", at)),
+            Stated::Send(about(&seat("agent", to), "task-1")),
+        )
+    })
+    .collect();
+
     let mut opened = Vec::new();
-    for came in [&other, &third] {
+    for came in &neither {
         let (receipt, _) = landed(came);
         let receipt = receipt.expect("a receipt");
         assert_eq!(receipt.outcome, Some(Outcome::Admitted));
@@ -138,26 +176,28 @@ fn a_message_about_a_task_joins_it_by_the_task_s_two_seats_and_never_by_principa
         assert_eq!(said.thread, name("task-1"));
         assert_eq!(said.envelope.about.map(|about| about.fact), Some(one()));
     }
-    assert!(opened[0] != opened[1] && !opened.contains(&one()));
+    opened.sort();
+    opened.dedup();
+    assert_eq!(opened.len(), 4);
+    assert!(!opened.contains(&one()));
     let found = world.task(&one()).expect("the task");
-    assert_eq!(
-        task::history(found).joined,
-        [Id("message-2".to_owned()), Id("message-3".to_owned())]
-    );
+    assert_eq!(task::history(found).joined, Vec::<Id>::new());
 }
 
 /// A joined message needs no turn, meets neither the repeats guard nor the caps nor the guard on
-/// hops, and carries no budget; the rate stops it as not built where it has a line.
+/// hops, and carries no budget; the rate, and a rule that gates it, stop it as not built.
 ///
 /// Scenario: ana sends `x` to bo, who takes it and pulls a turn that fetches it (§4.3, §6.7, §10,
-/// §1.5). With lines on the guard on hops and the caps beside the repeats guard, bo says the same
-/// words about the task to `agent/ana` twice, naming no turn, and then once with a budget of 1 on
-/// `money`. With a line on the rate, bo says about it again.
+/// §1.5, §5). With lines on the guard on hops and the caps beside the repeats guard, bo says the
+/// same words about the task to `agent/ana` twice, naming no turn, and then once with a budget of
+/// 1 on `money`. With a line on the rate, bo says about it again; and with no line but a charter's
+/// clause in force that gates a send on an approval, again.
 ///
 /// Expected behavior:
 /// - both messages are admitted, each joining the task;
 /// - the one with a budget is refused `budget_without_task`;
-/// - under the rate's line the message stops as not built.
+/// - under the rate's line the message stops as not built;
+/// - under the clause that gates it, it stops as not built too.
 #[test]
 fn a_joined_message_needs_no_turn_meets_no_repeats_cap_or_hops_and_carries_no_budget() {
     let mut world = sent(&seat("agent", "bo"));
@@ -190,12 +230,56 @@ fn a_joined_message_needs_no_turn_meets_no_repeats_cap_or_hops_and_carries_no_bu
         "bo",
         Stated::Send(about(&seat("agent", "ana"), "task-1")),
     );
+    world.lines = Vec::new();
+    world.charter = vec![Clause {
+        name: name("two eyes"),
+        scope: scope(),
+        layer: Layer::Charter,
+        modal: Modal::Must,
+        rollout: RolloutState::Enforce,
+        gate: Some(Gate::Approval(Vec::new())),
+    }];
+    let gated = by(
+        &mut world,
+        "bo",
+        Stated::Send(about(&seat("agent", "ana"), "task-1")),
+    );
 
     for came in [&first, &again] {
         assert_eq!(words(came), [(Act::Send, vec![bare("about")])]);
     }
     assert_eq!(with_budget, Ok(Err(refusal("budget_without_task"))));
     assert_eq!(rated, Err(NotBuilt("the rate, with a line")));
+    assert_eq!(gated, Err(NotBuilt("a joined message that a rule gates")));
+}
+
+/// A message about a fact is no repeat of the same words about nothing, nor about another fact.
+///
+/// Scenario: ana sends `x` to bo; cy sends `x` to bo; then cy says `x` to bo about ana's task, a
+/// task of which cy is neither party (§4.3, §6.7).
+///
+/// Expected behavior:
+/// - cy's message about the task opens a task of its own, though cy's `x` to bo is still
+///   unattended.
+#[test]
+fn a_message_about_a_fact_is_no_repeat_of_the_same_words_about_nothing() {
+    let mut world = sent(&seat("agent", "bo"));
+    world.must(
+        "cy",
+        Some(seat("agent", "cy")),
+        Stated::Send(send(&seat("agent", "bo"), Vec::new())),
+    );
+
+    let came = by(
+        &mut world,
+        "cy",
+        Stated::Send(about(&seat("agent", "bo"), "task-1")),
+    );
+
+    assert_eq!(
+        landed(&came).0.and_then(|receipt| receipt.outcome),
+        Some(Outcome::Admitted)
+    );
 }
 
 /// A holder's message about a task that nobody holds lands its take first; another holder's,
@@ -206,8 +290,9 @@ fn a_joined_message_needs_no_turn_meets_no_repeats_cap_or_hops_and_carries_no_bu
 ///
 /// Expected behavior:
 /// - cy's lands its take in the capacity of `review/space`, then `send` stating `about` in no
-///   capacity; the task is cy's, `working`;
-/// - bo's records its `send` alone, and is served to `agent/ana` as `joined`;
+///   capacity, and is work under cy's binding of `review/space` (§3.2); the task is cy's,
+///   `working`;
+/// - bo's records its `send` alone, is no work, and is served to `agent/ana` as `joined`;
 /// - the task stays cy's as it was, with the two messages joined.
 #[test]
 fn a_holder_s_message_lands_the_take_first_and_another_holder_s_joins_and_waits() {
@@ -244,6 +329,12 @@ fn a_holder_s_message_lands_the_take_first_and_another_holder_s_joins_and_waits(
         capacities,
         [Some(Capacity::Seat(seat("review", "space"))), None]
     );
+    let worked = |came: &Came| came.clone().expect("built").expect("admitted").worked;
+    assert_eq!(
+        worked(&cy).map(|work| work.hold),
+        Some(Id("hold-6".to_owned()))
+    );
+    assert_eq!(worked(&bo), None);
     assert_eq!(task::position(&held), task::Position::Working);
     assert!(matches!(
         task::custody(&held).map(|custody| &custody.custodian),

@@ -7,7 +7,7 @@
 //! that agent's seat.
 
 use crate::saying::turn;
-use crate::shape::ask::{Round, Stop, kind};
+use crate::shape::ask::{Fault, Round, Stop, kind};
 use crate::shape::parties::{Capacity, Chain, Principal};
 use crate::shape::seats::{Holder, Live, Seat};
 
@@ -34,7 +34,7 @@ pub fn reads<'r>(principal: &Principal, seat: &Seat, round: &mut Round<'r>) -> O
         };
         match round.read::<kind::Chain>(key(principal, at, seat)) {
             Some(chain) if known && found.is_none() => {
-                found = held(principal, binding, at, chain.as_ref());
+                found = held(principal, at, chain.as_ref()).ok().flatten();
             }
             Some(_) => {}
             None => known = false,
@@ -43,13 +43,15 @@ pub fn reads<'r>(principal: &Principal, seat: &Seat, round: &mut Round<'r>) -> O
     found
 }
 
-/// Returns how `principal` holds `seat`, a seat that parties hold, where it does (§4.6): the first
-/// of the seat's bindings, in the order of `saying::turn::holders`, at whose agent's seat the
-/// principal holds the registration, its chain there naming that binding.
+/// Returns how `principal` holds `seat`, a seat that parties hold, where it does (§4.6): through
+/// the first of the seat's bindings, in the order of `saying::turn::holders`, whose agent's seat
+/// the principal attends, by its registration of that seat. The chain there names that binding,
+/// since it reads a capacity in the same order.
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where an answer it rests on is not known.
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::Fault`] for a chain whose
+/// registration is another principal's.
 pub fn holding<'r>(
     principal: &Principal,
     seat: &Seat,
@@ -61,32 +63,36 @@ pub fn holding<'r>(
             continue;
         };
         let chain = round.need::<kind::Chain>(key(principal, at, seat))?;
-        if let Some(found) = held(principal, binding, at, chain.as_ref()) {
+        if let Some(found) = held(principal, at, chain.as_ref())? {
             return Ok(Some(found));
         }
     }
     Ok(None)
 }
 
-/// Returns the holding that `chain`, read at the agent's seat `at`, gives `principal` through
-/// `binding`: where it is the principal's registration and its binding is that one.
+/// Returns the holding that `chain`, read at the agent's seat `at`, gives `principal`: its
+/// registration of that seat, where it attends it.
+///
+/// # Errors
+///
+/// [`Stop::Fault`] for a chain whose registration is another principal's.
 fn held<'r>(
     principal: &Principal,
-    binding: &'r Live,
     at: &'r Seat,
     chain: Option<&'r Chain>,
-) -> Option<Holding<'r>> {
-    let chain = chain?;
-    let through = chain
-        .binding
-        .as_ref()
-        .is_some_and(|found| found.id == binding.id);
-    (through && chain.registration.holder == Holder::Principal(principal.clone())).then_some(
-        Holding {
-            registration: &chain.registration,
-            seat: at,
-        },
-    )
+) -> Result<Option<Holding<'r>>, Stop> {
+    let Some(chain) = chain else {
+        return Ok(None);
+    };
+    if chain.registration.holder != Holder::Principal(principal.clone()) {
+        return Err(Stop::Fault(Fault(
+            "a chain whose registration is another principal's",
+        )));
+    }
+    Ok(Some(Holding {
+        registration: &chain.registration,
+        seat: at,
+    }))
 }
 
 /// The key of the chain at the agent's seat `at` in the capacity of `seat`.

@@ -340,15 +340,17 @@ impl World {
                         Grouped::Party(from),
                         Grouped::Party(to),
                         Grouped::Digest(content),
-                        Grouped::About(_),
+                        Grouped::About(about),
                     ] => self
                         .tasks()
                         .into_iter()
                         .filter(|found| {
+                            let envelope = task::envelope(found);
                             task::unattended(found)
-                                && task::sender(task::envelope(found)) == Some(from)
+                                && task::sender(envelope) == Some(from)
                                 && Party::Seat(task::to(found).clone()) == *to
                                 && self.content(task::message(found)) == Some(content)
+                                && envelope.about.as_ref().map(|on| &on.fact) == about.as_ref()
                         })
                         .count(),
                     [Grouped::Party(Party::Seat(at))] => self
