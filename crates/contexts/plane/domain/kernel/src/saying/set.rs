@@ -16,7 +16,7 @@ use crate::saying::copies::taker;
 use crate::saying::send::Closing;
 use crate::saying::task;
 use crate::shape::ask::Fault;
-use crate::shape::ledger::{Id, Time};
+use crate::shape::ledger::{Fact, Id, Time};
 use crate::shape::parties::Principal;
 use crate::shape::saying::{Closed, Ending, Line, Open, Rest, Set, Tally};
 use crate::shape::seats::Seat;
@@ -205,6 +205,20 @@ pub const fn due(set: &Set, now: Time) -> Option<Time> {
     match set {
         Set::Open(open) if open.deadline.0 <= now.0 => Some(open.deadline),
         Set::Open(_) | Set::Closed(_) => None,
+    }
+}
+
+/// Returns the set a fact is, where it is one.
+#[must_use]
+pub const fn of(fact: &Fact) -> Option<&Set> {
+    match fact {
+        Fact::Set(found) => Some(found),
+        Fact::Role(_)
+        | Fact::Hold(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_) => None,
     }
 }
 

@@ -11,6 +11,7 @@ use crate::acts::Made;
 use crate::admit::due;
 use crate::admit::entry::{refused, stating};
 use crate::admit::task::{self, Order, fallen};
+use crate::parties::acting::Attending;
 use crate::rules::guards::{self, Guard};
 use crate::saying::amend::{self, Amend, Amended};
 use crate::saying::custody;
@@ -18,7 +19,7 @@ use crate::saying::send::{self, Saying};
 use crate::saying::task as read;
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Fact, Id, Name, Time};
+use crate::shape::ledger::{Bookmark, Fact, Id, Name, Time};
 use crate::shape::parties::{Author, Principal};
 use crate::shape::rules::Scope;
 use crate::shape::seats::Seat;
@@ -48,6 +49,44 @@ pub fn amend_reads(made: &Made, principal: &Principal, id: &Id, round: &mut Roun
     reads(made, principal, id, round);
     round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
     round.read::<kind::Made>((Name(MESSAGE.into()), 1));
+}
+
+/// What a cancel of a root finds before it reads what it names, its message or its set: its author,
+/// attending the seat it is made as, the revision its answers are read at, and what fell due on
+/// its registration (§8.1, steps 3 and 4).
+pub struct Rooting<'a> {
+    /// The author, as the seat it is made as.
+    pub attending: Attending<'a>,
+    /// The revision its answers are read at.
+    pub at: Bookmark,
+    /// What fell due on its registration.
+    pub fallen: due::Fallen,
+}
+
+/// Returns what a cancel of a root finds before it reads what it names, or its refusal
+/// `not_holder` where its author does not attend the seat it is made as.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for an act in a
+/// capacity it names and for what falls due on its registration that is not built.
+pub fn rooting<'a, 'r: 'a>(
+    made: &'a Made,
+    principal: &'a Principal,
+    now: Time,
+    round: &mut Round<'r>,
+) -> Result<Result<Rooting<'a>, Verdict>, Stop> {
+    let at = *round.need::<kind::Revision>(())?;
+    let attending = match task::acting(made, principal, round)? {
+        Ok(attending) => attending,
+        Err(refusal) => return Ok(Err(refusal)),
+    };
+    let fallen = fallen::chained(&attending, at, now, round)?;
+    Ok(Ok(Rooting {
+        attending,
+        at,
+        fallen,
+    }))
 }
 
 /// What an act of the party a task is owed to finds: its author, the seat it acts as, and the task,

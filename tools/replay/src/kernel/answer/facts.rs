@@ -3,7 +3,7 @@
 //! id; the tasks a message opened and those held under a hold; and what waits on a set's close.
 
 use kernel::saying::task;
-use kernel::shape::act::{Gated, Waits};
+use kernel::shape::act::{Gated, Waiting, Waits};
 use kernel::shape::ledger::{Entry, Fact, Id};
 use kernel::shape::saying::Set;
 use kernel::shape::seats::Hold;
@@ -14,39 +14,29 @@ use crate::kernel::Kernel;
 /// A set by its id.
 #[must_use]
 pub fn set<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Set> {
-    match space.state.facts.get(id) {
-        Some(Fact::Set(found)) => Some(found),
-        Some(
-            Fact::Role(_)
-            | Fact::Hold(_)
-            | Fact::Message(_)
-            | Fact::Task(_)
-            | Fact::Gated(_)
-            | Fact::Offer(_),
-        )
-        | None => None,
-    }
+    space.state.facts.get(id).and_then(kernel::saying::set::of)
+}
+
+/// The gated acts that wait at their gates, in the order of their ids (§5).
+pub fn waiting_acts(space: &Kernel) -> impl Iterator<Item = &Waiting> {
+    space.state.facts.values().filter_map(|fact| match fact {
+        Fact::Gated(Gated::Waiting(waiting)) => Some(waiting),
+        Fact::Gated(Gated::Passed(_) | Gated::Ended(_))
+        | Fact::Role(_)
+        | Fact::Hold(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Offer(_)
+        | Fact::Set(_) => None,
+    })
 }
 
 /// The gated acts that wait on the close of the set `id`, in the order of their ids (§5).
 #[must_use]
 pub fn waiting(space: &Kernel, id: &Id) -> Vec<Id> {
-    space
-        .state
-        .facts
-        .values()
-        .filter_map(|fact| match fact {
-            Fact::Gated(Gated::Waiting(waiting)) if waiting.waits == Waits::Set(id.clone()) => {
-                Some(waiting.id.clone())
-            }
-            Fact::Gated(_)
-            | Fact::Role(_)
-            | Fact::Hold(_)
-            | Fact::Message(_)
-            | Fact::Task(_)
-            | Fact::Offer(_)
-            | Fact::Set(_) => None,
-        })
+    waiting_acts(space)
+        .filter(|waiting| waiting.waits == Waits::Set(id.clone()))
+        .map(|waiting| waiting.id.clone())
         .collect()
 }
 

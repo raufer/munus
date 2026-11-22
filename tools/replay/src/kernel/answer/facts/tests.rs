@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The driver's answers to a set by its id, and to the gated acts that wait on a set's close.
 
+use kernel::saying::send::Closing;
+use kernel::saying::set::Opening;
 use kernel::shape::act::{Gated, Opens, Send, Waiting, Waits};
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{Digest, Fact, Id, Name, Space, Time};
 use kernel::shape::parties::{Author, Plane, Principal};
-use kernel::shape::saying::{Line, Open, Rest, Set, SetDefault, Tally};
+use kernel::shape::saying::{Line, Rest, SetDefault};
 use kernel::shape::seats::Seat;
 use kernel::shape::task::Stamp;
 use serde_json::Map;
@@ -14,13 +16,9 @@ use crate::driver::Built;
 use crate::kernel::answer::{Handed, answer};
 use crate::kernel::new;
 
-/// Returns the seat of `role` at `point`, in the kit's space.
-fn seat(role: &str, point: &str) -> Seat {
-    Seat {
-        space: Space(Name("kit".to_owned())),
-        role: Name(role.to_owned()),
-        point: Name(point.to_owned()),
-    }
+/// Returns the seat the kit writes as `text`, in its space.
+fn seat(text: &str) -> Seat {
+    crate::kernel::spell::seat(&serde_json::json!(text), &Space(Name("kit".to_owned()))).unwrap()
 }
 
 /// Returns a gated send, `id`, that waits for `waits`.
@@ -34,7 +32,7 @@ fn waiting(id: &str, waits: Waits) -> Fact {
         expires: Time(100),
         admitted: Time(0),
         opens: Opens::Send(Send {
-            to: seat("agent", "bo"),
+            to: seat("agent/bo"),
             content: Digest("x".to_owned()),
             deadline: Time(100),
             parent: None,
@@ -61,18 +59,19 @@ fn a_set_and_what_waits_on_its_close_are_answered_from_the_state() {
     let Ok(Built::Answered(mut space)) = new(&Map::new()) else {
         panic!("no space");
     };
-    let set = Set::Open(Open {
+    let opening = Opening {
         id: Id("set-1".to_owned()),
         root: Id("message-1".to_owned()),
-        sender: seat("agent", "cy"),
+        sender: seat("agent/cy"),
         principal: Principal(Name("cy".to_owned())),
+        copies: vec![Id("task-1".to_owned()), Id("task-2".to_owned())],
+    };
+    let closing = Closing {
         line: Line::One,
         rest: Rest::Cancel,
         default: SetDefault::Stop,
-        deadline: Time(100),
-        copies: vec![Id("task-1".to_owned()), Id("task-2".to_owned())],
-        tally: Tally::default(),
-    });
+    };
+    let set = kernel::saying::set::opened(opening, closing, Time(100));
     let facts = &mut space.state.facts;
     facts.insert(Id("set-1".to_owned()), Fact::Set(set.clone()));
     facts.insert(

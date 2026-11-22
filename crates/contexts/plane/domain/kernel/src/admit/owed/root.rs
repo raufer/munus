@@ -12,7 +12,7 @@ use crate::acts::Made;
 use crate::admit::custody::named;
 use crate::admit::due;
 use crate::admit::entry::{admitted, refused, stating};
-use crate::admit::owed::sent;
+use crate::admit::owed::{Rooting, rooting, sent};
 use crate::admit::task::{self, Order, fallen};
 use crate::parties::capacity::InCapacity;
 use crate::saying::ending;
@@ -54,12 +54,14 @@ pub fn cancel(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let at = *round.need::<kind::Revision>(())?;
-    let attending = match task::acting(made, principal, round)? {
-        Ok(attending) => attending,
+    let Rooting {
+        attending,
+        at,
+        mut fallen,
+    } = match rooting(made, principal, now, round)? {
+        Ok(rooting) => rooting,
         Err(refusal) => return Ok(refusal),
     };
-    let mut fallen = fallen::chained(&attending, at, now, round)?;
     if round.need::<kind::Message>(id.clone())?.is_none() {
         return Err(Stop::NotBuilt(NotBuilt(
             "an act on a message that does not exist",

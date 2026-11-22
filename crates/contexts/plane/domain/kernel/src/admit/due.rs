@@ -86,16 +86,11 @@ impl Fallen {
     /// close on the way (§4.7).
     #[must_use]
     pub fn set(&self, id: &Id) -> Option<&Set> {
-        self.expired.iter().rev().find_map(|fact| match fact {
-            Fact::Set(found) if crate::saying::set::id(found) == id => Some(found),
-            Fact::Set(_)
-            | Fact::Role(_)
-            | Fact::Hold(_)
-            | Fact::Message(_)
-            | Fact::Task(_)
-            | Fact::Gated(_)
-            | Fact::Offer(_) => None,
-        })
+        self.expired
+            .iter()
+            .rev()
+            .filter_map(crate::saying::set::of)
+            .find(|found| crate::saying::set::id(found) == id)
     }
 
     /// Returns `verdict` with what fell due on its way: the plane's entries first; each hold they

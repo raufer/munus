@@ -15,9 +15,10 @@
 //! [`kernel::project::Project`], over the same state and nothing else, so that a fault in the
 //! state is seen at the step that makes it. Every read is a reader's (§8.3): the kit names none,
 //! and the driver reads each thing as a party that §8.3 says sees its envelope: "A fact's
-//! stakeholders, the parties that its envelope names, always see its envelope." [`reader`] says
-//! which party for each thing; a gated act and the draw it holds are read as its author, the one
-//! party §5 names that the kit's reads are made as. The envelope holds every field the kit reads.
+//! stakeholders, the parties that its envelope names, always see its envelope." The module
+//! [`reader`](mod@reader) says which party for each thing; a gated act and the draw it holds are
+//! read as its author, the one party §5 names that the kit's reads are made as. The envelope holds
+//! every field the kit reads.
 //! This is the driver's choice of a reader, and no rule of the kit; a thing that no such party
 //! reads is not built.
 //!

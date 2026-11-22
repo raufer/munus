@@ -303,8 +303,9 @@ fn a_cancel_of_a_set_whose_deadline_came_is_refused_closed_and_another_seat_s_st
 #[test]
 fn a_close_of_a_set_on_which_an_act_waits_stops_as_not_built() {
     let mut world = under(Line::One, Rest::Cancel);
-    let Gated::Waiting(mut waiting) = gated("gated-1") else {
-        panic!("no gated act waiting");
+    let mut waiting = match gated("gated-1") {
+        Gated::Waiting(waiting) => waiting,
+        Gated::Passed(_) | Gated::Ended(_) => panic!("no gated act waiting"),
     };
     waiting.waits = Waits::Set(id("set-1"));
     world

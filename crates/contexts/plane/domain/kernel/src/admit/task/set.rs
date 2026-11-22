@@ -202,16 +202,13 @@ pub fn lapsed(
     let mut standing = vec![found.clone()];
     standing.extend(fallen.returned.iter().cloned());
     let (_, fallen) = expired(&id, &standing, fallen, at, now, round)?;
-    let closed = fallen.expired.iter().rev().find_map(|fact| match fact {
-        Fact::Task(copy) if task::id(copy) == task::id(&found) => Some(copy.clone()),
-        Fact::Task(_)
-        | Fact::Role(_)
-        | Fact::Hold(_)
-        | Fact::Message(_)
-        | Fact::Gated(_)
-        | Fact::Offer(_)
-        | Fact::Set(_) => None,
-    });
+    let closed = fallen
+        .expired
+        .iter()
+        .rev()
+        .filter_map(task::of)
+        .find(|copy| task::id(copy) == task::id(&found))
+        .cloned();
     Ok((closed.unwrap_or(found), fallen))
 }
 
@@ -246,16 +243,7 @@ pub fn expired(
         &mut order,
         round,
     )?;
-    let closed = step.facts.iter().rev().find_map(|fact| match fact {
-        Fact::Set(closed) => Some(closed.clone()),
-        Fact::Task(_)
-        | Fact::Role(_)
-        | Fact::Hold(_)
-        | Fact::Message(_)
-        | Fact::Gated(_)
-        | Fact::Offer(_) => None,
-    });
-    let Some(closed) = closed else {
+    let Some(closed) = step.facts.iter().rev().find_map(set::of).cloned() else {
         return Err(Stop::Fault(Fault("a close that leaves no set")));
     };
     fallen.due.extend(step.entries);

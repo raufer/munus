@@ -9,8 +9,9 @@ use crate::acts::Made;
 use crate::admit::custody::named;
 use crate::admit::due;
 use crate::admit::entry::{admitted, refused, stating};
+use crate::admit::owed::{Rooting, rooting};
+use crate::admit::task::Order;
 use crate::admit::task::set::{self, Recorded};
-use crate::admit::task::{self, Order, fallen};
 use crate::parties::capacity::InCapacity;
 use crate::saying::set as owing;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
@@ -52,12 +53,14 @@ pub fn cancel(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let at = *round.need::<kind::Revision>(())?;
-    let attending = match task::acting(made, principal, round)? {
-        Ok(attending) => attending,
+    let Rooting {
+        attending,
+        at,
+        fallen,
+    } = match rooting(made, principal, now, round)? {
+        Ok(rooting) => rooting,
         Err(refusal) => return Ok(refusal),
     };
-    let fallen = fallen::chained(&attending, at, now, round)?;
     if round.need::<kind::Set>(id.clone())?.is_none() {
         return Err(Stop::NotBuilt(NotBuilt(
             "an act on a set that does not exist",
