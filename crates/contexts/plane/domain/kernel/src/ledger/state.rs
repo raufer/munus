@@ -45,6 +45,8 @@ pub struct State {
     /// How far each registration has reported a seat's head shown through, the furthest it
     /// reported, by the registration and the seat (§4.6).
     pub cursors: BTreeMap<(Id, Seat), Head>,
+    /// When the last work under each hold came, by the hold (§3.2).
+    pub worked: BTreeMap<Id, Time>,
 }
 
 /// Returns `state` with `verdict` applied: every entry it appends, in the order of their
@@ -85,6 +87,9 @@ pub fn apply(mut state: State, verdict: &Verdict) -> State {
     }
     for turn in &verdict.turns {
         state.turns.insert(turned(turn), turn.clone());
+    }
+    if let Some(worked) = &verdict.worked {
+        state.worked.insert(worked.hold.clone(), worked.at);
     }
     state
 }

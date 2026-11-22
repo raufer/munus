@@ -26,17 +26,26 @@ pub fn vacant(role: &Role, holders: &[Hold]) -> bool {
 /// this may stop early and never misses an end that has passed.
 #[must_use]
 pub fn due(role: &Role, live: &Live) -> Option<Time> {
-    next(role, live, None)
+    next(role, live, Broken::default())
 }
 
-/// Returns when a live hold of `role` next falls due by the clock, where the last heartbeat that
-/// named it came at `beat`: as [`due`], its lease's silence counted from the later of its last
-/// renewal and that heartbeat, where the role keeps its lease alive by one (§3.2).
+/// What has broken a live hold's silence beside its take and its renewals, as the plane keeps it
+/// beside the ledger (§3.2): the last heartbeat that named it, and the last work under it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Broken {
+    /// When the last heartbeat that named the hold came, where one did.
+    pub beat: Option<Time>,
+    /// When the last work under the hold came, where any did.
+    pub work: Option<Time>,
+}
+
+/// Returns when a live hold of `role` next falls due by the clock, where what `broken` holds has
+/// broken its silence since: as [`due`], its lease's silence counted from [`silent`] (§3.2).
 #[must_use]
-pub fn next(role: &Role, live: &Live, beat: Option<Time>) -> Option<Time> {
+pub fn next(role: &Role, live: &Live, broken: Broken) -> Option<Time> {
     let lease = role
         .lease
-        .map(|lease| Time(silent(role, live, beat).0.saturating_add(lease.silence.0)));
+        .map(|lease| Time(silent(role, live, broken).0.saturating_add(lease.silence.0)));
     let term = ends(role, live);
     match (lease, term) {
         (Some(lease), Some(term)) => Some(lease.min(term)),
@@ -45,13 +54,16 @@ pub fn next(role: &Role, live: &Live, beat: Option<Time>) -> Option<Time> {
     }
 }
 
-/// Returns when the silence of a live hold's lease last began: when it was last renewed or, where
-/// its role keeps the lease alive by a heartbeat, when the last heartbeat that named it came,
-/// `beat`, whichever is later (§3.2).
+/// Returns when the silence of a live hold's lease last began, the latest of: when it was last
+/// taken or renewed; where its role keeps the lease alive by a heartbeat, when the last heartbeat
+/// that named it came; and when the last work under it came, whatever `keepalive` says (§3.2).
 #[must_use]
-pub fn silent(role: &Role, live: &Live, beat: Option<Time>) -> Time {
-    beat.filter(|_| role.keepalive)
-        .map_or(live.renewed, |beat| beat.max(live.renewed))
+pub fn silent(role: &Role, live: &Live, broken: Broken) -> Time {
+    let beat = broken.beat.filter(|_| role.keepalive);
+    [beat, broken.work]
+        .into_iter()
+        .flatten()
+        .fold(live.renewed, Time::max)
 }
 
 /// Returns when a live hold's term ends, counted from its take whatever renewed it since; none
