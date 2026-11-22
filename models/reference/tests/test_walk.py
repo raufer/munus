@@ -261,6 +261,59 @@ def test_an_act_that_names_a_task_past_its_deadline_is_known_where_the_model_app
     assert [WALK.known(w, raw) for raw in walked] == [None] * len(walked)
 
 
+def test_an_act_whose_own_chain_holds_a_hold_past_its_term_is_known_where_the_model_applies_nothing():
+    """An act for which the model applies nothing that is due is a known difference where a hold of its own chain is
+    past its term, though nothing is due on the fact it names: the binding of the task's seat under which a release, a
+    refuse or a report on work is made, whether its author holds the task or would land its take, and the registration
+    of a cancel's and an amend's author. The same acts while each hold is live are not; nor is a release by a principal
+    that no longer attends the seat that holds the binding, nor a cancel or an amend by that seat of a task it sent,
+    which is not made under the binding.
+
+    Scenario: `agent` declared, and `lock` of two places with a term of 300; p1 registers `agent/k3` and releases its
+    registration, then p3 registers `agent/k3` and binds `lock/space` as that seat; p2 registers `agent/k2` and sends two
+    tasks to `lock/space`, the first of which p3 takes, and p3 sends a third there; then each of p3's release, refuse
+    and report on work of each of p2's tasks, as `agent/k3`, at 660, when the binding is past its term, and at 60, when
+    it is not; and, at 660, p1's release of the second task as `agent/k3`, and p3's cancel and amend of the third.
+    Beside it, `agent` with a term of 300; p2 registers `agent/k2` and sends a task to `agent/k1`; then p2's cancel and
+    amend of it at 400, when its registration is past its term, and at 100, when it is not (§2: each hold is a link of
+    the act's chain; §3.3, rules 4 and 5; §8.1, steps 3 and 4).
+
+    Expected behavior:
+    - at 660, each of p3's six acts is known, by the clause of §8.1, step 4;
+    - at 60, none of them is;
+    - p1's release, refused for its seat before anything is brought up to date, is not;
+    - p3's cancel and amend of the task it sent are not;
+    - p2's cancel and amend at 400 are known, by the same clause, and at 100 they are not.
+    """
+    start = [rule("agent", {"scope": "key", "eligible": "any"}),
+             rule("lock", {"eligible": "any", "places": 2, "term": 300}), take("p1", "agent/k3")]
+    left = next(iter(state(start).bindings))
+    start += [{"do": "act", "act": "release", "by": "p1", "as": "agent/k3", "hold": left}, take("p3", "agent/k3"),
+              take("p3", "lock/space", "agent/k3"), take("p2", "agent/k2")]
+    for by, content in (("p2", "c"), ("p2", "d"), ("p3", "e")):
+        start.append({"do": "act", "act": "send", "by": by, "as": "agent/k" + by[1:], "to": "lock/space",
+                      "content": content})
+    held, waiting, own = list(state(start).tasks)
+    start.append({"do": "act", "act": "take", "by": "p3", "as": "agent/k3", "task": held})
+    late, early = state(start + [{"do": "time", "advance": 660}]), state(start + [{"do": "time", "advance": 60}])
+    by_p3 = {"do": "act", "by": "p3", "as": "agent/k3"}
+    acts = [dict(by_p3, act=act, task=task) for task in (held, waiting) for act in ("release", "refuse", "report")]
+    sender = [dict(by_p3, act="cancel", task=own), dict(by_p3, act="amend", task=own, deadline=5000)]
+    sent = [rule("agent", {"scope": "key", "eligible": "any", "term": 300}), take("p2", "agent/k2"),
+            {"do": "act", "act": "send", "by": "p2", "as": "agent/k2", "to": "agent/k1", "content": "c"}]
+    task = next(iter(state(sent).tasks))
+    lapsed, live = state(sent + [{"do": "time", "advance": 400}]), state(sent + [{"do": "time", "advance": 100}])
+    by_p2 = {"do": "act", "by": "p2", "as": "agent/k2", "task": task}
+    owed = [dict(by_p2, act="cancel"), dict(by_p2, act="amend", deadline=5000)]
+
+    assert [WALK.known(late, raw) for raw in acts] == [WALK.RELEASE] * len(acts)
+    assert [WALK.known(early, raw) for raw in acts] == [None] * len(acts)
+    assert WALK.known(late, dict(by_p3, act="release", task=waiting, by="p1")) is None
+    assert [WALK.known(late, raw) for raw in sender] == [None] * 2
+    assert ([WALK.known(lapsed, raw) for raw in owed], [WALK.known(live, raw) for raw in owed]) == (
+        [WALK.RELEASE] * 2, [None] * 2)
+
+
 def test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_known():
     """An act on a task at another agent's seat its principal attends, made as the seat it names, is a known
     difference; made as the task's own seat, or by a principal that attends only the seat it names, it is not.

@@ -6867,6 +6867,11 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
+  "test": "tests/test_walk.py::test_an_act_whose_own_chain_holds_a_hold_past_its_term_is_known_where_the_model_applies_nothing",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
   "test": "tests/test_walk.py::test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_known_and_a_take_and_a_report_on_work_are_not",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
