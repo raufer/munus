@@ -19,13 +19,12 @@
 //! entries: the triggers that refuse it are turned off on the restoring connection alone, and a
 //! guard turns them on again on every path.
 //!
-//! An export reads every record in one read transaction and writes their bytes after it
-//! (`export`, `rows`). An import reads and checks the whole export, then in one `BEGIN IMMEDIATE`
+//! An export reads every record in one read transaction and writes their bytes after it, in the
+//! port's format of an export, `store::kept::export` (`rows`). An import reads and checks the whole export, then in one `BEGIN IMMEDIATE`
 //! refuses a store that holds a ledger and an era not after the store's, replaces what the store
 //! keeps beside an empty ledger with the export's, but keeps the larger of each count of
 //! refusals, writes every record, sets the era and the later of the two times, and commits.
 
-mod export;
 mod rows;
 #[cfg(test)]
 mod tests;
@@ -33,6 +32,7 @@ mod tests;
 use kernel::shape::ledger::{Bookmark, Generation, Name, Revision, Space};
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
+use store::kept::export;
 use store::{Era, Error, Operator, Sink, Supply};
 
 use crate::fault::fault;
