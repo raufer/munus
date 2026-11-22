@@ -1,27 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The storage suite's clauses of a step and of what takes no revision on a real Postgres, each
-//! a test of its own, so that each is timed alone and nextest runs them side by side; the test
-//! that the list is whole, read from the two modules' own text; and the test that no two clauses
-//! name their places alike, so that tests in one process never meet. The store builds no other
-//! group, and the suite's other groups do not compile for it.
+//! The storage suite's clauses on a real Postgres, each a test of its own, so that each is timed
+//! alone and nextest runs them side by side; the test that the list is whole, read from the five
+//! modules' own text; the test that the kill harness's clauses are each run by the crate's kill
+//! tests, read from `src/kills.rs`; and the test that no two clauses name their places alike, so
+//! that tests in one process never meet.
 //!
 //! | Module | Its tests |
 //! |---|---|
 //! | `ledger` | one for each member of `store_suite::ledger::Clause`, the clauses of a step |
 //! | `beside` | one for each member of `store_suite::beside::Clause`, what takes no revision |
+//! | `courier` | one for each member of `store_suite::courier::Clause`, the courier |
+//! | `followers` | one for each member of `store_suite::followers::Clause`, followers |
+//! | `operator` | one for each member of `store_suite::operator::Clause`, the operator |
 //!
-//! A test of either module is named as its clause, its doc opens with the clause's sentence, and
+//! A test of these modules is named as its clause, its doc opens with the clause's sentence, and
 //! its body is one form: it runs the clause by its member through the suite's runner for one
-//! clause, on places named by the clause's word, and asserts that the clause held.
+//! clause, on places named by the clause's word, and asserts that the clause held. The kill
+//! harness's clauses start children of the crate's own test binary, so they are run by its unit
+//! tests, `src/kills.rs`, beside the cases that must fail.
 
 mod beside;
+mod courier;
+mod followers;
 mod ledger;
+mod operator;
 
 use std::collections::BTreeSet;
 use std::fmt::Debug;
 
 use store_suite::beside::Clause as Beside;
+use store_suite::courier::Clause as Courier;
+use store_suite::followers::Clause as Followers;
+use store_suite::kills::Clause as Kills;
 use store_suite::ledger::Clause as Step;
+use store_suite::operator::Clause as Operator;
+
+/// The text of the crate's kill tests, which name each clause of the kill harness they run.
+const KILLS: &str = include_str!("../../src/kills.rs");
 
 /// Holds a member of a group's closed sum of clauses, as the suite gives it.
 struct Member {
@@ -207,8 +222,9 @@ fn sentence(holds: &str) -> String {
     })
 }
 
-/// Returns the two groups the store builds, each with the tests its module writes.
-fn groups() -> [Group; 2] {
+/// Returns the five groups whose clauses are each a test of their own, each with the tests its
+/// module writes.
+fn groups() -> [Group; 5] {
     [
         Group {
             holds: "a step",
@@ -222,16 +238,47 @@ fn groups() -> [Group; 2] {
             members: members(Beside::ALL, (Beside::name, Beside::holds), "beside::run"),
             tests: written(beside::TEXT),
         },
+        Group {
+            holds: "the courier",
+            file: "clauses/courier.rs",
+            members: members(
+                Courier::ALL,
+                (Courier::name, Courier::holds),
+                "courier::run",
+            ),
+            tests: written(courier::TEXT),
+        },
+        Group {
+            holds: "followers",
+            file: "clauses/followers.rs",
+            members: members(
+                Followers::ALL,
+                (Followers::name, Followers::holds),
+                "followers::run",
+            ),
+            tests: written(followers::TEXT),
+        },
+        Group {
+            holds: "the operator",
+            file: "clauses/operator.rs",
+            members: members(
+                Operator::ALL,
+                (Operator::name, Operator::holds),
+                "operator::run",
+            ),
+            tests: written(operator::TEXT),
+        },
     ]
 }
 
-/// Every member of the two groups has its test on Postgres under its name, and every test of
+/// Every member of the five groups has its test on Postgres under its name, and every test of
 /// theirs names one.
 ///
-/// Scenario: the members of the storage suite's closed sums of the clauses of a step and of what
-/// takes no revision, each with its clause's name and sentence; and the tests of the modules
-/// `ledger` and `beside` as the crate holds them, each read as its name, its body and its doc's
-/// first paragraph.
+/// Scenario: the members of the storage suite's closed sums of the clauses of a step, of what
+/// takes no revision, of the courier, of followers and of the operator, each with its clause's
+/// name and sentence; and the tests of the modules `ledger`, `beside`, `courier`, `followers` and
+/// `operator` as the crate holds them, each read as its name, its body and its doc's first
+/// paragraph.
 ///
 /// Expected behavior:
 /// - each member has a test, named as its clause, whose body runs it through its group's runner
@@ -239,7 +286,7 @@ fn groups() -> [Group; 2] {
 /// - each test is named as a clause of its group, and its body is that one form;
 /// - each test's doc opens with its clause's sentence.
 #[test]
-fn every_member_of_the_two_groups_has_its_test_under_its_name_and_every_test_names_one() {
+fn every_member_of_the_five_groups_has_its_test_under_its_name_and_every_test_names_one() {
     let groups = groups();
 
     let untested: Vec<String> = groups.iter().flat_map(Group::untested).collect();
@@ -251,18 +298,45 @@ fn every_member_of_the_two_groups_has_its_test_under_its_name_and_every_test_nam
     assert_eq!(unsaid, Vec::<String>::new());
 }
 
+/// Every clause of the kill harness is run by the crate's kill tests.
+///
+/// Scenario: the members of the storage suite's closed sum of the kill harness's clauses, and the
+/// text of the crate's kill tests, `src/kills.rs`, which start children of the crate's own test
+/// binary and so are its unit tests.
+///
+/// Expected behavior:
+/// - the kill tests call each member's clause by its function, under the suite's module `kills`.
+#[test]
+fn every_clause_of_the_kill_harness_is_run_by_the_crate_s_kill_tests() {
+    let unrun: Vec<&str> = Kills::ALL
+        .iter()
+        .map(|clause| clause.name())
+        .filter(|name| !KILLS.contains(&format!("kills::{name}(")))
+        .collect();
+
+    assert_eq!(unrun, Vec::<&str>::new());
+}
+
 /// Each clause's places are named by a word that no other clause's are.
 ///
-/// Scenario: every member of the two groups, and the word that opens the name of each schema its
+/// Scenario: every member of the five groups, and the word that opens the name of each schema its
 /// test makes, as when every test runs in one process at once.
 ///
 /// Expected behavior:
-/// - no two members, of one group or of the two, have one word.
+/// - no two members, of one group or of the five, have one word.
 #[test]
 fn each_clause_s_places_are_named_by_a_word_that_no_other_clause_s_are() {
     let steps = Step::ALL.iter().map(|clause| ledger::word(*clause));
     let besides = Beside::ALL.iter().map(|clause| beside::word(*clause));
-    let words: Vec<String> = steps.chain(besides).collect();
+    let couriers = Courier::ALL.iter().map(|clause| courier::word(*clause));
+    let following = Followers::ALL.iter().map(|clause| followers::word(*clause));
+    let operators = Operator::ALL.iter().map(|clause| operator::word(*clause));
+    let words: Vec<String> = steps
+        .chain(besides)
+        .chain(couriers)
+        .chain(following)
+        .chain(operators)
+        .collect();
 
     let distinct: BTreeSet<&String> = words.iter().collect();
 

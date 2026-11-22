@@ -14,11 +14,10 @@ use store::{Error, Recorded, Step};
 use tokio_postgres::Client;
 use tokio_postgres::types::{ToSql, Type};
 
-use super::{fixed, typed};
 use crate::Postgres;
 use crate::cover::{self, Columns};
 use crate::fault::fault;
-use crate::flight::all;
+use crate::flight::{Parameters, all, fixed, typed};
 
 /// Writes a step's entries.
 const ENTRIES: &str =
@@ -56,9 +55,6 @@ const APPENDED: &str =
 const HEADS: &str = "INSERT INTO {s}.seat_head (space, seat, advanced)
     SELECT $1, seat, count(*) FROM unnest($2::bytea[]) AS seat GROUP BY seat
     ON CONFLICT (space, seat) DO UPDATE SET advanced = seat_head.advanced + excluded.advanced";
-
-/// A statement's parameters, each with its type.
-type Parameters<'a> = Vec<(&'a (dyn ToSql + Sync), Type)>;
 
 /// Holds a step's entries as the statements take them, a column a list.
 #[derive(Default)]
@@ -242,7 +238,7 @@ impl Writes {
                 ],
             ));
         }
-        statements.extend(covered(store, space, &facts.covers));
+        statements.extend(cover::written(store, space, &facts.covers));
         statements
     }
 
@@ -273,60 +269,6 @@ impl Writes {
         }
         statements
     }
-}
-
-/// Returns the statements that write what a step's facts cover, a statement for each kind of
-/// region a fact covers.
-fn covered<'a>(
-    store: &Postgres,
-    space: &'a Vec<u8>,
-    covers: &'a Columns,
-) -> Vec<(String, Parameters<'a>)> {
-    let mut statements = Vec::new();
-    for (text, points) in [
-        (cover::SEATS, &covers.seats),
-        (cover::PREFIXES, &covers.prefixes),
-    ] {
-        if !points.fact.is_empty() {
-            statements.push((
-                store.sql(text),
-                vec![
-                    (space as &(dyn ToSql + Sync), Type::BYTEA),
-                    (&points.fact, Type::BYTEA_ARRAY),
-                    (&points.role, Type::BYTEA_ARRAY),
-                    (&points.text, Type::BYTEA_ARRAY),
-                    (&points.within, Type::BYTEA_ARRAY),
-                    (&points.number, Type::INT8_ARRAY),
-                ],
-            ));
-        }
-    }
-    let intervals = &covers.intervals;
-    if !intervals.fact.is_empty() {
-        statements.push((
-            store.sql(cover::INTERVALS),
-            vec![
-                (space as &(dyn ToSql + Sync), Type::BYTEA),
-                (&intervals.fact, Type::BYTEA_ARRAY),
-                (&intervals.role, Type::BYTEA_ARRAY),
-                (&intervals.within, Type::BYTEA_ARRAY),
-                (&intervals.fork, Type::INT8_ARRAY),
-                (&intervals.first, Type::INT8_ARRAY),
-                (&intervals.last, Type::INT8_ARRAY),
-            ],
-        ));
-    }
-    if !covers.every.0.is_empty() {
-        statements.push((
-            store.sql(cover::EVERY),
-            vec![
-                (space as &(dyn ToSql + Sync), Type::BYTEA),
-                (&covers.every.0, Type::BYTEA_ARRAY),
-                (&covers.every.1, Type::BYTEA_ARRAY),
-            ],
-        ));
-    }
-    statements
 }
 
 /// Writes a landing step in the second flight, and commits it.

@@ -38,7 +38,7 @@ use tokio_postgres::{Client, Row};
 
 use crate::Postgres;
 use crate::fault::{column, fault};
-use crate::flight::{Open, Sent, all};
+use crate::flight::{Open, all, fixed, typed};
 
 mod written;
 
@@ -49,8 +49,9 @@ const EMPTY: Bookmark = Bookmark {
 };
 
 /// The opening of a commit's transaction, with how long a statement waits for a lock: fixed text,
-/// no value in it.
-const BEGIN: &str = "BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout = '10s'";
+/// no value in it. A restore and an import open theirs so too.
+pub(crate) const BEGIN: &str =
+    "BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout = '10s'";
 
 /// Moves a space's head from the empty head: nothing where a head stands.
 const FIRST: &str =
@@ -76,31 +77,29 @@ const GUARDS: &str = "SELECT signal, about, at FROM {s}.signal
 const IDS: &str = "SELECT EXISTS (SELECT 1 FROM {s}.entry
     WHERE space = $1 AND (id, author) IN (SELECT * FROM unnest($2::bytea[], $3::bytea[])))";
 
-/// What a statement of a flight answers.
-type Answer = Result<Vec<Row>, tokio_postgres::Error>;
-
-/// Returns a typed statement's future in a flight.
-fn typed<'a>(
-    client: &'a Client,
-    text: &'a str,
-    parameters: &'a [(&'a (dyn ToSql + Sync), Type)],
-) -> Sent<'a, Answer> {
-    Box::pin(client.query_typed(text, parameters))
-}
-
-/// Returns the future of fixed text, no value in it, in a flight.
-fn fixed<'a>(client: &'a Client, text: &'static str) -> Sent<'a, Answer> {
-    Box::pin(async move { client.batch_execute(text).await.map(|()| Vec::new()) })
-}
-
 /// Commits a step if its numbers are below 2^63, its era is the store's, the space's head the one
 /// it expects and each signal it rests on unchanged.
 pub(crate) async fn commit(store: &Postgres, step: &Step) -> Result<Commit, Error> {
+    committed(store, step, BEGIN, || ()).await
+}
+
+/// Commits a step as [`commit`] does, its first flight opened by `opening`, and runs `point`, a
+/// point of the crate's tests, once that flight is answered and before the checks: where the kill
+/// harness's pair holds its child, the head moved inside the transaction `opening` began, and
+/// nothing else written. A commit answers only once `COMMIT` has returned.
+pub(crate) async fn committed(
+    store: &Postgres,
+    step: &Step,
+    opening: &'static str,
+    point: impl FnOnce(),
+) -> Result<Commit, Error> {
     bounded(step)?;
     let regions = form::regions(step)?;
     let client = store.client().await;
     let mut open = Open::on(&client);
-    let decided = match looked(store, &client, step).await {
+    let looked = looked(store, &client, step, opening).await;
+    point();
+    let decided = match looked {
         Ok(looked) => decided(step, &looked),
         Err(error) => Err(error),
     };
@@ -127,7 +126,7 @@ pub(crate) async fn commit(store: &Postgres, step: &Step) -> Result<Commit, Erro
 ///
 /// [`Error::Unavailable`] when the server does not answer, so that a transaction never stays open
 /// unseen on a connection a call gave back.
-async fn rolled_back(client: &Client, open: &mut Open<'_>) -> Result<(), Error> {
+pub(crate) async fn rolled_back(client: &Client, open: &mut Open<'_>) -> Result<(), Error> {
     let answered = client.batch_execute("ROLLBACK").await;
     open.ended();
     answered.map_err(fault)
@@ -215,9 +214,14 @@ impl Named {
     }
 }
 
-/// Opens the transaction and reads, in one flight: the head moved where the step has an entry,
-/// then the era and the head, the step's signals and whether its ids are recorded.
-async fn looked(store: &Postgres, client: &Client, step: &Step) -> Result<Looked, Error> {
+/// Opens the transaction by `opening` and reads, in one flight: the head moved where the step has
+/// an entry, then the era and the head, the step's signals and whether its ids are recorded.
+async fn looked(
+    store: &Postgres,
+    client: &Client,
+    step: &Step,
+    opening: &'static str,
+) -> Result<Looked, Error> {
     let named = Named::of(step)?;
     let (first, moving, look) = (store.sql(FIRST), store.sql(MOVE), store.sql(LOOK));
     let (guards, ids) = (store.sql(GUARDS), store.sql(IDS));
@@ -252,7 +256,7 @@ async fn looked(store: &Postgres, client: &Client, step: &Step) -> Result<Looked
         (&named.authors, Type::BYTEA_ARRAY),
     ];
     let lands = named.landing.is_some();
-    let mut flight = vec![fixed(client, BEGIN)];
+    let mut flight = vec![fixed(client, opening)];
     if lands {
         flight.push(if step.expected == EMPTY {
             typed(client, &first, &from_empty)

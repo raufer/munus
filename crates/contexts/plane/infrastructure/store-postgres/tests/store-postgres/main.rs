@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The store on Postgres's tests, on a real Postgres that `MUNUS_TEST_POSTGRES_URL` names: each
-//! clause of the storage suite's groups of a step and of what takes no revision, a test of its
-//! own; how a store is opened and refused; and what the suite cannot see: the clock that runs
-//! back, a commit beside the era's move and beside a keep, a call dropped before it ends, and what
-//! a step keeps that no call reads back. Each test makes schemas of its own and drives them on a
+//! clause of the storage suite's groups, a test of its own, but the kill harness's, which the
+//! crate's unit tests run; how a store is opened and refused; and what the suite cannot see: the
+//! clock that runs back, a commit beside the era's move and beside a keep, a call dropped before
+//! it ends, what a step keeps that no call reads back, a backup's bytes, and what a restore does
+//! beside a writer and on its failure. Each test makes schemas of its own and drives them on a
 //! Tokio runtime.
 
 #[cfg(test)]
@@ -16,5 +17,7 @@ mod factory;
 mod fixture;
 #[cfg(test)]
 mod opening;
+#[cfg(test)]
+mod operating;
 #[cfg(test)]
 mod writers;

@@ -4,9 +4,9 @@
 //! A store is kept at a place, and served through handles opened on it, each a connection of its
 //! own. [`Schema`] is a place: a schema of a database, which [`Schema::new`] makes the store's
 //! tables in where it holds nothing, and [`Schema::at`] opens again, in this process or another.
-//! [`Postgres`] is a handle, and implements the port's group of a step, [`store::Ledger`], and of
-//! what takes no revision, [`store::Beside`], and no other: the courier's, the followers' and the
-//! operator's calls are not built, and the compiler holds that no caller is given them. [`Unopened`]
+//! [`Postgres`] is a handle, and implements every group of the port: a step, [`store::Ledger`];
+//! what takes no revision, [`store::Beside`]; the courier, [`store::Courier`]; followers,
+//! [`store::Followers`]; and the operator, [`store::Operator`]. It lacks failover alone. [`Unopened`]
 //! says why a place was not opened.
 //!
 //! Every call is asynchronous, and runs on the Tokio runtime the place was opened in, which each
@@ -26,6 +26,9 @@
 //! | `ledger` | the group of a step: the reads, the read of a measure and the store's time |
 //! | `commit` | the one write, in two flights |
 //! | `beside` | what takes no revision: a signal's last value, which may move a fact's due time, a refusal's count, the last time the plane could admit |
+//! | `courier` | what is due by a time, in every space |
+//! | `followers` | the feed from a cursor, and a follower's cursor |
+//! | `operator` | a backup, a restore, an export and an import, and the records each reads and writes |
 //! | `cover` | the index by overlap of regions: the statements that write what each fact covers and find what overlaps a region |
 //! | `flight` | statements sent together, and a transaction never left open |
 //! | `fault` | what a failure of Postgres answers |
@@ -36,13 +39,20 @@
 
 mod beside;
 mod commit;
+mod courier;
 mod cover;
 mod fault;
 mod flight;
+mod followers;
 mod handle;
+#[cfg(test)]
+mod kills;
 mod ledger;
 mod migration;
+mod operator;
 mod schema;
+#[cfg(test)]
+mod scratch;
 mod unopened;
 
 pub use handle::Postgres;

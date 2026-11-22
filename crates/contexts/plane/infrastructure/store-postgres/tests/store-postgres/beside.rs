@@ -2,7 +2,7 @@
 //! What the store keeps of a step that the suite does not ask: a fact named twice in one step at
 //! its last state, each seat's head advanced by the times a step names it, every name the kernel
 //! can make, kept and found in the order of its bytes; and the read by due time and a signal's
-//! move of a due time, whose clauses are the courier's group, which this store does not build.
+//! move of a due time, held before the store built the courier's group, which holds both now.
 
 use kernel::shape::ledger::{Id, Signal, Space, Time};
 use kernel::shape::parties::Party;

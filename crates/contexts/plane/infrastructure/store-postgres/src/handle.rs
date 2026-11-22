@@ -19,11 +19,11 @@ use tokio_postgres::{Client, Config};
 use crate::fault::{column, fault};
 use crate::migration::written;
 
-/// What a store on Postgres lacks: it starts no era at the promotion of a replica, and the
-/// operator's calls are not built. Every commit is flushed before it is answered, as the
-/// settings read back at every connection hold, and each handle is a connection of its own, so it
-/// keeps what it commits and serves several writers.
-const LACKS: &[Capability] = &[Capability::Failover, Capability::Backup];
+/// What a store on Postgres lacks: it starts no era at the promotion of a replica. Every commit is
+/// flushed before it is answered, as the settings read back at every connection hold, each handle
+/// is a connection of its own, and a backup is the store's own, so it keeps what it commits, serves
+/// several writers and gives a backup at one revision.
+const LACKS: &[Capability] = &[Capability::Failover];
 
 /// The store's time: the database's clock, or the latest time the store gave where the clock ran
 /// back, moved forward in the same statement where the clock is past it.

@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What the operator asks of a store on Postgres: a backup, a restore, an export and an import
+//! (§9, clause 4; §1.1). Each holds the store's contents whole in memory, twice at its peak (the
+//! records and their bytes), and none holds a transaction while it waits on a sink or a supply.
+//!
+//! A backup and an export read every record of the port's form, `store::kept::export`, in one
+//! flight of one `REPEATABLE READ READ ONLY` transaction, so that they are of one snapshot, and
+//! write their bytes after it ends: an export as `munus export`, a backup under the store's own
+//! opening, `munus postgres backup` and a line feed, at format 1, never the database's own tools,
+//! so that only the port's restore begins an era. A restore takes only a backup of this store,
+//! and an import only an export: any other bytes are unreadable.
+//!
+//! A restore and an import read their supply whole and check it before anything else. Then one
+//! `READ COMMITTED` transaction of two flights. The first takes the era's fence, `EXCLUSIVE` on
+//! the table `head`, before any other lock, so that a commit beside it waits on the head it moves
+//! and then reads the era it begins; then `EXCLUSIVE` on every other table it writes, `signal`
+//! before `fact` as a keep takes them; and reads the era, and whether a space holds an entry, under
+//! those locks. An import into a store that holds a ledger is refused, and an era not after the
+//! store's, and nothing is written. The second flight writes: a restore puts back every table but
+//! the era, the store's time and the counts of refusals, with the entries' trigger turned off
+//! inside the transaction alone, since it is the one place the store removes entries; an import
+//! replaces only what the store keeps beside an empty ledger. Each keeps for every count of
+//! refusals the larger of the two and the later of the two times, sets the era, reads the heads
+//! and commits. Reads beside it see the store as it was until it commits.
+//!
+//! Turning a trigger off is its table's owner's alone: a restore needs the role that owns the
+//! store's tables, and with any other answers that the store is unavailable, and puts nothing back.
+
+mod rows;
+
+use kernel::shape::ledger::{Bookmark, Generation, Name, Revision, Space};
+use store::kept::export::{self, Kind, Record};
+use store::kept::keys::{natural, number};
+use store::records::{self, Field, Format};
+use store::{Era, Error, Operator, Sink, Supply};
+use tokio_postgres::Client;
+use tokio_postgres::error::SqlState;
+use tokio_postgres::types::Type;
+
+use self::rows::Filled;
+use crate::Postgres;
+use crate::commit::{BEGIN, rolled_back};
+use crate::fault::{column, fault, text};
+use crate::flight::{Answer, Open, Parameters, Sent, all, fixed, typed};
+
+/// The opening of a backup's bytes, and the number of its format: the export's records, under
+/// the store's own opening.
+const BACKUP: Format = Format {
+    opening: b"munus postgres backup\n",
+    number: 1,
+};
+
+/// How many bytes a backup or an export gives its sink at once.
+const CHUNK: usize = 64 * 1024;
+
+/// The opening of a read of every record: one snapshot, which writes nothing.
+const READING: &str = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY";
+
+/// The era's fence: the table every commit moves the head in, taken before any other.
+const FENCE: &str = "LOCK TABLE {s}.head IN EXCLUSIVE MODE";
+
+/// Every other table a restore or an import writes, `signal` before `fact` as a keep takes them.
+const LOCKED: &str = "LOCK TABLE {s}.signal, {s}.fact, {s}.entry, {s}.content, {s}.fact_party,
+    {s}.cover_seat, {s}.cover_prefix, {s}.cover_interval, {s}.cover_every, {s}.appended,
+    {s}.seat_head, {s}.last_able, {s}.cursor, {s}.refusal, {s}.clock, {s}.era IN EXCLUSIVE MODE";
+
+/// The store's era, and whether any space holds an entry.
+const STANDING: &str = "SELECT era, EXISTS (SELECT 1 FROM {s}.head) FROM {s}.era";
+
+/// The tables a restore empties before it puts back a backup's records: all but the era, the
+/// store's time and the counts of refusals.
+const RESTORED: [&str; 14] = [
+    "head",
+    "entry",
+    "content",
+    "fact",
+    "fact_party",
+    "cover_seat",
+    "cover_prefix",
+    "cover_interval",
+    "cover_every",
+    "appended",
+    "seat_head",
+    "signal",
+    "last_able",
+    "cursor",
+];
+
+/// The tables an import empties: what a store keeps beside an empty ledger.
+const IMPORTED: [&str; 3] = ["signal", "last_able", "cursor"];
+
+/// Turns the entries' trigger off, inside a restore's transaction alone.
+const UNTRIGGERED: &str = "ALTER TABLE {s}.entry DISABLE TRIGGER entry_never_changes";
+
+/// Turns the entries' trigger on again, before the restore's transaction commits.
+const TRIGGERED: &str = "ALTER TABLE {s}.entry ENABLE TRIGGER entry_never_changes";
+
+/// Sets the era a restore or an import begins.
+const ERA: &str = "UPDATE {s}.era SET era = $1";
+
+/// The head of each space that holds an entry, by space.
+const HEADS: &str = "SELECT space, generation, revision FROM {s}.head ORDER BY space";
+
+/// The heads of the spaces that hold an entry, by space.
+type Heads = Vec<(Space, Bookmark)>;
+
+/// Names what puts records back: a restore of a backup, or an import of an export.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Put {
+    /// A restore, which replaces every table but the era, the time and the counts.
+    Restore,
+    /// An import, into a store that holds no ledger.
+    Import,
+}
+
+impl Operator for Postgres {
+    async fn backup<S: Sink + Send>(&self, into: &mut S) -> Result<Heads, Error> {
+        let records = self.drained().await?;
+        send(into, &records::written(&BACKUP, &records)?).await?;
+        heads(&records)
+    }
+
+    async fn restore<S: Supply + Send>(&self, from: &mut S, era: Era) -> Result<Heads, Error> {
+        let era = number(era.0)?;
+        let records = records::read(&BACKUP, &drain(from).await?)?;
+        self.put(Put::Restore, &records, era).await
+    }
+
+    async fn export<S: Sink + Send>(&self, into: &mut S) -> Result<Heads, Error> {
+        let records = self.drained().await?;
+        send(into, &export::written(&records)?).await?;
+        heads(&records)
+    }
+
+    async fn import<S: Supply + Send>(&self, from: &mut S, era: Era) -> Result<Heads, Error> {
+        let era = number(era.0)?;
+        let records = export::read(&drain(from).await?)?;
+        self.put(Put::Import, &records, era).await
+    }
+}
+
+/// Returns every byte a supply gives, to its end.
+async fn drain<S: Supply>(from: &mut S) -> Result<Vec<u8>, Error> {
+    let mut all = Vec::new();
+    while let Some(chunk) = from.read().await? {
+        all.extend_from_slice(&chunk);
+    }
+    Ok(all)
+}
+
+/// Gives a sink bytes, a chunk at a time.
+async fn send<S: Sink>(into: &mut S, bytes: &[u8]) -> Result<(), Error> {
+    for chunk in bytes.chunks(CHUNK) {
+        into.write(chunk).await?;
+    }
+    Ok(())
+}
+
+/// Returns the head of each space that holds an entry, by space, as the records of the heads
+/// give it.
+fn heads(records: &[Record]) -> Result<Heads, Error> {
+    records
+        .iter()
+        .filter(|record| record.kind == Kind::Head)
+        .map(|record| match record.fields.as_slice() {
+            [
+                Field::Text(space),
+                Field::Number(generation),
+                Field::Number(revision),
+                _,
+            ] => Ok((
+                Space(Name(space.clone())),
+                Bookmark {
+                    generation: Generation(*generation),
+                    revision: Revision(*revision),
+                },
+            )),
+            _ => Err(Error::Unreadable),
+        })
+        .collect()
+}
+
+/// Returns what a failed statement of a restore or an import answers: a record the store's
+/// tables do not take, one that repeats a key among them, is unreadable; every other failure, a
+/// role that may not turn the entries' trigger off among them, is unavailable.
+fn refused(failure: tokio_postgres::Error) -> Error {
+    let taken = failure.code().is_some_and(|code| {
+        let class = code.code().get(..2);
+        *code == SqlState::CARDINALITY_VIOLATION || matches!(class, Some("22" | "23"))
+    });
+    if taken {
+        Error::Unreadable
+    } else {
+        fault(failure)
+    }
+}
+
+impl Postgres {
+    /// Returns every record the store holds, kind by kind in the export's order, read in one
+    /// flight of one snapshot that writes nothing.
+    async fn drained(&self) -> Result<Vec<Record>, Error> {
+        let texts: Vec<String> = Kind::ALL
+            .iter()
+            .map(|kind| self.sql(rows::drained(*kind)))
+            .collect();
+        let client = self.client().await;
+        let mut open = Open::on(&client);
+        let mut flight: Vec<Sent<'_, Answer>> = vec![fixed(&client, READING)];
+        flight.extend(texts.iter().map(|text| typed(&client, text, &[])));
+        flight.push(fixed(&client, "COMMIT"));
+        let answers = all(flight).await;
+        open.ended();
+        drop(open);
+        drop(client);
+        let answers = answers
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(fault)?;
+        let mut records = Vec::new();
+        for (kind, rows) in Kind::ALL.iter().zip(answers.iter().skip(1)) {
+            for row in rows {
+                records.push(rows::record(*kind, row)?);
+            }
+        }
+        Ok(records)
+    }
+
+    /// Puts records back, as a restore or an import does, in one transaction of two flights, and
+    /// begins `era`.
+    async fn put(&self, put: Put, records: &[Record], era: i64) -> Result<Heads, Error> {
+        let filled = Filled::of(records)?;
+        let (fence, locked, standing) = (self.sql(FENCE), self.sql(LOCKED), self.sql(STANDING));
+        let client = self.client().await;
+        let mut open = Open::on(&client);
+        let flight: Vec<Sent<'_, Answer>> = vec![
+            fixed(&client, BEGIN),
+            typed(&client, &fence, &[]),
+            typed(&client, &locked, &[]),
+            typed(&client, &standing, &[]),
+        ];
+        let begun = all(flight).await.into_iter().collect::<Result<Vec<_>, _>>();
+        let refusal = match begun {
+            Ok(answers) => standing_of(answers.last().and_then(|rows| rows.first()))
+                .and_then(|standing| stands(put, standing, era)),
+            Err(failure) => Err(fault(failure)),
+        };
+        if let Err(refusal) = refusal {
+            rolled_back(&client, &mut open).await?;
+            return Err(refusal);
+        }
+        let answered = self.replaced(&client, put, &filled, era).await;
+        open.ended();
+        answered
+    }
+
+    /// Writes the records in the second flight, sets the era, reads the heads and commits.
+    async fn replaced(
+        &self,
+        client: &Client,
+        put: Put,
+        filled: &Filled,
+        era: i64,
+    ) -> Result<Heads, Error> {
+        let emptied: &[&str] = match put {
+            Put::Restore => &RESTORED,
+            Put::Import => &IMPORTED,
+        };
+        let mut statements: Vec<(String, Parameters<'_>)> = Vec::new();
+        if put == Put::Restore {
+            statements.push((self.sql(UNTRIGGERED), Vec::new()));
+        }
+        for table in emptied {
+            statements.push((self.sql(&format!("DELETE FROM {{s}}.{table}")), Vec::new()));
+        }
+        statements.extend(filled.statements(self));
+        statements.push((self.sql(ERA), vec![(&era, Type::INT8)]));
+        if put == Put::Restore {
+            statements.push((self.sql(TRIGGERED), Vec::new()));
+        }
+        statements.push((self.sql(HEADS), Vec::new()));
+        let mut flight: Vec<Sent<'_, Answer>> = statements
+            .iter()
+            .map(|(text, parameters)| typed(client, text, parameters))
+            .collect();
+        flight.push(fixed(client, "COMMIT"));
+        let mut answers = all(flight).await;
+        let committed = answers.pop().unwrap_or_else(|| Ok(Vec::new()));
+        let heads = answers.pop().unwrap_or_else(|| Ok(Vec::new()));
+        if let Some(failure) = answers.into_iter().find_map(Result::err) {
+            return Err(refused(failure));
+        }
+        let heads = heads.map_err(refused)?;
+        committed.map_err(fault)?;
+        heads
+            .iter()
+            .map(|row| {
+                Ok((
+                    Space(Name(text(column(row, 0)?)?)),
+                    Bookmark {
+                        generation: Generation(natural(column(row, 1)?)?),
+                        revision: Revision(natural(column(row, 2)?)?),
+                    },
+                ))
+            })
+            .collect()
+    }
+}
+
+/// Returns the store's era and whether a space holds an entry, as the first flight read them.
+fn standing_of(row: Option<&tokio_postgres::Row>) -> Result<(i64, bool), Error> {
+    let row = row.ok_or(Error::Unreadable)?;
+    Ok((column(row, 0)?, column(row, 1)?))
+}
+
+/// Holds what the first flight read under the locks, the store's era and whether a space holds an
+/// entry: an import into a store that holds a ledger is refused, then an era not after the
+/// store's.
+fn stands(put: Put, (store, held): (i64, bool), era: i64) -> Result<(), Error> {
+    if put == Put::Import && held {
+        return Err(Error::NotEmpty);
+    }
+    if era <= store {
+        return Err(Error::StaleEra);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

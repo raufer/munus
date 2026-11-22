@@ -23,7 +23,7 @@ use crate::Postgres;
 use crate::fault::{column, fault};
 
 /// Keeps a signal's value, and moves the due time of the fact it names where it may.
-const KEEP: &str = "WITH kept AS (
+pub(crate) const KEEP: &str = "WITH kept AS (
         INSERT INTO {s}.signal (space, signal, about, at, value, due)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (space, signal, about) DO UPDATE SET at = excluded.at,

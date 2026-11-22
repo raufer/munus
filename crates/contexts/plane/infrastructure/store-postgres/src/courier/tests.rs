@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The due list's statements held to their plans on a real Postgres: what is due in every space,
+//! the read by due time, and a keep's move of a due time, each planned by the server over a
+//! store of 100,000 facts and entries in 100 spaces, its statistics taken.
+//!
+//! A statement that stops using its index is seen by no test of behaviour, so its plan is held:
+//! the relation and the index each step reads, and that none reads a large table whole. A plan is
+//! read in the server's YAML form, one node a `Node Type` line and its fields after it.
+
+use tokio_postgres::Client;
+use tokio_postgres::types::{ToSql, Type};
+
+use super::DUE;
+use crate::beside::KEEP;
+use crate::ledger::{BY_DUE, reading};
+use crate::migration::written;
+use crate::scratch::{connected, made, named, quoted, runtime};
+
+/// Holds one node of a plan: its type, the relation and the index it reads, and its index's
+/// condition, each as the server writes it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Node {
+    /// Its type, such as `Index Scan`.
+    pub(crate) kind: String,
+    /// The relation it reads, where it reads one.
+    pub(crate) relation: String,
+    /// The index it reads, where it reads one.
+    pub(crate) index: String,
+    /// Its index's condition, where it has one.
+    pub(crate) condition: String,
+}
+
+/// Returns a field's value in a line of a plan in YAML, its quotes taken off and its escaped
+/// backslashes read.
+fn valued(line: &str, field: &str) -> Option<String> {
+    let value = line
+        .trim_start()
+        .trim_start_matches("- ")
+        .strip_prefix(field)?;
+    Some(value.trim().trim_matches('"').replace("\\\\", "\\"))
+}
+
+/// Returns the nodes of a plan in the server's YAML form, in its order.
+pub(crate) fn nodes(plan: &str) -> Vec<Node> {
+    let mut nodes: Vec<Node> = Vec::new();
+    for line in plan.lines() {
+        if let Some(kind) = valued(line, "Node Type:") {
+            nodes.push(Node {
+                kind,
+                ..Node::default()
+            });
+        }
+        let Some(node) = nodes.last_mut() else {
+            continue;
+        };
+        if let Some(relation) = valued(line, "Relation Name:") {
+            node.relation = relation;
+        }
+        if let Some(index) = valued(line, "Index Name:") {
+            node.index = index;
+        }
+        if let Some(condition) = valued(line, "Index Cond:") {
+            node.condition = condition;
+        }
+    }
+    nodes
+}
+
+/// Returns the server's plan of a statement of the store, written for the schema given, with its
+/// values, in YAML.
+pub(crate) async fn planned(
+    client: &Client,
+    schema: &str,
+    template: &str,
+    values: &[(&(dyn ToSql + Sync), Type)],
+) -> String {
+    let text = format!("EXPLAIN (FORMAT YAML) {}", written(template, schema));
+    let rows = client.query_typed(&text, values).await.unwrap();
+    rows.iter().map(|row| row.get::<_, String>(0)).collect()
+}
+
+/// Returns the nodes of a plan that read a relation, each as its type, relation and index.
+pub(crate) fn reads(nodes: &[Node]) -> Vec<(String, String, String)> {
+    nodes
+        .iter()
+        .filter(|node| !node.relation.is_empty() || !node.index.is_empty())
+        .map(|node| (node.kind.clone(), node.relation.clone(), node.index.clone()))
+        .collect()
+}
+
+/// Returns an owned plan's read, its type, relation and index.
+pub(crate) fn read(kind: &str, relation: &str, index: &str) -> (String, String, String) {
+    (kind.to_owned(), relation.to_owned(), index.to_owned())
+}
+
+/// Loads a store's schema with 100,000 entries and as many facts in 100 spaces, every tenth fact
+/// due at its revision, and takes the statistics of each table the plans read.
+pub(crate) async fn loaded(client: &Client, schema: &str) {
+    for statement in [
+        "INSERT INTO {s}.entry (space, revision, generation, time, author, id, written)
+         SELECT convert_to('s' || (n % 100), 'UTF8'), n, 1, n, '\\x00'::bytea,
+             convert_to('e' || n, 'UTF8'), '\\x00'::bytea FROM generate_series(1, 100000) AS n",
+        "INSERT INTO {s}.content (space, revision, content)
+         SELECT convert_to('s' || (n % 100), 'UTF8'), n, '\\x00'::bytea
+         FROM generate_series(1, 100000) AS n",
+        "INSERT INTO {s}.fact (space, id, written, revision, due)
+         SELECT convert_to('s' || (n % 100), 'UTF8'), convert_to('f' || n, 'UTF8'),
+             '\\x00'::bytea, n, CASE WHEN n % 10 = 0 THEN n END
+         FROM generate_series(1, 100000) AS n",
+        "ANALYZE {s}.entry, {s}.content, {s}.fact",
+    ] {
+        client
+            .query_typed(&written(statement, schema), &[])
+            .await
+            .unwrap();
+    }
+}
+
+/// Returns the server's plans, each as its nodes, of what is due in every space by the time 50,000,
+/// at most 100; of the read by due time of the space `s10` by that time; and of a keep of a
+/// heartbeat about the fact `f110` that moves its due time to 7, decided at generation 1 and
+/// revision 900.
+async fn plans(client: &Client, schema: &str) -> [Vec<Node>; 3] {
+    let (by, limit, space, about) = (50_000_i64, 100_i64, b"s10".to_vec(), b"f110".to_vec());
+    let (signal, value, at, due) = (b"beat".to_vec(), b"v".to_vec(), 1_i64, Some(7_i64));
+    let (generation, revision) = (1_i64, 900_i64);
+    let due_list = [
+        (&by as &(dyn ToSql + Sync), Type::INT8),
+        (&limit, Type::INT8),
+    ];
+    let by_due = [
+        (&space as &(dyn ToSql + Sync), Type::BYTEA),
+        (&by, Type::INT8),
+    ];
+    let keep: [(&(dyn ToSql + Sync), Type); 8] = [
+        (&space, Type::BYTEA),
+        (&signal, Type::BYTEA),
+        (&about, Type::BYTEA),
+        (&at, Type::INT8),
+        (&value, Type::BYTEA),
+        (&due, Type::INT8),
+        (&generation, Type::INT8),
+        (&revision, Type::INT8),
+    ];
+    [
+        nodes(&planned(client, schema, DUE, &due_list).await),
+        nodes(&planned(client, schema, &reading(BY_DUE), &by_due).await),
+        nodes(&planned(client, schema, KEEP, &keep).await),
+    ]
+}
+
+/// Every statement of the due list is a search by the index it is written for, and none reads a
+/// table of the ledger whole.
+///
+/// Scenario: a store on a real Postgres holding 100,000 facts and entries in 100 spaces, every
+/// tenth fact due, its statistics taken; the server's plan of what is due in every space by the
+/// time 50,000, at most 100; of the read by due time of the space `s10`; and of a keep of a signal
+/// about the fact `f110` that moves its due time, decided at generation 1 and revision 900.
+///
+/// Expected behavior:
+/// - no node of any plan is a scan of a whole table of the ledger;
+/// - what is due in every space is one scan of `fact` by `fact_due`, under its limit, its
+///   condition on the due time;
+/// - the read by due time reads `fact` by `fact_space_due` alone, its condition on the space and
+///   the due time;
+/// - the keep's move updates `fact` once the entry it was decided at is found, by `entry`'s
+///   primary key on the space and that revision; it finds the fact by its primary key on the space
+///   and the id, and the fact's last move by `entry`'s primary key on the space and the fact's
+///   revision, and reads nothing else of the ledger.
+#[test]
+fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() {
+    runtime().block_on(async {
+        let client = connected().await;
+        let name = named("due_plans", 0);
+        let _place = made(&client, &name).await;
+        let schema = quoted(&name);
+        loaded(&client, &schema).await;
+        let [due_list, by_due, moved] = plans(&client, &schema).await;
+
+        let whole: Vec<&Node> = [&due_list, &by_due, &moved]
+            .into_iter()
+            .flatten()
+            .filter(|node| {
+                node.kind == "Seq Scan"
+                    && ["fact", "entry", "content"].contains(&node.relation.as_str())
+            })
+            .collect();
+        assert_eq!(whole, Vec::<&Node>::new());
+        assert_eq!(
+            (due_list[0].kind.as_str(), reads(&due_list)),
+            ("Limit", vec![read("Index Scan", "fact", "fact_due")])
+        );
+        assert_eq!(due_list[1].condition, "(due <= '50000'::bigint)");
+        let by_due_fact: Vec<(String, String, String)> = reads(&by_due)
+            .into_iter()
+            .filter(|(_, relation, index)| relation == "fact" || index.starts_with("fact"))
+            .collect();
+        assert_eq!(
+            by_due_fact,
+            [
+                read("Bitmap Heap Scan", "fact", ""),
+                read("Bitmap Index Scan", "", "fact_space_due")
+            ]
+        );
+        let space_due = by_due.iter().find(|node| node.index == "fact_space_due");
+        assert_eq!(
+            space_due.map(|node| node.condition.as_str()),
+            Some("((space = '\\x733130'::bytea) AND (due <= '50000'::bigint))")
+        );
+        let moving: Vec<(String, String, String)> = reads(&moved)
+            .into_iter()
+            .filter(|(_, relation, _)| relation != "signal")
+            .collect();
+        assert_eq!(
+            moving,
+            [
+                read("ModifyTable", "fact", ""),
+                read("Index Scan", "entry", "entry_pkey"),
+                read("Index Scan", "fact", "fact_pkey"),
+                read("Index Scan", "entry", "entry_pkey")
+            ]
+        );
+        let searched: Vec<&str> = moved
+            .iter()
+            .filter(|node| node.kind == "Index Scan")
+            .map(|node| node.condition.as_str())
+            .collect();
+        assert_eq!(
+            searched,
+            [
+                "((space = '\\x733130'::bytea) AND (revision = '900'::bigint))",
+                "((space = '\\x733130'::bytea) AND (id = '\\x66313130'::bytea))",
+                "((space = '\\x733130'::bytea) AND (revision = fact.revision))"
+            ]
+        );
+    });
+}
