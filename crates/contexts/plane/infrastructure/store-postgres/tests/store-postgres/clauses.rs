@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The storage suite's clauses of a step and of what takes no revision on a real Postgres, each
-//! a test of its own, so that each is timed alone and nextest runs them side by side; and the
-//! test that the list is whole, read from the two modules' own text. The store builds no other
+//! a test of its own, so that each is timed alone and nextest runs them side by side; the test
+//! that the list is whole, read from the two modules' own text; and the test that no two clauses
+//! name their places alike, so that tests in one process never meet. The store builds no other
 //! group, and the suite's other groups do not compile for it.
 //!
 //! | Module | Its tests |
@@ -15,7 +16,11 @@
 mod beside;
 mod ledger;
 
+use std::collections::BTreeSet;
 use std::fmt::Debug;
+
+use store_suite::beside::Clause as Beside;
+use store_suite::ledger::Clause as Step;
 
 /// Holds a member of a group's closed sum of clauses, as the suite gives it.
 struct Member {
@@ -192,8 +197,6 @@ fn sentence(holds: &str) -> String {
 
 /// Returns the two groups the store builds, each with the tests its module writes.
 fn groups() -> [Group; 2] {
-    use store_suite::beside::Clause as Beside;
-    use store_suite::ledger::Clause as Step;
     [
         Group {
             holds: "a step",
@@ -233,4 +236,22 @@ fn every_member_of_the_two_groups_has_its_test_under_its_name_and_every_test_nam
     assert_eq!(untested, Vec::<String>::new());
     assert_eq!(unnamed, Vec::<String>::new());
     assert_eq!(unsaid, Vec::<String>::new());
+}
+
+/// Each clause's places are named by a word that no other clause's are.
+///
+/// Scenario: every member of the two groups, and the word that opens the name of each schema its
+/// test makes, as when every test runs in one process at once.
+///
+/// Expected behavior:
+/// - no two members, of one group or of the two, have one word.
+#[test]
+fn each_clause_s_places_are_named_by_a_word_that_no_other_clause_s_are() {
+    let steps = Step::ALL.iter().map(|clause| ledger::word(*clause));
+    let besides = Beside::ALL.iter().map(|clause| beside::word(*clause));
+    let words: Vec<String> = steps.chain(besides).collect();
+
+    let distinct: BTreeSet<&String> = words.iter().collect();
+
+    assert_eq!(distinct.len(), words.len(), "{words:?}");
 }

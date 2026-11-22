@@ -11,12 +11,16 @@ use crate::factory::{Schemas, runtime};
 /// The text of this file, which `clauses.rs` reads to hold that every member has its test here.
 pub const TEXT: &str = include_str!("ledger.rs");
 
-/// Returns how a clause of a step went on places that are each a schema of a real Postgres, under
-/// a word of the clause's own, its place in the group.
-fn ran(clause: Clause) -> Result<Ran, Broken> {
+/// Returns the word that opens the names of a clause's places: the group's, then the clause's
+/// place in it.
+pub fn word(clause: Clause) -> String {
     let place = Clause::ALL.iter().position(|member| *member == clause);
-    let factory = Schemas::named(format!("step{}", place.unwrap()));
-    runtime().block_on(ledger::run(clause, &factory))
+    format!("step{}", place.unwrap())
+}
+
+/// Returns how a clause of a step went on places that are each a schema of a real Postgres.
+fn ran(clause: Clause) -> Result<Ran, Broken> {
+    runtime().block_on(ledger::run(clause, &Schemas::named(word(clause))))
 }
 
 /// Each space has one ledger, and nothing is ordered across two (§1.1; §9, clause 1).

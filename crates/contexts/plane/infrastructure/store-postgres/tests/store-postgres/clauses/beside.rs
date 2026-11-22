@@ -11,12 +11,17 @@ use crate::factory::{Schemas, runtime};
 /// The text of this file, which `clauses.rs` reads to hold that every member has its test here.
 pub const TEXT: &str = include_str!("beside.rs");
 
-/// Returns how a clause of what takes no revision went on places that are each a schema of a
-/// real Postgres, under a word of the clause's own, its place in the group.
-fn ran(clause: Clause) -> Result<Ran, Broken> {
+/// Returns the word that opens the names of a clause's places: the group's, then the clause's
+/// place in it.
+pub fn word(clause: Clause) -> String {
     let place = Clause::ALL.iter().position(|member| *member == clause);
-    let factory = Schemas::named(format!("beside{}", place.unwrap()));
-    runtime().block_on(beside::run(clause, &factory))
+    format!("beside{}", place.unwrap())
+}
+
+/// Returns how a clause of what takes no revision went on places that are each a schema of a
+/// real Postgres.
+fn ran(clause: Clause) -> Result<Ran, Broken> {
+    runtime().block_on(beside::run(clause, &Schemas::named(word(clause))))
 }
 
 /// A signal's last value is kept in place of the one before, whatever its time, for each signal,
