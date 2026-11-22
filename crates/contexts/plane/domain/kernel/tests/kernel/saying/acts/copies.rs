@@ -15,7 +15,7 @@ use munus_kernel::shape::task::{By, Changed, Ending, Reason, Task};
 
 use crate::saying::acts::{AGENTS, by, refusal};
 use crate::saying::world::World;
-use crate::talk::{declaration, name, principal, seat};
+use crate::talk::{declaration, kinds, name, principal, seat};
 
 /// The seat that parties hold, of two places.
 fn review() -> Seat {
@@ -117,6 +117,38 @@ fn one_principal_takes_one_copy_however_its_take_lands() {
     assert!(matches!(waiting, Some(Task::Waiting(_))));
     assert_eq!(stranger, Ok(Err(refusal("not_holder"))));
     assert_eq!(closed, Ok(Err(refusal("closed"))));
+}
+
+/// A take of a copy that nobody holds names the copies of its message in its first half, once the
+/// copy is known.
+///
+/// Scenario: in a space where ana binds `review/space` as two agents' seats and cy sent two copies
+/// there, the rounds of ana's take of `task-1` as `agent/ana`, which nobody holds (§4.7; the
+/// kernel's two halves).
+///
+/// Expected behavior:
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Task` and
+///   `Revision`, then `Copies` with the reads of the binding of the task's seat, `Role` and
+///   `Chain`.
+#[test]
+fn a_take_of_a_copy_nobody_holds_names_its_message_s_copies_in_its_first_half() {
+    let world = pooled();
+
+    let rounds = world.rounds(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Take(Taking::Task(id("task-1"))),
+    );
+
+    assert_eq!(
+        kinds(&rounds),
+        [
+            "Principal",
+            "Entry",
+            "Chain Role Task Revision",
+            "Copies Role Chain"
+        ]
+    );
 }
 
 /// A copy its principal released frees it to take another; one it held to its end, completed or
@@ -222,12 +254,13 @@ fn a_refusal_that_lands_its_take_at_an_agent_s_seat_meets_one_copy_each() {
 /// Scenario: a space where ana binds `review/space` as two agents' seats, cy sent two copies there,
 /// and ana took `task-1` as `agent/ana`; the table puts `task-1` beside `task-2`, waiting, in each
 /// way its custody can stand: held now; given back by a release, a transfer, a return and a
-/// take-back; ended while held, completed or refused; and ended while nobody held it (§4.4, §4.7,
-/// P1). What varies is how `task-1` stands, and the principal asked about, ana or bo.
+/// take-back; ended while held, completed or refused; and ended while nobody held it; and, held
+/// now, at another seat or as the copy of another message (§4.4, §4.7, P1). What varies is how
+/// `task-1` stands, and the principal asked about, ana or bo.
 ///
 /// Expected behavior:
-/// - ana holds another copy than `task-2` exactly where `task-1` is held now or was held to its
-///   end, and bo never does;
+/// - ana holds another copy than `task-2` exactly where `task-1`, a copy of the same message at
+///   the same seat, is held now or was held to its end, and bo never does;
 /// - a copy is never another copy of itself.
 #[test]
 fn p1_one_copy_each_counts_a_custody_held_now_or_held_to_the_task_s_end() {
@@ -243,6 +276,16 @@ fn p1_one_copy_each_counts_a_custody_held_now_or_held_to_the_task_s_end() {
     let now = Time(5);
     let back = |changed| custody::back(held.clone(), changed, now).unwrap();
     let ended = |how| ending::closed(held.clone(), how, now).unwrap();
+    let moved = |to: Option<Seat>, message: Option<Id>| match held.clone() {
+        Task::Working(mut working) => {
+            working.to = to.unwrap_or(working.to);
+            working.message = message.unwrap_or(working.message);
+            Task::Working(working)
+        }
+        Task::Gated(_) | Task::Waiting(_) | Task::Taken(_) | Task::Closed(_) => {
+            panic!("no copy held")
+        }
+    };
     let rows = [
         ("held now", held.clone(), true),
         ("released", back(Changed::Released), false),
@@ -254,6 +297,16 @@ fn p1_one_copy_each_counts_a_custody_held_now_or_held_to_the_task_s_end() {
         (
             "canceled unheld",
             ending::closed(unheld, Ending::Canceled, now).unwrap(),
+            false,
+        ),
+        (
+            "at another seat",
+            moved(Some(seat("review", "other")), None),
+            false,
+        ),
+        (
+            "of another message",
+            moved(None, Some(id("message-9"))),
             false,
         ),
     ];

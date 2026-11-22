@@ -10,13 +10,13 @@ use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Digest, Effect, Id, Time};
 use munus_kernel::shape::machine::Reaction;
-use munus_kernel::shape::seats::Seat;
+use munus_kernel::shape::seats::{Breaks, Lease, Seat};
 use munus_kernel::shape::task::{By, Ending, Task};
 use munus_kernel::shape::turn::{Item, Served};
 
 use crate::saying::acts::{AGENTS, bare, by, refusal, words};
 use crate::saying::world::World;
-use crate::talk::seat;
+use crate::talk::{name, seat};
 
 /// The id `text`.
 fn id(text: &str) -> Id {
@@ -124,6 +124,54 @@ fn a_cancel_of_the_root_ends_every_open_copy_in_one_entry() {
         missing,
         Err(NotBuilt("an act on a message that does not exist"))
     );
+}
+
+/// A cancel of the root whose author's registration has lapsed by its time is refused after the
+/// lapse.
+///
+/// Scenario: `agent` states a lease of 3 that work breaks; cy sends `x` to `review/space`, a seat
+/// of two places that ana and bo bind, in two copies; at 6 cy cancels the root, `message-1`
+/// (§8.1, steps 3 and 4).
+///
+/// Expected behavior:
+/// - the cancel is refused `not_holder`;
+/// - the plane's `end` of cy's registration, `lapsed`, is the last entry recorded, and both copies
+///   stay waiting.
+#[test]
+fn a_cancel_of_the_root_whose_author_s_registration_lapsed_is_refused_after_the_lapse() {
+    let mut world = World::new(&AGENTS, &AGENTS[..2]);
+    let review = seat("review", "space");
+    world.must(
+        "cy",
+        Some(seat("agent", "cy")),
+        sending(&review, "x", 2, None),
+    );
+    if let Some(role) = world.state.roles.get_mut(&name("agent")) {
+        role.lease = Some(Lease {
+            silence: Time(3),
+            breaks: Breaks::Work,
+        });
+    }
+    world.now = Time(6);
+
+    let canceled = by(&mut world, "cy", root("message-1"));
+
+    assert_eq!(canceled, Ok(Err(refusal("not_holder"))));
+    let last = world
+        .state
+        .entries
+        .last()
+        .map(|entry| (entry.act, entry.declared.said.clone()));
+    assert_eq!(
+        last,
+        Some((Act::Reaction(Reaction::End), vec![bare("lapsed")]))
+    );
+    for copy in ["task-1", "task-2"] {
+        assert!(
+            matches!(world.task(&id(copy)), Some(Task::Waiting(_))),
+            "{copy}"
+        );
+    }
 }
 
 /// A cancel of the root ends first each copy whose deadline has come, and cancels the rest.

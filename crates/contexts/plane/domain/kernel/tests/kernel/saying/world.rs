@@ -25,6 +25,7 @@ use munus_kernel::shape::task::Task;
 use crate::talk::{declaration, line, name, principal, scope, seat, space};
 
 mod facts;
+mod rounds;
 mod turns;
 
 use facts::{as_gated, as_hold, as_message, as_task, copies};

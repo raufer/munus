@@ -22,7 +22,7 @@ use munus_kernel::shape::turn::{Item, Served};
 
 use crate::saying::acts::{AGENTS, by, refusal, sent, words};
 use crate::saying::world::World;
-use crate::talk::{name, scope, seat};
+use crate::talk::{kinds, name, scope, seat};
 
 /// A send to `to` in `copies` copies, giving each `budget` on `money`, under `turn`; its content is
 /// `x` and the budget, so that sends of one budget say the same.
@@ -114,6 +114,37 @@ fn a_send_of_copies_opens_a_task_for_each_at_its_seat_in_one_entry() {
             refers: Referred::Several(vec![id("task-1"), id("task-2")]),
             outcome: None,
         })
+    );
+}
+
+/// A send of copies names the id of each copy in its first half, once its address's places are
+/// known to allow them.
+///
+/// Scenario: in a space where ana and bo bind `review/space`, a seat of two places, the rounds of
+/// cy's send of `x` there in two copies (§4.7; the kernel's two halves).
+///
+/// Expected behavior:
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role` of its seat and
+///   of its address, `Rules`, `Measure`, `Holders`, `Revision`, `Made` and `Made`, then the
+///   `Made` of the second copy with `OpenTurn`.
+#[test]
+fn a_send_of_copies_names_the_ids_of_its_copies_in_its_first_half() {
+    let world = World::new(&AGENTS, &AGENTS[..2]);
+
+    let rounds = world.rounds(
+        "cy",
+        Some(seat("agent", "cy")),
+        copied(&review(), 2, 0, None),
+    );
+
+    assert_eq!(
+        kinds(&rounds),
+        [
+            "Principal",
+            "Entry",
+            "Chain Role Role Rules Measure Holders Revision Made Made",
+            "Made OpenTurn"
+        ]
     );
 }
 
