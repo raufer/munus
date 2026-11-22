@@ -77,6 +77,40 @@ fn an_approval_is_refused_closed_then_not_distinct_then_no_power() {
     );
 }
 
+/// The scope's owner never approves an act the scope's owner authored: its witness is the act's
+/// author's principal.
+///
+/// Scenario: the gated act `gated-1` waits on an approval that names no witness, so the scope's
+/// owner stands in, and its author is the scope's owner itself; the owner approves it, then bo, as
+/// `agent/bo`, does (§5: never the act's author's principal; §6.3; §8.1's table). So nobody may let
+/// it pass, and it ends at its expiry.
+///
+/// Expected behavior:
+/// - the owner's approval is refused `not_distinct`, whole: nothing fell due on its way and
+///   nothing is recorded;
+/// - bo's is refused `no_power`, whole.
+#[test]
+fn the_owner_never_approves_an_act_the_owner_authored() {
+    let mut owned = waiting();
+    owned.author = Author::Owner(principal("owner"));
+    let decide = |who: &str, at: Option<_>| {
+        converse::<Admit>(
+            &approval(who, at),
+            &approving(Gated::Waiting(owned.clone()), 0),
+        )
+        .0
+    };
+
+    assert_eq!(
+        decide("owner", None),
+        Ok(refused_whole("not_distinct", None))
+    );
+    assert_eq!(
+        decide("bo", Some(seat("agent", "bo"))),
+        Ok(refused_whole("no_power", None))
+    );
+}
+
 /// An approval at the instant its act expires finds it expired: the act's end is recorded first,
 /// and the approval is refused `closed`.
 ///
