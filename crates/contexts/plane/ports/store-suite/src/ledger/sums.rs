@@ -2,6 +2,8 @@
 //! The clause of the read of one group of a measure over a window: what each step appended reads
 //! back in each window that holds its time, as the kernel's own function sums it (§1.4).
 
+use std::collections::BTreeSet;
+
 use kernel::ledger::measure::summed;
 use kernel::shape::ledger::{Digest, Grouped, Measure, Name, Space, Time, Window};
 use store::{Appended, Era, Ledger, Summed};
@@ -12,14 +14,9 @@ use crate::factory::answered;
 use crate::fixture::{EMPTY, at, author, entry, id, party, space, step};
 use crate::{Broken, Factory, Ran, judge};
 
-/// The lengths of the rolling windows read.
-const LENGTHS: [u64; 9] = [0, 1, 2, 8, 9, 10, 18, 19, 100];
-
-/// The times each window is read at, before, at and after each step's time.
-const NOWS: [u64; 12] = [9, 11, 12, 13, 20, 21, 29, 30, 31, 40, 41, 45];
-
-/// The times a fixed window starts or ends at, around each step's time.
-const EDGES: [u64; 8] = [0, 11, 12, 13, 20, 21, 30, 31];
+/// The times far before and far after every step's: a window's end at one of them holds, or
+/// leaves out, every step on that side at once.
+const FAR: [u64; 2] = [0, 100];
 
 /// One group of a measure the clause reads: the measure's name, the group, and the amounts due in
 /// it, each at the time of its step.
@@ -41,16 +38,44 @@ fn adds(name: &str, group: &[Grouped], amount: i64) -> Appended {
     }
 }
 
-/// Returns every window read: each rolling length, and each fixed window between two edges.
-fn windows() -> Vec<Window> {
-    let rolling = LENGTHS.map(|length| Window::Rolling(Time(length)));
-    let fixed = EDGES.iter().flat_map(|from| {
-        EDGES.map(|to| Window::Fixed {
-            from: Time(*from),
-            to: Time(to),
-        })
-    });
-    rolling.into_iter().chain(fixed).collect()
+/// Returns the times a window's ends are put at for a group whose steps stand at `times`: one
+/// before each, each, and one after each, and the two far times, in order and each once.
+fn around(times: &[Time]) -> Vec<u64> {
+    let mut points: BTreeSet<u64> = FAR.into();
+    for time in times {
+        points.extend([time.0.saturating_sub(1), time.0, time.0.saturating_add(1)]);
+    }
+    points.into_iter().collect()
+}
+
+/// Returns each window read for a group whose steps stand at `times`, with the time it is read at:
+/// a fixed window from each point to each point, read after every step; a fixed window that holds
+/// every step, read at each point; and a rolling window read at each point, of no length and
+/// starting at each point at or before it.
+fn windows(times: &[Time]) -> Vec<(Window, u64)> {
+    let points = around(times);
+    let [first, last] = FAR;
+    let mut windows = Vec::new();
+    for from in &points {
+        windows.extend(points.iter().map(|to| {
+            let fixed = Window::Fixed {
+                from: Time(*from),
+                to: Time(*to),
+            };
+            (fixed, last)
+        }));
+    }
+    let whole = Window::Fixed {
+        from: Time(first),
+        to: Time(last),
+    };
+    windows.extend(points.iter().map(|now| (whole, *now)));
+    for now in &points {
+        windows.push((Window::Rolling(Time(0)), *now));
+        let starts = points.iter().filter(|start| *start <= now);
+        windows.extend(starts.map(|start| (Window::Rolling(Time(now - start + 1)), *now)));
+    }
+    windows
 }
 
 /// Holds that an amount a step adds to one group of a measure reads back in the sum over every
@@ -60,10 +85,18 @@ fn windows() -> Vec<Window> {
 /// Five steps add to groups of three measures: the first, of two entries at the times 10 and 12,
 /// stands at 12, the time of its last entry; the groups are a party, a party with a content's
 /// digest, and what a message is about, none; a step on a moved head adds to them too and is
-/// refused. Over every rolling window of nine lengths and every fixed window between eight
-/// edges, read at twelve times before, at and after each step's, each group's sum is what the
-/// kernel's own function sums from the amounts that landed, each at its step's time, and the
-/// read gives the era and the head. The same values in another order, a group never added to and
+/// refused. Each group's sum is what the kernel's own function sums from the amounts that landed,
+/// each at its step's time, and the read gives the era and the head, over these windows: a fixed
+/// window from each point to each point, read after every step; a fixed window that holds every
+/// step, read at each point; and a rolling window read at each point, of no length and starting at
+/// each point at or before it; where the points are, for each time a step of the group stands at,
+/// one before it, it and one after it, and a time before every step and one after. These are every
+/// answer a window can give: a window holds the steps whose time is from its start and before its
+/// end and not after the time it is read at, so its sum changes only where one of those three ends
+/// crosses a step's time, and each other window repeats the answer of the window whose ends sit at
+/// the same side of every step's time; the points one before and one after a step's time put an
+/// end on each side of it, and the point at it puts an end on the time itself, where a start is
+/// held and an end is not. The same values in another order, a group never added to and
 /// the group of the other measure each read as their own. Three amounts at the largest value, one
 /// and minus one, in that order, sum as the kernel sums them in the order of their steps; and the
 /// same three added to a third measure by one step, in that order, sum as the kernel sums them in
@@ -115,21 +148,19 @@ where
                 ("m", &[Grouped::About(Some(id("x")))], Vec::new()),
             ];
             for (name, group, rows) in &rows {
-                for window in windows() {
-                    for now in NOWS {
-                        let what = format!(
-                            "the sum of `{name}` for {group:?} over {window:?} read at {now}"
-                        );
-                        let found = store
-                            .sum(&s, &measure(name), group, window, Time(now))
-                            .await;
-                        let due = Summed {
-                            era,
-                            head,
-                            sum: summed(rows, window, Time(now)),
-                        };
-                        judge::equal(&what, &answered("sum", found)?, &due)?;
-                    }
+                let times: Vec<Time> = rows.iter().map(|(time, _)| *time).collect();
+                for (window, now) in windows(&times) {
+                    let what =
+                        format!("the sum of `{name}` for {group:?} over {window:?} read at {now}");
+                    let found = store
+                        .sum(&s, &measure(name), group, window, Time(now))
+                        .await;
+                    let due = Summed {
+                        era,
+                        head,
+                        sum: summed(rows, window, Time(now)),
+                    };
+                    judge::equal(&what, &answered("sum", found)?, &due)?;
                 }
             }
             let wide = Window::Rolling(Time(100));

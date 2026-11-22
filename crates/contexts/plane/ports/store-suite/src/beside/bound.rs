@@ -23,11 +23,13 @@ const LARGEST: u64 = PAST - 1;
 /// an interval's first or last point not below 2^63 is refused whole as `too_large`, before a
 /// stale era or a moved head, and writes nothing, and that one just below it is kept.
 ///
-/// After one step, steps of one entry on its head each name one number at 2^63: the era, the
-/// head expected, an entry's generation, its revision and its time, a guard's time, a fact's
-/// due time, and the first and the last point of an interval a fact covers; each is committed as
-/// it is, beside a stale era, and on a moved head. Each is refused as `too_large`, and the head,
-/// the entries and the facts are as before. A read by an interval up to 2^63 is refused as
+/// After one step, steps on its head each name one number at 2^63, and each number a step can
+/// carry is named by one of them: the era; the head expected, its generation and its revision; an
+/// entry's generation, its revision and its time, in a step of one entry and in each of two; a
+/// guard's time and a fact's due time, alone and in each of two; and the first and the last point
+/// of an interval a fact covers. Each is committed as it is, beside a stale era, and on a moved
+/// head. Each is refused as `too_large`, and the head is as before: no entry and no fact of any of
+/// them is written. A read by an interval up to 2^63 is refused as
 /// `too_large`. A value of a signal, and a last time the plane could admit, whose time or due
 /// time is 2^63, and a value decided at a generation or a revision of 2^63, are refused as
 /// `too_large`, and the value kept before reads still. A step whose fact covers an interval up to
@@ -52,14 +54,21 @@ where
                 let made = entry(place, time, &author("p"), name, name.as_bytes());
                 step(&s, era, on, vec![made], Vec::new())
             };
-            for past in too_large(&named, era) {
+            let past = too_large(&named, era);
+            let entries: Vec<String> = past
+                .iter()
+                .flat_map(|step| step.entries.iter().map(|entry| entry.id.0.clone()))
+                .collect();
+            let facts: Vec<String> = past
+                .iter()
+                .flat_map(|step| step.facts.iter().map(|fact| fact.id.0.clone()))
+                .collect();
+            for past in past {
                 judge::refused(&commit(&store, past).await, Error::TooLarge)?;
             }
             head_is(&store, &s, on).await?;
-            let refused = ["era", "expected", "generation", "revision", "time", "guard"];
-            unwritten(&store, &s, &refused).await?;
-            for covered in ["due", "from", "to"] {
-                unwritten(&store, &s, &[covered]).await?;
+            unwritten(&store, &s, &entries).await?;
+            for covered in &facts {
                 found(&store, &s, By::Fact(id(covered)), &[]).await?;
             }
             let past = read(&store, &s, By::Region(slots(LARGEST, PAST))).await;
@@ -107,14 +116,35 @@ where
     )
 }
 
-/// Returns the steps of one entry on the head at (1, 1) that each name one number at 2^63, each
-/// as it is, beside a stale era, and on a moved head, so that a number left unchecked is answered
-/// by the check that comes after the bound.
+/// Returns the steps on the head at (1, 1) that each name one number at 2^63, every number a step
+/// can carry named by one of them, each as it is, beside a stale era, and on a moved head, so that
+/// a number left unchecked is answered by the check that comes after the bound.
 fn too_large(named: &impl Fn(&str, Bookmark, u64) -> Step, era: Era) -> Vec<Step> {
+    let mut each = alone(named);
+    each.extend(in_two(named));
+    each.into_iter()
+        .flat_map(|past| {
+            let mut stale = past.clone();
+            stale.era = Era(stale.era.0.max(era.0).wrapping_add(1));
+            let mut moved = past.clone();
+            if moved.expected == at(1, 1) {
+                moved.expected = EMPTY;
+            }
+            [past, stale, moved]
+        })
+        .collect()
+}
+
+/// Returns the steps of one entry, one guard or one fact that each name one number at 2^63: the
+/// era, the head expected by its generation and by its revision, the entry's generation, revision
+/// and time, the guard's time, the fact's due time, and an interval's first and last point.
+fn alone(named: &impl Fn(&str, Bookmark, u64) -> Step) -> Vec<Step> {
     let mut past_era = named("era", at(1, 2), 1);
     past_era.era = Era(PAST);
     let mut expected = named("expected", at(1, 2), 1);
     expected.expected = at(PAST, 1);
+    let mut expected_revision = named("expected revision", at(1, 2), 1);
+    expected_revision.expected = at(1, PAST);
     let mut guard = named("guard", at(1, 2), 1);
     guard.signals = vec![Guard {
         signal: Signal::Heartbeat,
@@ -131,9 +161,10 @@ fn too_large(named: &impl Fn(&str, Bookmark, u64) -> Step, era: Era) -> Vec<Step
     from_past.facts = vec![fact("from", b"from", covering(slots(PAST, PAST + 1)))];
     let mut to_past = named("to", at(1, 2), 1);
     to_past.facts = vec![fact("to", b"to", covering(slots(0, PAST)))];
-    let each = [
+    vec![
         past_era,
         expected,
+        expected_revision,
         named("generation", at(PAST, 2), 1),
         named("revision", at(2, PAST), 1),
         named("time", at(1, 2), PAST),
@@ -141,18 +172,64 @@ fn too_large(named: &impl Fn(&str, Bookmark, u64) -> Step, era: Era) -> Vec<Step
         due_past,
         from_past,
         to_past,
+    ]
+}
+
+/// Returns the steps of two entries, two guards or two facts in which one names one number at
+/// 2^63, the first of the two and then the second: an entry's generation, revision and time, a
+/// guard's time and a fact's due time, so that a bound that reads one of a list alone is seen.
+fn in_two(named: &impl Fn(&str, Bookmark, u64) -> Step) -> Vec<Step> {
+    let ordinary = (at(1, 2), 1);
+    let mut steps = Vec::new();
+    let pasts = [
+        ("generation", (at(PAST, 3), 1)),
+        ("revision", (at(2, PAST), 1)),
+        ("time", (at(1, 3), PAST)),
     ];
-    each.into_iter()
-        .flat_map(|past| {
-            let mut stale = past.clone();
-            stale.era = Era(stale.era.0.max(era.0).wrapping_add(1));
-            let mut moved = past.clone();
-            if moved.expected == at(1, 1) {
-                moved.expected = EMPTY;
-            }
-            [past, stale, moved]
-        })
-        .collect()
+    for (place, first) in [("first", true), ("second", false)] {
+        for (number, past) in pasts {
+            let ((one, one_time), (other, other_time)) = if first {
+                (past, ordinary)
+            } else {
+                (ordinary, past)
+            };
+            let (name, then) = (
+                format!("{place} {number}"),
+                format!("{place} {number} then"),
+            );
+            let mut both = named(&name, one, one_time);
+            both.entries.push(entry(
+                other,
+                other_time,
+                &author("p"),
+                &then,
+                then.as_bytes(),
+            ));
+            steps.push(both);
+        }
+        let guarded = |at| Guard {
+            signal: Signal::Heartbeat,
+            about: id("t"),
+            at: Time(at),
+        };
+        let mut guards = named(&format!("{place} guard"), ordinary.0, ordinary.1);
+        guards.signals = if first {
+            vec![guarded(PAST), guarded(5)]
+        } else {
+            vec![guarded(5), guarded(PAST)]
+        };
+        let mut dues = named(&format!("{place} due"), ordinary.0, ordinary.1);
+        let (at_past, at_five) = (format!("{place} due past"), format!("{place} due at 5"));
+        let past_fact = fact(&at_past, b"past", due(PAST));
+        let five_fact = fact(&at_five, b"five", due(5));
+        dues.facts = if first {
+            vec![past_fact, five_fact]
+        } else {
+            vec![five_fact, past_fact]
+        };
+        steps.extend([guards, dues]);
+    }
+    steps
 }
 
 /// Returns the numbered points of the type `slot` of the role `lock` in space `a` from `from` up
