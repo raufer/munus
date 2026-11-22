@@ -10,7 +10,7 @@ use crate::ledger::{budget, meter};
 use crate::parties::acting::Attending;
 use crate::saying::on;
 use crate::saying::parent::{self, Under};
-use crate::saying::send::Send;
+use crate::saying::send::{self, Send};
 use crate::saying::stamp;
 use crate::shape::ask::{Fault, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Amount, Budget, Carried, Time};
@@ -68,8 +68,8 @@ pub type Drawn = (Vec<Budget>, Vec<Carried>);
 /// Returns what a send under `parent` draws, meter by meter in the order it names them, or its
 /// refusal (§1.5): a meter neither built in nor declared (`undeclared_meter`); where the nearest
 /// budget at or above its parent was overrun (`overrun`); where the sum it gives, its amount for
-/// each copy, is more than is left there (`over_budget`, with what is left). Each copy is given the
-/// amount. Where nothing above carries a budget on a meter, nothing bounds it there, and it draws
+/// each of its tasks, each copy at its seat or each address of its selection, is more than is left
+/// there (`over_budget`, with what is left). Each task is given the amount. Where nothing above carries a budget on a meter, nothing bounds it there, and it draws
 /// on nothing.
 ///
 /// # Errors
@@ -111,7 +111,7 @@ pub fn drawn(
             }
             None => None,
         };
-        let sum = Amount(amount.0.saturating_mul(i64::from(send.copies)));
+        let sum = Amount(amount.0.saturating_mul(i64::from(send::tasks(send))));
         match budget::draw(above.as_ref(), sum) {
             Ok(Some(drawn)) => {
                 moved.retain(|carried| {

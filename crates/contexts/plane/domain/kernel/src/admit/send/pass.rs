@@ -225,7 +225,7 @@ fn passed(
         stamp: opened(&waiting.opens).stamp.clone(),
         set: None,
     };
-    let mut opening = send::opened(&made, by, now);
+    let mut opening = send::opened(&made, &opened(&waiting.opens).to, by, now);
     read::parts_mut(&mut opening.task).1.gated = Some(waiting.id.clone());
     let place = order.next();
     let authored = Entry {

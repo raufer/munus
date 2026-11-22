@@ -18,7 +18,7 @@ use crate::saying::amend::Amend;
 use crate::saying::cost::Cost;
 use crate::saying::on::{Refuse, Report};
 use crate::saying::parent::Said as Turned;
-use crate::saying::send::Send;
+use crate::saying::send::{Addressed, Send};
 use crate::seats::end::{Release, Revoke};
 use crate::seats::offer::Assign;
 use crate::seats::take::Take;
@@ -54,7 +54,7 @@ pub enum Stated {
     Rule(rule::Rule),
     /// A `take`: of a seat, of a task, or of an amendment offered.
     Take(Taking),
-    /// A `send` to one seat.
+    /// A `send`, to one seat or to a selection.
     Send(Send),
     /// A `report` on a task.
     Report(Report),
@@ -186,7 +186,10 @@ impl Stated {
                     };
                     fields.push((Name("turn".into()), Said::Name(said)));
                 }
-                vec![Said::Seat(send.to.clone())]
+                vec![match &send.to {
+                    Addressed::Seat(seat) => Said::Seat(seat.clone()),
+                    Addressed::Selection(seats) => Said::Seats(seats.clone()),
+                }]
             }
             Self::Amend(amend) => vec![Said::Number(
                 i64::try_from(amend.deadline.0).unwrap_or(i64::MAX),

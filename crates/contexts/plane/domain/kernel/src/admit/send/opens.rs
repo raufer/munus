@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a send opens (§4.1, §4.2, §4.7): its shape checked against its address, its copies against
-//! the seat's places and then its line; and, with nothing left to wait for, its entry, its message,
-//! a task for each copy, and, under a line, the set its copies close as, which its receipt names.
+//! What a send opens (§4.1, §4.2, §4.7): its shape checked against whom it is to, a selection's
+//! repeated seats and then its size, copies against the seat's places, and then its line; and,
+//! with nothing left to wait for, its entry, its message, a task for each copy at its seat or for
+//! each address of its selection, and, under a line, the set its copies close as.
 
 use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
-use crate::admit::entry::{admitted, entry, refused};
+use crate::admit::entry::{admitted, refused, stating};
 use crate::ledger::budget;
-use crate::saying::send::{self, Send, Sent};
+use crate::ledger::order::next;
+use crate::rules::guards::{self, Guard};
+use crate::saying::send::{self, Addressed, Send, Sent};
 use crate::saying::set::{self, Opening};
-use crate::saying::{copies, stamp, task};
+use crate::saying::{copies, selection, stamp, task};
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
+use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Budget, Carried, Fact, Id, Name, Outcome, Time};
 use crate::shape::machine::{Receipt, Referred};
-use crate::shape::parties::Author;
+use crate::shape::parties::{Author, Selection};
 use crate::shape::seats::Seat;
 use crate::shape::task::Task;
 
@@ -27,30 +31,53 @@ pub const TASK: &str = "task";
 /// See [`MESSAGE`].
 pub const SET: &str = "set";
 
-/// Returns the refusal a send's shape gives, where it gives one (§4.7; §8.1): copies above the
-/// places of its address's seat (`more_copies_than_places`); then its line, over a single copy
-/// before its number (`line_over_one_copy`, `line_past_copies`, `line_below_one`).
+/// Returns the refusal a send's shape gives, where it gives one (§4.7; §6.7; §8.1): for a
+/// selection, a seat it names twice (`selection_repeats`), then its size past the line on it
+/// (`selection_cap`); for a seat, copies above the places of its seat (`more_copies_than_places`);
+/// then its line, over a single copy before its number (`line_over_one_copy`, `line_past_copies`,
+/// `line_below_one`), a selection's seats each one copy.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where the address's role is not known; [`Stop::NotBuilt`] for a send of no
-/// copies, for which the model opens nothing and fails; [`Stop::Fault`] for an address whose role is
-/// not declared.
+/// copies, for which the model opens nothing and fails, a selection of no seats, on which it fails
+/// too, and a selection that states copies, which the text gives a send to a single seat alone;
+/// [`Stop::Fault`] for an address whose role is not declared.
 pub fn shaped(send: &Send, round: &mut Round<'_>) -> Result<Option<Verdict>, Stop> {
+    let not_built = |what: &'static str| Err(Stop::NotBuilt(NotBuilt(what)));
     if send.copies == 0 {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "a send of no copies, which opens no task",
-        )));
+        return not_built("a send of no copies, which opens no task");
     }
-    let Some(addressed) = round.need::<kind::Role>(send.to.role.clone())?.as_ref() else {
-        return Err(Stop::Fault(Fault("an address whose role is not declared")));
-    };
-    if copies::more_than_places(send.copies, addressed.places) {
-        return Ok(Some(refused("more_copies_than_places", None)));
+    match &send.to {
+        Addressed::Seat(to) => {
+            let Some(addressed) = round.need::<kind::Role>(to.role.clone())?.as_ref() else {
+                return Err(Stop::Fault(Fault("an address whose role is not declared")));
+            };
+            if copies::more_than_places(send.copies, addressed.places) {
+                return Ok(Some(refused("more_copies_than_places", None)));
+            }
+        }
+        Addressed::Selection(seats) => {
+            if seats.is_empty() {
+                return not_built("a send to a selection of no seats, which opens no task (§4.7)");
+            }
+            if send.copies != 1 {
+                return not_built(
+                    "a send to a selection that states copies, which are for a single seat (§4.7)",
+                );
+            }
+            if selection::repeated(seats) {
+                return Ok(Some(refused("selection_repeats", None)));
+            }
+            if guards::past_selections(seats.len()) {
+                let rule = Some(Guard::Selections.name());
+                return Ok(Some(refused("selection_cap", rule)));
+            }
+        }
     }
     Ok(send
         .set
-        .and_then(|closing| set::refused(closing.line, send.copies))
+        .and_then(|closing| set::refused(closing.line, send::tasks(send)))
         .map(|code| refused(code, None)))
 }
 
@@ -59,17 +86,18 @@ pub fn shaped(send: &Send, round: &mut Round<'_>) -> Result<Option<Verdict>, Sto
 pub type Under<'a> = (Option<&'a Task>, Vec<Budget>, Vec<Carried>);
 
 /// Returns the verdict of a send by `author` as `seat` with nothing left to wait for (§4.1, §4.2,
-/// §4.7): its entry at the place after the revision read, naming its message, each copy in order
-/// and, under a line, its set; the message; a task waiting at the address for each copy, all under
-/// one parent and one stamp, each carrying the budget the send gives, the draw above being their
-/// sum; each served to the address's head as a `task`; under a line, the set, open, with every
-/// copy's deadline; and its receipt: the set, or one task, with the outcome recorded, or the copies
-/// in order, which record none apart.
+/// §4.7): its entry at the place after the revision read, naming its message, each task in order
+/// and, under a line, its set, and stating a selection's digest; the message, to its seat or to
+/// its selection; a task waiting at each address for each copy, all under one parent and one stamp,
+/// each carrying the budget the send gives, the draw above being their sum; each served to its
+/// address's head as a `task`; under a line, the set, open, with every copy's deadline; and its
+/// receipt.
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the revision or an id is not known; [`Stop::Fault`] for a send of no copies,
-/// a first copy that does not wait or has no deadline, and a send under a line by no principal.
+/// [`Stop::Ask`] where the revision, an id or a selection's digest is not known; [`Stop::Fault`] for
+/// a send of no tasks, a first copy that does not wait or has no deadline, and a send under a line
+/// by no principal.
 pub fn opened(
     made: &Made,
     send: &Send,
@@ -81,13 +109,15 @@ pub fn opened(
 ) -> Result<Verdict, Stop> {
     let at = *round.need::<kind::Revision>(())?;
     let message = round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone();
-    let ids = made_ids(send.copies, round)?;
+    let ids = made_ids(send::tasks(send), round)?;
     let set_id = match send.set {
         Some(_) => Some(round.need::<kind::Made>((Name(SET.into()), 1))?.clone()),
         None => None,
     };
-    let Some((first, more)) = ids.split_first() else {
-        return Err(Stop::Fault(Fault("a send of no copies")));
+    let frozen = frozen(&send.to, round)?;
+    let placed = placed(send, &ids);
+    let Some(((first, address), more)) = placed.split_first() else {
+        return Err(Stop::Fault(Fault("a send of no tasks")));
     };
     let mut carried = drawn;
     for id in &ids {
@@ -108,7 +138,10 @@ pub fn opened(
         stamp: stamp::stamped(parent),
         set: set_id.clone(),
     };
-    let opened = send::opened(send, making, now);
+    let mut opened = send::opened(send, address, making, now);
+    if let Some(frozen) = &frozen {
+        opened.message = selection::addressed(opened.message, frozen.clone());
+    }
     let copied = copies::copied(&opened.task, more).map_err(Stop::Fault)?;
     let mut effects = vec![&message];
     effects.extend(&ids);
@@ -123,6 +156,7 @@ pub fn opened(
                 sender: seat.clone(),
                 principal: sent_by(&author)?,
                 copies: ids.clone(),
+                to: send.to.clone(),
             };
             Some(set::opened(opening, closing, deadline))
         }
@@ -135,33 +169,71 @@ pub fn opened(
         heads.push(served);
     }
     facts.extend(lined.map(Fact::Set));
+    let declared = declared(made, frozen.as_ref());
     let mut verdict = admitted(
-        entry(made, author, at, now, &effects),
+        stating(made, author, declared, next(at), now, &effects),
         facts,
         heads,
-        Some(receipt(first, &ids, set_id.as_ref())),
+        Some(receipt(&ids, set_id.as_ref(), &send.to)),
     );
     verdict.budgets = carried;
     Ok(verdict)
 }
 
-/// Returns a send's receipt (§4.7, §13): its set under a line, or its one task, with the outcome
-/// recorded; or its copies in order, which record none apart.
-fn receipt(first: &Id, ids: &[Id], set: Option<&Id>) -> Receipt {
-    match (set, ids.len()) {
-        (Some(set), _) => Receipt {
-            refers: Referred::One(set.clone()),
-            outcome: Some(Outcome::Admitted),
-        },
-        (None, 1) => Receipt {
-            refers: Referred::One(first.clone()),
-            outcome: Some(Outcome::Admitted),
-        },
-        (None, _) => Receipt {
-            refers: Referred::Several(ids.to_vec()),
-            outcome: None,
-        },
+/// Returns the selection a send is to, frozen by the digest its entry records, where it is to one;
+/// none for a send to one seat (§2, §4.7).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the selection's digest is not known.
+fn frozen(to: &Addressed, round: &mut Round<'_>) -> Result<Option<Selection>, Stop> {
+    match to {
+        Addressed::Seat(_) => Ok(None),
+        Addressed::Selection(seats) => Ok(Some(Selection {
+            seats: seats.clone(),
+            digest: round.need::<kind::Digest>(seats.clone())?.clone(),
+        })),
     }
+}
+
+/// Returns each of a send's tasks, under its id of `ids`, with its address: each copy at its one
+/// seat, or each seat of its selection once, in order (§4.7).
+fn placed(send: &Send, ids: &[Id]) -> Vec<(Id, Seat)> {
+    let each = usize::try_from(send.copies).unwrap_or(usize::MAX);
+    let seats = send::addresses(&send.to)
+        .iter()
+        .flat_map(|seat| core::iter::repeat_n(seat, each));
+    ids.iter().cloned().zip(seats.cloned()).collect()
+}
+
+/// Returns what a send's entry states (§1.1): what it stated, and for a selection the pair of
+/// `selection` and its digest, the pairs in the order of their names.
+fn declared(made: &Made, frozen: Option<&Selection>) -> Declared {
+    let mut declared = made.stated.declared();
+    if let Some(frozen) = frozen {
+        declared.fields.push((
+            Name("selection".into()),
+            Said::Digest(frozen.digest.clone()),
+        ));
+        declared.fields.sort();
+    }
+    declared
+}
+
+/// Returns a send's receipt (§4.7, §13): its set under a line, its one task, or its tasks in order;
+/// with the outcome recorded for the set or the one task of a send to one seat, and none for its
+/// copies apart, nor for what a selection opened.
+fn receipt(ids: &[Id], set: Option<&Id>, to: &Addressed) -> Receipt {
+    let (refers, recorded) = match (set, ids) {
+        (Some(set), _) => (Referred::One(set.clone()), true),
+        (None, [one]) => (Referred::One(one.clone()), true),
+        (None, _) => (Referred::Several(ids.to_vec()), false),
+    };
+    let outcome = match to {
+        Addressed::Seat(_) => recorded.then_some(Outcome::Admitted),
+        Addressed::Selection(_) => None,
+    };
+    Receipt { refers, outcome }
 }
 
 /// Returns the principal that made a send, to whom its set is owed.
@@ -183,14 +255,14 @@ fn sent_by(author: &Author) -> Result<crate::shape::parties::Principal, Stop> {
     }
 }
 
-/// Returns the ids the plane makes for a send's `copies` tasks, in order, each question named at
+/// Returns the ids the plane makes for a send's `tasks` tasks, in order, each question named at
 /// once where it is not known.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an id is not known.
-fn made_ids(copies: u32, round: &mut Round<'_>) -> Result<Vec<Id>, Stop> {
-    let named: Vec<Option<Id>> = (1..=copies)
+fn made_ids(tasks: u32, round: &mut Round<'_>) -> Result<Vec<Id>, Stop> {
+    let named: Vec<Option<Id>> = (1..=tasks)
         .map(|n| round.read::<kind::Made>((Name(TASK.into()), n)).cloned())
         .collect();
     named

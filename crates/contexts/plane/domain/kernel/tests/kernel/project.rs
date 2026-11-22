@@ -4,7 +4,7 @@
 //! reader stops as not built.
 
 use munus_kernel::project::{Project, Read, Reader, Seen, Thing};
-use munus_kernel::saying::send::{self, Send, Sent};
+use munus_kernel::saying::send::{self, Addressed, Send, Sent};
 use munus_kernel::saying::task::Position;
 use munus_kernel::seats::declare::{self, Declaration};
 use munus_kernel::shape::ask::{Answers, NotBuilt, kind};
@@ -23,7 +23,7 @@ mod budget;
 fn opened() -> send::Opened {
     send::opened(
         &Send {
-            to: seat("agent", "bo"),
+            to: Addressed::Seat(seat("agent", "bo")),
             content: Digest("x".to_owned()),
             deadline: None,
             expires: None,
@@ -35,6 +35,7 @@ fn opened() -> send::Opened {
             copies: 1,
             set: None,
         },
+        &seat("agent", "bo"),
         Sent {
             act: Id("s1".to_owned()),
             author: Author::Principal {
@@ -229,7 +230,7 @@ fn a_reader_that_is_no_stakeholder_of_what_it_reads_stops_as_not_built() {
 fn sent(name: &str, sender: &Seat, to: &Seat) -> send::Opened {
     send::opened(
         &Send {
-            to: to.clone(),
+            to: Addressed::Seat(to.clone()),
             content: Digest("x".to_owned()),
             deadline: None,
             expires: None,
@@ -241,6 +242,7 @@ fn sent(name: &str, sender: &Seat, to: &Seat) -> send::Opened {
             copies: 1,
             set: None,
         },
+        to,
         Sent {
             act: Id(format!("{name}-act")),
             author: Author::Principal {

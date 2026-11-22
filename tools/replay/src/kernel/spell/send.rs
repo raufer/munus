@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The kit's `send` in the kernel's words: to one seat, about a fact or about nothing, with a time
-//! to reply by or none, of one copy or of the copies it states, under the line it states or none,
-//! and the budget it gives.
+//! The kit's `send` in the kernel's words: to one seat, or to a selection as the list of its seats,
+//! about a fact or about nothing, with a time to reply by or none, of one copy or of the copies it
+//! states, under the line it states or none, and the budget it gives.
 
 use kernel::acts::Stated;
 use kernel::saying::parent::Said;
-use kernel::saying::send::{Closing, Send};
+use kernel::saying::send::{Addressed, Closing, Send};
 use kernel::shape::ledger::{Amount, Digest, Meter, Name, Space, Time};
 use kernel::shape::saying::{Line, Rest, SetDefault};
 use serde_json::{Map, Value};
@@ -13,9 +13,9 @@ use serde_json::{Map, Value};
 use super::{beyond, gated, id, seat};
 use crate::names::canonical;
 
-/// A `send` to one seat, about a fact or about nothing, with a time to reply by or none, of one
-/// copy or of the copies it states; the gate it states is the rules' answer, spelled by
-/// [`gated::gate`].
+/// A `send` to one seat or to a selection, about a fact or about nothing, with a time to reply by
+/// or none, of one copy or of the copies it states; the gate it states is the rules' answer,
+/// spelled by [`gated::gate`].
 pub fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
     beyond(
         step,
@@ -26,8 +26,8 @@ pub fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> 
     )?;
     let to = step
         .get("to")
-        .and_then(|value| seat(value, space))
-        .ok_or_else(|| "a send to no one seat".to_owned())?;
+        .and_then(|value| addressed(value, space))
+        .ok_or_else(|| "a send to no seat and no list of seats".to_owned())?;
     let content = step
         .get("content")
         .map(canonical)
@@ -124,6 +124,21 @@ fn closing(step: &Map<String, Value>) -> Result<Option<Closing>, String> {
         rest,
         default,
     }))
+}
+
+/// Whom a send's step is to: one seat as `<role>/<point>`, or a selection as a list of them, in
+/// its order; none for any other value.
+fn addressed(value: &Value, space: &Space) -> Option<Addressed> {
+    match value {
+        Value::Array(seats) => seats
+            .iter()
+            .map(|one| seat(one, space))
+            .collect::<Option<Vec<_>>>()
+            .map(Addressed::Selection),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Object(_) => {
+            seat(value, space).map(Addressed::Seat)
+        }
+    }
 }
 
 /// A send's budget: an object of each meter's name and the amount it gives, in its order.

@@ -23,17 +23,20 @@ use crate::shape::ledger::{Budget, Carried, Fact, Name, Outcome, Time};
 use crate::shape::machine::{Receipt, Referred};
 use crate::shape::parties::Author;
 use crate::shape::rules::Clause;
+use crate::shape::seats::Seat;
 use crate::shape::task::Task;
 use crate::time::{expiry, gated};
 
 /// The word of the kind of fact whose id the plane makes for a gated act (§9, clause 3).
 pub const GATED: &str = "gated act";
 
-/// What a send that a rule gates was admitted with: its author, what it waits for, the task its
-/// turn gave it as its parent, the budget it gives its task on each meter, and each budget above
-/// at its new numbers once it drew.
+/// What a send that a rule gates was admitted with: the one seat it is to, its author, what it
+/// waits for, the task its turn gave it as its parent, the budget it gives its task on each meter,
+/// and each budget above at its new numbers once it drew.
 #[derive(Clone, Debug)]
 pub struct Gating<'a> {
+    /// The seat it is to: a gated send to a selection is not built.
+    pub to: &'a Seat,
     /// Its author, as its entry records it.
     pub author: Author,
     /// What it waits for.
@@ -79,6 +82,7 @@ pub fn admitted_gated(
     entry.outcome = Outcome::Gated;
     let opens = gated::opens(
         send,
+        gating.to,
         now,
         gating.parent.map(|parent| task::id(parent).clone()),
         stamp::stamped(gating.parent),

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::admit::Admit;
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::saying::task;
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ask::{Answers, Asked, Fault, Question, decide, kind};
@@ -69,7 +69,7 @@ fn prefixed(lease: Option<Lease>) -> (World, Live) {
         "ana",
         Some(seat("agent", "ana")),
         Stated::Send(Send {
-            to: seat("review", "a/x"),
+            to: Addressed::Seat(seat("review", "a/x")),
             content: Digest("x".to_owned()),
             deadline: None,
             expires: None,

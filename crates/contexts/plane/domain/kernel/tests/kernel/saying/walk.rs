@@ -6,7 +6,7 @@ use munus_kernel::acts::{Canceling, Stated, Taking, Witnessed};
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::cost::Cost;
 use munus_kernel::saying::on::{Refuse, Report};
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::saying::task;
 use munus_kernel::shape::ledger::{Amount, Digest, Id, Meter, Time};
 use munus_kernel::shape::parties::Party;
@@ -20,7 +20,7 @@ use crate::talk::{name, seat};
 /// A message of `content` to `to` about `task`, with a time to reply by or none.
 fn about(to: Seat, content: u64, task: Id, reply_by: Option<Time>) -> Stated {
     Stated::Send(Send {
-        to,
+        to: Addressed::Seat(to),
         content: Digest(format!("{content}")),
         deadline: None,
         expires: None,
@@ -86,7 +86,7 @@ fn step(world: &mut World, seeded: &mut Seeded) {
             about(to, seeded.below(3), task, reply_by)
         }
         0 | 1 => Stated::Send(Send {
-            to,
+            to: Addressed::Seat(to),
             content: Digest(format!("{}", seeded.below(3))),
             deadline: None,
             expires: None,

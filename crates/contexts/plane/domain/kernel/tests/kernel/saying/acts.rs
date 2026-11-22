@@ -8,7 +8,7 @@ mod sets;
 
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::saying::on::{Refuse, Report};
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::saying::task::{self, Position};
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
@@ -40,7 +40,7 @@ pub fn sent(to: &Seat) -> World {
 /// A send of `x` to `to` with `budget`, under no turn.
 pub fn send(to: &Seat, budget: Vec<(Meter, Amount)>) -> Send {
     Send {
-        to: to.clone(),
+        to: Addressed::Seat(to.clone()),
         content: Digest("x".to_owned()),
         deadline: None,
         expires: None,

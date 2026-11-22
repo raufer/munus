@@ -11,10 +11,11 @@
 use alloc::vec::Vec;
 
 use crate::saying::parent::Said;
-use crate::saying::send::{self, Send};
+use crate::saying::send::{self, Addressed, Send};
 use crate::shape::act::{self, Ended, Ending, Gated, Opens, Passed, Turned, Waiting};
 use crate::shape::ledger::{Budget, Id, Time};
 use crate::shape::parties::Author;
+use crate::shape::seats::Seat;
 use crate::shape::task::Stamp;
 
 /// Returns the id the plane made for a gated act, in any position (§9, clause 3).
@@ -103,20 +104,22 @@ pub fn word(ending: &Ending) -> &str {
     }
 }
 
-/// Returns what `send`, admitted at `admitted` and gated, opens at its pass, as its admission fixes
-/// it (§5): its task's deadline, the one its author stated or else counted from its admission
-/// (§4.2); `parent`, the task its turn gave it; `stamp`, what its task is stamped with; the turn it
-/// stated; and `budgets`, the budget it gives its task on each meter, held while it waits (§1.5).
+/// Returns what `send` to the seat `to`, admitted at `admitted` and gated, opens at its pass, as its
+/// admission fixes it (§5): its task's deadline, the one its author stated or else counted from its
+/// admission (§4.2); `parent`, the task its turn gave it; `stamp`, what its task is stamped with;
+/// the turn it stated; and `budgets`, the budget it gives its task on each meter, held while it
+/// waits (§1.5). A gated send to a selection is not built.
 #[must_use]
 pub fn opens(
     send: &Send,
+    to: &Seat,
     admitted: Time,
     parent: Option<Id>,
     stamp: Stamp,
     budgets: Vec<Budget>,
 ) -> Opens {
     Opens::Send(act::Send {
-        to: send.to.clone(),
+        to: to.clone(),
         content: send.content.clone(),
         deadline: send
             .deadline
@@ -140,7 +143,7 @@ pub fn opens(
 pub fn sent(opens: &Opens) -> Send {
     match opens {
         Opens::Send(made) => Send {
-            to: made.to.clone(),
+            to: Addressed::Seat(made.to.clone()),
             content: made.content.clone(),
             deadline: Some(made.deadline),
             expires: None,

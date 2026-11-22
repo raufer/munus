@@ -45,10 +45,11 @@ const DEFAULTS: [(&str, &str); 19] = [
     ("spend on wakes", "null"),
 ];
 
-/// The settings that are no line of §6.7, which the driver takes only at their defaults: the
-/// deadline a task has where nothing states one, which the kernel holds as its own (§4.2), and
-/// the attribute the guards count by (§6.7).
-const HELD: [&str; 2] = ["task deadline", "attribute"];
+/// The settings the driver takes only at their defaults, and gives the kernel as no clause: the
+/// deadline a task has where nothing states one, which the kernel holds as its own (§4.2); the
+/// attribute the guards count by (§6.7); and the line on a selection's size, which the kernel holds
+/// at its default as its own (§6.7).
+const HELD: [&str; 3] = ["task deadline", "attribute", "selections"];
 
 /// Where a space starts: its owner and the lines in force, each by its name and value.
 #[derive(Clone, Debug, PartialEq)]
@@ -65,7 +66,8 @@ impl Start {
     /// Returns where a space starts under `settings`: the defaults overlaid by them.
     ///
     /// A setting that the kit does not name, a deadline a task has where nothing states one
-    /// other than fourteen days, and an attribute the guards count by are not built.
+    /// other than fourteen days, an attribute the guards count by, and a line on a selection's
+    /// size other than 10,000 are not built.
     #[must_use]
     pub fn new(settings: &Map<String, Value>) -> Built<Self> {
         let mut lines = Vec::new();

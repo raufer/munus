@@ -10,11 +10,11 @@ mod walk;
 
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::saying::on::{Refuse, Report};
-use munus_kernel::saying::send::{Closing, Send};
+use munus_kernel::saying::send::{Addressed, Closing, Send};
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ledger::{Digest, Fact, Id, Time};
 use munus_kernel::shape::machine::{Reaction, Receipt, Referred};
-use munus_kernel::shape::saying::{Ending, Line, Rest, Set, SetDefault};
+use munus_kernel::shape::saying::{Counted, Ending, Line, Rest, Set, SetDefault};
 use munus_kernel::shape::seats::Seat;
 use munus_kernel::shape::task::{Canceled, Ending as Ended, Task};
 use munus_kernel::shape::turn::{Item, Served};
@@ -36,7 +36,7 @@ pub fn id(text: &str) -> Id {
 /// A send of `x` to `to` in `copies` copies under `line`, with `rest`, its default `stop`.
 pub fn lined(to: &Seat, copies: u32, line: Line, rest: Rest) -> Stated {
     Stated::Send(Send {
-        to: to.clone(),
+        to: Addressed::Seat(to.clone()),
         content: Digest("x".to_owned()),
         deadline: Some(Time(1_000)),
         expires: None,
@@ -239,7 +239,10 @@ fn a_copy_s_ending_that_meets_the_line_closes_the_set_and_ends_the_rest_at_the_c
         panic!("no set closed");
     };
     assert_eq!(closed.ending, Ending::Completed);
-    assert_eq!(closed.tally.counted, [principal("ana")]);
+    assert_eq!(
+        closed.tally.counted,
+        Counted::Principals(vec![principal("ana")])
+    );
     assert_eq!(closed.tally.served, [id("task-1"), id("task-2")]);
     assert_eq!(
         ended(&world, &id("task-2")),
@@ -289,7 +292,10 @@ fn under_detach_the_close_leaves_the_rest_open_and_a_later_ending_counts_nothing
         Some(Ended::Completed(_))
     ));
     assert_eq!(closed.tally.served, [id("task-1"), id("task-2")]);
-    assert_eq!(closed.tally.counted, [principal("ana")]);
+    assert_eq!(
+        closed.tally.counted,
+        Counted::Principals(vec![principal("ana")])
+    );
     assert_eq!(closed.ending, Ending::Completed);
     assert_eq!(head(&world, &seat("agent", "cy")).len(), 1);
 }
@@ -315,12 +321,18 @@ fn a_line_counts_distinct_principals_and_all_needs_every_copy() {
     let Some(Set::Open(open)) = after_one else {
         panic!("no set open after one completion");
     };
-    assert_eq!(open.tally.counted, [principal("ana")]);
+    assert_eq!(
+        open.tally.counted,
+        Counted::Principals(vec![principal("ana")])
+    );
     let Some(Set::Closed(closed)) = set(&world, &id("set-1")) else {
         panic!("no set closed");
     };
     assert_eq!(closed.ending, Ending::Completed);
-    assert_eq!(closed.tally.counted, [principal("ana"), principal("bo")]);
+    assert_eq!(
+        closed.tally.counted,
+        Counted::Principals(vec![principal("ana"), principal("bo")])
+    );
 }
 
 /// A majority of an even number of copies is more than half of them: half counted holds the set
@@ -349,13 +361,16 @@ fn a_majority_of_an_even_number_of_copies_holds_open_at_half_and_closes_at_one_m
     );
     assert_eq!(
         munus_kernel::saying::set::tally(&at_half).counted,
-        [principal("ana")]
+        Counted::Principals(vec![principal("ana")])
     );
     let Some(Set::Closed(closed)) = set(&world, &id("set-1")) else {
         panic!("no set closed");
     };
     assert_eq!(closed.ending, Ending::Completed);
-    assert_eq!(closed.tally.counted, [principal("ana"), principal("bo")]);
+    assert_eq!(
+        closed.tally.counted,
+        Counted::Principals(vec![principal("ana"), principal("bo")])
+    );
 }
 
 /// Every copy ended with the line not met closes the set `refused` with its default, at once; under
@@ -396,7 +411,7 @@ fn every_copy_ended_with_the_line_unmet_refuses_the_set_and_under_none_it_runs_o
         panic!("no set closed under all");
     };
     assert_eq!(closed.ending, Ending::Refused(SetDefault::Stop));
-    assert_eq!(closed.tally.counted, Vec::new());
+    assert_eq!(closed.tally.counted, Counted::Principals(Vec::new()));
     assert!(matches!(none.1, Some(Set::Open(_))));
 }
 
@@ -423,7 +438,7 @@ fn a_set_counts_a_principal_once_however_many_of_its_copies_it_completed() {
     let told = munus_kernel::saying::set::told(set(&world, &id("set-1")).unwrap(), &second);
 
     let tally = munus_kernel::saying::set::tally(&told);
-    assert_eq!(tally.counted, [principal("ana")]);
+    assert_eq!(tally.counted, Counted::Principals(vec![principal("ana")]));
     assert_eq!(tally.served, [id("task-1"), id("task-2")]);
 }
 

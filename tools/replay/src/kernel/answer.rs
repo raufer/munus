@@ -9,7 +9,8 @@
 //! each is answered as none. A measure over a window is the sum
 //! of what the state's verdicts appended to its group, by the kernel's own read of a window,
 //! and a budget is as the last verdict that moved it put it. The revision the answers are read at is the last
-//! entry's, in the space's one generation.
+//! entry's, in the space's one generation. A selection's digest is the text of its seats in their
+//! order, which the kit compares as an id, by what it stands for.
 
 use kernel::ledger;
 use kernel::saying;
@@ -101,6 +102,7 @@ pub fn answer(
         Question::Cursor(key) => into.put::<kind::Cursor>(key.clone(), cursor(space, key)),
         Question::Door(id) => into.put::<kind::Door>(id.clone(), None),
         Question::Revision(()) => into.put::<kind::Revision>((), head(space)),
+        Question::Digest(seats) => into.put::<kind::Digest>(seats.clone(), digest(seats)),
         Question::Made(key) => {
             into.put::<kind::Made>(key.clone(), made(space, handed, &key.0, key.1));
         }
@@ -113,7 +115,6 @@ pub fn answer(
         | Question::Live(_)
         | Question::Nearest(_)
         | Question::Condition(_)
-        | Question::Digest(_)
         | Question::Draw(_) => return Err(unanswered(question)),
     }
     Ok(())
@@ -298,6 +299,13 @@ fn made(space: &Kernel, handed: &mut Handed, word: &Name, n: u32) -> Id {
     let mine = handed.entry(word.0.clone()).or_default();
     *mine = (*mine).max(n);
     Id(format!("{}-{}", word.0, made.saturating_add(u64::from(n))))
+}
+
+/// The digest of a selection: the text of its seats in their order, so that two lists of the same
+/// seats in the same order have one digest, and lists that differ have two (§4.7).
+fn digest(seats: &[Seat]) -> kernel::shape::ledger::Digest {
+    let seats: Vec<String> = seats.iter().map(crate::kernel::spell::text).collect();
+    kernel::shape::ledger::Digest(format!("selection:{}", seats.join(",")))
 }
 
 /// How many holds have begun at the region `at`, that exact region, as the ledger counts them.

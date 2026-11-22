@@ -310,11 +310,11 @@ fn an_observation_lists_the_entries_in_the_order_due_landed_act_and_what_follows
 ///   showings, `working`.
 #[test]
 fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
-    use kernel::saying::send::{self, Send, Sent};
+    use kernel::saying::send::{self, Addressed, Send, Sent};
     use kernel::shape::task::{Custodian, Custody, Milestones, Task, Working};
     let opened = send::opened(
         &Send {
-            to: seat("review", "space"),
+            to: Addressed::Seat(seat("review", "space")),
             content: Digest("x".to_owned()),
             deadline: None,
             expires: None,
@@ -326,6 +326,7 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
             copies: 1,
             set: None,
         },
+        &seat("review", "space"),
         Sent {
             act: Id("act-1".to_owned()),
             author: Author::Plane(kernel::shape::parties::Plane),
@@ -406,13 +407,13 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
 /// - the open set reads open, with no ending, detail or reason, and its line `{"n": 2}`.
 #[test]
 fn a_set_s_read_and_its_head_are_written_in_the_kit_s_words() {
-    use kernel::shape::saying::{Ending, Line, Open, Rest, Set, SetDefault, Tally};
+    use kernel::shape::saying::{Counted, Ending, Line, Open, Rest, Set, SetDefault, Tally};
     let tally = Tally {
         served: vec![Id("task-1".to_owned()), Id("task-2".to_owned())],
-        counted: vec![
+        counted: Counted::Principals(vec![
             Principal(Name("bo".to_owned())),
             Principal(Name("ana".to_owned())),
-        ],
+        ]),
         late: vec![Principal(Name("di".to_owned()))],
     };
     let open = |line, rest, default, tally| {

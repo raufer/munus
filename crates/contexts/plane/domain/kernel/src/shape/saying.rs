@@ -175,9 +175,28 @@ pub struct Tally {
     /// Each copy whose ending was served to the set, in the order served: the set's head, whose
     /// one word is `ending`.
     pub served: Vec<Id>,
-    /// The distinct principals that held to its end a copy completed by an answer, a report or
-    /// attention, in the order counted; it stands as it was at the close.
-    pub counted: Vec<Principal>,
+    /// What counted towards its line, in the order counted; it stands as it was at the close.
+    pub counted: Counted,
     /// The principal of each answer of a copy that had ended, which counts for nothing, in order.
     pub late: Vec<Principal>,
+}
+
+/// What a line counts (§4.7): the copies completed by an answer, a report or attention, each for a
+/// distinct principal among the copies at one seat, and the copies at different addresses each on
+/// its own. Which of the two a set counts is fixed when it opens.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Counted {
+    /// Copies at one seat: each distinct principal that held one to its end.
+    Principals(Vec<Principal>),
+    /// Copies at the addresses of a selection: each address apart, with the principal that held
+    /// its copy to its end.
+    Addresses(Vec<(Seat, Principal)>),
+}
+
+impl Default for Counted {
+    /// Returns the count of copies at one seat, with nothing counted: what a set opens with unless
+    /// its copies are at the addresses of a selection.
+    fn default() -> Self {
+        Self::Principals(Vec::new())
+    }
 }
