@@ -10,8 +10,9 @@ use std::collections::BTreeMap;
 use rusqlite::types::{Value, ValueRef};
 use rusqlite::{Connection, params, params_from_iter};
 use store::Error;
+use store::kept::export::{Kind, Record};
+use store::records::Field;
 
-use super::export::{Field, Kind, Record};
 use crate::cover::{Cover, Covering, fork, number_of};
 use crate::fault::fault;
 use crate::keys::{natural, number};
