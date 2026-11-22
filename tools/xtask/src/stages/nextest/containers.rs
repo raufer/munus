@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What the throwaway servers that the stage starts for some crates' tests share: whether the
+//! tests chosen need one, the container's name and its pinned image, the address Docker publishes
+//! it on, its removal, and Docker's failures in words.
+//!
+//! Each server is a module of its own ([`super::postgres`], [`super::objects`]), which says how its
+//! container is started and asked whether it answers, and gives the tests its address in a
+//! variable of its own. A caller that sets that variable gives its own server, and nothing is
+//! started. With no Docker the stage fails, in words that say what to install or what to set: no
+//! test is passed over.
+
+use crate::affected::Scope;
+use crate::context::Context;
+use crate::doctor::entry;
+use crate::finding::{Outcome, ToolFailure};
+use crate::stage::tool::Tool;
+use crate::system::{Invocation, Output, System};
+
+/// The table of the tool's manifest that pins the images of containers a stage starts.
+pub const IMAGES: &str = "[package.metadata.images]";
+
+/// How many times the stage asks a server whether it answers before it gives up: each asking is
+/// a program run, which takes about a tenth of a second.
+pub const ATTEMPTS: u32 = 600;
+
+/// Holds what one throwaway server is: whose tests need it, how they are given it, its image.
+#[derive(Clone, Copy, Debug)]
+pub struct Kind {
+    /// The word of its container's name.
+    pub word: &'static str,
+    /// What the stage's words call the server.
+    pub server: &'static str,
+    /// The crate whose tests need it.
+    pub needs: &'static str,
+    /// The variable that gives those tests its address, which a caller may set instead.
+    pub variable: &'static str,
+    /// The image's key in [`IMAGES`]: its value is a tag and its digest.
+    pub pin: &'static str,
+    /// The image's repository, before its tag.
+    pub repository: &'static str,
+}
+
+/// Starts a container of a server's pinned image where the tests chosen need one and the caller
+/// gave none: `run` gives the command that starts it from its name and its image, and `ready`
+/// the tests' address once it answers.
+///
+/// # Errors
+///
+/// The stage's outcome, a tool's failure, when Docker is missing or does not start the container,
+/// the image is not pinned, or the server is never ready; a container started is removed first.
+pub fn started(
+    (context, system, scope): (&Context, &dyn System, &Scope),
+    (kind, tool): (&Kind, &Tool),
+    run: &dyn Fn(&str, &str) -> Invocation,
+    ready: &dyn Fn(&str) -> Result<String, Outcome>,
+) -> Result<Server, Outcome> {
+    if !needed(context, scope, kind.needs) {
+        return Ok(Server::Unneeded);
+    }
+    if system.var(kind.variable).is_some() {
+        return Ok(Server::Given);
+    }
+    let Some(image) = pinned(context, system, kind.pin) else {
+        return Err(failed(
+            tool,
+            &format!(
+                "`{IMAGES}` of `{}` holds no `{}`.",
+                context.manifest(),
+                kind.pin
+            ),
+        ));
+    };
+    let name = named(context, kind.word);
+    let image = format!("{}:{image}", kind.repository);
+    let started = run(&name, &image);
+    said(tool, &started, &tool.launch(system, &started)?)?;
+    let server = |url: String| Server::Started {
+        name: name.clone(),
+        variable: kind.variable,
+        url,
+        note: format!(
+            "The tests of `{}` ran on a throwaway {} of `{image}`, which the stage started and \
+             then removed.",
+            kind.needs, kind.server
+        ),
+    };
+    match ready(&name) {
+        Ok(url) => Ok(server(url)),
+        Err(mut outcome) => {
+            outcome.absorb(stopped(context, system, &server(String::new())));
+            Err(outcome)
+        }
+    }
+}
+
+/// Holds that `asked`, run again and again, succeeds within [`ATTEMPTS`] runs.
+///
+/// # Errors
+///
+/// The stage's outcome, a tool's failure, when Docker cannot be run or `asked` never succeeds.
+pub fn answered(
+    system: &dyn System,
+    (kind, tool): (&Kind, &Tool),
+    name: &str,
+    asked: &Invocation,
+) -> Result<(), Outcome> {
+    for _ in 0..ATTEMPTS {
+        if tool.launch(system, asked)?.succeeded() {
+            return Ok(());
+        }
+    }
+    Err(failed(
+        tool,
+        &format!(
+            "The {} of `{name}` did not answer `{}` in {ATTEMPTS} askings.",
+            kind.server,
+            asked.shown()
+        ),
+    ))
+}
+
+/// Names the server some tests take: none needed, the caller's, or a container started here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Server {
+    /// The tests the stage runs hold none that need it.
+    Unneeded,
+    /// The caller set the server's variable.
+    Given,
+    /// A container the stage started.
+    Started {
+        /// The container's name.
+        name: String,
+        /// The variable that gives the tests its address.
+        variable: &'static str,
+        /// The address the tests take, which nothing prints: it may hold the server's keys.
+        url: String,
+        /// What the stage's note says of it.
+        note: String,
+    },
+}
+
+impl Server {
+    /// Returns `invocation`, given the address of a container the stage started.
+    #[must_use]
+    pub fn given(&self, invocation: Invocation) -> Invocation {
+        match self {
+            Self::Started { variable, url, .. } => invocation.with_env(variable, url),
+            Self::Unneeded | Self::Given => invocation,
+        }
+    }
+
+    /// Returns what the stage's note says of the server: the container it started, or nothing.
+    #[must_use]
+    pub fn said(&self) -> Option<String> {
+        match self {
+            Self::Started { note, .. } => Some(note.clone()),
+            Self::Unneeded | Self::Given => None,
+        }
+    }
+}
+
+/// Says whether the tests chosen hold those of the crate named.
+#[must_use]
+pub fn needed(context: &Context, scope: &Scope, name: &str) -> bool {
+    match scope {
+        Scope::Nothing => false,
+        Scope::Workspace => context.packages.iter().any(|package| package.name == name),
+        Scope::Crates(crates) => crates.iter().any(|affected| affected.package == name),
+    }
+}
+
+/// Returns a container's name: the tool's word, the server's and the FNV-1a hash of the build
+/// folder, so that the runs of two checkouts on one machine each start their own, and one
+/// checkout's runs one.
+#[must_use]
+pub fn named(context: &Context, word: &str) -> String {
+    let folder = context.target.to_string_lossy();
+    let hash = folder
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        });
+    format!("munus-verify-{word}-{hash:016x}")
+}
+
+/// Returns an image's tag and digest, as the tool's manifest pins it under `pin`.
+#[must_use]
+pub fn pinned(context: &Context, system: &dyn System, pin: &str) -> Option<String> {
+    let text = system.read(&context.root.join(context.manifest())).ok()?;
+    let (_, value) = entry(&text, IMAGES, pin)?;
+    let value = value.trim().trim_matches('"');
+    (!value.is_empty()).then(|| value.to_owned())
+}
+
+/// Returns the address on `127.0.0.1` that Docker publishes a container's `port` on.
+///
+/// # Errors
+///
+/// The stage's outcome, a tool's failure, when Docker does not answer or gives no such address.
+pub fn published(
+    context: &Context,
+    system: &dyn System,
+    tool: &Tool,
+    (name, port): (&str, &str),
+) -> Result<String, Outcome> {
+    let asked = Invocation::new("docker", &["port", name, port], &context.root);
+    let published = said(tool, &asked, &tool.launch(system, &asked)?)?;
+    published
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with("127.0.0.1:"))
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            failed(
+                tool,
+                &format!(
+                    "`{}` gave no address on `127.0.0.1`: it printed `{}`.",
+                    asked.shown(),
+                    published.trim()
+                ),
+            )
+        })
+}
+
+/// Removes a container the stage started; nothing for any other server.
+#[must_use]
+pub fn stopped(context: &Context, system: &dyn System, server: &Server) -> Outcome {
+    let Server::Started { name, .. } = server else {
+        return Outcome::default();
+    };
+    let tool = Tool::new(
+        "docker",
+        &format!("Remove the container with `docker rm --force {name}`."),
+    );
+    let removal = Invocation::new("docker", &["rm", "--force", name], &context.root);
+    match tool.launch(system, &removal) {
+        Ok(output) => {
+            said(&tool, &removal, &output).map_or_else(|failed| failed, |_| Outcome::default())
+        }
+        Err(failed) => failed,
+    }
+}
+
+/// Returns what a program of Docker printed where it succeeded, or the stage's failure.
+///
+/// # Errors
+///
+/// The stage's outcome, a tool's failure, with the program's last words.
+pub fn said(tool: &Tool, invocation: &Invocation, output: &Output) -> Result<String, Outcome> {
+    if output.succeeded() {
+        return Ok(output.stdout.clone());
+    }
+    Err(failed(
+        tool,
+        &format!(
+            "`{}` did not succeed. It printed: {}",
+            invocation.shown(),
+            output.last_words()
+        ),
+    ))
+}
+
+/// Returns the stage's failure for Docker, with what to do.
+#[must_use]
+pub fn failed(tool: &Tool, message: &str) -> Outcome {
+    Outcome::failed(ToolFailure::new(&tool.name, message, &tool.install))
+}
