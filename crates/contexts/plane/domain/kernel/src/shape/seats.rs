@@ -320,15 +320,30 @@ pub struct Door {
 }
 
 /// **offer**: what one party makes to another, which moves nothing until it is taken (§3.3,
-/// rule 1).
+/// rule 1): whom it is to and what it is of, which is its key. An offer of a seat by `assign` is
+/// a fact of its own, which no entry's effects name (§1.1's table), and which a take of that
+/// seat by that principal reads where the role's `eligible` names whom its declarer or the owner
+/// offers (§3.2); the take moves nothing of it, and nothing in this version ends it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Offer {
-    /// The party that offers.
-    pub by: Party,
-    /// The party it is made to.
-    pub to: Party,
-    /// What is offered: a task or a hold.
-    pub of: Id,
+    /// Whom it is to.
+    pub to: Offeree,
+    /// What it is of.
+    pub of: Offering,
+}
+
+/// Whom an offer is to (§12): closed, a member for each kind of party an offer is made to.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Offeree {
+    /// A principal, named by an `assign` of a seat (§7).
+    Principal(Principal),
+}
+
+/// What an offer is of (§12): closed, a member for each kind of thing offered.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Offering {
+    /// A seat, which an `assign` offers (§3.2, §7).
+    Seat(Seat),
 }
 
 /// **taken**: of a task, that its custody was taken (§3.3, rule 1), as the reply, the

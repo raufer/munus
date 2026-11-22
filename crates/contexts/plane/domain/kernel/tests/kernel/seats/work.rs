@@ -174,7 +174,8 @@ fn bound() -> (World, Id) {
             | Fact::Role(_)
             | Fact::Message(_)
             | Fact::Task(_)
-            | Fact::Gated(_) => None,
+            | Fact::Gated(_)
+            | Fact::Offer(_) => None,
         })
         .unwrap();
     (world, binding)
@@ -257,7 +258,8 @@ fn ending(world: &World, hold: &Id) -> Option<(Time, Ending)> {
             | Fact::Role(_)
             | Fact::Message(_)
             | Fact::Task(_)
-            | Fact::Gated(_),
+            | Fact::Gated(_)
+            | Fact::Offer(_),
         )
         | None => None,
     }

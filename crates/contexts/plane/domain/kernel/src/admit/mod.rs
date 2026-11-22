@@ -5,9 +5,10 @@
 //! is known lets it name: the principal, then the entry under the act's id alone (§8.1, step 2),
 //! then all the act needs at once. Its second half makes the checks in the order of §8.1, each
 //! read taken with [`Round::need`]: the steps every act shares here, and each act's own in its
-//! module: `rule`, `take` of a seat, `send`, with a send that a rule gates, an approval of a gated
-//! act and its pass beside it (§5), and `hold`, and what falls due on the holds an act
-//! names in `due`; what every act on a task shares in `task`, what falls due on its way among it,
+//! module: `rule`, `take` of a seat, with an `assign` of one in `take`'s `offer`, `send`, with a
+//! send that a rule gates, an approval of a gated act and its pass beside it (§5), and `hold`, and
+//! what falls due on the holds an act names in `due`; what every act on a task shares in `task`,
+//! what falls due on its way among it,
 //! a task's end at its deadline after the ends of holds; the acts of a task's holder in
 //! `custody`; its sender's and a redrive in `owed`; `attend`; and a cost's record in `cost`. Each
 //! clause it calls lives in its section's folder. Where a lookup misses, [`nearest`] picks the
@@ -77,6 +78,9 @@ impl Decider for Admit {
             Stated::Answer(id) => custody::endings::answer_reads(made, principal, id, round),
             Stated::Amend(stated) => owed::amend_reads(made, principal, &stated.task, round),
             Stated::Assign(Assigned::Task(id)) => owed::assign_reads(made, principal, id, round),
+            Stated::Assign(Assigned::Seat(stated)) => {
+                take::offer::reads(made, stated, principal, round);
+            }
             Stated::Send(stated) => send::reads(made, stated, principal, now, round),
             Stated::Attend(turn) => attend::reads(made, turn, principal, round),
             Stated::Witness(Witnessed::Cost(stated)) => {
@@ -134,6 +138,9 @@ impl Decider for Admit {
             Stated::Cancel(id) => owed::cancel(made, id, principal, now, round),
             Stated::Amend(stated) => owed::amend(made, stated, principal, now, round),
             Stated::Assign(Assigned::Task(id)) => owed::assign(made, id, principal, now, round),
+            Stated::Assign(Assigned::Seat(stated)) => {
+                take::offer::checks(made, stated, principal, now, round)
+            }
             Stated::Attend(turn) => attend::checks(made, turn, principal, now, round),
             Stated::Witness(Witnessed::Cost(stated)) => {
                 cost::checks(made, stated, principal, now, round)

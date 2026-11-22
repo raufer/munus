@@ -4,7 +4,7 @@
 //! for the repeats guard at that act's pass (§5, §6.7).
 
 use kernel::saying::task;
-use kernel::shape::ledger::{Digest, Fact, Grouped, Id, Name, Time};
+use kernel::shape::ledger::{Digest, Grouped, Id, Name, Time};
 use kernel::shape::parties::Party;
 
 use crate::kernel::Kernel;
@@ -23,10 +23,7 @@ pub fn counted(
     now: Time,
     besides: Option<&Id>,
 ) -> Option<i64> {
-    let tasks = space.state.facts.values().filter_map(|fact| match fact {
-        Fact::Task(task) => Some(task),
-        Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) | Fact::Gated(_) => None,
-    });
+    let tasks = space.state.facts.values().filter_map(super::as_task);
     let count = |found: usize| i64::try_from(found).ok();
     match (name.0.as_str(), group) {
         (
@@ -77,9 +74,6 @@ pub fn counted(
 }
 
 /// The digest of a message's content.
-fn content_of<'a>(space: &'a Kernel, message: &Id) -> Option<&'a Digest> {
-    match space.state.facts.get(message) {
-        Some(Fact::Message(message)) => Some(&message.content),
-        Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_)) | None => None,
-    }
+fn content_of<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Digest> {
+    super::message(space, id).map(|message| &message.content)
 }

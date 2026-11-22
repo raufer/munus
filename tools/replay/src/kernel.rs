@@ -263,7 +263,7 @@ fn reader(space: &Kernel, thing: &Thing) -> Option<Reader> {
                     }),
                     Author::Owner(_) | Author::Plane(_) => None,
                 },
-                Fact::Role(_) => None,
+                Fact::Role(_) | Fact::Offer(_) => None,
             }
         }
     }

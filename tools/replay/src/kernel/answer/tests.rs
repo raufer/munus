@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The driver's answers to the chain in a capacity, to the holds a seat holds, and to the tasks
-//! held under a hold.
+//! The driver's answers to the chain in a capacity, to the holds a seat holds, to the tasks held
+//! under a hold, and to whether a seat is offered to a principal.
 
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{Fact, Generation, Id, Name, Time};
@@ -323,9 +323,12 @@ fn hold_of(space: &Kernel, role: &str, point: &str) -> Id {
             Fact::Hold(Hold::Live(live)) if live.region == Region::Seat(seat(role, point)) => {
                 Some(live.id.clone())
             }
-            Fact::Hold(_) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) => {
-                None
-            }
+            Fact::Hold(_)
+            | Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Gated(_)
+            | Fact::Offer(_) => None,
         })
         .unwrap()
 }
@@ -474,4 +477,44 @@ fn among_bindings_that_cover_a_seat_the_chain_names_the_exact_one_else_the_first
 
     assert_eq!(exact, Some("hold-5".to_owned()));
     assert_eq!(covering, Some("hold-9".to_owned()));
+}
+
+/// The driver answers that a seat is offered to a principal only for the seat and the principal
+/// an assign named, together.
+///
+/// Scenario: a space where the owner declared `desk`, whose seats are no agent's, eligible to its
+/// declarer and to whom it or the owner offers, and assigned `desk/front` to bo (§3.2; §3.3, rule
+/// 1). The driver is asked whether `desk/front` is offered to bo, whether `desk/back` is, and
+/// whether `desk/front` is offered to cy.
+///
+/// Expected behavior:
+/// - `desk/front` to bo: yes;
+/// - `desk/back` to bo: no;
+/// - `desk/front` to cy: no.
+#[test]
+fn a_seat_is_offered_to_a_principal_only_as_an_assign_named_both() {
+    use crate::kernel::tests::{after, unlined};
+    let space = after(
+        &unlined(),
+        &[
+            serde_json::json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "desk", "declaration": {"eligible": "registrant"}}),
+            serde_json::json!({"do": "act", "act": "assign", "by": "owner", "as": null, "seat": "desk/front", "to": "bo"}),
+        ],
+    );
+    let offered = |at: &str, to: &str| {
+        let key = (seat("desk", at), Principal(Name(to.to_owned())));
+        let mut into = Answers::default();
+        answer(
+            &space,
+            &mut Handed::new(),
+            &Question::Offered(key.clone()),
+            &mut into,
+        )
+        .unwrap();
+        into.get::<kind::Offered>(&key).copied()
+    };
+
+    assert_eq!(offered("front", "bo"), Some(true));
+    assert_eq!(offered("back", "bo"), Some(false));
+    assert_eq!(offered("front", "cy"), Some(false));
 }

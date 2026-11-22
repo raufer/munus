@@ -5,8 +5,8 @@
 //! a question the state can hold no answer to yet is answered as the state stands.
 //!
 //! The identity seam answers a credential with the principal of that name. No act that revokes
-//! a principal, offers a seat, pulls a turn, opens a door or declares a meter is built, so the
-//! state holds none of those, and each is answered as none. A measure over a window is the sum
+//! a principal, opens a door or declares a meter is built, so the state holds none of those, and
+//! each is answered as none. A measure over a window is the sum
 //! of what the state's verdicts appended to its group, by the kernel's own read of a window,
 //! and a budget is as the last verdict that moved it put it. The revision the answers are read at is the last
 //! entry's, in the space's one generation.
@@ -62,7 +62,7 @@ pub fn answer(
         Question::Hold(id) => into.put::<kind::Hold>(id.clone(), hold(space, id).cloned()),
         Question::Begun(at) => into.put::<kind::Begun>(at.clone(), begun(space, at)),
         Question::Revoked(key) => into.put::<kind::Revoked>(key.clone(), false),
-        Question::Offered(key) => into.put::<kind::Offered>(key.clone(), false),
+        Question::Offered(key) => into.put::<kind::Offered>(key.clone(), offered(space, key)),
         Question::Holders(seat) => into.put::<kind::Holders>(seat.clone(), holders(space, seat)),
         Question::Overlapping(at) => {
             into.put::<kind::Overlapping>(at.clone(), overlapping(space, at));
@@ -333,8 +333,15 @@ fn overlapping(space: &Kernel, at: &Region) -> Vec<Hold> {
 fn message<'a>(space: &'a Kernel, id: &Id) -> Option<&'a kernel::shape::saying::Message> {
     match space.state.facts.get(id) {
         Some(Fact::Message(message)) => Some(message),
-        Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_)) | None => None,
+        Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_))
+        | None => None,
     }
+}
+
+/// Whether the seat of `key` is offered to its principal by an offer that stands.
+fn offered(space: &Kernel, (seat, principal): &(Seat, Principal)) -> bool {
+    let offer = kernel::seats::offer::of(seat, principal);
+    space.state.offers.contains(&offer)
 }
 
 /// The fault of a question the driver does not answer.
@@ -361,18 +368,12 @@ fn authored(entry: &Entry, principal: &Principal, seat: Option<&Seat>) -> bool {
 
 /// Every hold the state holds, live or ended.
 fn holds(space: &Kernel) -> impl Iterator<Item = &Hold> {
-    space.state.facts.values().filter_map(|fact| match fact {
-        Fact::Hold(hold) => Some(hold),
-        Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) => None,
-    })
+    space.state.facts.values().filter_map(as_hold)
 }
 
 /// A hold by its id.
 fn hold<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Hold> {
-    match space.state.facts.get(id) {
-        Some(Fact::Hold(hold)) => Some(hold),
-        Some(Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_)) | None => None,
-    }
+    space.state.facts.get(id).and_then(as_hold)
 }
 
 /// The tasks a holder has in hand under the hold `id`, whose custody's source it is, in the order
@@ -382,10 +383,7 @@ fn sourced(space: &Kernel, id: &Id) -> Vec<Task> {
         .state
         .facts
         .values()
-        .filter_map(|fact| match fact {
-            Fact::Task(found) => Some(found),
-            Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) | Fact::Gated(_) => None,
-        })
+        .filter_map(as_task)
         .filter(|found| task::custody(found).is_some_and(|custody| custody.source == *id))
         .cloned()
         .collect()
@@ -393,9 +391,22 @@ fn sourced(space: &Kernel, id: &Id) -> Vec<Task> {
 
 /// A task by its id.
 fn found_task<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Task> {
-    match space.state.facts.get(id) {
-        Some(Fact::Task(task)) => Some(task),
-        Some(Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) | Fact::Gated(_)) | None => None,
+    space.state.facts.get(id).and_then(as_task)
+}
+
+/// The hold a fact is, where it is one.
+const fn as_hold(fact: &Fact) -> Option<&Hold> {
+    match fact {
+        Fact::Hold(hold) => Some(hold),
+        Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_) => None,
+    }
+}
+
+/// The task a fact is, where it is one.
+const fn as_task(fact: &Fact) -> Option<&Task> {
+    match fact {
+        Fact::Task(task) => Some(task),
+        Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) | Fact::Gated(_) | Fact::Offer(_) => None,
     }
 }
 

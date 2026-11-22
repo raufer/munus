@@ -20,6 +20,7 @@ use crate::saying::on::{Refuse, Report};
 use crate::saying::parent::Said as Turned;
 use crate::saying::send::Send;
 use crate::seats::end::{Release, Revoke};
+use crate::seats::offer::Assign;
 use crate::seats::take::Take;
 use crate::shape::act::Act;
 use crate::shape::envelope::{Declared, Said};
@@ -98,9 +99,11 @@ pub enum Witnessed {
     Approval(Id),
 }
 
-/// What an `assign` offers (§4.5, §7).
+/// What an `assign` offers (§3.2, §4.5, §7): a seat, to a principal; or a task set aside, again.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Assigned {
+    /// A seat, to a named principal, which may then take it.
+    Seat(Assign),
     /// A task that was set aside, again: a redrive, by the task's id.
     Task(Id),
 }
@@ -176,13 +179,18 @@ impl Stated {
                 i64::try_from(amend.deadline.0).unwrap_or(i64::MAX),
             )],
             Self::Attend(turn) => vec![Said::Name(turn.clone())],
+            Self::Assign(Assigned::Seat(assign)) => vec![
+                Said::Name(assign.seat.role.clone()),
+                Said::Name(assign.seat.point.clone()),
+                Said::Name(assign.to.0.clone()),
+            ],
             Self::Take(Taking::Task(_) | Taking::Amendment(_))
             | Self::Report(_)
             | Self::Answer(_)
             | Self::Refuse(_)
             | Self::Cancel(_)
             | Self::Witness(_)
-            | Self::Assign(_)
+            | Self::Assign(Assigned::Task(_))
             | Self::Release(Releasing::Task(_)) => Vec::new(),
             Self::Release(Releasing::Hold(_)) => vec![Said::Name(Name("released".into()))],
             Self::Revoke(Revoking::Hold(_)) => vec![Said::Name(Name("revoked".into()))],
