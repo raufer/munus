@@ -49,8 +49,9 @@ pub enum Error {
     /// An advance or a record names a value of the anchor that is not after the one it holds.
     AdvanceBehind,
     /// The call names a generation, a revision, a time, an era, or an interval of seats whose
-    /// first or last point is not below 2^63, past what a store's integer holds. It is refused whole, before any other check, and does
-    /// nothing; it is not unavailable, so a retry is refused again.
+    /// first or last point is not below 2^63, past what a store's integer holds; or, to an anchor,
+    /// a count of made ids or a checkpoint's number that is not. It is refused whole, before any
+    /// other check, and does nothing; it is not unavailable, so a retry is refused again.
     TooLarge,
 }
 

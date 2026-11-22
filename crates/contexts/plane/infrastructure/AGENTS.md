@@ -1,10 +1,11 @@
 <!-- begin generated line -->
 The driven side: one adapter for each supplier.
 <!-- end generated line -->
-The layer `infrastructure` of the plane: each crate imports `ports`, `domain` and `utils`, and its one supplier.
+The layer `infrastructure` of the plane: each crate imports `ports`, `domain` and `utils`, and its one supplier where it has one.
 
 ## Map
 
 <!-- begin generated map -->
+- [`anchor-file/`](anchor-file/AGENTS.md): the anchor as a file: the store port's anchor kept in one file outside what a backup of the store restores, written whole and never in place.
 - [`store-embedded/`](store-embedded/AGENTS.md): the embedded store: the store's port kept in SQLite, the one crate that reaches it.
 <!-- end generated map -->
