@@ -215,3 +215,42 @@ fn a_change_that_holds_no_test_of_the_store_on_postgres_starts_nothing() {
     assert_eq!(fake.lines("docker"), Vec::<String>::new(), "{:?}", run.err);
     assert_eq!(fake.found("cargo nextest run", VARIABLE), [None]);
 }
+
+/// Returns a report in which one test of the store on Postgres took `seconds`.
+fn slow(seconds: &str) -> String {
+    format!(
+        r#"<testsuites><testsuite name="munus-store-postgres::store-postgres"><testcase name="groups::slow" classname="munus-store-postgres::store-postgres" time="{seconds}"/></testsuite></testsuites>"#
+    )
+}
+
+/// A test of the store timed again alone runs on the same throwaway Postgres.
+///
+/// Scenario: the change touches the store on Postgres; Docker starts and readies the container,
+/// and nextest's report says one of the store's tests took 5.21 s, so the stage times it again
+/// alone, and that run's report says 5.18 s.
+///
+/// Expected behavior:
+/// - the run timed alone is given the container's address in `MUNUS_TEST_POSTGRES_URL`, as the
+///   first run is;
+/// - the container is removed once, after both.
+#[test]
+fn a_test_of_the_store_timed_again_alone_runs_on_the_same_throwaway_postgres() {
+    let fake = changed(STORE)
+        .with_file("/r/target/nextest/verify/junit.xml", &slow("5.210"))
+        .with_file("/r/target/nextest/verify-alone/junit.xml", &slow("5.180"));
+
+    let run = run("verify --tests", &fake);
+
+    let url = Some("postgresql://munus@127.0.0.1:49153/munus".to_owned());
+    assert_eq!(
+        fake.found("--profile verify-alone", VARIABLE),
+        [url.clone()],
+        "{:?}",
+        run.err
+    );
+    assert_eq!(fake.found("--profile verify ", VARIABLE), [url]);
+    assert_eq!(
+        fake.lines("docker rm"),
+        [format!("docker rm --force {NAME}")]
+    );
+}
