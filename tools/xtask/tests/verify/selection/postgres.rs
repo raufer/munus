@@ -5,7 +5,7 @@
 
 use xtask::finding::Exit;
 
-use crate::fake::{Answer, Fake, MANIFEST, exits, run, tool_lines};
+use crate::fake::{Answer, Fake, MANIFEST, exits, manifest, run, tool_lines};
 
 /// The variable that gives the store's tests their database.
 const VARIABLE: &str = "MUNUS_TEST_POSTGRES_URL";
@@ -13,10 +13,10 @@ const VARIABLE: &str = "MUNUS_TEST_POSTGRES_URL";
 /// The container's name for the build folder `/r/target`.
 const NAME: &str = "munus-verify-postgres-a96e2d8853e09de4";
 
-/// Returns what `cargo metadata --no-deps` prints of a workspace of the tool, pinning the image,
-/// and the store on Postgres.
+/// Returns what `cargo metadata --no-deps` prints of a workspace of the tool and the store on
+/// Postgres; the tool's manifest pins the image.
 fn workspace() -> String {
-    let pins = r#""metadata":{"pins":{"cargo-nextest":"0.9.152","postgres":"16.15@sha256:abc"}}"#;
+    let pins = r#""metadata":{"pins":{"cargo-nextest":"0.9.152"}}"#;
     format!(
         r#"{{"packages":[
         {{"name":"xtask","manifest_path":"{MANIFEST}","dependencies":[],"targets":[{{"kind":["lib"]}}],{pins}}},
@@ -35,6 +35,13 @@ fn changed(path: &str) -> Fake {
         .answering("docker exec", exits(0, ""))
         .answering("docker rm", exits(0, &format!("{NAME}\n")))
         .in_git(&format!("M\0{path}\0"), "")
+        .with_file(
+            MANIFEST,
+            &format!(
+                "{}\n[package.metadata.images]\npostgres = \"16.15@sha256:abc\"\n",
+                manifest("0.13.6")
+            ),
+        )
         .with_file(
             "/r/crates/contexts/plane/infrastructure/store-postgres/Cargo.toml",
             "[package]\nname = \"munus-store-postgres\"\n\n[lints]\nworkspace = true\n",

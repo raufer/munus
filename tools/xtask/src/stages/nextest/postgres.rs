@@ -11,6 +11,7 @@
 
 use crate::affected::Scope;
 use crate::context::Context;
+use crate::doctor::entry;
 use crate::finding::{Outcome, ToolFailure};
 use crate::stage::tool::Tool;
 use crate::system::{Invocation, Output, System};
@@ -21,7 +22,10 @@ pub const VARIABLE: &str = "MUNUS_TEST_POSTGRES_URL";
 /// The crate whose tests need a Postgres.
 pub const CRATE: &str = "munus-store-postgres";
 
-/// The pin of the image, `[package.metadata.pins]`'s `postgres`: a tag and its digest.
+/// The table of the tool's manifest that pins the images of containers a stage starts.
+pub const IMAGES: &str = "[package.metadata.images]";
+
+/// The image's key in [`IMAGES`]: its value is a tag and its digest.
 pub const PIN: &str = "postgres";
 
 /// The port the image's server listens on, inside its container.
@@ -96,6 +100,14 @@ fn named(context: &Context) -> String {
     format!("munus-verify-postgres-{hash:016x}")
 }
 
+/// Returns the image's tag and digest, as the tool's manifest pins it.
+fn pinned(context: &Context, system: &dyn System) -> Option<String> {
+    let text = system.read(&context.root.join(context.manifest())).ok()?;
+    let (_, value) = entry(&text, IMAGES, PIN)?;
+    let value = value.trim().trim_matches('"');
+    (!value.is_empty()).then(|| value.to_owned())
+}
+
 /// Says whether the tests chosen hold those of the store on Postgres.
 fn needed(context: &Context, scope: &Scope) -> bool {
     match scope {
@@ -120,13 +132,10 @@ pub fn started(context: &Context, system: &dyn System, scope: &Scope) -> Result<
         return Ok(Server::Given);
     }
     let tool = docker();
-    let Some(image) = context.pin(PIN) else {
+    let Some(image) = pinned(context, system) else {
         return Err(failed(
             &tool,
-            &format!(
-                "`[package.metadata.pins]` of `{}` holds no `{PIN}`.",
-                context.manifest()
-            ),
+            &format!("`{IMAGES}` of `{}` holds no `{PIN}`.", context.manifest()),
         ));
     };
     let name = named(context);
