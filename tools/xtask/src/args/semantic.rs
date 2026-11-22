@@ -15,9 +15,10 @@
 //!   changed, or every rule when the tier's own code or perch's pin did.
 //!
 //! The rules and their cases are held to their form first ([`rules`]). Perch
-//! is asked only with its key, `PERCH_API_KEY`, which only the workflow
-//! `semantic` on GitHub holds: with no key the tool checks the form, says
-//! what it would judge, and starts no perch ([`perch`]). A break of a rule is
+//! is asked only with its API key, `PERCH_API_KEY`, which only the workflow
+//! `semantic` on GitHub holds, beside the API's endpoint in `PERCH_BASE_URL`:
+//! with no key the tool checks the form, says what it would judge, and
+//! starts no perch ([`perch`]). A break of a rule is
 //! a finding only for a rule its owner approved in [`GATING`], which names
 //! none.
 //!
@@ -38,7 +39,7 @@ use crate::system::System;
 use self::perch::{Answer, Perch};
 use self::rules::{Label, Rule, Tree};
 
-/// The variable that holds perch's key.
+/// The variable that holds perch's API key.
 pub const KEY: &str = "PERCH_API_KEY";
 
 /// The rules whose owner approved them to gate: a break of one is a finding.

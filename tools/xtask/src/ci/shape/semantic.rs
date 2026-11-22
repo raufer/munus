@@ -12,7 +12,8 @@
 //!   or `strategy`;
 //! - the steps of [`SEMANTIC`] stand whole, in their order: the pins read,
 //!   perch installed from its lockfile, and the one step that reads the key
-//!   and asks perch, each its name, its script line for line and its `env:`;
+//!   and asks perch at [`ENDPOINT`], each its name, its script line for line
+//!   and its `env:`;
 //! - no other line of the job names perch or the tier's command.
 //!
 //! `ci-ok` does not read this workflow's run, so nothing here fails a pull
@@ -34,6 +35,11 @@ pub const JOB: &str = "semantic";
 /// The job's condition: a pull request from this repository, by anyone but
 /// Dependabot.
 pub const CONDITION: &str = "${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}";
+
+/// The API's endpoint, which the step that asks perch names in
+/// `PERCH_BASE_URL` beside the API key: without it perch signs in to its own
+/// cloud and reads the key as that sign-in.
+pub const ENDPOINT: &str = "https://api.typesafe.ai/v1/systemone";
 
 /// The table, as its findings name it.
 const TABLE: Table = Table {
@@ -61,6 +67,7 @@ pub const SEMANTIC: [Held; 3] = [
         env: &[
             ("BASE", "${{ github.event.pull_request.base.sha }}"),
             ("PERCH_API_KEY", "${{ secrets.PERCH_API_KEY }}"),
+            ("PERCH_BASE_URL", ENDPOINT),
         ],
     },
 ];

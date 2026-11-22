@@ -7,12 +7,15 @@
 #
 # A maintainer's pull request alone: a fork's run is given no secret, and
 # Dependabot's runs are given Dependabot's, so neither runs a step here. The
-# key is the repository's secret `PERCH_API_KEY`, a Perch Cloud token, read
-# by the one step that runs perch and by no other (`SECRETS` of
-# `tools/xtask/src/release/guarded/minted.rs`). `ci-ok` reads only its own
-# run's jobs, and `main` requires `ci-ok` alone, so nothing here holds a
-# merge back. `cargo xtask ci shape` holds its trigger, its job and the steps
-# that install and ask perch (`tools/xtask/src/ci/shape/semantic.rs`).
+# key is the repository's secret `PERCH_API_KEY`, an API key, read by the one
+# step that runs perch and by no other (`SECRETS` of
+# `tools/xtask/src/release/guarded/minted.rs`). That step names the API's
+# endpoint in `PERCH_BASE_URL`, a value and no secret, since perch without an
+# endpoint signs in to its own cloud and reads the key as that sign-in.
+# `ci-ok` reads only its own run's jobs, and `main` requires `ci-ok` alone, so
+# nothing here holds a merge back. `cargo xtask ci shape` holds its trigger,
+# its job and the steps that install and ask perch, the endpoint among them
+# (`tools/xtask/src/ci/shape/semantic.rs`).
 
 name: semantic
 
@@ -92,6 +95,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           PERCH_API_KEY: ${{ secrets.PERCH_API_KEY }}
+          PERCH_BASE_URL: https://api.typesafe.ai/v1/systemone
         run: cargo xtask semantic --base "$BASE" --format github | tee "$RUNNER_TEMP/semantic"
 
       - name: Say what to read

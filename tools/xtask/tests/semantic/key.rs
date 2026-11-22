@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The guards on perch's key and on what perch answers: no key starts no
-//! perch; the key reaches perch only by inheritance and no line the tool
-//! prints; perch starts with a home of its own and without the variables
-//! that send it elsewhere; another version is a failed tool; and perch's
-//! exit 1, or an answer without the fields read, is never clean.
+//! perch; the key and the endpoint reach perch only by inheritance, and the
+//! key by no line the tool prints; perch starts with a home of its own and
+//! without the variables that choose its model, its account or another key;
+//! another version is a failed tool; and perch's exit 1, or an answer
+//! without the fields read, is never clean.
 
 use xtask::finding::Exit;
 
 use super::{KEY, Machine, PERCH, checked, holding, run, tree};
 
 /// The variables perch must start without, named by the test and not taken
-/// from the tool, so that one taken out of the tool's list is found.
-const REMOVED: [&str; 9] = [
-    "PERCH_BASE_URL",
+/// from the tool, so that one taken out of the tool's list is found, and one
+/// put in it is too: `PERCH_BASE_URL` is not among them, since it names the
+/// API's endpoint that the workflow gives.
+const REMOVED: [&str; 8] = [
     "PERCH_MODEL_ID",
     "PERCH_MAX_QUESTIONS",
     "PERCH_MAX_OPTIONS",
@@ -74,9 +76,11 @@ fn with_no_key_the_form_is_checked_and_no_perch_starts() {
 /// - no program the tool starts is given the sentinel in its command line or
 ///   in a variable it sets;
 /// - every perch starts with `HOME` set to the tier's own folder under the
-///   build folder, and without each of the nine variables that would send
-///   its questions elsewhere, choose its model or its account, or change what
-///   it asks, named here one by one.
+///   build folder, and no other variable set, so that `PERCH_BASE_URL`, the
+///   endpoint, reaches it by inheritance as the key does;
+/// - every perch starts without each of the eight variables that would
+///   choose its model, its account or another key, or change what it asks,
+///   named here one by one, and with no other removed.
 #[test]
 fn the_key_reaches_perch_by_inheritance_and_no_line_the_tool_prints() {
     let spent = format!("1 request  1k tokens in / 10 out  $0.0001 {KEY}");

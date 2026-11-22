@@ -6,11 +6,13 @@
 //! `.perch/package.json` pins, run by `node` from its own file, so that no
 //! other perch on `PATH` answers. It starts with a home of its own, so that
 //! no saved login or `~/.perch/config.toml` of the machine is read, and
-//! without [`REMOVED`], each of which would send its questions, and the key,
-//! to another endpoint or change what it asks. The key it inherits from the
-//! environment the tool was started in; no command line the tool forms or
-//! shows names it, and every text of perch's that the tool passes on has
-//! the key's value taken out.
+//! without [`REMOVED`], each of which would choose its model, its account or
+//! another key, or change what it asks. The API key and the API's endpoint,
+//! `PERCH_API_KEY` and `PERCH_BASE_URL`, it inherits from the environment
+//! the tool was started in, where the workflow `semantic` names both and the
+//! shape holds the endpoint's value; no command line the tool forms or shows
+//! names the key, and every text of perch's that the tool passes on has the
+//! key's value taken out.
 //!
 //! Perch's exit is read as its documents state it: 0 found nothing that
 //! gates, 3 found something, 1 could not run or got no answer, 2 was given a
@@ -34,10 +36,9 @@ pub const MANIFEST: &str = ".perch/package.json";
 /// Where the lockfile's install puts perch, from the root.
 pub const INSTALLED: &str = ".perch/node_modules/@lakeday/perch";
 
-/// The variables perch is started without: those that send its questions
-/// elsewhere, choose its model or its account, or change what it asks.
-pub const REMOVED: [&str; 9] = [
-    "PERCH_BASE_URL",
+/// The variables perch is started without: those that choose its model, its
+/// account or another key, or change what it asks.
+pub const REMOVED: [&str; 8] = [
     "PERCH_MODEL_ID",
     "PERCH_MAX_QUESTIONS",
     "PERCH_MAX_OPTIONS",

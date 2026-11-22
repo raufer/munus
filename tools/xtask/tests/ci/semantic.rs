@@ -12,6 +12,12 @@ use xtask::release::workflows::publish_only_in_the_release;
 /// The workflow, as committed.
 const SEMANTIC: &str = include_str!("../../../../.github/workflows/semantic.yml");
 
+/// The line of the step that asks perch which names the API's endpoint.
+const ENDPOINT: &str = "          PERCH_BASE_URL: https://api.typesafe.ai/v1/systemone\n";
+
+/// The same line naming another endpoint.
+const ELSEWHERE: &str = "          PERCH_BASE_URL: https://elsewhere.invalid/\n";
+
 /// The messages of the shape's and the release stage's findings of the
 /// workflow with `old` replaced by `new`, once.
 fn planted(old: &str, new: &str) -> Vec<String> {
@@ -46,11 +52,13 @@ fn the_semantic_tier_s_workflow_holds_its_shape_and_reaches_its_key_where_stated
 /// Scenario: the committed workflow with one change at a time: another
 /// event beside `pull_request`, `workflow_run` or `pull_request_target`; the
 /// job's condition without the fork's test or without Dependabot's; a grant
-/// to write to pull requests; an `env` on the job; another endpoint in the
-/// step that asks; the ask let through with `|| true`, or asked again with
-/// `--force`; perch fetched by `npx` at no pin; a step beside the held ones
-/// that runs perch; a second job; the workflow's `env:` widened; and the key
-/// given to the step that writes the summary. What varies is the change.
+/// to write to pull requests; an `env` on the job; the API's endpoint in the
+/// step that asks changed to another, or taken out, so that perch would read
+/// the key as a sign-in to its own cloud; the ask let through with
+/// `|| true`, or asked again with `--force`; perch fetched by `npx` at no
+/// pin; a step beside the held ones that runs perch; a second job; the
+/// workflow's `env:` widened; and the key given to the step that writes the
+/// summary. What varies is the change.
 ///
 /// Expected behavior:
 /// - each change gives a finding whose message holds the words beside it in
@@ -89,11 +97,8 @@ fn each_way_of_widening_what_reaches_the_key_or_what_perch_is_asked_is_found() {
             "  semantic:\n    env:\n      PERCH_BASE_URL: https://elsewhere.invalid/\n    if:",
             "states `env`",
         ),
-        (
-            "          PERCH_API_KEY: ${{ secrets.PERCH_API_KEY }}\n",
-            "          PERCH_API_KEY: ${{ secrets.PERCH_API_KEY }}\n          PERCH_BASE_URL: https://elsewhere.invalid/\n",
-            "gives its script another `env:`",
-        ),
+        (ENDPOINT, ELSEWHERE, "gives its script another `env:`"),
+        (ENDPOINT, "", "gives its script another `env:`"),
         (
             ask,
             &ask.replace(" | tee", " || true | tee"),
