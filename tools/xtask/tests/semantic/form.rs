@@ -14,13 +14,14 @@ const NO_KEY: &str = "tool `perch` failed: `PERCH_API_KEY` is not set, so perch 
 /// A rule that gates, or that lacks a case of one label, is a finding at the rule's line.
 ///
 /// Scenario: on a machine with no key, a rule `why` that states `gate: true`
-/// with a breach and a hold, and a rule `lone` that states `gate: false`
-/// with a breach alone.
+/// with a breach and a hold; a rule `bare` that states no `gate` at all,
+/// which perch reads as one that gates, with a breach and a hold; and a rule
+/// `lone` that states `gate: false` with a breach alone.
 ///
 /// Expected behavior:
 /// - `cargo xtask semantic` exits 1;
 /// - it prints one line for each rule, its cases counted and not judged, and
-///   then the two `[semantic]` findings, each at the line of its rule's
+///   then the three `[semantic]` findings, each at the line of its rule's
 ///   `name`, whole;
 /// - its standard error holds the one tool line that says no key is set;
 /// - it starts no perch.
@@ -32,6 +33,12 @@ fn a_rule_that_gates_or_lacks_a_label_of_case_is_a_finding_at_its_line() {
         (".perch/cases/why/good.toml", case("holds", "good")),
         (".perch/rules/lone.yaml", rule("lone", "false")),
         (".perch/cases/lone/bad.toml", case("breach", "bad")),
+        (
+            ".perch/rules/bare.yaml",
+            rule("bare", "false").replace("  gate: false\n", ""),
+        ),
+        (".perch/cases/bare/bad.toml", case("breach", "bad")),
+        (".perch/cases/bare/good.toml", case("holds", "good")),
     ]);
 
     let run = run("semantic", &machine);
@@ -40,8 +47,10 @@ fn a_rule_that_gates_or_lacks_a_label_of_case_is_a_finding_at_its_line() {
     assert_eq!(
         run.out,
         [
+            "bare: 2 cases, 1 breaches and 1 that hold, not judged.",
             "lone: 1 cases, 1 breaches and 0 that hold, not judged.",
             "why: 2 cases, 1 breaches and 1 that hold, not judged.",
+            "[semantic] .perch/rules/bare.yaml:1: The rule `bare` gates: perch reads a rule with no `gate: false` as one whose break fails a run, and no rule gates until its owner approves it in `GATING` of `tools/xtask/src/args/semantic.rs`. — fix: Give the rule `bare` the line `gate: false`; it reports each break, and gates once its measured cases are approved and `GATING` names it.",
             "[semantic] .perch/rules/lone.yaml:1: The rule `lone` holds no case that is a hold under `.perch/cases/lone/`, so how often it judges right cannot be measured. — fix: Add a case labelled `holds` under `.perch/cases/lone/`, from the tree or written to the rule's form, with why it bears its label.",
             "[semantic] .perch/rules/why.yaml:1: The rule `why` gates: perch reads a rule with no `gate: false` as one whose break fails a run, and no rule gates until its owner approves it in `GATING` of `tools/xtask/src/args/semantic.rs`. — fix: Give the rule `why` the line `gate: false`; it reports each break, and gates once its measured cases are approved and `GATING` names it.",
         ]

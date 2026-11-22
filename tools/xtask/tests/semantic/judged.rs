@@ -239,3 +239,80 @@ fn a_break_of_a_rule_approved_to_gate_is_a_finding_and_nothing_else_is() {
     );
     assert_eq!(reported.exit(), Exit::Clean);
 }
+
+/// A break that perch lists of another rule is not counted for the case's rule.
+///
+/// Scenario: a machine with the key, the rule `why` with its breach `bad`
+/// and its hold `good`; perch's check of `bad` lists a break of the rule
+/// `other` alone, 95% sure, and its check of `good` lists none.
+///
+/// Expected behavior:
+/// - `cargo xtask semantic` exits 0;
+/// - it prints `why`'s line, 1 of 2 cases judged right, 0 of 1 breaches
+///   found, 1 of 1 that hold passed;
+/// - its standard error holds the note at the breach, that perch judged it
+///   to hold, whole.
+#[test]
+fn a_break_perch_lists_of_another_rule_is_not_counted_for_the_case_s_rule() {
+    let other = r#"{"path":"tools/a.rs","name":"bad","line":1,"checked":1,"broken":[{"rule":"other","said":"Another.","broken":0.95,"floor":0.7}],"issues":null,"note":null,"clean":false}"#;
+    let machine = holding(&tree())
+        .keyed()
+        .answering("tools/a.rs::bad", (3, other, ""))
+        .answering("tools/a.rs::good", (0, &checked(1, None), ""));
+
+    let run = run("semantic", &machine);
+
+    assert_eq!(run.exit, Exit::Clean, "{:?}", run.err);
+    assert_eq!(
+        run.out,
+        ["why: 1 of 2 cases judged right; 0 of 1 breaches found, 1 of 1 that hold passed."]
+    );
+    assert_eq!(
+        run.err,
+        [
+            "note: [why] .perch/cases/why/bad.toml:1: The case is labelled a breach, and perch judged that it holds. — fix: Read the case beside the rule in `.perch/rules/why.yaml`: reword the rule, or the case's label where it is wrong, and judge the rule again; its measured result goes to its owner before it gates."
+        ]
+    );
+}
+
+/// A finding outranks a far side that did not answer in one run.
+///
+/// Scenario: a machine with the key, the rule `why` with a breach and no
+/// hold, which is a finding of its form; the change since `abc` touches
+/// `tools/a.rs`, and perch's scan of it ends with exit 1.
+///
+/// Expected behavior:
+/// - `cargo xtask semantic --base abc` exits 1, the finding's exit, not 3;
+/// - it prints the `[semantic]` finding of the missing hold on standard
+///   output;
+/// - its standard error holds the one tool line that says perch's far side
+///   did not answer, with perch's last words.
+#[test]
+fn a_finding_outranks_a_far_side_that_did_not_answer() {
+    let machine = Machine::new(&[])
+        .with_file(".perch/rules/why.yaml", &rule("why", "false"))
+        .with_file(".perch/cases/why/bad.toml", &super::case("breach", "bad"))
+        .keyed()
+        .answering("diff --name-status", (0, "M\0tools/a.rs\0", ""))
+        .answering("ls-files", (0, "", ""))
+        .answering("scan --since", (1, "", "perch: no answer"));
+
+    let run = run("semantic --base abc", &machine);
+
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(run.exit.code(), 1);
+    assert_eq!(run.out.len(), 1, "{:?}", run.out);
+    assert!(
+        run.out[0].starts_with(
+            "[semantic] .perch/rules/why.yaml:1: The rule `why` holds no case that is a hold"
+        ),
+        "{:?}",
+        run.out
+    );
+    assert_eq!(
+        run.err,
+        [
+            "tool `perch` failed: Perch's far side did not answer, or perch could not run (exit 1): perch: no answer. — fix: Read the job's log for perch's own words, and run the workflow again; nothing it did not answer was judged."
+        ]
+    );
+}
