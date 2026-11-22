@@ -8,17 +8,14 @@
 //! |---|---|
 //! | `ledger` | one for each member of `store_suite::ledger::Clause`, the clauses of a step |
 //! | `beside` | one for each member of `store_suite::beside::Clause`, what takes no revision |
+//!
+//! A test of either module is named as its clause, its doc opens with the clause's sentence, and
+//! its body is the one line that runs the clause by its member and asserts that it held.
 
 mod beside;
 mod ledger;
 
 use std::fmt::Debug;
-
-/// The text of the tests of the clauses of a step.
-const LEDGER: &str = include_str!("clauses/ledger.rs");
-
-/// The text of the tests of the clauses of what takes no revision.
-const BESIDE: &str = include_str!("clauses/beside.rs");
 
 /// Holds a member of a group's closed sum of clauses, as the suite gives it.
 struct Member {
@@ -30,12 +27,19 @@ struct Member {
     holds: &'static str,
 }
 
+impl Member {
+    /// Returns the body a test of the clause has, with no white space.
+    fn body(&self) -> String {
+        format!("assert_eq!(ran(Clause::{}),Ok(Ran::Held));", self.called)
+    }
+}
+
 /// Holds a test as a module's text writes it.
 struct Written {
     /// The test's name.
     name: String,
-    /// The member of `Clause` its body runs, empty where it names none.
-    member: String,
+    /// Its body, with no white space.
+    body: String,
     /// Its doc's first paragraph, its lines joined by a space.
     opens: String,
 }
@@ -57,7 +61,7 @@ impl Group {
     fn tested(&self, test: &Written) -> Option<&Member> {
         self.members
             .iter()
-            .find(|member| member.called == test.member && member.name == test.name)
+            .find(|member| member.name == test.name && member.body() == test.body)
     }
 
     /// Returns a sentence for each member that no test runs under its clause's name.
@@ -68,32 +72,41 @@ impl Group {
                 !self
                     .tests
                     .iter()
-                    .any(|test| test.member == member.called && test.name == member.name)
+                    .any(|test| test.name == member.name && test.body == member.body())
             })
             .map(|member| {
                 format!(
-                    "The clause `{}` of the group of {} has no test on Postgres: no test of `{}` under its name runs `Clause::{}` — fix: Add the test `{}`, whose body runs `Clause::{}` and whose doc opens with the clause's sentence",
+                    "The clause `{}` of the group of {} has no test on Postgres: no test of `{}` under its name runs `Clause::{}` — fix: Add the test `{}`, whose body is `assert_eq!(ran(Clause::{}), Ok(Ran::Held));` and whose doc opens with the clause's sentence",
                     member.name, self.holds, self.file, member.called, member.name, member.called
                 )
             })
             .collect()
     }
 
-    /// Returns a sentence for each test that is named as no clause of the group, or runs another.
+    /// Returns a sentence for each test that is named as no clause of the group, or that does not
+    /// run its clause as the others do.
     fn unnamed(&self) -> Vec<String> {
         self.tests
             .iter()
             .filter(|test| self.tested(test).is_none())
             .map(|test| {
-                let runs = if test.member.is_empty() {
-                    "no member of `Clause`".to_owned()
-                } else {
-                    format!("`Clause::{}`", test.member)
-                };
-                format!(
-                    "The test `{}` of `{}` names no member of the group of {}: its body runs {runs} — fix: Name the test as the clause its body runs, or remove it",
-                    test.name, self.file, self.holds
-                )
+                self.members
+                    .iter()
+                    .find(|member| member.name == test.name)
+                    .map_or_else(
+                        || {
+                            format!(
+                                "The test `{}` of `{}` names no member of the group of {} — fix: Name the test as the clause its body runs, or remove it",
+                                test.name, self.file, self.holds
+                            )
+                        },
+                        |member| {
+                            format!(
+                                "The test `{}` of `{}` does not run its clause and assert that it held: its body is `{}` — fix: Make its body `assert_eq!(ran(Clause::{}), Ok(Ran::Held));`",
+                                test.name, self.file, test.body, member.called
+                            )
+                        },
+                    )
             })
             .collect()
     }
@@ -130,14 +143,14 @@ fn members<C: Copy + Debug>(
         .collect()
 }
 
-/// Returns each test of a module's text: a function under `#[test]`, its doc above it, and the
-/// first member of `Clause` its body names.
+/// Returns each test of a module's text: a function under an attribute whose path ends in `test`,
+/// with the doc above its attributes and its body.
 fn written(text: &str) -> Vec<Written> {
     let lines: Vec<&str> = text.lines().collect();
     lines
         .iter()
         .enumerate()
-        .filter(|(_, line)| **line == "#[test]")
+        .filter(|(_, line)| line.starts_with("#[") && line.ends_with("test]"))
         .map(|(at, _)| {
             let above: Vec<&str> = lines[..at]
                 .iter()
@@ -156,16 +169,13 @@ fn written(text: &str) -> Vec<Written> {
                 .and_then(|line| line.strip_prefix("fn "))
                 .and_then(|line| line.split_once('('))
                 .map_or("", |(name, _)| name);
-            let member = below
-                .find_map(|line| line.split_once("Clause::"))
-                .map_or_else(String::new, |(_, rest)| {
-                    rest.chars()
-                        .take_while(char::is_ascii_alphanumeric)
-                        .collect()
-                });
+            let body: String = below
+                .flat_map(|line| line.chars())
+                .filter(|letter| !letter.is_whitespace())
+                .collect();
             Written {
                 name: name.to_owned(),
-                member,
+                body,
                 opens: opens.join(" "),
             }
         })
@@ -180,7 +190,7 @@ fn sentence(holds: &str) -> String {
     })
 }
 
-/// Returns the two groups the store builds, each with the tests its file writes.
+/// Returns the two groups the store builds, each with the tests its module writes.
 fn groups() -> [Group; 2] {
     use store_suite::beside::Clause as Beside;
     use store_suite::ledger::Clause as Step;
@@ -189,13 +199,13 @@ fn groups() -> [Group; 2] {
             holds: "a step",
             file: "clauses/ledger.rs",
             members: members(Step::ALL, Step::name, Step::holds),
-            tests: written(LEDGER),
+            tests: written(ledger::TEXT),
         },
         Group {
             holds: "what takes no revision",
             file: "clauses/beside.rs",
             members: members(Beside::ALL, Beside::name, Beside::holds),
-            tests: written(BESIDE),
+            tests: written(beside::TEXT),
         },
     ]
 }
@@ -204,13 +214,13 @@ fn groups() -> [Group; 2] {
 /// theirs names one.
 ///
 /// Scenario: the members of the storage suite's closed sums of the clauses of a step and of what
-/// takes no revision, each with its clause's name and sentence; and the tests of
-/// `clauses/ledger.rs` and `clauses/beside.rs` as the crate holds them, each read as its name, the
-/// member its body runs and its doc's first paragraph.
+/// takes no revision, each with its clause's name and sentence; and the tests of the modules
+/// `ledger` and `beside` as the crate holds them, each read as its name, its body and its doc's
+/// first paragraph.
 ///
 /// Expected behavior:
-/// - each member has a test, named as its clause, whose body runs it;
-/// - each test is named as a clause of its group and runs that clause's member;
+/// - each member has a test, named as its clause, whose body runs it and asserts that it held;
+/// - each test is named as a clause of its group, and its body is that one line;
 /// - each test's doc opens with its clause's sentence.
 #[test]
 fn every_member_of_the_two_groups_has_its_test_under_its_name_and_every_test_names_one() {

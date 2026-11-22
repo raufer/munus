@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Each clause of the storage suite's group of what takes no revision on a real Postgres, a test
 //! of its own named as its clause and run alone by its member, so that each is timed alone. That
-//! every member has its test here is held by `clauses.rs`, which reads this file.
+//! every member has its test here is held by `clauses.rs`, which reads this file's text.
 
 use store_suite::beside::{self, Clause};
 use store_suite::{Broken, Ran};
 
 use crate::factory::{Schemas, runtime};
+
+/// The text of this file, which `clauses.rs` reads to hold that every member has its test here.
+pub const TEXT: &str = include_str!("beside.rs");
 
 /// Returns how a clause of what takes no revision went on places that are each a schema of a
 /// real Postgres, under a word of the clause's own, its place in the group.
