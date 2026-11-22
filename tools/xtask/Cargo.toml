@@ -76,6 +76,9 @@ betterleaks = "sha256:9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b1
 # index of platforms; `doctor` asks none, since no program of the machine says
 # its version. `postgres` is the one the tests of the store on Postgres run on,
 # a throwaway container that the stage `nextest` starts: PostgreSQL 16.15, at
-# the store's floor.
+# the store's floor. `versitygw` is the object store the tests of the anchor as
+# an object run on, a server of S3's protocol that honours its conditional
+# writes, another throwaway container of the same stage.
 [package.metadata.images]
 postgres = "16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d"
+versitygw = "v1.11.0@sha256:8319a530d08d537426e2f855bae5280709795dc73a3f0c347973ef915d6343c5"
