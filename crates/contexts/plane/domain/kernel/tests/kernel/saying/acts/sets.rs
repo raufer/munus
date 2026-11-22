@@ -364,3 +364,69 @@ fn every_copy_ended_with_the_line_unmet_refuses_the_set_and_under_none_it_runs_o
     assert_eq!(closed.tally.counted, Vec::new());
     assert!(matches!(none.1, Some(Set::Open(_))));
 }
+
+/// A set counts each principal once, however many of its copies that principal held to their end.
+///
+/// Scenario: cy sent two copies to `review/space` under `all`; ana takes `task-1` and completes it;
+/// the set as it then stands is told the ending of a second copy that ana also held to its end,
+/// `task-1`'s ending under the id `task-2`, which one copy each keeps any act from making (§4.7,
+/// P6), by `saying::set::told`.
+///
+/// Expected behavior:
+/// - ana is counted once;
+/// - both copies were served to the set's tally.
+#[test]
+fn a_set_counts_a_principal_once_however_many_of_its_copies_it_completed() {
+    let mut world = under(Line::All, Rest::Cancel);
+    takes(&mut world, "ana", "task-1");
+    completes(&mut world, "ana", "task-1").unwrap().unwrap();
+    let mut second = world.task(&id("task-1")).cloned().unwrap();
+    if let Task::Closed(closed) = &mut second {
+        closed.id = id("task-2");
+    }
+
+    let told = munus_kernel::saying::set::told(set(&world, &id("set-1")).unwrap(), &second);
+
+    let tally = munus_kernel::saying::set::tally(&told);
+    assert_eq!(tally.counted, [principal("ana")]);
+    assert_eq!(tally.served, [id("task-1"), id("task-2")]);
+}
+
+/// The copies a close ends move the budget above them as the ending that closed it left it.
+///
+/// Scenario: ana sends bo `x` giving it 10 on `money`; bo takes it, pulls it in its turn `u`, and
+/// under that turn sends two copies to `review/space`, which cy binds, under `one`, giving each 4;
+/// cy takes `task-2` and completes it, which closes the set and ends `task-3` at the close (§1.5,
+/// §4.7).
+///
+/// Expected behavior:
+/// - `task-3` ended `canceled` at the close;
+/// - nothing is allotted, and nothing used, under `task-1`'s budget.
+#[test]
+fn the_copies_a_close_ends_move_the_budget_above_as_the_ending_that_closed_it_left_it() {
+    use munus_kernel::saying::parent::Said as Turned;
+    use munus_kernel::shape::ledger::{Amount, Meter};
+    let mut world = World::new(&["ana", "bo", "cy"], &["cy"]);
+    let bo = seat("agent", "bo");
+    let money = || Meter(crate::talk::name("money"));
+    let given = crate::saying::acts::send(&bo, vec![(money(), Amount(10))]);
+    world.must("ana", Some(seat("agent", "ana")), Stated::Send(given));
+    takes(&mut world, "bo", "task-1");
+    world.pull("bo", &bo, "u", &[&id("task-1")]);
+    let mut copies = lined(&review(), 2, Line::One, Rest::Cancel);
+    if let Stated::Send(send) = &mut copies {
+        send.turn = Some(Turned::Turn(crate::talk::name("u")));
+        send.budget = vec![(money(), Amount(4))];
+    }
+    world.must("bo", Some(bo), copies);
+    takes(&mut world, "cy", "task-2");
+
+    completes(&mut world, "cy", "task-2").unwrap().unwrap();
+
+    assert_eq!(
+        ended(&world, &id("task-3")),
+        Some(Ended::Canceled(Canceled::Close))
+    );
+    let above = world.state.budgets.get(&(id("task-1"), money())).unwrap();
+    assert_eq!((above.allotted, above.used), (Amount(0), Amount(0)));
+}

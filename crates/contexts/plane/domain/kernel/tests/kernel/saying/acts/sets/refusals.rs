@@ -18,6 +18,32 @@ use crate::saying::acts::{AGENTS, bare, refusal, words};
 use crate::saying::world::World;
 use crate::talk::seat;
 
+/// A joined message that states a line stops as not built: a joined message takes none.
+///
+/// Scenario: cy sent two copies to `review/space` under `one`; cy says `x` to `review/space` about
+/// `task-1`, as the task's sender to its address, which joins it, stating the line `one` over its
+/// one copy (§4.3; §4.7, a joined message takes no copies and no line).
+///
+/// Expected behavior:
+/// - it stops as a joined message that states a line.
+#[test]
+fn a_joined_message_that_states_a_line_stops_as_not_built() {
+    let mut world = under(Line::One, Rest::Cancel);
+    let mut said = lined(&review(), 1, Line::One, Rest::Cancel);
+    if let Stated::Send(send) = &mut said {
+        send.about = Some(id("task-1"));
+    }
+
+    let joining = world.act("cy", Some(seat("agent", "cy")), said);
+
+    assert_eq!(
+        joining,
+        Err(NotBuilt(
+            "a joined message that states a line, which it takes none of (§4.7)"
+        ))
+    );
+}
+
 /// A line over a single copy is refused first, then a number above the copies or below one, each
 /// after the copies against the seat's places, and nothing is recorded.
 ///

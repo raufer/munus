@@ -7,7 +7,6 @@ use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::project::{Seen, Thing};
 use munus_kernel::shape::act::{Gated, Waits};
 use munus_kernel::shape::ask::NotBuilt;
-use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{Fact, Outcome, Time};
 use munus_kernel::shape::machine::Reaction;
 use munus_kernel::shape::saying::{Ending, Line, Rest, Set, SetDefault};
@@ -19,26 +18,34 @@ use crate::saying::world::World;
 use crate::talk::{gated, kinds, principal, seat};
 
 /// A set whose deadline has come on an act's way on a copy closes `expired` first, with its
-/// default, and its copies end at the close, `canceled`, or, detached, `expired` at the deadline.
+/// default, due at its deadline, and its copies end at the close, `canceled` at the act's time,
+/// or, detached, `expired` at the deadline.
 ///
 /// Scenario: two spaces where cy sent two copies to `review/space` under `one` with the deadline
-/// 1000, with `rest: cancel` in one and `rest: detach` in the other; at 1000, ana takes `task-1`, a
-/// copy, which names its set (§4.7; §8.1, step 4; §8.2, steps 5 and 6).
+/// 1000, with `rest: cancel` in one and `rest: detach` in the other; at 1200, ana takes `task-1`, a
+/// copy, which names its set (§4.7; §8.1, step 4; §8.2, steps 5 and 6; §1.1, a reaction's `due`).
 ///
 /// Expected behavior:
 /// - the take is refused `closed`, after the plane's `close` of `set-1` `expired`, due at 1000, and
 ///   the `end` of each copy;
 /// - `set-1` is closed `expired` with its default `stop`;
-/// - under `cancel` each copy ended `canceled` at the close, its `end` due at the act's time;
-/// - under `detach` each copy ended `expired`, its `end` due at the set's deadline.
+/// - under `cancel` each copy ended `canceled` at the close, its `end` due at 1200, the act's time;
+/// - under `detach` each copy ended `expired`, its `end` due at 1000, the set's deadline.
 #[test]
 fn a_set_whose_deadline_came_closes_expired_on_an_act_s_way_and_ends_its_copies() {
-    for (rest, ending, said) in [
-        (Rest::Cancel, Ended::Canceled(Canceled::Close), "canceled"),
-        (Rest::Detach, Ended::Expired, "expired"),
+    let close = munus_kernel::shape::act::Act::Reaction(Reaction::Close);
+    let end = munus_kernel::shape::act::Act::Reaction(Reaction::End);
+    for (rest, ending, said, due) in [
+        (
+            Rest::Cancel,
+            Ended::Canceled(Canceled::Close),
+            "canceled",
+            Time(1_200),
+        ),
+        (Rest::Detach, Ended::Expired, "expired", Time(1_000)),
     ] {
         let mut world = under(Line::One, rest);
-        world.now = Time(1_000);
+        world.now = Time(1_200);
 
         let took = world.act(
             "ana",
@@ -47,44 +54,17 @@ fn a_set_whose_deadline_came_closes_expired_on_an_act_s_way_and_ends_its_copies(
         );
 
         assert_eq!(took, Ok(Err(refusal("closed"))), "{rest:?}");
-        let fell: Vec<(String, Vec<Said>, Outcome)> = world.state.entries
-            [world.state.entries.len() - 3..]
+        let fell: Vec<_> = world.state.entries[world.state.entries.len() - 3..]
             .iter()
-            .map(|entry| {
-                (
-                    format!("{:?}", entry.act),
-                    entry.declared.said.clone(),
-                    entry.outcome,
-                )
-            })
+            .map(|entry| (entry.act, entry.declared.said.clone(), entry.outcome))
             .collect();
+        let at = |time| Outcome::Applied { due: time };
         assert_eq!(
             fell,
             [
-                (
-                    format!(
-                        "{:?}",
-                        munus_kernel::shape::act::Act::Reaction(Reaction::Close)
-                    ),
-                    vec![bare("expired")],
-                    Outcome::Applied { due: Time(1_000) },
-                ),
-                (
-                    format!(
-                        "{:?}",
-                        munus_kernel::shape::act::Act::Reaction(Reaction::End)
-                    ),
-                    vec![bare(said)],
-                    Outcome::Applied { due: Time(1_000) },
-                ),
-                (
-                    format!(
-                        "{:?}",
-                        munus_kernel::shape::act::Act::Reaction(Reaction::End)
-                    ),
-                    vec![bare(said)],
-                    Outcome::Applied { due: Time(1_000) },
-                ),
+                (close, vec![bare("expired")], at(Time(1_000))),
+                (end, vec![bare(said)], at(due)),
+                (end, vec![bare(said)], at(due)),
             ],
             "{rest:?}"
         );
@@ -96,6 +76,75 @@ fn a_set_whose_deadline_came_closes_expired_on_an_act_s_way_and_ends_its_copies(
             assert_eq!(ended(&world, &id(copy)), Some(ending), "{rest:?}");
         }
     }
+}
+
+/// A copy returned to its seat on an act's way, by the end of the hold it was in hand under, is
+/// ended at its set's close as that return left it.
+///
+/// Scenario: the owner declares `team`, a seat that parties hold, of two places, whose holds end at
+/// a term of 500; ana binds `team/space` as `agent/ana`; cy sends two copies there under `one` with
+/// the deadline 1000; ana takes `task-2`; then at 1000 ana takes `task-1`, and on its way her binding
+/// ends at its term, returning `task-2` to its seat, and the set's deadline comes (§3.3, rule 5;
+/// §4.7; §8.1, step 4).
+///
+/// Expected behavior:
+/// - the take is refused `closed`;
+/// - `task-2` ended `canceled` at the close, its custody under ana's binding ended by the return,
+///   and none by the ending.
+#[test]
+fn a_copy_returned_on_the_act_s_way_is_ended_at_the_close_as_its_return_left_it() {
+    let mut world = World::new(&AGENTS, &[]);
+    let mut team = crate::talk::declaration();
+    team.keys = false;
+    team.places = Some(munus_kernel::shape::seats::Places {
+        lower: 1,
+        upper: Some(2),
+    });
+    team.eligible = Some(munus_kernel::shape::seats::Eligible::Any);
+    team.term = Some(Time(500));
+    world.must(
+        "owner",
+        None,
+        Stated::Rule(munus_kernel::acts::rule::Rule::Role {
+            name: crate::talk::name("team"),
+            declaration: team,
+        }),
+    );
+    let space = seat("team", "space");
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Take(Taking::Seat(munus_kernel::seats::take::Take {
+            seat: space.clone(),
+            incarnation: None,
+        })),
+    );
+    world.must(
+        "cy",
+        Some(seat("agent", "cy")),
+        lined(&space, 2, Line::One, Rest::Cancel),
+    );
+    takes(&mut world, "ana", "task-2");
+    world.now = Time(1_000);
+
+    let took = world.act(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Take(Taking::Task(id("task-1"))),
+    );
+
+    assert_eq!(took, Ok(Err(refusal("closed"))));
+    let found = world.task(&id("task-2")).unwrap();
+    assert_eq!(
+        ended(&world, &id("task-2")),
+        Some(Ended::Canceled(Canceled::Close))
+    );
+    let changed: Vec<_> = munus_kernel::saying::task::history(found)
+        .formers
+        .iter()
+        .map(|former| former.changed)
+        .collect();
+    assert_eq!(changed, [munus_kernel::shape::task::Changed::Returned]);
 }
 
 /// An answer of a copy that ended keeps its principal in its set's `late`, and counts for nothing.
@@ -291,16 +340,33 @@ fn a_set_is_read_by_its_sender() {
     assert_eq!(seen, Seen::Set(set(&world, &id("set-1")).unwrap()));
 }
 
+/// A set is read by no seat but its sender's: another stakeholder's read stops as not built.
+///
+/// Scenario: cy sent two copies to `review/space` under `one`; ana, who binds `review/space`,
+/// reads `set-1` as `agent/ana` (§8.3; §4.7, a set is owed to its sender).
+///
+/// Expected behavior:
+/// - the read stops as one of a seat other than the reader's own.
+#[test]
+#[should_panic(expected = "a reader that reads a seat other than its own")]
+fn a_set_is_read_by_no_seat_but_its_sender_s() {
+    let world = under(Line::One, Rest::Cancel);
+
+    world.seen("ana", &seat("agent", "ana"), Thing::Set(id("set-1")));
+}
+
 /// A send under a line names its set's id in its first half, and an act on a copy names the set,
 /// its root's copies and what waits on it once the copy is known.
 ///
 /// Scenario: ana and bo bind `review/space`; the rounds of cy's send of two copies there under
-/// `one`; then, the send made, the rounds of ana's take of `task-1` (the kernel's two halves; §4.7).
+/// `one`; then, the send made, the rounds of ana's take of `task-1` and of cy's cancel of it (the
+/// kernel's two halves; §4.7).
 ///
 /// Expected behavior:
 /// - the send's fourth round names the ids of its second copy and of its set, once the address's
 ///   role is known, beside the turn its registration has open;
-/// - the take's fourth round names `Copies`, `Set` and `Waiting` beside the binding's reads.
+/// - the take's fourth round names `Copies`, `Set` and `Waiting` beside the binding's reads;
+/// - the cancel's fourth round names `Set`, `Copies` and `Waiting`.
 #[test]
 fn a_send_under_a_line_and_an_act_on_a_copy_name_the_set_s_reads_in_their_first_half() {
     let fresh = World::new(&AGENTS, &AGENTS[..2]);
@@ -315,6 +381,11 @@ fn a_send_under_a_line_and_an_act_on_a_copy_name_the_set_s_reads_in_their_first_
         "ana",
         Some(seat("agent", "ana")),
         Stated::Take(Taking::Task(id("task-1"))),
+    );
+    let canceling = sent.rounds(
+        "cy",
+        Some(seat("agent", "cy")),
+        Stated::Cancel(munus_kernel::acts::Canceling::Task(id("task-1"))),
     );
 
     assert_eq!(
@@ -333,6 +404,15 @@ fn a_send_under_a_line_and_an_act_on_a_copy_name_the_set_s_reads_in_their_first_
             "Entry",
             "Chain Role Task Revision",
             "Copies Set Waiting Role Chain"
+        ]
+    );
+    assert_eq!(
+        kinds(&canceling),
+        [
+            "Principal",
+            "Entry",
+            "Chain Role Task Revision",
+            "Set Copies Waiting"
         ]
     );
 }
