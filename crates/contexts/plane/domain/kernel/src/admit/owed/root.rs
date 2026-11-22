@@ -54,13 +54,12 @@ pub fn cancel(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
+    let at = *round.need::<kind::Revision>(())?;
     let attending = match task::acting(made, principal, round)? {
         Ok(attending) => attending,
         Err(refusal) => return Ok(refusal),
     };
-    let at = *round.need::<kind::Revision>(())?;
     let mut fallen = fallen::chained(&attending, at, now, round)?;
-    let lapsed = fallen.ended(&attending.registration().id);
     if round.need::<kind::Message>(id.clone())?.is_none() {
         return Err(Stop::NotBuilt(NotBuilt(
             "an act on a message that does not exist",
@@ -72,7 +71,7 @@ pub fn cancel(
         fallen = after;
         copies.push(copy);
     }
-    if lapsed {
+    if fallen.ended(&attending.registration().id) {
         return Ok(fallen.carried(refused("not_holder", None)));
     }
     let Some(first) = copies.first() else {
