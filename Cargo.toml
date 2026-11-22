@@ -11,6 +11,7 @@ members = [
     "crates/cli/cli",
     "crates/contexts/plane/infrastructure/anchor-file",
     "crates/contexts/plane/infrastructure/store-embedded",
+    "crates/contexts/plane/infrastructure/store-postgres",
     "crates/contexts/plane/ports/store",
     "crates/contexts/plane/ports/store-suite",
     "crates/contexts/plane/domain/kernel",

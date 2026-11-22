@@ -17,6 +17,7 @@ use xtask::stages::graph::Graph;
 use crate::fake::{Answer, Fake, MANIFEST, Run, exits, run};
 
 mod kit;
+mod postgres;
 mod pytest;
 mod reads;
 mod replay;

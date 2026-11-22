@@ -325,3 +325,43 @@ mod tests {
         assert!(text.contains("[package]"));
     }
 }
+
+/// Calls Postgres's driver in each way that prepares a statement or names a portal.
+pub async fn pooled(client: &tokio_postgres::Client, transaction: &tokio_postgres::Transaction<'_>) {
+    let _ = client.prepare("").await;
+    let _ = client.prepare_typed("", &[]).await;
+    let _ = client.query("", &[]).await;
+    let _ = client.query_scalar::<i64, _>("", &[]).await;
+    let _ = client.query_one("", &[]).await;
+    let _ = client.query_one_scalar::<i64, _>("", &[]).await;
+    let _ = client.query_opt("", &[]).await;
+    let _ = client.query_opt_scalar::<i64, _>("", &[]).await;
+    let _ = client.query_raw("", std::iter::empty::<i64>()).await;
+    let _ = client.execute("", &[]).await;
+    let _ = client.execute_raw("", std::iter::empty::<i64>()).await;
+    let _ = client.copy_in::<_, &'static [u8]>("").await;
+    let _ = client.copy_out("").await;
+    let _ = transaction.prepare("").await;
+    let _ = transaction.prepare_typed("", &[]).await;
+    let _ = transaction.query("", &[]).await;
+    let _ = transaction.query_one("", &[]).await;
+    let _ = transaction.query_opt("", &[]).await;
+    let _ = transaction.query_raw("", std::iter::empty::<i64>()).await;
+    let _ = transaction.execute("", &[]).await;
+    let _ = transaction.execute_raw("", std::iter::empty::<i64>()).await;
+    let _ = transaction.copy_in::<_, &'static [u8]>("").await;
+    let _ = transaction.copy_out("").await;
+    let _ = transaction.bind_raw("", std::iter::empty::<i64>()).await;
+    if let Ok(portal) = transaction.bind("", &[]).await {
+        let _ = transaction.query_portal(&portal, 0).await;
+        let _ = transaction.query_portal_raw(&portal, 0).await;
+    }
+    let _ = tokio_postgres::GenericClient::prepare(client, "").await;
+    let _ = tokio_postgres::GenericClient::prepare_typed(client, "", &[]).await;
+    let _ = tokio_postgres::GenericClient::query(client, "", &[]).await;
+    let _ = tokio_postgres::GenericClient::query_one(client, "", &[]).await;
+    let _ = tokio_postgres::GenericClient::query_opt(client, "", &[]).await;
+    let _ = tokio_postgres::GenericClient::query_raw(client, "", std::iter::empty::<i64>()).await;
+    let _ = tokio_postgres::GenericClient::execute(client, "", &[]).await;
+    let _ = tokio_postgres::GenericClient::execute_raw(client, "", std::iter::empty::<i64>()).await;
+}

@@ -71,3 +71,11 @@ jscpd = "sha256:a19d719331b21a047a7537f982566dabcf6d6e5f51581c3b80d9c420979cc92c
 pnpm = "sha256:d4ac2a22e45b50da881855ea6a3734cf83f984eb5fba7163c3f07492fa43c2b0"
 uv = "sha256:f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645"
 betterleaks = "sha256:9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"
+
+# The images of containers a stage starts, each by a tag and the digest of its
+# index of platforms; `doctor` asks none, since no program of the machine says
+# its version. `postgres` is the one the tests of the store on Postgres run on,
+# a throwaway container that the stage `nextest` starts: PostgreSQL 16.15, at
+# the store's floor.
+[package.metadata.images]
+postgres = "16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d"

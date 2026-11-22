@@ -214,6 +214,8 @@ const CASES: &[Case] = &[
     ),
 ];
 
+mod pooled;
+
 /// Every planted fault is one finding with its fix, and the run exits 1.
 ///
 /// Scenario: a planted crate holds one fault for each lint of the workspace's
@@ -237,7 +239,11 @@ fn every_planted_fault_is_one_finding_with_its_fix_and_the_run_exits_one() {
     let run = run("verify --fast", &fake);
 
     assert_eq!(run.exit, Exit::Findings);
-    let expected: Vec<&str> = CASES.iter().map(|case| case.finding).collect();
+    let expected: Vec<&str> = CASES
+        .iter()
+        .chain(pooled::CASES)
+        .map(|case| case.finding)
+        .collect();
     assert_eq!(run.out, expected);
 }
 
@@ -251,7 +257,7 @@ fn every_planted_fault_is_one_finding_with_its_fix_and_the_run_exits_one() {
 ///   in the planted manifest, holds the fault that the case plants.
 #[test]
 fn each_case_s_finding_points_at_its_planted_line() {
-    for case in CASES {
+    for case in CASES.iter().chain(pooled::CASES) {
         let (head, _) = case
             .finding
             .split_once(": ")
@@ -329,7 +335,8 @@ fn every_lint_of_the_table_has_a_case_that_must_fail_and_every_case_a_lint() {
 /// and the table of cases.
 ///
 /// Expected behavior:
-/// - `clippy.toml` disallows five methods;
+/// - `clippy.toml` disallows forty methods: five of the standard library and
+///   thirty-five calls of Postgres's driver;
 /// - for each, a case's finding says that the method is a disallowed one.
 #[test]
 fn every_disallowed_method_has_a_case_that_must_fail() {
@@ -338,12 +345,15 @@ fn every_disallowed_method_has_a_case_that_must_fail() {
         .filter_map(|line| line.split_once("path = \"")?.1.split_once('"'))
         .map(|(path, _)| path)
         .collect();
-    assert_eq!(methods.len(), 5);
+    assert_eq!(methods.len(), 40);
 
     for method in methods {
         let named = format!("Use of a disallowed method `{method}`.");
         assert!(
-            CASES.iter().any(|case| case.finding.contains(&named)),
+            CASES
+                .iter()
+                .chain(pooled::CASES)
+                .any(|case| case.finding.contains(&named)),
             "`{method}` has no case that must fail"
         );
     }

@@ -13,3 +13,4 @@ workspace = true
 
 [dependencies]
 itoa = "1.0.19"
+tokio-postgres = { version = "=0.7.18", default-features = false }

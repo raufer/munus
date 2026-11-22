@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# An adapter of the plane: it imports the store's port and the kernel of the
+# workspace, and Postgres's driver, its one supplier (MAP-006).
+[package]
+name = "munus-store-postgres"
+description = "The store on Postgres: the store's port kept in a schema of a database it is given, the one crate that reaches Postgres."
+# An internal crate: it promises no stable interface, and is numbered
+# `0.0.N` with the other internal crates, as `packaging/release.toml` says.
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+[dependencies]
+kernel.workspace = true
+store.workspace = true
+# The driver. `runtime` connects over TCP through Tokio and nothing else: the
+# default features would add a crate of `futures` the store does not use, and
+# TLS waits for the settings that give it.
+tokio-postgres = { version = "=0.7.18", default-features = false, features = ["runtime"] }
+# The runtime the driver's connection runs on, and the lock a handle's one
+# connection is held under across a call.
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "sync"] }
+
+[dev-dependencies]
+# The storage suite, which the store's tests run clause by clause.
+store-suite.workspace = true
