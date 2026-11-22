@@ -16,10 +16,10 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use store::kept::anchor as format;
 use store::{Anchored, Error};
 
 use crate::disk::Disk;
-use crate::format;
 use crate::unopened::Unopened;
 
 /// Holds where an anchor's files are: the file, its folder, its lock file and the file it is

@@ -11,7 +11,7 @@ The crate `store`, a port of the plane: it imports `kernel` alone of the workspa
 - **The port carries the bytes the plane writes and the kernel's keys, never a type of the wire,** so that the store neither reads nor writes the published spelling. Held by MAP-001.
 - **A store has no expiry of its own: a fact ends only by an entry,** because an entry records everything the plane decided (§9, clause 10). Held by the storage suite.
 - **Nothing in the anchor goes back:** `store::Anchor::advance` and `store::Anchor::record` refuse a value that is not after the one that stands, and write nothing, so that no restore brings an old generation back or makes an id twice; every anchor applies `store::Anchored::advanced` and `store::Anchored::recorded` and writes what they return, so the rule has one implementation. Held by `tests/store/rule.rs` and `tests/store/anchor.rs`.
-- **What every store keeps alike and that names no database is `store::kept`:** the keys' forms, the index's rows and searches, a step's form in the port's order, an export's records, so two stores keep a key one way, refuse in one order and read each other's export. Held by `src/kept/`'s tests.
+- **What every store keeps alike and that names no database is `store::kept`:** the keys' forms, the index's rows and searches, a step's form in the port's order, an export's records, an anchor's form, so two stores keep a key one way, refuse in one order and read each other's export, and two anchors one form. Held by `src/kept/`'s tests.
 - **A store says what it lacks,** through `store::Store::lacks`, so that the storage suite runs the groups that match. Held by `tests/store/capability.rs`.
 
 ## Language

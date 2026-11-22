@@ -24,11 +24,11 @@ mod parent;
 
 use std::path::{Path, PathBuf};
 
+use store::kept::anchor as format;
 use store::{Anchored, Checkpoint};
 
 use self::parent::{Tally, run, whole};
 use crate::FileAnchor;
-use crate::format;
 
 /// The variable that names the anchor's file a child opens; a process started with it is a child.
 const PLACE: &str = "MUNUS_ANCHOR_CHILD_PLACE";

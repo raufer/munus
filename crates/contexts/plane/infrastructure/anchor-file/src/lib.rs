@@ -16,12 +16,10 @@
 //! | `anchor` | the anchor, its making and its opening |
 //! | `unopened` | why an anchor's file was not made or opened |
 //! | `write` | the one write, under the lock, by a new file renamed over the old |
-//! | `format` | the file's bytes: what an anchor holds, in the port's form of records |
 //! | `disk` | the calls of the file system the anchor makes, and the real ones |
 
 mod anchor;
 mod disk;
-mod format;
 #[cfg(test)]
 mod kills;
 mod unopened;
