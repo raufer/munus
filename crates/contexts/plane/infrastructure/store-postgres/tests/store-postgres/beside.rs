@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the store keeps of a step that the suite does not ask: a fact named twice in one step at
-//! its last state, each seat's head advanced by the times a step names it, and every name the
-//! kernel can make, kept and found in the order of its bytes.
+//! its last state, each seat's head advanced by the times a step names it, every name the kernel
+//! can make, kept and found in the order of its bytes; and the read by due time and a signal's
+//! move of a due time, whose clauses are the courier's group, which this store does not build.
 
-use kernel::shape::ledger::Id;
+use kernel::shape::ledger::{Id, Signal, Space, Time};
 use kernel::shape::parties::Party;
 use kernel::shape::seats::Region;
 use store::kept::keys;
-use store::{By, Commit, Keys, Ledger, Read};
+use store::{Beside, By, Commit, Kept, Keys, Ledger, Read};
 
 use crate::factory::{connected, named, opened, quoted, runtime};
-use crate::fixture::{fact, head, home, seat, step};
+use crate::fixture::{fact, head, home, name, seat, step};
 
 /// Returns the ids a read found, in its order.
 fn ids(read: &Read) -> Vec<&str> {
@@ -159,5 +160,109 @@ fn every_name_the_kernel_can_make_is_kept_and_found_in_the_order_of_its_bytes() 
         assert_eq!(landed, Ok(Commit::Landed(head(1))));
         assert_eq!(ids(&party), ["Z", "a", "a\u{0}", "b", "é"]);
         assert_eq!(ids(&entry), ["entry\u{0}id"]);
+    });
+}
+
+/// Returns the keys of a fact due at `at`, or never.
+fn due(at: Option<u64>) -> Keys {
+    Keys {
+        due: at.map(Time),
+        ..Keys::default()
+    }
+}
+
+/// A read by due time answers the facts of the space due by it, the earliest first.
+///
+/// Scenario: one step writes the facts `ten`, due at 10, `five`, due at 5, and `never`, due at no
+/// time; a step of the space `b` writes `other`, due at 1 (§8.2). The courier's group, which holds
+/// this read, is not built here, so the store's own test holds it.
+///
+/// Expected behavior:
+/// - by 4 nothing is due;
+/// - by 5, `five`; by 10 and by 100, `five` then `ten`;
+/// - `never` and the other space's fact are never answered.
+#[test]
+fn a_read_by_due_time_answers_the_facts_of_the_space_due_by_it_the_earliest_first() {
+    runtime().block_on(async {
+        let (_place, store) = opened("due").await;
+        let mut written = step(0, &["dues"]);
+        written.facts = vec![
+            fact("ten", "ten", due(Some(10))),
+            fact("five", "five", due(Some(5))),
+            fact("never", "never", due(None)),
+        ];
+        let mut elsewhere = step(0, &["elsewhere"]);
+        elsewhere.space = Space(name("b"));
+        elsewhere.facts = vec![fact("other", "other", due(Some(1)))];
+        store.commit(written).await.unwrap();
+        store.commit(elsewhere).await.unwrap();
+
+        let mut found = Vec::new();
+        for by in [4, 5, 10, 100] {
+            let read = store.read(&home(), By::Due(Time(by))).await.unwrap();
+            found.push(ids(&read).join(" "));
+        }
+
+        assert_eq!(found, ["", "five", "five ten", "five ten"]);
+    });
+}
+
+/// A signal moves a fact's due time only where it stands and nothing moved the fact since the
+/// signal was decided.
+///
+/// Scenario: a step writes `f`, due at 10, and `g`, due at no time; heartbeats about `f` are kept,
+/// due at 20 and decided at that step, then due at 5 decided at a revision the space does not
+/// hold; one about `g`, due at 3; then a second step moves `f`, due at 30, and a heartbeat decided
+/// at the first step comes, due at 7 (§8.2; `store::Beside::keep`).
+///
+/// Expected behavior:
+/// - after the first heartbeat `f` is due by 20 and not by 15;
+/// - the heartbeat decided at a revision the space does not hold moves nothing, and the one
+///   about `g` gives it no due time;
+/// - after the second step the late heartbeat moves nothing: `f` is due by 30 and not by 29.
+#[test]
+fn a_signal_moves_a_fact_s_due_time_only_where_it_stands_and_nothing_moved_it_since() {
+    runtime().block_on(async {
+        let (_place, store) = opened("moves").await;
+        let mut first = step(0, &["first"]);
+        first.facts = vec![fact("f", "f", due(Some(10))), fact("g", "g", due(None))];
+        store.commit(first).await.unwrap();
+        let beat = |about: &str, at: u64, decided: u64| {
+            let store = &store;
+            let about = Id(about.to_owned());
+            async move {
+                let kept = Kept {
+                    at: Time(at),
+                    value: b"beat".to_vec(),
+                    due: Some(Time(at)),
+                };
+                store
+                    .keep(&home(), Signal::Heartbeat, &about, kept, head(decided))
+                    .await
+                    .unwrap();
+            }
+        };
+        let due_by = |by: u64| {
+            let store = &store;
+            async move {
+                let read = store.read(&home(), By::Due(Time(by))).await.unwrap();
+                ids(&read).join(" ")
+            }
+        };
+
+        beat("f", 20, 1).await;
+        let moved = [due_by(15).await, due_by(20).await];
+        beat("f", 5, 9).await;
+        beat("g", 3, 1).await;
+        let kept = [due_by(19).await, due_by(20).await];
+        let mut second = step(1, &["second"]);
+        second.facts = vec![fact("f", "f", due(Some(30)))];
+        store.commit(second).await.unwrap();
+        beat("f", 7, 1).await;
+        let late = [due_by(29).await, due_by(30).await];
+
+        assert_eq!(moved, [String::new(), "f".to_owned()]);
+        assert_eq!(kept, [String::new(), "f".to_owned()]);
+        assert_eq!(late, [String::new(), "f".to_owned()]);
     });
 }
