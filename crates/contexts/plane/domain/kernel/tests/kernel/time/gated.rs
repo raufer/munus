@@ -173,6 +173,8 @@ fn a_gated_send_draws_its_budget_at_its_admission_and_is_refused_past_what_is_le
             budget: vec![(money(), Amount(amount))],
             turn,
             parent: None,
+            about: None,
+            reply_by: None,
         })
     };
     let mut world = crate::saying::world::World::new(&["ana", "bo", "cy"], &[]);

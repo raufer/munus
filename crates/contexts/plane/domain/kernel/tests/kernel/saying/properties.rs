@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The properties of saying and owing that this section holds (§11): P2, P4 and P11, each a plain
-//! function over a state, or over a state and the one before it, which states its terms itself
-//! and asks no function of the kernel what they mean. A walk through the deciders calls them after
-//! each step.
+//! The properties of saying and owing that this section holds (§11): P2, P4, P11, P12 and P16,
+//! each a plain function over a state, or over a state and the one before it, which states its
+//! terms itself and asks no function of the kernel what they mean. A walk through the deciders
+//! calls them after each step.
+
+use std::collections::BTreeSet;
 
 use munus_kernel::ledger::State;
 use munus_kernel::shape::act::Act;
-use munus_kernel::shape::envelope::Said;
+use munus_kernel::shape::envelope::{Label, Said};
 use munus_kernel::shape::ledger::{Entry, Fact, Id};
 use munus_kernel::shape::machine::Reaction;
-use munus_kernel::shape::parties::Author;
-use munus_kernel::shape::task::Task;
+use munus_kernel::shape::parties::{Author, Party};
+use munus_kernel::shape::saying::Message;
+use munus_kernel::shape::task::{History, Task};
+use munus_kernel::shape::turn::Item;
 
 /// Returns each task the state holds, by its id, with whether it is open and the number of
 /// custodians it has: one in hand or at work, none with the plane or closed.
@@ -100,8 +104,8 @@ pub fn p4(before: &State, after: &State) -> Result<(), String> {
 }
 
 /// P11, no debt without an act: a task that is `working` has, in the ledger, an act of an agent
-/// on it for the seat that takes it on: a report on work, which states nothing, or a take made in
-/// the capacity of a seat that parties hold.
+/// on it for the seat that takes it on: a report on work, which states nothing, a message about
+/// it, which states `about`, or a take made in the capacity of a seat that parties hold (§4.4).
 pub fn p11(state: &State) -> Result<(), String> {
     for (id, found, _, _) in tasks(state) {
         match found {
@@ -119,16 +123,150 @@ pub fn p11(state: &State) -> Result<(), String> {
                 Author::Owner(_) | Author::Plane(_) => None,
             };
             let report = entry.act == Act::Report && entry.declared.said.is_empty();
+            let about = munus_kernel::shape::ledger::Name("about".to_owned());
+            let message = entry.act == Act::Send
+                && entry.declared.said == [Said::Name(about)]
+                && !by_sender(entry, found);
             let take = entry.act == Act::Take && by_agent == Some(true);
             entry.effects.iter().any(|effect| effect.fact == *id)
                 && by_agent.is_some()
-                && (report || take)
+                && (report || message || take)
         });
         if !acted {
             return Err(format!(
                 "P11: {} is working, and no agent acted on it",
                 id.0
             ));
+        }
+    }
+    Ok(())
+}
+
+/// The party a fact's envelope names under `label`, where it names one.
+fn party(envelope: &munus_kernel::shape::envelope::Envelope, label: Label) -> Option<&Party> {
+    envelope
+        .parties
+        .iter()
+        .find(|(named, _)| *named == label)
+        .map(|(_, party)| party)
+}
+
+/// Returns whether `entry` was made as the seat that `found` was sent as.
+fn by_sender(entry: &Entry, found: &Task) -> bool {
+    let sender = party(history_of(found).1, Label::Creditor);
+    match &entry.author {
+        Author::Principal {
+            principal: _,
+            seat,
+            capacity: _,
+            chain: _,
+        } => sender == Some(&Party::Seat(seat.clone())),
+        Author::Owner(_) | Author::Plane(_) => false,
+    }
+}
+
+/// Returns what `found` holds whatever its position, with its envelope.
+fn history_of(found: &Task) -> (&History, &munus_kernel::shape::envelope::Envelope) {
+    match found {
+        Task::Gated(task) => (&task.history, &task.envelope),
+        Task::Waiting(task) => (&task.history, &task.envelope),
+        Task::Taken(task) => (&task.history, &task.envelope),
+        Task::Working(task) => (&task.history, &task.envelope),
+        Task::Closed(task) => (&task.history, &task.envelope),
+    }
+}
+
+/// Returns each message the state holds, by its id.
+fn messages(state: &State) -> Vec<(&Id, &Message)> {
+    state
+        .facts
+        .iter()
+        .filter_map(|(id, fact)| match fact {
+            Fact::Message(message) => Some((id, message)),
+            Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_) => None,
+        })
+        .collect()
+}
+
+/// P12, one record: whatever is owed is exactly one task, so every task names a message the state
+/// holds, no two tasks are owed for one message at one address, and a message that joined a task
+/// is no task's message; and no message has a position, a deadline or an ending, so its envelope
+/// states no end.
+pub fn p12(state: &State) -> Result<(), String> {
+    let held: BTreeSet<&Id> = messages(state).into_iter().map(|(id, _)| id).collect();
+    let mut owed = BTreeSet::new();
+    for (id, found, _, _) in tasks(state) {
+        let (message, to) = match found {
+            Task::Gated(task) => (&task.message, &task.to),
+            Task::Waiting(task) => (&task.message, &task.to),
+            Task::Taken(task) => (&task.message, &task.to),
+            Task::Working(task) => (&task.message, &task.to),
+            Task::Closed(task) => (&task.message, &task.to),
+        };
+        if !held.contains(message) {
+            return Err(format!(
+                "P12: {} names {}, which is no message",
+                id.0, message.0
+            ));
+        }
+        if !owed.insert((message, to)) {
+            return Err(format!("P12: {} is owed twice at one address", message.0));
+        }
+    }
+    for (id, found, _, _) in tasks(state) {
+        for message in &history_of(found).0.joined {
+            if owed.iter().any(|(owing, _)| *owing == message) {
+                return Err(format!(
+                    "P12: {}, joined to {}, is owed as a task",
+                    message.0, id.0
+                ));
+            }
+        }
+    }
+    for (id, message) in messages(state) {
+        if !message.envelope.lifetime.ends.is_empty() {
+            return Err(format!("P12: the message {} has an end", id.0));
+        }
+    }
+    Ok(())
+}
+
+/// P16, joining: every message that joined a task still open was served to the task's other
+/// party's head as `joined`, and is to one of the task's two parties; the message's being shown,
+/// or carried in a brief, is the runtime's and the door's.
+pub fn p16(state: &State) -> Result<(), String> {
+    for (id, found, open, _) in tasks(state) {
+        if !open {
+            continue;
+        }
+        let (history, envelope) = history_of(found);
+        let parties = [
+            party(envelope, Label::Creditor),
+            party(envelope, Label::Debtor),
+        ];
+        for joined in &history.joined {
+            let Some(Fact::Message(message)) = state.facts.get(joined) else {
+                return Err(format!(
+                    "P16: {}, joined to {}, is no message",
+                    joined.0, id.0
+                ));
+            };
+            if !parties.contains(&Some(&message.to)) {
+                return Err(format!("P16: {} is to neither party of {}", joined.0, id.0));
+            }
+            let Party::Seat(to) = &message.to else {
+                return Err(format!("P16: {} is to no seat", joined.0));
+            };
+            let served = state.heads.get(to).is_some_and(|head| {
+                head.iter()
+                    .any(|item| item.word == Item::Joined && item.fact == *joined)
+            });
+            if !served {
+                return Err(format!(
+                    "P16: {} was never served to {}'s head",
+                    joined.0, to.point.0
+                ));
+            }
         }
     }
     Ok(())

@@ -67,6 +67,8 @@ fn held(term: Option<Time>) -> (World, Id) {
                 budget: Vec::new(),
                 turn: None,
                 parent: None,
+                about: None,
+                reply_by: None,
             }),
         );
     }

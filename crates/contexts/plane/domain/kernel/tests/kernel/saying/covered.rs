@@ -75,6 +75,8 @@ fn prefixed(lease: Option<Lease>) -> (World, Live) {
             budget: Vec::new(),
             turn: None,
             parent: None,
+            about: None,
+            reply_by: None,
         }),
     );
     (world, binding)

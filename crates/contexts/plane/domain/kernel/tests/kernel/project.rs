@@ -30,6 +30,8 @@ fn opened() -> send::Opened {
             budget: Vec::new(),
             turn: None,
             parent: None,
+            about: None,
+            reply_by: None,
         },
         Sent {
             act: Id("s1".to_owned()),
@@ -231,6 +233,8 @@ fn sent(name: &str, sender: &Seat, to: &Seat) -> send::Opened {
             budget: Vec::new(),
             turn: None,
             parent: None,
+            about: None,
+            reply_by: None,
         },
         Sent {
             act: Id(format!("{name}-act")),

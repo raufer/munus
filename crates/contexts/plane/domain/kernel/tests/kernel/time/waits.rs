@@ -72,6 +72,8 @@ pub fn send() -> Made {
             budget: Vec::new(),
             turn: None,
             parent: None,
+            about: None,
+            reply_by: None,
         }),
     )
 }

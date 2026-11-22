@@ -29,6 +29,8 @@ fn budgeted(budget: &[(&str, i64)]) -> Made {
                 .collect(),
             turn: None,
             parent: None,
+            about: None,
+            reply_by: None,
         }),
     )
 }

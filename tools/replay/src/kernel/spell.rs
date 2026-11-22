@@ -400,12 +400,14 @@ fn witness(step: &Map<String, Value>) -> Result<Stated, String> {
     })))
 }
 
-/// A `send` to one seat; the gate it states is the rules' answer, spelled by [`gate`].
+/// A `send` to one seat, about a fact or about nothing, with a time to reply by or none; the gate
+/// it states is the rules' answer, spelled by [`gate`].
 fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
     beyond(
         step,
         &[
             "to", "content", "deadline", "capacity", "budget", "turn", "parent", "gate", "expires",
+            "about", "reply_by",
         ],
     )?;
     let to = step
@@ -440,6 +442,15 @@ fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
             Some(turn) => return Err(format!("the turn `{turn}`")),
         },
         parent: step.get("parent").map(id).transpose()?,
+        about: step.get("about").map(id).transpose()?,
+        reply_by: match step.get("reply_by") {
+            None => None,
+            Some(value) => Some(Time(
+                value
+                    .as_u64()
+                    .ok_or_else(|| format!("the time to reply by `{value}`"))?,
+            )),
+        },
     }))
 }
 
