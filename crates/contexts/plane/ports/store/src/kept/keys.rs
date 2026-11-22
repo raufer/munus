@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The form each of the kernel's keys is kept in, as text in a column: a space, an author, a
 //! party, a seat, a region's role, a signal, a refusal's rule and a measure's group; and the
-//! numbers of the kernel, as SQLite's integer holds them, each below 2^63.
+//! numbers of the kernel, as a store's integer holds them, each below 2^63.
 //!
 //! Each text is written as its length in bytes, a colon and the text, so that no text can run
 //! into the next; a member of a sum is its word with its fields in brackets; a list is its count,
@@ -13,20 +13,22 @@
 //! or the plane: the same principal at the same seat in another capacity, or under another chain
 //! of holds, is the same author of an id (§9, clause 3).
 
+use crate::Error;
 use kernel::shape::ledger::{Grouped, Name, Signal, Space};
 use kernel::shape::parties::{Author, Party};
 use kernel::shape::rules::Scope;
 use kernel::shape::seats::Seat;
-use store::Error;
 
 /// Returns the form a space is kept in: its name.
-pub(crate) fn space(space: &Space) -> &str {
+#[must_use]
+pub fn space(space: &Space) -> &str {
     &space.0.0
 }
 
 /// Returns the form an author is kept in: the principal and the seat it named, the scope's
 /// owner as its principal, or the plane.
-pub(crate) fn author(author: &Author) -> String {
+#[must_use]
+pub fn author(author: &Author) -> String {
     match author {
         Author::Principal {
             principal,
@@ -40,7 +42,8 @@ pub(crate) fn author(author: &Author) -> String {
 }
 
 /// Returns the form a party is kept in.
-pub(crate) fn party(party: &Party) -> String {
+#[must_use]
+pub fn party(party: &Party) -> String {
     match party {
         Party::Seat(one) => format!("seat({})", seat(one)),
         Party::Selection(selection) => {
@@ -58,7 +61,8 @@ pub(crate) fn party(party: &Party) -> String {
 }
 
 /// Returns the form a seat is kept in: its space, its role and its point.
-pub(crate) fn seat(seat: &Seat) -> String {
+#[must_use]
+pub fn seat(seat: &Seat) -> String {
     format!(
         "{}{}{}",
         text(&seat.space.0.0),
@@ -69,7 +73,8 @@ pub(crate) fn seat(seat: &Seat) -> String {
 
 /// Returns the form a measure's group is kept in: its values, in their order, each a party, a
 /// content's digest, or what a message is about, or none.
-pub(crate) fn group(values: &[Grouped]) -> String {
+#[must_use]
+pub fn group(values: &[Grouped]) -> String {
     let mut kept = format!("{}*", values.len());
     for value in values {
         kept.push_str(&grouped(value));
@@ -88,7 +93,8 @@ fn grouped(value: &Grouped) -> String {
 }
 
 /// Returns the form a signal is kept in: its word.
-pub(crate) const fn signal(signal: Signal) -> &'static str {
+#[must_use]
+pub const fn signal(signal: Signal) -> &'static str {
     match signal {
         Signal::Heartbeat => "heartbeat",
         Signal::Progress => "progress",
@@ -100,28 +106,29 @@ pub(crate) const fn signal(signal: Signal) -> &'static str {
 
 /// Returns the form a refusal's rule is kept in: `rule(…)`, or `none()` for a refusal under no
 /// rule.
-pub(crate) fn rule(rule: Option<&Name>) -> String {
+#[must_use]
+pub fn rule(rule: Option<&Name>) -> String {
     rule.map_or_else(
         || "none()".to_owned(),
         |named| format!("rule({})", text(&named.0)),
     )
 }
 
-/// Returns a number of the kernel as SQLite's integer holds it.
+/// Returns a number of the kernel as a store's integer holds it.
 ///
 /// # Errors
 ///
 /// [`Error::TooLarge`] when the number is not below 2^63, past what the integer holds.
-pub(crate) fn number(number: u64) -> Result<i64, Error> {
+pub fn number(number: u64) -> Result<i64, Error> {
     i64::try_from(number).map_err(|_| Error::TooLarge)
 }
 
-/// Returns a number of the kernel from SQLite's integer.
+/// Returns a number of the kernel from a store's integer.
 ///
 /// # Errors
 ///
 /// [`Error::Unreadable`] when the integer is below zero, which no number of the kernel is.
-pub(crate) fn natural(kept: i64) -> Result<u64, Error> {
+pub fn natural(kept: i64) -> Result<u64, Error> {
     u64::try_from(kept).map_err(|_| Error::Unreadable)
 }
 
@@ -145,7 +152,8 @@ fn scope(scope: &Scope) -> String {
 }
 
 /// Returns the form a role is kept in, in the index by overlap: its space and its name.
-pub(crate) fn role(space: &Space, role: &Name) -> String {
+#[must_use]
+pub fn role(space: &Space, role: &Name) -> String {
     format!("{}{}", text(&space.0.0), text(&role.0))
 }
 

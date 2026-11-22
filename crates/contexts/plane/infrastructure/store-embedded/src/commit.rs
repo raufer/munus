@@ -11,7 +11,8 @@
 //! behind, no id recorded (§9, clauses 2, 3 and 9). Then it writes the entries and their content,
 //! the facts with their due times, their rows by party and what each covers (`cover`), what the
 //! step adds to each measure, the seats whose head it advances, and last the space's head, and
-//! commits.
+//! commits. The bound, the rows a fact covers, the head as a store keeps it and the checks of the
+//! step's form but the id recorded are the port's `kept::form`, which every store shares.
 //!
 //! This store needs no fence in the statement that moves the head, because the write lock is
 //! taken before the first read, so no writer comes between that read and the move; a store that
@@ -19,13 +20,12 @@
 //! and finds whether it moved. The era and the head are read here, and a read reads them as a
 //! commit does.
 
-use std::collections::BTreeSet;
-
-use kernel::shape::ledger::{Bookmark, Generation, Id, Revision, Signal, Space, Time};
+use kernel::shape::ledger::{Id, Signal, Space};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+use store::kept::form::{self, Head, bounded, standing};
 use store::{Commit, Era, Error, Moved, Recorded, Step};
 
-use crate::cover::{self, Cover, Covering};
+use crate::cover::{Cover, Covering};
 use crate::fault::fault;
 use crate::keys::{self, natural, number};
 
@@ -50,7 +50,7 @@ pub(crate) fn committed(
     written: impl FnOnce(&Transaction<'_>) -> Result<(), Error>,
 ) -> Result<Commit, Error> {
     bounded(step)?;
-    let regions = regions(step)?;
+    let regions = form::regions(step)?;
     let commit = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(fault)?;
@@ -66,10 +66,10 @@ pub(crate) fn committed(
     if !changed.is_empty() {
         return Ok(Commit::Moved(Moved::Signal { changed }));
     }
-    let Some(last) = step.entries.last() else {
-        return Err(Error::EmptyStep);
-    };
-    checked(&commit, step, &now)?;
+    let last = form::checked(step, &now)?;
+    if recorded(&commit, &step.space, &step.entries)? {
+        return Err(Error::IdRecorded);
+    }
     write(&commit, step, last, &regions)?;
     written(&commit)?;
     commit
@@ -87,29 +87,6 @@ pub(crate) fn committed(
         .map_err(fault)?;
     commit.commit().map_err(fault)?;
     Ok(Commit::Landed(last.at))
-}
-
-/// Holds each number a step names below 2^63: its era, the head it expects, each entry's
-/// generation, revision and time, each guard's time and each fact's due time.
-fn bounded(step: &Step) -> Result<(), Error> {
-    let named = [
-        step.era.0,
-        step.expected.generation.0,
-        step.expected.revision.0,
-    ];
-    let entries = step
-        .entries
-        .iter()
-        .flat_map(|entry| [entry.at.generation.0, entry.at.revision.0, entry.time.0]);
-    let guards = step.signals.iter().map(|guard| guard.at.0);
-    let dues = step
-        .facts
-        .iter()
-        .filter_map(|fact| fact.keys.due.map(|due| due.0));
-    for each in named.into_iter().chain(entries).chain(guards).chain(dues) {
-        number(each)?;
-    }
-    Ok(())
 }
 
 /// Returns whether the store's era is `era`, compared in the statement that reads the space's
@@ -158,70 +135,25 @@ fn changed(commit: &Transaction<'_>, step: &Step) -> Result<Vec<(Signal, Id)>, E
     Ok(changed)
 }
 
-/// Checks the step's form after the head, one check at a time over the whole step: each entry
-/// next, then no time behind, then no id recorded.
-fn checked(commit: &Transaction<'_>, step: &Step, now: &Head) -> Result<(), Error> {
-    let mut before = now.at;
-    for entry in &step.entries {
-        if !follows(before, entry.at) {
-            return Err(Error::NotNext);
-        }
-        before = entry.at;
-    }
-    let mut time = now.time;
-    for entry in &step.entries {
-        if time.is_some_and(|last| entry.time < last) {
-            return Err(Error::TimeBehind);
-        }
-        time = Some(entry.time);
-    }
-    if recorded(commit, &step.space, &step.entries)? {
-        return Err(Error::IdRecorded);
-    }
-    Ok(())
-}
-
-/// Says whether an entry at `at` follows one at `before`: in the same generation at the next
-/// revision, or at a later generation and any later revision (§1.1).
-fn follows(before: Bookmark, at: Bookmark) -> bool {
-    let next = before.revision.0.checked_add(1) == Some(at.revision.0);
-    (at.generation == before.generation && next)
-        || (at.generation > before.generation && at.revision > before.revision)
-}
-
 /// Says whether an entry's author already holds its id in the space, or holds it twice in the
 /// step.
 fn recorded(commit: &Transaction<'_>, space: &Space, entries: &[Recorded]) -> Result<bool, Error> {
+    if form::twice(entries) {
+        return Ok(true);
+    }
     let mut held = commit
         .prepare("SELECT 1 FROM entry WHERE space = ?1 AND id = ?2 AND author = ?3")
         .map_err(fault)?;
-    let mut seen = BTreeSet::new();
     for entry in entries {
         let author = keys::author(&entry.author);
-        let ledger = held
+        if held
             .exists(params![keys::space(space), entry.id.0, author])
-            .map_err(fault)?;
-        if ledger || !seen.insert((author, entry.id.0.as_str())) {
+            .map_err(fault)?
+        {
             return Ok(true);
         }
     }
     Ok(false)
-}
-
-/// Returns the rows of each region each fact covers, in the order of the facts.
-///
-/// # Errors
-///
-/// [`Error::TooLarge`] when a fact covers an interval whose first or last point is not below
-/// 2^63.
-fn regions(step: &Step) -> Result<Regions, Error> {
-    step.facts
-        .iter()
-        .map(|fact| {
-            let rows: Result<Vec<_>, Error> = fact.keys.regions.iter().map(cover::cover).collect();
-            Ok(rows?.into_iter().flatten().collect())
-        })
-        .collect()
 }
 
 /// Writes what a step holds but the head: its entries and their content, its facts with their
@@ -339,15 +271,6 @@ fn facts(
     Ok(())
 }
 
-/// Holds a space's head as the store keeps it: its bookmark, and the time of its last entry,
-/// none for a space with no entry.
-pub(crate) struct Head {
-    /// The bookmark of its last entry, generation 0 and revision 0 for a space with no entry.
-    pub(crate) at: Bookmark,
-    /// The time of its last entry.
-    pub(crate) time: Option<Time>,
-}
-
 /// Returns the store's era.
 pub(crate) fn era(connection: &Connection) -> Result<Era, Error> {
     let era: i64 = connection
@@ -367,28 +290,6 @@ pub(crate) fn head(connection: &Connection, space: &Space) -> Result<Head, Error
         .optional()
         .map_err(fault)?;
     standing(kept)
-}
-
-/// Returns the head a space's kept row says, the head of a space with no entry where it has
-/// none.
-fn standing(kept: Option<(i64, i64, i64)>) -> Result<Head, Error> {
-    let Some((generation, revision, time)) = kept else {
-        let empty = Bookmark {
-            generation: Generation(0),
-            revision: Revision(0),
-        };
-        return Ok(Head {
-            at: empty,
-            time: None,
-        });
-    };
-    Ok(Head {
-        at: Bookmark {
-            generation: Generation(natural(generation)?),
-            revision: Revision(natural(revision)?),
-        },
-        time: Some(Time(natural(time)?)),
-    })
 }
 
 #[cfg(test)]
