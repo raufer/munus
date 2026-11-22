@@ -150,6 +150,8 @@ SEAT = ("§8.1, steps 3 and 4: an act made as a seat its principal does not atte
         "brought up to date, where the model first ends a hold the act names")
 MESSAGE = ("§1.1: an answer's entry names its task or set alone, where its message is a fact it made, so a read of "
            "that message binds nothing")
+ANSWER_SET = ("§8.1, step 3: an answer naming a set, made as a seat its author does not attend, is refused "
+              "`not_holder` before the set is looked at, where the model refuses it for what the set is")
 WORK = ("§3.2: an answer, a completion report, a refuse, a release and a take of an amendment are work under the hold "
         "of the task's seat they are made under, which starts the silence of a lease that work breaks again, where "
         "the model renews no lease for them")
@@ -271,6 +273,9 @@ def known(w, raw):
         if (DM.seat_t(raw["as"]) != to and isinstance(to, tuple) and w.roles.get(to[0], {}).get("scope") == "key"
                 and DM.H.acts_as(w, raw["by"], to)):
             return OTHER_SEAT
+    answering = seat_of(raw.get("as")) if raw.get("act") == "answer" and raw.get("to") in w.sets else None
+    if answering is not None and not H.acts_as(w, raw.get("by"), answering):
+        return ANSWER_SET
     named = unapplied(w, raw)
     if named:
         try:
