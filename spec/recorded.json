@@ -6872,6 +6872,11 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
+  "test": "tests/test_walk.py::test_an_act_the_model_brings_nothing_up_to_date_for_is_walked_where_only_a_hold_outside_its_own_chain_is_due",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
   "test": "tests/test_walk.py::test_an_act_whose_own_chain_holds_a_hold_past_its_term_is_known_where_the_model_applies_nothing",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"

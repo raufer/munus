@@ -314,6 +314,56 @@ def test_an_act_whose_own_chain_holds_a_hold_past_its_term_is_known_where_the_mo
         [WALK.RELEASE] * 2, [None] * 2)
 
 
+def test_an_act_the_model_brings_nothing_up_to_date_for_is_walked_where_only_a_hold_outside_its_own_chain_is_due():
+    """A release, a refuse and a report on work for which the model applies nothing that is due are walked where the
+    hold that is past its term lies outside the author's own chain, since the text brings it up to date no more than
+    the model does.
+
+    Scenario: three spaces, each with p3 registered at `agent/k3`, binding `lock/space` as that seat, and p2
+    registered at `agent/k2` and sending a task to `lock/space`; at 400 one hold outside p3's chain is past its term of
+    300, and nothing of the chain is: in the first, p3's registration of `bot/k3`, a seat of another role whose keys
+    are its seats; in the second, p3's registration of `agent/k5`, the same role at another point, `agent` declared
+    with that term and the other registrations taken at 200; in the third, p4's binding of `lock/space` as
+    `agent/k4`, taken at 0 where p3's was taken at 200. In each, p3's release, refuse and report on work of the task,
+    as `agent/k3` (§2; §8.1, step 4: what falls due elsewhere is the courier's).
+
+    Expected behavior:
+    - in each space, the courier's sweep at 400 ends that hold;
+    - in each, none of p3's three acts is known.
+    """
+    key = {"scope": "key", "eligible": "any"}
+    term = {"eligible": "any", "term": 300}
+    later = [{"do": "time", "advance": 200}]
+    spaces = {
+        "another role": ([rule("agent", key), rule("bot", dict(key, term=300)),
+                          rule("lock", {"eligible": "any", "places": 2}), take("p3", "agent/k3"),
+                          take("p3", "bot/k3"), take("p3", "lock/space", "agent/k3")] + later,
+                         lambda b: b["role"] == "bot"),
+        "another point": ([rule("agent", dict(key, term=300)), rule("lock", {"eligible": "any", "places": 2}),
+                           take("p3", "agent/k5")] + later + [take("p3", "agent/k3"),
+                                                               take("p3", "lock/space", "agent/k3")],
+                          lambda b: b["region"] == "k5"),
+        "another seat": ([rule("agent", key), rule("lock", dict(term, places=2)), take("p4", "agent/k4"),
+                          take("p4", "lock/space", "agent/k4")] + later + [take("p3", "agent/k3"),
+                                                                           take("p3", "lock/space", "agent/k3")],
+                         lambda b: b["holder"] == ("agent", "k4")),
+    }
+    swept, verdicts = {}, {}
+    for name, (start, outside) in spaces.items():
+        start = start + [take("p2", "agent/k2"),
+                         {"do": "act", "act": "send", "by": "p2", "as": "agent/k2", "to": "lock/space", "content": "c"}]
+        task = next(iter(state(start).tasks))
+        w = state(start + later)
+        hold = next(k for k, b in w.bindings.items() if outside(b))
+        _, sweep = DM.step(w, {"do": "courier"})
+        swept[name] = any(effect.get("id") == hold for entry in sweep["entries"] for effect in entry["effects"])
+        verdicts[name] = [WALK.known(w, {"do": "act", "act": act, "by": "p3", "as": "agent/k3", "task": task})
+                          for act in ("release", "refuse", "report")]
+
+    assert swept == dict.fromkeys(spaces, True)
+    assert verdicts == dict.fromkeys(spaces, [None] * 3)
+
+
 def test_an_act_on_a_task_that_ends_the_binding_it_is_made_under_is_walked_and_one_that_ends_another_is_known():
     """A take, an answer and a completion report of a task at a seat that parties hold, on whose way the model ends the
     binding of the task's seat they are made under, are walked, since that binding is a link of their chain; the same
