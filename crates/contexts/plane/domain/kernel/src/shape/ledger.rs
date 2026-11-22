@@ -4,7 +4,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::shape::act::Act;
+use crate::shape::act::{Act, Gated};
 use crate::shape::parties::{Author, Party};
 use crate::shape::saying::Message;
 use crate::shape::seats::{Hold, Role};
@@ -237,6 +237,8 @@ pub enum Fact {
     Message(Message),
     /// A task (§4.2).
     Task(Task),
+    /// A gated act, under the id the plane made for it (§5).
+    Gated(Gated),
 }
 
 /// A value a measure groups or selects by, as a guard's sentence names it (§1.4, §6.7).

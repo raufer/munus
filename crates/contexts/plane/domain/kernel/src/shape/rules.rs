@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 
 use crate::shape::ledger::{Generation, Id, Measure, Name, Space, Time};
 use crate::shape::machine::Grade;
-use crate::shape::parties::Party;
+use crate::shape::parties::{Party, Principal};
 use crate::shape::seats::Holder;
 
 /// A scope with a rulebook (§6.1). Scopes nest.
@@ -110,7 +110,8 @@ pub struct Epoch {
     pub number: Generation,
 }
 
-/// A clause: a rule declared at a layer, with its rollout state (§6.1, §6.5).
+/// A clause: a rule declared at a layer, with its rollout state, and what it makes an act it
+/// matches wait for, where it gates one (§5, §6.1, §6.5).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Clause {
     /// Its declared name.
@@ -123,6 +124,17 @@ pub struct Clause {
     pub modal: Modal,
     /// Its rollout state in the scope.
     pub rollout: RolloutState,
+    /// What it makes an act it matches wait for, where it gates one (§5, §6.2); none where it
+    /// does not.
+    pub gate: Option<Gate>,
+}
+
+/// What a clause makes an act it matches wait for (§5, §6.1). Closed.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Gate {
+    /// An approval by any one of the witnesses the clause names, in the order of their names; none
+    /// where it names none, and the scope's owner stands in.
+    Approval(Vec<Principal>),
 }
 
 /// A clause's rollout state: whether it is off, or in `log`, `warn`, `freeze` or `enforce`,

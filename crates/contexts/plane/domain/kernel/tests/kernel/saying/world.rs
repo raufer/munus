@@ -187,7 +187,7 @@ impl World {
     pub fn task(&self, id: &Id) -> Option<&Task> {
         match self.state.facts.get(id) {
             Some(Fact::Task(found)) => Some(found),
-            Some(Fact::Role(_) | Fact::Hold(_) | Fact::Message(_)) | None => None,
+            Some(Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) | Fact::Gated(_)) | None => None,
         }
     }
 
@@ -198,7 +198,7 @@ impl World {
             .values()
             .filter_map(|fact| match fact {
                 Fact::Task(found) => Some(found),
-                Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) => None,
+                Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) | Fact::Gated(_) => None,
             })
             .collect()
     }
@@ -221,7 +221,11 @@ impl World {
     fn live(&self) -> impl Iterator<Item = &Live> {
         self.state.facts.values().filter_map(|fact| match fact {
             Fact::Hold(Hold::Live(live)) => Some(live),
-            Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+            Fact::Hold(Hold::Ended(_))
+            | Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Gated(_) => None,
         })
     }
 
@@ -280,7 +284,8 @@ impl World {
             Question::Hold(id) => {
                 let found = match state.facts.get(id) {
                     Some(Fact::Hold(hold)) => Some(hold.clone()),
-                    Some(Fact::Role(_) | Fact::Message(_) | Fact::Task(_)) | None => None,
+                    Some(Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_))
+                    | None => None,
                 };
                 known.put::<kind::Hold>(id.clone(), found);
             }
@@ -291,7 +296,7 @@ impl World {
                     .filter(|fact| match fact {
                         Fact::Hold(Hold::Live(live)) => live.region == *at,
                         Fact::Hold(Hold::Ended(ended)) => ended.region == *at,
-                        Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => false,
+                        Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) => false,
                     })
                     .count();
                 known.put::<kind::Begun>(at.clone(), u64::try_from(begun).unwrap_or(u64::MAX));
@@ -371,7 +376,7 @@ impl World {
                     .values()
                     .filter_map(|fact| match fact {
                         Fact::Task(found) => Some(found),
-                        Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) => None,
+                        Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) | Fact::Gated(_) => None,
                     })
                     .filter(|found| task::custody(found).is_some_and(|held| held.source == *id))
                     .cloned()
@@ -381,7 +386,9 @@ impl World {
             Question::Message(id) => {
                 let found = match state.facts.get(id) {
                     Some(Fact::Message(message)) => Some(message.clone()),
-                    Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_)) | None => None,
+                    Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_)) | None => {
+                        None
+                    }
                 };
                 known.put::<kind::Message>(id.clone(), found);
             }
@@ -460,7 +467,7 @@ impl World {
     fn content(&self, id: &Id) -> Option<&Digest> {
         match self.state.facts.get(id) {
             Some(Fact::Message(message)) => Some(&message.content),
-            Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_)) | None => None,
+            Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_)) | None => None,
         }
     }
 }
