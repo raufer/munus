@@ -77,6 +77,7 @@ fn prefixed(lease: Option<Lease>) -> (World, Live) {
             parent: None,
             about: None,
             reply_by: None,
+            copies: 1,
         }),
     );
     (world, binding)

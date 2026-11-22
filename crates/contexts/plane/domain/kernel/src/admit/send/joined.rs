@@ -32,7 +32,7 @@ use crate::saying::{
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Entry, Fact, Id, Name, Time};
-use crate::shape::machine::Receipt;
+use crate::shape::machine::{Receipt, Referred};
 use crate::shape::parties::{Author, Party, Principal};
 use crate::shape::rules::Scope;
 use crate::shape::saying::Message;
@@ -68,8 +68,8 @@ pub fn reads(made: &Made, about: &Id, principal: &Principal, round: &mut Round<'
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a send about a
 /// fact in a capacity it names, about a fact that is no task, set or message, and about a task
-/// whose end fell due on its way where it opens a task of its own, and for what a joined message
-/// meets that is not built.
+/// whose end fell due on its way where it opens a task of its own, and for a joined message that
+/// states copies or meets what is not built.
 pub fn checks(
     made: &Made,
     send: &Send,
@@ -103,6 +103,11 @@ pub fn checks(
         }
         return Ok(None);
     };
+    if send.copies != 1 {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "a joined message that states copies, which it takes none of (§4.7)",
+        )));
+    }
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send))?;
     for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
         if let Some(why) = met(guard) {
@@ -260,7 +265,7 @@ fn by_address(
         return Ok(admitted(said, None, found, sender));
     }
     let worked = on.worked.clone();
-    let acting = match custody::acting(joining.made, on, Lands::AnyHolder, now, order)? {
+    let acting = match custody::acting(joining.made, on, Lands::AnyHolder, now, order, round)? {
         Ok(acting) => acting,
         Err(refusal) => return Ok(refusal),
     };
@@ -337,7 +342,7 @@ fn admitted(said: Said, landed: Option<Entry>, found: Task, to: Seat) -> Verdict
             fact: said.id.clone(),
         }],
         Some(Receipt {
-            refers: said.id,
+            refers: Referred::One(said.id),
             outcome: None,
         }),
     )

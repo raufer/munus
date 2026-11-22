@@ -20,7 +20,7 @@ use crate::shape::act::{Gated, Waiting, Waits};
 use crate::shape::ask::{Round, Stop, Verdict, kind};
 use crate::shape::envelope::Said;
 use crate::shape::ledger::{Budget, Carried, Fact, Name, Outcome, Time};
-use crate::shape::machine::Receipt;
+use crate::shape::machine::{Receipt, Referred};
 use crate::shape::parties::Author;
 use crate::shape::rules::Clause;
 use crate::shape::task::Task;
@@ -106,7 +106,7 @@ pub fn admitted_gated(
         vec![Fact::Gated(Gated::Waiting(waiting))],
         Vec::new(),
         Some(Receipt {
-            refers: id,
+            refers: Referred::One(id),
             outcome: Some(Outcome::Gated),
         }),
     );

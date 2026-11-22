@@ -166,6 +166,7 @@ fn opened() -> send::Opened {
             parent: None,
             about: None,
             reply_by: None,
+            copies: 1,
         },
         Sent {
             act: Id("s1".to_owned()),

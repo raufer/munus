@@ -21,8 +21,8 @@ use crate::shape::turn::{Item, Served};
 /// A `send` to one seat (§4.2, §7, §10): its address, the digest of its content, which the plane
 /// compares and never reads, the deadline its author stated, the budget it gives its task on each
 /// meter (§1.5), what it said of its turn and the parent it named, the time its author stated
-/// as its expiry, should it wait at a gate (§5), the fact it is about, and a time to reply by
-/// (§4.3).
+/// as its expiry, should it wait at a gate (§5), the fact it is about, a time to reply by (§4.3),
+/// and how many copies its address is given (§4.7).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Send {
     /// The seat it is to.
@@ -46,6 +46,9 @@ pub struct Send {
     /// The time to reply by it names, where it names one: a custodian's joined message that names
     /// one is a question (§4.3).
     pub reply_by: Option<Time>,
+    /// How many tasks its address is given, 1 by default: above 1, that many copies at the seat
+    /// (§4.7).
+    pub copies: u32,
 }
 
 /// A task's deadline where its sender and its kind state none: fourteen days (§4.2).

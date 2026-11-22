@@ -2,7 +2,7 @@
 //! P2, P4, P11, P12 and P16 held on walks drawn from a seed, each step an act through admission
 //! over a space that answers from its own state (§11).
 
-use munus_kernel::acts::{Stated, Taking, Witnessed};
+use munus_kernel::acts::{Canceling, Stated, Taking, Witnessed};
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::cost::Cost;
 use munus_kernel::saying::on::{Refuse, Report};
@@ -29,6 +29,7 @@ fn about(to: Seat, content: u64, task: Id, reply_by: Option<Time>) -> Stated {
         parent: None,
         about: Some(task),
         reply_by,
+        copies: 1,
     })
 }
 
@@ -97,6 +98,7 @@ fn step(world: &mut World, seeded: &mut Seeded) {
             parent: None,
             about: None,
             reply_by: None,
+            copies: 1,
         }),
         2 => Stated::Take(Taking::Task(task)),
         3 => Stated::Report(Report {
@@ -108,7 +110,7 @@ fn step(world: &mut World, seeded: &mut Seeded) {
             task,
             reason: seeded.one_in(4).then(|| name("busy")),
         }),
-        6 => Stated::Cancel(task),
+        6 => Stated::Cancel(Canceling::Task(task)),
         7 => Stated::Amend(Amend {
             task,
             deadline: Time(seeded.below(3) * 1_000_000),

@@ -5,7 +5,7 @@
 //! the silence of a lease that work breaks again. A refused act and a late completion keep none.
 
 use munus_kernel::acts::rule::Rule;
-use munus_kernel::acts::{Releasing, Stated, Taking};
+use munus_kernel::acts::{Canceling, Releasing, Stated, Taking};
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::on::{Refuse, Report};
 use munus_kernel::saying::send::Send;
@@ -87,6 +87,7 @@ fn held(lease: Option<Lease>) -> (World, Id) {
             parent: None,
             about: None,
             reply_by: None,
+            copies: 1,
         }),
     );
     (world, binding)
@@ -285,7 +286,11 @@ fn a_refused_act_and_a_late_completion_keep_no_work() {
         }),
     );
     let (mut late, _) = taken();
-    late.must("ana", Some(seat("agent", "ana")), Stated::Cancel(one()));
+    late.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Cancel(Canceling::Task(one())),
+    );
     let completed = late.act(
         "bo",
         Some(seat("agent", "bo")),
@@ -352,6 +357,7 @@ fn registered() -> (World, Id) {
             parent: None,
             about: None,
             reply_by: None,
+            copies: 1,
         }),
     );
     world.now = Time(10);

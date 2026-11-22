@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Each kind of fact the world reads out of its state, by the fact's own case.
+//! Each kind of fact the world reads out of its state, by the fact's own case, and the copies a
+//! message opened.
 
+use munus_kernel::ledger::State;
+use munus_kernel::saying::task;
 use munus_kernel::shape::act::Gated;
-use munus_kernel::shape::ledger::Fact;
+use munus_kernel::shape::ledger::{Entry, Fact, Id};
 use munus_kernel::shape::saying::Message;
 use munus_kernel::shape::seats::Hold;
 use munus_kernel::shape::task::Task;
@@ -29,6 +32,20 @@ pub const fn as_message(fact: &Fact) -> Option<&Message> {
         Fact::Message(message) => Some(message),
         Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_) => None,
     }
+}
+
+/// The tasks the message `id` opened, in the order the entry that made it names them.
+pub fn copies(state: &State, id: &Id) -> Vec<Task> {
+    let named = |entry: &&Entry| entry.effects.iter().any(|effect| effect.fact == *id);
+    let Some(made) = state.entries.iter().find(named) else {
+        return Vec::new();
+    };
+    made.effects
+        .iter()
+        .filter_map(|effect| state.facts.get(&effect.fact).and_then(as_task))
+        .filter(|found| task::message(found) == id)
+        .cloned()
+        .collect()
 }
 
 /// The gated act a fact is, where it is one.

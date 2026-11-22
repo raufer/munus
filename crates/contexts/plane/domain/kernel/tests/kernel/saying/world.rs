@@ -27,7 +27,7 @@ use crate::talk::{declaration, line, name, principal, scope, seat, space};
 mod facts;
 mod turns;
 
-use facts::{as_gated, as_hold, as_message, as_task};
+use facts::{as_gated, as_hold, as_message, as_task, copies};
 
 /// The most rounds an act is given.
 pub(super) const ROUNDS: usize = 16;
@@ -341,18 +341,24 @@ impl World {
                         Grouped::Party(to),
                         Grouped::Digest(content),
                         Grouped::About(about),
-                    ] => self
-                        .tasks()
-                        .into_iter()
-                        .filter(|found| {
-                            let envelope = task::envelope(found);
-                            task::unattended(found)
-                                && task::sender(envelope) == Some(from)
-                                && Party::Seat(task::to(found).clone()) == *to
-                                && self.content(task::message(found)) == Some(content)
-                                && envelope.about.as_ref().map(|on| &on.fact) == about.as_ref()
-                        })
-                        .count(),
+                    ] => {
+                        let mut said: Vec<&Id> = self
+                            .tasks()
+                            .into_iter()
+                            .filter(|found| {
+                                let envelope = task::envelope(found);
+                                task::unattended(found)
+                                    && task::sender(envelope) == Some(from)
+                                    && Party::Seat(task::to(found).clone()) == *to
+                                    && self.content(task::message(found)) == Some(content)
+                                    && envelope.about.as_ref().map(|on| &on.fact) == about.as_ref()
+                            })
+                            .map(task::message)
+                            .collect();
+                        said.sort();
+                        said.dedup();
+                        said.len()
+                    }
                     [Grouped::Party(Party::Seat(at))] => self
                         .tasks()
                         .into_iter()
@@ -368,6 +374,7 @@ impl World {
             }
             Question::Meter(named) => known.put::<kind::Meter>(named.clone(), None),
             Question::Task(id) => known.put::<kind::Task>(id.clone(), self.task(id).cloned()),
+            Question::Copies(id) => known.put::<kind::Copies>(id.clone(), copies(state, id)),
             Question::Sourced(id) => {
                 let held = state
                     .facts
@@ -448,7 +455,6 @@ impl World {
             | Question::Authorization(_)
             | Question::Members(_)
             | Question::Grant(_)
-            | Question::Copies(_)
             | Question::Without(_)
             | Question::Waiting(_)
             | Question::Due(_)

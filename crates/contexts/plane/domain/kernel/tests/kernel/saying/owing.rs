@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The acts of the party a task is owed to, a redrive, and a cost's record, decided by admission
-//! over a space that answers from its own state (§1.5, §4.5, §7, §8.1).
+//! over a space that answers from its own state (§1.5, §4.5, §7, §8.1); a cancel of the root of
+//! several copies in `root`.
 
-use munus_kernel::acts::{Assigned, Stated, Taking, Witnessed};
+mod root;
+
+use munus_kernel::acts::{Assigned, Canceling, Stated, Taking, Witnessed};
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::cost::Cost;
 use munus_kernel::saying::parent::Said;
@@ -52,7 +55,7 @@ fn the_party_a_task_is_owed_to_cancels_and_amends_it() {
         )
     };
     assert_eq!(
-        by(&mut world, "bo", Stated::Cancel(one())),
+        by(&mut world, "bo", Stated::Cancel(Canceling::Task(one()))),
         Ok(Err(refusal("not_owed")))
     );
     assert_eq!(
@@ -91,14 +94,18 @@ fn the_party_a_task_is_owed_to_cancels_and_amends_it() {
         Ok(Err(refusal("no_offer")))
     );
     assert_eq!(
-        words(&by(&mut world, "ana", Stated::Cancel(one()))),
+        words(&by(
+            &mut world,
+            "ana",
+            Stated::Cancel(Canceling::Task(one()))
+        )),
         [(Act::Cancel, vec![bare("canceled")])]
     );
     assert!(
         matches!(world.task(&one()), Some(Task::Closed(closed)) if closed.ending == Ending::Canceled)
     );
     assert_eq!(
-        by(&mut world, "ana", Stated::Cancel(one())),
+        by(&mut world, "ana", Stated::Cancel(Canceling::Task(one()))),
         Ok(Err(refusal("closed")))
     );
     assert_eq!(by(&mut world, "ana", amend(9)), Ok(Err(refusal("closed"))));

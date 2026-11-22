@@ -63,7 +63,8 @@ pub struct On<'a> {
 
 /// Names the reads an act on the task `id` needs once its id is looked up: the chain at the seat
 /// it is made as, its role and what falls due on its registration, the task and the revision; and
-/// once the task is known, where its seat is another, the chain in the capacity of that seat, its
+/// once the task is known, the copies its message opened where nobody holds it, for a take the act
+/// may land (§4.7), and, where its seat is another, the chain in the capacity of that seat, its
 /// role, and what falls due on the binding found there.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
     let Some(seat) = &made.seat else {
@@ -72,6 +73,12 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
     due::chained(made, principal, round);
     let found = round.read::<kind::Task>(id.clone());
     round.read::<kind::Revision>(());
+    if let Some(Some(found)) = found
+        && task::open(found)
+        && task::custody(found).is_none()
+    {
+        round.read::<kind::Copies>(task::message(found).clone());
+    }
     if let Some(Some(found)) = found
         && task::to(found) != seat
     {

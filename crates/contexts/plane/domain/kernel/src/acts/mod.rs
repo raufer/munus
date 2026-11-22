@@ -7,7 +7,7 @@
 //! case's fields are its section's: a `take` of a seat's, a `release`'s and a `revoke`'s of a hold
 //! in `seats`, a `send`'s and every act on a task's in `saying`, a `rule`'s in [`rule`]. A word
 //! that acts on more than one kind of thing names its target as a closed sum: [`Taking`],
-//! [`Releasing`], [`Revoking`].
+//! [`Releasing`], [`Revoking`], [`Canceling`].
 
 pub mod rule;
 
@@ -62,8 +62,8 @@ pub enum Stated {
     Answer(Id),
     /// A `refuse` of a task.
     Refuse(Refuse),
-    /// A `cancel` of a task, by the task's id.
-    Cancel(Id),
+    /// A `cancel`, of what it names.
+    Cancel(Canceling),
     /// An `amend` of a task's deadline.
     Amend(Amend),
     /// An `attend`, naming the turn it ends.
@@ -116,6 +116,16 @@ pub enum Releasing {
     Hold(Release),
     /// A task its custodian gives back to its seat, by the task's id (§4.4, §4.5).
     Task(Id),
+}
+
+/// What a `cancel` cancels, a closed sum of its targets (§4.5, §4.7, §7): a word that acts on more
+/// than one kind of thing names its target.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Canceling {
+    /// A task, by its id.
+    Task(Id),
+    /// A message with several copies, their root, by its id: it acts on every copy (§4.7).
+    Message(Id),
 }
 
 /// What a `revoke` revokes, a closed sum of its targets (§3.3, rule 4; §7; §10): a word that acts

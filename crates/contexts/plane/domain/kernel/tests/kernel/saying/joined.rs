@@ -3,14 +3,14 @@
 //! opens a task of its own, what a joined message meets and what it does not, and the lookups it
 //! makes first.
 
-use munus_kernel::acts::{Stated, Taking};
+use munus_kernel::acts::{Canceling, Stated, Taking};
 use munus_kernel::saying::send::Send;
 use munus_kernel::saying::task;
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Name, Outcome};
-use munus_kernel::shape::machine::Receipt;
+use munus_kernel::shape::machine::{Receipt, Referred};
 use munus_kernel::shape::parties::{Author, Capacity};
 use munus_kernel::shape::rules::{Clause, Gate, Layer, Modal, RolloutState};
 use munus_kernel::shape::saying::Message;
@@ -101,7 +101,7 @@ fn a_message_about_a_task_said_by_one_of_its_two_seats_to_the_other_joins_it() {
         ]
     );
     let receipt = Receipt {
-        refers: Id("message-2".to_owned()),
+        refers: Referred::One(Id("message-2".to_owned())),
         outcome: None,
     };
     assert_eq!(landed(&bo), (Some(receipt), vec![one()]));
@@ -170,8 +170,11 @@ fn a_message_about_a_task_that_neither_of_its_seats_says_to_the_other_opens_a_ta
         let (receipt, _) = landed(came);
         let receipt = receipt.expect("a receipt");
         assert_eq!(receipt.outcome, Some(Outcome::Admitted));
-        opened.push(receipt.refers.clone());
-        let owed = world.task(&receipt.refers).expect("its own task");
+        let Referred::One(refers) = &receipt.refers else {
+            panic!("one task: {:?}", receipt.refers);
+        };
+        opened.push(refers.clone());
+        let owed = world.task(refers).expect("its own task");
         let said = message(&world, &task::message(owed).0);
         assert_eq!(said.thread, name("task-1"));
         assert_eq!(said.envelope.about.map(|about| about.fact), Some(one()));
@@ -364,7 +367,11 @@ fn a_holder_s_message_lands_the_take_first_and_another_holder_s_joins_and_waits(
 #[test]
 fn a_message_about_a_task_that_has_ended_opens_a_task_of_its_own_in_its_thread() {
     let mut world = sent(&seat("agent", "bo"));
-    world.must("ana", Some(seat("agent", "ana")), Stated::Cancel(one()));
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Cancel(Canceling::Task(one())),
+    );
 
     by(
         &mut world,
@@ -434,7 +441,9 @@ fn a_message_about_no_fact_is_refused_after_its_address_and_one_about_a_hold_is_
         matches!(&undeclared, Ok(Err(refused)) if refused.code == Name("undeclared".to_owned()))
     );
     assert_eq!(missed, Ok(Err(refusal("no_such_fact"))));
-    let opened = landed(&on_message).0.expect("a receipt").refers;
+    let Referred::One(opened) = landed(&on_message).0.expect("a receipt").refers else {
+        panic!("one task");
+    };
     let owed = world.task(&opened).expect("its own task");
     assert_eq!(
         message(&world, &task::message(owed).0)

@@ -51,7 +51,7 @@ pub fn answer(
         None if on::ever_held(&on.task, on.principal) => After::Late,
         None => After::Refused,
     };
-    let answering = unless_ended(made, on, after, now, &mut order)?;
+    let answering = unless_ended(made, on, after, now, &mut order, round)?;
     let acting = match answering {
         Ok(answering) => answering,
         Err(late_or_refused) => return Ok(late_or_refused),
@@ -129,7 +129,7 @@ pub fn refuse(
     };
     // A task that has ended has no custodian, and no take lands on it: the refusal of it is
     // `not_custodian`, as `on::stands` says.
-    let acting = match acting(made, on, Lands::AtAnAgentsSeat, now, &mut order)? {
+    let acting = match acting(made, on, Lands::AtAnAgentsSeat, now, &mut order, round)? {
         Ok(acting) => acting,
         Err(refusal) => return Ok(refusal),
     };
@@ -171,8 +171,9 @@ pub fn release(
     on: On<'_>,
     mut order: Order,
     now: Time,
+    round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let giving = match unless_ended(made, on, After::Refused, now, &mut order)? {
+    let giving = match unless_ended(made, on, After::Refused, now, &mut order, round)? {
         Ok(giving) => giving,
         Err(refusal) => return Ok(refusal),
     };

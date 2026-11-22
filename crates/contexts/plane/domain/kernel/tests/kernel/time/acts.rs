@@ -2,7 +2,7 @@
 //! What an act records first of what fell due on the facts it names (§8.1, step 4), in the order
 //! §8.2 gives, and what it, a signal and a read take as it stands.
 
-use munus_kernel::acts::{Assigned, Stated, Taking, Witnessed};
+use munus_kernel::acts::{Assigned, Canceling, Stated, Taking, Witnessed};
 use munus_kernel::admit::pull::Fetch;
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::cost::Cost;
@@ -143,7 +143,7 @@ fn each_act_on_a_task_records_first_its_end_at_its_deadline() {
                 amount: Amount(3),
             })),
         ),
-        (kept, "ana", ana(), Stated::Cancel(one())),
+        (kept, "ana", ana(), Stated::Cancel(Canceling::Task(one()))),
         (
             kept,
             "ana",
@@ -232,7 +232,7 @@ fn revisions(world: &World) -> Vec<u64> {
 /// - the ledger's revisions run on one by one.
 #[test]
 fn an_act_whose_author_s_registration_lapsed_is_refused_after_the_lapse() {
-    let cancel = Stated::Cancel(Id("task-2".to_owned()));
+    let cancel = Stated::Cancel(Canceling::Task(Id("task-2".to_owned())));
     let mut sent = send(&seat("agent", "bo"), Vec::new());
     sent.content = Digest("z".to_owned());
     let cost = Stated::Witness(Witnessed::Cost(Cost {

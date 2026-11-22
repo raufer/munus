@@ -74,6 +74,7 @@ pub fn send() -> Made {
             parent: None,
             about: None,
             reply_by: None,
+            copies: 1,
         }),
     )
 }

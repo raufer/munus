@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A `send` to one seat, decided by admission (§8.1): its rounds, its verdict, its refusals,
-//! and each check it meets that is not built.
+//! and each check it meets that is not built; its budget, and its copies (§4.7).
 
 use munus_kernel::acts::Stated;
 use munus_kernel::admit::Admit;
@@ -11,7 +11,7 @@ use munus_kernel::shape::envelope::{Declared, End, Said};
 use munus_kernel::shape::ledger::{
     Digest, Effect, Entry, Fact, Generation, Grouped, Id, Measure, Outcome, Revision, Signal, Time,
 };
-use munus_kernel::shape::machine::{Receipt, Refusal, Values};
+use munus_kernel::shape::machine::{Receipt, Referred, Refusal, Values};
 use munus_kernel::shape::parties::{Author, Party};
 use munus_kernel::shape::seats::{Breaks, Lease};
 use munus_kernel::shape::task::Task;
@@ -23,6 +23,7 @@ use crate::talk::{
 };
 
 mod budget;
+mod copies;
 
 /// ana's send to bo, under the id `s1`.
 fn send() -> munus_kernel::acts::Made {
@@ -40,6 +41,7 @@ fn send() -> munus_kernel::acts::Made {
             parent: None,
             about: None,
             reply_by: None,
+            copies: 1,
         }),
     )
 }
@@ -125,7 +127,7 @@ fn a_send_to_one_seat_is_admitted_in_four_rounds_and_opens_a_message_and_its_tas
                 fact: Id("task-1".to_owned()),
             }],
             Some(Receipt {
-                refers: Id("task-1".to_owned()),
+                refers: Referred::One(Id("task-1".to_owned())),
                 outcome: Some(Outcome::Admitted),
             })
         )
@@ -343,6 +345,7 @@ fn to_nobody() -> munus_kernel::acts::Made {
         parent: None,
         about: None,
         reply_by: None,
+        copies: 1,
     });
     act
 }

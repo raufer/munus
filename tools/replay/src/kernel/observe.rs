@@ -14,7 +14,7 @@ use kernel::shape::act::Act;
 use kernel::shape::ask::{Heard, Verdict};
 use kernel::shape::envelope::{Kind, Said};
 use kernel::shape::ledger::{Entry, Fact, Outcome};
-use kernel::shape::machine::Values;
+use kernel::shape::machine::{Referred, Values};
 use kernel::shape::parties::{Author, Capacity, Party};
 use kernel::shape::seats::{Ending, Hold, Holder, Lapse, Region};
 use kernel::shape::task::{By, Custodian, Ending as Ended, Reason, Task};
@@ -49,7 +49,11 @@ pub fn observation(verdict: &Verdict) -> Result<Observation, Fault> {
     };
     let receipt = verdict.receipt.as_ref().map(|receipt| {
         let mut said = Map::new();
-        said.insert("ref".to_owned(), json!(receipt.refers.0));
+        let refers = match &receipt.refers {
+            Referred::One(id) => json!(id.0),
+            Referred::Several(ids) => json!(ids.iter().map(|id| id.0.as_str()).collect::<Vec<_>>()),
+        };
+        said.insert("ref".to_owned(), refers);
         if let Some(outcome) = receipt.outcome {
             said.insert("outcome".to_owned(), json!(self::outcome(outcome)));
         }

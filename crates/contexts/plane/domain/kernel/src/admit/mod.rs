@@ -38,7 +38,7 @@ mod send;
 mod take;
 mod task;
 
-use crate::acts::{Assigned, Made, Releasing, Revoking, Stated, Taking, Witnessed};
+use crate::acts::{Assigned, Canceling, Made, Releasing, Revoking, Stated, Taking, Witnessed};
 use crate::shape::ask::{Decider, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::Time;
 use crate::shape::parties::Principal;
@@ -64,7 +64,8 @@ impl Decider for Admit {
         match &made.stated {
             Stated::Rule(stated) => rule::reads(made, stated, principal, round),
             Stated::Take(Taking::Seat(stated)) => take::reads(made, stated, principal, round),
-            Stated::Cancel(id) => owed::reads(made, principal, id, round),
+            Stated::Cancel(Canceling::Task(id)) => owed::reads(made, principal, id, round),
+            Stated::Cancel(Canceling::Message(id)) => owed::root::reads(made, principal, id, round),
             Stated::Take(Taking::Task(id) | Taking::Amendment(id))
             | Stated::Release(Releasing::Task(id))
             | Stated::Report(crate::saying::on::Report {
@@ -104,8 +105,8 @@ impl Decider for Admit {
             Stated::Rule(stated) => rule::checks(made, stated, principal, now, round),
             Stated::Take(Taking::Seat(stated)) => take::checks(made, stated, principal, now, round),
             Stated::Take(Taking::Task(id)) => {
-                custody::holding(made, principal, id, now, round, |on, order, _| {
-                    custody::task(made, id, &on, order, now)
+                custody::holding(made, principal, id, now, round, |on, order, round| {
+                    custody::task(made, id, &on, order, now, round)
                 })
             }
             Stated::Take(Taking::Amendment(id)) => {
@@ -135,7 +136,10 @@ impl Decider for Admit {
                 round,
                 |on, order, round| custody::endings::refuse(made, stated, on, order, now, round),
             ),
-            Stated::Cancel(id) => owed::cancel(made, id, principal, now, round),
+            Stated::Cancel(Canceling::Task(id)) => owed::cancel(made, id, principal, now, round),
+            Stated::Cancel(Canceling::Message(id)) => {
+                owed::root::cancel(made, id, principal, now, round)
+            }
             Stated::Amend(stated) => owed::amend(made, stated, principal, now, round),
             Stated::Assign(Assigned::Task(id)) => owed::assign(made, id, principal, now, round),
             Stated::Assign(Assigned::Seat(stated)) => {
@@ -149,8 +153,8 @@ impl Decider for Admit {
                 send::approval::checks(made, gated, principal, now, round)
             }
             Stated::Release(Releasing::Task(id)) => {
-                custody::holding(made, principal, id, now, round, |on, order, _| {
-                    custody::endings::release(made, id, on, order, now)
+                custody::holding(made, principal, id, now, round, |on, order, round| {
+                    custody::endings::release(made, id, on, order, now, round)
                 })
             }
             Stated::Release(Releasing::Hold(stated)) => {

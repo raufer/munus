@@ -8,7 +8,7 @@ use munus_kernel::seats::declare::{self, Declaration};
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ask::{Answers, NotBuilt, kind};
 use munus_kernel::shape::ledger::{Fact, Generation, Id, Revision, Signal, Time};
-use munus_kernel::shape::machine::Receipt;
+use munus_kernel::shape::machine::{Receipt, Referred};
 use munus_kernel::shape::parties::{Author, Capacity};
 use munus_kernel::shape::seats::{
     Breaks, Eligible, Hold, Holder, Lease, Live, Match, Places, Region, Role, Token,
@@ -125,7 +125,7 @@ fn a_take_of_a_free_seat_is_admitted_and_begins_a_registration_whose_token_is_it
     assert_eq!(
         verdict.receipt,
         Some(Receipt {
-            refers: Id("hold-1".to_owned()),
+            refers: Referred::One(Id("hold-1".to_owned())),
             outcome: None,
         })
     );

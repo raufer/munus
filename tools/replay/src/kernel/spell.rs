@@ -13,7 +13,7 @@
 //! kernel compares digests and never makes one, and the kit compares none.
 
 use kernel::acts::rule::Rule;
-use kernel::acts::{Assigned, Made, Releasing, Revoking, Stated, Taking, Witnessed};
+use kernel::acts::{Assigned, Canceling, Made, Releasing, Revoking, Stated, Taking, Witnessed};
 use kernel::saying::amend::Amend;
 use kernel::saying::cost::Cost;
 use kernel::saying::on::{Refuse, Report};
@@ -74,7 +74,7 @@ pub fn made(step: &Map<String, Value>, space: &Space, made: &str) -> Built<Made>
         Some("report") => report(step),
         Some("answer") => answer(step),
         Some("refuse") => refuse(step),
-        Some("cancel") => task(step, &[]).map(Stated::Cancel),
+        Some("cancel") => task(step, &[]).map(|id| Stated::Cancel(Canceling::Task(id))),
         Some("amend") => amend(step),
         Some("attend") => attend(step),
         Some("witness") => witness(step),
@@ -113,6 +113,23 @@ pub fn made(step: &Map<String, Value>, space: &Space, made: &str) -> Built<Made>
         digest: Digest(canonical(&Value::Object(said))),
         stated,
     })
+}
+
+/// Returns `made` with its target read as the kit names it: a cancel names a task, or the message
+/// that is the root of several copies, under one field, `task`, as the model's recorder writes any
+/// target but a set (§4.7); `message` says which ids the space holds as messages.
+#[must_use]
+pub fn aimed(made: Made, message: impl Fn(&Id) -> bool) -> Made {
+    if let Stated::Cancel(Canceling::Task(id)) = &made.stated
+        && message(id)
+    {
+        let root = Canceling::Message(id.clone());
+        return Made {
+            stated: Stated::Cancel(root),
+            ..made
+        };
+    }
+    made
 }
 
 /// Returns the fields of `step` beyond `allowed`, as the words of what is not built.
@@ -400,14 +417,14 @@ fn witness(step: &Map<String, Value>) -> Result<Stated, String> {
     })))
 }
 
-/// A `send` to one seat, about a fact or about nothing, with a time to reply by or none; the gate
-/// it states is the rules' answer, spelled by [`gate`].
+/// A `send` to one seat, about a fact or about nothing, with a time to reply by or none, of one
+/// copy or of the copies it states; the gate it states is the rules' answer, spelled by [`gate`].
 fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
     beyond(
         step,
         &[
             "to", "content", "deadline", "capacity", "budget", "turn", "parent", "gate", "expires",
-            "about", "reply_by",
+            "about", "reply_by", "copies",
         ],
     )?;
     let to = step
@@ -450,6 +467,13 @@ fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
                     .as_u64()
                     .ok_or_else(|| format!("the time to reply by `{value}`"))?,
             )),
+        },
+        copies: match step.get("copies") {
+            None => 1,
+            Some(value) => value
+                .as_u64()
+                .and_then(|copies| u32::try_from(copies).ok())
+                .ok_or_else(|| format!("the copies `{value}`"))?,
         },
     }))
 }

@@ -395,7 +395,9 @@ pub fn verdict<A: Decider<Happened = Made, Output = Verdict>>(
 ) -> Result<Built<(Verdict, Handed)>, Fault> {
     let id = format!("act-{}", space.steps.saturating_add(1));
     let made = match spell::made(step, &space.start.space, &id) {
-        Built::Answered(made) => made,
+        Built::Answered(made) => spell::aimed(made, |id| {
+            matches!(space.state.facts.get(id), Some(Fact::Message(_)))
+        }),
         Built::NotBuilt(what) => return Ok(Built::NotBuilt(what)),
     };
     if let Some(what) = differs::clause(space, &made) {

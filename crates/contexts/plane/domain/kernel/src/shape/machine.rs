@@ -42,9 +42,20 @@ pub enum Values {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Receipt {
     /// What it opened or holds.
-    pub refers: Id,
-    /// The outcome recorded with it: that of a send, for what it opened; none for a take.
+    pub refers: Referred,
+    /// The outcome recorded with it: that of a send, for what it opened; none for a take, and
+    /// none for several copies, which record none apart.
     pub outcome: Option<Outcome>,
+}
+
+/// What a receipt refers to: one fact, or the several a send opened at once, in its order (§4.7,
+/// §13).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Referred {
+    /// One fact: a task, a message, a hold or a gated act.
+    One(Id),
+    /// The copies a send of several opened at one seat with no line, in their order.
+    Several(Vec<Id>),
 }
 
 /// A reaction of the plane, the courier's closed sum (§8.2), one case for each of its words.
