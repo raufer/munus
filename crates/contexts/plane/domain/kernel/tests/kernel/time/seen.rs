@@ -29,7 +29,10 @@ fn world(gated: Gated) -> Answers {
     let mut world = sending(vec![line("repeats")], 0);
     world.put::<kind::Gated>(Id("gated-1".to_owned()), Some(gated));
     world.put::<kind::Gated>(Id("gated-9".to_owned()), None);
-    world.put::<kind::Chain>((crate::talk::principal("cy"), seat("agent", "cy"), None), None);
+    world.put::<kind::Chain>(
+        (crate::talk::principal("cy"), seat("agent", "cy"), None),
+        None,
+    );
     for id in ["gated-1", "gated-9"] {
         world.put::<kind::Task>(Id(id.to_owned()), None);
         world.put::<kind::Budget>((Id(id.to_owned()), Meter(name("money"))), Some(held()));
@@ -68,16 +71,21 @@ fn held() -> Carried {
 fn a_gated_act_s_author_reads_it_whole_and_nothing_where_none_is() {
     let world = world(Gated::Waiting(waiting()));
 
-    let (seen, rounds) = converse::<Project>(&read("ana", Thing::Gated(Id("gated-1".to_owned()))), &world);
-    let (missing, _) = converse::<Project>(&read("ana", Thing::Gated(Id("gated-9".to_owned()))), &world);
-    let (by_cy, _) = converse::<Project>(&read("cy", Thing::Gated(Id("gated-1".to_owned()))), &world);
+    let (seen, rounds) =
+        converse::<Project>(&read("ana", Thing::Gated(Id("gated-1".to_owned()))), &world);
+    let (missing, _) =
+        converse::<Project>(&read("ana", Thing::Gated(Id("gated-9".to_owned()))), &world);
+    let (by_cy, _) =
+        converse::<Project>(&read("cy", Thing::Gated(Id("gated-1".to_owned()))), &world);
 
     assert_eq!(kinds(&rounds), ["Principal", "Chain Gated"]);
     assert_eq!(seen, Ok(Seen::Gated(Gated::Waiting(waiting()))));
     assert_eq!(missing, Ok(Seen::Nothing));
     assert_eq!(
         by_cy,
-        Err(NotBuilt("a reader that does not attend the seat it reads as"))
+        Err(NotBuilt(
+            "a reader that does not attend the seat it reads as"
+        ))
     );
 }
 
@@ -98,7 +106,8 @@ fn a_reader_of_a_gated_act_that_is_not_its_author_stops_as_not_built() {
         }),
     );
 
-    let (by_bo, _) = converse::<Project>(&read("bo", Thing::Gated(Id("gated-1".to_owned()))), &world);
+    let (by_bo, _) =
+        converse::<Project>(&read("bo", Thing::Gated(Id("gated-1".to_owned()))), &world);
 
     assert_eq!(
         by_bo,
@@ -121,10 +130,7 @@ fn the_author_reads_the_draw_its_gated_act_holds_until_it_passes() {
     let budget = || Thing::Budget(Id("gated-1".to_owned()), Meter(name("money")));
     let seen = |gated| converse::<Project>(&read("ana", budget()), &world(gated)).0;
 
-    assert_eq!(
-        seen(Gated::Waiting(waiting())),
-        Ok(Seen::Budget(held()))
-    );
+    assert_eq!(seen(Gated::Waiting(waiting())), Ok(Seen::Budget(held())));
     assert_eq!(
         seen(Gated::Ended(ended(waiting(), Time(0), Ending::Expired))),
         Ok(Seen::Budget(held()))

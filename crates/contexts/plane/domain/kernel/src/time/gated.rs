@@ -12,9 +12,30 @@ use alloc::vec::Vec;
 
 use crate::saying::parent::Said;
 use crate::saying::send::{self, Send};
-use crate::shape::act::{self, Ended, Ending, Opens, Passed, Turned, Waiting};
+use crate::shape::act::{self, Ended, Ending, Gated, Opens, Passed, Turned, Waiting};
 use crate::shape::ledger::{Budget, Id, Time};
+use crate::shape::parties::Author;
 use crate::shape::task::Stamp;
+
+/// Returns the id the plane made for a gated act, in any position (§9, clause 3).
+#[must_use]
+pub const fn id(gated: &Gated) -> &Id {
+    match gated {
+        Gated::Waiting(waiting) => &waiting.id,
+        Gated::Passed(passed) => &passed.id,
+        Gated::Ended(ended) => &ended.id,
+    }
+}
+
+/// Returns a gated act's author, in any position (§1.1).
+#[must_use]
+pub const fn author(gated: &Gated) -> &Author {
+    match gated {
+        Gated::Waiting(waiting) => &waiting.author,
+        Gated::Passed(passed) => &passed.author,
+        Gated::Ended(ended) => &ended.author,
+    }
+}
 
 /// Returns `waiting` passed at `at`: it took effect then (§5).
 #[must_use]

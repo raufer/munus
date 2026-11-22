@@ -126,7 +126,10 @@ pub fn approving(gated: act::Gated, counted: i64) -> Answers {
     world.put::<kind::Owner>(scope(), Some(principal("owner")));
     for (who, revision) in [("ana", 2), ("bo", 3), ("cy", 4), ("dee", 5)] {
         let at = seat("agent", who);
-        world.put::<kind::Entry>((principal(who), Some(at.clone()), Id("a1".to_owned())), None);
+        world.put::<kind::Entry>(
+            (principal(who), Some(at.clone()), Id("a1".to_owned())),
+            None,
+        );
         world.put::<kind::Chain>(
             (principal(who), at.clone(), None),
             Some(Chain {

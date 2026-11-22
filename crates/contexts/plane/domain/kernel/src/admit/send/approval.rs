@@ -8,10 +8,9 @@
 //! in the same step, read again as §5 says.
 
 use alloc::vec;
-use alloc::vec::Vec;
 
 use crate::acts::Made;
-use crate::admit::due::{self, Fallen};
+use crate::admit::due;
 use crate::admit::entry::{admitted, by_owner_or_seat, refused, stating};
 use crate::admit::send::pass;
 use crate::admit::task::Order;
@@ -53,14 +52,16 @@ pub fn checks(
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     if made.capacity.is_some() {
-        return Err(Stop::NotBuilt(NotBuilt("an approval in a capacity it names")));
+        return Err(Stop::NotBuilt(NotBuilt(
+            "an approval in a capacity it names",
+        )));
     }
     let (author, attends) = match by_owner_or_seat(made, principal, round)? {
         Ok(authored) => authored,
         Err(refusal) => return Ok(refusal),
     };
     let at = *round.need::<kind::Revision>(())?;
-    let mut fallen = Fallen::default();
+    let mut fallen = due::Fallen::default();
     if let Some((seat, registration)) = &attends {
         let Some(role) = round.need::<kind::Role>(seat.role.clone())? else {
             return Err(Stop::Fault(Fault(
@@ -117,11 +118,11 @@ pub fn checks(
 /// that the store does not keep.
 fn expire(
     found: Gated,
-    mut fallen: Fallen,
+    mut fallen: due::Fallen,
     at: Bookmark,
     now: Time,
     round: &mut Round<'_>,
-) -> Result<(Gated, Fallen), Stop> {
+) -> Result<(Gated, due::Fallen), Stop> {
     let waiting = match found {
         Gated::Waiting(waiting) => waiting,
         Gated::Passed(_) | Gated::Ended(_) => return Ok((found, fallen)),
@@ -130,7 +131,7 @@ fn expire(
         return Ok((Gated::Waiting(waiting), fallen));
     };
     let mut order = Order(fallen.after(at));
-    let moved: Vec<_> = fallen.budgets.clone();
+    let moved = fallen.budgets.clone();
     let ended = pass::end(
         waiting,
         crate::shape::act::Ending::Expired,

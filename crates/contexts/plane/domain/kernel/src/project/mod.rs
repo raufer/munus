@@ -229,7 +229,7 @@ impl Decider for Project {
                 }
             },
             Thing::Budget(id, meter) => budget_seen(round, id, meter, &party, principal),
-            Thing::Gated(id) => gated::seen(id, principal, seat, round),
+            Thing::Gated(id) => gated::seen(id, (principal, seat), round),
             Thing::Head(head) => {
                 own(head, &party)?;
                 Ok(Seen::Head(round.need::<kind::Head>(head.clone())?.clone()))
@@ -352,7 +352,7 @@ fn budget_seen(
     principal: &Principal,
 ) -> Result<Seen, Stop> {
     let Some(found) = round.need::<kind::Task>(id.clone())? else {
-        return gated::budget(id, meter, principal, party.seat, round);
+        return gated::budget(id, meter, (principal, party.seat), round);
     };
     stakeholder(task::envelope(found), party)?;
     Ok(round

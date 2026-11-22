@@ -75,7 +75,11 @@ pub fn reads(waiting: &Waiting, space: &Space, now: Time, round: &mut Round<'_>)
     round.read::<kind::Made>((Name(MESSAGE.into()), 1));
     round.read::<kind::Made>((Name(TASK.into()), 1));
     let holders = round.read::<kind::Holders>(opened.to.clone());
-    for registration in holders.into_iter().flatten().filter_map(super::registration) {
+    for registration in holders
+        .into_iter()
+        .flatten()
+        .filter_map(super::registration)
+    {
         round.read::<kind::Door>(registration.clone());
     }
 }
@@ -100,9 +104,7 @@ pub fn pass(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Passing, Stop> {
-    let Some(seat) = seat(&waiting.author).cloned() else {
-        return Err(Stop::Fault(Fault("a gated act whose author acted as no seat")));
-    };
+    let seat = acted(&waiting)?;
     let bound = match capacity(&waiting.author) {
         None => None,
         Some(Capacity::Hold(id)) => match round.need::<kind::Hold>(id.clone())? {
@@ -127,7 +129,15 @@ pub fn pass(
             rule: Some(Name(Guard::Repeats.name().into())),
             values: crate::shape::machine::Values::None,
         };
-        return end(waiting, Ending::Refused(repeat), now, now, moved, order, round);
+        return end(
+            waiting,
+            Ending::Refused(repeat),
+            now,
+            now,
+            moved,
+            order,
+            round,
+        );
     }
     unbuilt(&waiting, &met, round)?;
     let worked = match bound {
@@ -271,9 +281,7 @@ pub fn end(
     order: &mut Order,
     round: &mut Round<'_>,
 ) -> Result<Passing, Stop> {
-    let Some(seat) = seat(&waiting.author).cloned() else {
-        return Err(Stop::Fault(Fault("a gated act whose author acted as no seat")));
-    };
+    let seat = acted(&waiting)?;
     let mut end = reaction(
         Reaction::End,
         Declared {
@@ -318,7 +326,12 @@ fn repeats(
     waiting: &Waiting,
     seat: &Seat,
     now: Time,
-) -> (crate::shape::ledger::Measure, Vec<crate::shape::ledger::Grouped>, Time, Id) {
+) -> (
+    crate::shape::ledger::Measure,
+    Vec<crate::shape::ledger::Grouped>,
+    Time,
+    Id,
+) {
     let opened = opened(&waiting.opens);
     (
         guards::repeats(),
@@ -346,6 +359,17 @@ const fn capacity(author: &Author) -> Option<&Capacity> {
         } => capacity.as_ref(),
         Author::Owner(_) | Author::Plane(_) => None,
     }
+}
+
+/// Returns the seat a gated act's author acted as, whose head is told how it ends.
+///
+/// # Errors
+///
+/// [`Stop::Fault`] for an act whose author acted as no seat.
+fn acted(waiting: &Waiting) -> Result<Seat, Stop> {
+    seat(&waiting.author).cloned().ok_or(Stop::Fault(Fault(
+        "a gated act whose author acted as no seat",
+    )))
 }
 
 /// Returns the seat an act's author acted as, where it acted as one.

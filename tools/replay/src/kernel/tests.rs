@@ -133,6 +133,20 @@ pub(super) fn unlined() -> Map<String, Value> {
     .collect()
 }
 
+/// Returns a space whose guards have no line but repeats, in which ana and bo took their agent's
+/// seats and ana sent `x` to bo, which a rule gates on an approval: `gated act-1` waits.
+pub(super) fn gated_send() -> Kernel {
+    let mut steps = vec![
+        json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "agent", "declaration": {"scope": "key", "eligible": "any"}}),
+    ];
+    for who in ["ana", "bo"] {
+        let seat = format!("agent/{who}");
+        steps.push(json!({"do": "act", "act": "take", "by": who, "as": null, "seat": seat}));
+    }
+    steps.push(json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "gate": "approval"}));
+    after(&unlined(), &steps)
+}
+
 /// Returns a space whose guards have no line but repeats, in which ana registered `agent/ana` and
 /// `agent/an2`, bo `agent/bo` and cy `agent/cy`, and bo sent `x` to `agent/an2`, opening `task-1`.
 fn two_seats() -> Kernel {

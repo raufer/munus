@@ -39,26 +39,6 @@ pub fn found(space: &Kernel, id: &Id) -> Option<Gated> {
     }
 }
 
-/// Returns the id the plane made for a gated act.
-#[must_use]
-pub const fn id(gated: &Gated) -> &Id {
-    match gated {
-        Gated::Waiting(waiting) => &waiting.id,
-        Gated::Passed(passed) => &passed.id,
-        Gated::Ended(ended) => &ended.id,
-    }
-}
-
-/// Returns a gated act's author.
-#[must_use]
-pub const fn author(gated: &Gated) -> &Author {
-    match gated {
-        Gated::Waiting(waiting) => &waiting.author,
-        Gated::Passed(passed) => &passed.author,
-        Gated::Ended(ended) => &ended.author,
-    }
-}
-
 /// One group of the repeats guard: from a seat, to an address, with one content's digest, about
 /// one fact or none, counted at a time within a window.
 #[derive(Clone, Copy, Debug)]

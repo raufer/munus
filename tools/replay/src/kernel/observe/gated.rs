@@ -34,7 +34,9 @@ pub fn read(gated: &Gated) -> Value {
         Gated::Ended(ended) => (
             match ended.ending {
                 Ending::Expired => "expired",
-                Ending::CapacityGone | Ending::Refused(_) | Ending::Revoke | Ending::Stop => "ended",
+                Ending::CapacityGone | Ending::Refused(_) | Ending::Revoke | Ending::Stop => {
+                    "ended"
+                }
             },
             ended.expires,
             &ended.waits,

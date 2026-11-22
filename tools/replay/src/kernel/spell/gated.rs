@@ -32,8 +32,7 @@ pub fn gate(step: &Map<String, Value>) -> Result<Option<Gate>, String> {
             Err("an act gated after a set".to_owned())
         }
         Value::Object(form) => {
-            let Some(Value::Array(names)) = form.get("approval").filter(|_| form.len() == 1)
-            else {
+            let Some(Value::Array(names)) = form.get("approval").filter(|_| form.len() == 1) else {
                 return Err(unread());
             };
             names

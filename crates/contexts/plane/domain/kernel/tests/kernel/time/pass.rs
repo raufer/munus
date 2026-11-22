@@ -15,7 +15,9 @@ use munus_kernel::shape::ledger::{
 use munus_kernel::shape::machine::{Reaction, Refusal, Values};
 use munus_kernel::shape::parties::{Author, Capacity, Plane};
 use munus_kernel::shape::rules::Scope;
-use munus_kernel::shape::seats::{Breaks, Ending as Ended, Hold, Holder, Lapse, Lease, Live, Worked};
+use munus_kernel::shape::seats::{
+    Breaks, Ending as Ended, Hold, Holder, Lapse, Lease, Live, Worked,
+};
 use munus_kernel::shape::turn::{Item, Served};
 
 use crate::talk::{converse, kinds, line, name, principal, registration, seat};
@@ -181,10 +183,7 @@ fn the_owner_s_approval_lets_a_gated_send_pass_in_its_author_s_own_send() {
     );
     let mut given = holding("task-1", 4);
     given.budget.amount = Amount(4);
-    assert_eq!(
-        verdict.budgets,
-        vec![closed("gated-1", 4), given]
-    );
+    assert_eq!(verdict.budgets, vec![closed("gated-1", 4), given]);
     assert_eq!(verdict.receipt, None);
 }
 
@@ -246,9 +245,17 @@ fn a_pass_read_again_ends_at_a_capacity_gone_or_a_repeat_and_releases_its_draw()
         let id = format!("end:gated-1/{word}:1:1");
         let said = vec![Said::Name(name(word))];
         assert_eq!(verdict.act, Ok(approved()), "{word}");
-        assert_eq!(verdict.follows, vec![plane(Reaction::End, said, &id)], "{word}");
+        assert_eq!(
+            verdict.follows,
+            vec![plane(Reaction::End, said, &id)],
+            "{word}"
+        );
         let ended = munus_kernel::time::gated::ended(held, Time(0), ending);
-        assert_eq!(verdict.facts, vec![Fact::Gated(Gated::Ended(ended))], "{word}");
+        assert_eq!(
+            verdict.facts,
+            vec![Fact::Gated(Gated::Ended(ended))],
+            "{word}"
+        );
         assert_eq!(
             verdict.heads,
             vec![Served {
@@ -304,7 +311,11 @@ fn what_a_pass_meets_and_has_not_built_stops_it_as_not_built() {
         );
         world
     };
-    let decided = |world| converse::<Admit>(&approval("owner", None), world).0.map(|_| ());
+    let decided = |world| {
+        converse::<Admit>(&approval("owner", None), world)
+            .0
+            .map(|_| ())
+    };
 
     assert_eq!(
         decided(&capped),

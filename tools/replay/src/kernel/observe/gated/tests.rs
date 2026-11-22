@@ -9,7 +9,7 @@ use serde_json::json;
 
 use super::{read, waits};
 use crate::kernel::answer::gated::found;
-use crate::kernel::tests::{after, unlined};
+use crate::kernel::tests::gated_send;
 
 /// What a gated act waits for is written as its entry's `waits`: a bare word, or a pair, or an
 /// object, as §5 writes each.
@@ -29,8 +29,14 @@ fn what_a_gated_act_waits_for_is_written_as_its_entry_s_waits() {
         waits(&Waits::Approval(vec![principal("bo"), principal("cy")])),
         json!(["approval", ["bo", "cy"]])
     );
-    assert_eq!(waits(&Waits::Judged(Name("safe".to_owned()))), json!(["judged", "safe"]));
-    assert_eq!(waits(&Waits::Set(Id("s1".to_owned()))), json!({"set": "s1"}));
+    assert_eq!(
+        waits(&Waits::Judged(Name("safe".to_owned()))),
+        json!(["judged", "safe"])
+    );
+    assert_eq!(
+        waits(&Waits::Set(Id("s1".to_owned()))),
+        json!({"set": "s1"})
+    );
     assert_eq!(waits(&Waits::Apply), json!("apply"));
 }
 
@@ -47,15 +53,7 @@ fn what_a_gated_act_waits_for_is_written_as_its_entry_s_waits() {
 /// - waiting after `s1`, it is read after `s1`.
 #[test]
 fn a_gated_act_s_read_writes_its_state_its_expiry_and_the_set_it_waits_after() {
-    let space = after(
-        &unlined(),
-        &[
-            json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "agent", "declaration": {"scope": "key", "eligible": "any"}}),
-            json!({"do": "act", "act": "take", "by": "ana", "as": null, "seat": "agent/ana"}),
-            json!({"do": "act", "act": "take", "by": "bo", "as": null, "seat": "agent/bo"}),
-            json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "gate": "approval"}),
-        ],
-    );
+    let space = gated_send();
     let Some(Gated::Waiting(waiting)) = found(&space, &Id("gated act-1".to_owned())) else {
         panic!("no gated act waits");
     };
@@ -64,14 +62,15 @@ fn a_gated_act_s_read_writes_its_state_its_expiry_and_the_set_it_waits_after() {
         rule: Some(Name("repeats".to_owned())),
         values: Values::None,
     });
-    let ended = |ending| {
-        Gated::Ended(kernel::time::gated::ended(waiting.clone(), Time(5), ending))
-    };
+    let ended = |ending| Gated::Ended(kernel::time::gated::ended(waiting.clone(), Time(5), ending));
     let read_of = |state: &str| json!({"state": state, "expires": 86_400, "after": null});
 
     assert_eq!(read(&Gated::Waiting(waiting.clone())), read_of("waiting"));
     assert_eq!(
-        read(&Gated::Passed(kernel::time::gated::passed(waiting.clone(), Time(5)))),
+        read(&Gated::Passed(kernel::time::gated::passed(
+            waiting.clone(),
+            Time(5)
+        ))),
         read_of("passed")
     );
     assert_eq!(read(&ended(Ending::Expired)), read_of("expired"));

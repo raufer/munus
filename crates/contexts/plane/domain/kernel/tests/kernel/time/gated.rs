@@ -185,8 +185,16 @@ fn a_gated_send_draws_its_budget_at_its_admission_and_is_refused_past_what_is_le
     world.pull("bo", &bo, "u", &[&Id("task-1".to_owned())]);
     world.charter = vec![gating(&[])];
 
-    let past = world.act("bo", Some(bo.clone()), sent("cy", "part", 11, Some(Said::Turn(name("u")))));
-    let within = world.must("bo", Some(bo), sent("cy", "part", 4, Some(Said::Turn(name("u")))));
+    let past = world.act(
+        "bo",
+        Some(bo.clone()),
+        sent("cy", "part", 11, Some(Said::Turn(name("u")))),
+    );
+    let within = world.must(
+        "bo",
+        Some(bo),
+        sent("cy", "part", 4, Some(Said::Turn(name("u")))),
+    );
 
     assert_eq!(
         past,
@@ -197,12 +205,20 @@ fn a_gated_send_draws_its_budget_at_its_admission_and_is_refused_past_what_is_le
         }))
     );
     assert_eq!(within.act.map(|entry| entry.outcome), Ok(Outcome::Gated));
-    let held = world.state.budgets.get(&(Id("gated act-1".to_owned()), money())).cloned();
+    let held = world
+        .state
+        .budgets
+        .get(&(Id("gated act-1".to_owned()), money()))
+        .cloned();
     assert_eq!(
         held.map(|held| (held.budget.amount, held.budget.drawn_on, held.open)),
         Some((Amount(4), Some(Id("task-1".to_owned())), true))
     );
-    let above = world.state.budgets.get(&(Id("task-1".to_owned()), money())).cloned();
+    let above = world
+        .state
+        .budgets
+        .get(&(Id("task-1".to_owned()), money()))
+        .cloned();
     assert_eq!(above.map(|above| above.allotted), Some(Amount(4)));
 }
 
@@ -254,7 +270,10 @@ fn a_charter_s_clause_in_force_makes_a_send_wait_for_its_witnesses_and_no_other_
     assert_eq!(guards::met(&[line("repeats")]), Ok(vec![Guard::Repeats]));
     assert_eq!(
         gate::waits(&[line("repeats"), two_eyes.clone()]),
-        Ok(Some(Waits::Approval(vec![principal("bo"), principal("cy")])))
+        Ok(Some(Waits::Approval(vec![
+            principal("bo"),
+            principal("cy")
+        ])))
     );
     assert_eq!(
         guards::met(&[line("repeats"), two_eyes.clone()]),

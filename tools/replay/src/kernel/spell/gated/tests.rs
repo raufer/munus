@@ -31,16 +31,25 @@ fn step(value: &Value) -> Map<String, Value> {
 /// - `3` and an approval beside another key are each not built, as the gate the step states.
 #[test]
 fn a_send_s_gate_is_what_a_rule_would_gate_it_on_and_a_gate_after_a_set_is_not_built() {
-    let send = |gate: Value| step(&json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "gate": gate}));
+    let send = |gate: Value| {
+        step(
+            &json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "gate": gate}),
+        )
+    };
     let principal = |who: &str| Principal(Name(who.to_owned()));
 
-    assert_eq!(gate(&send(json!("approval"))), Ok(Some(Gate::Approval(Vec::new()))));
+    assert_eq!(
+        gate(&send(json!("approval"))),
+        Ok(Some(Gate::Approval(Vec::new())))
+    );
     assert_eq!(
         gate(&send(json!({"approval": ["cy", "bo"]}))),
         Ok(Some(Gate::Approval(vec![principal("cy"), principal("bo")])))
     );
     assert_eq!(
-        gate(&step(&json!({"do": "act", "act": "send", "to": "agent/bo"}))),
+        gate(&step(
+            &json!({"do": "act", "act": "send", "to": "agent/bo"})
+        )),
         Ok(None)
     );
     assert_eq!(
@@ -77,21 +86,31 @@ fn a_send_s_expiry_is_its_own_and_an_approval_names_the_gated_act_it_approves() 
         Built::NotBuilt(what) => Err(what),
     };
 
-    let expiring = stated(json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "gate": "approval", "expires": 10}));
+    let expiring = stated(
+        json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "gate": "approval", "expires": 10}),
+    );
     let Ok(Stated::Send(send)) = expiring else {
         panic!("no send: {expiring:?}");
     };
     assert_eq!(send.expires, Some(Time(10)));
     assert_eq!(
-        stated(json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "expires": "soon"})),
+        stated(
+            json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "expires": "soon"})
+        ),
         Err("act send: the expiry `\"soon\"`".to_owned())
     );
     assert_eq!(
-        stated(json!({"do": "act", "act": "witness", "by": "cy", "as": "agent/cy", "gated": "@gated1"})),
-        Ok(Stated::Witness(Witnessed::Approval(Id("@gated1".to_owned()))))
+        stated(
+            json!({"do": "act", "act": "witness", "by": "cy", "as": "agent/cy", "gated": "@gated1"})
+        ),
+        Ok(Stated::Witness(Witnessed::Approval(Id(
+            "@gated1".to_owned()
+        ))))
     );
     assert_eq!(
-        stated(json!({"do": "act", "act": "witness", "by": "cy", "as": "agent/cy", "gated": "@gated1", "cost": {}})),
+        stated(
+            json!({"do": "act", "act": "witness", "by": "cy", "as": "agent/cy", "gated": "@gated1", "cost": {}})
+        ),
         Err("act witness: the field `cost`".to_owned())
     );
 }

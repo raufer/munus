@@ -14,30 +14,12 @@ use serde_json::{Value, json};
 use crate::driver::Built;
 use crate::form::Query;
 use crate::kernel::answer::{Handed, answer};
-use crate::kernel::tests::{after, unlined};
-use crate::kernel::{Kernel, Seeing, read};
+use crate::kernel::tests::gated_send as waiting;
+use crate::kernel::{Kernel, Seeing, read, spell};
 
-/// Returns the seat of `role` at `point`, in the kit's space.
-fn seat(role: &str, point: &str) -> Seat {
-    Seat {
-        space: Space(Name("kit".to_owned())),
-        role: Name(role.to_owned()),
-        point: Name(point.to_owned()),
-    }
-}
-
-/// A space whose guards have no line but repeats, in which ana and bo took their agent's seats and
-/// ana sent `x` to bo, which a rule gates on an approval: the gated act `gated act-1` waits.
-fn waiting() -> Kernel {
-    after(
-        &unlined(),
-        &[
-            json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "agent", "declaration": {"scope": "key", "eligible": "any"}}),
-            json!({"do": "act", "act": "take", "by": "ana", "as": null, "seat": "agent/ana"}),
-            json!({"do": "act", "act": "take", "by": "bo", "as": null, "seat": "agent/bo"}),
-            json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "gate": "approval"}),
-        ],
-    )
+/// Returns the seat the kit writes as `text`, in the kit's space.
+fn seat(text: &str) -> Seat {
+    spell::seat(&json!(text), &Space(Name("kit".to_owned()))).unwrap()
 }
 
 /// Returns the driver's answer to `question` over `space`.
@@ -54,8 +36,8 @@ fn group(now: u64) -> (Measure, Vec<Grouped>, Time) {
             name: Name("repeats".to_owned()),
         },
         vec![
-            Grouped::Party(Party::Seat(seat("agent", "ana"))),
-            Grouped::Party(Party::Seat(seat("agent", "bo"))),
+            Grouped::Party(Party::Seat(seat("agent/ana"))),
+            Grouped::Party(Party::Seat(seat("agent/bo"))),
             Grouped::Digest(Digest(crate::names::canonical(&json!("x")))),
             Grouped::About(None),
         ],
@@ -78,9 +60,11 @@ fn group(now: u64) -> (Measure, Vec<Grouped>, Time) {
 fn a_message_waiting_at_its_gate_counts_for_repeats_and_the_count_besides_it_leaves_it_out() {
     let space = waiting();
     let id = Id("gated act-1".to_owned());
-    let count = |now: u64| *answered(&space, &Question::Measure(group(now)))
-        .get::<kind::Measure>(&group(now))
-        .unwrap();
+    let count = |now: u64| {
+        *answered(&space, &Question::Measure(group(now)))
+            .get::<kind::Measure>(&group(now))
+            .unwrap()
+    };
     let besides = |id: &Id| {
         let (measure, grouped, now) = group(0);
         let key = (measure, grouped, now, id.clone());
@@ -90,7 +74,10 @@ fn a_message_waiting_at_its_gate_counts_for_repeats_and_the_count_besides_it_lea
     };
 
     assert_eq!((count(0), count(86_400)), (1, 0));
-    assert_eq!((besides(&id), besides(&Id("gated act-9".to_owned()))), (0, 1));
+    assert_eq!(
+        (besides(&id), besides(&Id("gated act-9".to_owned()))),
+        (0, 1)
+    );
 }
 
 /// A gated act is answered by the id the plane made for it, and read by its author as the seat it

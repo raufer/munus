@@ -28,7 +28,11 @@ use crate::time::waits::{approval, approving, converse_at, waiting};
 /// - once it has passed, ana's and the owner's are each refused `closed`, whole.
 #[test]
 fn an_approval_is_refused_closed_then_not_distinct_then_no_power() {
-    let (ana, bo, cy) = (seat("agent", "ana"), seat("agent", "bo"), seat("agent", "cy"));
+    let (ana, bo, cy) = (
+        seat("agent", "ana"),
+        seat("agent", "bo"),
+        seat("agent", "cy"),
+    );
     let named = || {
         let mut named = waiting();
         named.waits = Waits::Approval(vec![principal("cy")]);
@@ -157,11 +161,17 @@ fn an_approval_after_its_act_expired_records_the_end_as_due_at_the_expiry() {
     let [end] = decided.due.as_slice() else {
         panic!("not one end on its way: {:?}", decided.due);
     };
-    assert_eq!((end.time, end.outcome), (Time(20), Outcome::Applied { due: Time(10) }));
+    assert_eq!(
+        (end.time, end.outcome),
+        (Time(20), Outcome::Applied { due: Time(10) })
+    );
     let [Fact::Gated(Gated::Ended(ended))] = decided.facts.as_slice() else {
         panic!("no act ended: {:?}", decided.facts);
     };
-    assert_eq!((ended.ended, ended.ending.clone()), (Time(10), Ending::Expired));
+    assert_eq!(
+        (ended.ended, ended.ending.clone()),
+        (Time(10), Ending::Expired)
+    );
     assert_eq!(
         decided.act.map_err(|refused| refused.code.0),
         Err("closed".to_owned())
@@ -195,8 +205,8 @@ fn an_approval_whose_registration_ended_on_its_way_is_refused_not_holder() {
     );
     world.put::<kind::Sourced>(Id("cy's hold".to_owned()), Vec::new());
 
-    let decided = converse_at::<Admit>(&approval("cy", Some(seat("agent", "cy"))), Time(10), &world)
-        .unwrap();
+    let decided =
+        converse_at::<Admit>(&approval("cy", Some(seat("agent", "cy"))), Time(10), &world).unwrap();
 
     let named: Vec<_> = decided
         .due
@@ -226,7 +236,10 @@ fn an_approval_as_a_seat_its_author_does_not_attend_is_refused_and_records_nothi
     let cy = seat("agent", "cy");
     let mut world = approving(Gated::Waiting(expiring), 0);
     world.put::<kind::Chain>((principal("dee"), cy.clone(), None), None);
-    world.put::<kind::Entry>((principal("dee"), Some(cy.clone()), Id("a1".to_owned())), None);
+    world.put::<kind::Entry>(
+        (principal("dee"), Some(cy.clone()), Id("a1".to_owned())),
+        None,
+    );
 
     let (decided, _) = converse::<Admit>(&approval("dee", Some(cy)), &world);
 

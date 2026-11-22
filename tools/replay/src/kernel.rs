@@ -250,7 +250,7 @@ fn reader(space: &Kernel, thing: &Thing) -> Option<Reader> {
                 }
                 // Only its author and those whose record would let it pass see a gated act (§5):
                 // its author reads it, and the draw it holds, as the seat it acted as.
-                Fact::Gated(gated) => match answer::gated::author(gated) {
+                Fact::Gated(gated) => match kernel::time::gated::author(gated) {
                     Author::Principal {
                         principal,
                         seat,
@@ -406,10 +406,12 @@ pub fn verdict<A: Decider<Happened = Made, Output = Verdict>>(
         Err(what) => return Ok(Built::NotBuilt(format!("{}: {what}", words(step)))),
     };
     let mut handed = Handed::new();
-    Ok(match converse_from::<A>(&made, space, &mut handed, known)? {
-        Built::Answered(verdict) => Built::Answered((verdict, handed)),
-        Built::NotBuilt(what) => Built::NotBuilt(format!("{}: {what}", words(step))),
-    })
+    Ok(
+        match converse_from::<A>(&made, space, &mut handed, known)? {
+            Built::Answered(verdict) => Built::Answered((verdict, handed)),
+            Built::NotBuilt(what) => Built::NotBuilt(format!("{}: {what}", words(step))),
+        },
+    )
 }
 
 /// Takes one step through the decider of an act `A`, and returns the space it leaves and its
