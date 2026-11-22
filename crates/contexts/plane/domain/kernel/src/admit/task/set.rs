@@ -215,9 +215,9 @@ pub fn lapsed(
     Ok((closed.unwrap_or(found), fallen))
 }
 
-/// Returns the set `id` as what fell due on an act's way leaves it, and what fell due, with its
-/// close at its deadline recorded where that has come by `now`, its copies as `standing` and the
-/// store hold them (§4.7; §8.1, step 4).
+/// Returns the set `id` and what fell due, with its close at its deadline recorded where that has
+/// come by `now`, its copies as `standing` and the store hold them (§4.7; §8.1, step 4). A step
+/// names one set once: the copy an act is on, or the set a cancel names.
 ///
 /// # Errors
 ///
@@ -230,10 +230,7 @@ pub fn expired(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<(Set, Fallen), Stop> {
-    let found = match fallen.set(id) {
-        Some(found) => found.clone(),
-        None => kept(id, round)?,
-    };
+    let found = kept(id, round)?;
     let Some(due) = set::due(&found, now) else {
         return Ok((found, fallen));
     };
@@ -282,18 +279,16 @@ pub fn kept(id: &Id, round: &mut Round<'_>) -> Result<Set, Stop> {
         )))
 }
 
-/// Returns the copies of `found`, as `moved` holds those that moved earlier in the step and the
-/// store holds the rest, in the order its send opened them.
+/// Returns the copies of `found`, the tasks its root opened, as `moved` holds those that moved
+/// earlier in the step and the store holds the rest, in the order its send opened them.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where the copies of its root are not known.
 pub fn standing(found: &Set, moved: &[Task], round: &mut Round<'_>) -> Result<Vec<Task>, Stop> {
-    let named = set::copies(found);
     Ok(round
         .need::<kind::Copies>(set::root(found).clone())?
         .iter()
-        .filter(|copy| named.contains(task::id(copy)))
         .map(|copy| {
             moved
                 .iter()

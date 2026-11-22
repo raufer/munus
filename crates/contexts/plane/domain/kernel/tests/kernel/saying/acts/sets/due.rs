@@ -131,6 +131,117 @@ fn a_late_answer_of_a_copy_is_kept_in_its_set_s_late() {
     assert_eq!(closed.ending, Ending::Completed);
 }
 
+/// An answer of a copy refused `not_custodian` keeps nothing in its set; one that comes as the set
+/// closes at its deadline on the answer's way is late, and is kept in the set as that close left it.
+///
+/// Scenario: cy sent two copies to `review/space` under `one`, its deadline 1000; di, who holds
+/// neither `task-2` nor its seat, answers it; then at 1000 bo, who holds `review/space`, answers it,
+/// and the set's deadline comes on the way (§4.5, §4.7; §8.1, step 4).
+///
+/// Expected behavior:
+/// - di's answer is refused `not_custodian`, and `set-1` stays open with nothing late;
+/// - bo's answer records the plane's `close` of `set-1` `expired`, the `end` of each copy, and its
+///   own `answer` stating `late`;
+/// - `set-1` is closed `expired` with bo late.
+#[test]
+fn a_refused_answer_keeps_nothing_and_one_late_on_the_close_s_way_is_kept_as_the_close_left_it() {
+    let mut world = under(Line::One, Rest::Cancel);
+
+    let stranger = world.act(
+        "di",
+        Some(seat("agent", "di")),
+        Stated::Answer(id("task-2")),
+    );
+    let before = set(&world, &id("set-1"));
+    world.now = Time(1_000);
+    let answered = world.act(
+        "bo",
+        Some(seat("agent", "bo")),
+        Stated::Answer(id("task-2")),
+    );
+
+    assert_eq!(stranger, Ok(Err(refusal("not_custodian"))));
+    let Some(Set::Open(open)) = before else {
+        panic!("no set open");
+    };
+    assert_eq!(open.tally.late, Vec::new());
+    assert_eq!(
+        crate::saying::acts::words(&answered),
+        [
+            (
+                munus_kernel::shape::act::Act::Reaction(Reaction::Close),
+                vec![bare("expired")]
+            ),
+            (
+                munus_kernel::shape::act::Act::Reaction(Reaction::End),
+                vec![bare("canceled")]
+            ),
+            (
+                munus_kernel::shape::act::Act::Reaction(Reaction::End),
+                vec![bare("canceled")]
+            ),
+            (munus_kernel::shape::act::Act::Answer, vec![bare("late")]),
+        ]
+    );
+    let Some(Set::Closed(closed)) = set(&world, &id("set-1")) else {
+        panic!("no set closed");
+    };
+    assert_eq!(closed.ending, Ending::Expired(SetDefault::Stop));
+    assert_eq!(closed.tally.late, [principal("bo")]);
+}
+
+/// A cancel of a set whose deadline came closes it `expired` on its way, and is refused `closed`;
+/// one made as another seat of its sender's principal stops as not built.
+///
+/// Scenario: cy sent two copies to `review/space` under `one`, its deadline 1000; cy registers a
+/// second agent's seat, `agent/cy2`, and cancels `set-1` as it; then at 1000 cy cancels `set-1` as
+/// `agent/cy` (§4.7; §8.1, step 4; §2, an act is made as the seat it names).
+///
+/// Expected behavior:
+/// - the cancel as `agent/cy2` stops as an act on a set made as another seat than it was sent as;
+/// - the cancel at 1000 is refused `closed`, after the plane's `close` of `set-1` `expired`;
+/// - `set-1` is closed `expired`, not `canceled`.
+#[test]
+fn a_cancel_of_a_set_whose_deadline_came_is_refused_closed_and_another_seat_s_stops() {
+    let mut world = under(Line::One, Rest::Cancel);
+    let cy2 = seat("agent", "cy2");
+    world.must(
+        "cy",
+        None,
+        Stated::Take(Taking::Seat(munus_kernel::seats::take::Take {
+            seat: cy2.clone(),
+            incarnation: None,
+        })),
+    );
+    let cancel = || Stated::Cancel(munus_kernel::acts::Canceling::Set(id("set-1")));
+
+    let other = world.act("cy", Some(cy2), cancel());
+    world.now = Time(1_000);
+    let late = world.act("cy", Some(seat("agent", "cy")), cancel());
+
+    assert_eq!(
+        other,
+        Err(NotBuilt(
+            "an act on a set made as a seat other than the one it was sent as"
+        ))
+    );
+    assert_eq!(late, Ok(Err(refusal("closed"))));
+    let Some(Set::Closed(closed)) = set(&world, &id("set-1")) else {
+        panic!("no set closed");
+    };
+    assert_eq!(closed.ending, Ending::Expired(SetDefault::Stop));
+    assert_eq!(
+        world
+            .state
+            .entries
+            .iter()
+            .rev()
+            .nth(2)
+            .map(|entry| entry.act),
+        Some(munus_kernel::shape::act::Act::Reaction(Reaction::Close))
+    );
+}
+
 /// A close of a set on which an act waits stops as not built: what follows is its default's.
 ///
 /// Scenario: cy sent two copies to `review/space` under `one`, and the space holds a gated act that
