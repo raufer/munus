@@ -176,7 +176,9 @@ def unapplied(w, raw):
 
 
 def attending(w, raw):
-    """The live registrations by which an act's author attends the seat it acts as, the first link of its chain (§2)."""
+    """The live registrations by which an act's author attends the seat it acts as, the first link of its chain (§2).
+    Empty for an act that names no seat it acts as, which no act the walk draws on a task or a hold is: a guard, as
+    `in_reach` keeps one."""
     acting = seat_of(raw.get("as"))
     if acting is None:
         return set()
@@ -188,7 +190,9 @@ def attending(w, raw):
 def bound(w, raw):
     """The bindings of a task's seat that the seat an act of the task's holder is made as holds, where its author
     attends that seat: the link of its chain the act is made under, at a seat that parties hold (§2, §3.1, §4.4; §3.3,
-    rule 5). Empty for any other act, a sender's among them, and where its author attends no such seat."""
+    rule 5). Empty for any other act, a sender's among them, and where its author attends no such seat. It takes every
+    binding of the seat that covers the task's seat, where the kernel acts under the one of exactly that seat if there
+    is one: the two differ only for a role that declares a `match`, and the walk draws none."""
     t = w.tasks.get(raw.get(ON_A_TASK.get(raw.get("act"), ""))) if raw.get("do") == "act" else None
     if t is None or not attending(w, raw):
         return set()
@@ -229,8 +233,9 @@ def seat_of(text):
 def in_reach(w, raw, b):
     """Whether the hold `b` is among what `raw` brings up to date by the text (§8.1, step 4, with §2): the fact it
     names, by its id or as its capacity; its author's chain at the seat it acts as, the registration by which it attends
-    it and the binding that seat holds of the capacity it names; or a hold that covers the place a take would take."""
-    if b["id"] in (raw.get("hold"), raw.get("capacity")):
+    it, the binding that seat holds of the capacity it names, and the binding of the task's seat that an act of a task's
+    holder is made under; or a hold that covers the place a take would take."""
+    if b["id"] in (raw.get("hold"), raw.get("capacity")) or b["id"] in bound(w, raw):
         return True
     acting = seat_of(raw.get("as"))
     if acting is not None and acting[0] in w.roles:

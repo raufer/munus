@@ -314,6 +314,43 @@ def test_an_act_whose_own_chain_holds_a_hold_past_its_term_is_known_where_the_mo
         [WALK.RELEASE] * 2, [None] * 2)
 
 
+def test_an_act_on_a_task_that_ends_the_binding_it_is_made_under_is_walked_and_one_that_ends_another_is_known():
+    """A take, an answer and a completion report of a task at a seat that parties hold, on whose way the model ends the
+    binding of the task's seat they are made under, are walked, since that binding is a link of their chain; the same
+    acts, where the model also ends a binding of another seat, are a known difference.
+
+    Scenario: `agent` declared, and `lock` of two places with a term of 300; p3 registers `agent/k3` and binds
+    `lock/space` as that seat; p2 registers `agent/k2` and sends two tasks to `lock/space`, the first of which p3 takes;
+    at 660, when the binding is past its term, p3's take of the second task, and his answer and completion report of
+    each, as `agent/k3`. Beside it, the same with `desk` declared with a term of 300 and bound as `agent/k3` too, a
+    binding of no seat these acts name, which the model ends on their way as well (§2; §3.3, rule 5; §8.1, step 4).
+
+    Expected behavior:
+    - without the binding of `desk`, none of the five acts is known;
+    - with it, each is known, by the clause of §8.1, step 4, with §2.
+    """
+    def late(desk):
+        start = [rule("agent", {"scope": "key", "eligible": "any"}),
+                 rule("lock", {"eligible": "any", "places": 2, "term": 300}), take("p3", "agent/k3"),
+                 take("p3", "lock/space", "agent/k3"), take("p2", "agent/k2")]
+        if desk:
+            start += [rule("desk", {"eligible": "any", "term": 300}), take("p3", "desk/x", "agent/k3")]
+        for content in ("c", "d"):
+            start.append({"do": "act", "act": "send", "by": "p2", "as": "agent/k2", "to": "lock/space",
+                          "content": content})
+        held, waiting = list(state(start).tasks)
+        start.append({"do": "act", "act": "take", "by": "p3", "as": "agent/k3", "task": held})
+        w = state(start + [{"do": "time", "advance": 660}])
+        by_p3 = {"do": "act", "by": "p3", "as": "agent/k3"}
+        acts = [dict(by_p3, act="take", task=waiting)]
+        for task in (held, waiting):
+            acts += [dict(by_p3, act="answer", to=task), dict(by_p3, act="report", task=task, kind="completion")]
+        return [WALK.known(w, raw) for raw in acts]
+
+    assert late(False) == [None] * 5
+    assert late(True) == [WALK.CHAIN] * 5
+
+
 def test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_known():
     """An act on a task at another agent's seat its principal attends, made as the seat it names, is a known
     difference; made as the task's own seat, or by a principal that attends only the seat it names, it is not.
