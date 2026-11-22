@@ -4,9 +4,10 @@
 //! the order of §8.1's steps: the seat it is made as (`not_holder`) and the role it names
 //! (`undeclared`, with the nearest names), each with nothing recorded (step 3); what fell due on
 //! its author's registration, recorded first, an author whose registration ended there refused
-//! `not_holder` (step 4); and the power, the role's declarer's or the scope's owner's
-//! (`no_power`, step 5). Its entry names no fact, as §1.1's table has it, and it moves nothing but
-//! the offer, which a take of the seat by that principal reads.
+//! `not_holder` (step 4), so that nothing else that fell due is ever carried; and the power, the
+//! role's declarer's or the scope's owner's (`no_power`, step 5). Its entry names no fact, as
+//! §1.1's table has it, and it moves nothing but the offer, which a take of the seat by that
+//! principal reads.
 
 use alloc::vec::Vec;
 
@@ -75,14 +76,15 @@ pub fn checks(
     {
         return Ok(fallen.carried(refused("not_holder", None)));
     }
+    // Step 4 reaches the author's registration alone, and its end refuses the act: past here
+    // nothing fell due on the way, and the verdict carries nothing of it.
     if owner.as_ref() != Some(principal) && role.declarer != *principal {
-        return Ok(fallen.carried(refused("no_power", None)));
+        return Ok(refused("no_power", None));
     }
-    let written = entry(made, author, fallen.after(at), now, &[]);
-    Ok(fallen.carried(admitted(
-        written,
+    Ok(admitted(
+        entry(made, author, at, now, &[]),
         alloc::vec![Fact::Offer(offer::of(&assign.seat, &assign.to))],
         Vec::new(),
         None,
-    )))
+    ))
 }
