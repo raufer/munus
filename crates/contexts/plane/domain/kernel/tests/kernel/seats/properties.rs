@@ -26,7 +26,8 @@ pub fn p1(state: &State, universe: &[Seat]) -> Result<(), String> {
             | Fact::Role(_)
             | Fact::Message(_)
             | Fact::Task(_)
-            | Fact::Gated(_) => None,
+            | Fact::Gated(_)
+            | Fact::Offer(_) => None,
         })
         .collect();
     for seat in universe {
@@ -103,7 +104,8 @@ pub fn p14(run: &[Decided]) -> Result<(), String> {
             | Fact::Role(_)
             | Fact::Message(_)
             | Fact::Task(_)
-            | Fact::Gated(_) => false,
+            | Fact::Gated(_)
+            | Fact::Offer(_) => false,
         });
         let was = decided
             .role

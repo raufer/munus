@@ -11,8 +11,9 @@
 //! in both orders; [`token`] P10 at a resource. [`taking`] a take beyond a free place, and [`fallen`] what falls due on its way; [`covered`]
 //! what a registration of a region holds up to; [`due`] when a hold next falls due by the clock;
 //! [`ended`] a release and a revoke of a hold; [`beat`] the decider of a heartbeat; [`work`] a send
-//! in the capacity of a binding, which is work under it; and [`worked`] when a lease's silence
-//! began, and what the plane keeps of work.
+//! in the capacity of a binding, which is work under it; [`worked`] when a lease's silence
+//! began, and what the plane keeps of work; and [`offer`] an offer of a seat by `assign`, and the
+//! take it makes eligible.
 
 mod beat;
 mod covered;
@@ -21,6 +22,7 @@ mod ended;
 mod fallen;
 mod held;
 pub mod laws;
+mod offer;
 pub mod properties;
 mod region;
 pub mod taking;

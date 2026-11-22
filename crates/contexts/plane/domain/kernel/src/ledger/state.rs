@@ -3,7 +3,7 @@
 //! last value, the roles declared, what each seat's head has been served, each budget's numbers,
 //! what each measure over a window was appended, each signal's last value, and each turn.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use crate::ledger::signal::kept;
@@ -13,7 +13,7 @@ use crate::shape::ledger::{
     Carried, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name, Signal, Signalled,
     Time,
 };
-use crate::shape::seats::{Hold, Role, Seat};
+use crate::shape::seats::{Hold, Offer, Role, Seat};
 use crate::shape::turn::{Head, Served, Turn};
 
 /// One amount appended to a group of a measure over a window, at the time of its step.
@@ -46,6 +46,8 @@ pub struct State {
     pub cursors: BTreeMap<(Id, Seat), Head>,
     /// When the last work under each hold came, by the hold (§3.2).
     pub worked: BTreeMap<Id, Time>,
+    /// Each offer that stands, its own key: whom it is to and what it is of (§3.3, rule 1).
+    pub offers: BTreeSet<Offer>,
 }
 
 /// Returns `state` with `verdict` applied: every entry it appends, in the order of their
@@ -143,7 +145,7 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
 }
 
 /// Returns `state` with `fact` put at its value: a role by its name, a gated act by the id the
-/// plane made for it, any other fact by its id.
+/// plane made for it, an offer by whom it is to and what it is of, any other fact by its id.
 fn put(mut state: State, fact: &Fact) -> State {
     match fact {
         Fact::Role(role) => {
@@ -162,6 +164,9 @@ fn put(mut state: State, fact: &Fact) -> State {
             state
                 .facts
                 .insert(crate::time::gated::id(gated).clone(), fact.clone());
+        }
+        Fact::Offer(offer) => {
+            state.offers.insert(offer.clone());
         }
     }
     state

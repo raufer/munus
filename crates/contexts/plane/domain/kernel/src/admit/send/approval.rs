@@ -15,12 +15,11 @@ use crate::admit::entry::{admitted, by_owner_or_seat, refused, stating};
 use crate::admit::send::pass;
 use crate::admit::task::Order;
 use crate::shape::act::Gated;
-use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
+use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Bookmark, Id, Name, Time};
 use crate::shape::parties::Principal;
 use crate::shape::rules::Scope;
-use crate::shape::seats::Hold;
 use crate::time::{expiry, witness};
 
 /// Names every read an approval of the gated act `gated` needs once its id is looked up: the
@@ -61,16 +60,7 @@ pub fn checks(
         Err(refusal) => return Ok(refusal),
     };
     let at = *round.need::<kind::Revision>(())?;
-    let mut fallen = due::Fallen::default();
-    if let Some((seat, registration)) = &attends {
-        let Some(role) = round.need::<kind::Role>(seat.role.clone())? else {
-            return Err(Stop::Fault(Fault(
-                "a chain at a seat whose role is not declared",
-            )));
-        };
-        let held = [Hold::Live(registration.clone())];
-        fallen = due::fallen(role, &held, fallen, at, now, round)?;
-    }
+    let fallen = due::registered(attends.as_ref(), at, now, round)?;
     let Some(found) = round.need::<kind::Gated>(gated.clone())?.clone() else {
         return Err(Stop::NotBuilt(NotBuilt(
             "an approval of a gated act that does not exist",

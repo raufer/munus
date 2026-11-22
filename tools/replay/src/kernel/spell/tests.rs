@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The kit's `release` and `revoke` of a hold, in the kernel's words.
+//! The kit's `release` and `revoke` of a hold, and its `assign` of a seat, in the kernel's words.
 
-use kernel::acts::{Releasing, Revoking, Stated};
+use kernel::acts::{Assigned, Releasing, Revoking, Stated};
 use kernel::seats::end::{Release, Revoke};
+use kernel::seats::offer::Assign;
 use kernel::shape::ledger::{Id, Name, Space};
+use kernel::shape::parties::Principal;
+use kernel::shape::seats::Seat;
 use serde_json::{Map, Value, json};
 
 use super::made;
@@ -87,5 +90,46 @@ fn a_release_or_a_revoke_of_a_hold_with_a_key_beyond_its_own_is_not_built() {
     assert_eq!(
         stated(&revoke),
         Err("act revoke: the field `units`".to_owned())
+    );
+}
+
+/// An assign of a seat is the kernel's, of the seat to the principal it names, and one that
+/// carries a key beyond its own, or names no principal, is not built, in words that say which.
+///
+/// Scenario: the kit's steps: the owner assigns `agent/pool` to `r3`; the owner assigns
+/// `agent/pool` to `r3` stating a number of units, which an assign does not take; and the owner
+/// assigns `agent/pool` to no principal (§3.2, §7).
+///
+/// Expected behavior:
+/// - the first is the kernel's assign of the seat `agent/pool` of the space to `r3`;
+/// - the second is not built, in the words of the field `units`;
+/// - the third is not built, as an assign of a seat to no principal.
+#[test]
+fn an_assign_of_a_seat_is_the_kernel_s_and_one_with_a_key_beyond_its_own_is_not_built() {
+    let assign = json!({"do": "act", "act": "assign", "by": "owner", "as": null,
+                        "seat": "agent/pool", "to": "r3"});
+    let units = json!({"do": "act", "act": "assign", "by": "owner", "as": null,
+                       "seat": "agent/pool", "to": "r3", "units": 2});
+    let nobody = json!({"do": "act", "act": "assign", "by": "owner", "as": null,
+                        "seat": "agent/pool"});
+
+    assert_eq!(
+        stated(&assign),
+        Ok(Stated::Assign(Assigned::Seat(Assign {
+            seat: Seat {
+                space: Space(Name("kit".to_owned())),
+                role: Name("agent".to_owned()),
+                point: Name("pool".to_owned()),
+            },
+            to: Principal(Name("r3".to_owned())),
+        })))
+    );
+    assert_eq!(
+        stated(&units),
+        Err("act assign: the field `units`".to_owned())
+    );
+    assert_eq!(
+        stated(&nobody),
+        Err("act assign: an assign of a seat to no principal".to_owned())
     );
 }

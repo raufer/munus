@@ -21,6 +21,7 @@ use kernel::saying::parent::Said;
 use kernel::saying::send::Send;
 use kernel::seats::declare::Declaration;
 use kernel::seats::end::{Release, Revoke};
+use kernel::seats::offer::Assign;
 use kernel::seats::take::Take;
 use kernel::shape::ledger::{Amount, Digest, Generation, Id, Meter, Name, Space, Time};
 use kernel::shape::parties::{Capacity, Credential, Principal};
@@ -77,6 +78,7 @@ pub fn made(step: &Map<String, Value>, space: &Space, made: &str) -> Built<Made>
         Some("amend") => amend(step),
         Some("attend") => attend(step),
         Some("witness") => witness(step),
+        Some("assign") if step.contains_key("seat") => assign(step, space),
         Some("assign") => task(step, &[]).map(|id| Stated::Assign(Assigned::Task(id))),
         Some("release") if step.contains_key("hold") => release(step),
         Some("release") => task(step, &[]).map(|id| Stated::Release(Releasing::Task(id))),
@@ -288,6 +290,23 @@ fn task(step: &Map<String, Value>, allowed: &[&str]) -> Result<Id, String> {
     id(step
         .get("task")
         .ok_or_else(|| "an act that names no task".to_owned())?)
+}
+
+/// An `assign` of a seat, by the fields `seat` and `to`, the principal it is offered to.
+fn assign(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
+    beyond(step, &["seat", "to"])?;
+    let seat = step
+        .get("seat")
+        .and_then(|value| seat(value, space))
+        .ok_or_else(|| "an assign of no `<role>/<point>`".to_owned())?;
+    let to = step
+        .get("to")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "an assign of a seat to no principal".to_owned())?;
+    Ok(Stated::Assign(Assigned::Seat(Assign {
+        seat,
+        to: Principal(Name(to.to_owned())),
+    })))
 }
 
 /// A `report` on a task: of kind `completion`, or a report on work.

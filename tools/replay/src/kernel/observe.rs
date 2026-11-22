@@ -173,7 +173,12 @@ fn kind_of(fact: &Fact, id: &kernel::shape::ledger::Id) -> Option<&'static str> 
         Fact::Message(message) if message.id == *id => Some("message"),
         Fact::Task(found) if task::id(found) == id => Some("task"),
         Fact::Gated(found) if kernel::time::gated::id(found) == id => Some("gated act"),
-        Fact::Hold(_) | Fact::Message(_) | Fact::Task(_) | Fact::Role(_) | Fact::Gated(_) => None,
+        Fact::Hold(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Role(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_) => None,
     }
 }
 
