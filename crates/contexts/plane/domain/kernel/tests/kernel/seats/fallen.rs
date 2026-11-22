@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What falls due on a take's way, recorded before it is decided (§8.1, step 4; §8.2): the plane's
 //! end of each hold that ran out at the place or on the taker's chain, in the order of the takes
-//! that began them, at the act's time and applied as due at its own; and a lease whose silence a
-//! renewal starts again.
+//! that began them, at the act's time and applied as due at its own; a lease whose silence a
+//! renewal starts again; and a take made as a seat its taker does not attend, refused before any
+//! of it (step 3).
 
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::admit::Admit;
@@ -384,4 +385,102 @@ fn an_end_met_late_is_recorded_at_the_act_s_time_and_applied_as_due_at_its_own()
         Fact::Hold(Hold::Live(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
     });
     assert_eq!(lapsed, Some((Time(10), Ending::Lapse(Lapse::Lease))));
+}
+
+/// Returns cy's take of the seat `role/point`.
+fn seat_take(role: &str, point: &str) -> Stated {
+    Stated::Take(Taking::Seat(Take {
+        seat: seat(role, point),
+        incarnation: None,
+    }))
+}
+
+/// Returns a space where `desk` states a lease of 100 that work breaks and no heartbeat keeps
+/// alive, cy registers `agent/cy` and binds `desk/x` as that seat at 70, and the clock is at 790;
+/// with the id of cy's registration.
+fn desk_bound() -> (crate::saying::world::World, Id) {
+    let mut world = crate::saying::world::World::default();
+    let mut desk = crate::talk::declaration();
+    desk.keys = false;
+    desk.lease = Some(Lease {
+        silence: Time(100),
+        breaks: Breaks::Work,
+    });
+    desk.keepalive = Some(false);
+    for (named, declared) in [("agent", crate::talk::declaration()), ("desk", desk)] {
+        let rule = munus_kernel::acts::rule::Rule::Role {
+            name: name(named),
+            declaration: declared,
+        };
+        world.must("owner", None, Stated::Rule(rule));
+    }
+    let registered = world.must("cy", None, seat_take("agent", "cy"));
+    let registration = registered
+        .facts
+        .iter()
+        .find_map(|fact| match fact {
+            Fact::Hold(Hold::Live(live)) => Some(live.id.clone()),
+            Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+        })
+        .unwrap();
+    world.now = Time(70);
+    world.must("cy", Some(seat("agent", "cy")), seat_take("desk", "x"));
+    world.now = Time(790);
+    (world, registration)
+}
+
+/// A take made as a seat its taker no longer attends is refused `not_holder` before anything is
+/// brought up to date, though a hold that covers its place has run out; made by one who attends
+/// the seat, it records that hold's end first.
+///
+/// Scenario: `desk` states a lease of 100 that work breaks and no heartbeat keeps alive; cy
+/// registers `agent/cy` and binds `desk/x` as that seat at 70; at 790, when the binding's lease ran
+/// out at 170, cy releases his registration and then takes `desk/x` as `agent/cy`; and, apart, he
+/// takes it at 790 still registered (§8.1, step 3, `p` must attend `a`, before step 4, apply what
+/// is due).
+///
+/// Expected behavior:
+/// - the take by cy, released, is refused `not_holder`, records nothing, and the binding still
+///   reads as live;
+/// - the take by cy, registered, records first the plane's `end` of the binding, `lapsed`, due at
+///   170, and is admitted.
+#[test]
+fn a_take_as_a_seat_its_taker_no_longer_attends_is_refused_before_anything_is_brought_up_to_date() {
+    let (mut world, registration) = desk_bound();
+    let mut released = world.clone();
+    let release = munus_kernel::seats::end::Release { hold: registration };
+    let release = Stated::Release(munus_kernel::acts::Releasing::Hold(release));
+    released.must("cy", Some(seat("agent", "cy")), release);
+    let before = (released.state.entries.len(), world.state.entries.len());
+
+    let refused_take = released.act("cy", Some(seat("agent", "cy")), seat_take("desk", "x"));
+    let taken = world.act("cy", Some(seat("agent", "cy")), seat_take("desk", "x"));
+
+    let recorded = |entries: &[munus_kernel::shape::ledger::Entry], from: usize| {
+        let after = entries.iter().skip(from);
+        after
+            .map(|entry| (entry.act, entry.outcome))
+            .collect::<Vec<_>>()
+    };
+    let live = released.state.facts.values().any(|fact| match fact {
+        Fact::Hold(Hold::Live(live)) => live.region == Region::Seat(seat("desk", "x")),
+        Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => false,
+    });
+    assert_eq!(
+        refused_take.map(|came| came.map(|_| ()).map_err(|refusal| refusal.code)),
+        Ok(Err(name("not_holder")))
+    );
+    assert_eq!(recorded(&released.state.entries, before.0), Vec::new());
+    assert!(live);
+    assert!(matches!(taken, Ok(Ok(_))), "{taken:?}");
+    assert_eq!(
+        recorded(&world.state.entries, before.1),
+        vec![
+            (
+                Act::Reaction(Reaction::End),
+                Outcome::Applied { due: Time(170) }
+            ),
+            (Act::Take, Outcome::Admitted),
+        ]
+    );
 }
