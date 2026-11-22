@@ -115,7 +115,7 @@ pub async fn waiting(name: &str, count: i64) -> bool {
 /// so that a group's clauses do not each pay for a schema's making.
 pub struct Schemas {
     /// The word that opens each schema's name, one for each test.
-    word: &'static str,
+    word: String,
     /// How many places it made.
     made: AtomicU64,
     /// The schemas whose places were dropped, which the next places take again.
@@ -126,7 +126,7 @@ pub struct Schemas {
 
 impl Schemas {
     /// Returns a factory whose schemas' names open with `word`.
-    pub fn named(word: &'static str) -> Self {
+    pub fn named(word: String) -> Self {
         Self {
             word,
             made: AtomicU64::new(0),
@@ -196,7 +196,7 @@ impl Factory for Schemas {
             .pop();
         let name = again
             .clone()
-            .unwrap_or_else(|| named(self.word, self.made.fetch_add(1, Ordering::SeqCst)));
+            .unwrap_or_else(|| named(&self.word, self.made.fetch_add(1, Ordering::SeqCst)));
         let returned = Arc::clone(&self.returned);
         async move {
             let client = self.admin.get_or_init(connected).await;

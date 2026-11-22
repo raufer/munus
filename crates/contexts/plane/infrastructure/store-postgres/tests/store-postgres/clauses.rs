@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The storage suite's clauses of a step and of what takes no revision on a real Postgres, each
+//! a test of its own, so that each is timed alone and nextest runs them side by side; and the
+//! test that the list is whole, read from the two modules' own text. The store builds no other
+//! group, and the suite's other groups do not compile for it.
+//!
+//! | Module | Its tests |
+//! |---|---|
+//! | `ledger` | one for each member of `store_suite::ledger::Clause`, the clauses of a step |
+//! | `beside` | one for each member of `store_suite::beside::Clause`, what takes no revision |
+
+mod beside;
+mod ledger;
+
+use std::fmt::Debug;
+
+/// The text of the tests of the clauses of a step.
+const LEDGER: &str = include_str!("clauses/ledger.rs");
+
+/// The text of the tests of the clauses of what takes no revision.
+const BESIDE: &str = include_str!("clauses/beside.rs");
+
+/// Holds a member of a group's closed sum of clauses, as the suite gives it.
+struct Member {
+    /// The member, as the sum calls it.
+    called: String,
+    /// The clause's name, which is its function's.
+    name: &'static str,
+    /// The sentence the clause holds.
+    holds: &'static str,
+}
+
+/// Holds a test as a module's text writes it.
+struct Written {
+    /// The test's name.
+    name: String,
+    /// The member of `Clause` its body runs, empty where it names none.
+    member: String,
+    /// Its doc's first paragraph, its lines joined by a space.
+    opens: String,
+}
+
+/// Holds a group: its words, the file of its tests, its members and the tests that file writes.
+struct Group {
+    /// What the group holds, in the suite's words.
+    holds: &'static str,
+    /// The file of its tests, beside this one.
+    file: &'static str,
+    /// Every member of its sum, in the sum's order.
+    members: Vec<Member>,
+    /// Every test its file writes, in the file's order.
+    tests: Vec<Written>,
+}
+
+impl Group {
+    /// Returns the member a test runs under its clause's name, if any.
+    fn tested(&self, test: &Written) -> Option<&Member> {
+        self.members
+            .iter()
+            .find(|member| member.called == test.member && member.name == test.name)
+    }
+
+    /// Returns a sentence for each member that no test runs under its clause's name.
+    fn untested(&self) -> Vec<String> {
+        self.members
+            .iter()
+            .filter(|member| {
+                !self
+                    .tests
+                    .iter()
+                    .any(|test| test.member == member.called && test.name == member.name)
+            })
+            .map(|member| {
+                format!(
+                    "The clause `{}` of the group of {} has no test on Postgres: no test of `{}` under its name runs `Clause::{}` — fix: Add the test `{}`, whose body runs `Clause::{}` and whose doc opens with the clause's sentence",
+                    member.name, self.holds, self.file, member.called, member.name, member.called
+                )
+            })
+            .collect()
+    }
+
+    /// Returns a sentence for each test that is named as no clause of the group, or runs another.
+    fn unnamed(&self) -> Vec<String> {
+        self.tests
+            .iter()
+            .filter(|test| self.tested(test).is_none())
+            .map(|test| {
+                let runs = if test.member.is_empty() {
+                    "no member of `Clause`".to_owned()
+                } else {
+                    format!("`Clause::{}`", test.member)
+                };
+                format!(
+                    "The test `{}` of `{}` names no member of the group of {}: its body runs {runs} — fix: Name the test as the clause its body runs, or remove it",
+                    test.name, self.file, self.holds
+                )
+            })
+            .collect()
+    }
+
+    /// Returns a sentence for each test whose doc does not open with its clause's sentence.
+    fn unsaid(&self) -> Vec<String> {
+        self.tests
+            .iter()
+            .filter_map(|test| {
+                let said = sentence(self.tested(test)?.holds);
+                (test.opens != said).then(|| {
+                    format!(
+                        "The doc of the test `{}` of `{}` opens with `{}`, not its clause's sentence — fix: Open it with `{said}`",
+                        test.name, self.file, test.opens
+                    )
+                })
+            })
+            .collect()
+    }
+}
+
+/// Returns each member of a group's sum, in its order, with its clause's name and sentence.
+fn members<C: Copy + Debug>(
+    all: &[C],
+    name: fn(C) -> &'static str,
+    holds: fn(C) -> &'static str,
+) -> Vec<Member> {
+    all.iter()
+        .map(|clause| Member {
+            called: format!("{clause:?}"),
+            name: name(*clause),
+            holds: holds(*clause),
+        })
+        .collect()
+}
+
+/// Returns each test of a module's text: a function under `#[test]`, its doc above it, and the
+/// first member of `Clause` its body names.
+fn written(text: &str) -> Vec<Written> {
+    let lines: Vec<&str> = text.lines().collect();
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| **line == "#[test]")
+        .map(|(at, _)| {
+            let above: Vec<&str> = lines[..at]
+                .iter()
+                .rev()
+                .map_while(|line| line.strip_prefix("///"))
+                .collect();
+            let opens: Vec<&str> = above
+                .iter()
+                .rev()
+                .map(|line| line.trim())
+                .take_while(|line| !line.is_empty())
+                .collect();
+            let mut below = lines[at + 1..].iter().take_while(|line| **line != "}");
+            let name = below
+                .next()
+                .and_then(|line| line.strip_prefix("fn "))
+                .and_then(|line| line.split_once('('))
+                .map_or("", |(name, _)| name);
+            let member = below
+                .find_map(|line| line.split_once("Clause::"))
+                .map_or_else(String::new, |(_, rest)| {
+                    rest.chars()
+                        .take_while(char::is_ascii_alphanumeric)
+                        .collect()
+                });
+            Written {
+                name: name.to_owned(),
+                member,
+                opens: opens.join(" "),
+            }
+        })
+        .collect()
+}
+
+/// Returns a clause's sentence as a test's doc opens with it: a capital first, a full stop last.
+fn sentence(holds: &str) -> String {
+    let mut letters = holds.chars();
+    letters.next().map_or_else(String::new, |first| {
+        format!("{}{}.", first.to_uppercase(), letters.as_str())
+    })
+}
+
+/// Returns the two groups the store builds, each with the tests its file writes.
+fn groups() -> [Group; 2] {
+    use store_suite::beside::Clause as Beside;
+    use store_suite::ledger::Clause as Step;
+    [
+        Group {
+            holds: "a step",
+            file: "clauses/ledger.rs",
+            members: members(Step::ALL, Step::name, Step::holds),
+            tests: written(LEDGER),
+        },
+        Group {
+            holds: "what takes no revision",
+            file: "clauses/beside.rs",
+            members: members(Beside::ALL, Beside::name, Beside::holds),
+            tests: written(BESIDE),
+        },
+    ]
+}
+
+/// Every member of the two groups has its test on Postgres under its name, and every test of
+/// theirs names one.
+///
+/// Scenario: the members of the storage suite's closed sums of the clauses of a step and of what
+/// takes no revision, each with its clause's name and sentence; and the tests of
+/// `clauses/ledger.rs` and `clauses/beside.rs` as the crate holds them, each read as its name, the
+/// member its body runs and its doc's first paragraph.
+///
+/// Expected behavior:
+/// - each member has a test, named as its clause, whose body runs it;
+/// - each test is named as a clause of its group and runs that clause's member;
+/// - each test's doc opens with its clause's sentence.
+#[test]
+fn every_member_of_the_two_groups_has_its_test_under_its_name_and_every_test_names_one() {
+    let groups = groups();
+
+    let untested: Vec<String> = groups.iter().flat_map(Group::untested).collect();
+    let unnamed: Vec<String> = groups.iter().flat_map(Group::unnamed).collect();
+    let unsaid: Vec<String> = groups.iter().flat_map(Group::unsaid).collect();
+
+    assert_eq!(untested, Vec::<String>::new());
+    assert_eq!(unnamed, Vec::<String>::new());
+    assert_eq!(unsaid, Vec::<String>::new());
+}
