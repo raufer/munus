@@ -9,6 +9,7 @@ resolver = "3"
 members = [
     "crates/hosts/munus",
     "crates/cli/cli",
+    "crates/contexts/plane/infrastructure/anchor-file",
     "crates/contexts/plane/infrastructure/store-embedded",
     "crates/contexts/plane/infrastructure/store-postgres",
     "crates/contexts/plane/ports/store",

@@ -62,6 +62,7 @@ fn held(term: Option<Time>) -> (World, Id) {
                 to,
                 content: Digest(said.to_owned()),
                 deadline: None,
+                expires: None,
                 budget: Vec::new(),
                 turn: None,
                 parent: None,

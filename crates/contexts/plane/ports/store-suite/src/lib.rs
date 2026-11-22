@@ -18,6 +18,7 @@
 //! | [`followers`] | followers | the feed in revision order, content byte for byte, a cursor too old, a follower beside a writer, a follower's cursor |
 //! | [`operator`] | the operator | a restore and its era, a backup beside a writer, the order and time across a restore, a stale era, the sink and the supply, an export and an import, the era after an import, an import refused, an export beside a writer, what takes no revision across them, a signal decided at a place a restore lost |
 //! | [`kills`] | durability | a process ended in the middle of a commit, many times |
+//! | [`anchor`] | the anchor, beside the store | a new anchor, the rule's answers kept, what reads back on another handle, a number past what a store's integer holds |
 //!
 //! A clause never panics. It answers [`Ran::Held`], [`Ran::Lacked`] where the store lacks the
 //! [`store::Capability`] it needs, which it asks before any call of the port, or a [`Broken`]
@@ -46,6 +47,7 @@
 //! first chunk and not the store's reading before it, so each store holds its copies to one
 //! revision by its own test; and a power cut and a failover, which no kill of a process shows.
 
+pub mod anchor;
 pub mod beside;
 mod calls;
 pub mod courier;

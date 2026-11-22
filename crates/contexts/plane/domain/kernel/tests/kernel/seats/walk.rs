@@ -288,6 +288,7 @@ impl Walk {
             | Question::Copies(_)
             | Question::Set(_)
             | Question::Gated(_)
+            | Question::Without(_)
             | Question::Waiting(_)
             | Question::Budget(_)
             | Question::Meter(_)

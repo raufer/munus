@@ -196,6 +196,7 @@ fn send(world: &mut World, content: &str, at: u64) -> Came {
             to: seat("agent", "bo"),
             content: Digest(content.to_owned()),
             deadline: None,
+            expires: None,
             budget: Vec::new(),
             turn: None,
             parent: None,

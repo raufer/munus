@@ -7,7 +7,7 @@
 
 use kernel::shape::ledger::{Name, Space, Time};
 use kernel::shape::parties::Principal;
-use kernel::shape::rules::{Clause, Layer, Modal, RolloutState, Scope};
+use kernel::shape::rules::{Clause, Gate, Layer, Modal, RolloutState, Scope};
 use serde_json::{Map, Value};
 
 use crate::driver::Built;
@@ -17,6 +17,9 @@ pub const SPACE: &str = "kit";
 
 /// The principal the kit names as the scope's owner, named when the space is made.
 pub const OWNER: &str = "owner";
+
+/// The name of the charter's clause that gates a send whose step states a `gate`.
+pub const GATE: &str = "gate";
 
 /// Each line of §6.7 by the name the kit's settings give it, with its default; `null` where the
 /// default is no line.
@@ -106,6 +109,23 @@ impl Start {
                 gate: None,
             })
             .collect()
+    }
+
+    /// Returns the clauses that may match a send whose step states `gate`: each line in force, and
+    /// one clause of the space's charter in force that gates the send so. The kit's `gate` states
+    /// what a rule decided, since an act waits because a rule says so (§5).
+    #[must_use]
+    pub fn gating(&self, gate: Gate) -> Vec<Clause> {
+        let mut clauses = self.clauses();
+        clauses.push(Clause {
+            name: Name(GATE.to_owned()),
+            scope: Scope::Space(self.space.clone()),
+            layer: Layer::Charter,
+            modal: Modal::Must,
+            rollout: RolloutState::Enforce,
+            gate: Some(gate),
+        });
+        clauses
     }
 
     /// Returns the window of the repeats guard: what was recorded less than that length before
