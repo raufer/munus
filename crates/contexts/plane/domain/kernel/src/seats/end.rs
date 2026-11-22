@@ -3,7 +3,7 @@
 //! or by an act, its holder's `release` or a `revoke`. Which acts end a hold, and what each names,
 //! is in `acts`; how the hold reads once it has ended, and what its end records, is here.
 
-use crate::seats::read;
+use crate::seats::read::{self, Broken};
 use crate::shape::ledger::{Id, Name, Time};
 use crate::shape::seats::{Breaks, Ended, Ending, Hold, Lapse, Live, Role};
 
@@ -24,8 +24,9 @@ pub struct Revoke {
 }
 
 /// What has fallen due on a live hold of `role` by `now`: the first of its ends that has come
-/// (§5): its lease's silence run out, broken by work or, where the role keeps it alive, by the last
-/// heartbeat that named the hold, `beat`, or by the absence of every principal from the seat that
+/// (§5): its lease's silence run out, counted from the latest of its take or renewal and what
+/// `broken` holds, its last heartbeat where the role keeps the lease alive by one and its last work,
+/// or by the absence of every principal from the seat that
 /// holds it; or its term (§3.2). Where both have come, the earlier ends it, and at one instant the
 /// lease, as the model orders them. None where neither has. The instant is `read::next`'s.
 ///
@@ -35,7 +36,7 @@ pub struct Revoke {
 pub fn due(
     role: &Role,
     live: &Live,
-    beat: Option<Time>,
+    broken: Broken,
     attended: Option<bool>,
     now: Time,
 ) -> Result<Option<(Time, Lapse)>, &'static str> {
@@ -51,7 +52,7 @@ pub fn due(
                 Some(true) => None,
             },
             Breaks::Work => Some(Time(
-                read::silent(role, live, beat)
+                read::silent(role, live, broken)
                     .0
                     .saturating_add(lease.silence.0),
             ))

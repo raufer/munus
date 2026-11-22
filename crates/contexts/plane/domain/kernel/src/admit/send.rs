@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A `send` to one seat (§4.2, §8.1): its checks in §8.1's order, the seat it is made as, its
 //! lookups, what falls due on its author's chain, its parent and turn, the guards, its budget,
-//! and its wake.
+//! its wake, and the work it is under the binding it names (§3.2).
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -17,13 +17,14 @@ use crate::rules::gate;
 use crate::rules::guards::{self, Guard};
 use crate::saying::send::{self, Send, Sent};
 use crate::saying::{stamp, task};
+use crate::seats::work;
 use crate::shape::act::Act;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Fact, Grouped, Id, Measure, Name, Outcome, Time};
 use crate::shape::machine::Receipt;
 use crate::shape::parties::{Chain, Principal};
 use crate::shape::rules::Scope;
-use crate::shape::seats::{Breaks, Hold, Holder, Lease, Seat};
+use crate::shape::seats::{Hold, Holder, Role, Seat, Worked};
 
 /// The words of the kinds of fact whose ids the plane makes for a send.
 const MESSAGE: &str = "message";
@@ -82,7 +83,8 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
 /// parent and turn by §10's table, and the hold of its parent where it states a budget; the
 /// guards in force, of which repeats refuses a message said again while the first is unattended
 /// (§6.7); what its budget draws from the nearest budget at or above its parent (§1.5); and no
-/// wake owed (§8.4, rule 7). Its task is stamped with its depth and its nearest budgets.
+/// wake owed (§8.4, rule 7). Its task is stamped with its depth and its nearest budgets. Admitted
+/// in the capacity of a binding, it is work under it, which its verdict keeps (§3.2).
 ///
 /// # Errors
 ///
@@ -212,6 +214,7 @@ fn decided(
         }),
     );
     verdict.budgets = carried;
+    verdict.worked = worked(&lent, now, round)?;
     Ok(verdict)
 }
 
@@ -247,15 +250,12 @@ fn lent(made: &Made, seat: &Seat, chain: &Chain, round: &mut Round<'_>) {
 
 /// Returns what fell due on the send's chain (§8.1, step 4): on its registration of the seat it is
 /// made as, by that seat's role, and on the binding it names as its capacity, by its own; each end
-/// returns to its seat each task it was the source of custody for. A send in the capacity of a
-/// live binding whose lease work breaks is work under it, which starts its silence again (§3.2);
-/// the kernel keeps no time of work yet, so that send stops as not built.
+/// returns to its seat each task it was the source of custody for.
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for work under a
-/// binding whose lease work breaks, and for a lease broken by presence with a silence;
-/// [`Stop::Fault`] for a chain whose roles are not declared.
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a lease broken
+/// by presence with a silence; [`Stop::Fault`] for a chain whose roles are not declared.
 fn due(
     acting: &Attending<'_>,
     lent: Option<&InCapacity<'_>>,
@@ -270,35 +270,50 @@ fn due(
     };
     let registration = [Hold::Live(acting.registration().clone())];
     let mut fallen = due::fallen(held, &registration, due::Fallen::default(), at, now, round)?;
-    let mut worked = false;
     if let Some(InCapacity::Held {
         named: _,
         binding,
         seat: bound,
     }) = lent
     {
-        let Some(role) = round.need::<kind::Role>(bound.role.clone())? else {
-            return Err(Stop::Fault(Fault(
-                "a capacity at a seat whose role is not declared",
-            )));
-        };
+        let role = bound_role(bound, round)?;
         let bound = [Hold::Live((*binding).clone())];
         fallen = due::fallen(role, &bound, fallen, at, now, round)?;
-        worked = matches!(
-            role.lease,
-            Some(Lease {
-                breaks: Breaks::Work,
-                silence: _,
-            })
-        ) && !fallen.ended(&binding.id)
-            && !fallen.ended(&acting.registration().id);
-    }
-    if worked {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "work under a hold whose lease work breaks",
-        )));
     }
     Ok(fallen)
+}
+
+/// Returns what the plane keeps of an admitted send in the capacity of a binding, whatever its
+/// role's lease: work under it, which breaks the silence of a lease that work breaks (§3.2). A
+/// send in no capacity keeps none.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the binding's role is not known; [`Stop::Fault`] for a capacity at a seat
+/// whose role is not declared.
+fn worked(lent: &InCapacity<'_>, now: Time, round: &mut Round<'_>) -> Result<Option<Worked>, Stop> {
+    match lent {
+        InCapacity::Held {
+            named: _,
+            binding,
+            seat,
+        } => Ok(Some(work::kept(bound_role(seat, round)?, binding, now))),
+        InCapacity::Alone => Ok(None),
+    }
+}
+
+/// Returns the declaration of the role of the seat a send's capacity binds.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where it is not known; [`Stop::Fault`] for a seat whose role is not declared.
+fn bound_role<'r>(bound: &Seat, round: &mut Round<'r>) -> Result<&'r Role, Stop> {
+    round
+        .need::<kind::Role>(bound.role.clone())?
+        .as_ref()
+        .ok_or(Stop::Fault(Fault(
+            "a capacity at a seat whose role is not declared",
+        )))
 }
 
 /// Returns the refusal of a send whose capacity is no live hold of the seat it is made as:

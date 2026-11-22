@@ -436,6 +436,9 @@ impl World {
             }
             Question::Door(id) => known.put::<kind::Door>(id.clone(), None),
             Question::Revision(()) => known.put::<kind::Revision>((), self.head()),
+            Question::Worked(key) => {
+                known.put::<kind::Worked>(key.clone(), state.worked.get(key).copied());
+            }
             Question::Signal(key) => {
                 known.put::<kind::Signal>(key.clone(), state.signals.get(key).map(|kept| kept.at));
             }

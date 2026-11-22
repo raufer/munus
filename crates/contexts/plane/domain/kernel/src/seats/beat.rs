@@ -3,7 +3,8 @@
 //! its role keeps the lease alive by one. It changes no fact and takes no revision; the plane keeps
 //! its last value, and when the hold it names next falls due with it.
 
-use crate::seats::{read, region};
+use crate::seats::read::{self, Broken};
+use crate::seats::region;
 use crate::shape::ledger::{Id, Kept, Signalled, Time};
 use crate::shape::parties::{Chain, Credential, Principal};
 use crate::shape::seats::{Holder, Live, Role};
@@ -40,7 +41,14 @@ pub fn kept(role: &Role, live: &Live, now: Time) -> Signalled {
         hold: live.id.clone(),
         kept: Kept {
             at: now,
-            due: read::next(role, live, Some(now)),
+            due: read::next(
+                role,
+                live,
+                Broken {
+                    beat: Some(now),
+                    ..Broken::default()
+                },
+            ),
         },
     }
 }

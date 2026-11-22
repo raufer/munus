@@ -235,6 +235,7 @@ impl Budgets {
             follows: Vec::new(),
             turns: Vec::new(),
             signals: Vec::new(),
+            worked: None,
         };
         self.state = apply(std::mem::take(&mut self.state), &verdict);
     }

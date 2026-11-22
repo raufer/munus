@@ -20,7 +20,7 @@ use munus_kernel::shape::turn::{Item, Served};
 use crate::talk::{agent, gated, name, principal, registration, seat};
 
 /// An entry at `revision`, by the plane, of no act's own.
-fn entry(revision: u64) -> Entry {
+pub fn entry(revision: u64) -> Entry {
     Entry {
         generation: Generation(1),
         revision: Revision(revision),
@@ -36,7 +36,7 @@ fn entry(revision: u64) -> Entry {
 }
 
 /// A verdict whose act is `act`, with `due` before it, carrying `facts` and serving `heads`.
-fn verdict(
+pub fn verdict(
     due: Vec<Entry>,
     act: Result<Entry, Refusal>,
     facts: Vec<Fact>,
@@ -54,6 +54,7 @@ fn verdict(
         follows: Vec::new(),
         turns: Vec::new(),
         signals: Vec::new(),
+        worked: None,
     }
 }
 

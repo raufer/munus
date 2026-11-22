@@ -85,6 +85,7 @@ fn a_send_that_a_charter_s_clause_gates_waits_as_a_gated_act_and_nothing_of_it_i
                 outcome: Some(Outcome::Gated),
             }),
             signals: Vec::new(),
+            worked: None,
         })
     );
 }

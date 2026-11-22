@@ -4,36 +4,39 @@
 
 use std::collections::BTreeMap;
 
-use kernel::shape::ledger::Generation;
+use kernel::shape::ledger::{Generation, Revision};
 use munus_store::{Advance, Anchored, Checkpoint, Era, Error};
 
 use crate::{checkpoint, count, kind, space};
 
 /// Returns what an anchor holds at era 3, with space `a` at generation 2, its count of tasks at
-/// 7, and checkpoint 5.
+/// 7, its highest revision issued at 9, and checkpoint 5.
 fn held() -> Anchored {
     Anchored {
         era: Era(3),
         generations: BTreeMap::from([(space("a"), Generation(2))]),
         checkpoint: Some(checkpoint(5)),
         counts: BTreeMap::from([(kind("a", "task"), 7)]),
+        issued: BTreeMap::from([(space("a"), Revision(9))]),
     }
 }
 
 /// What an advance moves forward stands beside what it left alone.
 ///
-/// Scenario: an anchor at era 3, with space `a` at generation 2, its count of tasks at 7 and
-/// checkpoint 5, is advanced to era 4, space `b` at generation 1 and `a`'s count of sets at 1.
+/// Scenario: an anchor at era 3, with space `a` at generation 2, its count of tasks at 7, its
+/// highest revision issued at 9 and checkpoint 5, is advanced to era 4, space `b` at generation 1
+/// and `a`'s count of sets at 1.
 ///
 /// Expected behavior:
 /// - what it holds after is era 4, `a` at 2 and `b` at 1, checkpoint 5, `a`'s tasks at 7 and its
-///   sets at 1.
+///   sets at 1, and `a`'s highest revision issued at 9.
 #[test]
 fn what_an_advance_moves_forward_stands_beside_what_it_left_alone() {
     let advance = Advance {
         era: Some(Era(4)),
         generations: vec![(space("b"), Generation(1))],
         counts: vec![count("a", "set", 1)],
+        issued: Vec::new(),
     };
 
     let after = held().advanced(&advance);
@@ -43,6 +46,7 @@ fn what_an_advance_moves_forward_stands_beside_what_it_left_alone() {
         generations: BTreeMap::from([(space("a"), Generation(2)), (space("b"), Generation(1))]),
         checkpoint: Some(checkpoint(5)),
         counts: BTreeMap::from([(kind("a", "set"), 1), (kind("a", "task"), 7)]),
+        issued: BTreeMap::from([(space("a"), Revision(9))]),
     };
     assert_eq!(after, Ok(expected));
 }
@@ -129,6 +133,7 @@ fn an_advance_with_one_value_behind_is_refused_whole() {
         era: Some(Era(4)),
         generations: vec![(space("b"), Generation(1)), (space("a"), Generation(1))],
         counts: Vec::new(),
+        issued: Vec::new(),
     };
 
     let after = held().advanced(&advance);
@@ -138,8 +143,9 @@ fn an_advance_with_one_value_behind_is_refused_whole() {
 
 /// An advance that names nothing changes nothing.
 ///
-/// Scenario: an anchor at era 3, with space `a` at generation 2, its count of tasks at 7 and
-/// checkpoint 5, is given an advance that names no era, no generation and no count.
+/// Scenario: an anchor at era 3, with space `a` at generation 2, its count of tasks at 7, its
+/// highest revision issued at 9 and checkpoint 5, is given an advance that names no era, no
+/// generation, no count and no highest revision issued.
 ///
 /// Expected behavior:
 /// - what it holds after is what it held.
@@ -199,13 +205,117 @@ fn a_count_named_twice_in_one_advance_is_taken_in_order() {
     assert_eq!(answers, [Err(Error::AdvanceBehind), Ok(expected)]);
 }
 
-/// A checkpoint is recorded in place of the last, and everything else held stays.
+/// A highest revision issued that an advance moves forward stands beside what it left alone.
 ///
-/// Scenario: an anchor at era 3, with space `a` at generation 2, its count of tasks at 7 and
-/// checkpoint 5, records checkpoint 6.
+/// Scenario: an anchor at era 3, with space `a` at generation 2, its count of tasks at 7, its
+/// highest revision issued at 9 and checkpoint 5, is advanced, as the plane reserves a block
+/// ahead before a step lands past what it holds (§1.1), to `a`'s highest revision issued at 1033
+/// and `b`'s, which it does not hold, at 4.
 ///
 /// Expected behavior:
-/// - what it holds after is checkpoint 6, with era 3, `a` at 2 and `a`'s tasks at 7.
+/// - what it holds after is `a`'s highest revision issued at 1033 and `b`'s at 4, with era 3, `a`
+///   at generation 2, `a`'s tasks at 7 and checkpoint 5.
+#[test]
+fn a_highest_revision_issued_moved_forward_stands_beside_what_the_advance_left_alone() {
+    let advance = Advance {
+        issued: vec![(space("a"), Revision(1033)), (space("b"), Revision(4))],
+        ..Advance::default()
+    };
+
+    let after = held().advanced(&advance);
+
+    let expected = Anchored {
+        issued: BTreeMap::from([(space("a"), Revision(1033)), (space("b"), Revision(4))]),
+        ..held()
+    };
+    assert_eq!(after, Ok(expected));
+}
+
+/// An advance that would move a space's highest revision issued back, or leave it where it is, is
+/// refused.
+///
+/// Scenario: an anchor holds space `a`'s highest revision issued at 9 and none for `c`; it is
+/// advanced, each time apart, `a` to 8, `a` to 9, as a second writer that read 9 would, and `c`
+/// to 0, at which a space it holds none for stands (§1.1).
+///
+/// Expected behavior:
+/// - the three advances are refused with `AdvanceBehind`.
+#[test]
+fn an_advance_that_would_not_move_a_highest_revision_issued_forward_is_refused() {
+    let to = |name, revision| Advance {
+        issued: vec![(space(name), Revision(revision))],
+        ..Advance::default()
+    };
+
+    let answers = [
+        held().advanced(&to("a", 8)),
+        held().advanced(&to("a", 9)),
+        held().advanced(&to("c", 0)),
+    ];
+
+    assert_eq!(answers, [const { Err(Error::AdvanceBehind) }; 3]);
+}
+
+/// An advance whose highest revision issued is behind is refused whole, the values before it
+/// moving forward included.
+///
+/// Scenario: an anchor at era 3, with space `a` at generation 2, its count of tasks at 7 and its
+/// highest revision issued at 9, is advanced to era 4, `a` at generation 3, `a`'s tasks at 8, and
+/// the highest revision issued of `b` to 4 and of `a` to 8.
+///
+/// Expected behavior:
+/// - the advance is refused with `AdvanceBehind`, though every other value it names moves forward.
+#[test]
+fn an_advance_whose_highest_revision_issued_is_behind_is_refused_whole() {
+    let advance = Advance {
+        era: Some(Era(4)),
+        generations: vec![(space("a"), Generation(3))],
+        counts: vec![count("a", "task", 8)],
+        issued: vec![(space("b"), Revision(4)), (space("a"), Revision(8))],
+    };
+
+    let after = held().advanced(&advance);
+
+    assert_eq!(after, Err(Error::AdvanceBehind));
+}
+
+/// A highest revision issued named twice in one advance is taken in order: at one value it is
+/// refused, ascending the last stands.
+///
+/// Scenario: an anchor holds space `a`'s highest revision issued at 9; one advance names it at 10
+/// twice, and another, apart, names it at 10 and then at 11.
+///
+/// Expected behavior:
+/// - the first advance is refused with `AdvanceBehind`;
+/// - after the second, `a`'s highest revision issued stands at 11 and the rest is as held.
+#[test]
+fn a_highest_revision_issued_named_twice_in_one_advance_is_taken_in_order() {
+    let twice = |first, second| Advance {
+        issued: vec![
+            (space("a"), Revision(first)),
+            (space("a"), Revision(second)),
+        ],
+        ..Advance::default()
+    };
+
+    let answers = [
+        held().advanced(&twice(10, 10)),
+        held().advanced(&twice(10, 11)),
+    ];
+
+    let mut expected = held();
+    expected.issued.insert(space("a"), Revision(11));
+    assert_eq!(answers, [Err(Error::AdvanceBehind), Ok(expected)]);
+}
+
+/// A checkpoint is recorded in place of the last, and everything else held stays.
+///
+/// Scenario: an anchor at era 3, with space `a` at generation 2, its count of tasks at 7, its
+/// highest revision issued at 9 and checkpoint 5, records checkpoint 6.
+///
+/// Expected behavior:
+/// - what it holds after is checkpoint 6, with era 3, `a` at 2, `a`'s tasks at 7 and its highest
+///   revision issued at 9.
 #[test]
 fn a_checkpoint_is_recorded_in_place_of_the_last_and_everything_else_stays() {
     let after = held().recorded(checkpoint(6));

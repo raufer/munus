@@ -219,12 +219,12 @@ impl Walk {
             .collect()
     }
 
-    /// Returns the hold `id`, where the space holds one.
+    /// Returns the hold of the id `id`, where the space holds one.
     fn hold(&self, id: &Id) -> Option<Hold> {
-        self.state.facts.get(id).and_then(|fact| match fact {
-            Fact::Hold(hold) => Some(hold.clone()),
-            Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) => None,
-        })
+        match self.state.facts.get(id) {
+            Some(Fact::Hold(hold)) => Some(hold.clone()),
+            Some(Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_)) | None => None,
+        }
     }
 
     /// Puts the answer to `question`, read from the space, into `known`.
@@ -267,6 +267,7 @@ impl Walk {
                 known.put::<kind::Roles>((), self.state.roles.keys().cloned().collect());
             }
             Question::Signal(key) => known.put::<kind::Signal>(key.clone(), None),
+            Question::Worked(key) => known.put::<kind::Worked>(key.clone(), None),
             Question::Sourced(id) => known.put::<kind::Sourced>(id.clone(), self.sourced(id)),
             Question::Revision(()) => known.put::<kind::Revision>((), self.head()),
             Question::Made((word, n)) => known.put::<kind::Made>(

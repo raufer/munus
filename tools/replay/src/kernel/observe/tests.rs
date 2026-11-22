@@ -181,6 +181,7 @@ fn an_entry_s_pairs_follow_its_bare_part_in_the_order_of_their_names() {
         follows: Vec::new(),
         turns: Vec::new(),
         signals: Vec::new(),
+        worked: None,
     };
 
     let observed = observation(&verdict).unwrap();
@@ -252,6 +253,7 @@ fn an_observation_lists_the_entries_in_the_order_due_landed_act_and_what_follows
         heads: Vec::new(),
         turns: Vec::new(),
         signals: Vec::new(),
+        worked: None,
         facts: Vec::new(),
         budgets: Vec::new(),
         measures: Vec::new(),
