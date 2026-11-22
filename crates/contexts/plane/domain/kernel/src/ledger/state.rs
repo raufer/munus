@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 
 use crate::ledger::signal::kept;
 use crate::saying::task;
+use crate::shape::act::Gated;
 use crate::shape::ask::{Heard, Verdict};
 use crate::shape::ledger::{
     Carried, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name, Signal, Signalled,
@@ -142,7 +143,8 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
     state
 }
 
-/// Returns `state` with `fact` put at its value: a role by its name, any other fact by its id.
+/// Returns `state` with `fact` put at its value: a role by its name, a gated act by the id the
+/// plane made for it, any other fact by its id.
 fn put(mut state: State, fact: &Fact) -> State {
     match fact {
         Fact::Role(role) => {
@@ -157,6 +159,9 @@ fn put(mut state: State, fact: &Fact) -> State {
         Fact::Task(task) => {
             state.facts.insert(task::id(task).clone(), fact.clone());
         }
+        Fact::Gated(gated) => {
+            state.facts.insert(waited(gated).clone(), fact.clone());
+        }
     }
     state
 }
@@ -166,6 +171,15 @@ const fn held(hold: &Hold) -> &Id {
     match hold {
         Hold::Live(live) => &live.id,
         Hold::Ended(ended) => &ended.id,
+    }
+}
+
+/// Returns the id the plane made for a gated act.
+const fn waited(gated: &Gated) -> &Id {
+    match gated {
+        Gated::Waiting(waiting) => &waiting.id,
+        Gated::Passed(passed) => &passed.id,
+        Gated::Ended(ended) => &ended.id,
     }
 }
 

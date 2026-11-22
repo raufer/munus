@@ -56,7 +56,11 @@ fn prefixed(lease: Option<Lease>) -> (World, Live) {
         .iter()
         .find_map(|fact| match fact {
             Fact::Hold(Hold::Live(live)) => Some(live.clone()),
-            Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+            Fact::Hold(Hold::Ended(_))
+            | Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Gated(_) => None,
         })
         .unwrap();
     world.must(

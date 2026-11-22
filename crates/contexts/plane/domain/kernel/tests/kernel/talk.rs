@@ -5,16 +5,17 @@
 
 use munus_kernel::acts::{Made, Stated};
 use munus_kernel::seats::declare::{self, Declaration};
-use munus_kernel::shape::act::Act;
+use munus_kernel::shape::act::{self, Act};
 use munus_kernel::shape::ask::{
     Answers, Asked, Decider, NotBuilt, Question, Verdict, decide, kind,
 };
 use munus_kernel::shape::ledger::{
     Bookmark, Digest, Generation, Grouped, Id, Measure, Name, Revision, Space, Time,
 };
-use munus_kernel::shape::parties::{Attributes, Chain, Credential, Party, Principal};
+use munus_kernel::shape::parties::{Attributes, Author, Chain, Credential, Party, Principal};
 use munus_kernel::shape::rules::{Clause, Layer, Modal, RolloutState, Scope};
 use munus_kernel::shape::seats::{Eligible, Hold, Holder, Live, Region, Role, Seat, Token};
+use munus_kernel::shape::task::Stamp;
 
 /// The most rounds a conversation makes before the test fails.
 const ROUNDS: usize = 16;
@@ -193,6 +194,7 @@ pub fn line(guard: &str) -> Clause {
         layer: Layer::Grammar,
         modal: Modal::MustNot,
         rollout: RolloutState::Enforce,
+        gate: None,
     }
 }
 
@@ -262,4 +264,37 @@ pub const fn held(hold: &Hold) -> &Id {
         Hold::Live(live) => &live.id,
         Hold::Ended(ended) => &ended.id,
     }
+}
+
+/// Returns ana's send of `x` to bo under the id `s1`, gated on an approval that names no witness,
+/// admitted at 0 and waiting under the id `id` the plane made for it, its task's deadline fourteen
+/// days on and its expiry one (§5).
+pub fn gated(id: &str) -> act::Gated {
+    let day = 24 * 60 * 60;
+    act::Gated::Waiting(act::Waiting {
+        id: Id(id.to_owned()),
+        act: Id("s1".to_owned()),
+        author: Author::Principal {
+            principal: principal("ana"),
+            seat: seat("agent", "ana"),
+            capacity: None,
+            chain: Vec::new(),
+        },
+        digest: Digest("s1's".to_owned()),
+        waits: act::Waits::Approval(Vec::new()),
+        expires: Time(day),
+        admitted: Time(0),
+        opens: act::Opens::Send(act::Send {
+            to: seat("agent", "bo"),
+            content: Digest("x".to_owned()),
+            deadline: Time(14 * day),
+            parent: None,
+            stamp: Stamp {
+                depth: 1,
+                nearest: Vec::new(),
+            },
+            turn: None,
+            budgets: Vec::new(),
+        }),
+    })
 }

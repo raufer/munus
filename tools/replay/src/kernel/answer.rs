@@ -300,7 +300,7 @@ fn overlapping(space: &Kernel, at: &Region) -> Vec<Hold> {
 fn message<'a>(space: &'a Kernel, id: &Id) -> Option<&'a kernel::shape::saying::Message> {
     match space.state.facts.get(id) {
         Some(Fact::Message(message)) => Some(message),
-        Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_)) | None => None,
+        Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_)) | None => None,
     }
 }
 
@@ -330,7 +330,7 @@ fn authored(entry: &Entry, principal: &Principal, seat: Option<&Seat>) -> bool {
 fn holds(space: &Kernel) -> impl Iterator<Item = &Hold> {
     space.state.facts.values().filter_map(|fact| match fact {
         Fact::Hold(hold) => Some(hold),
-        Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+        Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) => None,
     })
 }
 
@@ -338,7 +338,7 @@ fn holds(space: &Kernel) -> impl Iterator<Item = &Hold> {
 fn hold<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Hold> {
     match space.state.facts.get(id) {
         Some(Fact::Hold(hold)) => Some(hold),
-        Some(Fact::Role(_) | Fact::Message(_) | Fact::Task(_)) | None => None,
+        Some(Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_)) | None => None,
     }
 }
 
@@ -351,7 +351,7 @@ fn sourced(space: &Kernel, id: &Id) -> Vec<Task> {
         .values()
         .filter_map(|fact| match fact {
             Fact::Task(found) => Some(found),
-            Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) => None,
+            Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) | Fact::Gated(_) => None,
         })
         .filter(|found| task::custody(found).is_some_and(|custody| custody.source == *id))
         .cloned()
@@ -362,7 +362,7 @@ fn sourced(space: &Kernel, id: &Id) -> Vec<Task> {
 fn found_task<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Task> {
     match space.state.facts.get(id) {
         Some(Fact::Task(task)) => Some(task),
-        Some(Fact::Role(_) | Fact::Message(_) | Fact::Hold(_)) | None => None,
+        Some(Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) | Fact::Gated(_)) | None => None,
     }
 }
 
@@ -436,7 +436,7 @@ fn head(space: &Kernel) -> Bookmark {
 fn counted(space: &Kernel, name: &Name, group: &[Grouped], now: Time) -> Option<i64> {
     let tasks = space.state.facts.values().filter_map(|fact| match fact {
         Fact::Task(task) => Some(task),
-        Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) => None,
+        Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) | Fact::Gated(_) => None,
     });
     let count = |found: usize| i64::try_from(found).ok();
     match (name.0.as_str(), group) {
@@ -484,7 +484,7 @@ fn counted(space: &Kernel, name: &Name, group: &[Grouped], now: Time) -> Option<
 fn content_of<'a>(space: &'a Kernel, message: &Id) -> Option<&'a Digest> {
     match space.state.facts.get(message) {
         Some(Fact::Message(message)) => Some(&message.content),
-        Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_)) | None => None,
+        Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_)) | None => None,
     }
 }
 

@@ -206,7 +206,11 @@ fn reader(space: &Kernel, thing: &Thing) -> Option<Reader> {
         Thing::Seat(seat) | Thing::Head(seat) => as_seat(seat),
         // A turn is read by the holder of the registration that pulled it, as that hold is.
         Thing::Turn(registration, _, _) => reader(space, &Thing::Hold(registration.clone())),
-        Thing::Hold(id) | Thing::Task(id) | Thing::Message(id) | Thing::Budget(id, _) => {
+        Thing::Hold(id)
+        | Thing::Task(id)
+        | Thing::Message(id)
+        | Thing::Budget(id, _)
+        | Thing::Gated(id) => {
             match space.state.facts.get(id)? {
                 Fact::Task(found) => sender(task::envelope(found)),
                 Fact::Message(message) => sender(&message.envelope),
@@ -240,7 +244,9 @@ fn reader(space: &Kernel, thing: &Thing) -> Option<Reader> {
                         }
                     }
                 }
-                Fact::Role(_) => None,
+                // Only its author and those whose record would let it pass see a gated act (§5),
+                // and no read of one is built.
+                Fact::Role(_) | Fact::Gated(_) => None,
             }
         }
     }

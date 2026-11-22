@@ -185,9 +185,8 @@ questions! {
     Copies, copies: crate::shape::ledger::Id => alloc::vec::Vec<crate::shape::task::Task>;
     /// A set of copies or an ask, by its id (§4.7).
     Set, set: crate::shape::ledger::Id => Option<crate::shape::saying::Set>;
-    /// A gated act, by its author and its id (§5).
-    Gated, gated: (crate::shape::parties::Principal, crate::shape::seats::Seat, crate::shape::ledger::Id)
-        => Option<crate::shape::act::Gated>;
+    /// A gated act, by the id the plane made for it (§5; §9, clause 3).
+    Gated, gated: crate::shape::ledger::Id => Option<crate::shape::act::Gated>;
     /// The gated acts and the sets that wait on a fact the act moves (§5).
     Waiting, waiting: crate::shape::ledger::Id => alloc::vec::Vec<crate::shape::ledger::Id>;
     /// A budget on a meter as the task, or the gated send, that carries it keeps it, with what

@@ -101,7 +101,11 @@ fn each_law_of_the_ledger_is_read_and_breaks_on_a_state_that_breaks_it() {
     let mut older = state.clone();
     if let Some(live) = older.facts.values_mut().find_map(|fact| match fact {
         Fact::Hold(Hold::Live(live)) => Some(live),
-        Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+        Fact::Hold(Hold::Ended(_))
+        | Fact::Role(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Gated(_) => None,
     }) {
         live.token.generation = Generation(0);
     }

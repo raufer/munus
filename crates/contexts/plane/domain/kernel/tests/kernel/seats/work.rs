@@ -170,7 +170,11 @@ fn bound() -> (World, Id) {
         .iter()
         .find_map(|fact| match fact {
             Fact::Hold(Hold::Live(live)) => Some(live.id.clone()),
-            Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+            Fact::Hold(Hold::Ended(_))
+            | Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Gated(_) => None,
         })
         .unwrap();
     (world, binding)
@@ -247,7 +251,13 @@ fn lapsed(hold: &Id, due: u64, at: u64) -> Recorded {
 fn ending(world: &World, hold: &Id) -> Option<(Time, Ending)> {
     match world.state.facts.get(hold) {
         Some(Fact::Hold(Hold::Ended(ended))) => Some((ended.ended, ended.ending.clone())),
-        Some(Fact::Hold(Hold::Live(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_))
+        Some(
+            Fact::Hold(Hold::Live(_))
+            | Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Gated(_),
+        )
         | None => None,
     }
 }

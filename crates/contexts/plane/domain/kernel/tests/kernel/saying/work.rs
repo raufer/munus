@@ -66,7 +66,11 @@ fn held(lease: Option<Lease>) -> (World, Id) {
         .iter()
         .find_map(|fact| match fact {
             Fact::Hold(Hold::Live(live)) => Some(live.id.clone()),
-            Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+            Fact::Hold(Hold::Ended(_))
+            | Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Gated(_) => None,
         })
         .unwrap();
     world.must(
@@ -322,7 +326,11 @@ fn registered() -> (World, Id) {
         .iter()
         .find_map(|fact| match fact {
             Fact::Hold(Hold::Live(live)) => Some(live.id.clone()),
-            Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+            Fact::Hold(Hold::Ended(_))
+            | Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Gated(_) => None,
         })
         .unwrap();
     world.must("ana", None, take("ana"));

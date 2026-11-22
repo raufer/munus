@@ -382,7 +382,11 @@ fn an_end_met_late_is_recorded_at_the_act_s_time_and_applied_as_due_at_its_own()
     assert!(taken.act.is_ok());
     let lapsed = taken.facts.iter().find_map(|fact| match fact {
         Fact::Hold(Hold::Ended(ended)) => Some((ended.ended, ended.ending.clone())),
-        Fact::Hold(Hold::Live(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+        Fact::Hold(Hold::Live(_))
+        | Fact::Role(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Gated(_) => None,
     });
     assert_eq!(lapsed, Some((Time(10), Ending::Lapse(Lapse::Lease))));
 }
@@ -420,7 +424,11 @@ fn desk_bound() -> (crate::saying::world::World, Id) {
         .iter()
         .find_map(|fact| match fact {
             Fact::Hold(Hold::Live(live)) => Some(live.id.clone()),
-            Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => None,
+            Fact::Hold(Hold::Ended(_))
+            | Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Gated(_) => None,
         })
         .unwrap();
     world.now = Time(70);
@@ -464,7 +472,11 @@ fn a_take_as_a_seat_its_taker_no_longer_attends_is_refused_before_anything_is_br
     };
     let live = released.state.facts.values().any(|fact| match fact {
         Fact::Hold(Hold::Live(live)) => live.region == Region::Seat(seat("desk", "x")),
-        Fact::Hold(Hold::Ended(_)) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) => false,
+        Fact::Hold(Hold::Ended(_))
+        | Fact::Role(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Gated(_) => false,
     });
     assert_eq!(
         refused_take.map(|came| came.map(|_| ()).map_err(|refusal| refusal.code)),
