@@ -81,6 +81,7 @@ impl Decider for Admit {
             Stated::Witness(Witnessed::Cost(stated)) => {
                 cost::reads(made, stated, principal, round);
             }
+            Stated::Witness(Witnessed::Approval(_)) => {}
             Stated::Release(Releasing::Hold(release)) => {
                 hold::reads(made, &release.hold, principal, round);
             }
@@ -133,6 +134,9 @@ impl Decider for Admit {
             Stated::Attend(turn) => attend::checks(made, turn, principal, now, round),
             Stated::Witness(Witnessed::Cost(stated)) => {
                 cost::checks(made, stated, principal, now, round)
+            }
+            Stated::Witness(Witnessed::Approval(_)) => {
+                Err(Stop::NotBuilt(NotBuilt("an approval of a gated act")))
             }
             Stated::Release(Releasing::Task(id)) => {
                 custody::holding(made, principal, id, now, round, |on, order, _| {

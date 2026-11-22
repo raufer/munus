@@ -64,6 +64,8 @@ pub enum Thing {
     Budget(Id, Meter),
     /// A turn, by the registration that pulled it, its incarnation and its name (§4.6).
     Turn(Id, Generation, Name),
+    /// A gated act, by the id the plane made for it (§5).
+    Gated(Id),
 }
 
 /// What a reader sees of a thing.
@@ -158,6 +160,7 @@ impl Decider for Project {
             Thing::Head(seat) => {
                 round.read::<kind::Head>(seat.clone());
             }
+            Thing::Gated(_) => {}
             Thing::Seat(seat) => {
                 round.read::<kind::Holders>(seat.clone());
                 round.read::<kind::Role>(seat.role.clone());
@@ -219,6 +222,7 @@ impl Decider for Project {
                 }
             },
             Thing::Budget(id, meter) => budget_seen(round, id, meter, &party),
+            Thing::Gated(_) => Err(Stop::NotBuilt(NotBuilt("a read of a gated act"))),
             Thing::Head(head) => {
                 own(head, &party)?;
                 Ok(Seen::Head(round.need::<kind::Head>(head.clone())?.clone()))
