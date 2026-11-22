@@ -23,17 +23,21 @@ use crate::admit::nearest::nearest;
 use crate::admit::task::{self, On, Order};
 use crate::rules::gate;
 use crate::rules::guards::{self, Guard};
-use crate::saying::joined::{self, Side};
-use crate::saying::on::Stands;
-use crate::saying::send::{self, Saying, Send};
-use crate::saying::task as read;
+use crate::saying::{
+    joined::{self, Side},
+    on::Stands,
+    send::{self, Saying, Send},
+    task as read,
+};
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Fact, Id, Name, Time};
+use crate::shape::ledger::{Entry, Fact, Id, Name, Time};
 use crate::shape::machine::Receipt;
 use crate::shape::parties::{Author, Party, Principal};
 use crate::shape::rules::Scope;
+use crate::shape::saying::Message;
 use crate::shape::seats::Seat;
+use crate::shape::task::Task;
 use crate::shape::turn::{Item, Served};
 
 /// The word of a message, the kind of fact whose id the plane makes for a joined message.
@@ -211,19 +215,11 @@ fn by_sender(
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     let mut order = Order(on.fallen.after(*round.need::<kind::Revision>(())?));
-    let author = said_as(on.principal, on.seat);
-    let entry = stating(
-        made,
-        author.clone(),
-        about_it(),
-        order.next(),
-        now,
-        &[about],
-    );
     let to = read::to(&on.task).clone();
-    let (id, message) = message(made, send, &author, (on.seat, &to), about, now, round)?;
-    let found = joined::answered(joined::joined(on.task, id.clone()), now);
-    Ok(admitted(entry, None, (message, found), to, id))
+    let between = (on.principal, on.seat, &to);
+    let said = said(made, send, between, about, &mut order, now, round)?;
+    let found = joined::answered(joined::joined(on.task, said.id.clone()), now);
+    Ok(admitted(said, None, found, to))
 }
 
 /// Returns the verdict of a joined message by a holder of the task's seat, to its sender (§4.3,
@@ -246,115 +242,98 @@ fn by_address(
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     let mut order = Order(on.fallen.after(*round.need::<kind::Revision>(())?));
-    let author = said_as(on.principal, on.seat);
     let Some(Party::Seat(sender)) = read::sender(read::envelope(&on.task)).cloned() else {
         return Err(Stop::NotBuilt(NotBuilt(
             "a message about a task whose sender is no seat",
         )));
     };
     if on.stands == Stands::Neither {
-        let entry = stating(
-            made,
-            author.clone(),
-            about_it(),
-            order.next(),
-            now,
-            &[about],
-        );
-        let (id, message) = message(made, send, &author, (on.seat, &sender), about, now, round)?;
-        let found = joined::joined(on.task, id.clone());
-        return Ok(admitted(entry, None, (message, found), sender, id));
+        let between = (on.principal, on.seat, &sender);
+        let said = said(made, send, between, about, &mut order, now, round)?;
+        let found = joined::joined(on.task, said.id.clone());
+        return Ok(admitted(said, None, found, sender));
     }
     let worked = on.worked.clone();
     let acting = match custody::acting(made, on, Lands::AnyHolder, now, &mut order)? {
         Ok(acting) => acting,
         Err(refusal) => return Ok(refusal),
     };
-    let entry = stating(
-        made,
-        author.clone(),
-        about_it(),
-        order.next(),
-        now,
-        &[about],
-    );
-    let seat = acting.on.seat;
-    let (id, message) = message(made, send, &author, (seat, &sender), about, now, round)?;
-    let taken = custody::acted(acting.task, &acting.on, &entry);
+    let between = (acting.on.principal, acting.on.seat, &sender);
+    let said = said(made, send, between, about, &mut order, now, round)?;
+    let taken = custody::acted(acting.task, &acting.on, &said.entry);
     let mut found = crate::saying::custody::taken_on(taken, now).map_err(Stop::Fault)?;
-    found = joined::joined(found, id.clone());
+    found = joined::joined(found, said.id.clone());
     if let Some(by) = send.reply_by {
         found = joined::asked(found, by, now);
     }
-    let mut verdict = admitted(entry, acting.landed, (message, found), sender, id);
+    let mut verdict = admitted(said, acting.landed, found, sender);
     verdict.worked = worked;
     Ok(verdict)
 }
 
-/// The author of a joined message: the principal at the seat it is made as, in no capacity, since
-/// it names none (§1.1, §2).
-fn said_as(principal: &Principal, seat: &Seat) -> Author {
-    Author::Principal {
-        principal: principal.clone(),
-        seat: seat.clone(),
-        capacity: None,
-        chain: Vec::new(),
-    }
+/// What a joined message records of itself: its entry, the id the plane makes for its message,
+/// and the message.
+struct Said {
+    /// Its entry.
+    entry: Entry,
+    /// Its message's id.
+    id: Id,
+    /// Its message.
+    message: Message,
 }
 
-/// What a joined message's entry states: `about` (§1.1).
-fn about_it() -> crate::shape::envelope::Declared {
-    custody::named(&Name("about".into()))
-}
-
-/// Returns the id the plane makes for a joined message and the message, said as the first seat of
-/// `between` to the second, about the task `about`, in its thread (§4.1).
+/// Returns what a joined message records, made by the principal of `between` as its first seat to
+/// its second, about the task `about`, at the next place of `order` (§1.1, §4.1): its entry,
+/// stating `about` and naming the task alone, in no capacity, since it names none (§2); and its
+/// message, in the task's thread.
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the id is not known.
-fn message(
+/// [`Stop::Ask`] where the id of its message is not known.
+fn said(
     made: &Made,
     send: &Send,
-    author: &Author,
-    (from, to): (&Seat, &Seat),
+    (principal, from, to): (&Principal, &Seat, &Seat),
     about: &Id,
+    order: &mut Order,
     now: Time,
     round: &mut Round<'_>,
-) -> Result<(Id, crate::shape::saying::Message), Stop> {
+) -> Result<Said, Stop> {
+    let author = Author::Principal {
+        principal: principal.clone(),
+        seat: from.clone(),
+        capacity: None,
+        chain: Vec::new(),
+    };
+    let stated = custody::named(&Name("about".into()));
+    let entry = stating(made, author.clone(), stated, order.next(), now, &[about]);
     let id = round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone();
     let saying = Saying {
         act: &made.id,
-        author,
+        author: &author,
         from,
         to,
         about: Some(about),
     };
     let message = send::message(&saying, id.clone(), None, send.content.clone(), now);
-    Ok((id, message))
+    Ok(Said { entry, id, message })
 }
 
 /// Returns the verdict of a joined message admitted: the take it landed first, where it landed
-/// one, its entry, the message and the task it joined, `joined` served to the other party `to`,
-/// and its receipt, its message with no outcome.
-fn admitted(
-    entry: crate::shape::ledger::Entry,
-    landed: Option<crate::shape::ledger::Entry>,
-    (message, found): (crate::shape::saying::Message, crate::shape::task::Task),
-    to: Seat,
-    id: Id,
-) -> Verdict {
+/// one, what it records, the task it joined, `joined` served to the other party `to`, and its
+/// receipt, its message with no outcome.
+fn admitted(said: Said, landed: Option<Entry>, found: Task, to: Seat) -> Verdict {
     custody::verdict(
         landed,
-        entry,
-        vec![Fact::Message(message), Fact::Task(found)],
+        said.entry,
+        vec![Fact::Message(said.message), Fact::Task(found)],
         vec![Served {
             seat: to,
             word: Item::Joined,
-            fact: id.clone(),
+            fact: said.id.clone(),
         }],
         Some(Receipt {
-            refers: id,
+            refers: said.id,
             outcome: None,
         }),
     )

@@ -190,13 +190,11 @@ fn a_pull_at_a_seat_that_parties_hold_is_made_under_the_registration_of_the_agen
     assert_eq!(code(&other), Some("not_held".to_owned()));
     assert_eq!(turns, 0);
     let key = (Id("hold-2".to_owned()), Generation(1), name("u"));
-    let Some(Turn::Open(open)) = world.state.turns.get(&key) else {
-        panic!(
-            "no open turn `u` under bo's registration: {:?}",
-            world.state.turns
-        );
+    let opened_at = match world.state.turns.get(&key) {
+        Some(Turn::Open(open)) => Some(open.seat.clone()),
+        Some(Turn::Ended(_)) | None => None,
     };
-    assert_eq!(open.seat, seat("review", "space"));
+    assert_eq!(opened_at, Some(seat("review", "space")));
     assert_eq!(
         turn::fetched(world.state.turns.get(&key).unwrap())
             .iter()
