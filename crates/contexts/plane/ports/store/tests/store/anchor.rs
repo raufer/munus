@@ -4,17 +4,19 @@
 
 use std::collections::BTreeMap;
 
-use kernel::shape::ledger::Generation;
+use kernel::shape::ledger::{Generation, Revision};
 use munus_store::{Advance, Anchor, Anchored, Era, Error, MemoryAnchor};
 
 use crate::{checkpoint, count, kind, ready, space};
 
-/// Returns the advance to era 3, with space `a` at generation 2 and its count of tasks at 7.
+/// Returns the advance to era 3, with space `a` at generation 2, its count of tasks at 7 and its
+/// highest revision issued at 9.
 fn first() -> Advance {
     Advance {
         era: Some(Era(3)),
         generations: vec![(space("a"), Generation(2))],
         counts: vec![count("a", "task", 7)],
+        issued: vec![(space("a"), Revision(9))],
     }
 }
 
@@ -25,6 +27,7 @@ fn after_first() -> Anchored {
         generations: BTreeMap::from([(space("a"), Generation(2))]),
         checkpoint: Some(checkpoint(5)),
         counts: BTreeMap::from([(kind("a", "task"), 7)]),
+        issued: BTreeMap::from([(space("a"), Revision(9))]),
     }
 }
 
@@ -33,7 +36,7 @@ fn after_first() -> Anchored {
 /// Scenario: an anchor kept in memory, made and never advanced.
 ///
 /// Expected behavior:
-/// - its read gives era 0, no generation, no checkpoint and no count.
+/// - its read gives era 0, no generation, no checkpoint, no count and no highest revision issued.
 #[test]
 fn a_new_anchor_holds_era_zero_and_nothing_else() {
     let anchor = MemoryAnchor::new();
@@ -45,11 +48,12 @@ fn a_new_anchor_holds_era_zero_and_nothing_else() {
 
 /// What the anchor in memory advances and records it answers, and reads back whole.
 ///
-/// Scenario: a new anchor in memory is advanced to era 3, with space `a` at generation 2 and its
-/// count of tasks at 7, and then records checkpoint 5.
+/// Scenario: a new anchor in memory is advanced to era 3, with space `a` at generation 2, its
+/// count of tasks at 7 and its highest revision issued at 9, and then records checkpoint 5.
 ///
 /// Expected behavior:
-/// - the advance answers era 3, `a` at 2, `a`'s tasks at 7 and no checkpoint;
+/// - the advance answers era 3, `a` at 2, `a`'s tasks at 7, its highest revision issued at 9 and
+///   no checkpoint;
 /// - the record answers the same with checkpoint 5;
 /// - a later read gives what the record answered.
 #[test]
@@ -69,8 +73,8 @@ fn what_the_anchor_in_memory_advances_and_records_reads_back_whole() {
 /// A refused advance, or a refused record, writes nothing.
 ///
 /// Scenario: an anchor in memory at era 3, with space `a` at generation 2, its count of tasks at
-/// 7 and checkpoint 5, is asked to advance to era 4 and space `b` to generation 1 and space `a`
-/// to generation 1; and then to record checkpoint 4.
+/// 7, its highest revision issued at 9 and checkpoint 5, is asked to advance to era 4 and space
+/// `b` to generation 1 and space `a` to generation 1; and then to record checkpoint 4.
 ///
 /// Expected behavior:
 /// - the advance is refused with `AdvanceBehind`, and the anchor then reads as it held;
@@ -84,6 +88,7 @@ fn a_refused_advance_or_record_writes_nothing() {
         era: Some(Era(4)),
         generations: vec![(space("b"), Generation(1)), (space("a"), Generation(1))],
         counts: Vec::new(),
+        issued: Vec::new(),
     };
 
     let advanced = ready(anchor.advance(behind));

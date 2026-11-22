@@ -14,6 +14,7 @@
 //! | `restore` | a restore, a backup beside a writer, the order and time across a restore, a stale era, what the sink or the supply answers |
 //! | `export` | an export and an import, the era after an import, an import refused, an export beside a writer |
 //! | `kept` | what takes no revision across a restore and across an export and an import, a signal decided at a place a restore lost |
+//! | `anchored` | a lost place restored into a new one, past the anchor's highest revision issued |
 //!
 //! What a store holds, as the clauses read it, includes the sum of the workload's measure and,
 //! from `covered`, a read by overlap of each kind of region.
@@ -21,11 +22,13 @@
 mod bytes;
 
 use bytes::{Given, Kept, Overlap};
+mod anchored;
 mod covered;
 mod export;
 mod kept;
 mod restore;
 
+pub use anchored::a_lost_place_restored_into_a_new_one_goes_on_past_the_highest_revision_issued;
 pub use export::{
     after_an_import_a_step_of_any_other_era_is_refused,
     an_export_and_an_import_keep_revisions_generations_heads_and_ids,
@@ -63,7 +66,7 @@ use crate::{Broken, Factory, Ran, Run};
 /// ```
 /// use munus_store_suite::operator::Clause;
 ///
-/// assert_eq!(Clause::ALL.len(), 12);
+/// assert_eq!(Clause::ALL.len(), 13);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
@@ -91,6 +94,8 @@ pub enum Clause {
     AnExportAndAnImportCarryWhatTakesNoRevisionButNeverTakeACountBack,
     /// [`a_signal_decided_at_a_place_a_restore_lost_moves_no_due_time`].
     ASignalDecidedAtAPlaceARestoreLostMovesNoDueTime,
+    /// [`a_lost_place_restored_into_a_new_one_goes_on_past_the_highest_revision_issued`].
+    ALostPlaceRestoredIntoANewOneGoesOnPastTheHighestRevisionIssued,
 }
 
 impl Clause {
@@ -108,6 +113,7 @@ impl Clause {
         Self::ARestorePutsBackWhatTakesNoRevisionButNeverACount,
         Self::AnExportAndAnImportCarryWhatTakesNoRevisionButNeverTakeACountBack,
         Self::ASignalDecidedAtAPlaceARestoreLostMovesNoDueTime,
+        Self::ALostPlaceRestoredIntoANewOneGoesOnPastTheHighestRevisionIssued,
     ];
 
     /// Returns the clause's name, which is its function's.
@@ -149,6 +155,9 @@ impl Clause {
             }
             Self::ASignalDecidedAtAPlaceARestoreLostMovesNoDueTime => {
                 "a_signal_decided_at_a_place_a_restore_lost_moves_no_due_time"
+            }
+            Self::ALostPlaceRestoredIntoANewOneGoesOnPastTheHighestRevisionIssued => {
+                "a_lost_place_restored_into_a_new_one_goes_on_past_the_highest_revision_issued"
             }
         }
     }
@@ -205,6 +214,11 @@ impl Clause {
             Self::ASignalDecidedAtAPlaceARestoreLostMovesNoDueTime => {
                 "after a restore each fact falls due as the backup holds it, and a signal decided \
                  at a place the restore lost moves no due time"
+            }
+            Self::ALostPlaceRestoredIntoANewOneGoesOnPastTheHighestRevisionIssued => {
+                "a place lost after its backup and restored into a new one goes on at the next \
+                 generation past the highest revision issued, which the plane keeps in its anchor \
+                 (§1.1)"
             }
         }
     }
@@ -266,6 +280,10 @@ where
         }
         Clause::ASignalDecidedAtAPlaceARestoreLostMovesNoDueTime => {
             a_signal_decided_at_a_place_a_restore_lost_moves_no_due_time(factory).await
+        }
+        Clause::ALostPlaceRestoredIntoANewOneGoesOnPastTheHighestRevisionIssued => {
+            a_lost_place_restored_into_a_new_one_goes_on_past_the_highest_revision_issued(factory)
+                .await
         }
     }
 }

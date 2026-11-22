@@ -12,7 +12,7 @@ use crate::ready;
 use crate::unbuilt::Unbuilt;
 
 /// The clauses of these groups that need a capability, each with it.
-const NEEDING: [(&str, Capability); 7] = [
+const NEEDING: [(&str, Capability); 8] = [
     (
         "a_restore_puts_back_what_a_backup_holds_and_begins_its_era",
         Capability::Backup,
@@ -39,6 +39,10 @@ const NEEDING: [(&str, Capability); 7] = [
     ),
     (
         "a_signal_decided_at_a_place_a_restore_lost_moves_no_due_time",
+        Capability::Backup,
+    ),
+    (
+        "a_lost_place_restored_into_a_new_one_goes_on_past_the_highest_revision_issued",
         Capability::Backup,
     ),
 ];
@@ -119,7 +123,7 @@ fn every_clause_of_these_groups_fails_against_a_store_that_has_built_nothing() {
 ///
 /// Expected behavior:
 /// - each breaks under the member's name and the sentence it holds;
-/// - the twenty-four names are each distinct.
+/// - the twenty-five names are each distinct.
 #[test]
 fn each_clause_of_these_groups_run_alone_fails_under_its_own_name_and_sentence() {
     let factory = Unbuilt::lacking(&[]);
@@ -133,7 +137,7 @@ fn each_clause_of_these_groups_run_alone_fails_under_its_own_name_and_sentence()
     let mut names = every_name();
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), 24);
+    assert_eq!(names.len(), 25);
 }
 
 /// A store that lacks every capability is not run on the clauses that need one, asks it nothing
@@ -145,7 +149,7 @@ fn each_clause_of_these_groups_run_alone_fails_under_its_own_name_and_sentence()
 /// groups.
 ///
 /// Expected behavior:
-/// - the seven clauses of a backup are not run, each with the capability, and the store was asked
+/// - the eight clauses of a backup are not run, each with the capability, and the store was asked
 ///   no call for them;
 /// - no clause holds;
 /// - every other clause breaks, in the order of the groups.
@@ -162,7 +166,7 @@ fn a_store_that_lacks_every_capability_is_not_run_on_the_clauses_that_need_one_n
     let calls = asked.lock().unwrap_or_else(PoisonError::into_inner).clone();
     let run = every(&factory);
 
-    assert_eq!(alone, vec![Ok(Ran::Lacked(Capability::Backup)); 7]);
+    assert_eq!(alone, vec![Ok(Ran::Lacked(Capability::Backup)); 8]);
     assert_eq!(calls, Vec::<&str>::new());
     assert_eq!(run.lacked(), NEEDING);
     assert_eq!(run.held(), Vec::<&str>::new());
@@ -185,7 +189,7 @@ fn a_store_that_lacks_every_capability_is_not_run_on_the_clauses_that_need_one_n
 /// durability, failover, a backup, or several writers at once. What varies is the capability.
 ///
 /// Expected behavior:
-/// - lacking a backup, only its seven clauses are not run; lacking durability, failover or
+/// - lacking a backup, only its eight clauses are not run; lacking durability, failover or
 ///   several writers at once, none of these groups' clauses is;
 /// - no clause holds;
 /// - every clause that is run breaks.
@@ -203,6 +207,6 @@ fn each_capability_lacked_alone_keeps_from_running_only_the_clauses_that_need_it
             .collect();
         assert_eq!(run.lacked(), due, "{capability:?}");
         assert_eq!(run.held(), Vec::<&str>::new(), "{capability:?}");
-        assert_eq!(run.broken().len() + due.len(), 24, "{capability:?}");
+        assert_eq!(run.broken().len() + due.len(), 25, "{capability:?}");
     }
 }
