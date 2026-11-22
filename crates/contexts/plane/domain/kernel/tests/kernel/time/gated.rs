@@ -142,6 +142,70 @@ fn a_gated_send_s_task_keeps_the_deadline_its_author_stated_and_it_expires_when_
     assert_eq!(opens.deadline, Time(500));
 }
 
+/// A send that a clause gates draws its budget at its admission: past what is left above it, it is
+/// refused, and within it the gated act holds what it drew.
+///
+/// Scenario: ana sent bo `x` giving its task `task-1` 10 on `money`; bo took it and pulled it in
+/// its turn `u`; the charter's clause `two eyes` gates every send on an approval. bo sends `part`
+/// to cy under `u`, first giving 11 on `money`, then 4 (§1.5: the draw is made in the step that
+/// admits the send, gated or not; a gated send holds what it drew while it waits; §8.1: its budget
+/// comes before a charter's line).
+///
+/// Expected behavior:
+/// - giving 11 is refused `over_budget`, with 10 left;
+/// - giving 4 is gated, and the gated act it waits as holds 4 on `money`, drawn on `task-1`;
+/// - `task-1` then has 4 allotted under it.
+#[test]
+fn a_gated_send_draws_its_budget_at_its_admission_and_is_refused_past_what_is_left() {
+    use munus_kernel::acts::{Stated, Taking};
+    use munus_kernel::saying::parent::Said;
+    use munus_kernel::shape::ledger::{Amount, Meter};
+    use munus_kernel::shape::machine::{Refusal, Values};
+
+    let bo = seat("agent", "bo");
+    let money = || Meter(name("money"));
+    let sent = |to: &str, content: &str, amount: i64, turn: Option<Said>| {
+        Stated::Send(munus_kernel::saying::send::Send {
+            to: seat("agent", to),
+            content: Digest(content.to_owned()),
+            deadline: None,
+            expires: None,
+            budget: vec![(money(), Amount(amount))],
+            turn,
+            parent: None,
+        })
+    };
+    let mut world = crate::saying::world::World::new(&["ana", "bo", "cy"], &[]);
+    world.must("ana", Some(seat("agent", "ana")), sent("bo", "x", 10, None));
+    world.must(
+        "bo",
+        Some(bo.clone()),
+        Stated::Take(Taking::Task(Id("task-1".to_owned()))),
+    );
+    world.pull("bo", &bo, "u", &[&Id("task-1".to_owned())]);
+    world.charter = vec![gating(&[])];
+
+    let past = world.act("bo", Some(bo.clone()), sent("cy", "part", 11, Some(Said::Turn(name("u")))));
+    let within = world.must("bo", Some(bo), sent("cy", "part", 4, Some(Said::Turn(name("u")))));
+
+    assert_eq!(
+        past,
+        Ok(Err(Refusal {
+            code: name("over_budget"),
+            rule: None,
+            values: Values::Left(Amount(10)),
+        }))
+    );
+    assert_eq!(within.act.map(|entry| entry.outcome), Ok(Outcome::Gated));
+    let held = world.state.budgets.get(&(Id("gated act-1".to_owned()), money())).cloned();
+    assert_eq!(
+        held.map(|held| (held.budget.amount, held.budget.drawn_on, held.open)),
+        Some((Amount(4), Some(Id("task-1".to_owned())), true))
+    );
+    let above = world.state.budgets.get(&(Id("task-1".to_owned()), money())).cloned();
+    assert_eq!(above.map(|above| above.allotted), Some(Amount(4)));
+}
+
 /// A gated act expires at the time its author stated, else at the deadline it stated for what it
 /// would open, else 24 hours after its admission.
 ///
