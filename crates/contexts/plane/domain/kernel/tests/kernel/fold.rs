@@ -17,7 +17,7 @@ use munus_kernel::shape::parties::{Author, Plane};
 use munus_kernel::shape::seats::Hold;
 use munus_kernel::shape::turn::{Item, Served};
 
-use crate::talk::{agent, name, principal, registration, seat};
+use crate::talk::{agent, gated, name, principal, registration, seat};
 
 /// An entry at `revision`, by the plane, of no act's own.
 fn entry(revision: u64) -> Entry {
@@ -189,7 +189,8 @@ fn opened() -> send::Opened {
 ///
 /// Scenario: a table of verdicts, each admitted at revision 1 and carrying one fact, folded
 /// into a space's start: the role `agent`, ana's registration `ana's hold`, the message
-/// `message-1` and the task `task-1` that ana's send to bo opens. What varies is the fact.
+/// `message-1` and the task `task-1` that ana's send to bo opens, and that send gated, waiting
+/// under the id `gated-1` the plane made for it (§5). What varies is the fact.
 ///
 /// Expected behavior:
 /// - the role is declared under its name, `agent`, and no fact is held;
@@ -206,6 +207,7 @@ fn each_kind_of_fact_is_kept_under_its_own_key_and_nothing_under_another() {
         ),
         (Fact::Message(opened.message), Some("message-1")),
         (Fact::Task(opened.task), Some("task-1")),
+        (Fact::Gated(gated("gated-1")), Some("gated-1")),
     ];
 
     for (fact, id) in cases {

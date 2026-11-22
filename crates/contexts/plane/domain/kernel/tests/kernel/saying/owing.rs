@@ -65,7 +65,7 @@ fn the_party_a_task_is_owed_to_cancels_and_amends_it() {
     assert_eq!(state(&world), (Some(Time(fourteen + 10)), 2, None));
     let message = later.facts.iter().find_map(|fact| match fact {
         Fact::Message(message) => Some(message.clone()),
-        Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) => None,
+        Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_) => None,
     });
     assert_eq!(
         message.map(|message| (message.to, message.envelope.about.map(|about| about.fact))),

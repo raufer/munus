@@ -103,6 +103,7 @@ impl Start {
                 layer: Layer::Grammar,
                 modal: Modal::MustNot,
                 rollout: RolloutState::Enforce,
+                gate: None,
             })
             .collect()
     }
