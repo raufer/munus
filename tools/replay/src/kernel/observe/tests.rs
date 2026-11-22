@@ -181,6 +181,7 @@ fn an_entry_s_pairs_follow_its_bare_part_in_the_order_of_their_names() {
         follows: Vec::new(),
         turns: Vec::new(),
         signals: Vec::new(),
+        worked: None,
     };
 
     let observed = observation(&verdict).unwrap();
@@ -252,6 +253,7 @@ fn an_observation_lists_the_entries_in_the_order_due_landed_act_and_what_follows
         heads: Vec::new(),
         turns: Vec::new(),
         signals: Vec::new(),
+        worked: None,
         facts: Vec::new(),
         budgets: Vec::new(),
         measures: Vec::new(),
@@ -315,6 +317,7 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
             to: seat("review", "space"),
             content: Digest("x".to_owned()),
             deadline: None,
+            expires: None,
             budget: Vec::new(),
             turn: None,
             parent: None,

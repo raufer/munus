@@ -19,6 +19,7 @@ use kernel::ledger::measure;
 use kernel::shape::ledger::{Grouped, Id, Measure, Space, Time, Window};
 use kernel::shape::seats::Region;
 use rusqlite::{Connection, Params, TransactionBehavior, params};
+use store::kept::form;
 use store::{By, Commit, Error, Ledger, Read, Row, Step, Summed};
 
 use crate::commit::{self, era, head};
@@ -103,13 +104,7 @@ fn sum(
     window: Window,
     now: Time,
 ) -> Result<Summed, Error> {
-    let times = match window {
-        Window::Rolling(length) => [now, length, length],
-        Window::Fixed { from, to } => [now, from, to],
-    };
-    for time in times {
-        keys::number(time.0)?;
-    }
+    form::window(window, now)?;
     let at = connection
         .transaction_with_behavior(TransactionBehavior::Deferred)
         .map_err(fault)?;

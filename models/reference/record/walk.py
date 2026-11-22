@@ -148,6 +148,11 @@ REFUSED = ("§1.1: a refused act changes nothing, where the model answers it fro
            "standing")
 SEAT = ("§8.1, steps 3 and 4: an act made as a seat its principal does not attend is refused before anything is "
         "brought up to date, where the model first ends a hold the act names")
+MESSAGE = ("§1.1: an answer's entry names its task or set alone, where its message is a fact it made, so a read of "
+           "that message binds nothing")
+WORK = ("§3.2: an answer, a completion report, a refuse, a release and a take of an amendment are work under the hold "
+        "of the task's seat they are made under, which starts the silence of a lease that work breaks again, where "
+        "the model renews no lease for them")
 
 
 def unapplied(raw):
@@ -164,6 +169,27 @@ def unapplied(raw):
     if act == "witness" and isinstance(raw.get("cost"), dict):
         return raw["cost"].get("task")
     return None
+
+
+def unworked(w, raw):
+    """Whether `raw` is an act on an open task that the text counts as work under the live hold of the task's seat its
+    author acts under, a registration or a binding, of a role whose lease does not say presence breaks it, and that
+    the model renews no lease for (§3.2): an answer, a completion report, a refuse, a release or a take of an
+    amendment. The model renews a lease for a take and a report on work alone."""
+    if raw.get("do") != "act":
+        return False
+    act = raw.get("act")
+    field = {"answer": "to", "refuse": "task", "release": "task"}.get(act)
+    if act == "report" and raw.get("kind") == "completion":
+        field = "task"
+    if act == "take" and "amend" in raw:
+        field = "amend"
+    t = w.tasks.get(raw.get(field)) if field is not None else None
+    if t is None or not t.get("open"):
+        return False
+    b = DM.T._binding(w, raw.get("by"), t["to"])
+    d = w.roles.get(b["role"], {}) if b is not None else {}
+    return d.get("lease") is not None and not d.get("by_presence")
 
 
 def seat_of(text):
@@ -234,10 +260,20 @@ def known(w, raw):
         return None
     if observed.get("outcome") == "refused" and len(after.entries) < len(w.entries):
         return REFUSED
+    if observed.get("outcome") == "admitted" and unworked(w, raw):
+        return WORK
+    named = {effect.get("id") for entry in observed.get("entries", []) for effect in entry.get("effects", [])}
+    if raw.get("act") == "answer" and any(m not in w.messages and m not in named for m in after.messages):
+        return MESSAGE
     acting = seat_of(raw.get("as"))
-    if acting is not None and not H.acts_as(w, raw["by"], acting) and any(
-            w.bindings.get(bid, {}).get("live") and not after.bindings[bid]["live"]
-            for bid in (raw.get("hold"), raw.get("capacity"))):
+    named = [raw.get("hold"), raw.get("capacity")]
+    place = seat_of(raw.get("seat")) if raw.get("act") == "take" else None
+    if place is not None and place[0] in w.roles:                 # a take names the holds that cover its place
+        named += [bid for bid, b in w.bindings.items()
+                  if b["role"] == place[0] and H.overlaps(w.roles[place[0]]["match"], b["region"], place[1])]
+    if acting is not None and not H.acts_as(w, raw["by"], acting) and (any(
+            w.bindings.get(bid, {}).get("live") and not after.bindings[bid]["live"] for bid in named)
+            or (observed.get("refusal") or {}).get("code") == "superseded"):   # step 5's, after step 3's
         return SEAT
     for bid, b in w.bindings.items():
         d, ended = w.roles[b["role"]], after.bindings.get(bid)

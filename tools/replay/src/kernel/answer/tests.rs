@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The driver's answers to the chain in a capacity, to the holds a seat holds, and to the tasks
-//! held under a hold.
+//! The driver's answers to the chain in a capacity, to the holds a seat holds, to the tasks held
+//! under a hold, and to whether a seat is offered to a principal.
 
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{Fact, Generation, Id, Name, Time};
@@ -323,9 +323,12 @@ fn hold_of(space: &Kernel, role: &str, point: &str) -> Id {
             Fact::Hold(Hold::Live(live)) if live.region == Region::Seat(seat(role, point)) => {
                 Some(live.id.clone())
             }
-            Fact::Hold(_) | Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) => {
-                None
-            }
+            Fact::Hold(_)
+            | Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Gated(_)
+            | Fact::Offer(_) => None,
         })
         .unwrap()
 }
@@ -364,6 +367,53 @@ fn the_tasks_held_under_a_hold_are_those_whose_custody_s_source_it_is() {
 
     assert_eq!(registration, Some(vec!["task-1".to_owned()]));
     assert_eq!(binding, Some(vec!["task-2".to_owned()]));
+}
+
+/// The driver answers the last work under a hold as the kernel's fold keeps it, and none for a
+/// hold under which no work came.
+///
+/// Scenario: a space where ana registers `agent/ana` and bo `agent/bo`; `team` states a lease of
+/// 100 that work breaks, and `agent/ana` binds `team/x`; at 20 ana sends `x` to bo as `agent/ana`
+/// in the capacity of that binding (§3.2, work under a hold). The driver is asked the last work
+/// under the binding and under ana's registration.
+///
+/// Expected behavior:
+/// - under the binding, 20;
+/// - under the registration, none.
+#[test]
+fn the_last_work_under_a_hold_is_answered_as_the_fold_keeps_it() {
+    use crate::kernel::tests::{after, unlined};
+    let mut space = after(
+        &unlined(),
+        &[
+            serde_json::json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "agent", "declaration": {"scope": "key", "eligible": "any"}}),
+            serde_json::json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "team", "declaration": {"eligible": "any", "lease": 100}}),
+            serde_json::json!({"do": "act", "act": "take", "by": "ana", "as": null, "seat": "agent/ana"}),
+            serde_json::json!({"do": "act", "act": "take", "by": "bo", "as": null, "seat": "agent/bo"}),
+            serde_json::json!({"do": "act", "act": "take", "by": "ana", "as": "agent/ana", "seat": "team/x"}),
+        ],
+    );
+    let binding = hold_of(&space, "team", "x");
+    space.now = Time(20);
+    let input = serde_json::json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "capacity": binding.0});
+    let taken = crate::kernel::step::<kernel::admit::Admit>(space, input.as_object().unwrap());
+    let Ok(Built::Answered((space, _))) = taken else {
+        panic!("the send was not taken: {taken:?}");
+    };
+    let worked = |under: &Id| {
+        let mut into = Answers::default();
+        answer(
+            &space,
+            &mut Handed::new(),
+            &Question::Worked(under.clone()),
+            &mut into,
+        )
+        .unwrap();
+        into.get::<kind::Worked>(under).copied()
+    };
+
+    assert_eq!(worked(&binding), Some(Some(Time(20))));
+    assert_eq!(worked(&hold_of(&space, "agent", "ana")), Some(None));
 }
 
 /// Among several bindings of the seat acted as that cover the seat named as a capacity, the chain
@@ -427,4 +477,44 @@ fn among_bindings_that_cover_a_seat_the_chain_names_the_exact_one_else_the_first
 
     assert_eq!(exact, Some("hold-5".to_owned()));
     assert_eq!(covering, Some("hold-9".to_owned()));
+}
+
+/// The driver answers that a seat is offered to a principal only for the seat and the principal
+/// an assign named, together.
+///
+/// Scenario: a space where the owner declared `desk`, whose seats are no agent's, eligible to its
+/// declarer and to whom it or the owner offers, and assigned `desk/front` to bo (§3.2; §3.3, rule
+/// 1). The driver is asked whether `desk/front` is offered to bo, whether `desk/back` is, and
+/// whether `desk/front` is offered to cy.
+///
+/// Expected behavior:
+/// - `desk/front` to bo: yes;
+/// - `desk/back` to bo: no;
+/// - `desk/front` to cy: no.
+#[test]
+fn a_seat_is_offered_to_a_principal_only_as_an_assign_named_both() {
+    use crate::kernel::tests::{after, unlined};
+    let space = after(
+        &unlined(),
+        &[
+            serde_json::json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "desk", "declaration": {"eligible": "registrant"}}),
+            serde_json::json!({"do": "act", "act": "assign", "by": "owner", "as": null, "seat": "desk/front", "to": "bo"}),
+        ],
+    );
+    let offered = |at: &str, to: &str| {
+        let key = (seat("desk", at), Principal(Name(to.to_owned())));
+        let mut into = Answers::default();
+        answer(
+            &space,
+            &mut Handed::new(),
+            &Question::Offered(key.clone()),
+            &mut into,
+        )
+        .unwrap();
+        into.get::<kind::Offered>(&key).copied()
+    };
+
+    assert_eq!(offered("front", "bo"), Some(true));
+    assert_eq!(offered("back", "bo"), Some(false));
+    assert_eq!(offered("front", "cy"), Some(false));
 }

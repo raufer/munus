@@ -2,11 +2,22 @@
 //! The anchor: one small record outside what a backup restores, so that a restore cannot bring
 //! an old generation back (§1.1; §9, clause 4).
 //!
-//! It holds four things: the store's era; each space's generation; the last signed checkpoint;
-//! and the counts from which the plane makes its ids, so that no restore makes an id twice (§9,
-//! clause 3). Nothing in it goes back: every value an advance or a record names must be after
-//! the one that stands, or the call is refused and writes nothing. That also orders two writers
-//! that read the same value: the second is refused.
+//! It holds five things: the store's era; each space's generation; the last signed checkpoint;
+//! the counts from which the plane makes its ids, so that no restore makes an id twice (§9,
+//! clause 3); and each space's highest revision issued, so that the revision goes on past every
+//! revision issued before a restore (§1.1). Nothing in it goes back: every value an advance or a
+//! record names must be after the one that stands, or the call is refused and writes nothing.
+//! That also orders two writers that read the same value: the second is refused. Every number it
+//! holds is below 2^63, as a store's are, so a value it is given that is not is refused whole.
+//! An anchor that outlives its process holds, after a call its process's end cut short, what
+//! stood before the call or what the call answered, never a part of each.
+//!
+//! The highest revision issued is kept by a block reserved ahead, which is the plane's duty: the
+//! anchor holds a revision at or past every revision a step of the space has landed at, and before
+//! the plane lets a step land past it, it advances it past that step, a block ahead, so that the
+//! anchor is written once a block and not once a step. After a restore, of a place kept or of a
+//! place lost and put back in a new one, the plane's own entry goes past it, at the space's next
+//! generation.
 //!
 //! The rule has one implementation, [`Anchored::advanced`] and [`Anchored::recorded`]: every
 //! anchor, in memory, as a file or as an object, applies them and writes what they return.
@@ -18,7 +29,7 @@ use std::collections::BTreeMap;
 use std::future::ready;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use kernel::shape::ledger::{Generation, Name, Space};
+use kernel::shape::ledger::{Generation, Name, Revision, Space};
 
 use crate::{Capability, Error, Store};
 
@@ -37,7 +48,7 @@ use crate::{Capability, Error, Store};
 pub struct Era(pub u64);
 
 /// Names the record kept outside what a backup restores: the era, each space's generation, the
-/// last signed checkpoint and the counts of made ids.
+/// last signed checkpoint, the counts of made ids and each space's highest revision issued.
 pub trait Anchor {
     /// Returns what the anchor holds.
     ///
@@ -51,13 +62,16 @@ pub trait Anchor {
     /// and returns what the anchor holds after it.
     ///
     /// The values are taken in the order the advance names them, and each must be after what
-    /// stands when it is reached: a space or a count named twice at one value is refused, and
-    /// named twice ascending, the last stands. An advance that names nothing changes nothing.
+    /// stands when it is reached: a generation, a count or a highest revision issued named twice
+    /// at one value is refused, and named twice ascending, the last stands. An advance that names
+    /// nothing changes nothing.
     ///
     /// # Errors
     ///
-    /// [`Error::AdvanceBehind`] when a value it names is not after what stands, and nothing is
-    /// written; [`Error::Unavailable`] when the anchor does not answer.
+    /// [`Error::TooLarge`] when a value it names is not below 2^63, before any other check, and
+    /// nothing is written; [`Error::AdvanceBehind`] when a value it names is not after what
+    /// stands, and nothing is written; [`Error::Unavailable`] when the anchor does not answer;
+    /// [`Error::Unreadable`] when what it holds does not read back.
     fn advance(&self, to: Advance) -> impl Future<Output = Result<Anchored, Error>> + Send;
 
     /// Records a signed checkpoint in place of the last, as [`Anchored::recorded`] says, and
@@ -66,8 +80,10 @@ pub trait Anchor {
     ///
     /// # Errors
     ///
-    /// [`Error::AdvanceBehind`] when its number is not after the last one's, and nothing is
-    /// written; [`Error::Unavailable`] when the anchor does not answer.
+    /// [`Error::TooLarge`] when its number is not below 2^63, before any other check, and nothing
+    /// is written; [`Error::AdvanceBehind`] when its number is not after the last one's, and
+    /// nothing is written; [`Error::Unavailable`] when the anchor does not answer;
+    /// [`Error::Unreadable`] when what it holds does not read back.
     fn record(
         &self,
         checkpoint: Checkpoint,
@@ -85,6 +101,10 @@ pub struct Anchored {
     pub checkpoint: Option<Checkpoint>,
     /// Each count of made ids, by its space and the word of its kind (§9, clause 3).
     pub counts: BTreeMap<(Space, Name), u64>,
+    /// Each space's highest revision issued, or a revision past it: before the plane lets a step
+    /// land at a revision past the one held, it advances it past that step, a block ahead, and
+    /// after a restore its own entry goes past it (§1.1).
+    pub issued: BTreeMap<Space, Revision>,
 }
 
 /// Names the values an advance moves forward; a value it does not name stays as it is.
@@ -96,6 +116,8 @@ pub struct Advance {
     pub generations: Vec<(Space, Generation)>,
     /// The value each count moves to.
     pub counts: Vec<Count>,
+    /// The highest revision issued that each space moves to.
+    pub issued: Vec<(Space, Revision)>,
 }
 
 /// Names the value one count of made ids moves to: the plane makes its next ids of that kind,
@@ -107,7 +129,10 @@ pub struct Count {
     /// The word of its kind of id: a task, a set, a gated act, a message, a post, a record or
     /// an answer.
     pub kind: Name,
-    /// The value it moves to.
+    /// The value it moves to: how many ids of its kind the plane has made in the space, or a
+    /// number past that. The next id the plane makes is the one after it, `next + 1`, as the
+    /// kernel's `Made` question takes an act's `n`-th id of a kind to be the `n`-th after the
+    /// count.
     pub next: u64,
 }
 
@@ -125,12 +150,15 @@ impl Anchored {
     /// anchor applies before it writes.
     ///
     /// The values are taken in the order the advance names them, and each must be after what
-    /// stands when it is reached; a space or a count the anchor does not hold stands at 0. So a
-    /// space or a count named twice at one value is refused, and named twice ascending, the last
-    /// stands. An advance that names nothing returns what is held.
+    /// stands when it is reached; a generation, a count or a highest revision issued that the
+    /// anchor does not hold stands at 0. So a generation, a count or a highest revision issued
+    /// named twice at one value is refused, and named twice ascending, the last stands. An advance
+    /// that names nothing returns what is held. Before any of that, every value it names must be
+    /// below 2^63.
     ///
     /// # Errors
     ///
+    /// [`Error::TooLarge`] when a value it names is not below 2^63, whatever else it names;
     /// [`Error::AdvanceBehind`] when a value it names is not after what stands.
     ///
     /// # Examples
@@ -145,6 +173,13 @@ impl Anchored {
     /// assert_eq!(after.advanced(&forward), Err(Error::AdvanceBehind));
     /// ```
     pub fn advanced(&self, to: &Advance) -> Result<Self, Error> {
+        let mut named = (to.era.iter().map(|era| era.0))
+            .chain(to.generations.iter().map(|(_, generation)| generation.0))
+            .chain(to.counts.iter().map(|count| count.next))
+            .chain(to.issued.iter().map(|(_, revision)| revision.0));
+        if !named.all(below) {
+            return Err(Error::TooLarge);
+        }
         let mut next = self.clone();
         if let Some(era) = to.era {
             if era <= next.era {
@@ -169,16 +204,25 @@ impl Anchored {
             }
             next.counts.insert(key, count.next);
         }
+        for (space, revision) in &to.issued {
+            // A space whose highest revision issued the anchor does not hold yet stands at 0.
+            let stands = next.issued.get(space).copied().unwrap_or_default();
+            if *revision <= stands {
+                return Err(Error::AdvanceBehind);
+            }
+            next.issued.insert(space.clone(), *revision);
+        }
         Ok(next)
     }
 
     /// Returns what an anchor holds after a checkpoint is recorded in place of the last, or the
     /// refusal of it: the rule every anchor applies before it writes. The first checkpoint may
-    /// take any number, 0 included, and everything else held stays.
+    /// take any number below 2^63, 0 included, and everything else held stays.
     ///
     /// # Errors
     ///
-    /// [`Error::AdvanceBehind`] when its number is not after the last checkpoint's.
+    /// [`Error::TooLarge`] when its number is not below 2^63; [`Error::AdvanceBehind`] when its
+    /// number is not after the last checkpoint's.
     ///
     /// # Examples
     ///
@@ -191,6 +235,9 @@ impl Anchored {
     /// assert_eq!(after.recorded(first), Err(Error::AdvanceBehind));
     /// ```
     pub fn recorded(&self, checkpoint: Checkpoint) -> Result<Self, Error> {
+        if !below(checkpoint.number) {
+            return Err(Error::TooLarge);
+        }
         if let Some(last) = &self.checkpoint
             && checkpoint.number <= last.number
         {
@@ -200,6 +247,11 @@ impl Anchored {
         next.checkpoint = Some(checkpoint);
         Ok(next)
     }
+}
+
+/// Returns whether a number is below 2^63, as every number an anchor holds is.
+const fn below(number: u64) -> bool {
+    number < 1 << 63
 }
 
 /// Keeps an anchor in memory, for a run that keeps nothing and for tests.

@@ -3,7 +3,9 @@
 //! seat both ways. An input, or a field of one, that the kernel's types cannot hold is not
 //! built, in the step's own words.
 //!
-//! The capacity a step names by `capacity` is a hold, by its id (§2; §8.1, step 5).
+//! The capacity a step names by `capacity` is a hold, by its id (§2; §8.1, step 5). The gate a
+//! send's step states is no field of the kernel's send: it states what a rule decided, and
+//! [`gate`] spells it for the driver to answer the rules with.
 //!
 //! An act's id is its step's `id`, or, where the step states none, one the driver makes as a
 //! client would before it sends, never made twice (§9, clause 3). Its digest is the text of
@@ -19,6 +21,7 @@ use kernel::saying::parent::Said;
 use kernel::saying::send::Send;
 use kernel::seats::declare::Declaration;
 use kernel::seats::end::{Release, Revoke};
+use kernel::seats::offer::Assign;
 use kernel::seats::take::Take;
 use kernel::shape::ledger::{Amount, Digest, Generation, Id, Meter, Name, Space, Time};
 use kernel::shape::parties::{Capacity, Credential, Principal};
@@ -75,6 +78,7 @@ pub fn made(step: &Map<String, Value>, space: &Space, made: &str) -> Built<Made>
         Some("amend") => amend(step),
         Some("attend") => attend(step),
         Some("witness") => witness(step),
+        Some("assign") if step.contains_key("seat") => assign(step, space),
         Some("assign") => task(step, &[]).map(|id| Stated::Assign(Assigned::Task(id))),
         Some("release") if step.contains_key("hold") => release(step),
         Some("release") => task(step, &[]).map(|id| Stated::Release(Releasing::Task(id))),
@@ -288,6 +292,23 @@ fn task(step: &Map<String, Value>, allowed: &[&str]) -> Result<Id, String> {
         .ok_or_else(|| "an act that names no task".to_owned())?)
 }
 
+/// An `assign` of a seat, by the fields `seat` and `to`, the principal it is offered to.
+fn assign(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
+    beyond(step, &["seat", "to"])?;
+    let seat = step
+        .get("seat")
+        .and_then(|value| seat(value, space))
+        .ok_or_else(|| "an assign of no `<role>/<point>`".to_owned())?;
+    let to = step
+        .get("to")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "an assign of a seat to no principal".to_owned())?;
+    Ok(Stated::Assign(Assigned::Seat(Assign {
+        seat,
+        to: Principal(Name(to.to_owned())),
+    })))
+}
+
 /// A `report` on a task: of kind `completion`, or a report on work.
 fn report(step: &Map<String, Value>) -> Result<Stated, String> {
     let named = task(step, &["kind"])?;
@@ -347,8 +368,11 @@ fn attend(step: &Map<String, Value>) -> Result<Stated, String> {
         .ok_or_else(|| "an attend that names no turn".to_owned())
 }
 
-/// A `witness` of a cost.
+/// A `witness` of a cost, or an approval of a gated act.
 fn witness(step: &Map<String, Value>) -> Result<Stated, String> {
+    if step.contains_key("gated") {
+        return gated::approval(step);
+    }
     beyond(step, &["cost"])?;
     let cost = step
         .get("cost")
@@ -376,12 +400,12 @@ fn witness(step: &Map<String, Value>) -> Result<Stated, String> {
     })))
 }
 
-/// A `send` to one seat.
+/// A `send` to one seat; the gate it states is the rules' answer, spelled by [`gate`].
 fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
     beyond(
         step,
         &[
-            "to", "content", "deadline", "capacity", "budget", "turn", "parent",
+            "to", "content", "deadline", "capacity", "budget", "turn", "parent", "gate", "expires",
         ],
     )?;
     let to = step
@@ -404,6 +428,7 @@ fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
         to,
         content: Digest(content),
         deadline,
+        expires: gated::expires(step)?,
         budget: match step.get("budget") {
             None => Vec::new(),
             Some(value) => budget(value).ok_or_else(|| format!("the budget `{value}`"))?,
@@ -452,6 +477,10 @@ fn revoke(step: &Map<String, Value>) -> Result<Stated, String> {
         ground: Name(field("ground")?.to_owned()),
     })))
 }
+
+mod gated;
+
+pub use gated::gate;
 
 #[cfg(test)]
 mod tests;

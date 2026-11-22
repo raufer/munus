@@ -9,6 +9,7 @@ use munus_kernel::acts::{Made, Stated, Taking};
 use munus_kernel::admit::Admit;
 use munus_kernel::ledger::{State, apply};
 use munus_kernel::saying::{task, turn};
+use munus_kernel::seats::offer;
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ask::{Answers, Asked, NotBuilt, Question, Verdict, decide, kind};
 use munus_kernel::shape::ledger::{
@@ -43,6 +44,8 @@ pub struct World {
     pub shown: BTreeMap<(Id, Seat), u64>,
     /// The lines of the grammar in force beside the repeats guard, by their names.
     pub lines: Vec<munus_kernel::shape::ledger::Name>,
+    /// The clauses of the charter in force after the grammar's lines, those that gate a send.
+    pub charter: Vec<munus_kernel::shape::rules::Clause>,
 }
 
 /// What an act came to: admitted or gated, with its verdict; refused, with its refusal; or a
@@ -185,22 +188,12 @@ impl World {
 
     /// The task `id`, at its last value.
     pub fn task(&self, id: &Id) -> Option<&Task> {
-        match self.state.facts.get(id) {
-            Some(Fact::Task(found)) => Some(found),
-            Some(Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) | Fact::Gated(_)) | None => None,
-        }
+        self.state.facts.get(id).and_then(as_task)
     }
 
     /// Every task, at its last value.
     pub fn tasks(&self) -> Vec<&Task> {
-        self.state
-            .facts
-            .values()
-            .filter_map(|fact| match fact {
-                Fact::Task(found) => Some(found),
-                Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) | Fact::Gated(_) => None,
-            })
-            .collect()
+        self.state.facts.values().filter_map(as_task).collect()
     }
 
     /// The place of the last entry.
@@ -219,14 +212,14 @@ impl World {
 
     /// Every live hold.
     fn live(&self) -> impl Iterator<Item = &Live> {
-        self.state.facts.values().filter_map(|fact| match fact {
-            Fact::Hold(Hold::Live(live)) => Some(live),
-            Fact::Hold(Hold::Ended(_))
-            | Fact::Role(_)
-            | Fact::Message(_)
-            | Fact::Task(_)
-            | Fact::Gated(_) => None,
-        })
+        self.state
+            .facts
+            .values()
+            .filter_map(as_hold)
+            .filter_map(|hold| match hold {
+                Hold::Live(live) => Some(live),
+                Hold::Ended(_) => None,
+            })
     }
 
     /// `who`'s live registration of `at`.
@@ -282,27 +275,26 @@ impl World {
                 known.put::<kind::Chain>(key.clone(), chain);
             }
             Question::Hold(id) => {
-                let found = match state.facts.get(id) {
-                    Some(Fact::Hold(hold)) => Some(hold.clone()),
-                    Some(Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_))
-                    | None => None,
-                };
+                let found = state.facts.get(id).and_then(as_hold).cloned();
                 known.put::<kind::Hold>(id.clone(), found);
             }
             Question::Begun(at) => {
                 let begun = state
                     .facts
                     .values()
-                    .filter(|fact| match fact {
-                        Fact::Hold(Hold::Live(live)) => live.region == *at,
-                        Fact::Hold(Hold::Ended(ended)) => ended.region == *at,
-                        Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) => false,
+                    .filter_map(as_hold)
+                    .filter(|hold| match hold {
+                        Hold::Live(live) => live.region == *at,
+                        Hold::Ended(ended) => ended.region == *at,
                     })
                     .count();
                 known.put::<kind::Begun>(at.clone(), u64::try_from(begun).unwrap_or(u64::MAX));
             }
             Question::Revoked(key) => known.put::<kind::Revoked>(key.clone(), false),
-            Question::Offered(key) => known.put::<kind::Offered>(key.clone(), false),
+            Question::Offered((seat, who)) => {
+                let offered = self.state.offers.contains(&offer::of(seat, who));
+                known.put::<kind::Offered>((seat.clone(), who.clone()), offered);
+            }
             Question::Holders(at) => {
                 let holders = self
                     .live()
@@ -336,6 +328,7 @@ impl World {
             Question::Rules(key) => {
                 let mut lines = vec![line("repeats")];
                 lines.extend(self.lines.iter().map(|named| line(&named.0)));
+                lines.extend(self.charter.iter().cloned());
                 known.put::<kind::Rules>(key.clone(), lines);
             }
             Question::Measure(key) => {
@@ -374,22 +367,14 @@ impl World {
                 let held = state
                     .facts
                     .values()
-                    .filter_map(|fact| match fact {
-                        Fact::Task(found) => Some(found),
-                        Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) | Fact::Gated(_) => None,
-                    })
+                    .filter_map(as_task)
                     .filter(|found| task::custody(found).is_some_and(|held| held.source == *id))
                     .cloned()
                     .collect();
                 known.put::<kind::Sourced>(id.clone(), held);
             }
             Question::Message(id) => {
-                let found = match state.facts.get(id) {
-                    Some(Fact::Message(message)) => Some(message.clone()),
-                    Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_)) | None => {
-                        None
-                    }
-                };
+                let found = state.facts.get(id).and_then(as_message).cloned();
                 known.put::<kind::Message>(id.clone(), found);
             }
             Question::Head(at) => known
@@ -436,6 +421,9 @@ impl World {
             }
             Question::Door(id) => known.put::<kind::Door>(id.clone(), None),
             Question::Revision(()) => known.put::<kind::Revision>((), self.head()),
+            Question::Worked(key) => {
+                known.put::<kind::Worked>(key.clone(), state.worked.get(key).copied());
+            }
             Question::Signal(key) => {
                 known.put::<kind::Signal>(key.clone(), state.signals.get(key).map(|kept| kept.at));
             }
@@ -452,6 +440,7 @@ impl World {
             | Question::Copies(_)
             | Question::Set(_)
             | Question::Gated(_)
+            | Question::Without(_)
             | Question::Waiting(_)
             | Question::Due(_)
             | Question::Hands(_)
@@ -465,10 +454,8 @@ impl World {
 
     /// The digest of a message's content.
     fn content(&self, id: &Id) -> Option<&Digest> {
-        match self.state.facts.get(id) {
-            Some(Fact::Message(message)) => Some(&message.content),
-            Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_)) | None => None,
-        }
+        let found = self.state.facts.get(id).and_then(as_message);
+        found.map(|message| &message.content)
     }
 }
 
@@ -483,5 +470,29 @@ fn by(entry: &Entry, who: &Principal, at: Option<&Seat>) -> bool {
         } => at.is_some_and(|at| principal == who && seat == at),
         Author::Owner(owner) => at.is_none() && owner == who,
         Author::Plane(_) => false,
+    }
+}
+
+/// The task a fact is, where it is one.
+const fn as_task(fact: &Fact) -> Option<&Task> {
+    match fact {
+        Fact::Task(found) => Some(found),
+        Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) | Fact::Gated(_) | Fact::Offer(_) => None,
+    }
+}
+
+/// The hold a fact is, where it is one.
+const fn as_hold(fact: &Fact) -> Option<&Hold> {
+    match fact {
+        Fact::Hold(hold) => Some(hold),
+        Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_) => None,
+    }
+}
+
+/// The message a fact is, where it is one.
+const fn as_message(fact: &Fact) -> Option<&munus_kernel::shape::saying::Message> {
+    match fact {
+        Fact::Message(message) => Some(message),
+        Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_) => None,
     }
 }

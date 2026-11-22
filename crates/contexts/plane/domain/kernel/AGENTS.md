@@ -14,6 +14,8 @@ The crate `kernel`, the plane's domain: what every other crate of the plane stan
 - **Every decider is written in two halves, the reads it needs and then its checks, over a typed table of answers with one map for each kind of question** (`src/shape/ask.rs`), so that it names every read it can at once; a check it meets and has not built stops it as not built (§13), never passing. Each act's test holds each round's questions, so that a read left out of the first half is seen (`tests/kernel/form.rs`), and each check not built (`tests/kernel/send.rs`).
 - **What applies a verdict or a signal asks nothing and computes nothing,** so that a replay applies outcomes and never decides again (§9, clause 10): a verdict carries each new value and each append, a refused act's only what fell due on its way, and a signal takes no revision (§9, clause 7). Held by the signature of `ledger::apply`, each act's test of its refusals, and `tests/kernel/ledger/`.
 - **An act records first what has fallen due on the facts it names, its own chain among them, and reads every other fact as it stands; a signal and a read bring nothing up to date,** so that what falls due with no act stays the courier's (§8.1, step 4; §8.2). Held by `tests/kernel/time/acts.rs`.
+- **An admitted act that names a hold as its capacity or its custody is work under it, a time its verdict keeps beside the ledger and no fact,** so that a lease that work breaks counts its silence from it: the verdict states the hold's whole next due time, and its step is the hold's last move (§3.2). Held by `tests/kernel/seats/work.rs` and `tests/kernel/saying/work.rs`.
+- **An offer moves nothing until it is taken:** an `assign` of a seat keeps an offer, a fact no entry names, which a take reads where the role's `eligible` names whom its declarer or the owner offers (§3.3, rule 1). Held by `tests/kernel/seats/offer.rs`.
 - **An act's seat and capacity are looked up as it names them, never searched for,** so that an act has one author (§2): `src/parties/` reads both in the one answer of the chain of holds. Held by `tests/kernel/parties.rs` and `tests/kernel/bind.rs`.
 - **Whether two regions overlap is one function, `seats::region::overlaps`,** so that the kernel, the store's index by overlap of regions and every adapter agree on which holds meet. Held by its table of known answers and its laws in `tests/kernel/seats/`.
 - **A clause lives in the folder named for the section that states it, a decider in its part of §8's,** and `src/shape/` holds the nouns alone, each citing its section; `shape` imports no other folder, nor a section's folder a decider's, and no module names an ancestor of its own (a `use` never ends at `crate` or `super`); `src/lib.rs` declares the folders and nothing else. Held by MAP-009.
@@ -26,11 +28,11 @@ The crate `kernel`, the plane's domain: what every other crate of the plane stan
 - [`src/ledger/`](src/ledger/AGENTS.md): state (§1): the fold of a space's verdicts and signals, and how a measure and a budget move.
 - [`src/parties/`](src/parties/AGENTS.md): who acts (§2): the seat an act is made as, the capacity it names, and the chain of holds.
 - [`src/project/`](src/project/AGENTS.md): projection (§8.3): what a reader sees of a thing, as of one revision.
-- [`src/rules/`](src/rules/AGENTS.md): rules (§6): the default guards a send meets (§6.7).
+- [`src/rules/`](src/rules/AGENTS.md): rules (§6): the default guards a send meets (§6.7), and a rule that gates one (§5).
 - [`src/saying/`](src/saying/AGENTS.md): saying and owing (§4): what a send opens, custody, the endings, and what a task reads as.
-- [`src/seats/`](src/seats/AGENTS.md): seats and holds (§3): a role's declaration, the regions of seats, a take, a hold's end, a
+- [`src/seats/`](src/seats/AGENTS.md): seats and holds (§3): a role, the regions of seats, a take, an offer of a seat, a hold's end.
 - [`src/shape/`](src/shape/AGENTS.md): the nouns: one type for each word of the specification, and the form the kernel is asked in.
-- [`src/time/`](src/time/AGENTS.md): waiting, and time (§5): how a fact ends by the clock.
+- [`src/time/`](src/time/AGENTS.md): waiting, and time (§5): a gated act, its pass and its expiry, and how a fact ends by the clock.
 <!-- end generated map -->
 
 ## Language

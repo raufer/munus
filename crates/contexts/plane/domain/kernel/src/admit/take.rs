@@ -3,8 +3,15 @@
 //! seat; or made as an agent's seat its taker attends, a binding. What fell due on the author's
 //! chain and on the holds that cover the place is recorded first (step 4); its checks then come in
 //! the order that §8.1's table gives a take, `undeclared`, `superseded`, `not_holder`, `revoked`,
-//! `not_eligible`, `full`. A take of a hold its taker has renews it, or at an agent's seat starts
-//! it again; a take of a seat whose `places` has no upper end crosses each hold it meets.
+//! `not_eligible`, `full`, but one made as a seat its taker does not attend is refused `not_holder`
+//! first and with nothing recorded, `superseded` included, since step 3 comes before steps 4 and 5.
+//! A take of a hold its taker has renews
+//! it, or at an agent's seat starts it again; a take of a seat whose `places` has no upper end
+//! crosses each hold it meets. Where the role's `eligible` names whom its declarer or the owner
+//! offers, the take reads whether its seat is offered to its principal, and moves nothing of the
+//! offer; [`offer`] decides the `assign` that keeps one.
+
+pub mod offer;
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -102,6 +109,10 @@ pub fn checks(
         Some(as_seat) => Holder::Seat(as_seat.clone()),
         None => Holder::Principal(principal.clone()),
     };
+    if !attended(made, principal, round)? {
+        // Step 3 comes before steps 4 and 5: nothing on the way is recorded for such a take.
+        return Ok(refused("not_holder", None));
+    }
     let mine = take::own(&met, &holder, &place);
     if let (Some(presented), Some(live)) = (take.incarnation, mine)
         && presented < live.generation
@@ -185,6 +196,21 @@ fn on_the_way(
         ..Fallen::default()
     };
     Ok((fallen, at_place.holds))
+}
+
+/// Returns whether the taker attends the seat a take is made as (§2; §8.1, step 3); a take in its
+/// taker's own name is the take that makes it so, and attends.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the chain is not known; [`Stop::Fault`] for a chain that is another
+/// principal's, or whose registration covers another seat.
+fn attended(made: &Made, principal: &Principal, round: &mut Round<'_>) -> Result<bool, Stop> {
+    let Some(as_seat) = &made.seat else {
+        return Ok(true);
+    };
+    let found = round.need::<kind::Chain>((principal.clone(), as_seat.clone(), None))?;
+    Ok(acting::attending(principal, as_seat, found.as_ref())?.is_some())
 }
 
 /// Returns what fell due on the chain at the seat a take is made as, where it is made as one: its

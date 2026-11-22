@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kept form of each key, held to a literal, so that a change of the form is seen as one.
 
+use crate::Error;
 use kernel::shape::ledger::{Digest, Generation, Grouped, Id, Name, Signal, Space};
 use kernel::shape::parties::{Author, Capacity, Party, Plane, Principal, Selection};
 use kernel::shape::rules::{Compartment, Enactment, Installation, Scope};
 use kernel::shape::seats::Seat;
-use store::Error;
 
 use super::{author, group, natural, number, party, role, rule, seat, signal, space};
 
@@ -182,16 +182,16 @@ fn a_measure_s_group_is_kept_as_its_count_and_its_values_in_their_order() {
     );
 }
 
-/// A number past what SQLite's integer holds is too large, and one below zero does not read back.
+/// A number past what a store's integer holds is too large, and one below zero does not read back.
 ///
-/// Scenario: the largest number SQLite's integer holds, 2^63 - 1, and the one after it, kept;
+/// Scenario: the largest number a store's integer holds, 2^63 - 1, and the one after it, kept;
 /// and 7 and -1, read back.
 ///
 /// Expected behavior:
 /// - the largest is kept as itself, and the one after answers `too_large`;
 /// - 7 reads back as 7, and -1 answers `unreadable`.
 #[test]
-fn a_number_past_what_sqlite_s_integer_holds_is_too_large_and_one_below_zero_does_not_read_back() {
+fn a_number_past_what_a_store_s_integer_holds_is_too_large_and_one_below_zero_does_not_read_back() {
     let largest = u64::try_from(i64::MAX).unwrap();
 
     let kept = (number(largest), number(largest + 1));

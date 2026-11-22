@@ -3,7 +3,7 @@
 //! falls due on its chain, on the binding of the task's seat it holds and on the task, recorded
 //! first and in that order (step 4; §8.2); the hold of the task's seat its author holds, its
 //! registration at an agent's seat or the binding its seat holds of a seat that parties hold,
-//! with whether an act under it is work that breaks its lease; how it stands to the task; its
+//! with the work an act under that hold keeps (§3.2); how it stands to the task; its
 //! author, in the capacity of the task's seat where that is another; and what an ending moves,
 //! with the plane's entries that follow it.
 
@@ -20,12 +20,13 @@ use crate::parties::capacity::{self, InCapacity};
 use crate::saying::ending;
 use crate::saying::on::{self, Stands};
 use crate::saying::task;
+use crate::seats::work;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Bookmark, Carried, Entry, Fact, Id, Meter, Name, Time};
 use crate::shape::machine::Reaction;
 use crate::shape::parties::{Author, Capacity, Principal};
-use crate::shape::seats::{Breaks, Hold, Lease, Live, Seat};
+use crate::shape::seats::{Hold, Live, Seat, Worked};
 use crate::shape::task::{Ending, Task};
 use crate::shape::turn::Served;
 
@@ -48,9 +49,9 @@ pub struct On<'a> {
     pub task: Task,
     /// The hold of the task's seat its author holds, where it holds one.
     pub hold: Option<&'a Live>,
-    /// Whether that hold is a binding whose role states a lease that work breaks, so that an act
-    /// admitted under it is work that starts the lease's silence again (§3.2).
-    pub work: bool,
+    /// What the plane keeps of an act admitted under that hold, whatever its role's lease: work
+    /// under it, which breaks the silence of a lease that work breaks (§3.2).
+    pub worked: Option<Worked>,
     /// How the author stands to the task.
     pub stands: Stands,
     /// The author its entries record.
@@ -89,8 +90,8 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
 /// or the act's refusal: the seat it is made as, attended (§2, step 3; `not_holder`); what falls
 /// due on the author's registration, on the binding of the task's seat among its chain and on the
 /// task, in that order (step 4; §8.2), an author whose registration ended on the way refused
-/// `not_holder` with those ends and the task's own; and the hold of the task's seat, with whether
-/// its lease is one that work breaks.
+/// `not_holder` with those ends and the task's own; and the hold of the task's seat, its author's
+/// registration or a binding still live, with the work an act under it keeps.
 ///
 /// # Errors
 ///
@@ -117,8 +118,13 @@ pub fn on<'a, 'r: 'a>(
         return Ok(Err(fallen.carried(refused("not_holder", None))));
     }
     let to = task::to(&found).clone();
-    let (hold, work) = if to == *seat {
-        (Some(attending.registration()), false)
+    let (hold, worked) = if to == *seat {
+        let registration = attending.registration();
+        let role = declared(seat, round)?;
+        (
+            Some(registration),
+            Some(work::kept(role, registration, now)),
+        )
     } else {
         match bound(principal, seat, &to, round)? {
             Some(binding) => {
@@ -126,12 +132,12 @@ pub fn on<'a, 'r: 'a>(
                 let bound = [Hold::Live(binding.clone())];
                 fallen = due::fallen(role, &bound, fallen, at, now, round)?;
                 if fallen.ended(&binding.id) {
-                    (None, false)
+                    (None, None)
                 } else {
-                    (Some(binding), worked(role))
+                    (Some(binding), Some(work::kept(role, binding, now)))
                 }
             }
-            None => (None, false),
+            None => (None, None),
         }
     };
     let found = named(id, &fallen, round)?;
@@ -143,7 +149,7 @@ pub fn on<'a, 'r: 'a>(
         registration: attending.registration(),
         task: found,
         hold,
-        work,
+        worked,
         stands,
         author: Author::Principal {
             principal: principal.clone(),
@@ -256,18 +262,6 @@ fn bound<'r>(
         }) => Ok(chain.binding.as_ref()),
         Some(InCapacity::Alone) | None => Ok(None),
     }
-}
-
-/// Returns whether an act under a live binding of a seat of `role` is work that breaks its lease
-/// (§3.2): the role states a lease that work breaks.
-const fn worked(role: &crate::shape::seats::Role) -> bool {
-    matches!(
-        role.lease,
-        Some(Lease {
-            breaks: Breaks::Work,
-            silence: _,
-        })
-    )
 }
 
 /// The places in the order that one step's entries take, one after another from the revision its

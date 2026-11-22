@@ -3,18 +3,17 @@
 //! last value, the roles declared, what each seat's head has been served, each budget's numbers,
 //! what each measure over a window was appended, each signal's last value, and each turn.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use crate::ledger::signal::kept;
 use crate::saying::task;
-use crate::shape::act::Gated;
 use crate::shape::ask::{Heard, Verdict};
 use crate::shape::ledger::{
     Carried, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name, Signal, Signalled,
     Time,
 };
-use crate::shape::seats::{Hold, Role, Seat};
+use crate::shape::seats::{Hold, Offer, Role, Seat};
 use crate::shape::turn::{Head, Served, Turn};
 
 /// One amount appended to a group of a measure over a window, at the time of its step.
@@ -45,6 +44,10 @@ pub struct State {
     /// How far each registration has reported a seat's head shown through, the furthest it
     /// reported, by the registration and the seat (§4.6).
     pub cursors: BTreeMap<(Id, Seat), Head>,
+    /// When the last work under each hold came, by the hold (§3.2).
+    pub worked: BTreeMap<Id, Time>,
+    /// Each offer that stands, its own key: whom it is to and what it is of (§3.3, rule 1).
+    pub offers: BTreeSet<Offer>,
 }
 
 /// Returns `state` with `verdict` applied: every entry it appends, in the order of their
@@ -85,6 +88,9 @@ pub fn apply(mut state: State, verdict: &Verdict) -> State {
     }
     for turn in &verdict.turns {
         state.turns.insert(turned(turn), turn.clone());
+    }
+    if let Some(worked) = &verdict.worked {
+        state.worked.insert(worked.hold.clone(), worked.at);
     }
     state
 }
@@ -139,7 +145,7 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
 }
 
 /// Returns `state` with `fact` put at its value: a role by its name, a gated act by the id the
-/// plane made for it, any other fact by its id.
+/// plane made for it, an offer by whom it is to and what it is of, any other fact by its id.
 fn put(mut state: State, fact: &Fact) -> State {
     match fact {
         Fact::Role(role) => {
@@ -155,7 +161,12 @@ fn put(mut state: State, fact: &Fact) -> State {
             state.facts.insert(task::id(task).clone(), fact.clone());
         }
         Fact::Gated(gated) => {
-            state.facts.insert(waited(gated).clone(), fact.clone());
+            state
+                .facts
+                .insert(crate::time::gated::id(gated).clone(), fact.clone());
+        }
+        Fact::Offer(offer) => {
+            state.offers.insert(offer.clone());
         }
     }
     state
@@ -166,15 +177,6 @@ const fn held(hold: &Hold) -> &Id {
     match hold {
         Hold::Live(live) => &live.id,
         Hold::Ended(ended) => &ended.id,
-    }
-}
-
-/// Returns the id the plane made for a gated act.
-const fn waited(gated: &Gated) -> &Id {
-    match gated {
-        Gated::Waiting(waiting) => &waiting.id,
-        Gated::Passed(passed) => &passed.id,
-        Gated::Ended(ended) => &ended.id,
     }
 }
 

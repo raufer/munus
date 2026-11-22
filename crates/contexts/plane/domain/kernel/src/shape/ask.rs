@@ -167,6 +167,11 @@ questions! {
     /// a measure over a window is a `Sum` (§1.4).
     Measure, measure: (crate::shape::ledger::Measure, alloc::vec::Vec<crate::shape::ledger::Grouped>, crate::shape::ledger::Time)
         => i64;
+    /// One group of a measure over live facts read at a time, as `Measure` is, with the fact of
+    /// one id left out: what the repeats guard counts at a gated act's pass, which leaves the act
+    /// itself out (§5, §6.7).
+    Without, without: (crate::shape::ledger::Measure, alloc::vec::Vec<crate::shape::ledger::Grouped>, crate::shape::ledger::Time, crate::shape::ledger::Id)
+        => i64;
     /// One group of a measure over a window, read at a time: the sum of what verdicts appended
     /// to the group in the steps the window holds; a count over live facts is a `Measure`
     /// (§1.4).
@@ -208,6 +213,9 @@ questions! {
     /// When the last value of a signal came, for what it names: a heartbeat for a
     /// registration, progress or a wait (§1.3).
     Signal, signal: (crate::shape::ledger::Signal, crate::shape::ledger::Id) => Option<crate::shape::ledger::Time>;
+    /// When the last work under a hold came: the latest admitted act that named it as its
+    /// capacity or its custody, as the plane keeps it beside the ledger (§3.2).
+    Worked, worked: crate::shape::ledger::Id => Option<crate::shape::ledger::Time>;
     /// A registration's two cursors at a seat, taken through and shown through (§4.6).
     Cursor, cursor: (crate::shape::ledger::Id, crate::shape::seats::Seat)
         => (Option<crate::shape::turn::Cursor>, Option<crate::shape::turn::Cursor>);
@@ -427,6 +435,10 @@ pub struct Verdict {
     /// The last value of each signal the verdict rested on, by what it names: its commit
     /// lands only while each is unchanged, since a signal moves no revision (§1.3).
     pub signals: Vec<(Signal, Id, Time)>,
+    /// The work under a hold that the act is, where it is admitted and names a binding as its
+    /// capacity or its custody: kept beside the ledger by its commit, with the hold's next due
+    /// time (§3.2).
+    pub worked: Option<crate::shape::seats::Worked>,
 }
 
 impl Verdict {

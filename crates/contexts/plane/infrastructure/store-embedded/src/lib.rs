@@ -20,11 +20,10 @@
 //! | `memory` | the place in memory and its connections |
 //! | `file` | the place on a file, its one opener and its connections |
 //! | `schema` | the migrations, and the schema's version |
-//! | `keys` | the form each key of the kernel is kept in |
 //! | `ledger` | the group of a step: the reads and the store's time |
 //! | `commit` | the one write |
 //! | `beside` | what takes no revision: a signal's last value, which may move a fact's due time, a refusal's count, the last time the plane could admit |
-//! | `cover` | the index by overlap of regions: what each fact covers, and what overlaps a region |
+//! | `cover` | the index by overlap of regions: the statements that write what each fact covers and find what overlaps a region |
 //! | `courier` | the due list: each fact's one due time, what falls due by a time, and a signal's move of a due time |
 //! | `followers` | the feed from a cursor, and a follower's saved cursor |
 //! | `operator` | the operator's group: a backup, a restore, an export and an import, and the export's format |
@@ -42,7 +41,6 @@ mod fault;
 mod file;
 mod followers;
 mod handle;
-mod keys;
 #[cfg(test)]
 mod kills;
 mod ledger;
@@ -51,6 +49,10 @@ mod operator;
 mod schema;
 #[cfg(test)]
 mod scratch;
+
+// The form each key of the kernel is kept in is the port's, which every store shares; its modules
+// reach it as `crate::keys`.
+use store::kept::keys;
 
 pub use file::{File, Unopened};
 pub use handle::{Clock, Embedded};

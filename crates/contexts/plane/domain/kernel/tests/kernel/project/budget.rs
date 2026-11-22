@@ -35,8 +35,8 @@ fn carried() -> Carried {
 /// exist; a reader that is no stakeholder stops as not built.
 ///
 /// Scenario: the world of ana's send to bo, where `task-1` carries 10 on `money`, 4 allotted and
-/// 1 used under it, and none on `tokens`, and `task-9` does not exist; ana, its sender, reads the
-/// budget of `task-1` on each meter and that of `task-9` on `money`, and cy, who is no
+/// 1 used under it, and none on `tokens`, and `task-9` is neither a task nor a gated act; ana, its
+/// sender, reads the budget of `task-1` on each meter and that of `task-9` on `money`, and cy, who is no
 /// stakeholder of `task-1`, reads its budget on `money` (§1.5, §8.3).
 ///
 /// Expected behavior:
@@ -50,6 +50,7 @@ fn a_task_s_stakeholder_sees_its_budget_and_nothing_where_it_carries_none() {
     world.put::<kind::Budget>((Id("task-1".to_owned()), meter("money")), Some(carried()));
     world.put::<kind::Budget>((Id("task-1".to_owned()), meter("tokens")), None);
     world.put::<kind::Budget>((Id("task-9".to_owned()), meter("money")), None);
+    world.put::<kind::Gated>(Id("task-9".to_owned()), None);
     let of = |task: &str, named: &str| Thing::Budget(Id(task.to_owned()), meter(named));
 
     let (money, rounds) = converse::<Project>(&read("ana", of("task-1", "money")), &world);

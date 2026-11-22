@@ -24,8 +24,9 @@
 //!
 //! Beside the store stands the [`Anchor`]: one small record outside what a backup restores,
 //! so that a restore cannot bring an old generation back (§9, clause 4). It holds the era,
-//! each space's generation, the last signed checkpoint and the counts from which the plane
-//! makes its ids, and nothing in it goes back. [`MemoryAnchor`] keeps one in memory.
+//! each space's generation, the last signed checkpoint, the counts from which the plane makes
+//! its ids and each space's highest revision issued, and nothing in it goes back.
+//! [`MemoryAnchor`] keeps one in memory.
 //!
 //! What the port does not hold yet: the group for search (an entry's vector written, the
 //! index asked); the retirement of what lies behind a stated horizon (§9, clause 10); the
@@ -34,7 +35,11 @@
 //! read of a seat's head, which a step writes and nothing reads back yet.
 //! Migrations are no call: each adapter carries its own, with its schema's version. The
 //! format of an export is one for every adapter, and is stated with the first adapter that
-//! writes it.
+//! writes it; [`records`] is the form of its bytes, which the anchor kept as a file shares.
+//!
+//! What every store keeps alike, and that names no database, is [`kept`]: the form each key is
+//! kept in, the rows and searches of the index by overlap, and the checks of a step's form in
+//! the port's order, which each adapter takes in place of writing them again.
 
 mod anchor;
 mod beside;
@@ -42,8 +47,10 @@ mod capability;
 mod courier;
 mod error;
 mod followers;
+pub mod kept;
 mod ledger;
 mod operator;
+pub mod records;
 
 pub use anchor::{Advance, Anchor, Anchored, Checkpoint, Count, Era, MemoryAnchor};
 pub use beside::{Beside, Kept};

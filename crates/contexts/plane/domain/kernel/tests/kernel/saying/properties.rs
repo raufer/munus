@@ -20,7 +20,9 @@ fn tasks(state: &State) -> Vec<(&Id, &Task, bool, usize)> {
         .iter()
         .filter_map(|(id, fact)| match fact {
             Fact::Task(found) => Some((id, found)),
-            Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) | Fact::Gated(_) => None,
+            Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) | Fact::Gated(_) | Fact::Offer(_) => {
+                None
+            }
         })
         .map(|(id, found)| {
             let (open, custodians) = match found {

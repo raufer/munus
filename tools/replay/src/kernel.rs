@@ -19,7 +19,8 @@
 //! task, its budget and its message as its sender, a
 //! hold as its holder, a seat and its head as a principal that attends the seat, or, for a seat
 //! that parties hold, as a principal that attends the agent's seat that binds it, in the
-//! capacity of the seat it reads (§2). The envelope
+//! capacity of the seat it reads (§2), and a gated act and the draw it holds as its author, the
+//! one party §5 names that the kit's reads are made as. The envelope
 //! holds every field the kit reads. This is the driver's choice of a reader, and no rule of the
 //! kit; a thing that no such party reads is not built.
 //!
@@ -59,7 +60,7 @@ use kernel::project::{Project, Read, Reader, Seen, Thing};
 use kernel::saying::task;
 use kernel::shape::ask::{Answers, Asked, Decider, Verdict, decide};
 use kernel::shape::ledger::{Fact, Generation, Id, Meter, Name, Time};
-use kernel::shape::parties::{Capacity, Credential, Party};
+use kernel::shape::parties::{Author, Capacity, Credential, Party};
 use kernel::shape::seats::{Holder, Region, Seat};
 use serde_json::{Map, Value};
 
@@ -153,6 +154,9 @@ impl<P: Decider<Happened = Read, Output = Seen>> Abstraction for Seeing<'_, P> {
     fn message(&self, message: &Value) -> Result<Built<Value>, Fault> {
         self.seen("message", id(message).map(Thing::Message))
     }
+    fn gated(&self, gated: &Value) -> Result<Built<Value>, Fault> {
+        self.seen("gated", id(gated).map(Thing::Gated))
+    }
     fn budget(&self, budget: &Value, meter: &Value) -> Result<Built<Value>, Fault> {
         let meter = meter.as_str().map(|named| Meter(Name(named.to_owned())));
         self.seen(
@@ -244,9 +248,22 @@ fn reader(space: &Kernel, thing: &Thing) -> Option<Reader> {
                         }
                     }
                 }
-                // Only its author and those whose record would let it pass see a gated act (§5),
-                // and no read of one is built.
-                Fact::Role(_) | Fact::Gated(_) => None,
+                // Only its author and those whose record would let it pass see a gated act (§5):
+                // its author reads it, and the draw it holds, as the seat it acted as.
+                Fact::Gated(gated) => match kernel::time::gated::author(gated) {
+                    Author::Principal {
+                        principal,
+                        seat,
+                        capacity: _,
+                        chain: _,
+                    } => Some(Reader {
+                        credential: Credential(principal.0.0.clone()),
+                        seat: seat.clone(),
+                        capacity: None,
+                    }),
+                    Author::Owner(_) | Author::Plane(_) => None,
+                },
+                Fact::Role(_) | Fact::Offer(_) => None,
             }
         }
     }
@@ -264,7 +281,21 @@ pub fn converse<D: Decider>(
     space: &Kernel,
     handed: &mut Handed,
 ) -> Result<Built<D::Output>, Fault> {
-    let mut known = Answers::default();
+    converse_from::<D>(happened, space, handed, Answers::default())
+}
+
+/// Calls the decider `D` as [`converse`] does, from a table that already holds `known`: what the
+/// driver answers for the input before it is asked.
+///
+/// # Errors
+///
+/// As [`converse`].
+pub fn converse_from<D: Decider>(
+    happened: &D::Happened,
+    space: &Kernel,
+    handed: &mut Handed,
+    mut known: Answers,
+) -> Result<Built<D::Output>, Fault> {
     for _ in 0..ROUNDS {
         match decide::<D>(happened, space.now, &known).map_err(|fault| Fault(fault.0.to_owned()))? {
             Asked::Output(output) => return Ok(Built::Answered(output)),
@@ -370,11 +401,17 @@ pub fn verdict<A: Decider<Happened = Made, Output = Verdict>>(
     if let Some(what) = differs::clause(space, &made) {
         return Ok(Built::NotBuilt(format!("{}: {what}", words(step))));
     }
+    let known = match spell::gate(step) {
+        Ok(gate) => answer::gated::ruled(space, gate),
+        Err(what) => return Ok(Built::NotBuilt(format!("{}: {what}", words(step)))),
+    };
     let mut handed = Handed::new();
-    Ok(match converse::<A>(&made, space, &mut handed)? {
-        Built::Answered(verdict) => Built::Answered((verdict, handed)),
-        Built::NotBuilt(what) => Built::NotBuilt(format!("{}: {what}", words(step))),
-    })
+    Ok(
+        match converse_from::<A>(&made, space, &mut handed, known)? {
+            Built::Answered(verdict) => Built::Answered((verdict, handed)),
+            Built::NotBuilt(what) => Built::NotBuilt(format!("{}: {what}", words(step))),
+        },
+    )
 }
 
 /// Takes one step through the decider of an act `A`, and returns the space it leaves and its

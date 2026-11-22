@@ -77,7 +77,8 @@ impl Walk {
                 | Fact::Role(_)
                 | Fact::Message(_)
                 | Fact::Task(_)
-                | Fact::Gated(_) => None,
+                | Fact::Gated(_)
+                | Fact::Offer(_) => None,
             })
             .collect()
     }
@@ -161,7 +162,9 @@ impl Walk {
     fn holds(&self) -> impl Iterator<Item = &Hold> {
         self.state.facts.values().filter_map(|fact| match fact {
             Fact::Hold(hold) => Some(hold),
-            Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) => None,
+            Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_) => {
+                None
+            }
         })
     }
 
@@ -210,13 +213,28 @@ impl Walk {
             .values()
             .filter_map(|fact| match fact {
                 Fact::Task(found) => Some(found),
-                Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) | Fact::Gated(_) => None,
+                Fact::Role(_)
+                | Fact::Message(_)
+                | Fact::Hold(_)
+                | Fact::Gated(_)
+                | Fact::Offer(_) => None,
             })
             .filter(|found| {
                 munus_kernel::saying::task::custody(found).is_some_and(|held| held.source == *id)
             })
             .cloned()
             .collect()
+    }
+
+    /// Returns the hold of the id `id`, where the space holds one.
+    fn hold(&self, id: &Id) -> Option<Hold> {
+        match self.state.facts.get(id) {
+            Some(Fact::Hold(hold)) => Some(hold.clone()),
+            Some(
+                Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_),
+            )
+            | None => None,
+        }
     }
 
     /// Puts the answer to `question`, read from the space, into `known`.
@@ -233,13 +251,7 @@ impl Walk {
             Question::Chain(key) => {
                 known.put::<kind::Chain>(key.clone(), self.chain(&key.0, &key.1));
             }
-            Question::Hold(id) => {
-                let found = self.state.facts.get(id).and_then(|fact| match fact {
-                    Fact::Hold(hold) => Some(hold.clone()),
-                    Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) => None,
-                });
-                known.put::<kind::Hold>(id.clone(), found);
-            }
+            Question::Hold(id) => known.put::<kind::Hold>(id.clone(), self.hold(id)),
             Question::Begun(place) => known.put::<kind::Begun>(
                 place.clone(),
                 self.begun.get(place).copied().unwrap_or_default(),
@@ -265,6 +277,7 @@ impl Walk {
                 known.put::<kind::Roles>((), self.state.roles.keys().cloned().collect());
             }
             Question::Signal(key) => known.put::<kind::Signal>(key.clone(), None),
+            Question::Worked(key) => known.put::<kind::Worked>(key.clone(), None),
             Question::Sourced(id) => known.put::<kind::Sourced>(id.clone(), self.sourced(id)),
             Question::Revision(()) => known.put::<kind::Revision>((), self.head()),
             Question::Made((word, n)) => known.put::<kind::Made>(
@@ -285,6 +298,7 @@ impl Walk {
             | Question::Copies(_)
             | Question::Set(_)
             | Question::Gated(_)
+            | Question::Without(_)
             | Question::Waiting(_)
             | Question::Budget(_)
             | Question::Meter(_)

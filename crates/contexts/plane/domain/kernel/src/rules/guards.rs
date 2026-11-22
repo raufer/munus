@@ -111,19 +111,18 @@ impl Guard {
 
 /// Returns the guards in force among `clauses` that a send to one seat meets, in admission's
 /// order; a guard it never meets at its admission, such as the line on a selection's size, or
-/// one that bounds wakes, is left out.
+/// one that bounds wakes, is left out, and so is a clause that gates the act, whatever its name,
+/// which `rules::gate` reads (§5).
 ///
 /// # Errors
 ///
-/// [`NotBuilt`] for a clause that gates the act, whatever its name (§5), and for a clause that is
-/// none of the grammar's guards: a rule that may match a send.
+/// [`NotBuilt`] for a clause that is none of the grammar's guards and gates nothing: a rule that
+/// may match a send.
 pub fn met(clauses: &[Clause]) -> Result<Vec<Guard>, NotBuilt> {
     let mut held = Vec::new();
     for clause in clauses {
         match &clause.gate {
-            Some(Gate::Approval(_)) => {
-                return Err(NotBuilt("a rule that gates a send on an approval"));
-            }
+            Some(Gate::Approval(_)) => continue,
             None => {}
         }
         held.push(Guard::of(clause).ok_or(NotBuilt("a rule that may match a send"))?);

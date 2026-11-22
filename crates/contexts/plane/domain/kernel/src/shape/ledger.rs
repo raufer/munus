@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 use crate::shape::act::{Act, Gated};
 use crate::shape::parties::{Author, Party};
 use crate::shape::saying::Message;
-use crate::shape::seats::{Hold, Role};
+use crate::shape::seats::{Hold, Offer, Role};
 use crate::shape::task::Task;
 
 /// A name: a declared name (§6.6), a role's, a key, a turn's, a principal's opaque name (§2).
@@ -239,6 +239,8 @@ pub enum Fact {
     Task(Task),
     /// A gated act, under the id the plane made for it (§5).
     Gated(Gated),
+    /// An offer, under whom it is to and what it is of (§3.3, rule 1).
+    Offer(Offer),
 }
 
 /// A value a measure groups or selects by, as a guard's sentence names it (§1.4, §6.7).

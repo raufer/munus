@@ -15,8 +15,9 @@ use crate::files::Files;
 /// and on places on files: a backup at one revision, beside a writer among them; a restore that
 /// begins its era, after which a step of the old era is refused and the order and the time go on;
 /// an export and an import that keep revisions, generations, heads and ids; what takes no revision
-/// across both, a count of refusals never going back; and a signal decided at a place a restore
-/// lost (§9, clauses 3 and 4; §1.1).
+/// across both, a count of refusals never going back; a signal decided at a place a restore lost;
+/// and a place lost and restored into a new one, which goes on past the highest revision issued
+/// that the plane keeps in its anchor (§9, clauses 3 and 4; §1.1).
 ///
 /// Expected behavior:
 /// - in each, no clause breaks;

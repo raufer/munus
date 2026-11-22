@@ -42,6 +42,7 @@ pub fn taking(role: Option<Role>, holders: Vec<Hold>, begun: u64) -> Answers {
     world.put::<kind::Holders>(ana.clone(), holders.clone());
     for hold in &holders {
         world.put::<kind::Sourced>(crate::talk::held(hold).clone(), Vec::new());
+        world.put::<kind::Worked>(crate::talk::held(hold).clone(), None);
     }
     world.put::<kind::Overlapping>(Region::Seat(ana.clone()), holders);
     world.put::<kind::Revoked>((principal("ana"), scope()), false);

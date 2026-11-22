@@ -128,6 +128,9 @@ pub struct History {
     pub stamp: Stamp,
     /// The turn its send named; none for a send that said `turn: none` or said nothing (§10).
     pub turn: Option<Name>,
+    /// The gated act at whose pass it opened, where it opened at one: its send was recorded
+    /// `gated`, which an act's receipt on it answers (§5; §8.1, step 2).
+    pub gated: Option<Id>,
     /// Each custody it was under that has ended, in order.
     pub formers: Vec<Former>,
     /// How often it was given back by `release` since it was last offered again (§4.5).

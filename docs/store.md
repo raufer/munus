@@ -60,7 +60,7 @@ What takes no revision crosses the operator's calls so:
 | a follower's saved cursor | put back as the backup holds it | taken as the export holds it |
 | a count of refusals | never goes back: the larger of the store's and the backup's | never goes back: the larger of the store's and the export's |
 
-A count of refusals is kept outside the revision, as the plane's counts of ids are, so that no restore makes one twice (the specification, §9, clause 3). A restore onto a store that never held a count cannot know what was counted after the backup: where the store that counted it is lost, a count may give again a number it gave before. The era is the one given, and the store's time never goes back across a restore or an import. After a restore each fact falls due as the backup holds it.
+A count of refusals is kept outside the revision, as the plane's counts of ids are, so that no restore makes one twice (the specification, §9, clause 3). A restore onto a store that never held a count cannot know what was counted after the backup: where the store that counted it is lost, a count may give again a number it gave before. The anchor does not keep it, because a line may rest on a count of refusals (the specification, §6): a count reserved ahead would cross a line early after a restore, a floor for each space would cross it at once, and an exact count would write the anchor at every refusal, at a rate that whoever is refused sets. The era is the one given, and the store's time never goes back across a restore or an import. After a restore each fact falls due as the backup holds it.
 
 A backup, a restore, an export and an import each hold the store's contents whole in memory, twice at its peak: an image and its copy, or bytes and their records. On the embedded store, at a thousand steps of one entry with a kilobyte of content and one fact, the image is 5.3 MB and a restore holds the write lock for 6 ms in memory and 21 ms on a file; at ten thousand, 51 MB, 84 ms and 248 ms. They were measured in a build with no optimisation, on a laptop under a load of about 30.
 
@@ -133,9 +133,18 @@ Beside the store stands an anchor: one record outside what a backup restores. It
 - the store's era;
 - each space's generation;
 - the last signed checkpoint;
-- the counts from which the plane makes its ids.
+- the counts from which the plane makes its ids: from a count, the next id is the one after it;
+- each space's highest revision issued.
 
-It has three calls: `read`; `advance`, which moves forward the values it names; and `record`, which records a checkpoint in place of the last. A value that is not after the one held is refused, and nothing is written. An advance is taken in the order it names its values, and each must be after what stands when it is reached: a space or a count named twice at one value is refused, and named twice ascending, the last stands. Nothing in the anchor goes back. `MemoryAnchor` keeps an anchor in memory.
+It has three calls: `read`; `advance`, which moves forward the values it names; and `record`, which records a checkpoint in place of the last. A value that is not after the one held is refused, and nothing is written. An advance is taken in the order it names its values, and each must be after what stands when it is reached: a generation, a count or a highest revision issued named twice at one value is refused, and named twice ascending, the last stands. Nothing in the anchor goes back. Every number it holds is below 2^63: a value or a checkpoint's number that is not is refused under `too_large`, before any other check, and nothing is written. An anchor that outlives its process holds, after a call cut short by the process's end, what stood before the call or what the call answered, never a part of each. `MemoryAnchor` keeps an anchor in memory.
+
+`FileAnchor`, of the crate `munus-anchor-file`, keeps it in one file. The file is made once, where nothing is, and opened after: a missing file is never made again, since it would read as a new anchor and hide a restore that brought an old store back. Its bytes are an export's form of records under the opening `munus anchor` and a line feed, at format 1: the era, each generation, each count, each highest revision issued and the checkpoint, each key once and in order, then the end record and its hash; a file at another format is refused in words. A change takes the exclusive lock of `<name>.lock` beside the file, reads the file as it stands, applies the port's rule, writes the whole file to `<name>.next`, flushes it, renames it over the file and flushes the folder; a read takes no lock. Its limits:
+
+- The whole file is read and written at every call: at 10,000 spaces, each with a generation, seven counts and a highest revision issued, the file is 3.4 MB and an advance took 170 ms and a read 118 ms, in a build with no optimisation on a laptop under a load of about 15.
+- One lock orders every space's advances, and a holder that is stopped, and not ended, holds every writer until it goes on.
+- The anchor's file lies outside whatever copies the store's files, which the anchor cannot see, so the host's check of that is owed.
+
+The highest revision issued is kept by a block reserved ahead, which is the plane's duty. The anchor holds a revision at or past every revision a step of the space has landed at: before the plane lets a step land past it, it advances it past that step, a block ahead, so that the anchor is written once a block and not once a step. After a restore, of a place kept or of one lost and put back in a new place, the plane's own entry goes past it, at the space's next generation; it may leave revisions unused, at most a block, and never issues one twice. A store's part is to land a later generation at any later revision; the operator's calls are told nothing of the anchor.
 
 ## What a store never does
 

@@ -408,6 +408,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "munus-anchor-file"
+version = "0.0.1"
+dependencies = [
+ "munus-kernel",
+ "munus-store",
+ "munus-store-suite",
+]
+
+[[package]]
 name = "munus-cli"
 version = "0.0.1"
 dependencies = [

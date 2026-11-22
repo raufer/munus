@@ -3,7 +3,7 @@
 //! renewed, its term from its take, the earlier of the two.
 
 use munus_kernel::seats::end;
-use munus_kernel::seats::read::due;
+use munus_kernel::seats::read::{Broken, due};
 use munus_kernel::shape::ledger::Time;
 use munus_kernel::shape::seats::{Breaks, Lapse, Lease, Role};
 
@@ -111,7 +111,13 @@ fn what_has_fallen_due_by_an_act_s_time_is_its_lease_its_term_or_its_absence() {
 
     for (role, beat, attended, now, expected) in cases {
         assert_eq!(
-            end::due(&role, &live, beat, attended, Time(now)),
+            end::due(
+                &role,
+                &live,
+                Broken { beat, work: None },
+                attended,
+                Time(now)
+            ),
             expected,
             "{now} {beat:?} {attended:?}"
         );
@@ -142,7 +148,7 @@ fn a_hold_ends_at_the_first_of_its_ends_and_presence_leaves_its_term() {
     let at_once = role(Some((100, Breaks::Work)), Some(100));
     let present = role(Some((0, Breaks::Presence)), Some(15));
 
-    let ended = |role: &Role, now: u64| end::due(role, &live, None, None, Time(now));
+    let ended = |role: &Role, now: u64| end::due(role, &live, Broken::default(), None, Time(now));
 
     assert_eq!(
         (ended(&term_first, 200), due(&term_first, &live)),
@@ -155,7 +161,7 @@ fn a_hold_ends_at_the_first_of_its_ends_and_presence_leaves_its_term() {
     assert_eq!(ended(&at_once, 200), Ok(Some((Time(100), Lapse::Lease))));
     assert_eq!(ended(&term_first, 120), Ok(Some((Time(100), Lapse::Term))));
     assert_eq!(
-        end::due(&present, &live, None, Some(true), Time(20)),
+        end::due(&present, &live, Broken::default(), Some(true), Time(20)),
         Ok(Some((Time(15), Lapse::Term)))
     );
 }
@@ -175,7 +181,7 @@ fn a_term_counts_from_the_take_whatever_renewed_the_hold_since() {
 
     assert_eq!(
         (
-            end::due(&termed, &live, None, None, Time(100)),
+            end::due(&termed, &live, Broken::default(), None, Time(100)),
             due(&termed, &live)
         ),
         (Ok(Some((Time(100), Lapse::Term))), Some(Time(100)))

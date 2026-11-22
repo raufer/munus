@@ -264,6 +264,22 @@ pub enum Lapse {
     Restore,
 }
 
+/// Work under a hold, as the plane keeps it beside the ledger (§3.2): the hold an admitted act
+/// named as its capacity or its custody, when that act came, and when the hold next falls due
+/// with it. It is a time, and changes no fact: no entry names the hold for it. The step that
+/// keeps it states the hold's whole next due time, its lease's silence counted from the act and
+/// capped by its term, and counts as the hold's last move, so that a heartbeat decided before it
+/// moves no due time (§3.2, §5).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Worked {
+    /// The hold.
+    pub hold: Id,
+    /// When the act came.
+    pub at: Time,
+    /// When the hold next falls due with it, or none.
+    pub due: Option<Time>,
+}
+
 /// What a holder shows at a resource (§3.3, rule 3): the space's generation, and the revision
 /// of the latest take of one place in its chain; none where the token orders nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -304,15 +320,30 @@ pub struct Door {
 }
 
 /// **offer**: what one party makes to another, which moves nothing until it is taken (§3.3,
-/// rule 1).
+/// rule 1): whom it is to and what it is of, which is its key. An offer of a seat by `assign` is
+/// a fact of its own, which no entry's effects name (§1.1's table), and which a take of that
+/// seat by that principal reads where the role's `eligible` names whom its declarer or the owner
+/// offers (§3.2); the take moves nothing of it, and nothing in this version ends it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Offer {
-    /// The party that offers.
-    pub by: Party,
-    /// The party it is made to.
-    pub to: Party,
-    /// What is offered: a task or a hold.
-    pub of: Id,
+    /// Whom it is to.
+    pub to: Offeree,
+    /// What it is of.
+    pub of: Offering,
+}
+
+/// Whom an offer is to (§12): closed, a member for each kind of party an offer is made to.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Offeree {
+    /// A principal, named by an `assign` of a seat (§7).
+    Principal(Principal),
+}
+
+/// What an offer is of (§12): closed, a member for each kind of thing offered.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Offering {
+    /// A seat, which an `assign` offers (§3.2, §7).
+    Seat(Seat),
 }
 
 /// **taken**: of a task, that its custody was taken (§3.3, rule 1), as the reply, the
