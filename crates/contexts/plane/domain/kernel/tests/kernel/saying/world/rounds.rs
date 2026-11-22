@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What admission asks of the world, round by round, for an act it does not fold: what a test of a
+//! decider's first half holds.
+
+use std::collections::BTreeMap;
+
+use munus_kernel::acts::{Made, Stated};
+use munus_kernel::admit::Admit;
+use munus_kernel::shape::ask::{Answers, Asked, Question, decide};
+use munus_kernel::shape::ledger::{Digest, Id};
+use munus_kernel::shape::parties::Credential;
+use munus_kernel::shape::seats::Seat;
+
+use super::{ROUNDS, World};
+use crate::talk::space;
+
+impl World {
+    /// Returns the questions of each round admission asks of `who`'s act as `seat`, stating
+    /// `stated`, under the next id, until it decides; the act is not folded.
+    pub fn rounds(&self, who: &str, seat: Option<Seat>, stated: Stated) -> Vec<Vec<Question>> {
+        let next = self.acts + 1;
+        let made = Made {
+            credential: Credential(who.to_owned()),
+            space: space(),
+            seat,
+            capacity: None,
+            id: Id(format!("act-{next}")),
+            digest: Digest(format!("act-{next}'s")),
+            stated,
+        };
+        let mut known = Answers::default();
+        let mut handed = BTreeMap::new();
+        let mut rounds = Vec::new();
+        for _ in 0..ROUNDS {
+            match decide::<Admit>(&made, self.now, &known).expect("answers that fit") {
+                Asked::Questions(questions) => {
+                    for question in &questions {
+                        self.answer(question, &mut handed, &mut known);
+                    }
+                    rounds.push(questions);
+                }
+                Asked::Output(_) | Asked::NotBuilt(_) => return rounds,
+            }
+        }
+        panic!("no verdict in {ROUNDS} rounds")
+    }
+}

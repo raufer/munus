@@ -13,13 +13,14 @@ use crate::acts::Made;
 use crate::admit::entry::{refused, stating};
 use crate::admit::task::{self, On, Order};
 use crate::saying::amend;
+use crate::saying::copies;
 use crate::saying::custody;
 use crate::saying::on::{self, Report, Stands};
 use crate::saying::task as read;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Entry, Fact, Id, Name, Outcome, Time};
-use crate::shape::machine::Receipt;
+use crate::shape::machine::{Receipt, Referred};
 use crate::shape::parties::Principal;
 use crate::shape::task::{Acted, By, Ending, Task};
 use crate::shape::turn::Served;
@@ -106,9 +107,10 @@ pub fn unless_ended<'a>(
     after: After,
     now: Time,
     order: &mut Order,
+    round: &mut Round<'_>,
 ) -> Result<Result<Acting<'a>, Verdict>, Stop> {
     if read::open(&on.task) {
-        return acting(made, on, Lands::AnyHolder, now, order);
+        return acting(made, on, Lands::AnyHolder, now, order, round);
     }
     Ok(Err(match after {
         After::Late => late(made, &on, order, now),
@@ -139,8 +141,9 @@ pub struct Acting<'a> {
 
 /// Returns the act's standing once it may act on an open task (§4.4, §4.5, §8.4, rule 3): a
 /// task that waits at a cap is refused `gated`; its custodian acts on it as it is; a holder of its
-/// seat, where nobody holds it, lands the take first, at the next place after `order`'s; anyone
-/// else is refused `not_custodian`. `lands` says who may land the take.
+/// seat, where nobody holds it, lands the take first, at the next place after `order`'s, unless
+/// one copy each refuses it; anyone else is refused `not_custodian`. `lands` says who may land the
+/// take.
 ///
 /// # Errors
 ///
@@ -151,6 +154,7 @@ pub fn acting<'a>(
     lands: Lands,
     now: Time,
     order: &mut Order,
+    round: &mut Round<'_>,
 ) -> Result<Result<Acting<'a>, Verdict>, Stop> {
     if read::position(&on.task) == read::Position::Gated {
         return Ok(Err(refused("gated", None)));
@@ -165,31 +169,44 @@ pub fn acting<'a>(
         Stands::Lands if lands == Lands::AtAnAgentsSeat && read::to(&on.task) != on.seat => {
             Ok(Err(refused("not_custodian", None)))
         }
-        Stands::Lands => {
-            let (task, landed) = take(made, &on, now, order)?;
-            Ok(Ok(Acting {
+        Stands::Lands => match take(made, &on, now, order, round)? {
+            Ok((task, landed)) => Ok(Ok(Acting {
                 on,
                 landed: Some(landed),
                 task,
-            }))
-        }
+            })),
+            Err(refusal) => Ok(Err(refusal)),
+        },
     }
 }
 
 /// Returns the task a take by the author of `on` leaves, and the take's entry at the next place
-/// after `order`'s, stating its taker (§4.4).
+/// after `order`'s, stating its taker (§4.4); or, however the take lands, its refusal where its
+/// principal holds, or has held to its end, another copy of what was said at the task's seat
+/// (`one_copy_each`, §4.7), the last check of a take, read off the copies its message opened.
 ///
 /// # Errors
 ///
-/// [`Stop::NotBuilt`] for a take of a task set aside; [`Stop::Fault`] for a task the plane does
-/// not have, or a take with no hold of the task's seat.
-pub fn take(made: &Made, on: &On<'_>, now: Time, order: &mut Order) -> Result<(Task, Entry), Stop> {
+/// [`Stop::Ask`] where the copies are not known; [`Stop::NotBuilt`] for a take of a task set
+/// aside; [`Stop::Fault`] for a task the plane does not have, or a take with no hold of the task's
+/// seat.
+pub fn take(
+    made: &Made,
+    on: &On<'_>,
+    now: Time,
+    order: &mut Order,
+    round: &mut Round<'_>,
+) -> Result<Result<(Task, Entry), Verdict>, Stop> {
     if read::position(&on.task) == read::Position::SetAside {
         return Err(Stop::NotBuilt(NotBuilt("a take of a task set aside")));
     }
     let Some(hold) = on.hold else {
         return Err(Stop::Fault(Fault("a take with no hold of the task's seat")));
     };
+    let copies = round.need::<kind::Copies>(read::message(&on.task).clone())?;
+    if copies::held_another(copies, &on.task, on.principal) {
+        return Ok(Err(refused("one_copy_each", None)));
+    }
     let (custody, landing) = on::custody(on.principal, on.seat, read::to(&on.task), hold, now);
     let task = custody::took(on.task.clone(), custody, landing, now).map_err(Stop::Fault)?;
     let id = read::id(&on.task);
@@ -202,7 +219,7 @@ pub fn take(made: &Made, on: &On<'_>, now: Time, order: &mut Order) -> Result<(T
         &[id],
     );
     entry.act = crate::shape::act::Act::Take;
-    Ok((task, entry))
+    Ok(Ok((task, entry)))
 }
 
 /// Returns what states one name alone.
@@ -230,7 +247,7 @@ pub fn acted(mut found: Task, on: &On<'_>, entry: &Entry) -> Task {
 /// send that opened it, `gated` where it opened at a gated act's pass (§5; §8.1, step 2).
 pub fn receipt(id: &Id, found: &Task) -> Receipt {
     Receipt {
-        refers: id.clone(),
+        refers: Referred::One(id.clone()),
         outcome: Some(match read::history(found).gated {
             Some(_) => Outcome::Gated,
             None => Outcome::Admitted,
@@ -254,8 +271,9 @@ pub fn verdict(
 
 /// Makes a `take` of a task and returns its verdict (§4.4, §8.1): the checks of an act on a task;
 /// a task that has ended is refused `closed`, and one that waits at a cap `gated`; one its author
-/// does not hold the seat of `not_holder`, and one another holds `taken`. At an agent's seat the
-/// take moves custody and lays no duty; at a seat that parties hold it takes the task on.
+/// does not hold the seat of `not_holder`, and one another holds `taken`; and last, one copy each
+/// (`one_copy_each`, §4.7). At an agent's seat the take moves custody and lays no duty; at a seat
+/// that parties hold it takes the task on.
 ///
 /// # Errors
 ///
@@ -267,6 +285,7 @@ pub fn task(
     on: &On<'_>,
     mut order: Order,
     now: Time,
+    round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     match read::position(&on.task) {
         read::Position::Closed => return Ok(refused("closed", None)),
@@ -287,7 +306,10 @@ pub fn task(
         Stands::Neither => return Ok(refused("taken", None)),
         Stands::Lands => {}
     }
-    let (taken, entry) = take(made, on, now, &mut order)?;
+    let (taken, entry) = match take(made, on, now, &mut order, round)? {
+        Ok(taken) => taken,
+        Err(refusal) => return Ok(refusal),
+    };
     Ok(verdict(
         None,
         entry,
@@ -346,7 +368,7 @@ pub fn report(
     } else {
         After::Refused
     };
-    let acting = match unless_ended(made, on, after, now, &mut order)? {
+    let acting = match unless_ended(made, on, after, now, &mut order, round)? {
         Ok(acting) => acting,
         Err(done) => return Ok(done),
     };

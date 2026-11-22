@@ -29,7 +29,7 @@ use crate::seats::take::{self, May, Take};
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::envelope::Said;
 use crate::shape::ledger::{Bookmark, Fact, Id, Name, Revision, Time};
-use crate::shape::machine::{Receipt, Values};
+use crate::shape::machine::{Receipt, Referred, Values};
 use crate::shape::parties::{Author, Principal};
 use crate::shape::rules::Scope;
 use crate::shape::seats::{Hold, Holder, Live, Match, Region, Role, Seat};
@@ -335,7 +335,7 @@ fn landed(
         facts,
         heads,
         Some(Receipt {
-            refers: id,
+            refers: Referred::One(id),
             outcome: None,
         }),
     )

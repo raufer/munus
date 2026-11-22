@@ -11,10 +11,11 @@ use crate::kernel::Kernel;
 use crate::kernel::answer::gated;
 
 /// The count of one group of the measure `name` at `now`, as the store's index would keep it
-/// with the kernel's predicates: `repeats`, the unattended tasks from a seat to an address with
-/// one content's digest about one fact, opened within its window, where the address is the seat
-/// the task is owed to and never its sender, which its envelope also names, and the messages that
-/// wait at their gates there, the gated act `besides` left out; `unattended` and `gated`, an
+/// with the kernel's predicates: `repeats`, the messages with an unattended task from a seat to an
+/// address with one content's digest about one fact, opened within its window, each once whatever
+/// its copies, where the address is the seat the task is owed to and never its sender, which its
+/// envelope also names, and the messages that wait at their gates there, the gated act `besides`
+/// left out; `unattended` and `gated`, an
 /// address's tasks of each kind. None for a measure or a group it does not keep.
 pub fn counted(
     space: &Kernel,
@@ -36,7 +37,7 @@ pub fn counted(
             ],
         ) => {
             let window = space.start.repeats()?;
-            let unattended = tasks
+            let mut unattended: Vec<&Id> = tasks
                 .filter(|found| {
                     let envelope = task::envelope(found);
                     task::unattended(found)
@@ -46,7 +47,10 @@ pub fn counted(
                         && envelope.about.as_ref().map(|about| &about.fact) == about.as_ref()
                         && envelope.lifetime.started.0.saturating_add(window.0) > now.0
                 })
-                .count();
+                .map(task::message)
+                .collect();
+            unattended.sort();
+            unattended.dedup();
             let at_gates = gated::Group {
                 from,
                 to,
@@ -55,7 +59,11 @@ pub fn counted(
                 window,
                 now,
             };
-            count(unattended.saturating_add(gated::repeating(space, &at_gates, besides)))
+            count(
+                unattended
+                    .len()
+                    .saturating_add(gated::repeating(space, &at_gates, besides)),
+            )
         }
         ("unattended" | "gated", [Grouped::Party(Party::Seat(seat))]) => count(
             tasks

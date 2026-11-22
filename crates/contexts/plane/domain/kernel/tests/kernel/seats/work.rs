@@ -203,6 +203,7 @@ fn send(world: &mut World, content: &str, at: u64) -> Came {
             parent: None,
             about: None,
             reply_by: None,
+            copies: 1,
         }),
     };
     world.decided(&made)

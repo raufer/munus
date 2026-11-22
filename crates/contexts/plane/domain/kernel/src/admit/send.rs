@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A `send` to one seat (§4.2, §8.1): its checks in §8.1's order, the seat it is made as, its
-//! lookups, what falls due on its author's chain, its parent and turn, the guards, its budget,
-//! its wake, and the work it is under the binding it names (§3.2). A send about a fact is first
-//! decided by `joined`, which says whether it joins a task, and opens none, or opens its own.
+//! A `send` to one seat (§4.2, §4.7, §8.1): its checks in §8.1's order, the seat it is made as,
+//! its lookups, what falls due on its author's chain, its shape, its parent and turn, the guards,
+//! its budget, its wake, and the work it is under the binding it names (§3.2); and what it opens,
+//! a task for each copy at its address. A send about a fact is first decided by `joined`, which
+//! says whether it joins a task, and opens none, or opens its own.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -17,15 +18,16 @@ use crate::parties::capacity::{self, InCapacity};
 use crate::rules::gate;
 use crate::rules::guards::{self, Guard};
 use crate::saying::send::{self, Send, Sent};
-use crate::saying::{stamp, task};
+use crate::saying::{copies, stamp, task};
 use crate::seats::work;
 use crate::shape::act::Act;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Fact, Grouped, Id, Measure, Name, Outcome, Time};
-use crate::shape::machine::Receipt;
-use crate::shape::parties::{Chain, Principal};
+use crate::shape::ledger::{Budget, Carried, Fact, Grouped, Id, Measure, Name, Outcome, Time};
+use crate::shape::machine::{Receipt, Referred};
+use crate::shape::parties::{Author, Chain, Principal};
 use crate::shape::rules::Scope;
 use crate::shape::seats::{Hold, Holder, Role, Seat, Worked};
+use crate::shape::task::Task;
 
 /// The words of the kinds of fact whose ids the plane makes for a send.
 const MESSAGE: &str = "message";
@@ -41,8 +43,9 @@ mod under;
 /// as, in the capacity it names, both roles, the rules that may match, its group of the repeats
 /// guard, each meter its budget names that is not built in, the holds of its address, the
 /// revision and the ids it makes; then, from those answers, the turn its registration has open
-/// at the seat, what its capacity needs, and the door of each registration at the address; and,
-/// for a send about a fact, what `joined` needs.
+/// at the seat, what its capacity needs, the door of each registration at the address, and the id
+/// of each copy past the first where the address's places allow them; and, for a send about a
+/// fact, what `joined` needs.
 pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: &mut Round<'_>) {
     let Some(seat) = &made.seat else {
         return;
@@ -55,8 +58,16 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     if let (Some(Some(chain)), Some(Some(held))) = (chain, held) {
         due::reads(held, &[Hold::Live(chain.registration.clone())], round);
     }
-    if let Some(None) = round.read::<kind::Role>(send.to.role.clone()) {
-        round.read::<kind::Roles>(());
+    match round.read::<kind::Role>(send.to.role.clone()) {
+        Some(None) => {
+            round.read::<kind::Roles>(());
+        }
+        Some(Some(addressed)) if !copies::more_than_places(send.copies, addressed.places) => {
+            for n in 2..=send.copies {
+                round.read::<kind::Made>((Name(TASK.into()), n));
+            }
+        }
+        Some(Some(_)) | None => {}
     }
     let rules = round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
     gated::reads(rules, round);
@@ -84,14 +95,15 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
 /// Makes the send's checks and returns its verdict: the seat it is made as, attended (§2, step
 /// 3); what falls due on its author's chain, recorded first and carried whatever follows, an
 /// author whose registration ended on the way refused `not_holder` (step 4); its address's role
-/// (§3.1); the capacity it
-/// names, a live hold of its seat, or refused with the nearest of those it holds (§2; step 5); its
-/// parent and turn by §10's table, and the hold of its parent where it states a budget; the
-/// guards in force, of which repeats refuses a message said again while the first is unattended
-/// (§6.7); what its budget draws from the nearest budget at or above its parent (§1.5); and no
-/// wake owed (§8.4, rule 7). Its task is stamped with its depth and its nearest budgets. Admitted
-/// in the capacity of a binding, it is work under it, which its verdict keeps (§3.2). A send about
-/// a fact is first decided by `joined`, and goes on here only where it opens a task of its own.
+/// (§3.1); the capacity it names, a live hold of its seat, or refused with the nearest of those it
+/// holds (§2; step 5); its shape, its copies against the places of its address (§4.7); its parent
+/// and turn by §10's table, and the hold of its parent where it states a budget; the guards in
+/// force, of which repeats refuses a message said again while the first is unattended, a message
+/// counting once whatever its copies (§6.7); what its budget draws, for every copy, from the
+/// nearest budget at or above its parent (§1.5); and no wake owed (§8.4, rule 7). Each of its tasks
+/// is stamped with its depth and its nearest budgets. Admitted in the capacity of a binding, it is
+/// work under it, which its verdict keeps (§3.2). A send about a fact is first decided by `joined`,
+/// and goes on here only where it opens a task of its own.
 ///
 /// # Errors
 ///
@@ -160,6 +172,9 @@ fn decided(
     let Some(lent) = lent else {
         return not_held(made, seat, fallen, round);
     };
+    if let Some(refusal) = shaped(send, round)? {
+        return Ok(refusal);
+    }
     let parent = match under::parent(send, acting, now, round)? {
         Ok(parent) => parent,
         Err(refusal) => return Ok(refusal),
@@ -183,6 +198,9 @@ fn decided(
         if send.about.is_some() {
             return not_built("a gated send about a fact, whose pass opens a task about it");
         }
+        if send.copies != 1 {
+            return not_built("a gated send of several copies, whose pass opens a task for each");
+        }
         let author = acting.author(&lent);
         let gating = gated::Gating {
             author,
@@ -199,38 +217,126 @@ fn decided(
             return not_built("a wake, where a registration at the address has a door");
         }
     }
+    let author = acting.author(&lent);
+    let mut verdict = opened(made, send, seat, author, (parent, given, drawn), now, round)?;
+    verdict.worked = worked(&lent, now, round)?;
+    Ok(verdict)
+}
+
+/// Returns the refusal a send's shape gives, where it gives one (§4.7; §8.1): copies above the
+/// places of its address's seat (`more_copies_than_places`).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the address's role is not known; [`Stop::NotBuilt`] for a send of no
+/// copies, for which the model opens nothing and fails; [`Stop::Fault`] for an address whose role is
+/// not declared.
+fn shaped(send: &Send, round: &mut Round<'_>) -> Result<Option<Verdict>, Stop> {
+    if send.copies == 0 {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "a send of no copies, which opens no task",
+        )));
+    }
+    let Some(addressed) = round.need::<kind::Role>(send.to.role.clone())?.as_ref() else {
+        return Err(Stop::Fault(Fault("an address whose role is not declared")));
+    };
+    Ok(copies::more_than_places(send.copies, addressed.places)
+        .then(|| refused("more_copies_than_places", None)))
+}
+
+/// What a send is made under, once its checks passed: the task its turn gave it as its parent,
+/// the budget each of its tasks is given on each meter, and each budget above at its new numbers.
+type Under<'a> = (Option<&'a Task>, Vec<Budget>, Vec<Carried>);
+
+/// Returns the verdict of a send by `author` as `seat` with nothing left to wait for (§4.1, §4.2,
+/// §4.7): its entry at the place after the revision read, naming its message and each copy in
+/// order; the message; a task waiting at the address for each copy, all under one parent and one
+/// stamp, each carrying the budget the send gives, the draw above being their sum; each served to
+/// the address's head as a `task`; and its receipt: one task with the outcome recorded, or the
+/// copies in order, which record none apart.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the revision or an id is not known; [`Stop::Fault`] for a send of no copies
+/// or a first copy that does not wait.
+fn opened(
+    made: &Made,
+    send: &Send,
+    seat: &Seat,
+    author: Author,
+    (parent, given, drawn): Under<'_>,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
     let at = *round.need::<kind::Revision>(())?;
+    let message = round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone();
+    let ids = made_ids(send.copies, round)?;
+    let Some((first, more)) = ids.split_first() else {
+        return Err(Stop::Fault(Fault("a send of no copies")));
+    };
+    let mut carried = drawn;
+    for id in &ids {
+        carried.extend(
+            given
+                .iter()
+                .map(|one| budget::given(id.clone(), one.clone())),
+        );
+    }
     let making = Sent {
         act: made.id.clone(),
-        author: acting.author(&lent),
+        author: author.clone(),
         sender: seat.clone(),
-        message: round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone(),
-        task: round.need::<kind::Made>((Name(TASK.into()), 1))?.clone(),
+        message: message.clone(),
+        task: first.clone(),
         budgets: given,
         parent: parent.map(|parent| task::id(parent).clone()),
         stamp: stamp::stamped(parent),
     };
-    let (message, task) = (making.message.clone(), making.task.clone());
-    let mut carried = drawn;
-    carried.extend(
-        making
-            .budgets
-            .iter()
-            .map(|given| budget::given(task.clone(), given.clone())),
-    );
     let opened = send::opened(send, making, now);
-    let mut verdict = admitted(
-        entry(made, acting.author(&lent), at, now, &[&message, &task]),
-        vec![Fact::Message(opened.message), Fact::Task(opened.task)],
-        vec![opened.served],
-        Some(Receipt {
-            refers: task,
+    let copied = copies::copied(&opened.task, more).map_err(Stop::Fault)?;
+    let mut effects = vec![&message];
+    effects.extend(&ids);
+    let mut facts = vec![Fact::Message(opened.message), Fact::Task(opened.task)];
+    let mut heads = vec![opened.served];
+    for (copy, served) in copied {
+        facts.push(Fact::Task(copy));
+        heads.push(served);
+    }
+    let receipt = if more.is_empty() {
+        Receipt {
+            refers: Referred::One(first.clone()),
             outcome: Some(Outcome::Admitted),
-        }),
+        }
+    } else {
+        Receipt {
+            refers: Referred::Several(ids.clone()),
+            outcome: None,
+        }
+    };
+    let mut verdict = admitted(
+        entry(made, author, at, now, &effects),
+        facts,
+        heads,
+        Some(receipt),
     );
     verdict.budgets = carried;
-    verdict.worked = worked(&lent, now, round)?;
     Ok(verdict)
+}
+
+/// Returns the ids the plane makes for a send's `copies` tasks, in order, each question named at
+/// once where it is not known.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an id is not known.
+fn made_ids(copies: u32, round: &mut Round<'_>) -> Result<Vec<Id>, Stop> {
+    let named: Vec<Option<Id>> = (1..=copies)
+        .map(|n| round.read::<kind::Made>((Name(TASK.into()), n)).cloned())
+        .collect();
+    named
+        .into_iter()
+        .collect::<Option<Vec<Id>>>()
+        .ok_or(Stop::Ask)
 }
 
 /// The key of the send's group of the repeats guard, at `now`: what it says, about what (§6.7).

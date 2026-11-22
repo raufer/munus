@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The acts of the party a task is owed to, and of an authority (§4.5, §7, §8.1): a `cancel` and
-//! an `amend` by its sender, and an `assign` that offers again a task set aside, a redrive.
+//! an `amend` by its sender, and an `assign` that offers again a task set aside, a redrive; a
+//! `cancel` of the root of several copies is in `root`.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -24,6 +25,8 @@ use crate::shape::task::{Ending, Task};
 
 /// The word of a message, the kind of fact whose id the plane makes for an amendment's message.
 const MESSAGE: &str = "message";
+
+pub mod root;
 
 /// Names every read an act of a task's sender needs once its id is looked up: the chain at the
 /// seat it is made as, its role and what falls due on its registration, the task and the revision.
@@ -92,6 +95,22 @@ fn owed<'a, 'r: 'a>(
 ///
 /// [`Stop::NotBuilt`] for an act made as a seat other than the one the task was sent as.
 fn checked(principal: &Principal, seat: &Seat, found: &Task) -> Result<Option<Verdict>, Stop> {
+    if let Some(refusal) = sent(principal, seat, found)? {
+        return Ok(Some(refusal));
+    }
+    if !read::open(found) {
+        return Ok(Some(refused("closed", None)));
+    }
+    Ok(None)
+}
+
+/// Returns the refusal of an act of the party `found` is owed to, made by `principal` as `seat`,
+/// where its sender is another principal (`not_owed`).
+///
+/// # Errors
+///
+/// [`Stop::NotBuilt`] for an act made as a seat other than the one the task was sent as.
+fn sent(principal: &Principal, seat: &Seat, found: &Task) -> Result<Option<Verdict>, Stop> {
     let envelope = read::envelope(found);
     let sent_by = match &envelope.source.author {
         Author::Principal {
@@ -109,9 +128,6 @@ fn checked(principal: &Principal, seat: &Seat, found: &Task) -> Result<Option<Ve
         return Err(Stop::NotBuilt(NotBuilt(
             "an act on a task made as a seat other than the one it was sent as",
         )));
-    }
-    if !read::open(found) {
-        return Ok(Some(refused("closed", None)));
     }
     Ok(None)
 }

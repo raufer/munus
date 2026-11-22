@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The acts on a task, decided by admission over a space that answers from its own state (§4.4,
-//! §4.5, §7, §8.1): each in what it records, and each refusal and check not built in turn.
+//! §4.5, §7, §8.1): each in what it records, and each refusal and check not built in turn; and one
+//! copy each, in `copies`.
+
+mod copies;
 
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::saying::on::{Refuse, Report};
@@ -45,6 +48,7 @@ pub fn send(to: &Seat, budget: Vec<(Meter, Amount)>) -> Send {
         parent: None,
         about: None,
         reply_by: None,
+        copies: 1,
     }
 }
 

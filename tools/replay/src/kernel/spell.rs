@@ -13,12 +13,10 @@
 //! kernel compares digests and never makes one, and the kit compares none.
 
 use kernel::acts::rule::Rule;
-use kernel::acts::{Assigned, Made, Releasing, Revoking, Stated, Taking, Witnessed};
+use kernel::acts::{Assigned, Canceling, Made, Releasing, Revoking, Stated, Taking, Witnessed};
 use kernel::saying::amend::Amend;
 use kernel::saying::cost::Cost;
 use kernel::saying::on::{Refuse, Report};
-use kernel::saying::parent::Said;
-use kernel::saying::send::Send;
 use kernel::seats::declare::Declaration;
 use kernel::seats::end::{Release, Revoke};
 use kernel::seats::offer::Assign;
@@ -70,11 +68,11 @@ pub fn made(step: &Map<String, Value>, space: &Space, made: &str) -> Built<Made>
     let stated = match step.get("act").and_then(Value::as_str) {
         Some("rule") => rule(step),
         Some("take") => take(step, space),
-        Some("send") => send(step, space),
+        Some("send") => send::send(step, space),
         Some("report") => report(step),
         Some("answer") => answer(step),
         Some("refuse") => refuse(step),
-        Some("cancel") => task(step, &[]).map(Stated::Cancel),
+        Some("cancel") => task(step, &[]).map(|id| Stated::Cancel(Canceling::Task(id))),
         Some("amend") => amend(step),
         Some("attend") => attend(step),
         Some("witness") => witness(step),
@@ -113,6 +111,23 @@ pub fn made(step: &Map<String, Value>, space: &Space, made: &str) -> Built<Made>
         digest: Digest(canonical(&Value::Object(said))),
         stated,
     })
+}
+
+/// Returns `made` with its target read as the kit names it: a cancel names a task, or the message
+/// that is the root of several copies, under one field, `task`, as the model's recorder writes any
+/// target but a set (§4.7); `message` says which ids the space holds as messages.
+#[must_use]
+pub fn aimed(made: Made, message: impl Fn(&Id) -> bool) -> Made {
+    if let Stated::Cancel(Canceling::Task(id)) = &made.stated
+        && message(id)
+    {
+        let root = Canceling::Message(id.clone());
+        return Made {
+            stated: Stated::Cancel(root),
+            ..made
+        };
+    }
+    made
 }
 
 /// Returns the fields of `step` beyond `allowed`, as the words of what is not built.
@@ -400,69 +415,6 @@ fn witness(step: &Map<String, Value>) -> Result<Stated, String> {
     })))
 }
 
-/// A `send` to one seat, about a fact or about nothing, with a time to reply by or none; the gate
-/// it states is the rules' answer, spelled by [`gate`].
-fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
-    beyond(
-        step,
-        &[
-            "to", "content", "deadline", "capacity", "budget", "turn", "parent", "gate", "expires",
-            "about", "reply_by",
-        ],
-    )?;
-    let to = step
-        .get("to")
-        .and_then(|value| seat(value, space))
-        .ok_or_else(|| "a send to no one seat".to_owned())?;
-    let content = step
-        .get("content")
-        .map(canonical)
-        .ok_or_else(|| "a send with no content".to_owned())?;
-    let deadline = match step.get("deadline") {
-        None => None,
-        Some(value) => Some(Time(
-            value
-                .as_u64()
-                .ok_or_else(|| format!("the deadline `{value}`"))?,
-        )),
-    };
-    Ok(Stated::Send(Send {
-        to,
-        content: Digest(content),
-        deadline,
-        expires: gated::expires(step)?,
-        budget: match step.get("budget") {
-            None => Vec::new(),
-            Some(value) => budget(value).ok_or_else(|| format!("the budget `{value}`"))?,
-        },
-        turn: match step.get("turn") {
-            None => None,
-            Some(Value::String(turn)) if turn == "none" => Some(Said::None),
-            Some(Value::String(turn)) => Some(Said::Turn(Name(turn.clone()))),
-            Some(turn) => return Err(format!("the turn `{turn}`")),
-        },
-        parent: step.get("parent").map(id).transpose()?,
-        about: step.get("about").map(id).transpose()?,
-        reply_by: match step.get("reply_by") {
-            None => None,
-            Some(value) => Some(Time(
-                value
-                    .as_u64()
-                    .ok_or_else(|| format!("the time to reply by `{value}`"))?,
-            )),
-        },
-    }))
-}
-
-/// A send's budget: an object of each meter's name and the amount it gives, in its order.
-fn budget(value: &Value) -> Option<Vec<(Meter, Amount)>> {
-    value
-        .as_object()?
-        .iter()
-        .map(|(named, amount)| Some((Meter(Name(named.clone())), Amount(amount.as_i64()?))))
-        .collect()
-}
-
 /// A `release` of a hold, by its id.
 fn release(step: &Map<String, Value>) -> Result<Stated, String> {
     beyond(step, &["hold"])?;
@@ -490,6 +442,7 @@ fn revoke(step: &Map<String, Value>) -> Result<Stated, String> {
 }
 
 mod gated;
+mod send;
 
 pub use gated::gate;
 

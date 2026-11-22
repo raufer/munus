@@ -5,7 +5,7 @@
 //! conditions under which an attend completes, a sender's act as another seat or under a guard on
 //! messages, and the owner's redrive (§1.5, §4.4 to §4.6, §7, §10).
 
-use munus_kernel::acts::{Assigned, Made, Stated, Taking, Witnessed};
+use munus_kernel::acts::{Assigned, Canceling, Made, Stated, Taking, Witnessed};
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::cost::Cost;
 use munus_kernel::saying::on::Report;
@@ -268,7 +268,11 @@ fn a_sender_s_act_as_another_seat_or_under_a_guard_on_messages_is_not_built() {
     };
     world.must("ana", None, Stated::Take(Taking::Seat(take)));
     assert_eq!(
-        world.act("ana", Some(seat("agent", "ana2")), Stated::Cancel(one())),
+        world.act(
+            "ana",
+            Some(seat("agent", "ana2")),
+            Stated::Cancel(Canceling::Task(one()))
+        ),
         Err(NotBuilt(
             "an act on a task made as a seat other than the one it was sent as"
         ))

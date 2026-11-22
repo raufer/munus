@@ -88,6 +88,7 @@ pub fn answer(
         }
         Question::Meter(named) => into.put::<kind::Meter>(named.clone(), None),
         Question::Task(id) => into.put::<kind::Task>(id.clone(), found_task(space, id).cloned()),
+        Question::Copies(id) => into.put::<kind::Copies>(id.clone(), copies(space, id)),
         Question::Sourced(id) => into.put::<kind::Sourced>(id.clone(), sourced(space, id)),
         Question::Message(id) => into.put::<kind::Message>(id.clone(), message(space, id).cloned()),
         // The kernel's state holds no set until a send with a line or an ask can open one.
@@ -109,7 +110,6 @@ pub fn answer(
         | Question::Authorization(_)
         | Question::Members(_)
         | Question::Grant(_)
-        | Question::Copies(_)
         | Question::Waiting(_)
         | Question::Due(_)
         | Question::Hands(_)
@@ -386,6 +386,20 @@ fn sourced(space: &Kernel, id: &Id) -> Vec<Task> {
         .values()
         .filter_map(as_task)
         .filter(|found| task::custody(found).is_some_and(|custody| custody.source == *id))
+        .cloned()
+        .collect()
+}
+
+/// The tasks the message `id` opened, in the order the entry that made it names them.
+fn copies(space: &Kernel, id: &Id) -> Vec<Task> {
+    let named = |entry: &&Entry| entry.effects.iter().any(|effect| effect.fact == *id);
+    let Some(made) = space.state.entries.iter().find(named) else {
+        return Vec::new();
+    };
+    made.effects
+        .iter()
+        .filter_map(|effect| found_task(space, &effect.fact))
+        .filter(|found| task::message(found) == id)
         .cloned()
         .collect()
 }

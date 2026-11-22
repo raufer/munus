@@ -10,7 +10,7 @@ use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ask::{Verdict, kind};
 use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{Fact, Generation, Id, Revision, Time};
-use munus_kernel::shape::machine::Values;
+use munus_kernel::shape::machine::{Referred, Values};
 use munus_kernel::shape::seats::{
     Ended, Ending, Hold, Holder, Lapse, Live, Match, Region, Role, Token,
 };
@@ -92,7 +92,7 @@ fn a_take_of_its_own_registration_starts_it_again_renews_it_or_is_superseded() {
         );
         assert_eq!(
             again.receipt.map(|receipt| receipt.refers),
-            Some(own.id.clone())
+            Some(Referred::One(own.id.clone()))
         );
     }
     assert_eq!(

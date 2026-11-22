@@ -9,7 +9,7 @@ use munus_kernel::shape::act::{Act, Waits};
 use munus_kernel::shape::ask::{NotBuilt, Verdict, kind};
 use munus_kernel::shape::envelope::{Declared, Said};
 use munus_kernel::shape::ledger::{Digest, Entry, Fact, Generation, Id, Outcome, Revision, Time};
-use munus_kernel::shape::machine::Receipt;
+use munus_kernel::shape::machine::{Receipt, Referred};
 use munus_kernel::shape::parties::Author;
 use munus_kernel::shape::rules::RolloutState;
 use munus_kernel::time::expiry;
@@ -81,7 +81,7 @@ fn a_send_that_a_charter_s_clause_gates_waits_as_a_gated_act_and_nothing_of_it_i
             heads: Vec::new(),
             turns: Vec::new(),
             receipt: Some(Receipt {
-                refers: Id("gated-1".to_owned()),
+                refers: Referred::One(Id("gated-1".to_owned())),
                 outcome: Some(Outcome::Gated),
             }),
             signals: Vec::new(),
@@ -175,6 +175,7 @@ fn a_gated_send_draws_its_budget_at_its_admission_and_is_refused_past_what_is_le
             parent: None,
             about: None,
             reply_by: None,
+            copies: 1,
         })
     };
     let mut world = crate::saying::world::World::new(&["ana", "bo", "cy"], &[]);

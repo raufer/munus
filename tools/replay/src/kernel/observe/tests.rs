@@ -323,6 +323,7 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
             parent: None,
             about: None,
             reply_by: None,
+            copies: 1,
         },
         Sent {
             act: Id("act-1".to_owned()),

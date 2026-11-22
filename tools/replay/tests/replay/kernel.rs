@@ -2,7 +2,8 @@
 //! The kernel's driver on the kit's first vector, one message sent and read by its sender: it
 //! passes; it goes out of scope, and breaches the floor, when either decider is put aside; the
 //! state it leaves is the fold of its verdicts from the start; the repeats guard counts what the
-//! state holds; and what the kernel cannot hold is not built, in the step's own words.
+//! state holds; what the kernel cannot hold is not built, in the step's own words; and a cancel
+//! of a message is of the root of its copies, which the driver answers in their order.
 
 use std::marker::PhantomData;
 
@@ -10,11 +11,15 @@ use kernel::acts::Made;
 use kernel::admit::Admit;
 use kernel::ledger::{State, apply};
 use kernel::project::{Project, Read, Seen};
-use kernel::shape::ask::{Decider, NotBuilt, Round, Stop, Verdict};
-use kernel::shape::ledger::Time;
+use kernel::rules::guards;
+use kernel::saying::task;
+use kernel::shape::ask::{Answers, Decider, NotBuilt, Question, Round, Stop, Verdict, kind};
+use kernel::shape::ledger::{Fact, Id, Name, Time};
+use kernel::shape::seats::Seat;
 use replay::driver::{Built, Driver, Fault, Observation};
 use replay::floor::{self, HEADER};
 use replay::form::{self, Query};
+use replay::kernel::answer::{Handed, answer};
 use replay::kernel::{self as driver, Kernel, KernelDriver, Seeing};
 use replay::replay::{Replayed, vector};
 use replay::report::{self, Vector};
@@ -187,17 +192,17 @@ fn the_state_the_first_vector_leaves_is_the_fold_of_its_verdicts_from_the_start(
 /// under, are not built in their own words.
 ///
 /// Scenario: a vector whose head sets `task deadline` to a day, and one whose one step is a
-/// send of two copies to one seat, each replayed through the kernel's driver.
+/// send of two copies to one seat under a line, each replayed through the kernel's driver.
 ///
 /// Expected behavior:
 /// - the first is out of scope at line 1, at `new`, where what is not built is the setting
 ///   `task deadline`, named in the words of the space's making;
 /// - the second is out of scope at line 2, at `step 1`, where what is not built is the field
-///   `copies`, named in the words of the send.
+///   `line`, named in the words of the send.
 #[test]
 fn an_input_or_a_setting_the_kernel_cannot_hold_is_not_built_in_its_own_words() {
     let head = json!({"vector": "v", "settings": {"task deadline": 86400}});
-    let step = json!({"step": 1, "do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "copies": 2, "expect": {"outcome": "admitted", "entries": []}});
+    let step = json!({"step": 1, "do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "copies": 2, "line": "one", "expect": {"outcome": "admitted", "entries": []}});
 
     let deadline = vector(
         &mut KernelDriver,
@@ -221,7 +226,7 @@ fn an_input_or_a_setting_the_kernel_cannot_hold_is_not_built_in_its_own_words() 
         Replayed::OutOfScope {
             line: 2,
             at: "step 1".to_owned(),
-            not_built: "act send: the field `copies`".to_owned(),
+            not_built: "act send: the field `line`".to_owned(),
         }
     );
 }
@@ -293,4 +298,129 @@ fn the_same_words_to_the_same_address_while_the_first_is_unattended_are_refused_
             ("admitted".to_owned(), None, 1),
         ]
     );
+}
+
+/// A cancel that the kit names under `task` is the cancel of the root where it names a message,
+/// and the driver answers a message's copies in the order its send named them, counting the
+/// message once for the repeats guard.
+///
+/// Scenario: a space with every guard set to no line but repeats, where the owner declares
+/// `agent` and `pool`, a role whose seats parties hold, of `any` places; ana and bo take their
+/// agent's seats, and bo binds `pool/space`; ana sends `x` there in eleven copies, `message-1`
+/// opening `task-1` to `task-11`, which no order of their ids as text keeps; then ana cancels
+/// `message-1`, named under the kit's field `task` (§4.7, §6.7).
+///
+/// Expected behavior:
+/// - the send's receipt refers to `task-1` to `task-11`, in that order;
+/// - the driver answers the copies of `message-1` in the same order;
+/// - it counts the message once in its group of the repeats guard;
+/// - the cancel is admitted as one `cancel` entry stating `canceled`, whose effects name each
+///   copy in the same order.
+#[test]
+fn a_cancel_of_a_message_is_of_its_root_and_its_copies_are_answered_in_their_order() {
+    let act = |value: Value| value.as_object().cloned().unwrap_or_default();
+    let order: Vec<String> = (1..=11).map(|n| format!("task-{n}")).collect();
+    let eleven = json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "pool/space", "content": "x", "copies": 11});
+    let cancel =
+        json!({"do": "act", "act": "cancel", "by": "ana", "as": "agent/ana", "task": "message-1"});
+
+    let Ok(Built::Answered((after, opened))) = driver::step::<Admit>(pooled(), &act(eleven)) else {
+        panic!("the send was not taken");
+    };
+    let message = Id("message-1".to_owned());
+    let copies = asked(&after, &Question::Copies(message.clone()));
+    let answered: Vec<String> = copies
+        .get::<kind::Copies>(&message)
+        .unwrap()
+        .iter()
+        .map(|copy| task::id(copy).0.clone())
+        .collect();
+    let Some(Fact::Message(said)) = after.state.facts.get(&message) else {
+        panic!("no message");
+    };
+    let at = |role: &str, point: &str| Seat {
+        space: after.start.space.clone(),
+        role: Name(role.to_owned()),
+        point: Name(point.to_owned()),
+    };
+    let group = guards::group(
+        &at("agent", "ana"),
+        &at("pool", "space"),
+        &said.content,
+        None,
+    );
+    let key = (guards::repeats(), group, Time(0));
+    let counted = asked(&after, &Question::Measure(key.clone()))
+        .get::<kind::Measure>(&key)
+        .copied();
+    let Ok(Built::Answered((_, canceled))) = driver::step::<Admit>(after, &act(cancel)) else {
+        panic!("the cancel was not taken");
+    };
+
+    assert_eq!(opened.receipt, Some(json!({"ref": order})));
+    assert_eq!(answered, order);
+    assert_eq!(counted, Some(1));
+    let effects: Vec<Value> = order
+        .iter()
+        .map(|id| json!({"kind": "task", "id": id}))
+        .collect();
+    let [entry] = canceled.entries.as_slice() else {
+        panic!("{:?}", canceled.entries);
+    };
+    assert_eq!(
+        (
+            canceled.outcome.as_str(),
+            &entry["act"],
+            &entry["declared"],
+            &entry["effects"]
+        ),
+        (
+            "admitted",
+            &json!("cancel"),
+            &json!(["canceled"]),
+            &Value::Array(effects)
+        )
+    );
+}
+
+/// Returns what the driver answers `question` with over `space`.
+fn asked(space: &Kernel, question: &Question) -> Answers {
+    let mut into = Answers::default();
+    answer(space, &mut Handed::new(), question, &mut into).unwrap();
+    into
+}
+
+/// Returns a space with every guard set to no line but repeats, where the owner declared `agent`
+/// and `pool`, whose seats parties hold, of `any` places; ana and bo took their agent's seats, and
+/// bo bound `pool/space`.
+fn pooled() -> Kernel {
+    let settings: Map<String, Value> = [
+        "rate",
+        "burst",
+        "limit for a pair",
+        "hops",
+        "unattended",
+        "gated",
+        "share",
+    ]
+    .iter()
+    .map(|name| ((*name).to_owned(), Value::Null))
+    .collect();
+    let Ok(Built::Answered(mut space)) = driver::new(&settings) else {
+        panic!("no space");
+    };
+    let act = |value: Value| value.as_object().cloned().unwrap_or_default();
+    for step in [
+        json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "agent", "declaration": {"scope": "key", "eligible": "any"}}),
+        json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "pool", "declaration": {"eligible": "any", "places": "any"}}),
+        json!({"do": "act", "act": "take", "by": "ana", "as": null, "seat": "agent/ana"}),
+        json!({"do": "act", "act": "take", "by": "bo", "as": null, "seat": "agent/bo"}),
+        json!({"do": "act", "act": "take", "by": "bo", "as": "agent/bo", "seat": "pool/space"}),
+    ] {
+        let Ok(Built::Answered((next, _))) = driver::step::<Admit>(space, &act(step)) else {
+            panic!("the setup was not taken");
+        };
+        space = next;
+    }
+    space
 }
