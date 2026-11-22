@@ -3,8 +3,9 @@
 //! seat; or made as an agent's seat its taker attends, a binding. What fell due on the author's
 //! chain and on the holds that cover the place is recorded first (step 4); its checks then come in
 //! the order that §8.1's table gives a take, `undeclared`, `superseded`, `not_holder`, `revoked`,
-//! `not_eligible`, `full`, and one made as a seat its taker does not attend is refused `not_holder`
-//! with nothing recorded, since step 3 comes before step 4. A take of a hold its taker has renews
+//! `not_eligible`, `full`, but one made as a seat its taker does not attend is refused `not_holder`
+//! first and with nothing recorded, `superseded` included, since step 3 comes before steps 4 and 5.
+//! A take of a hold its taker has renews
 //! it, or at an agent's seat starts it again; a take of a seat whose `places` has no upper end
 //! crosses each hold it meets.
 
@@ -104,15 +105,15 @@ pub fn checks(
         Some(as_seat) => Holder::Seat(as_seat.clone()),
         None => Holder::Principal(principal.clone()),
     };
+    if !attended(made, principal, round)? {
+        // Step 3 comes before steps 4 and 5: nothing on the way is recorded for such a take.
+        return Ok(refused("not_holder", None));
+    }
     let mine = take::own(&met, &holder, &place);
     if let (Some(presented), Some(live)) = (take.incarnation, mine)
         && presented < live.generation
     {
         return Ok(fallen.carried(refused("superseded", None)));
-    }
-    if !attended(made, principal, round)? {
-        // Step 3 comes before step 4: what fell due on the way is not recorded for such a take.
-        return Ok(refused("not_holder", None));
     }
     let author = match taker(made, take, principal, role, &fallen, round)? {
         Ok(author) => author,
