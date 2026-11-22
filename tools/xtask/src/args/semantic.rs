@@ -164,7 +164,13 @@ fn scanned(
     (root, work): (&Path, &Path),
     tree: &Tree,
 ) -> bool {
-    match perch.scan(system, base, root, &work.join("change"), &mut judged.notes) {
+    match perch.scan(
+        system,
+        base,
+        (root, &work.join("change")),
+        &tree.rules,
+        &mut judged.notes,
+    ) {
         Answer::Answered(breaks) => {
             for found in breaks {
                 let gates = tree

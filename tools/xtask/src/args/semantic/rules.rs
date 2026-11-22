@@ -48,6 +48,9 @@ pub struct Rule {
     pub line: u32,
     /// Whether a break of it fails a run: it gates, and `GATING` names it.
     pub gates: bool,
+    /// Its `min` as its file writes it, or null: the floor that perch raises
+    /// a break of it past.
+    pub min: Value,
 }
 
 /// Names a case's label.
@@ -217,6 +220,7 @@ fn rules_of(tree: &mut Tree, system: &dyn System, file: &Path, root: &Path, gati
             file: shown.clone(),
             line,
             gates: gates && approved,
+            min: entry.get("min").cloned().unwrap_or(Value::Null),
         });
     }
 }

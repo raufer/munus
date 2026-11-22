@@ -18,7 +18,10 @@
 //! gates, 3 found something, 1 could not run or got no answer, 2 was given a
 //! wrong command line. Its exit 1, and an answer without the fields the tool
 //! reads, are never read as clean: the first is the far side that did not
-//! answer, the second a failed tool.
+//! answer, the second a failed tool. A scan's issues are read in the two
+//! shapes perch writes them, by the module `issues`.
+
+mod issues;
 
 use std::path::{Path, PathBuf};
 
@@ -26,6 +29,9 @@ use serde_json::Value;
 
 use crate::finding::ToolFailure;
 use crate::system::{Invocation, Output, RunError, System};
+
+use self::issues::issue;
+use super::rules::Rule;
 
 /// The package of perch, as its pin names it.
 pub const PACKAGE: &str = "@lakeday/perch";
@@ -254,15 +260,15 @@ impl Perch {
         }
     }
 
-    /// Asks every rule of the code that changed since `base`, at `root`,
-    /// keeping perch's results under `out`; `notes` gets what it read and
-    /// spent.
+    /// Asks every rule of `rules` of the code that changed since `base`, at
+    /// `root`, keeping perch's results under `out`; `notes` gets what it read
+    /// and spent.
     pub fn scan(
         &self,
         system: &dyn System,
         base: &str,
-        root: &Path,
-        out: &Path,
+        (root, out): (&Path, &Path),
+        rules: &[Rule],
         notes: &mut Vec<String>,
     ) -> Answer<Vec<Break>> {
         let out = out.to_string_lossy();
@@ -297,13 +303,26 @@ impl Perch {
         else {
             return Answer::Failed(unread(&invocation, "`issues`"));
         };
-        let breaks: Option<Vec<Break>> = issues.iter().map(issue).collect();
-        let Some(breaks) = breaks else {
-            return Answer::Failed(unread(
-                &invocation,
-                "for each issue its rule, path, line, name and certainty",
-            ));
-        };
+        let mut breaks = Vec::new();
+        for (at, item) in issues.iter().enumerate() {
+            match issue(item, rules) {
+                Ok(found) => breaks.extend(found),
+                Err(lacking) => {
+                    return Answer::Failed(ToolFailure::new(
+                        "perch",
+                        &format!(
+                            "Perch's answer lists issue {} of {} {lacking}, so it is read as no answer and never as clean.",
+                            at + 1,
+                            issues.len()
+                        ),
+                        &format!(
+                            "Run `{}` alone, and read what it prints.",
+                            invocation.shown()
+                        ),
+                    ));
+                }
+            }
+        }
         let usage = value.as_ref().and_then(|value| value.get("usage"));
         notes.push(format!(
             "perch judged the change since `{base}`: {} break(s); {}.",
@@ -360,21 +379,6 @@ fn unread(invocation: &Invocation, wanted: &str) -> ToolFailure {
             invocation.shown()
         ),
     )
-}
-
-/// A break as perch's scan lists it, or none when a field is missing.
-fn issue(item: &Value) -> Option<Break> {
-    let lint = item.get("lint")?;
-    Some(Break {
-        rule: lint.get("rule").and_then(Value::as_str)?.to_owned(),
-        path: item.get("path").and_then(Value::as_str)?.to_owned(),
-        line: item
-            .get("line")
-            .and_then(Value::as_u64)
-            .and_then(|line| u32::try_from(line).ok())?,
-        name: item.get("name").and_then(Value::as_str)?.to_owned(),
-        sure: lint.get("broken").and_then(Value::as_f64)?,
-    })
 }
 
 /// What perch's usage says it spent, for each model that answered.
