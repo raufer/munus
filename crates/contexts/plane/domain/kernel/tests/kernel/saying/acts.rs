@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The acts on a task, decided by admission over a space that answers from its own state (§4.4,
-//! §4.5, §7, §8.1): each in what it records, and each refusal and check not built in turn; and one
-//! copy each, in `copies`.
+//! §4.5, §7, §8.1): each in what it records, and each refusal and check not built in turn; one
+//! copy each, in `copies`; and a line and its set, in `sets`.
 
 mod copies;
+mod sets;
 
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::saying::on::{Refuse, Report};

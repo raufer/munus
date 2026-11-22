@@ -129,3 +129,6 @@ pub fn message<'a>(space: &'a Kernel, id: &Id) -> Option<&'a kernel::shape::sayi
         | None => None,
     }
 }
+
+#[cfg(test)]
+mod tests;
