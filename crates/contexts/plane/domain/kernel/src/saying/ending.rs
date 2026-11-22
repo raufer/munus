@@ -77,10 +77,14 @@ pub fn closed(task: Task, ending: Ending, now: Time) -> Result<Task, Fault> {
     }))
 }
 
-/// Returns what an ending serves (§4.6): an `ending` to the task's sender, the party it is owed
-/// to; none where its sender is no seat.
+/// Returns what an ending serves to a seat's head (§4.6): an `ending` to the task's sender, the
+/// party it is owed to; none where its sender is no seat, and none for a copy under a line, which
+/// is owed to the plane: its ending is served to its set's tally (`saying::set::told`, §4.7).
 #[must_use]
 pub fn served(found: &Task) -> Option<Served> {
+    if task::history(found).set.is_some() {
+        return None;
+    }
     match task::sender(task::envelope(found)) {
         Some(Party::Seat(seat)) => Some(Served {
             seat: seat.clone(),
@@ -109,7 +113,7 @@ pub const fn word(ending: Ending) -> &'static str {
     match ending {
         Ending::Completed(_) => "completed",
         Ending::Refused(_) => "refused",
-        Ending::Canceled => "canceled",
+        Ending::Canceled(_) => "canceled",
         Ending::Expired => "expired",
     }
 }

@@ -11,7 +11,7 @@ use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Digest, Effect, Id, Time};
 use munus_kernel::shape::machine::Reaction;
 use munus_kernel::shape::seats::{Breaks, Lease, Seat};
-use munus_kernel::shape::task::{By, Ending, Task};
+use munus_kernel::shape::task::{By, Canceled, Ending, Task};
 use munus_kernel::shape::turn::{Item, Served};
 
 use crate::saying::acts::{AGENTS, bare, by, refusal, words};
@@ -36,6 +36,7 @@ fn sending(to: &Seat, content: &str, copies: u32, deadline: Option<u64>) -> Stat
         about: None,
         reply_by: None,
         copies,
+        set: None,
     })
 }
 
@@ -104,7 +105,10 @@ fn a_cancel_of_the_root_ends_every_open_copy_in_one_entry() {
     assert_eq!(words(&canceled), [(Act::Cancel, vec![bare("canceled")])]);
     let effects = canceled.map(|came| came.map(|verdict| verdict.act.map(|entry| entry.effects)));
     assert_eq!(effects, Ok(Ok(Ok(vec![Effect::from(id("task-2"))]))));
-    assert_eq!(ending(&world, "task-2"), Some(Ending::Canceled));
+    assert_eq!(
+        ending(&world, "task-2"),
+        Some(Ending::Canceled(Canceled::Party))
+    );
     assert_eq!(
         ending(&world, "task-1"),
         Some(Ending::Completed(By::Report))
@@ -223,6 +227,9 @@ fn a_cancel_of_the_root_ends_first_each_copy_whose_deadline_has_come() {
         ]
     );
     assert_eq!(ending(&world, "task-2"), Some(Ending::Expired));
-    assert_eq!(ending(&world, "task-1"), Some(Ending::Canceled));
+    assert_eq!(
+        ending(&world, "task-1"),
+        Some(Ending::Canceled(Canceled::Party))
+    );
     assert_eq!(again, Ok(Err(refusal("closed"))));
 }

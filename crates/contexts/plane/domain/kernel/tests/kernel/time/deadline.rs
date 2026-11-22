@@ -6,8 +6,8 @@ use munus_kernel::shape::ask::Fault;
 use munus_kernel::shape::ledger::{Id, Time};
 use munus_kernel::shape::parties::Principal;
 use munus_kernel::shape::task::{
-    By, Changed, Closed, Custodian, Custody, Ending, Gated, Milestones, Reason, Taken, Task,
-    Waiting, Working,
+    By, Canceled, Changed, Closed, Custodian, Custody, Ending, Gated, Milestones, Reason, Taken,
+    Task, Waiting, Working,
 };
 use munus_kernel::time::deadline;
 
@@ -73,7 +73,7 @@ fn positions(waiting: &Waiting) -> ([Task; 4], [Task; 8]) {
         Ending::Refused(Reason::Declined),
         Ending::Refused(Reason::Failed),
         Ending::Refused(Reason::Gone),
-        Ending::Canceled,
+        Ending::Canceled(Canceled::Party),
         Ending::Expired,
     ]
     .map(|ending| {

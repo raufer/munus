@@ -146,6 +146,9 @@ pub struct History {
     pub acts: Vec<Acted>,
     /// How its custodian's questions have stopped its clock (§4.3, §5).
     pub pause: Pause,
+    /// The set it is a copy under, where its send stated a line: the copy is then owed to the
+    /// plane, which holds the set, and its own deadline is never read (§4.7).
+    pub set: Option<Id>,
 }
 
 /// How a task's clock stops for its custodian's questions: one pause exists, and no general one
@@ -267,10 +270,19 @@ pub enum Ending {
     Completed(By),
     /// By the seat addressed, with a reason of one class.
     Refused(Reason),
-    /// By the party it is owed to, or a party with the power.
-    Canceled,
+    /// By the party it is owed to, or a party with the power; or by its set's close.
+    Canceled(Canceled),
     /// By the clock: its deadline passed.
     Expired,
+}
+
+/// What canceled a task (§4.5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Canceled {
+    /// The party it is owed to, or a party with the power: no detail.
+    Party,
+    /// Its set's close: the detail `at the close`.
+    Close,
 }
 
 /// What completed a task (§4.5).

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The kit's `release` and `revoke` of a hold, and its `assign` of a seat, in the kernel's words.
+//! The kit's `release` and `revoke` of a hold, its `assign` of a seat, a send's line and a cancel
+//! of a set, in the kernel's words.
 
 use kernel::acts::{Assigned, Releasing, Revoking, Stated};
 use kernel::seats::end::{Release, Revoke};
@@ -131,5 +132,86 @@ fn an_assign_of_a_seat_is_the_kernel_s_and_one_with_a_key_beyond_its_own_is_not_
     assert_eq!(
         stated(&nobody),
         Err("act assign: an assign of a seat to no principal".to_owned())
+    );
+}
+
+/// A send's line, its `rest` and its default are spelled as the kernel's closing of its copies,
+/// each by its default where the step states none, and a cancel of a set names the set.
+///
+/// Scenario: the kit's sends of two copies to `review/space` by cy as `agent/cy`, in rows: under
+/// `{"k_of_n": 2}`; under `all` with `rest: detach` and the default `proceed`; under `majority`,
+/// `none` and `one` with the default `escalate`; with `rest: detach` and no line; under
+/// `{"k_of_n": -1}`; and under `all` with `rest: keep`; and cy's cancel of `@set1` (§4.7, §7).
+///
+/// Expected behavior:
+/// - each line is the kernel's, `{"k_of_n": 2}` as `KOfN(2)`, with `cancel` and `stop` where the
+///   step states neither;
+/// - a `rest` with no line, a line that is no word or count, and a `rest` that is neither word are
+///   not built, in words that name the field;
+/// - the cancel is the kernel's cancel of the set it names.
+#[test]
+fn a_send_s_line_rest_and_default_are_the_kernel_s_and_a_cancel_of_a_set_names_it() {
+    use kernel::acts::Canceling;
+    use kernel::saying::send::Closing;
+    use kernel::shape::saying::{Line, Rest, SetDefault};
+    let send = |more: Value| {
+        let mut step = json!({"do": "act", "act": "send", "by": "cy", "as": "agent/cy",
+                              "to": "review/space", "content": "x", "copies": 2});
+        if let (Some(step), Some(more)) = (step.as_object_mut(), more.as_object()) {
+            step.extend(more.clone());
+        }
+        step
+    };
+    let closing = |step: &Value| match stated(step) {
+        Ok(Stated::Send(spelled)) => Ok(spelled.set),
+        Ok(other) => Err(format!("{other:?}")),
+        Err(what) => Err(what),
+    };
+    let under = |line, rest, default| {
+        Ok(Some(Closing {
+            line,
+            rest,
+            default,
+        }))
+    };
+    let cancel = json!({"do": "act", "act": "cancel", "by": "cy", "as": "agent/cy",
+                        "set": "@set1"});
+
+    assert_eq!(
+        closing(&send(json!({"line": {"k_of_n": 2}}))),
+        under(Line::KOfN(2), Rest::Cancel, SetDefault::Stop)
+    );
+    assert_eq!(
+        closing(&send(
+            json!({"line": "all", "rest": "detach", "default": "proceed"})
+        )),
+        under(Line::All, Rest::Detach, SetDefault::Proceed)
+    );
+    for (word, line) in [
+        ("majority", Line::Majority),
+        ("none", Line::None),
+        ("one", Line::One),
+    ] {
+        assert_eq!(
+            closing(&send(json!({"line": word, "default": "escalate"}))),
+            under(line, Rest::Cancel, SetDefault::Escalate),
+            "{word}"
+        );
+    }
+    assert_eq!(
+        closing(&send(json!({"rest": "detach"}))),
+        Err("act send: the field `rest` with no line".to_owned())
+    );
+    assert_eq!(
+        closing(&send(json!({"line": {"k_of_n": -1}}))),
+        Err("act send: the line `{\"k_of_n\":-1}`".to_owned())
+    );
+    assert_eq!(
+        closing(&send(json!({"line": "all", "rest": "keep"}))),
+        Err("act send: the rest `\"keep\"`".to_owned())
+    );
+    assert_eq!(
+        stated(&cancel),
+        Ok(Stated::Cancel(Canceling::Set(Id("@set1".to_owned()))))
     );
 }

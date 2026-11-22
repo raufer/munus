@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use kernel::seats::{read, region, token};
-use kernel::shape::ledger::{Fact, Id, Name};
+use kernel::shape::ledger::{Id, Name};
 use kernel::shape::parties::Principal;
 use kernel::shape::seats::{Hold, Token};
 use serde_json::{Map, Value, json};
@@ -31,12 +31,8 @@ pub fn issue(space: &mut Kernel) {
         .state
         .facts
         .values()
-        .filter_map(|fact| match fact {
-            Fact::Hold(hold) => Some(hold.clone()),
-            Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_) => {
-                None
-            }
-        })
+        .filter_map(crate::kernel::answer::facts::as_hold)
+        .cloned()
         .collect();
     for hold in &holds {
         let Hold::Live(live) = hold else { continue };

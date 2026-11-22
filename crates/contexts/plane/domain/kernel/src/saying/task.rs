@@ -3,10 +3,24 @@
 //! deadline, its address, its custody and its history.
 
 use crate::shape::envelope::{End, Envelope, Label};
-use crate::shape::ledger::{Id, Time};
+use crate::shape::ledger::{Fact, Id, Time};
 use crate::shape::parties::Party;
 use crate::shape::seats::Seat;
 use crate::shape::task::{Custody, History, Task};
+
+/// Returns the task a fact is, where it is one.
+#[must_use]
+pub const fn of(fact: &Fact) -> Option<&Task> {
+    match fact {
+        Fact::Task(found) => Some(found),
+        Fact::Role(_)
+        | Fact::Hold(_)
+        | Fact::Message(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_)
+        | Fact::Set(_) => None,
+    }
+}
 
 /// A task's position, a view (§4.5): its own position, or one of the two that are read off
 /// other facts in place of `waiting`, `taken` or `working`.

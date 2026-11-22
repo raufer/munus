@@ -13,17 +13,15 @@
 
 use kernel::ledger;
 use kernel::saying;
-use kernel::saying::task;
 use kernel::seats::region::{covers, overlaps};
 use kernel::shape::act::Act;
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{
-    Bookmark, Entry, Fact, Generation, Grouped, Id, Measure, Name, Revision, Time, Window,
+    Bookmark, Entry, Generation, Grouped, Id, Measure, Name, Revision, Time, Window,
 };
 use kernel::shape::parties::{Attributes, Author, Capacity, Chain, Principal};
 use kernel::shape::rules::Scope;
 use kernel::shape::seats::{Ending, Hold, Holder, Live, Region, Seat};
-use kernel::shape::task::Task;
 use kernel::shape::turn::{Cursor, Turn};
 
 use crate::driver::Fault;
@@ -91,8 +89,8 @@ pub fn answer(
         Question::Copies(id) => into.put::<kind::Copies>(id.clone(), copies(space, id)),
         Question::Sourced(id) => into.put::<kind::Sourced>(id.clone(), sourced(space, id)),
         Question::Message(id) => into.put::<kind::Message>(id.clone(), message(space, id).cloned()),
-        // The kernel's state holds no set until a send with a line or an ask can open one.
-        Question::Set(id) => into.put::<kind::Set>(id.clone(), None),
+        Question::Set(id) => into.put::<kind::Set>(id.clone(), facts::set(space, id).cloned()),
+        Question::Waiting(id) => into.put::<kind::Waiting>(id.clone(), facts::waiting(space, id)),
         Question::Head(seat) => into.put::<kind::Head>(
             seat.clone(),
             state.heads.get(seat).cloned().unwrap_or_default(),
@@ -110,7 +108,6 @@ pub fn answer(
         | Question::Authorization(_)
         | Question::Members(_)
         | Question::Grant(_)
-        | Question::Waiting(_)
         | Question::Due(_)
         | Question::Hands(_)
         | Question::Live(_)
@@ -330,15 +327,6 @@ fn overlapping(space: &Kernel, at: &Region) -> Vec<Hold> {
         .collect()
 }
 
-/// A message by its id.
-fn message<'a>(space: &'a Kernel, id: &Id) -> Option<&'a kernel::shape::saying::Message> {
-    match space.state.facts.get(id) {
-        Some(Fact::Message(message)) => Some(message),
-        Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_))
-        | None => None,
-    }
-}
-
 /// Whether the seat of `key` is offered to its principal by an offer that stands.
 fn offered(space: &Kernel, (seat, principal): &(Seat, Principal)) -> bool {
     let offer = kernel::seats::offer::of(seat, principal);
@@ -375,62 +363,6 @@ fn holds(space: &Kernel) -> impl Iterator<Item = &Hold> {
 /// A hold by its id.
 fn hold<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Hold> {
     space.state.facts.get(id).and_then(as_hold)
-}
-
-/// The tasks a holder has in hand under the hold `id`, whose custody's source it is, in the order
-/// of their ids.
-fn sourced(space: &Kernel, id: &Id) -> Vec<Task> {
-    space
-        .state
-        .facts
-        .values()
-        .filter_map(as_task)
-        .filter(|found| task::custody(found).is_some_and(|custody| custody.source == *id))
-        .cloned()
-        .collect()
-}
-
-/// The tasks the message `id` opened, in the order the entry that made it names them.
-fn copies(space: &Kernel, id: &Id) -> Vec<Task> {
-    let named = |entry: &&Entry| entry.effects.iter().any(|effect| effect.fact == *id);
-    let Some(made) = space.state.entries.iter().find(named) else {
-        return Vec::new();
-    };
-    made.effects
-        .iter()
-        .filter_map(|effect| found_task(space, &effect.fact))
-        .filter(|found| task::message(found) == id)
-        .cloned()
-        .collect()
-}
-
-/// A task by its id.
-fn found_task<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Task> {
-    space.state.facts.get(id).and_then(as_task)
-}
-
-/// The hold a fact is, where it is one.
-const fn as_hold(fact: &Fact) -> Option<&Hold> {
-    match fact {
-        Fact::Hold(hold) => Some(hold),
-        Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_) => None,
-    }
-}
-
-/// The task a fact is, where it is one.
-const fn as_task(fact: &Fact) -> Option<&Task> {
-    match fact {
-        Fact::Task(task) => Some(task),
-        Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) | Fact::Gated(_) | Fact::Offer(_) => None,
-    }
-}
-
-/// A hold, where it is live.
-const fn live(hold: &Hold) -> Option<&Live> {
-    match hold {
-        Hold::Live(live) => Some(live),
-        Hold::Ended(_) => None,
-    }
 }
 
 /// The seats a hold covers.
@@ -488,8 +420,10 @@ fn head(space: &Kernel) -> Bookmark {
 }
 
 mod counted;
+pub mod facts;
 pub mod gated;
 #[cfg(test)]
 mod tests;
 
 use counted::counted;
+use facts::{as_hold, as_task, copies, found_task, live, message, sourced};

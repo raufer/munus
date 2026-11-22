@@ -387,7 +387,8 @@ fn an_end_met_late_is_recorded_at_the_act_s_time_and_applied_as_due_at_its_own()
         | Fact::Message(_)
         | Fact::Task(_)
         | Fact::Gated(_)
-        | Fact::Offer(_) => None,
+        | Fact::Offer(_)
+        | Fact::Set(_) => None,
     });
     assert_eq!(lapsed, Some((Time(10), Ending::Lapse(Lapse::Lease))));
 }
@@ -430,7 +431,8 @@ fn desk_bound() -> (crate::saying::world::World, Id) {
             | Fact::Message(_)
             | Fact::Task(_)
             | Fact::Gated(_)
-            | Fact::Offer(_) => None,
+            | Fact::Offer(_)
+            | Fact::Set(_) => None,
         })
         .unwrap();
     world.now = Time(70);
@@ -479,7 +481,8 @@ fn a_take_as_a_seat_its_taker_no_longer_attends_is_refused_before_anything_is_br
         | Fact::Message(_)
         | Fact::Task(_)
         | Fact::Gated(_)
-        | Fact::Offer(_) => false,
+        | Fact::Offer(_)
+        | Fact::Set(_) => false,
     });
     assert_eq!(
         refused_take.map(|came| came.map(|_| ()).map_err(|refusal| refusal.code)),

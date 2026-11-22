@@ -42,6 +42,7 @@ fn send() -> munus_kernel::acts::Made {
             about: None,
             reply_by: None,
             copies: 1,
+            set: None,
         }),
     )
 }
@@ -346,6 +347,7 @@ fn to_nobody() -> munus_kernel::acts::Made {
         about: None,
         reply_by: None,
         copies: 1,
+        set: None,
     });
     act
 }

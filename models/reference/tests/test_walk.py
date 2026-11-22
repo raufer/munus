@@ -573,6 +573,29 @@ def test_an_act_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_kno
     assert WALK.known(w, dict(take("p2", "lock/x", "agent/k1"), incarnation=0)) is None
 
 
+def test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_known():
+    """An answer naming a set, made as a seat its author does not attend, is a known difference; the same answer by
+    the principal that attends that seat is walked.
+
+    Scenario: `agent` and `review`, a seat of two places, declared; p1 registers `agent/k1` and binds `review/space`
+    as it, and p2 registers `agent/k2`; p2 sends `x` to `review/space` in two copies under the line `k_of_n(1)`, which
+    opens a set; then an answer naming that set by p1 as `agent/k2`, and by p2 as `agent/k2` (§8.1, step 3, before
+    any lookup; §4.7).
+
+    Expected behavior:
+    - p1's answer, as a seat p1 does not attend, is known, by the clause of §8.1, step 3;
+    - p2's, as the seat p2 attends, is not.
+    """
+    w = state([rule("agent", {"scope": "key", "eligible": "any"}), rule("review", {"places": 2}),
+               take("p1", "agent/k1"), take("p1", "review/space", "agent/k1"), take("p2", "agent/k2"),
+               {"do": "act", "act": "send", "by": "p2", "as": "agent/k2", "to": "review/space", "content": "x",
+                "copies": 2, "line": {"k_of_n": 1}}])
+    answer = {"do": "act", "act": "answer", "to": next(iter(w.sets)), "as": "agent/k2"}
+
+    assert WALK.known(w, dict(answer, by="p1")) == WALK.ANSWER_SET
+    assert WALK.known(w, dict(answer, by="p2")) is None
+
+
 def test_a_step_whose_answer_made_a_message_no_entry_names_is_known_and_a_send_s_is_not():
     """An answer, whose message no entry of its step names, is a known difference; a send, whose entry names the
     message it made, is not.

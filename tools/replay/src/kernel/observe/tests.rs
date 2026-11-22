@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How an entry's author, what an act stated, its act's word and a refusal's values are written
-//! in the kit's words.
+//! How an entry's author, what an act stated, its act's word, a refusal's values and a set's
+//! read are written in the kit's words.
 
 use kernel::shape::act::Act;
 use kernel::shape::ask::Verdict;
@@ -324,6 +324,7 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
             about: None,
             reply_by: None,
             copies: 1,
+            set: None,
         },
         Sent {
             act: Id("act-1".to_owned()),
@@ -334,6 +335,7 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
             budgets: Vec::new(),
             parent: None,
             stamp: kernel::shape::task::Stamp::default(),
+            set: None,
         },
         Time(0),
     );
@@ -363,7 +365,10 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
         history,
     });
 
-    let read = super::task_read(&working, (super::Position::Working, false, 3));
+    let read = super::task_read(
+        &working,
+        (kernel::saying::task::Position::Working, false, 3),
+    );
 
     let field = |key: &str| read.get(key).cloned();
     assert_eq!(field("custodian"), Some(json!("p1")));
@@ -381,5 +386,83 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
             Some(json!(3)),
             Some(json!("working")),
         ]
+    );
+}
+
+/// A set's read writes its ending, detail and reason, its line as `{"n": ..}` and what it counted
+/// by name, and its head the ending of each copy served to it, in order.
+///
+/// Scenario: a set `set-1` of two copies, `task-1` and `task-2`, at `review/space`, sent by cy as
+/// `agent/cy` under `majority` with `rest: detach` and the default `escalate`, its deadline 50,
+/// closed `refused` after both copies ended and were served to it, having counted bo and then ana,
+/// with di's answer late; and the same set under `k_of_n(2)`, open, with nothing served
+/// (§4.6, §4.7, §13).
+///
+/// Expected behavior:
+/// - the closed set reads closed, `refused` with the detail `escalate` and the reason `failed`, its
+///   line `{"n": "majority"}`, `detach`, `escalate`, no parent, no expected set, its copies, no
+///   answers, ana and bo counted in the order of their names, di late, and its deadline;
+/// - its head reads the `ending` of `task-1`, then of `task-2`;
+/// - the open set reads open, with no ending, detail or reason, and its line `{"n": 2}`.
+#[test]
+fn a_set_s_read_and_its_head_are_written_in_the_kit_s_words() {
+    use kernel::shape::saying::{Ending, Line, Open, Rest, Set, SetDefault, Tally};
+    let tally = Tally {
+        served: vec![Id("task-1".to_owned()), Id("task-2".to_owned())],
+        counted: vec![
+            Principal(Name("bo".to_owned())),
+            Principal(Name("ana".to_owned())),
+        ],
+        late: vec![Principal(Name("di".to_owned()))],
+    };
+    let open = |line, rest, default, tally| {
+        Set::Open(Open {
+            id: Id("set-1".to_owned()),
+            root: Id("message-1".to_owned()),
+            sender: seat("agent", "cy"),
+            principal: Principal(Name("cy".to_owned())),
+            line,
+            rest,
+            default,
+            deadline: Time(50),
+            copies: vec![Id("task-1".to_owned()), Id("task-2".to_owned())],
+            tally,
+        })
+    };
+    let refused = Ending::Refused(SetDefault::Escalate);
+    let closed = kernel::saying::set::closed(
+        open(Line::Majority, Rest::Detach, SetDefault::Escalate, tally),
+        refused,
+        Time(9),
+    )
+    .unwrap();
+    let open = open(
+        Line::KOfN(2),
+        Rest::Cancel,
+        SetDefault::Stop,
+        Tally::default(),
+    );
+
+    let read = super::reads::set_read(&closed);
+    let head = super::reads::set_head(&closed);
+    let opened = super::reads::set_read(&open);
+
+    assert_eq!(
+        read,
+        json!({"open": false, "ending": "refused", "detail": "escalate", "reason": "failed",
+               "line": {"n": "majority"}, "rest": "detach", "default": "escalate",
+               "parent": null, "expected": null, "copies": ["task-1", "task-2"], "answers": {},
+               "counted": ["ana", "bo"], "late": ["di"], "deadline": 50})
+    );
+    assert_eq!(
+        head,
+        json!([{"word": "ending", "fact": "task-1"}, {"word": "ending", "fact": "task-2"}])
+    );
+    assert_eq!(
+        opened,
+        json!({"open": true, "ending": null, "detail": null, "reason": null,
+               "line": {"n": 2}, "rest": "cancel", "default": "stop",
+               "parent": null, "expected": null, "copies": ["task-1", "task-2"], "answers": {},
+               "counted": [], "late": [], "deadline": 50})
     );
 }

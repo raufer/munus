@@ -69,7 +69,7 @@ pub fn reads(made: &Made, about: &Id, principal: &Principal, round: &mut Round<'
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a send about a
 /// fact in a capacity it names, about a fact that is no task, set or message, and about a task
 /// whose end fell due on its way where it opens a task of its own, and for a joined message that
-/// states copies or meets what is not built.
+/// states copies or a line, or meets what is not built.
 pub fn checks(
     made: &Made,
     send: &Send,
@@ -106,6 +106,11 @@ pub fn checks(
     if send.copies != 1 {
         return Err(Stop::NotBuilt(NotBuilt(
             "a joined message that states copies, which it takes none of (§4.7)",
+        )));
+    }
+    if send.set.is_some() {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "a joined message that states a line, which it takes none of (§4.7)",
         )));
     }
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send))?;

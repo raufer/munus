@@ -7,7 +7,8 @@
 //! holds in the capacity it names (§2). "A fact's stakeholders, the parties that its envelope names, always see its
 //! envelope" (§8.3): so a stakeholder reads a task and its budget, a message, a hold, a seat and its head at
 //! the grade of the envelope, which holds every field that is read of them; a gated act's
-//! author reads the act and the draw it holds (§5). Grades and the default audience await the
+//! author reads the act and the draw it holds (§5); a set's sender, the party it is owed to, reads
+//! the set and its tally as the seat it sent as (§4.7). Grades and the default audience await the
 //! specification's model, and a reader that is no stakeholder of what it reads stops as not
 //! built.
 
@@ -69,6 +70,8 @@ pub enum Thing {
     Turn(Id, Generation, Name),
     /// A gated act, by the id the plane made for it (§5).
     Gated(Id),
+    /// A set, with its tally: what was served to it, which is its head (§4.6, §4.7).
+    Set(Id),
 }
 
 /// What a reader sees of a thing.
@@ -119,6 +122,8 @@ pub enum Seen {
     },
     /// A gated act, in its position (§5).
     Gated(crate::shape::act::Gated),
+    /// A set, in its position, with its tally (§4.7).
+    Set(crate::shape::saying::Set),
 }
 
 /// The decider of a read (§8.3).
@@ -167,6 +172,9 @@ impl Decider for Project {
             }
             Thing::Gated(id) => {
                 round.read::<kind::Gated>(id.clone());
+            }
+            Thing::Set(id) => {
+                round.read::<kind::Set>(id.clone());
             }
             Thing::Seat(seat) => {
                 round.read::<kind::Holders>(seat.clone());
@@ -230,6 +238,13 @@ impl Decider for Project {
             },
             Thing::Budget(id, meter) => budget_seen(round, id, meter, &party, principal),
             Thing::Gated(id) => gated::seen(id, (principal, seat), round),
+            Thing::Set(id) => match round.need::<kind::Set>(id.clone())? {
+                None => Ok(Seen::Nothing),
+                Some(found) => {
+                    own(crate::saying::set::sender(found).0, &party)?;
+                    Ok(Seen::Set(found.clone()))
+                }
+            },
             Thing::Head(head) => {
                 own(head, &party)?;
                 Ok(Seen::Head(round.need::<kind::Head>(head.clone())?.clone()))

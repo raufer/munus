@@ -13,7 +13,7 @@ use munus_kernel::saying::task;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Time};
 use munus_kernel::shape::machine::Reaction;
-use munus_kernel::shape::task::{Ending, Task};
+use munus_kernel::shape::task::{Canceled, Ending, Task};
 
 use crate::saying::acts::{AGENTS, bare, by, one, refusal, send, sent, words};
 use crate::saying::world::World;
@@ -68,7 +68,12 @@ fn the_party_a_task_is_owed_to_cancels_and_amends_it() {
     assert_eq!(state(&world), (Some(Time(fourteen + 10)), 2, None));
     let message = later.facts.iter().find_map(|fact| match fact {
         Fact::Message(message) => Some(message.clone()),
-        Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_) => None,
+        Fact::Role(_)
+        | Fact::Hold(_)
+        | Fact::Task(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_)
+        | Fact::Set(_) => None,
     });
     assert_eq!(
         message.map(|message| (message.to, message.envelope.about.map(|about| about.fact))),
@@ -102,7 +107,7 @@ fn the_party_a_task_is_owed_to_cancels_and_amends_it() {
         [(Act::Cancel, vec![bare("canceled")])]
     );
     assert!(
-        matches!(world.task(&one()), Some(Task::Closed(closed)) if closed.ending == Ending::Canceled)
+        matches!(world.task(&one()), Some(Task::Closed(closed)) if closed.ending == Ending::Canceled(Canceled::Party))
     );
     assert_eq!(
         by(&mut world, "ana", Stated::Cancel(Canceling::Task(one()))),

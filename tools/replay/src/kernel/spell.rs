@@ -72,6 +72,9 @@ pub fn made(step: &Map<String, Value>, space: &Space, made: &str) -> Built<Made>
         Some("report") => report(step),
         Some("answer") => answer(step),
         Some("refuse") => refuse(step),
+        Some("cancel") if step.contains_key("set") => beyond(step, &["set"])
+            .and_then(|()| id(step.get("set").unwrap_or(&Value::Null)))
+            .map(|id| Stated::Cancel(Canceling::Set(id))),
         Some("cancel") => task(step, &[]).map(|id| Stated::Cancel(Canceling::Task(id))),
         Some("amend") => amend(step),
         Some("attend") => attend(step),

@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 
 use crate::shape::act::{Act, Gated};
 use crate::shape::parties::{Author, Party};
-use crate::shape::saying::Message;
+use crate::shape::saying::{Message, Set};
 use crate::shape::seats::{Hold, Offer, Role};
 use crate::shape::task::Task;
 
@@ -241,6 +241,8 @@ pub enum Fact {
     Gated(Gated),
     /// An offer, under whom it is to and what it is of (§3.3, rule 1).
     Offer(Offer),
+    /// A set: the one more task the plane holds for copies under a line (§4.7).
+    Set(Set),
 }
 
 /// A value a measure groups or selects by, as a guard's sentence names it (§1.4, §6.7).

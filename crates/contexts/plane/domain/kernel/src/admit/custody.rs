@@ -452,8 +452,8 @@ pub fn completed(
     let mut done = verdict(landed, entry, Vec::new(), heads, None);
     done.facts.push(Fact::Task(ends.task));
     done.follows.push(end);
-    done.follows.extend(ends.overruns);
-    done.facts.extend(ends.carriers);
+    done.follows.extend(ends.follows);
+    done.facts.extend(ends.facts);
     done.budgets = ends.budgets;
     Ok(done)
 }

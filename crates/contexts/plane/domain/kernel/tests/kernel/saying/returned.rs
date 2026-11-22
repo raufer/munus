@@ -52,7 +52,8 @@ fn held(term: Option<Time>) -> (World, Id) {
             | Fact::Message(_)
             | Fact::Task(_)
             | Fact::Gated(_)
-            | Fact::Offer(_) => None,
+            | Fact::Offer(_)
+            | Fact::Set(_) => None,
         })
         .unwrap();
     for (to, said) in [(seat("review", "space"), "x"), (seat("agent", "bo"), "y")] {
@@ -70,6 +71,7 @@ fn held(term: Option<Time>) -> (World, Id) {
                 about: None,
                 reply_by: None,
                 copies: 1,
+                set: None,
             }),
         );
     }
@@ -107,9 +109,12 @@ fn returned(verdict: &Verdict) -> Vec<Standing> {
         .iter()
         .filter_map(|fact| match fact {
             Fact::Task(found) => Some(found),
-            Fact::Hold(_) | Fact::Role(_) | Fact::Message(_) | Fact::Gated(_) | Fact::Offer(_) => {
-                None
-            }
+            Fact::Hold(_)
+            | Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Gated(_)
+            | Fact::Offer(_)
+            | Fact::Set(_) => None,
         })
         .map(|found: &Task| {
             let last = task::history(found)

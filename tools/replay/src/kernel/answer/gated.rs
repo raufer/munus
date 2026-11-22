@@ -35,7 +35,14 @@ pub fn ruled(space: &Kernel, gate: Option<Gate>) -> Answers {
 pub fn found(space: &Kernel, id: &Id) -> Option<Gated> {
     match space.state.facts.get(id) {
         Some(Fact::Gated(gated)) => Some(gated.clone()),
-        Some(Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) | Fact::Task(_) | Fact::Offer(_))
+        Some(
+            Fact::Role(_)
+            | Fact::Hold(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Offer(_)
+            | Fact::Set(_),
+        )
         | None => None,
     }
 }
@@ -62,19 +69,7 @@ pub struct Group<'a> {
 /// before it is counted, the gated act `besides` left out where one is.
 #[must_use]
 pub fn repeating(space: &Kernel, group: &Group<'_>, besides: Option<&Id>) -> usize {
-    space
-        .state
-        .facts
-        .values()
-        .filter_map(|fact| match fact {
-            Fact::Gated(Gated::Waiting(waiting)) => Some(waiting),
-            Fact::Gated(Gated::Passed(_) | Gated::Ended(_))
-            | Fact::Role(_)
-            | Fact::Hold(_)
-            | Fact::Message(_)
-            | Fact::Task(_)
-            | Fact::Offer(_) => None,
-        })
+    super::facts::waiting_acts(space)
         .filter(|waiting| besides != Some(&waiting.id) && counts(waiting, group))
         .count()
 }

@@ -11,7 +11,7 @@ use munus_kernel::saying::{copies, custody, ending};
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ledger::{Digest, Id, Time};
 use munus_kernel::shape::seats::{Places, Seat};
-use munus_kernel::shape::task::{By, Changed, Ending, Reason, Task};
+use munus_kernel::shape::task::{By, Canceled, Changed, Ending, Reason, Task};
 
 use crate::saying::acts::{AGENTS, by, refusal};
 use crate::saying::world::World;
@@ -40,6 +40,7 @@ fn two(to: &Seat) -> Stated {
         about: None,
         reply_by: None,
         copies: 2,
+        set: None,
     })
 }
 
@@ -296,7 +297,7 @@ fn p1_one_copy_each_counts_a_custody_held_now_or_held_to_the_task_s_end() {
         ("refused", ended(Ending::Refused(Reason::Declined)), true),
         (
             "canceled unheld",
-            ending::closed(unheld, Ending::Canceled, now).unwrap(),
+            ending::closed(unheld, Ending::Canceled(Canceled::Party), now).unwrap(),
             false,
         ),
         (

@@ -12,23 +12,20 @@ use munus_kernel::saying::{task, turn};
 use munus_kernel::seats::offer;
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ask::{Answers, Asked, NotBuilt, Question, Verdict, decide, kind};
-use munus_kernel::shape::ledger::{
-    Bookmark, Digest, Entry, Generation, Grouped, Id, Revision, Time,
-};
+use munus_kernel::shape::ledger::{Bookmark, Digest, Entry, Generation, Id, Revision, Time};
 use munus_kernel::shape::machine::Refusal;
-use munus_kernel::shape::parties::{
-    Attributes, Author, Capacity, Chain, Credential, Party, Principal,
-};
+use munus_kernel::shape::parties::{Attributes, Author, Capacity, Chain, Credential, Principal};
 use munus_kernel::shape::seats::{Eligible, Hold, Holder, Live, Places, Region, Seat};
 use munus_kernel::shape::task::Task;
 
 use crate::talk::{declaration, line, name, principal, scope, seat, space};
 
 mod facts;
+mod measures;
 mod rounds;
 mod turns;
 
-use facts::{as_gated, as_hold, as_message, as_task, copies};
+use facts::{as_gated, as_hold, as_message, as_set, as_task, copies, waiting};
 
 /// The most rounds an act is given.
 pub(super) const ROUNDS: usize = 16;
@@ -335,40 +332,7 @@ impl World {
                 lines.extend(self.charter.iter().cloned());
                 known.put::<kind::Rules>(key.clone(), lines);
             }
-            Question::Measure(key) => {
-                let counted = match key.1.as_slice() {
-                    [
-                        Grouped::Party(from),
-                        Grouped::Party(to),
-                        Grouped::Digest(content),
-                        Grouped::About(about),
-                    ] => {
-                        let mut said: Vec<&Id> = self
-                            .tasks()
-                            .into_iter()
-                            .filter(|found| {
-                                let envelope = task::envelope(found);
-                                task::unattended(found)
-                                    && task::sender(envelope) == Some(from)
-                                    && Party::Seat(task::to(found).clone()) == *to
-                                    && self.content(task::message(found)) == Some(content)
-                                    && envelope.about.as_ref().map(|on| &on.fact) == about.as_ref()
-                            })
-                            .map(task::message)
-                            .collect();
-                        said.sort();
-                        said.dedup();
-                        said.len()
-                    }
-                    [Grouped::Party(Party::Seat(at))] => self
-                        .tasks()
-                        .into_iter()
-                        .filter(|found| task::to(found) == at && task::unattended(found))
-                        .count(),
-                    _ => 0,
-                };
-                known.put::<kind::Measure>(key.clone(), i64::try_from(counted).unwrap_or(i64::MAX));
-            }
+            Question::Measure(key) => known.put::<kind::Measure>(key.clone(), self.counted(&key.1)),
             Question::Sum(key) => known.put::<kind::Sum>(key.clone(), 0),
             Question::Budget(key) => {
                 known.put::<kind::Budget>(key.clone(), state.budgets.get(key).cloned());
@@ -394,8 +358,11 @@ impl World {
                 let found = state.facts.get(id).and_then(as_gated).cloned();
                 known.put::<kind::Gated>(id.clone(), found);
             }
-            // No act the world makes opens a set.
-            Question::Set(id) => known.put::<kind::Set>(id.clone(), None),
+            Question::Set(id) => {
+                let found = state.facts.get(id).and_then(as_set).cloned();
+                known.put::<kind::Set>(id.clone(), found);
+            }
+            Question::Waiting(id) => known.put::<kind::Waiting>(id.clone(), waiting(state, id)),
             Question::Head(at) => known
                 .put::<kind::Head>(at.clone(), state.heads.get(at).cloned().unwrap_or_default()),
             Question::Turn(key) => {
@@ -457,7 +424,6 @@ impl World {
             | Question::Members(_)
             | Question::Grant(_)
             | Question::Without(_)
-            | Question::Waiting(_)
             | Question::Due(_)
             | Question::Hands(_)
             | Question::Live(_)
@@ -466,12 +432,6 @@ impl World {
             | Question::Digest(_)
             | Question::Draw(_) => panic!("the world answers no {question:?}"),
         }
-    }
-
-    /// The digest of a message's content.
-    fn content(&self, id: &Id) -> Option<&Digest> {
-        let found = self.state.facts.get(id).and_then(as_message);
-        found.map(|message| &message.content)
     }
 }
 

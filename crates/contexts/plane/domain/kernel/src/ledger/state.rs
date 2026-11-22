@@ -168,6 +168,11 @@ fn put(mut state: State, fact: &Fact) -> State {
         Fact::Offer(offer) => {
             state.offers.insert(offer.clone());
         }
+        Fact::Set(set) => {
+            state
+                .facts
+                .insert(crate::saying::set::id(set).clone(), fact.clone());
+        }
     }
     state
 }

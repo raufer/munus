@@ -5,10 +5,11 @@
 //! leaves; [`parent`] its turn and its parent, by §10's table; [`stamp`] what its task is stamped
 //! with; [`joined`] which message about a task joins it, and how a question stops its clock;
 //! [`copies`] how many copies a seat's places allow, the copies a send of several opens, and one
-//! copy each. [`task`] says what a task reads as. [`on`] says who may act on a task; [`custody`]
-//! how a take, a taking on and a giving back move it; [`ending`] how a task ends; [`amend`] how its
-//! deadline changes; [`cost`] what a cost's record states; and [`turn`] how a turn ends, and how
-//! its showings count.
+//! copy each; [`set`] how copies under a line close together, once, and what their set counts.
+//! [`task`] says what a task reads as. [`on`] says who may act on a task; [`custody`] how a take,
+//! a taking on and a giving back move it; [`ending`] how a task ends; [`amend`] how its deadline
+//! changes; [`cost`] what a cost's record states; and [`turn`] how a turn ends, and how its
+//! showings count.
 
 pub mod amend;
 pub mod copies;
@@ -19,6 +20,7 @@ pub mod joined;
 pub mod on;
 pub mod parent;
 pub mod send;
+pub mod set;
 pub mod stamp;
 pub mod task;
 pub mod turn;

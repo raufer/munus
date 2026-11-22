@@ -66,6 +66,7 @@ impl Decider for Admit {
             Stated::Take(Taking::Seat(stated)) => take::reads(made, stated, principal, round),
             Stated::Cancel(Canceling::Task(id)) => owed::reads(made, principal, id, round),
             Stated::Cancel(Canceling::Message(id)) => owed::root::reads(made, principal, id, round),
+            Stated::Cancel(Canceling::Set(id)) => owed::set::reads(made, principal, id, round),
             Stated::Take(Taking::Task(id) | Taking::Amendment(id))
             | Stated::Release(Releasing::Task(id))
             | Stated::Report(crate::saying::on::Report {
@@ -139,6 +140,9 @@ impl Decider for Admit {
             Stated::Cancel(Canceling::Task(id)) => owed::cancel(made, id, principal, now, round),
             Stated::Cancel(Canceling::Message(id)) => {
                 owed::root::cancel(made, id, principal, now, round)
+            }
+            Stated::Cancel(Canceling::Set(id)) => {
+                owed::set::cancel(made, id, principal, now, round)
             }
             Stated::Amend(stated) => owed::amend(made, stated, principal, now, round),
             Stated::Assign(Assigned::Task(id)) => owed::assign(made, id, principal, now, round),
