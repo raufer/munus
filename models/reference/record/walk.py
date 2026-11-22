@@ -134,7 +134,7 @@ def draw(rng, w, n):
 HEARTBEAT = ("§3.1: a heartbeat on a binding from a principal that attends the seat that holds it, which the model "
              "takes from the binding's taker alone")
 RELEASE = ("§8.1, step 4: a release, a refuse, a cancel, an amend, a report on work and a cost apply first what is "
-           "due on the fact they name, which the model does not")
+           "due on the fact they name and on their author's own chain, which the model does not")
 OTHER_SEAT = ("§2: an act on a task at another agent's seat its principal attends, made as the seat it names, which "
               "the text refuses and the model makes as the task's seat")
 # The acts on a task the walk draws, by the field that names the task.
@@ -155,20 +155,50 @@ WORK = ("§3.2: an answer, a completion report, a refuse, a release and a take o
         "the model renews no lease for them")
 
 
-def unapplied(raw):
-    """The fact that an act names and on which the model applies nothing that is due, where the text applies it first
-    (§8.1, step 4): the hold or the task of a release; the task of a refuse, a cancel, an amend or a report on work; the
-    task a cost is recorded on. None for any other act, which the model brings up to date as the text does."""
+def unapplied(w, raw):
+    """The facts that an act names, its author's own chain among them, on which the model applies nothing that is due,
+    where the text applies it first (§8.1, step 4, with §2): the hold or the task of a release; the task of a refuse, a
+    cancel, an amend or a report on work; the task a cost is recorded on; and with each, the registration by which its
+    author attends the seat it acts as and the bindings of the task's seat that its act on the task is made under. Empty
+    for any other act, which the model brings up to date as the text does."""
     if raw.get("do") != "act":
-        return None
+        return set()
     act = raw.get("act")
     if act == "release":
-        return raw.get("hold", raw.get("task"))
-    if act in ("refuse", "cancel", "amend") or (act == "report" and raw.get("kind") != "completion"):
-        return raw.get("task")
-    if act == "witness" and isinstance(raw.get("cost"), dict):
-        return raw["cost"].get("task")
-    return None
+        named = raw.get("hold", raw.get("task"))
+    elif act in ("refuse", "cancel", "amend") or (act == "report" and raw.get("kind") != "completion"):
+        named = raw.get("task")
+    elif act == "witness" and isinstance(raw.get("cost"), dict):
+        named = raw["cost"].get("task")
+    else:
+        return set()
+    return {named} | attending(w, raw) | bound(w, raw)
+
+
+def attending(w, raw):
+    """The live registrations by which an act's author attends the seat it acts as, the first link of its chain (§2).
+    Empty for an act that names no seat it acts as, which no act the walk draws on a task or a hold is: a guard, as
+    `in_reach` keeps one."""
+    acting = seat_of(raw.get("as"))
+    if acting is None:
+        return set()
+    role, point = acting
+    return {k for k, b in w.bindings.items() if b["live"] and b["holder"] == raw.get("by") and b["role"] == role
+            and H.covers(w.roles[role]["match"], b["region"], point)}
+
+
+def bound(w, raw):
+    """The bindings of a task's seat that the seat an act of the task's holder is made as holds, where its author
+    attends that seat: the link of its chain the act is made under, at a seat that parties hold (§2, §3.1, §4.4; §3.3,
+    rule 5). Empty for any other act, a sender's among them, and where its author attends no such seat. It takes every
+    binding of the seat that covers the task's seat, where the kernel acts under the one of exactly that seat if there
+    is one: the two differ only for a role that declares a `match`, and the walk draws none."""
+    t = w.tasks.get(raw.get(ON_A_TASK.get(raw.get("act"), ""))) if raw.get("do") == "act" else None
+    if t is None or not attending(w, raw):
+        return set()
+    acting, (role, point) = seat_of(raw["as"]), t["to"]
+    return {k for k, b in w.bindings.items() if b["holder"] == acting and b["role"] == role
+            and H.covers(w.roles[role]["match"], b["region"], point)}
 
 
 def unworked(w, raw):
@@ -203,8 +233,9 @@ def seat_of(text):
 def in_reach(w, raw, b):
     """Whether the hold `b` is among what `raw` brings up to date by the text (§8.1, step 4, with §2): the fact it
     names, by its id or as its capacity; its author's chain at the seat it acts as, the registration by which it attends
-    it and the binding that seat holds of the capacity it names; or a hold that covers the place a take would take."""
-    if b["id"] in (raw.get("hold"), raw.get("capacity")):
+    it, the binding that seat holds of the capacity it names, and the binding of the task's seat that an act of a task's
+    holder is made under; or a hold that covers the place a take would take."""
+    if b["id"] in (raw.get("hold"), raw.get("capacity")) or b["id"] in bound(w, raw):
         return True
     acting = seat_of(raw.get("as"))
     if acting is not None and acting[0] in w.roles:
@@ -240,13 +271,13 @@ def known(w, raw):
         if (DM.seat_t(raw["as"]) != to and isinstance(to, tuple) and w.roles.get(to[0], {}).get("scope") == "key"
                 and DM.H.acts_as(w, raw["by"], to)):
             return OTHER_SEAT
-    named = unapplied(raw)
-    if named is not None:
+    named = unapplied(w, raw)
+    if named:
         try:
             _, swept = DM.step(w, {"do": "courier"})
         except Exception:                               # nothing the courier could do here
             return None
-        if any(effect.get("id") == named for entry in swept["entries"] for effect in entry.get("effects", [])):
+        if any(effect.get("id") in named for entry in swept["entries"] for effect in entry.get("effects", [])):
             return RELEASE
     if raw.get("do") == "time":
         return None
