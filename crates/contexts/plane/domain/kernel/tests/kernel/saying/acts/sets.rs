@@ -323,6 +323,41 @@ fn a_line_counts_distinct_principals_and_all_needs_every_copy() {
     assert_eq!(closed.tally.counted, [principal("ana"), principal("bo")]);
 }
 
+/// A majority of an even number of copies is more than half of them: half counted holds the set
+/// open, and one more closes it.
+///
+/// Scenario: cy sent two copies to `review/space` under the line `majority` with `rest: detach`;
+/// ana takes `task-1` and completes it, then bo takes `task-2` and completes it (§4.7: `majority`
+/// is more than half of the copies).
+///
+/// Expected behavior:
+/// - after ana's completion `set-1` is open, with ana counted, half of its two copies;
+/// - after bo's it is closed `completed`, with ana and bo counted.
+#[test]
+fn a_majority_of_an_even_number_of_copies_holds_open_at_half_and_closes_at_one_more() {
+    let mut world = under(Line::Majority, Rest::Detach);
+    takes(&mut world, "ana", "task-1");
+    completes(&mut world, "ana", "task-1").unwrap().unwrap();
+    let at_half = set(&world, &id("set-1")).unwrap();
+    takes(&mut world, "bo", "task-2");
+
+    completes(&mut world, "bo", "task-2").unwrap().unwrap();
+
+    assert!(
+        munus_kernel::saying::set::open(&at_half),
+        "half of two copies counted is no majority"
+    );
+    assert_eq!(
+        munus_kernel::saying::set::tally(&at_half).counted,
+        [principal("ana")]
+    );
+    let Some(Set::Closed(closed)) = set(&world, &id("set-1")) else {
+        panic!("no set closed");
+    };
+    assert_eq!(closed.ending, Ending::Completed);
+    assert_eq!(closed.tally.counted, [principal("ana"), principal("bo")]);
+}
+
 /// Every copy ended with the line not met closes the set `refused` with its default, at once; under
 /// `none` it stays open, to run to its deadline.
 ///
