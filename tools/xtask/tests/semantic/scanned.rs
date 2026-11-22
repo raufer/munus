@@ -12,18 +12,19 @@ use super::{PERCH, holding, run};
 
 /// What perch's scan prints for the change since `abc`, recorded field by
 /// field from the records its package writes, never from a call: a read of
-/// `f`, which holds `why` 20%, `doc` 20% and `bare` 60% sure, and a check of
-/// `scenario` at line 12 of `t`, 93% sure of a break.
+/// `f`, which holds `why` 20%, `doc` 20%, `bare` 60%, `edge` 25%, `past` 49%
+/// and `under` 51% sure, and a check of `scenario` at line 12 of `t`, 93%
+/// sure of a break.
 const RECORDED: &str = r#"{
-  "run": {"id": "r1", "status": "done", "revision": "abc", "model": "jev-1.14.0", "methods": 1, "rules": 4, "filters": [{"key": "type", "value": "lint"}]},
+  "run": {"id": "r1", "status": "done", "revision": "abc", "model": "jev-1.14.0", "methods": 1, "rules": 7, "filters": [{"key": "type", "value": "lint"}]},
   "issues": [
     {
       "type": "read", "at": "2026-11-22T12:00:00.000Z", "id": "5a623390", "run_id": "r1",
       "root": "/r", "github": null, "revision": "abc", "method": "tools/a.rs::f",
       "path": "tools/a.rs", "name": "f", "line": 3, "end_line": 9, "hash": "h1", "risk": 0.4,
       "model": "jev-1.14.0", "answers_set": "0123456789abcdef",
-      "answer_hashes": {"bare": "q1", "doc": "q2", "why": "q3"},
-      "bare": 0.6, "doc": 0.2, "why": 0.2,
+      "answer_hashes": {"bare": "q1", "doc": "q2", "edge": "q5", "past": "q6", "under": "q7", "why": "q3"},
+      "bare": 0.6, "doc": 0.2, "edge": 0.25, "past": 0.49, "under": 0.51, "why": 0.2,
       "callees": [], "callers": [], "metrics": {"risk_score": 0.4}, "file": {}
     },
     {
@@ -38,8 +39,9 @@ const RECORDED: &str = r#"{
   "usage": {"jev-1.14.0": {"requests": 4, "input": 1200, "output": 40, "billedNanos": 300000, "cost": 0.0003}}
 }"#;
 
-/// `doc`'s `min`, a map whose prefix of the read's model asks 90%.
-const BY_MODEL: &str = "  min:\n    default: 60\n    jev-1: 90\n";
+/// `doc`'s `min`, a map with two prefixes of the read's model: the longer
+/// asks 90%, the shorter 75%, and no prefix 60%.
+const BY_MODEL: &str = "  min:\n    default: 60\n    jev-1: 75\n    jev-1.14: 90\n";
 
 /// The scan's command line, as the tool shows it.
 const SCAN: &str = "node /r/.perch/node_modules/@lakeday/perch/bin/perch.mjs scan --since abc --filter type=lint --json --out /r/target/xtask/semantic/change";
@@ -48,8 +50,8 @@ const SCAN: &str = "node /r/.perch/node_modules/@lakeday/perch/bin/perch.mjs sca
 /// recorded answer, and what the refusal says the issue lacks.
 type Plant = (&'static str, fn(&mut Value), &'static str);
 
-/// The tree of the four rules the recorded answer names, with `doc`'s `min`
-/// as given, each rule with a breach and a hold.
+/// The tree of the seven rules the recorded answer names, with `doc`'s
+/// `min` as given, each rule with a breach and a hold.
 fn tree(doc: &str) -> Vec<(&'static str, String)> {
     let rule = |name: &str, min: &str| {
         format!(
@@ -59,10 +61,13 @@ fn tree(doc: &str) -> Vec<(&'static str, String)> {
     let mut files = vec![
         (".perch/rules/bare.yaml", rule("bare", "")),
         (".perch/rules/doc.yaml", rule("doc", doc)),
+        (".perch/rules/edge.yaml", rule("edge", "  min: 75\n")),
+        (".perch/rules/past.yaml", rule("past", "")),
         (
             ".perch/rules/scenario.yaml",
             rule("scenario", "  min: 70\n"),
         ),
+        (".perch/rules/under.yaml", rule("under", "")),
         (".perch/rules/why.yaml", rule("why", "  min: 70\n")),
     ];
     for (path, label, unit) in [
@@ -70,6 +75,12 @@ fn tree(doc: &str) -> Vec<(&'static str, String)> {
         (".perch/cases/bare/good.toml", "holds", "good"),
         (".perch/cases/doc/bad.toml", "breach", "bad"),
         (".perch/cases/doc/good.toml", "holds", "good"),
+        (".perch/cases/edge/bad.toml", "breach", "bad"),
+        (".perch/cases/edge/good.toml", "holds", "good"),
+        (".perch/cases/past/bad.toml", "breach", "bad"),
+        (".perch/cases/past/good.toml", "holds", "good"),
+        (".perch/cases/under/bad.toml", "breach", "bad"),
+        (".perch/cases/under/good.toml", "holds", "good"),
         (".perch/cases/scenario/bad.toml", "breach", "bad"),
         (".perch/cases/scenario/good.toml", "holds", "good"),
         (".perch/cases/why/bad.toml", "breach", "bad"),
@@ -98,21 +109,26 @@ fn scanned(doc: &str, answer: &str) -> (super::Run, Vec<String>) {
 
 /// A scan's issues are read in both of perch's shapes, each rule's break past its floor.
 ///
-/// Scenario: the rules `bare` with no `min`, `doc` with a `min` of 90% for
-/// the models whose id starts `jev-1`, and `why` and `scenario` at 70%, the
-/// change since `abc` touching `tools/a.rs` and `tools/b.rs`; perch's scan
-/// answers as recorded: a read of `f` that holds `why` 20% sure, `doc` 20%
-/// and `bare` 60%, and a check of `scenario` 93% sure of a break at line 12
-/// of `t`.
+/// Scenario: the rules `bare`, `past` and `under` with no `min`; `doc`,
+/// whose `min` asks 90% of the models whose id starts `jev-1.14` and 75% of
+/// those that start `jev-1`, two prefixes of the read's model; `edge` at
+/// 75%; and `why` and `scenario` at 70%; the change since `abc` touching
+/// `tools/a.rs` and `tools/b.rs`. Perch's scan answers as recorded: a read
+/// of `f` that holds `why` 20% sure, `doc` 20%, `bare` 60%, `edge` 25%,
+/// `past` 49% and `under` 51%, and a check of `scenario` 93% sure of a
+/// break at line 12 of `t`. Perch raises a break strictly past its floor
+/// (`issue.probability <= issue.floor` is passed over in its `issues`).
 ///
 /// Expected behavior:
 /// - `cargo xtask semantic --base abc --format github` exits 0 and prints
 ///   no line on standard output;
-/// - its standard error holds the `::warning` of `why` at `tools/a.rs` line
-///   3, 80% sure, and of `scenario` at `tools/b.rs` line 12, 93% sure,
-///   whole, and the note of two breaks and what perch billed;
-/// - `doc` at 80%, under its floor of 90% for the read's model, and `bare`
-///   at 40%, under perch's own 50%, give no line;
+/// - its standard error holds the `::warning` of `past` at `tools/a.rs`
+///   line 3, 51% sure, just past perch's own 50%, of `why` there, 80% sure,
+///   and of `scenario` at `tools/b.rs` line 12, 93% sure, each whole, and
+///   the note of three breaks and what perch billed;
+/// - `doc` at 80%, under the 90% of the longer prefix, `edge` at 75%,
+///   exactly its floor, `under` at 49%, just under perch's own 50%, and
+///   `bare` at 40% give no line;
 /// - perch runs once, the scan, and no case is judged.
 #[test]
 fn a_scan_s_issues_are_read_in_both_of_perch_s_shapes_each_rule_past_its_floor() {
@@ -125,12 +141,15 @@ fn a_scan_s_issues_are_read_in_both_of_perch_s_shapes_each_rule_past_its_floor()
         ran.err,
         [
             format!(
+                "::warning file=tools/a.rs,line=3,title=past::Perch judges that `f` breaks the rule `past`, 51%25 sure. {fix}"
+            ),
+            format!(
                 "::warning file=tools/a.rs,line=3,title=why::Perch judges that `f` breaks the rule `why`, 80%25 sure. {fix}"
             ),
             format!(
                 "::warning file=tools/b.rs,line=12,title=scenario::Perch judges that `t` breaks the rule `scenario`, 93%25 sure. {fix}"
             ),
-            "note: perch judged the change since `abc`: 2 break(s); 4 request(s) of `jev-1.14.0`, $0.0003.".to_owned(),
+            "note: perch judged the change since `abc`: 3 break(s); 4 request(s) of `jev-1.14.0`, $0.0003.".to_owned(),
         ]
     );
     assert_eq!(
@@ -143,9 +162,9 @@ fn a_scan_s_issues_are_read_in_both_of_perch_s_shapes_each_rule_past_its_floor()
 ///
 /// Scenario: the recorded answer with one plant at a time: the read's `line`
 /// taken out; its answer of `why` written as text; the check's `lint`
-/// without `broken`; the read's `why` at 90%, so that it holds no break past
-/// a floor; and, unplanted, over a tree whose `doc` states its `min` as a
-/// word. What varies is the plant and the words of the refusal.
+/// without `broken`; the read's `why` and `past` at 90%, so that it holds no
+/// break past a floor; and, unplanted, over a tree whose `doc` states its
+/// `min` as a word. What varies is the plant and the words of the refusal.
 ///
 /// Expected behavior:
 /// - each run exits 2 and prints no line on standard output;
@@ -191,8 +210,10 @@ fn an_issue_missing_what_a_break_needs_refuses_the_whole_answer_and_never_reads_
         (
             BY_MODEL,
             |answer| {
-                if let Some(why) = answer.pointer_mut("/issues/0/why") {
-                    *why = Value::from(0.9);
+                for broken in ["/issues/0/why", "/issues/0/past"] {
+                    if let Some(holds) = answer.pointer_mut(broken) {
+                        *holds = Value::from(0.9);
+                    }
                 }
             },
             "issue 1 of 2 that holds no break of a rule of `.perch/rules/` past its floor",
