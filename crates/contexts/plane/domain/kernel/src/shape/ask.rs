@@ -208,6 +208,9 @@ questions! {
     /// When the last value of a signal came, for what it names: a heartbeat for a
     /// registration, progress or a wait (§1.3).
     Signal, signal: (crate::shape::ledger::Signal, crate::shape::ledger::Id) => Option<crate::shape::ledger::Time>;
+    /// When the last work under a hold came: the latest admitted act that named it as its
+    /// capacity or its custody, as the plane keeps it beside the ledger (§3.2).
+    Worked, worked: crate::shape::ledger::Id => Option<crate::shape::ledger::Time>;
     /// A registration's two cursors at a seat, taken through and shown through (§4.6).
     Cursor, cursor: (crate::shape::ledger::Id, crate::shape::seats::Seat)
         => (Option<crate::shape::turn::Cursor>, Option<crate::shape::turn::Cursor>);
@@ -427,6 +430,10 @@ pub struct Verdict {
     /// The last value of each signal the verdict rested on, by what it names: its commit
     /// lands only while each is unchanged, since a signal moves no revision (§1.3).
     pub signals: Vec<(Signal, Id, Time)>,
+    /// The work under a hold that the act is, where it is admitted and names a binding as its
+    /// capacity or its custody: kept beside the ledger by its commit, with the hold's next due
+    /// time (§3.2).
+    pub worked: Option<crate::shape::seats::Worked>,
 }
 
 impl Verdict {

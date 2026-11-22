@@ -399,3 +399,76 @@ fn a_renewal_serves_no_crossing_and_a_new_start_crosses_as_a_new_hold() {
     assert_eq!(started(None), unserved);
     assert_eq!(started(Some(Generation(2))), unserved);
 }
+
+/// A take made as a seat its taker no longer attends is refused `not_holder` with nothing recorded,
+/// though it presents an incarnation below its seat's hold at the place and an end is due there.
+///
+/// Scenario: `desk` has two places under a lease of 100 that work breaks and no heartbeat keeps
+/// alive; bo binds `desk/x` as `agent/bo` at 70, and cy binds it as `agent/cy` at 700; at 790, when
+/// bo's binding ran out at 170, cy releases his registration and takes `desk/x` as `agent/cy`,
+/// presenting the incarnation 0 (§8.1: step 3, `p` must attend `a`, before steps 4 and 5).
+///
+/// Expected behavior:
+/// - the take is refused `not_holder`;
+/// - it records nothing.
+#[test]
+fn a_take_as_a_seat_not_attended_is_refused_not_holder_before_it_is_superseded() {
+    use munus_kernel::acts::{Releasing, rule::Rule};
+    let mut world = crate::saying::world::World::default();
+    let mut desk = crate::talk::declaration();
+    desk.keys = false;
+    desk.places = Some(munus_kernel::shape::seats::Places {
+        lower: 1,
+        upper: Some(2),
+    });
+    desk.lease = Some(munus_kernel::shape::seats::Lease {
+        silence: Time(100),
+        breaks: munus_kernel::shape::seats::Breaks::Work,
+    });
+    desk.keepalive = Some(false);
+    for (named, declared) in [("agent", crate::talk::declaration()), ("desk", desk)] {
+        let declaration = declared;
+        world.must(
+            "owner",
+            None,
+            Stated::Rule(Rule::Role {
+                name: name(named),
+                declaration,
+            }),
+        );
+    }
+    let seat_take = |point: &str, incarnation: Option<u64>| {
+        let seat = seat(if point == "x" { "desk" } else { "agent" }, point);
+        Stated::Take(Taking::Seat(Take {
+            seat,
+            incarnation: incarnation.map(Generation),
+        }))
+    };
+    world.must("bo", None, seat_take("bo", None));
+    let registered = world.must("cy", None, seat_take("cy", None));
+    world.now = Time(70);
+    world.must("bo", Some(seat("agent", "bo")), seat_take("x", None));
+    world.now = Time(700);
+    world.must("cy", Some(seat("agent", "cy")), seat_take("x", None));
+    world.now = Time(790);
+    let hold = registered
+        .act
+        .ok()
+        .and_then(|entry| entry.effects.first().map(|effect| effect.fact.clone()))
+        .unwrap();
+    let release = munus_kernel::seats::end::Release { hold };
+    world.must(
+        "cy",
+        Some(seat("agent", "cy")),
+        Stated::Release(Releasing::Hold(release)),
+    );
+    let before = world.state.entries.len();
+
+    let came = world.act("cy", Some(seat("agent", "cy")), seat_take("x", Some(0)));
+
+    assert_eq!(
+        came.map(|came| came.map(|_| ()).map_err(|refusal| refusal.code)),
+        Ok(Err(name("not_holder")))
+    );
+    assert_eq!(world.state.entries.len(), before);
+}

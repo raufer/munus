@@ -104,6 +104,7 @@ pub fn lending() -> Answers {
         );
     }
     world.put::<kind::Role>(name("team"), Some(team()));
+    world.put::<kind::Worked>(Id("hold-7".to_owned()), None);
     world.put::<kind::Held>(
         ana,
         vec![
