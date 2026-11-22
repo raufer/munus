@@ -14,7 +14,7 @@ The crate `store-embedded`, an adapter of the plane: it imports `store` and `ker
 - **A keep is one transaction that may move a due time; every other call beside the ledger is one statement.** Held by the suite and `src/courier/tests.rs`.
 - **A read by overlap or by due time searches an index, never scans,** so it costs what it finds. Held by the suite and the tests of `cover` and `courier`.
 - **A landed migration never changes and none after the third drops; a file at another version is refused,** because a file keeps what it made. Held by `src/schema.rs`.
-- **Keys keep `src/keys.rs`'s form; the time never goes back past the latest kept.** Held by their tests.
+- **Keys keep `store::kept`'s form; the time never goes back past the latest kept.** Held by their tests.
 
 ## Commands
 

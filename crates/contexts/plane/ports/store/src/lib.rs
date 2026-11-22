@@ -36,6 +36,10 @@
 //! Migrations are no call: each adapter carries its own, with its schema's version. The
 //! format of an export is one for every adapter, and is stated with the first adapter that
 //! writes it.
+//!
+//! What every store keeps alike, and that names no database, is [`kept`]: the form each key is
+//! kept in, the rows and searches of the index by overlap, and the checks of a step's form in
+//! the port's order, which each adapter takes in place of writing them again.
 
 mod anchor;
 mod beside;
@@ -43,6 +47,7 @@ mod capability;
 mod courier;
 mod error;
 mod followers;
+pub mod kept;
 mod ledger;
 mod operator;
 
