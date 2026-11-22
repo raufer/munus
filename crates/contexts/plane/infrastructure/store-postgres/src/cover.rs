@@ -14,6 +14,9 @@ use store::Error;
 use store::kept::cover::{Cover, Seek, seeks};
 use tokio_postgres::types::{ToSql, Type};
 
+use crate::Postgres;
+use crate::flight::Parameters;
+
 /// The facts found by one search: the head of every statement of a read by overlap.
 const FOUND: &str = "SELECT fact.id, fact.written FROM {s}.{table} AS covered
     JOIN {s}.fact ON fact.space = covered.space AND fact.id = covered.fact
@@ -373,6 +376,57 @@ impl Columns {
             }
         }
     }
+}
+
+/// Returns the statements that write what a step's facts cover, a statement for each kind of
+/// region a fact covers: a commit's, and an import's or a restore's for each space.
+pub(crate) fn written<'a>(
+    store: &Postgres,
+    space: &'a Vec<u8>,
+    covers: &'a Columns,
+) -> Vec<(String, Parameters<'a>)> {
+    let mut statements = Vec::new();
+    for (text, points) in [(SEATS, &covers.seats), (PREFIXES, &covers.prefixes)] {
+        if !points.fact.is_empty() {
+            statements.push((
+                store.sql(text),
+                vec![
+                    (space as &(dyn ToSql + Sync), Type::BYTEA),
+                    (&points.fact, Type::BYTEA_ARRAY),
+                    (&points.role, Type::BYTEA_ARRAY),
+                    (&points.text, Type::BYTEA_ARRAY),
+                    (&points.within, Type::BYTEA_ARRAY),
+                    (&points.number, Type::INT8_ARRAY),
+                ],
+            ));
+        }
+    }
+    let intervals = &covers.intervals;
+    if !intervals.fact.is_empty() {
+        statements.push((
+            store.sql(INTERVALS),
+            vec![
+                (space as &(dyn ToSql + Sync), Type::BYTEA),
+                (&intervals.fact, Type::BYTEA_ARRAY),
+                (&intervals.role, Type::BYTEA_ARRAY),
+                (&intervals.within, Type::BYTEA_ARRAY),
+                (&intervals.fork, Type::INT8_ARRAY),
+                (&intervals.first, Type::INT8_ARRAY),
+                (&intervals.last, Type::INT8_ARRAY),
+            ],
+        ));
+    }
+    if !covers.every.0.is_empty() {
+        statements.push((
+            store.sql(EVERY),
+            vec![
+                (space as &(dyn ToSql + Sync), Type::BYTEA),
+                (&covers.every.0, Type::BYTEA_ARRAY),
+                (&covers.every.1, Type::BYTEA_ARRAY),
+            ],
+        ));
+    }
+    statements
 }
 
 #[cfg(test)]

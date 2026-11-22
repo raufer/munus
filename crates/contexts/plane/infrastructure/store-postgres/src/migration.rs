@@ -32,6 +32,10 @@
 //! | `refusal` | each count of refusals, by code, rule and author |
 //! | `last_able` | the last time the plane could admit anything, for each space |
 //!
+//! The third makes the index `fact_due` on the facts that have a due time, by that time alone,
+//! which serves what is due in every space. The fourth keeps each follower's saved cursor, in the
+//! table `cursor`, by its space and its follower.
+//!
 //! The table `version` is made apart, before every migration and in the same transaction, so
 //! that two openings at once of one schema wait on its lock (`schema`).
 
@@ -136,8 +140,17 @@ const BESIDE: &[&str] = &[
     "CREATE TABLE {s}.last_able (space bytea PRIMARY KEY, at bigint NOT NULL)",
 ];
 
+/// The third migration: what is due in every space, by its due time.
+const DUE: &[&str] = &["CREATE INDEX fact_due ON {s}.fact (due) WHERE due IS NOT NULL"];
+
+/// The fourth migration: each follower's saved cursor.
+const CURSOR: &[&str] = &["CREATE TABLE {s}.cursor (
+        space bytea NOT NULL, follower bytea NOT NULL, generation bigint NOT NULL,
+        revision bigint NOT NULL, PRIMARY KEY (space, follower)
+    )"];
+
 /// Every migration, in the order it is applied, each its statements in order.
-pub(crate) const MIGRATIONS: [&[&str]; 2] = [PATH, BESIDE];
+pub(crate) const MIGRATIONS: [&[&str]; 4] = [PATH, BESIDE, DUE, CURSOR];
 
 /// Returns the version of the schema the store reads: the number of its migrations.
 pub(crate) fn version() -> i64 {
@@ -165,7 +178,12 @@ mod tests {
     /// A database keeps what its migrations made, so a migration that has landed never changes:
     /// a change to a statement's text, a space or a comment included, changes its hash here and
     /// fails the test that holds it. A migration added at the end of the list adds its hash here.
-    const LANDED: [u64; 2] = [0xf944_898f_ce21_c1df, 0x5710_0796_dd96_5342];
+    const LANDED: [u64; 4] = [
+        0xf944_898f_ce21_c1df,
+        0x5710_0796_dd96_5342,
+        0xd86b_c84f_7a11_9794,
+        0x0f0d_aa53_d550_b902,
+    ];
 
     /// Returns the 64-bit FNV-1a hash of a migration's statements, each followed by a new line.
     fn hashed(statements: &[&str]) -> u64 {
@@ -249,7 +267,7 @@ mod tests {
     /// - each is quoted in double quotes, a double quote within it doubled;
     /// - the statement names the quoted schema where the template marks it, and nothing else of
     ///   it changes;
-    /// - the store reads version 2, the number of its migrations.
+    /// - the store reads version 4, the number of its migrations.
     #[test]
     fn a_schema_s_name_is_one_quoted_identifier_whatever_it_holds_and_every_statement_names_it() {
         let names = ["munus", "Munus", "a\"; DROP TABLE x; --", "two words"];
@@ -271,6 +289,6 @@ mod tests {
             PATH[1].replace(SCHEMA, "\"a\"\"; DROP TABLE x; --\"")
         );
         assert!(statement.starts_with("INSERT INTO \"a\"\"; DROP TABLE x; --\".era"));
-        assert_eq!(version(), 2);
+        assert_eq!(version(), 4);
     }
 }

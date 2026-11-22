@@ -157,6 +157,16 @@ impl Schema {
         let client = handle(&self.shared).await?;
         Ok(Postgres::on(Arc::clone(&self.shared), Mutex::new(client)))
     }
+
+    /// Returns a handle on a store made before, as [`Schema::at`] and then [`Schema::open`] give
+    /// one, through the one connection that opens it: the opening of a child of the kill harness,
+    /// which starts again at every kill.
+    #[cfg(test)]
+    pub(crate) async fn opened(url: &str, schema: &str) -> Result<Postgres, Unopened> {
+        let shared = Arc::new(shared(url, schema)?);
+        let client = handle(&shared).await?;
+        Ok(Postgres::on(shared, Mutex::new(client)))
+    }
 }
 
 /// Returns what a place shares, for the database `url` names and the schema given, on the
