@@ -19,7 +19,8 @@ use crate::shape::turn::{Item, Served};
 
 /// A `send` to one seat (§4.2, §7, §10): its address, the digest of its content, which the plane
 /// compares and never reads, the deadline its author stated, the budget it gives its task on each
-/// meter (§1.5), what it said of its turn and the parent it named.
+/// meter (§1.5), what it said of its turn and the parent it named, and the time its author stated
+/// as its expiry, should it wait at a gate (§5).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Send {
     /// The seat it is to.
@@ -28,6 +29,9 @@ pub struct Send {
     pub content: Digest,
     /// The deadline its author stated, where it stated one.
     pub deadline: Option<Time>,
+    /// The time its author stated as its expiry, where it stated one: when it expires, should a
+    /// rule gate it (§5).
+    pub expires: Option<Time>,
     /// The amount it gives its task on each meter it names, in the order it names them.
     pub budget: Vec<(Meter, Amount)>,
     /// What it said of its turn, where it said anything (§10).

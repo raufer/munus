@@ -70,6 +70,7 @@ fn prefixed(lease: Option<Lease>) -> (World, Live) {
             to: seat("review", "a/x"),
             content: Digest("x".to_owned()),
             deadline: None,
+            expires: None,
             budget: Vec::new(),
             turn: None,
             parent: None,

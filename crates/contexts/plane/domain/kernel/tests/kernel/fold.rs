@@ -160,6 +160,7 @@ fn opened() -> send::Opened {
             to: seat("agent", "bo"),
             content: Digest("x".to_owned()),
             deadline: None,
+            expires: None,
             budget: Vec::new(),
             turn: None,
             parent: None,

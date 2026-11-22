@@ -22,6 +22,7 @@ fn budgeted(budget: &[(&str, i64)]) -> Made {
             to: seat("agent", "bo"),
             content: Digest("x".to_owned()),
             deadline: None,
+            expires: None,
             budget: budget
                 .iter()
                 .map(|(meter, amount)| (Meter(name(meter)), Amount(*amount)))
