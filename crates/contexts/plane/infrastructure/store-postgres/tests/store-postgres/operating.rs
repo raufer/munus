@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the operator's calls do that the suite does not ask: a backup's bytes, the bytes a
 //! restore and an import each take, the entries' trigger after a restore, what waits beside a
-//! restore and in which order its locks are taken, a backup beside a commit, and a restore by a
-//! role that does not own the store's tables.
+//! restore and in which order its locks are taken, a backup beside a commit, a restore by a role
+//! that does not own the store's tables, and the store's time across a restore and an import.
 
 use std::sync::Arc;
 
@@ -11,6 +11,7 @@ use store::kept::export::{self, Kind};
 use store::records::{self, Field, Format};
 use store::{Appended, Beside, By, Era, Error, Kept, Ledger, Operator, Sink, Supply};
 use tokio_postgres::Client;
+use tokio_postgres::types::Type;
 
 use crate::factory::{connected, named, opened, quoted, runtime, url, waiting};
 use crate::fixture::{head, home, name, step};
@@ -486,5 +487,77 @@ fn a_restore_by_a_role_that_does_not_own_the_store_s_tables_is_unavailable() {
         let read = read.unwrap();
         assert_eq!((read.era, read.head, read.rows.len()), (Era(0), head(1), 1));
         assert_eq!(refused_after, refused());
+    });
+}
+
+/// Sets the time a store's schema keeps as the latest it gave, as a clock that ran back leaves it
+/// ahead of the database's.
+async fn kept_at(client: &Client, word: &str, latest: i64) {
+    let statement = format!("UPDATE {}.clock SET latest = $1", quoted(&named(word, 0)));
+    client
+        .query_typed(&statement, &[(&latest, Type::INT8)])
+        .await
+        .unwrap();
+}
+
+/// The store's time never goes back across a restore or an import: the later of the store's and
+/// the one the bytes bring stands.
+///
+/// Scenario: stores on a real Postgres whose kept time a connection of the tests sets ahead of the
+/// database's clock, as a clock that ran back leaves it. One store, its time a day ahead, gives a
+/// backup and an export; its time is then set a week ahead and it is restored from its backup. A
+/// new store is restored from the backup; a new store imports the export; and a new store, its time
+/// a week ahead, imports the export (§1.1). What varies is which of the two times is the later.
+///
+/// Expected behavior:
+/// - the store restored while a week ahead gives the week, its own;
+/// - the new store restored from the backup, and the new store that imports, give the day the
+///   bytes bring;
+/// - the new store that imports while a week ahead gives the week, its own.
+#[test]
+fn the_store_s_time_never_goes_back_across_a_restore_or_an_import() {
+    runtime().block_on(async {
+        let admin = connected().await;
+        let clock = admin
+            .query_typed_one(
+                "SELECT floor(extract(epoch FROM clock_timestamp()))::bigint",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get::<_, i64>(0);
+        let (day, week) = (clock + 86_400, clock + 604_800);
+        let (_one, store) = opened("clock_back").await;
+        let (_two, restored) = opened("clock_restored").await;
+        let (_three, imported) = opened("clock_imported").await;
+        let (_four, ahead) = opened("clock_ahead").await;
+        store.commit(step(0, &["one"])).await.unwrap();
+        kept_at(&admin, "clock_back", day).await;
+        let (mut backup, mut exported) = (Bytes::default(), Bytes::default());
+        store.backup(&mut backup).await.unwrap();
+        store.export(&mut exported).await.unwrap();
+        kept_at(&admin, "clock_back", week).await;
+        kept_at(&admin, "clock_ahead", week).await;
+
+        store.restore(&mut supply(&backup.0), Era(1)).await.unwrap();
+        restored
+            .restore(&mut supply(&backup.0), Era(1))
+            .await
+            .unwrap();
+        imported
+            .import(&mut supply(&exported.0), Era(1))
+            .await
+            .unwrap();
+        ahead
+            .import(&mut supply(&exported.0), Era(1))
+            .await
+            .unwrap();
+        let mut times = Vec::new();
+        for each in [&store, &restored, &imported, &ahead] {
+            times.push(each.time().await.unwrap().0);
+        }
+
+        let at = |seconds: i64| u64::try_from(seconds).unwrap();
+        assert_eq!(times, [at(week), at(day), at(day), at(week)]);
     });
 }

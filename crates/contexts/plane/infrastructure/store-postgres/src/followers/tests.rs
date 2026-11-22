@@ -5,7 +5,7 @@
 use tokio_postgres::types::{ToSql, Type};
 
 use super::FEED;
-use crate::courier::tests::{Node, loaded, nodes, planned, read, reads};
+use crate::courier::tests::{Node, dropped, loaded, nodes, planned, read, reads};
 use crate::scratch::{connected, made, named, quoted, runtime};
 
 /// The feed reads a page of entries by the entries' primary key and each one's content by one
@@ -39,6 +39,7 @@ fn the_feed_reads_a_page_by_the_entries_key_and_each_content_by_one_probe() {
         ];
 
         let feed = nodes(&planned(&client, &schema, FEED, &values).await);
+        dropped(&client, &schema).await;
 
         let whole: Vec<&Node> = feed.iter().filter(|node| node.kind == "Seq Scan").collect();
         assert_eq!(whole, Vec::<&Node>::new());

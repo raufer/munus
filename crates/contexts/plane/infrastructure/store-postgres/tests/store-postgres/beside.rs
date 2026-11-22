@@ -4,11 +4,11 @@
 //! can make, kept and found in the order of its bytes; and the read by due time and a signal's
 //! move of a due time, held before the store built the courier's group, which holds both now.
 
-use kernel::shape::ledger::{Id, Signal, Space, Time};
+use kernel::shape::ledger::{Bookmark, Generation, Id, Revision, Signal, Space, Time};
 use kernel::shape::parties::Party;
 use kernel::shape::seats::Region;
 use store::kept::keys;
-use store::{Beside, By, Commit, Courier, Due, Feed, Followers, Kept, Keys, Ledger, Read};
+use store::{Beside, By, Commit, Courier, Due, Error, Feed, Followers, Kept, Keys, Ledger, Read};
 
 use crate::factory::{connected, named, opened, quoted, runtime};
 use crate::fixture::{fact, head, home, name, seat, step};
@@ -298,5 +298,48 @@ fn a_limit_past_a_bigint_gives_every_item_due_and_every_entry_fed() {
             Feed::TooOld => Vec::new(),
         };
         assert_eq!(at, [head(1), head(2)]);
+    });
+}
+
+/// A cursor past 2^63 names no entry, so the feed from it is too old, and it is never saved.
+///
+/// Scenario: a store on a real Postgres whose space holds one step of two entries; the feed is
+/// read from cursors whose generation, or revision, is 2^63, which no entry the store keeps can
+/// name; a follower saves its cursor at the step's head, then one whose revision is 2^63.
+///
+/// Expected behavior:
+/// - the feed from each cursor past 2^63 says that the cursor is too old, and from the step's
+///   first entry gives its second;
+/// - the save of the cursor past 2^63 is refused as `too_large`, and the follower's cursor stays at
+///   the step's head.
+#[test]
+fn a_cursor_past_2_63_is_too_old_to_feed_from_and_never_saved() {
+    runtime().block_on(async {
+        let (_place, store) = opened("cursors").await;
+        store.commit(step(0, &["one", "two"])).await.unwrap();
+        let past = 1_u64 << 63;
+        let at = |generation, revision| Bookmark {
+            generation: Generation(generation),
+            revision: Revision(revision),
+        };
+        let follower = name("follower");
+
+        let fed = [
+            store.feed(&home(), at(past, 1), 10).await,
+            store.feed(&home(), at(1, past), 10).await,
+        ];
+        let from_first = store.feed(&home(), head(1), 10).await.unwrap();
+        store.save(&follower, &home(), head(2)).await.unwrap();
+        let saved = store.save(&follower, &home(), at(1, past)).await;
+        let kept = store.cursor(&follower, &home()).await;
+
+        assert_eq!(fed, [Ok(Feed::TooOld), Ok(Feed::TooOld)]);
+        let given = match from_first {
+            Feed::Entries(entries) => entries.iter().map(|entry| entry.at).collect(),
+            Feed::TooOld => Vec::new(),
+        };
+        assert_eq!(given, [head(2)]);
+        assert_eq!(saved, Err(Error::TooLarge));
+        assert_eq!(kept, Ok(Some(head(2))));
     });
 }

@@ -151,6 +151,15 @@ async fn plans(client: &Client, schema: &str) -> [Vec<Node>; 3] {
     ]
 }
 
+/// Drops a plan test's schema and its 100,000 rows of each table once the plans are read, so that
+/// a database the tests are given does not fill with them.
+pub(crate) async fn dropped(client: &Client, schema: &str) {
+    client
+        .query_typed(&format!("DROP SCHEMA {schema} CASCADE"), &[])
+        .await
+        .unwrap();
+}
+
 /// Every statement of the due list is a search by the index it is written for, and none reads a
 /// table of the ledger whole.
 ///
@@ -178,6 +187,7 @@ fn every_statement_of_the_due_list_is_a_search_by_the_index_it_is_written_for() 
         let schema = quoted(&name);
         loaded(&client, &schema).await;
         let [due_list, by_due, moved] = plans(&client, &schema).await;
+        dropped(&client, &schema).await;
 
         let whole: Vec<&Node> = [&due_list, &by_due, &moved]
             .into_iter()
