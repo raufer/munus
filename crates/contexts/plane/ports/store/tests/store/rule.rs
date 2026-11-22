@@ -363,3 +363,100 @@ fn the_first_checkpoint_may_be_numbered_zero() {
     };
     assert_eq!(after, Ok(expected));
 }
+
+/// The least number an anchor holds no value at: 2^63, past what a store's integer holds.
+const PAST: u64 = 1 << 63;
+
+/// An advance that names a value not below 2^63, of any kind, is refused as too large.
+///
+/// Scenario: an anchor at era 3, with space `a` at generation 2, its count of tasks at 7 and its
+/// highest revision issued at 9, is advanced, each time apart, to an era of 2^63, `a`'s generation
+/// at 2^63, `a`'s count of tasks at 2^63, `a`'s highest revision issued at 2^63, and `a`'s count of
+/// sets at the greatest number of 64 bits; and to era 2^63 − 1.
+///
+/// Expected behavior:
+/// - the five advances past the bound are refused with `TooLarge`;
+/// - the advance to era 2^63 − 1 moves the era there, and nothing else.
+#[test]
+fn an_advance_that_names_a_value_not_below_2_63_is_refused_as_too_large() {
+    let past = [
+        Advance {
+            era: Some(Era(PAST)),
+            ..Advance::default()
+        },
+        Advance {
+            generations: vec![(space("a"), Generation(PAST))],
+            ..Advance::default()
+        },
+        Advance {
+            counts: vec![count("a", "task", PAST)],
+            ..Advance::default()
+        },
+        Advance {
+            issued: vec![(space("a"), Revision(PAST))],
+            ..Advance::default()
+        },
+        Advance {
+            counts: vec![count("a", "set", u64::MAX)],
+            ..Advance::default()
+        },
+    ];
+    let last = Advance {
+        era: Some(Era(PAST - 1)),
+        ..Advance::default()
+    };
+
+    let answers = past.map(|advance| held().advanced(&advance));
+    let at_the_last = held().advanced(&last);
+
+    assert_eq!(answers, [const { Err(Error::TooLarge) }; 5]);
+    let expected = Anchored {
+        era: Era(PAST - 1),
+        ..held()
+    };
+    assert_eq!(at_the_last, Ok(expected));
+}
+
+/// A value past the bound is refused as too large before a value behind is refused as behind.
+///
+/// Scenario: an anchor at era 3, with space `a` at generation 2, is advanced to era 2, which is
+/// behind, and then, in the same advance, `a`'s highest revision issued to 2^63.
+///
+/// Expected behavior:
+/// - the advance is refused with `TooLarge`, not `AdvanceBehind`.
+#[test]
+fn a_value_past_the_bound_is_refused_before_a_value_behind() {
+    let advance = Advance {
+        era: Some(Era(2)),
+        issued: vec![(space("a"), Revision(PAST))],
+        ..Advance::default()
+    };
+
+    let after = held().advanced(&advance);
+
+    assert_eq!(after, Err(Error::TooLarge));
+}
+
+/// A checkpoint numbered not below 2^63 is refused as too large, the first one among them.
+///
+/// Scenario: an anchor that holds checkpoint 5, and one that holds none, each record a checkpoint
+/// numbered 2^63; the one that holds none then records one numbered 2^63 − 1.
+///
+/// Expected behavior:
+/// - both records at 2^63 are refused with `TooLarge`;
+/// - the record at 2^63 − 1 is taken, and nothing else changes.
+#[test]
+fn a_checkpoint_numbered_not_below_2_63_is_refused_as_too_large() {
+    let answers = [
+        held().recorded(checkpoint(PAST)),
+        Anchored::default().recorded(checkpoint(PAST)),
+    ];
+    let last = Anchored::default().recorded(checkpoint(PAST - 1));
+
+    assert_eq!(answers, [Err(Error::TooLarge), Err(Error::TooLarge)]);
+    let expected = Anchored {
+        checkpoint: Some(checkpoint(PAST - 1)),
+        ..Anchored::default()
+    };
+    assert_eq!(last, Ok(expected));
+}

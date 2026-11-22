@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A store that has built nothing: it answers every call of every group as not built (§13), as
-//! an implementation built in parts does, and keeps the name of each call it was asked.
+//! A store that has built nothing: it answers every call of every group, and of the anchor, as
+//! not built (§13), as an implementation built in parts does, and keeps the name of each call it
+//! was asked.
 //!
 //! It implements no clause, is no store, and leaves these tests for no crate. It is the one
 //! backend against which the suite proves that its clauses fail.
@@ -15,8 +16,8 @@ use kernel::shape::parties::Author;
 use munus_store_suite::Factory;
 use munus_store_suite::kills::{Acknowledges, Child, Ended, Ends, Word};
 use store::{
-    Beside, By, Capability, Commit, Courier, Due, Era, Error, Feed, Followers, Kept, Ledger,
-    Operator, Read, Sink, Step, Store, Summed, Supply,
+    Advance, Anchor, Anchored, Beside, By, Capability, Checkpoint, Commit, Courier, Due, Era,
+    Error, Feed, Followers, Kept, Ledger, Operator, Read, Sink, Step, Store, Summed, Supply,
 };
 
 /// The names of the calls a store was asked, in their order, shared with whoever reads them.
@@ -312,6 +313,20 @@ impl Operator for Nothing {
         _: Era,
     ) -> impl Future<Output = Result<Vec<(Space, Bookmark)>, Error>> + Send {
         self.not_built("import")
+    }
+}
+
+impl Anchor for Nothing {
+    fn read(&self) -> impl Future<Output = Result<Anchored, Error>> + Send {
+        self.not_built("anchor read")
+    }
+
+    fn advance(&self, _: Advance) -> impl Future<Output = Result<Anchored, Error>> + Send {
+        self.not_built("advance")
+    }
+
+    fn record(&self, _: Checkpoint) -> impl Future<Output = Result<Anchored, Error>> + Send {
+        self.not_built("record")
     }
 }
 
