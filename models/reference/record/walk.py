@@ -266,9 +266,13 @@ def known(w, raw):
     if raw.get("act") == "answer" and any(m not in w.messages and m not in named for m in after.messages):
         return MESSAGE
     acting = seat_of(raw.get("as"))
+    named = [raw.get("hold"), raw.get("capacity")]
+    place = seat_of(raw.get("seat")) if raw.get("act") == "take" else None
+    if place is not None and place[0] in w.roles:                 # a take names the holds that cover its place
+        named += [bid for bid, b in w.bindings.items()
+                  if b["role"] == place[0] and H.overlaps(w.roles[place[0]]["match"], b["region"], place[1])]
     if acting is not None and not H.acts_as(w, raw["by"], acting) and any(
-            w.bindings.get(bid, {}).get("live") and not after.bindings[bid]["live"]
-            for bid in (raw.get("hold"), raw.get("capacity"))):
+            w.bindings.get(bid, {}).get("live") and not after.bindings[bid]["live"] for bid in named):
         return SEAT
     for bid, b in w.bindings.items():
         d, ended = w.roles[b["role"]], after.bindings.get(bid)
