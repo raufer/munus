@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+label = "holds"
+from = "tree"
+why = "Its first item is asserted through its helper `replayed`, which holds that the replay prints what the real run printed and exits 1, and returns the one finding's head that the test asserts; its second item is the assertion on the printed line. The helper is carried, since perch sees what a test calls."
+unit = "tools/xtask/tests/verify/map/declared.rs::a_pattern_of_members_is_its_own_finding_and_says_no_crate_it_holds_is_left_out"
+
+[[file]]
+path = "tools/xtask/tests/verify/map/declared.rs"
+text = '''
+/// Returns the fake machine of a planted case, and what `verify --fast`
+/// printed in it.
+pub fn planted(case: &str) -> (Fake, Vec<String>) {
+    let mut fake = Fake::clean();
+    let mut printed = Vec::new();
+    for section in case.split("=== ").filter(|section| !section.is_empty()) {
+        let (title, body) = section.split_once('\n').unwrap_or((section, ""));
+        match title {
+            "cargo metadata --format-version 1 --no-deps" => {
+                fake = fake.answering("cargo metadata", exits(0, body));
+            }
+            "verify --fast" => printed = body.lines().map(str::to_owned).collect(),
+            path => fake = fake.with_file(&format!("/r/{path}"), body),
+        }
+    }
+    (fake, printed)
+}
+
+/// Runs `verify --fast` on a planted case, and checks that it printed what
+/// the real run printed, with the exit that earns.
+pub fn replayed(case: &str) -> Vec<String> {
+    let (fake, printed) = planted(case);
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.out, printed);
+    let exit = if printed.is_empty() {
+        Exit::Clean
+    } else {
+        Exit::Findings
+    };
+    assert_eq!(run.exit, exit);
+    heads(&run.out)
+}
+
+/// A pattern of `members` is its own finding, and no crate it holds is called left out.
+///
+/// Scenario: a planted root manifest whose `members` names crates by the
+/// pattern `crates/*/cli`, with its wildcard in the middle, recorded from a real
+/// run.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with one
+///   finding alone, `MAP-002` at `Cargo.toml:12`, and none for a crate that the
+///   pattern holds;
+/// - the finding names the pattern `crates/*/cli`.
+#[test]
+fn a_pattern_of_members_is_its_own_finding_and_says_no_crate_it_holds_is_left_out() {
+    let case = include_str!("../cases/map/map-002-pattern.txt");
+
+    assert_eq!(replayed(case), ["[MAP-002] Cargo.toml:12"]);
+    let (_, printed) = planted(case);
+    assert!(printed[0].contains("by the pattern `crates/*/cli`"));
+}
+'''

@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+label = "holds"
+from = "tree"
+why = "It holds no `//` comment in its body, which the rule says satisfies it."
+unit = "tools/xtask/src/ci/verdict.rs::unsuccessful"
+
+[[file]]
+path = "tools/xtask/src/ci/verdict.rs"
+text = '''
+/// Says how a job did not succeed, or `None` when it did.
+fn unsuccessful(job: &Job) -> Option<String> {
+    match job.conclusion.as_deref() {
+        Some(SUCCESS) => None,
+        Some("skipped") => {
+            Some("it was skipped: a job that did not run is not a success".to_owned())
+        }
+        Some("cancelled") => Some("it was cancelled before it passed".to_owned()),
+        Some("failure") => Some("it failed".to_owned()),
+        Some(other) => Some(format!("it ended `{other}`, which is not `{SUCCESS}`")),
+        None => Some("it has not ended".to_owned()),
+    }
+}
+'''

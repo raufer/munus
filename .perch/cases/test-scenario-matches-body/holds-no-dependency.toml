@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+label = "holds"
+from = "tree"
+why = "Its scenario names the two pull requests its body builds, and its one item is what both assertions check."
+unit = "tools/xtask/src/ci/plan.rs::a_change_that_touches_no_dependency_is_due_verify_alone"
+
+[[file]]
+path = "tools/xtask/src/ci/plan.rs"
+text = '''
+fn change(paths: &[&str]) -> Change {
+    Change::Known {
+        base: "main".to_owned(),
+        from: "0123456789ab".to_owned(),
+        paths: paths
+            .iter()
+            .map(|path| Changed {
+                path: (*path).to_owned(),
+                deleted: false,
+            })
+            .collect(),
+    }
+}
+
+/// A change that touches no dependency is due `verify` alone, beside
+/// `plan`.
+///
+/// Scenario: two pull requests: one that changes a source file of the wire,
+/// and one that changes `docs/Cargo.lock.md`, whose name only holds that of
+/// the lockfile.
+///
+/// Expected behavior:
+/// - each is due `plan` and `verify`, and not `advisories`.
+#[test]
+fn a_change_that_touches_no_dependency_is_due_verify_alone() {
+    assert_eq!(
+        due("pull_request", None, &change(&["crates/wire/src/lib.rs"])),
+        Ok(vec!["plan", "verify"])
+    );
+    assert_eq!(
+        due("pull_request", None, &change(&["docs/Cargo.lock.md"])),
+        Ok(vec!["plan", "verify"])
+    );
+}
+'''

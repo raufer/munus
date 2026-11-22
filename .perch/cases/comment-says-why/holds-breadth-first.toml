@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: Apache-2.0
+label = "holds"
+from = "tree"
+why = "Its two comments say why: the jobs by id, so that a reorder changes no finding's words; breadth first, so that each job is said to be read by the nearest stated job."
+unit = "tools/xtask/src/release/guarded/reach.rs::reach"
+
+[[file]]
+path = "tools/xtask/src/release/guarded/reach.rs"
+text = '''
+/// The finding of each job of the workflow's `text` that a stated job reads,
+/// at any remove, and that `stated` does not name; and of each publishing job
+/// that downloads every artefact.
+#[must_use]
+pub fn reach(text: &str, stated: &[String]) -> Vec<Finding> {
+    let Ok(document) = parsed::document(text) else {
+        return Vec::new();
+    };
+    // By id, so that which stated job is said to read another does not hang
+    // on the order the jobs are written in: GitHub runs them by `needs`
+    // whatever that order, so a reorder that changes nothing it runs changes
+    // no finding's words.
+    let mut jobs = parsed::jobs(&document);
+    jobs.sort_by_key(|(id, _)| *id);
+    let is_stated = |id: &str| stated.iter().any(|one| one == id);
+    let mut reader: BTreeMap<&str, (&str, &str)> = BTreeMap::new();
+    let mut queue: Vec<&str> = jobs
+        .iter()
+        .map(|(id, _)| *id)
+        .filter(|id| is_stated(id))
+        .collect();
+    let mut seen: Vec<&str> = queue.clone();
+    // Breadth first, so that each job is said to be read by the nearest
+    // stated job that reads it.
+    let mut next = 0;
+    while let Some(&id) = queue.get(next) {
+        next += 1;
+        let Some((_, job)) = jobs.iter().find(|(other, _)| *other == id) else {
+            continue;
+        };
+        for (other, how) in reads(job, &jobs) {
+            if !seen.contains(&other) {
+                seen.push(other);
+                queue.push(other);
+                reader.insert(other, (id, how));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for (id, _) in &jobs {
+        if let Some((by, how)) = reader.get(id).filter(|_| !is_stated(id)) {
+            found.push(Finding::new(
+                LINT,
+                WORKFLOW,
+                parsed::line_of_job(text, id),
+                &format!("The job `{id}` is read by `{by}`, through {how}, and `tools/xtask/src/release/guarded/stated.yml` does not state it: every job that a stated job reads is stated, since what it outputs or uploads chooses what the stated job does"),
+                &format!("State `{id}` in `tools/xtask/src/release/guarded/stated.yml`, as the workflow holds it; or let `{by}` read nothing of it."),
+            ));
+        }
+    }
+    for (id, job) in &jobs {
+        if CHAIN.contains(id)
+            && downloads(job)
+                .iter()
+                .any(|(text, more)| text.is_empty() && *more)
+        {
+            found.push(Finding::new(
+                LINT,
+                WORKFLOW,
+                parsed::line_of_job(text, id),
+                &format!("The job `{id}` downloads every artefact of the run, or names one by an expression, and a publishing job names each artefact it downloads, so that it attaches nothing another job put beside them"),
+                "Give each download of the job the `name`, or the `pattern`, of the artefacts it needs.",
+            ));
+        }
+    }
+    found
+}
+'''

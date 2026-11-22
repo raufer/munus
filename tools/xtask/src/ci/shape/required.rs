@@ -43,14 +43,37 @@ const KEYS: [&str; 4] = ["name", "id", "run", "env"];
 const HELD_ELSEWHERE: [&str; 2] = ["continue-on-error", "shell"];
 
 /// The keys that would change how a job of [`REQUIRED`] runs its steps.
-const JOB_KEYS: [&str; 5] = ["env", "defaults", "container", "services", "strategy"];
+pub(super) const JOB_KEYS: [&str; 5] = ["env", "defaults", "container", "services", "strategy"];
 
 /// The variables by which a step gives later steps their commands or their
 /// values.
 const CARRIED: [&str; 2] = ["GITHUB_PATH", "GITHUB_ENV"];
 
-/// The fix of every finding about a held step.
-const FIX: &str = "Give the step exactly what `REQUIRED` of `tools/xtask/src/ci/shape/required/stated.rs` states for it: its name, its script line for line, and its `env:`, and nothing else.";
+/// Names a table of steps held whole, as its findings name it: the table
+/// and the file that holds it.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Table {
+    /// The table's name.
+    pub(super) name: &'static str,
+    /// The file that holds it, from the root.
+    pub(super) home: &'static str,
+}
+
+impl Table {
+    /// The fix of every finding about a step the table holds.
+    fn fix(self) -> String {
+        format!(
+            "Give the step exactly what `{}` of `{}` states for it: its name, its script line for line, and its `env:`, and nothing else.",
+            self.name, self.home
+        )
+    }
+}
+
+/// The table of the workflow that holds `ci-ok`.
+const STATED: Table = Table {
+    name: "REQUIRED",
+    home: "tools/xtask/src/ci/shape/required/stated.rs",
+};
 
 /// The rule over the workflow that holds `ci-ok`.
 pub(super) fn required(found: &mut Found<'_>, document: &Value, jobs: &Map<String, Value>) {
@@ -68,7 +91,7 @@ pub(super) fn required(found: &mut Found<'_>, document: &Value, jobs: &Map<Strin
             continue;
         };
         settings(found, id, job);
-        let counted = steps(found, id, job, held);
+        let counted = steps(found, STATED, (id, job), held);
         named(found, id, job, &counted);
     }
 }
@@ -137,9 +160,15 @@ fn settings(found: &mut Found<'_>, id: &str, job: &Value) {
     }
 }
 
-/// Finds each held step of a job, by its name, after the one before it, and
-/// holds it whole; returns the indices of the steps it found.
-fn steps(found: &mut Found<'_>, id: &str, job: &Value, held: &[Held]) -> BTreeSet<usize> {
+/// Finds each step that `table` holds of a job, by its name, after the one
+/// before it, and holds it whole; returns the indices of the steps it found.
+pub(super) fn steps(
+    found: &mut Found<'_>,
+    table: Table,
+    (id, job): (&str, &Value),
+    held: &[Held],
+) -> BTreeSet<usize> {
+    let fix = table.fix();
     let steps = job
         .get("steps")
         .and_then(Value::as_array)
@@ -158,17 +187,23 @@ fn steps(found: &mut Found<'_>, id: &str, job: &Value, held: &[Held]) -> BTreeSe
         if let Some(at) = at {
             counted.insert(at);
             from = at + 1;
-            whole(found, id, at, steps.get(at).unwrap_or(&Value::Null), wanted);
+            whole(
+                found,
+                table,
+                (id, at),
+                steps.get(at).unwrap_or(&Value::Null),
+                wanted,
+            );
         } else {
             let after =
                 before.map_or_else(String::new, |name| format!(", after the step `{name}`,"));
             let what = format!(
-                "The job `{id}` does not run the step `{}`{after} as `REQUIRED` states it, so a failure of it may not fail the run",
-                wanted.name
+                "The job `{id}` does not run the step `{}`{after} as `{}` states it, so a failure of it may not fail the run",
+                wanted.name, table.name
             );
             match near(id, wanted, steps) {
-                Some(step) => found.at_step(id, step, wanted.name, &what, FIX),
-                None => found.at(&format!("  {id}:"), &what, FIX),
+                Some(step) => found.at_step(id, step, wanted.name, &what, &fix),
+                None => found.at(&format!("  {id}:"), &what, &fix),
             }
         }
         before = Some(wanted.name);
@@ -176,9 +211,17 @@ fn steps(found: &mut Found<'_>, id: &str, job: &Value, held: &[Held]) -> BTreeSe
     counted
 }
 
-/// Holds one found step to its statement: its keys, its script, its `env:`.
-fn whole(found: &mut Found<'_>, id: &str, at: usize, step: &Value, wanted: &Held) {
+/// Holds one found step, the step at `at` of the job `id`, to its statement
+/// in `table`: its keys, its script, its `env:`.
+pub(super) fn whole(
+    found: &mut Found<'_>,
+    table: Table,
+    (id, at): (&str, usize),
+    step: &Value,
+    wanted: &Held,
+) {
     let name = wanted.name;
+    let (fix, stated) = (table.fix(), table.name);
     let keys: Vec<&str> = step
         .as_object()
         .map_or_else(Vec::new, |map| map.keys().map(String::as_str).collect());
@@ -189,7 +232,7 @@ fn whole(found: &mut Found<'_>, id: &str, at: usize, step: &Value, wanted: &Held
         if *key == "if" && id == super::super::CHECK {
             continue;
         }
-        found.at_step(id, at, name, &format!("The step `{name}` of the job `{id}` states `{key}`, so it may not run as `REQUIRED` holds it"), FIX);
+        found.at_step(id, at, name, &format!("The step `{name}` of the job `{id}` states `{key}`, so it may not run as `{stated}` holds it"), &fix);
     }
     let script: Vec<&str> = step
         .get("run")
@@ -198,15 +241,15 @@ fn whole(found: &mut Found<'_>, id: &str, at: usize, step: &Value, wanted: &Held
             run.trim_end_matches('\n').split('\n').collect()
         });
     if script != wanted.script {
-        found.at_step(id, at, name, &format!("The step `{name}` of the job `{id}` runs another script than the one `REQUIRED` states, so a failure of what it judges may not fail the run"), FIX);
+        found.at_step(id, at, name, &format!("The step `{name}` of the job `{id}` runs another script than the one `{stated}` states, so a failure of what it judges may not fail the run"), &fix);
     }
     if !env_is(step.get("env"), wanted.env) {
-        found.at_step(id, at, name, &format!("The step `{name}` of the job `{id}` gives its script another `env:` than the one `REQUIRED` states, so its commands read other values"), FIX);
+        found.at_step(id, at, name, &format!("The step `{name}` of the job `{id}` gives its script another `env:` than the one `{stated}` states, so its commands read other values"), &fix);
     }
 }
 
 /// Whether an `env:` holds exactly the pairs stated, each value a string.
-fn env_is(env: Option<&Value>, stated: &[(&str, &str)]) -> bool {
+pub(super) fn env_is(env: Option<&Value>, stated: &[(&str, &str)]) -> bool {
     let map = env.and_then(Value::as_object);
     let given: BTreeSet<(&str, Option<&str>)> = map.map_or_else(BTreeSet::new, |map| {
         map.iter()

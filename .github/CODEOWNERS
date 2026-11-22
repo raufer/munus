@@ -36,6 +36,9 @@
 /crates/map.toml @raufer
 /known.toml @raufer
 
+# The semantic tier's rules, their labelled cases, and perch's pin.
+/.perch/ @raufer
+
 # What configures the lints, the format and the tests' runs, wherever it sits:
 # a nested file replaces the root's.
 /.config/ @raufer

@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: Apache-2.0
+label = "breach"
+from = "tree"
+why = "Its comment, that the admitted places are taken out and what is left is read, says what the next lines do and not why."
+unit = "tools/xtask/src/release/workflows.rs::publish_only_in_the_release"
+
+[[file]]
+path = "tools/xtask/src/release/workflows.rs"
+text = '''
+/// The finding of each workflow or action of `files` that holds a way to
+/// publish outside the release's publishing jobs, or a grant the stage does
+/// not admit.
+#[must_use]
+pub fn publish_only_in_the_release(files: &[(String, String)]) -> Vec<Finding> {
+    let mut found = Vec::new();
+    let stated = crate::release::guarded::stated::names();
+    for (path, text) in files {
+        let document = match parsed::document(text) {
+            Ok(document) => document,
+            Err(why) => {
+                found.push(at(
+                    path,
+                    1,
+                    &format!("`{path}` is not one YAML document that the stage reads ({why}), and every workflow and action is one, with no merge key, anchor or alias, so that the stage judges what GitHub runs"),
+                    "Write it as one YAML document, each key once, with no merge key (`<<`), anchor (`&`) or alias (`*`).",
+                ));
+                continue;
+            }
+        };
+        // The admitted places of a secret or a token taken out, what is left
+        // is read.
+        let read = crate::release::guarded::minted::without_admitted(path, &document);
+        let mut spoken: Vec<&str> = parsed::strings(&read)
+            .into_iter()
+            .flat_map(parsed::spans)
+            .collect();
+        spoken.extend(
+            parsed::conditions(&read)
+                .into_iter()
+                .flat_map(parsed::condition),
+        );
+        if let Some(expression) = spoken.iter().find(|expression| reaches_secrets(expression)) {
+            found.push(at(
+                path,
+                1,
+                &format!("`{path}` reaches the context `secrets` in `{}`, beside the places that `SECRETS` of `tools/xtask/src/release/guarded/minted.rs` states, and no expression reaches a secret elsewhere: a stored secret is a way to publish that the signed approval does not guard", expression.trim()),
+                "Take the secret out; a step that needs one is stated as a row of `SECRETS`, the whole value of one of its keys, in the change that needs it.",
+            ));
+        }
+        if !path.starts_with(".github/workflows/") {
+            continue;
+        }
+        for event in tag_started(&document) {
+            if !TAG_STARTED.contains(&path.as_str()) {
+                found.push(at(
+                    path,
+                    1,
+                    &format!("`{path}` is started by `{event}`, which a tag's making or deletion, or a release, sets off, and no workflow is, since a tag or a release that the release's App makes starts what its token starts"),
+                    "Take the event out, or hold `push` to `branches`; a workflow that must start so is stated in `TAG_STARTED` of `tools/xtask/src/release/workflows.rs`.",
+                ));
+            }
+        }
+        if document
+            .get("permissions")
+            .and_then(Value::as_object)
+            .is_none_or(|map| !map.is_empty())
+        {
+            found.push(at(
+                path,
+                1,
+                &format!("`{path}` does not state `permissions: {{}}` at its top, and every workflow does, so that no job takes the repository's default"),
+                "State `permissions: {}` at the workflow's top, and each job's own grants in the job.",
+            ));
+        }
+        let release = path == WORKFLOW;
+        for (name, job) in parsed::jobs(&document) {
+            let stated = release && stated.iter().any(|one| one == name);
+            jobs(&mut found, (path, text, release, stated), name, job);
+        }
+    }
+    found
+}
+'''

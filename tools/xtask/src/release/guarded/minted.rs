@@ -48,8 +48,9 @@ pub struct Use {
 }
 
 /// The release App's key, reached by the step that mints its token, in the
-/// job that makes the release and in the job that rehearses its tag.
-pub const SECRETS: [Reach; 2] = [
+/// job that makes the release and in the job that rehearses its tag; and the
+/// semantic tier's key, perch's, reached by the one step that asks perch.
+pub const SECRETS: [Reach; 3] = [
     Reach {
         workflow: ".github/workflows/release.yml",
         job: "publish-github",
@@ -63,6 +64,13 @@ pub const SECRETS: [Reach; 2] = [
         step: "app",
         key: "/with/private-key",
         expression: "${{ secrets.RELEASE_APP_PEM }}",
+    },
+    Reach {
+        workflow: ".github/workflows/semantic.yml",
+        job: "semantic",
+        step: "ask",
+        key: "/env/PERCH_API_KEY",
+        expression: "${{ secrets.PERCH_API_KEY }}",
     },
 ];
 
