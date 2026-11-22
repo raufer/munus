@@ -26,11 +26,11 @@ The crate `kernel`, the plane's domain: what every other crate of the plane stan
 - [`src/ledger/`](src/ledger/AGENTS.md): state (§1): the fold of a space's verdicts and signals, and how a measure and a budget move.
 - [`src/parties/`](src/parties/AGENTS.md): who acts (§2): the seat an act is made as, the capacity it names, and the chain of holds.
 - [`src/project/`](src/project/AGENTS.md): projection (§8.3): what a reader sees of a thing, as of one revision.
-- [`src/rules/`](src/rules/AGENTS.md): rules (§6): the default guards a send meets (§6.7).
+- [`src/rules/`](src/rules/AGENTS.md): rules (§6): the default guards a send meets (§6.7), and a rule that gates one (§5).
 - [`src/saying/`](src/saying/AGENTS.md): saying and owing (§4): what a send opens, custody, the endings, and what a task reads as.
 - [`src/seats/`](src/seats/AGENTS.md): seats and holds (§3): a role's declaration, the regions of seats, a take, a hold's end, a
 - [`src/shape/`](src/shape/AGENTS.md): the nouns: one type for each word of the specification, and the form the kernel is asked in.
-- [`src/time/`](src/time/AGENTS.md): waiting, and time (§5): how a fact ends by the clock.
+- [`src/time/`](src/time/AGENTS.md): waiting, and time (§5): a gated act, its pass and its expiry, and how a fact ends by the clock.
 <!-- end generated map -->
 
 ## Language

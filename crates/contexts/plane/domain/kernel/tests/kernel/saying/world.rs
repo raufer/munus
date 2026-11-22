@@ -452,6 +452,7 @@ impl World {
             | Question::Copies(_)
             | Question::Set(_)
             | Question::Gated(_)
+            | Question::Without(_)
             | Question::Waiting(_)
             | Question::Due(_)
             | Question::Hands(_)

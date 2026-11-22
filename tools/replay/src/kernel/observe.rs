@@ -142,6 +142,7 @@ fn said(said: &Said) -> Value {
         Said::Name(name) => json!(name.0),
         Said::Seat(seat) => json!(text(seat)),
         Said::Number(number) => json!(number),
+        Said::Waits(waits) => gated::waits(waits),
     }
 }
 
@@ -171,6 +172,7 @@ fn kind_of(fact: &Fact, id: &kernel::shape::ledger::Id) -> Option<&'static str> 
         Fact::Hold(Hold::Ended(ended)) if ended.id == *id => Some("hold"),
         Fact::Message(message) if message.id == *id => Some("message"),
         Fact::Task(found) if task::id(found) == id => Some("task"),
+        Fact::Gated(found) if crate::kernel::answer::gated::id(found) == id => Some("gated act"),
         Fact::Hold(_) | Fact::Message(_) | Fact::Task(_) | Fact::Role(_) | Fact::Gated(_) => None,
     }
 }
@@ -262,6 +264,7 @@ pub fn seen(seen: &Seen) -> Result<Value, Fault> {
             unattended,
             showings,
         } => task_read(task, (*position, *unattended, *showings)),
+        Seen::Gated(found) => gated::read(found),
         Seen::Turn { turn, open } => json!({
             "open": open,
             "fetched": saying::turn::fetched(turn)
@@ -483,5 +486,6 @@ fn task_read(found: &Task, (position, unattended, showings): (Position, bool, u3
     })
 }
 
+mod gated;
 #[cfg(test)]
 mod tests;

@@ -13,6 +13,7 @@ use crate::admit::nearest::nearest;
 use crate::ledger::{budget, meter};
 use crate::parties::acting::{self, Attending};
 use crate::parties::capacity::{self, InCapacity};
+use crate::rules::gate;
 use crate::rules::guards::{self, Guard};
 use crate::saying::send::{self, Send, Sent};
 use crate::saying::{stamp, task};
@@ -28,6 +29,9 @@ use crate::shape::seats::{Breaks, Hold, Holder, Lease, Seat};
 const MESSAGE: &str = "message";
 const TASK: &str = "task";
 
+pub mod approval;
+mod gated;
+mod pass;
 mod under;
 
 /// Names every read the send needs once its id is looked up: the chain at the seat it is made
@@ -47,7 +51,8 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     if let Some(None) = round.read::<kind::Role>(send.to.role.clone()) {
         round.read::<kind::Roles>(());
     }
-    round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
+    let rules = round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
+    gated::reads(rules, round);
     round.read::<kind::Measure>(repeats(seat, send, now));
     for (named, _) in send
         .budget
@@ -160,6 +165,17 @@ fn decided(
         Ok(drawn) => drawn,
         Err(refusal) => return Ok(refusal),
     };
+    if let Some(waits) = gate::waits(rules).map_err(Stop::NotBuilt)? {
+        let author = acting.author(&lent);
+        let gating = gated::Gating {
+            author,
+            waits,
+            parent,
+            given,
+            drawn,
+        };
+        return gated::admitted_gated(made, send, gating, now, round);
+    }
     let holders = round.need::<kind::Holders>(send.to.clone())?;
     for registration in holders.iter().filter_map(registration) {
         if round.need::<kind::Door>(registration.clone())?.is_some() {

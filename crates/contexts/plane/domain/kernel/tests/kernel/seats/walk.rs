@@ -219,6 +219,14 @@ impl Walk {
             .collect()
     }
 
+    /// Returns the hold `id`, where the space holds one.
+    fn hold(&self, id: &Id) -> Option<Hold> {
+        self.state.facts.get(id).and_then(|fact| match fact {
+            Fact::Hold(hold) => Some(hold.clone()),
+            Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) => None,
+        })
+    }
+
     /// Puts the answer to `question`, read from the space, into `known`.
     fn answer(&self, question: &Question, known: &mut Answers) {
         match question {
@@ -233,13 +241,7 @@ impl Walk {
             Question::Chain(key) => {
                 known.put::<kind::Chain>(key.clone(), self.chain(&key.0, &key.1));
             }
-            Question::Hold(id) => {
-                let found = self.state.facts.get(id).and_then(|fact| match fact {
-                    Fact::Hold(hold) => Some(hold.clone()),
-                    Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) => None,
-                });
-                known.put::<kind::Hold>(id.clone(), found);
-            }
+            Question::Hold(id) => known.put::<kind::Hold>(id.clone(), self.hold(id)),
             Question::Begun(place) => known.put::<kind::Begun>(
                 place.clone(),
                 self.begun.get(place).copied().unwrap_or_default(),
@@ -285,6 +287,7 @@ impl Walk {
             | Question::Copies(_)
             | Question::Set(_)
             | Question::Gated(_)
+            | Question::Without(_)
             | Question::Waiting(_)
             | Question::Budget(_)
             | Question::Meter(_)

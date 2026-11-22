@@ -23,6 +23,7 @@ fn turned() -> World {
             to: bo.clone(),
             content: Digest(content.to_owned()),
             deadline: None,
+            expires: None,
             budget: if budget > 0 {
                 vec![(Meter(name("money")), Amount(budget))]
             } else {
@@ -56,6 +57,7 @@ fn under(turn: Option<Said>, parent: Option<&str>, budget: i64) -> Stated {
         to: seat("agent", "cy"),
         content: Digest(format!("part {turn:?} {parent:?} {budget}")),
         deadline: None,
+        expires: None,
         budget: if budget > 0 {
             vec![(Meter(name("money")), Amount(budget))]
         } else {

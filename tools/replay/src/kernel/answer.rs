@@ -18,9 +18,9 @@ use kernel::seats::region::{covers, overlaps};
 use kernel::shape::act::Act;
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{
-    Bookmark, Digest, Entry, Fact, Generation, Grouped, Id, Measure, Name, Revision, Time, Window,
+    Bookmark, Entry, Fact, Generation, Grouped, Id, Measure, Name, Revision, Time, Window,
 };
-use kernel::shape::parties::{Attributes, Author, Capacity, Chain, Party, Principal};
+use kernel::shape::parties::{Attributes, Author, Capacity, Chain, Principal};
 use kernel::shape::rules::Scope;
 use kernel::shape::seats::{Ending, Hold, Holder, Live, Region, Seat};
 use kernel::shape::task::Task;
@@ -76,12 +76,9 @@ pub fn answer(
             into.put::<kind::Role>(name.clone(), state.roles.get(name).cloned());
         }
         Question::Rules(key) => into.put::<kind::Rules>(key.clone(), space.start.clauses()),
-        Question::Measure(key) => {
-            let (measure, group, now) = key;
-            let counted =
-                counted(space, &measure.name, group, *now).ok_or_else(|| unanswered(question))?;
-            into.put::<kind::Measure>(key.clone(), counted);
-        }
+        Question::Measure(key) => measured(space, question, key, into)?,
+        Question::Without(key) => without(space, question, key, into)?,
+        Question::Gated(id) => into.put::<kind::Gated>(id.clone(), gated::found(space, id)),
         Question::Sum(key) => into.put::<kind::Sum>(key.clone(), summed(space, key)),
         Question::Budget(key) => {
             into.put::<kind::Budget>(key.clone(), state.budgets.get(key).cloned());
@@ -109,7 +106,6 @@ pub fn answer(
         | Question::Grant(_)
         | Question::Copies(_)
         | Question::Set(_)
-        | Question::Gated(_)
         | Question::Waiting(_)
         | Question::Due(_)
         | Question::Hands(_)
@@ -119,6 +115,43 @@ pub fn answer(
         | Question::Digest(_)
         | Question::Draw(_) => return Err(unanswered(question)),
     }
+    Ok(())
+}
+
+/// Answers one group of a measure over live facts at a time, the question `question`, into `into`.
+///
+/// # Errors
+///
+/// A [`Fault`] for a measure or a group the driver does not keep.
+fn measured(
+    space: &Kernel,
+    question: &Question,
+    key: &(Measure, Vec<Grouped>, Time),
+    into: &mut Answers,
+) -> Result<(), Fault> {
+    let (measure, group, now) = key;
+    let counted =
+        counted(space, &measure.name, group, *now, None).ok_or_else(|| unanswered(question))?;
+    into.put::<kind::Measure>(key.clone(), counted);
+    Ok(())
+}
+
+/// Answers one group of a measure over live facts at a time with one gated act left out, the
+/// question `question`, into `into`.
+///
+/// # Errors
+///
+/// A [`Fault`] for a measure or a group the driver does not keep.
+fn without(
+    space: &Kernel,
+    question: &Question,
+    key: &(Measure, Vec<Grouped>, Time, Id),
+    into: &mut Answers,
+) -> Result<(), Fault> {
+    let (measure, group, now, besides) = key;
+    let counted = counted(space, &measure.name, group, *now, Some(besides))
+        .ok_or_else(|| unanswered(question))?;
+    into.put::<kind::Without>(key.clone(), counted);
     Ok(())
 }
 
@@ -425,65 +458,9 @@ fn head(space: &Kernel) -> Bookmark {
     )
 }
 
-/// The count of one group of the measure `name` at `now`, as the store's index would keep it
-/// with the kernel's predicates: `repeats`, the unattended tasks from a seat to an address with
-/// one content's digest about one fact, opened within its window, where the address is the seat
-/// the task is owed to and never its sender, which its envelope also names; `unattended` and
-/// `gated`, an address's tasks of each kind. None for a measure or a group it does not keep.
-fn counted(space: &Kernel, name: &Name, group: &[Grouped], now: Time) -> Option<i64> {
-    let tasks = space.state.facts.values().filter_map(|fact| match fact {
-        Fact::Task(task) => Some(task),
-        Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) | Fact::Gated(_) => None,
-    });
-    let count = |found: usize| i64::try_from(found).ok();
-    match (name.0.as_str(), group) {
-        (
-            "repeats",
-            [
-                Grouped::Party(from),
-                Grouped::Party(to),
-                Grouped::Digest(content),
-                Grouped::About(about),
-            ],
-        ) => {
-            let window = space.start.repeats()?;
-            count(
-                tasks
-                    .filter(|found| {
-                        let envelope = task::envelope(found);
-                        task::unattended(found)
-                            && task::sender(envelope) == Some(from)
-                            && *to == Party::Seat(task::to(found).clone())
-                            && content_of(space, task::message(found)) == Some(content)
-                            && envelope.about.as_ref().map(|about| &about.fact) == about.as_ref()
-                            && envelope.lifetime.started.0.saturating_add(window.0) > now.0
-                    })
-                    .count(),
-            )
-        }
-        ("unattended" | "gated", [Grouped::Party(Party::Seat(seat))]) => count(
-            tasks
-                .filter(|found| task::to(found) == seat)
-                .filter(|found| {
-                    if name.0 == "gated" {
-                        task::position(found) == task::Position::Gated
-                    } else {
-                        task::unattended(found)
-                    }
-                })
-                .count(),
-        ),
-        _ => None,
-    }
-}
-
-/// The digest of a message's content.
-fn content_of<'a>(space: &'a Kernel, message: &Id) -> Option<&'a Digest> {
-    match space.state.facts.get(message) {
-        Some(Fact::Message(message)) => Some(&message.content),
-        Some(Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_)) | None => None,
-    }
-}
-
+mod counted;
+pub mod gated;
 #[cfg(test)]
 mod tests;
+
+use counted::counted;

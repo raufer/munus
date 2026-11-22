@@ -57,6 +57,7 @@ fn under(first: Option<Lease>, then: Option<Lease>) -> (Came, Came, Came) {
             to: seat("review", "space"),
             content: Digest("x".to_owned()),
             deadline: None,
+            expires: None,
             budget: Vec::new(),
             turn: None,
             parent: None,

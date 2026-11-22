@@ -315,6 +315,7 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
             to: seat("review", "space"),
             content: Digest("x".to_owned()),
             deadline: None,
+            expires: None,
             budget: Vec::new(),
             turn: None,
             parent: None,

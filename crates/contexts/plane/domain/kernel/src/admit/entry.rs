@@ -106,7 +106,9 @@ pub fn reaction(
         .map(|fact| fact.0.as_str())
         .chain(declared.said.iter().filter_map(|said| match said {
             crate::shape::envelope::Said::Name(name) => Some(name.0.as_str()),
-            crate::shape::envelope::Said::Seat(_) | crate::shape::envelope::Said::Number(_) => None,
+            crate::shape::envelope::Said::Seat(_)
+            | crate::shape::envelope::Said::Number(_)
+            | crate::shape::envelope::Said::Waits(_) => None,
         }))
         .collect();
     let id = derived(reaction, &on, at.generation, 1);

@@ -6,9 +6,12 @@
 //! its checks say what the reader sees. A reader reads as the seat it attends and as the seat it
 //! holds in the capacity it names (§2). "A fact's stakeholders, the parties that its envelope names, always see its
 //! envelope" (§8.3): so a stakeholder reads a task and its budget, a message, a hold, a seat and its head at
-//! the grade of the envelope, which holds every field that is read of them. Grades and the
-//! default audience await the specification's model, and a reader that is no stakeholder of
-//! what it reads stops as not built.
+//! the grade of the envelope, which holds every field that is read of them; a gated act's
+//! author reads the act and the draw it holds (§5). Grades and the default audience await the
+//! specification's model, and a reader that is no stakeholder of what it reads stops as not
+//! built.
+
+mod gated;
 
 use alloc::vec::Vec;
 
@@ -114,6 +117,8 @@ pub enum Seen {
         /// at its incarnation.
         open: bool,
     },
+    /// A gated act, in its position (§5).
+    Gated(crate::shape::act::Gated),
 }
 
 /// The decider of a read (§8.3).
@@ -160,7 +165,9 @@ impl Decider for Project {
             Thing::Head(seat) => {
                 round.read::<kind::Head>(seat.clone());
             }
-            Thing::Gated(_) => {}
+            Thing::Gated(id) => {
+                round.read::<kind::Gated>(id.clone());
+            }
             Thing::Seat(seat) => {
                 round.read::<kind::Holders>(seat.clone());
                 round.read::<kind::Role>(seat.role.clone());
@@ -221,8 +228,8 @@ impl Decider for Project {
                     Ok(Seen::Message(message.clone()))
                 }
             },
-            Thing::Budget(id, meter) => budget_seen(round, id, meter, &party),
-            Thing::Gated(_) => Err(Stop::NotBuilt(NotBuilt("a read of a gated act"))),
+            Thing::Budget(id, meter) => budget_seen(round, id, meter, &party, principal),
+            Thing::Gated(id) => gated::seen(id, principal, seat, round),
             Thing::Head(head) => {
                 own(head, &party)?;
                 Ok(Seen::Head(round.need::<kind::Head>(head.clone())?.clone()))
@@ -335,15 +342,17 @@ fn own_registration(
 }
 
 /// What a reader sees of a task's budget on a meter: a stakeholder of the task sees it, and
-/// nothing where the task does not exist or carries no budget on that meter.
+/// nothing where the task carries no budget on that meter; where no task has that id, what it
+/// sees of the draw a gated act of that id holds.
 fn budget_seen(
     round: &mut Round<'_>,
     id: &Id,
     meter: &Meter,
     party: &As<'_>,
+    principal: &Principal,
 ) -> Result<Seen, Stop> {
     let Some(found) = round.need::<kind::Task>(id.clone())? else {
-        return Ok(Seen::Nothing);
+        return gated::budget(id, meter, principal, party.seat, round);
     };
     stakeholder(task::envelope(found), party)?;
     Ok(round

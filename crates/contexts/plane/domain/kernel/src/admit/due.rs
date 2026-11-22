@@ -37,8 +37,8 @@ pub struct Fallen {
     pub holds: Vec<Hold>,
     /// Each task held under a hold that lapsed, back with the plane at its seat (§3.3, rule 5).
     pub returned: Vec<Task>,
-    /// Each task that expired, closed, and each task above whose budget its expiry records an
-    /// overrun, as it stands (§1.5, §5).
+    /// Each task and each gated act that expired, closed, and each task above whose budget its
+    /// expiry records an overrun, as it stands (§1.5, §5).
     pub expired: Vec<Fact>,
     /// What the expiries serve: an `ending` to each task's sender (§4.6).
     pub served: Vec<Served>,
