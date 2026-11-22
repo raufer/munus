@@ -8,7 +8,6 @@ use alloc::vec::Vec;
 
 use crate::ledger::signal::kept;
 use crate::saying::task;
-use crate::shape::act::Gated;
 use crate::shape::ask::{Heard, Verdict};
 use crate::shape::ledger::{
     Carried, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name, Signal, Signalled,
@@ -162,7 +161,9 @@ fn put(mut state: State, fact: &Fact) -> State {
             state.facts.insert(task::id(task).clone(), fact.clone());
         }
         Fact::Gated(gated) => {
-            state.facts.insert(waited(gated).clone(), fact.clone());
+            state
+                .facts
+                .insert(crate::time::gated::id(gated).clone(), fact.clone());
         }
         Fact::Offer(offer) => {
             state.offers.insert(offer.clone());
@@ -176,15 +177,6 @@ const fn held(hold: &Hold) -> &Id {
     match hold {
         Hold::Live(live) => &live.id,
         Hold::Ended(ended) => &ended.id,
-    }
-}
-
-/// Returns the id the plane made for a gated act.
-const fn waited(gated: &Gated) -> &Id {
-    match gated {
-        Gated::Waiting(waiting) => &waiting.id,
-        Gated::Passed(passed) => &passed.id,
-        Gated::Ended(ended) => &ended.id,
     }
 }
 

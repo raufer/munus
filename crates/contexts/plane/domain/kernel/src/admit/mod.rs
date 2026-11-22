@@ -5,9 +5,10 @@
 //! is known lets it name: the principal, then the entry under the act's id alone (§8.1, step 2),
 //! then all the act needs at once. Its second half makes the checks in the order of §8.1, each
 //! read taken with [`Round::need`]: the steps every act shares here, and each act's own in its
-//! module: `rule`, `take` of a seat, with an `assign` of one in `take`'s `offer`, `send` and
-//! `hold`, and what falls due on the holds an act names in `due`; what every act on a task shares
-//! in `task`, what falls due on its way among it,
+//! module: `rule`, `take` of a seat, with an `assign` of one in `take`'s `offer`, `send`, with a
+//! send that a rule gates, an approval of a gated act and its pass beside it (§5), and `hold`, and
+//! what falls due on the holds an act names in `due`; what every act on a task shares in `task`,
+//! what falls due on its way among it,
 //! a task's end at its deadline after the ends of holds; the acts of a task's holder in
 //! `custody`; its sender's and a redrive in `owed`; `attend`; and a cost's record in `cost`. Each
 //! clause it calls lives in its section's folder. Where a lookup misses, [`nearest`] picks the
@@ -85,7 +86,9 @@ impl Decider for Admit {
             Stated::Witness(Witnessed::Cost(stated)) => {
                 cost::reads(made, stated, principal, round);
             }
-            Stated::Witness(Witnessed::Approval(_)) => {}
+            Stated::Witness(Witnessed::Approval(gated)) => {
+                send::approval::reads(made, gated, principal, now, round);
+            }
             Stated::Release(Releasing::Hold(release)) => {
                 hold::reads(made, &release.hold, principal, round);
             }
@@ -142,8 +145,8 @@ impl Decider for Admit {
             Stated::Witness(Witnessed::Cost(stated)) => {
                 cost::checks(made, stated, principal, now, round)
             }
-            Stated::Witness(Witnessed::Approval(_)) => {
-                Err(Stop::NotBuilt(NotBuilt("an approval of a gated act")))
+            Stated::Witness(Witnessed::Approval(gated)) => {
+                send::approval::checks(made, gated, principal, now, round)
             }
             Stated::Release(Releasing::Task(id)) => {
                 custody::holding(made, principal, id, now, round, |on, order, _| {

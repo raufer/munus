@@ -39,6 +39,7 @@ pub fn send(to: &Seat, budget: Vec<(Meter, Amount)>) -> Send {
         to: to.clone(),
         content: Digest("x".to_owned()),
         deadline: None,
+        expires: None,
         budget,
         turn: None,
         parent: None,

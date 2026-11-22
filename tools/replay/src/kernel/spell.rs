@@ -3,7 +3,9 @@
 //! seat both ways. An input, or a field of one, that the kernel's types cannot hold is not
 //! built, in the step's own words.
 //!
-//! The capacity a step names by `capacity` is a hold, by its id (§2; §8.1, step 5).
+//! The capacity a step names by `capacity` is a hold, by its id (§2; §8.1, step 5). The gate a
+//! send's step states is no field of the kernel's send: it states what a rule decided, and
+//! [`gate`] spells it for the driver to answer the rules with.
 //!
 //! An act's id is its step's `id`, or, where the step states none, one the driver makes as a
 //! client would before it sends, never made twice (§9, clause 3). Its digest is the text of
@@ -366,8 +368,11 @@ fn attend(step: &Map<String, Value>) -> Result<Stated, String> {
         .ok_or_else(|| "an attend that names no turn".to_owned())
 }
 
-/// A `witness` of a cost.
+/// A `witness` of a cost, or an approval of a gated act.
 fn witness(step: &Map<String, Value>) -> Result<Stated, String> {
+    if step.contains_key("gated") {
+        return gated::approval(step);
+    }
     beyond(step, &["cost"])?;
     let cost = step
         .get("cost")
@@ -395,12 +400,12 @@ fn witness(step: &Map<String, Value>) -> Result<Stated, String> {
     })))
 }
 
-/// A `send` to one seat.
+/// A `send` to one seat; the gate it states is the rules' answer, spelled by [`gate`].
 fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
     beyond(
         step,
         &[
-            "to", "content", "deadline", "capacity", "budget", "turn", "parent",
+            "to", "content", "deadline", "capacity", "budget", "turn", "parent", "gate", "expires",
         ],
     )?;
     let to = step
@@ -423,6 +428,7 @@ fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> {
         to,
         content: Digest(content),
         deadline,
+        expires: gated::expires(step)?,
         budget: match step.get("budget") {
             None => Vec::new(),
             Some(value) => budget(value).ok_or_else(|| format!("the budget `{value}`"))?,
@@ -471,6 +477,10 @@ fn revoke(step: &Map<String, Value>) -> Result<Stated, String> {
         ground: Name(field("ground")?.to_owned()),
     })))
 }
+
+mod gated;
+
+pub use gated::gate;
 
 #[cfg(test)]
 mod tests;

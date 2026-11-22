@@ -226,12 +226,15 @@ pub fn acted(mut found: Task, on: &On<'_>, entry: &Entry) -> Task {
     found
 }
 
-/// The receipt of an act on a task: the task, with the outcome recorded with the send that
-/// opened it (§8.1, step 2).
-pub fn receipt(id: &Id) -> Receipt {
+/// The receipt of an act on the task `id`, `found`: the task, with the outcome recorded with the
+/// send that opened it, `gated` where it opened at a gated act's pass (§5; §8.1, step 2).
+pub fn receipt(id: &Id, found: &Task) -> Receipt {
     Receipt {
         refers: id.clone(),
-        outcome: Some(Outcome::Admitted),
+        outcome: Some(match read::history(found).gated {
+            Some(_) => Outcome::Gated,
+            None => Outcome::Admitted,
+        }),
     }
 }
 
@@ -290,7 +293,7 @@ pub fn task(
         entry,
         vec![Fact::Task(taken)],
         Vec::new(),
-        Some(receipt(id)),
+        Some(receipt(id, &on.task)),
     ))
 }
 
@@ -318,7 +321,7 @@ pub fn amendment(made: &Made, id: &Id, on: &On<'_>, mut order: Order, now: Time)
         entry,
         vec![Fact::Task(taken)],
         Vec::new(),
-        Some(receipt(id)),
+        Some(receipt(id, &on.task)),
     )
 }
 

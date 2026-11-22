@@ -203,7 +203,10 @@ pub enum Turned {
 /// How a gated act ended without passing (§5, §6.4, §4.7).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Ending {
-    /// A check failed when it was read again at its pass.
+    /// The capacity it was made in was no live hold when it was read again at its pass: its entry
+    /// states `capacity_gone` (§1.1).
+    CapacityGone,
+    /// A check failed when it was read again at its pass, stated by its code.
     Refused(Refusal),
     /// It expired.
     Expired,

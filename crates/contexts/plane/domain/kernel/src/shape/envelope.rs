@@ -162,6 +162,8 @@ pub enum Said {
     Seat(Seat),
     /// A number: a deadline, an amount.
     Number(i64),
+    /// What a gated act waits for, its entry's `waits` (§5).
+    Waits(crate::shape::act::Waits),
 }
 
 /// What was recorded about a fact, by the plane or a witness (§1.2, §4.5, §6.4).

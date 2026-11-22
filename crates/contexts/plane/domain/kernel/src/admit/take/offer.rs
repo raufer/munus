@@ -12,14 +12,13 @@
 use alloc::vec::Vec;
 
 use crate::acts::Made;
-use crate::admit::due::{self, Fallen};
+use crate::admit::due;
 use crate::admit::entry::{admitted, by_owner_or_seat, entry, missed, refused};
 use crate::admit::nearest::nearest;
 use crate::seats::offer::{self, Assign};
-use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
+use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Fact, Time};
 use crate::shape::parties::Principal;
-use crate::shape::seats::Hold;
 
 /// Names every read an `assign` of a seat needs once its id is looked up: the chain at the seat it
 /// is made as, with that seat's role and what its registration's end rests on; the scope's owner;
@@ -59,18 +58,7 @@ pub fn checks(
     }
     let owner = round.need::<kind::Owner>(crate::shape::rules::Scope::Space(made.space.clone()))?;
     let at = *round.need::<kind::Revision>(())?;
-    let fallen = match &chain {
-        Some((seat, registration)) => {
-            let Some(acting) = round.need::<kind::Role>(seat.role.clone())? else {
-                return Err(Stop::Fault(Fault(
-                    "a chain at a seat whose role is not declared",
-                )));
-            };
-            let held = [Hold::Live(registration.clone())];
-            due::fallen(acting, &held, Fallen::default(), at, now, round)?
-        }
-        None => Fallen::default(),
-    };
+    let fallen = due::registered(chain.as_ref(), at, now, round)?;
     if let Some((_, registration)) = &chain
         && fallen.ended(&registration.id)
     {

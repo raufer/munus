@@ -16,14 +16,14 @@ use crate::saying::task;
 use crate::seats::end;
 use crate::seats::read::Broken;
 use crate::shape::act::Act;
-use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
+use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{
     Bookmark, Carried, Digest, Effect, Entry, Fact, Id, Name, Outcome, Revision, Signal, Time,
 };
 use crate::shape::machine::Reaction;
 use crate::shape::parties::{Author, Plane, Principal};
-use crate::shape::seats::{Breaks, Ending, Hold, Holder, Live, Role};
+use crate::shape::seats::{Breaks, Ending, Hold, Holder, Live, Role, Seat};
 use crate::shape::task::Task;
 use crate::shape::turn::Served;
 
@@ -38,8 +38,8 @@ pub struct Fallen {
     pub holds: Vec<Hold>,
     /// Each task held under a hold that lapsed, back with the plane at its seat (§3.3, rule 5).
     pub returned: Vec<Task>,
-    /// Each task that expired, closed, and each task above whose budget its expiry records an
-    /// overrun, as it stands (§1.5, §5).
+    /// Each task and each gated act that expired, closed, and each task above whose budget its
+    /// expiry records an overrun, as it stands (§1.5, §5).
     pub expired: Vec<Fact>,
     /// What the expiries serve: an `ending` to each task's sender (§4.6).
     pub served: Vec<Served>,
@@ -144,6 +144,32 @@ pub fn chained(made: &Made, principal: &Principal, round: &mut Round<'_>) {
     if let (Some(Some(chain)), Some(Some(acting))) = (chain, acting) {
         reads(acting, &[Hold::Live(chain.registration.clone())], round);
     }
+}
+
+/// Returns what fell due by `now` on the registration by which an act's author attends the seat it
+/// is made as, where `attends` names one, as `entry::by_owner_or_seat` finds it; nothing for the
+/// scope's owner acting in no seat (§8.1, step 4).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a lease broken
+/// by presence with a silence; [`Stop::Fault`] for a seat whose role is not declared.
+pub fn registered(
+    attends: Option<&(&Seat, Live)>,
+    at: Bookmark,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Fallen, Stop> {
+    let Some((seat, registration)) = attends else {
+        return Ok(Fallen::default());
+    };
+    let Some(role) = round.need::<kind::Role>(seat.role.clone())? else {
+        return Err(Stop::Fault(Fault(
+            "a chain at a seat whose role is not declared",
+        )));
+    };
+    let held = [Hold::Live(registration.clone())];
+    fallen(role, &held, Fallen::default(), at, now, round)
 }
 
 /// Returns what fell due by `now` on `holds`, each of `role`, after `fallen`: the end of each live

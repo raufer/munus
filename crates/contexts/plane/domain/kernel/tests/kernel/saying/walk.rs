@@ -47,6 +47,7 @@ fn step(world: &mut World, seeded: &mut Seeded) {
             to,
             content: Digest(format!("{}", seeded.below(3))),
             deadline: None,
+            expires: None,
             budget: if seeded.one_in(2) {
                 vec![(Meter(name("money")), Amount(seeded.amount(20)))]
             } else {
