@@ -24,8 +24,9 @@
 //!
 //! Beside the store stands the [`Anchor`]: one small record outside what a backup restores,
 //! so that a restore cannot bring an old generation back (§9, clause 4). It holds the era,
-//! each space's generation, the last signed checkpoint and the counts from which the plane
-//! makes its ids, and nothing in it goes back. [`MemoryAnchor`] keeps one in memory.
+//! each space's generation, the last signed checkpoint, the counts from which the plane makes
+//! its ids and each space's highest revision issued, and nothing in it goes back.
+//! [`MemoryAnchor`] keeps one in memory.
 //!
 //! What the port does not hold yet: the group for search (an entry's vector written, the
 //! index asked); the retirement of what lies behind a stated horizon (§9, clause 10); the

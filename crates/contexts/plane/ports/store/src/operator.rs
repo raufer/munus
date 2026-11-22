@@ -7,7 +7,7 @@
 //! The format of an export is one for every adapter, so that one store's export is another's
 //! import; it is stated with the first adapter that writes it. A restore only begins the era
 //! it is given: each space's generation then advances by the plane's own entries, committed
-//! as steps (§9, clause 4).
+//! as steps (§9, clause 4), the first of them past the anchor's highest revision issued (§1.1).
 //!
 //! When a restore or an import answers any error, nothing is put back and the era does not
 //! begin: the store holds what it held. A supply may cut the bytes at other places than the
