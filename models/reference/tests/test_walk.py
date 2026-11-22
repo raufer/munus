@@ -393,14 +393,20 @@ def test_an_act_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_kno
     `not_holder` after ending the binding on its way; the same send by p2, who attends it; and p1's send at once, when
     nothing is due, which the model refuses with nothing ended. Beside them, `agent` with a lease of 10, and p1's send
     at 200, when its own registration of `agent/k1` is past its lease too: p1 attends the seat when the act is made,
-    and the model ends the registration on its way before it refuses `not_holder` (§8.1, steps 3 and 4: the seat an
-    act is made as is checked before anything is brought up to date).
+    and the model ends the registration on its way before it refuses `not_holder`. Beside them, at 200, p1's take of
+    `lock/x` as `agent/k1`, whose place the binding covers, which the model refuses `not_holder` after ending the
+    binding on its way, and the same take by p2; and at once, with nothing due, p1's take of `lock/x` as `agent/k1`
+    presenting the incarnation 0, below the binding's, which the model refuses `superseded`, and the same take by p2
+    (§8.1, steps 3 and 4: the seat an act is made as is checked before anything is brought up to date, and before
+    step 5's generation).
 
     Expected behavior:
     - p1's send at 200 is known, by the clause of §8.1, steps 3 and 4;
     - p2's send at 200 is not;
     - p1's send at once is not;
-    - p1's send beside its own registration past its lease is not.
+    - p1's send beside its own registration past its lease is not;
+    - p1's take of `lock/x` at 200 is known, by the same clause, and p2's is not;
+    - p1's take presenting the incarnation 0 is known, by the same clause, and p2's is not.
     """
     w = state([rule("agent", {"scope": "key", "eligible": "any"}), rule("lock", {"eligible": "any", "term": 100}),
                take("p1", "agent/k1"), take("p1", "lock/x", "agent/k1")])
@@ -421,3 +427,82 @@ def test_an_act_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_kno
     assert WALK.known(late, dict(send, by="p2")) is None
     assert WALK.known(w, send) is None
     assert WALK.known(lapsing, dict(send, capacity=lapsing_binding)) is None
+    assert WALK.known(late, take("p1", "lock/x", "agent/k1")) == WALK.SEAT
+    assert WALK.known(late, take("p2", "lock/x", "agent/k1")) is None
+    assert WALK.known(w, dict(take("p1", "lock/x", "agent/k1"), incarnation=0)) == WALK.SEAT
+    assert WALK.known(w, dict(take("p2", "lock/x", "agent/k1"), incarnation=0)) is None
+
+
+def test_a_step_whose_answer_made_a_message_no_entry_names_is_known_and_a_send_s_is_not():
+    """An answer, whose message no entry of its step names, is a known difference; a send, whose entry names the
+    message it made, is not.
+
+    Scenario: `agent` declared; p1 registers `agent/k1` and p2 `agent/k2`; p2 sends `x` to `agent/k1`, and then p1,
+    as `agent/k1`, answers the task it opened (§1.1: the table's rows for an answer name its task or set alone, while
+    an answer makes its message).
+
+    Expected behavior:
+    - p2's send, whose entry names its message, is not known;
+    - p1's answer is known, by the clause of §1.1.
+    """
+    w = state([rule("agent", {"scope": "key", "eligible": "any"}), take("p1", "agent/k1"), take("p2", "agent/k2")])
+    send = {"do": "act", "act": "send", "by": "p2", "as": "agent/k2", "to": "agent/k1", "content": "x"}
+    sent = state([rule("agent", {"scope": "key", "eligible": "any"}), take("p1", "agent/k1"), take("p2", "agent/k2"),
+                  send])
+    answer = {"do": "act", "act": "answer", "by": "p1", "as": "agent/k1", "to": next(iter(sent.tasks))}
+
+    assert WALK.known(w, send) is None
+    assert WALK.known(sent, answer) == WALK.MESSAGE
+
+
+def test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_known_and_a_take_and_a_report_on_work_are_not():
+    """An answer, a completion report, a refuse, a release and a take of an amendment, made under the hold of the
+    task's seat where that hold's role states a lease work breaks, are each a known difference; a take of the task and
+    a report on work, which the model counts as work, are not, nor is a refused act or a completion once the task has
+    ended, and nor is any of them under a hold of no lease, or of a lease presence breaks, but by another clause.
+
+    Scenario: `agent` declared, and `review` with a lease of 100 seconds; p1 registers `agent/k1` and binds
+    `review/space` as that seat, and p2 registers `agent/k2` and sends `x` to `review/space`, which p1 takes, and whose
+    deadline p2 then offers to amend; beside the five, p1's refuse for a reason of no class, and his completion report
+    after p2 cancels the task. Beside it, the same with `agent` declared with a lease of 100 and the task sent to
+    `agent/k1`, held under p1's registration; and the same as the first with `review` declared with no lease, and with
+    a lease of 100 that presence breaks (§3.2: work under a hold is any admitted act that names it as its custody).
+    Each act is p1's, as `agent/k1`.
+
+    Expected behavior:
+    - under the binding and under the registration, each of the five is known, by the clause of §3.2;
+    - under each, p1's take of the task before he holds it, his report on work, his refused refuse and his late
+      completion are not;
+    - under the binding of no lease, and of a lease presence breaks, the answer is known by the clause of §1.1 on its
+      message, and none of the other eight is known.
+    """
+    def held(agent, review, to):
+        start = [rule("agent", agent), rule("review", review), take("p1", "agent/k1"),
+                 take("p1", "review/space", "agent/k1"), take("p2", "agent/k2"),
+                 {"do": "act", "act": "send", "by": "p2", "as": "agent/k2", "to": to, "content": "x"}]
+        sent = state(start)
+        task = next(iter(sent.tasks))
+        taken = state(start + [{"do": "act", "act": "take", "by": "p1", "as": "agent/k1", "task": task}])
+        offered, _ = DM.step(taken, {"do": "act", "act": "amend", "by": "p2", "as": "agent/k2", "task": task,
+                                     "deadline": 500})
+        by_p1 = {"do": "act", "by": "p1", "as": "agent/k1"}
+        ends = [(taken, dict(by_p1, act="answer", to=task)),
+                (taken, dict(by_p1, act="report", task=task, kind="completion")),
+                (taken, dict(by_p1, act="refuse", task=task)), (taken, dict(by_p1, act="release", task=task)),
+                (offered, dict(by_p1, act="take", amend=task))]
+        canceled, _ = DM.step(taken, {"do": "act", "act": "cancel", "by": "p2", "as": "agent/k2", "task": task})
+        works = [(sent, dict(by_p1, act="take", task=task)), (taken, dict(by_p1, act="report", task=task)),
+                 (taken, dict(by_p1, act="refuse", task=task, reason="bored")),
+                 (canceled, dict(by_p1, act="report", task=task, kind="completion"))]
+        return [WALK.known(w, raw) for w, raw in ends], [WALK.known(w, raw) for w, raw in works]
+
+    key = {"scope": "key", "eligible": "any"}
+    bound = held(key, {"eligible": "any", "lease": 100}, "review/space")
+    registered = held(dict(key, lease=100), {"eligible": "any"}, "agent/k1")
+    unleased = held(key, {"eligible": "any"}, "review/space")
+    present = held(key, {"eligible": "any", "lease": 100, "by_presence": True}, "review/space")
+
+    assert bound == ([WALK.WORK] * 5, [None] * 4)
+    assert registered == ([WALK.WORK] * 5, [None] * 4)
+    assert unleased == ([WALK.MESSAGE] + [None] * 4, [None] * 4)
+    assert present == ([WALK.MESSAGE] + [None] * 4, [None] * 4)

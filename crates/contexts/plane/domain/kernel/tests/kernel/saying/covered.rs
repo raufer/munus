@@ -10,9 +10,11 @@ use munus_kernel::admit::Admit;
 use munus_kernel::saying::send::Send;
 use munus_kernel::saying::task;
 use munus_kernel::seats::take::Take;
-use munus_kernel::shape::ask::{Answers, Asked, Fault, NotBuilt, Question, decide, kind};
+use munus_kernel::shape::ask::{Answers, Asked, Fault, Question, decide, kind};
 use munus_kernel::shape::ledger::{Digest, Fact, Time};
-use munus_kernel::shape::seats::{Breaks, Eligible, Hold, Holder, Lease, Live, Match, Region};
+use munus_kernel::shape::seats::{
+    Breaks, Eligible, Hold, Holder, Lease, Live, Match, Region, Worked,
+};
 use munus_kernel::shape::task::Custodian;
 
 use crate::saying::acts::one;
@@ -77,17 +79,17 @@ fn prefixed(lease: Option<Lease>) -> (World, Live) {
 }
 
 /// A binding of a region that covers a task's seat is the hold its holder's act is made under:
-/// its take is admitted under it, and its lease, where work breaks it, stops the act.
+/// its take is admitted under it, and is work under it.
 ///
 /// Scenario: `review` matches by prefix; bo binds the prefix `a` as `agent/bo`, and ana sends `x`
-/// to `review/a/x`; bo takes it as `agent/bo` (§3.1, a hold covers a region; §4.4; §3.2). What
-/// varies is `review`'s lease: none, and one of 100 seconds that work breaks.
+/// to `review/a/x`; bo takes it as `agent/bo` at 0 (§3.1, a hold covers a region; §4.4; §3.2).
+/// What varies is `review`'s lease: none, and one of 100 seconds that work breaks.
 ///
 /// Expected behavior:
 /// - under no lease, the take is admitted, and the task's custody is `agent/bo` with bo, its
 ///   source bo's binding of the prefix;
-/// - under a lease that work breaks, the take stops as not built, naming work under a hold whose
-///   lease work breaks.
+/// - under a lease that work breaks, the take is admitted, and keeps work under bo's binding of
+///   the prefix at 0, next due at 100.
 #[test]
 fn a_binding_that_covers_a_task_s_seat_holds_the_task() {
     let taken = |lease: Option<Lease>| {
@@ -101,11 +103,20 @@ fn a_binding_that_covers_a_task_s_seat_holds_the_task() {
             .task(&one())
             .and_then(task::custody)
             .map(|custody| (custody.custodian.clone(), custody.source.clone()));
-        (came.map(|decided| decided.is_ok()), custody, binding.id)
+        let worked = match &came {
+            Ok(Ok(verdict)) => verdict.worked.clone(),
+            Ok(Err(_)) | Err(_) => None,
+        };
+        (
+            came.map(|decided| decided.is_ok()),
+            custody,
+            binding.id,
+            worked,
+        )
     };
 
-    let (admitted, custody, binding) = taken(None);
-    let (by_work, _, _) = taken(Some(Lease {
+    let (admitted, custody, binding, _) = taken(None);
+    let (by_work, _, leased, worked) = taken(Some(Lease {
         silence: Time(100),
         breaks: Breaks::Work,
     }));
@@ -121,9 +132,14 @@ fn a_binding_that_covers_a_task_s_seat_holds_the_task() {
             binding
         ))
     );
+    assert_eq!(by_work, Ok(true));
     assert_eq!(
-        by_work,
-        Err(NotBuilt("work under a hold whose lease work breaks"))
+        worked,
+        Some(Worked {
+            hold: leased,
+            at: Time(0),
+            due: Some(Time(100)),
+        })
     );
 }
 
