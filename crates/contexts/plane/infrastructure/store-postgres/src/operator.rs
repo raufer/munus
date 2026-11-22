@@ -121,9 +121,7 @@ impl Operator for Postgres {
     }
 
     async fn restore<S: Supply + Send>(&self, from: &mut S, era: Era) -> Result<Heads, Error> {
-        let era = number(era.0)?;
-        let records = records::read(&BACKUP, &drain(from).await?)?;
-        self.put(Put::Restore, &records, era).await
+        self.put(Put::Restore, from, era).await
     }
 
     async fn export<S: Sink + Send>(&self, into: &mut S) -> Result<Heads, Error> {
@@ -133,9 +131,7 @@ impl Operator for Postgres {
     }
 
     async fn import<S: Supply + Send>(&self, from: &mut S, era: Era) -> Result<Heads, Error> {
-        let era = number(era.0)?;
-        let records = export::read(&drain(from).await?)?;
-        self.put(Put::Import, &records, era).await
+        self.put(Put::Import, from, era).await
     }
 }
 
@@ -227,10 +223,22 @@ impl Postgres {
         Ok(records)
     }
 
-    /// Puts records back, as a restore or an import does, in one transaction of two flights, and
-    /// begins `era`.
-    async fn put(&self, put: Put, records: &[Record], era: i64) -> Result<Heads, Error> {
-        let filled = Filled::of(records)?;
+    /// Puts back what a supply holds, as a restore or an import does: the era held below 2^63, the
+    /// supply drained whole and read as a backup or an export, then one transaction of two
+    /// flights, which begins `era`.
+    async fn put<S: Supply + Send>(
+        &self,
+        put: Put,
+        from: &mut S,
+        era: Era,
+    ) -> Result<Heads, Error> {
+        let era = number(era.0)?;
+        let bytes = drain(from).await?;
+        let records = match put {
+            Put::Restore => records::read(&BACKUP, &bytes)?,
+            Put::Import => export::read(&bytes)?,
+        };
+        let filled = Filled::of(&records)?;
         let (fence, locked, standing) = (self.sql(FENCE), self.sql(LOCKED), self.sql(STANDING));
         let client = self.client().await;
         let mut open = Open::on(&client);
