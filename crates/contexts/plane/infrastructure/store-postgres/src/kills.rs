@@ -114,10 +114,7 @@ fn child(commits: Commits) -> bool {
     };
     // jscpd:ignore-end
     runtime().block_on(async {
-        let opened = match Schema::at(&url(), &name).await {
-            Ok(place) => place.open().await,
-            Err(unopened) => Err(Error::from(unopened)),
-        };
+        let opened = Schema::opened(&url(), &name).await.map_err(Error::from);
         // Whatever stopped the child, it has said why.
         match (opened, commits) {
             (Ok(store), Commits::Shipped) => {
