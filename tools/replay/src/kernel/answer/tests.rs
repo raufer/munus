@@ -319,17 +319,12 @@ fn hold_of(space: &Kernel, role: &str, point: &str) -> Id {
         .state
         .facts
         .values()
-        .find_map(|fact| match fact {
-            Fact::Hold(Hold::Live(live)) if live.region == Region::Seat(seat(role, point)) => {
+        .filter_map(super::facts::as_hold)
+        .find_map(|hold| match hold {
+            Hold::Live(live) if live.region == Region::Seat(seat(role, point)) => {
                 Some(live.id.clone())
             }
-            Fact::Hold(_)
-            | Fact::Role(_)
-            | Fact::Message(_)
-            | Fact::Task(_)
-            | Fact::Gated(_)
-            | Fact::Offer(_)
-            | Fact::Set(_) => None,
+            Hold::Live(_) | Hold::Ended(_) => None,
         })
         .unwrap()
 }

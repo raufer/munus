@@ -6,7 +6,7 @@ use kernel::saying::task;
 use kernel::shape::act::{Gated, Waiting, Waits};
 use kernel::shape::ledger::{Entry, Fact, Id};
 use kernel::shape::saying::Set;
-use kernel::shape::seats::Hold;
+use kernel::shape::seats::{Hold, Live};
 use kernel::shape::task::Task;
 
 use crate::kernel::Kernel;
@@ -122,3 +122,12 @@ pub fn message<'a>(space: &'a Kernel, id: &Id) -> Option<&'a kernel::shape::sayi
 
 #[cfg(test)]
 mod tests;
+
+/// A hold, where it is live.
+#[must_use]
+pub const fn live(hold: &Hold) -> Option<&Live> {
+    match hold {
+        Hold::Live(live) => Some(live),
+        Hold::Ended(_) => None,
+    }
+}

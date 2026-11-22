@@ -365,14 +365,6 @@ fn hold<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Hold> {
     space.state.facts.get(id).and_then(as_hold)
 }
 
-/// A hold, where it is live.
-const fn live(hold: &Hold) -> Option<&Live> {
-    match hold {
-        Hold::Live(live) => Some(live),
-        Hold::Ended(_) => None,
-    }
-}
-
 /// The seats a hold covers.
 const fn region(hold: &Hold) -> &Region {
     match hold {
@@ -434,4 +426,4 @@ pub mod gated;
 mod tests;
 
 use counted::counted;
-use facts::{as_hold, as_task, copies, found_task, message, sourced};
+use facts::{as_hold, as_task, copies, found_task, live, message, sourced};

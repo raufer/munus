@@ -406,7 +406,7 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
 /// - the open set reads open, with no ending, detail or reason, and its line `{"n": 2}`.
 #[test]
 fn a_set_s_read_and_its_head_are_written_in_the_kit_s_words() {
-    use kernel::shape::saying::{Closed, Ending, Line, Open, Rest, Set, SetDefault, Tally};
+    use kernel::shape::saying::{Ending, Line, Open, Rest, Set, SetDefault, Tally};
     let tally = Tally {
         served: vec![Id("task-1".to_owned()), Id("task-2".to_owned())],
         counted: vec![
@@ -415,33 +415,33 @@ fn a_set_s_read_and_its_head_are_written_in_the_kit_s_words() {
         ],
         late: vec![Principal(Name("di".to_owned()))],
     };
-    let copies = vec![Id("task-1".to_owned()), Id("task-2".to_owned())];
-    let closed = Set::Closed(Closed {
-        id: Id("set-1".to_owned()),
-        root: Id("message-1".to_owned()),
-        sender: seat("agent", "cy"),
-        principal: Principal(Name("cy".to_owned())),
-        line: Line::Majority,
-        rest: Rest::Detach,
-        default: SetDefault::Escalate,
-        deadline: Time(50),
-        copies: copies.clone(),
-        tally,
-        ended: Time(9),
-        ending: Ending::Refused(SetDefault::Escalate),
-    });
-    let open = Set::Open(Open {
-        id: Id("set-1".to_owned()),
-        root: Id("message-1".to_owned()),
-        sender: seat("agent", "cy"),
-        principal: Principal(Name("cy".to_owned())),
-        line: Line::KOfN(2),
-        rest: Rest::Cancel,
-        default: SetDefault::Stop,
-        deadline: Time(50),
-        copies,
-        tally: Tally::default(),
-    });
+    let open = |line, rest, default, tally| {
+        Set::Open(Open {
+            id: Id("set-1".to_owned()),
+            root: Id("message-1".to_owned()),
+            sender: seat("agent", "cy"),
+            principal: Principal(Name("cy".to_owned())),
+            line,
+            rest,
+            default,
+            deadline: Time(50),
+            copies: vec![Id("task-1".to_owned()), Id("task-2".to_owned())],
+            tally,
+        })
+    };
+    let refused = Ending::Refused(SetDefault::Escalate);
+    let closed = kernel::saying::set::closed(
+        open(Line::Majority, Rest::Detach, SetDefault::Escalate, tally),
+        refused,
+        Time(9),
+    )
+    .unwrap();
+    let open = open(
+        Line::KOfN(2),
+        Rest::Cancel,
+        SetDefault::Stop,
+        Tally::default(),
+    );
 
     let read = super::reads::set_read(&closed);
     let head = super::reads::set_head(&closed);
