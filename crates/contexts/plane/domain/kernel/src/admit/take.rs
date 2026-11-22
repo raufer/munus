@@ -7,7 +7,11 @@
 //! first and with nothing recorded, `superseded` included, since step 3 comes before steps 4 and 5.
 //! A take of a hold its taker has renews
 //! it, or at an agent's seat starts it again; a take of a seat whose `places` has no upper end
-//! crosses each hold it meets.
+//! crosses each hold it meets. Where the role's `eligible` names whom its declarer or the owner
+//! offers, the take reads whether its seat is offered to its principal, and moves nothing of the
+//! offer; [`offer`] decides the `assign` that keeps one.
+
+pub mod offer;
 
 use alloc::vec;
 use alloc::vec::Vec;

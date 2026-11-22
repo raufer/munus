@@ -77,7 +77,8 @@ impl Walk {
                 | Fact::Role(_)
                 | Fact::Message(_)
                 | Fact::Task(_)
-                | Fact::Gated(_) => None,
+                | Fact::Gated(_)
+                | Fact::Offer(_) => None,
             })
             .collect()
     }
@@ -161,7 +162,9 @@ impl Walk {
     fn holds(&self) -> impl Iterator<Item = &Hold> {
         self.state.facts.values().filter_map(|fact| match fact {
             Fact::Hold(hold) => Some(hold),
-            Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) => None,
+            Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_) => {
+                None
+            }
         })
     }
 
@@ -210,7 +213,11 @@ impl Walk {
             .values()
             .filter_map(|fact| match fact {
                 Fact::Task(found) => Some(found),
-                Fact::Role(_) | Fact::Message(_) | Fact::Hold(_) | Fact::Gated(_) => None,
+                Fact::Role(_)
+                | Fact::Message(_)
+                | Fact::Hold(_)
+                | Fact::Gated(_)
+                | Fact::Offer(_) => None,
             })
             .filter(|found| {
                 munus_kernel::saying::task::custody(found).is_some_and(|held| held.source == *id)
@@ -223,7 +230,10 @@ impl Walk {
     fn hold(&self, id: &Id) -> Option<Hold> {
         match self.state.facts.get(id) {
             Some(Fact::Hold(hold)) => Some(hold.clone()),
-            Some(Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_)) | None => None,
+            Some(
+                Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_),
+            )
+            | None => None,
         }
     }
 

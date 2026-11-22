@@ -60,7 +60,8 @@ fn prefixed(lease: Option<Lease>) -> (World, Live) {
             | Fact::Role(_)
             | Fact::Message(_)
             | Fact::Task(_)
-            | Fact::Gated(_) => None,
+            | Fact::Gated(_)
+            | Fact::Offer(_) => None,
         })
         .unwrap();
     world.must(

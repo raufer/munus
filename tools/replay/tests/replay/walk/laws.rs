@@ -105,7 +105,8 @@ fn each_law_of_the_ledger_is_read_and_breaks_on_a_state_that_breaks_it() {
         | Fact::Role(_)
         | Fact::Message(_)
         | Fact::Task(_)
-        | Fact::Gated(_) => None,
+        | Fact::Gated(_)
+        | Fact::Offer(_) => None,
     }) {
         live.token.generation = Generation(0);
     }

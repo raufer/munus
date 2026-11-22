@@ -246,7 +246,7 @@ fn reader(space: &Kernel, thing: &Thing) -> Option<Reader> {
                 }
                 // Only its author and those whose record would let it pass see a gated act (§5),
                 // and no read of one is built.
-                Fact::Role(_) | Fact::Gated(_) => None,
+                Fact::Role(_) | Fact::Gated(_) | Fact::Offer(_) => None,
             }
         }
     }
