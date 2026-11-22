@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The throwaway Postgres the stage `nextest` starts for the tests of the store on Postgres: on a
+//! stand-in workspace of that store alone and the tool, the change touching the store, with
+//! Docker's answers given by the fake.
+
+use xtask::finding::Exit;
+
+use crate::fake::{Answer, Fake, MANIFEST, exits, run, tool_lines};
+
+/// The variable that gives the store's tests their database.
+const VARIABLE: &str = "MUNUS_TEST_POSTGRES_URL";
+
+/// The container's name for the build folder `/r/target`.
+const NAME: &str = "munus-verify-postgres-a96e2d8853e09de4";
+
+/// Returns what `cargo metadata --no-deps` prints of a workspace of the tool, pinning the image,
+/// and the store on Postgres.
+fn workspace() -> String {
+    let pins = r#""metadata":{"pins":{"cargo-nextest":"0.9.152","postgres":"16.15@sha256:abc"}}"#;
+    format!(
+        r#"{{"packages":[
+        {{"name":"xtask","manifest_path":"{MANIFEST}","dependencies":[],"targets":[{{"kind":["lib"]}}],{pins}}},
+        {{"name":"munus-store-postgres","manifest_path":"/r/crates/contexts/plane/infrastructure/store-postgres/Cargo.toml","dependencies":[],"targets":[{{"kind":["lib"]}}]}}],
+        "workspace_root":"/r","target_directory":"/r/target","version":1}}"#
+    )
+}
+
+/// Returns the fake of a change to the store on Postgres, Docker starting, publishing and asked
+/// as it answers when all goes well.
+fn changed(path: &str) -> Fake {
+    Fake::clean()
+        .answering("cargo metadata", exits(0, &workspace()))
+        .answering("docker run", exits(0, "0c1d2e\n"))
+        .answering("docker port", exits(0, "127.0.0.1:49153\n"))
+        .answering("docker exec", exits(0, ""))
+        .answering("docker rm", exits(0, &format!("{NAME}\n")))
+        .in_git(&format!("M\0{path}\0"), "")
+        .with_file(
+            "/r/crates/contexts/plane/infrastructure/store-postgres/Cargo.toml",
+            "[package]\nname = \"munus-store-postgres\"\n\n[lints]\nworkspace = true\n",
+        )
+}
+
+/// The store's root, a file of the change.
+const STORE: &str = "crates/contexts/plane/infrastructure/store-postgres/src/lib.rs";
+
+/// Docker's command lines when all goes well, in order.
+fn started() -> Vec<String> {
+    vec![
+        format!(
+            "docker run --detach --rm --name {NAME} --publish 127.0.0.1::5432 --env \
+             POSTGRES_HOST_AUTH_METHOD=trust --env POSTGRES_USER=munus --env POSTGRES_DB=munus \
+             --tmpfs /var/lib/postgresql/data postgres:16.15@sha256:abc"
+        ),
+        format!("docker port {NAME} 5432/tcp"),
+        format!(
+            "docker exec {NAME} pg_isready --host 127.0.0.1 --username munus --dbname munus --quiet"
+        ),
+        format!("docker rm --force {NAME}"),
+    ]
+}
+
+/// A change to the store on Postgres runs its tests on a throwaway Postgres, which is then
+/// removed.
+///
+/// Scenario: the change touches the store on Postgres's root; the caller sets no database for its
+/// tests, and Docker starts the pinned image, publishes its port on the loopback address and
+/// answers that its server is ready.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 0;
+/// - Docker starts the image by its pin, publishes its port, asks the server once, and removes
+///   the container after the tests;
+/// - the tests run once, given the container's address in `MUNUS_TEST_POSTGRES_URL`;
+/// - the stage's note names the image the tests ran on.
+#[test]
+fn a_change_to_the_store_on_postgres_runs_its_tests_on_a_throwaway_postgres_then_removed() {
+    let fake = changed(STORE);
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::Clean, "{:?}", run.err);
+    assert_eq!(fake.lines("docker"), started());
+    assert_eq!(
+        fake.found("cargo nextest run", VARIABLE),
+        [Some("postgresql://munus@127.0.0.1:49153/munus".to_owned())]
+    );
+    assert!(
+        run.err.iter().any(|line| line.contains(
+            "The tests of `munus-store-postgres` ran on a throwaway Postgres of \
+             `postgres:16.15@sha256:abc`, which the stage started and then removed."
+        )),
+        "{:?}",
+        run.err
+    );
+}
+
+/// A database the caller names is the one the tests take, and nothing is started.
+///
+/// Scenario: the change touches the store on Postgres; the caller sets `MUNUS_TEST_POSTGRES_URL`
+/// to a database of its own.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 0;
+/// - Docker is not run;
+/// - the tests find the caller's address.
+#[test]
+fn a_database_the_caller_names_is_the_one_the_tests_take_and_nothing_is_started() {
+    let fake = changed(STORE).with_var(VARIABLE, "postgresql://own@127.0.0.1:5432/own");
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::Clean, "{:?}", run.err);
+    assert_eq!(fake.lines("docker"), Vec::<String>::new());
+    assert_eq!(
+        fake.found("cargo nextest run", VARIABLE),
+        [Some("postgresql://own@127.0.0.1:5432/own".to_owned())]
+    );
+}
+
+/// Without Docker the stage fails, naming what to install or what to set, and runs no test.
+///
+/// Scenario: the change touches the store on Postgres; no program `docker` is on `PATH`, and the
+/// caller sets no database.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 2;
+/// - its one failed tool is Docker, not found, with the fix to install Docker or to set
+///   `MUNUS_TEST_POSTGRES_URL`;
+/// - nextest does not run.
+#[test]
+fn without_docker_the_stage_fails_naming_what_to_install_or_set_and_runs_no_test() {
+    let fake = changed(STORE).answering("docker", Answer::Missing);
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::ToolFailed);
+    assert_eq!(
+        tool_lines(&run.err),
+        [
+            "tool `docker` failed: The program `docker` was not found on `PATH`. — fix: Install \
+             Docker and start it, so that `verify` starts a throwaway Postgres for the tests of \
+             `munus-store-postgres`, or set `MUNUS_TEST_POSTGRES_URL` to the address of a \
+             database those tests may make schemas in."
+        ]
+    );
+    assert_eq!(fake.lines("cargo nextest run"), Vec::<String>::new());
+}
+
+/// A container whose server never answers is removed, and the stage fails.
+///
+/// Scenario: the change touches the store on Postgres; Docker starts the container and publishes
+/// its port, and every asking of its server answers that it does not accept connections.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 2, Docker's failure saying the server did not answer in 600 askings;
+/// - the server is asked 600 times, and the container is then removed;
+/// - nextest does not run.
+#[test]
+fn a_container_whose_server_never_answers_is_removed_and_the_stage_fails() {
+    let fake = changed(STORE).answering("docker exec", exits(2, ""));
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::ToolFailed);
+    assert!(
+        tool_lines(&run.err)
+            .first()
+            .is_some_and(|line| line.contains("did not answer") && line.contains("600 askings")),
+        "{:?}",
+        run.err
+    );
+    assert_eq!(fake.lines("docker exec").len(), 600);
+    assert_eq!(
+        fake.lines("docker rm"),
+        [format!("docker rm --force {NAME}")]
+    );
+    assert_eq!(fake.lines("cargo nextest run"), Vec::<String>::new());
+}
+
+/// Tests that fail still have their container removed.
+///
+/// Scenario: the change touches the store on Postgres; Docker starts and readies the container,
+/// and nextest ends with code 100, as a failed test makes it end.
+///
+/// Expected behavior:
+/// - `verify --tests` does not exit 0;
+/// - the container is removed after the tests, once.
+#[test]
+fn tests_that_fail_still_have_their_container_removed() {
+    let fake = changed(STORE).answering("cargo nextest run", exits(100, ""));
+
+    let run = run("verify --tests", &fake);
+
+    assert_ne!(run.exit, Exit::Clean);
+    assert_eq!(
+        fake.lines("docker rm"),
+        [format!("docker rm --force {NAME}")]
+    );
+}
+
+/// A change that holds no test of the store on Postgres starts nothing.
+///
+/// Scenario: the change touches the tool's own manifest alone, in the same workspace.
+///
+/// Expected behavior:
+/// - Docker is not run;
+/// - the tests run without `MUNUS_TEST_POSTGRES_URL`.
+#[test]
+fn a_change_that_holds_no_test_of_the_store_on_postgres_starts_nothing() {
+    let fake = changed("tools/xtask/Cargo.toml");
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(fake.lines("docker"), Vec::<String>::new(), "{:?}", run.err);
+    assert_eq!(fake.found("cargo nextest run", VARIABLE), [None]);
+}

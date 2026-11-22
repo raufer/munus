@@ -15,8 +15,10 @@
 //! directory with a second configuration, written for each run.
 //!
 //! Each test's time allowance is judged here too, on the same report, by
-//! [`crate::rules::time`].
+//! [`crate::rules::time`]. The tests of the store on Postgres are given a throwaway Postgres
+//! ([`postgres`]).
 
+pub mod postgres;
 pub mod rewrite;
 pub mod switched;
 
@@ -70,33 +72,56 @@ impl Stage for Nextest {
             Err(failed) => return failed,
         };
         let scope = affected::scope(context);
-        let chosen = affected::packages(&scope, "--workspace");
-        let mut selection: Vec<&str> = chosen.iter().map(String::as_str).collect();
-        match scope {
-            // Every test of each affected crate runs, and an affected crate
-            // that holds no test is no failure.
-            affected::Scope::Crates(_) => selection.extend(["--no-tests", "warn"]),
-            affected::Scope::Nothing | affected::Scope::Workspace => {}
-        }
-        let invocation = invocation(context, &store, PROFILE, &selection);
-        let output = match tool.launch(system, &invocation) {
-            Ok(output) => output,
+        let server = match postgres::started(context, system, &scope) {
+            Ok(server) => server,
             Err(failed) => return failed,
         };
-        let mut outcome = if output.succeeded() {
-            Outcome::default()
-        } else {
-            failures(&tool, &invocation, &output, &report, context, system)
-        };
-        outcome.absorb(Outcome::found(allowance(context, system, &store, &report)));
-        outcome.absorb(Outcome::found(switched::manifest_keys(
-            context,
-            system,
-            Staged::Nextest,
-            &["autotests", "test", "harness"],
-        )));
+        let mut outcome = tested(context, system, (&tool, &scope, &server), (&report, &store));
+        outcome.absorb(postgres::stopped(context, system, &server));
+        outcome.note = outcome.note.or_else(|| server.said());
         outcome
     }
+}
+
+/// Runs the tests `scope` chooses under the stage's profile, each run given `server`'s address,
+/// and judges what they found, their time allowance and the keys that switch tests off.
+fn tested(
+    context: &Context,
+    system: &dyn System,
+    (tool, scope, server): (&Tool, &affected::Scope, &postgres::Server),
+    (report, store): (&Path, &Path),
+) -> Outcome {
+    let chosen = affected::packages(scope, "--workspace");
+    let mut selection: Vec<&str> = chosen.iter().map(String::as_str).collect();
+    match scope {
+        // Every test of each affected crate runs, and an affected crate
+        // that holds no test is no failure.
+        affected::Scope::Crates(_) => selection.extend(["--no-tests", "warn"]),
+        affected::Scope::Nothing | affected::Scope::Workspace => {}
+    }
+    let invocation = server.given(invocation(context, store, PROFILE, &selection));
+    let output = match tool.launch(system, &invocation) {
+        Ok(output) => output,
+        Err(failed) => return failed,
+    };
+    let mut outcome = if output.succeeded() {
+        Outcome::default()
+    } else {
+        failures(tool, &invocation, &output, report, context, system)
+    };
+    outcome.absorb(Outcome::found(allowance(
+        context,
+        system,
+        (store, server),
+        report,
+    )));
+    outcome.absorb(Outcome::found(switched::manifest_keys(
+        context,
+        system,
+        Staged::Nextest,
+        &["autotests", "test", "harness"],
+    )));
+    outcome
 }
 
 /// Returns cargo's invocation of nextest under `profile`, on the crates and
@@ -160,7 +185,12 @@ fn failures(
 /// The findings of `TEST-027` on the report at `report`: each test past its
 /// allowance, timed again alone. A report that cannot be read gives no time;
 /// the run's own outcome says why.
-fn allowance(context: &Context, system: &dyn System, store: &Path, report: &Path) -> Vec<Finding> {
+fn allowance(
+    context: &Context,
+    system: &dyn System,
+    (store, server): (&Path, &postgres::Server),
+    report: &Path,
+) -> Vec<Finding> {
     let cases = system
         .read(report)
         .ok()
@@ -168,14 +198,19 @@ fn allowance(context: &Context, system: &dyn System, store: &Path, report: &Path
         .unwrap_or_default();
     time::judge(
         &cases,
-        |case| alone(context, system, store, case),
+        |case| alone(context, system, (store, server), case),
         |case| time::place(case, context, system),
     )
 }
 
 /// Runs one case alone under the profile [`time::ALONE`], and returns how
 /// long it took; `None` when it could not be run or timed.
-fn alone(context: &Context, system: &dyn System, store: &Path, case: &Timed) -> Option<Duration> {
+fn alone(
+    context: &Context,
+    system: &dyn System,
+    (store, server): (&Path, &postgres::Server),
+    case: &Timed,
+) -> Option<Duration> {
     let report = context
         .target
         .join("nextest")
@@ -186,7 +221,7 @@ fn alone(context: &Context, system: &dyn System, store: &Path, case: &Timed) -> 
     let expression = format!("binary_id(={}) & test(={})", case.class, case.name);
     let selection = ["-p", package, "-E", expression.as_str()];
     system
-        .run(&invocation(context, store, time::ALONE, &selection))
+        .run(&server.given(invocation(context, store, time::ALONE, &selection)))
         .ok()?;
     let xml = system.read(&report).ok()?;
     junit::timed(&xml)

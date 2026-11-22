@@ -50,6 +50,10 @@ twine = "7.0.0"
 check-wheel-contents = "0.6.3"
 wheel = "0.48.0"
 pypi-attestations = "0.0.31"
+# The image the tests of the store on Postgres run on, a throwaway container that
+# the stage `nextest` starts: PostgreSQL 16.15, at the store's floor, by the
+# digest of its index of platforms.
+postgres = "16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d"
 
 # The SHA-256 of the archive that CI downloads of each tool for GitHub's
 # Linux x86-64 runner, from the release of the version pinned above, as its
