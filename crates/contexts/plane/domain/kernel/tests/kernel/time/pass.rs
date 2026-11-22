@@ -15,7 +15,7 @@ use munus_kernel::shape::ledger::{
 use munus_kernel::shape::machine::{Reaction, Refusal, Values};
 use munus_kernel::shape::parties::{Author, Capacity, Plane};
 use munus_kernel::shape::rules::Scope;
-use munus_kernel::shape::seats::{Breaks, Ending as Ended, Hold, Holder, Lapse, Lease, Live};
+use munus_kernel::shape::seats::{Breaks, Ending as Ended, Hold, Holder, Lapse, Lease, Live, Worked};
 use munus_kernel::shape::turn::{Item, Served};
 
 use crate::talk::{converse, kinds, line, name, principal, registration, seat};
@@ -268,18 +268,14 @@ fn a_pass_read_again_ends_at_a_capacity_gone_or_a_repeat_and_releases_its_draw()
 }
 
 /// What a pass meets after it is read again and has not built stops it as not built: a cap on open
-/// tasks with a line, work under the hold it names as its capacity whose lease work breaks, and a
-/// wake at an address whose registration has a door.
+/// tasks with a line, and a wake at an address whose registration has a door.
 ///
 /// Scenario: the owner approves `gated-1`, ana's send to bo, at 0: in turn, the line of the cap of
-/// unattended tasks is in force; the act was made in the capacity of `desk-1`, live, of a role
-/// whose lease of 60 seconds work breaks; and bo's registration has a door (§5, §6.7, §3.2, §8.4,
-/// rule 7).
+/// unattended tasks is in force; and bo's registration has a door (§5, §6.7, §8.4, rule 7).
 ///
 /// Expected behavior:
 /// - the first stops as not built, as the caps on open tasks with a line;
-/// - the second, as work under a hold whose lease work breaks;
-/// - the third, as a wake on a gated send.
+/// - the second, as a wake on a gated send.
 #[test]
 fn what_a_pass_meets_and_has_not_built_stops_it_as_not_built() {
     let capped = {
@@ -287,30 +283,6 @@ fn what_a_pass_meets_and_has_not_built_stops_it_as_not_built() {
         world.put::<kind::Rules>(
             (Scope::Space(crate::talk::space()), Act::Send),
             vec![line("repeats"), line("unattended")],
-        );
-        world
-    };
-    let worked = {
-        let mut held = waiting();
-        held.author = Author::Principal {
-            principal: principal("ana"),
-            seat: seat("agent", "ana"),
-            capacity: Some(Capacity::Hold(Id("desk-1".to_owned()))),
-            chain: Vec::new(),
-        };
-        let mut world = approving(Gated::Waiting(held), 0);
-        world.put::<kind::Hold>(Id("desk-1".to_owned()), Some(Hold::Live(desk())));
-        let role = Declaration {
-            keys: false,
-            lease: Some(Lease {
-                silence: Time(60),
-                breaks: Breaks::Work,
-            }),
-            ..crate::talk::declaration()
-        };
-        world.put::<kind::Role>(
-            name("desk"),
-            Some(declare::role(name("desk"), &role, principal("owner"))),
         );
         world
     };
@@ -338,9 +310,55 @@ fn what_a_pass_meets_and_has_not_built_stops_it_as_not_built() {
         decided(&capped),
         Err(NotBuilt("the caps on open tasks, with a line"))
     );
-    assert_eq!(
-        decided(&worked),
-        Err(NotBuilt("work under a hold whose lease work breaks"))
-    );
     assert_eq!(decided(&woken), Err(NotBuilt("a wake on a gated send")));
+}
+
+/// A pass is work under the hold its act names as its capacity, kept as a send's is: the hold's
+/// next due time counted from the pass.
+///
+/// Scenario: the owner approves at 0 `gated-1`, ana's send to bo, made in the capacity of
+/// `desk-1`, a live binding of `desk/d1` that ana's seat holds, of a role whose lease of 60 seconds
+/// work breaks (§3.2: work under a hold is any admitted act that names it as its capacity; §5: a
+/// gated act is work at its pass).
+///
+/// Expected behavior:
+/// - it passes: the plane's `pass` and ana's `send` follow the owner's `witness`;
+/// - its verdict keeps work under `desk-1` at 0, the hold next due at 60.
+#[test]
+fn a_pass_is_work_under_the_hold_its_act_names_as_its_capacity() {
+    let mut held = waiting();
+    held.author = Author::Principal {
+        principal: principal("ana"),
+        seat: seat("agent", "ana"),
+        capacity: Some(Capacity::Hold(Id("desk-1".to_owned()))),
+        chain: Vec::new(),
+    };
+    let mut world = approving(Gated::Waiting(held), 0);
+    world.put::<kind::Hold>(Id("desk-1".to_owned()), Some(Hold::Live(desk())));
+    let role = Declaration {
+        keys: false,
+        lease: Some(Lease {
+            silence: Time(60),
+            breaks: Breaks::Work,
+        }),
+        ..crate::talk::declaration()
+    };
+    world.put::<kind::Role>(
+        name("desk"),
+        Some(declare::role(name("desk"), &role, principal("owner"))),
+    );
+
+    let (decided, _) = converse::<Admit>(&approval("owner", None), &world);
+    let verdict = decided.unwrap();
+
+    let acts: Vec<_> = verdict.follows.iter().map(|entry| entry.act).collect();
+    assert_eq!(acts, [Act::Reaction(Reaction::Pass), Act::Send]);
+    assert_eq!(
+        verdict.worked,
+        Some(Worked {
+            hold: Id("desk-1".to_owned()),
+            at: Time(0),
+            due: Some(Time(60)),
+        })
+    );
 }

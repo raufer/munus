@@ -102,6 +102,7 @@ pub fn checks(
     let mut verdict = admitted(entry, passing.facts, passing.heads, None);
     verdict.follows = passing.entries;
     verdict.budgets = passing.budgets;
+    verdict.worked = passing.worked;
     Ok(verdict)
 }
 

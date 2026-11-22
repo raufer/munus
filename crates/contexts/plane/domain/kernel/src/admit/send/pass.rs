@@ -7,7 +7,8 @@
 //! which counted it at its admission, add nothing; its turn is not read again, and no budget is.
 //! Then the plane's `pass`, and its author's own `send` of what it holds, opening its task with
 //! the deadline counted from its admission, the parent and the budget its admission fixed, and the
-//! turn it stated (§1.1, §1.5, §10). An end without a pass releases the draw it held (§1.5).
+//! turn it stated (§1.1, §1.5, §10); that send is work under the hold the act names as its
+//! capacity, kept as a send's is (§3.2). An end without a pass releases the draw it held (§1.5).
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -19,7 +20,7 @@ use crate::ledger::budget;
 use crate::rules::guards::{self, Guard};
 use crate::saying::send::{self, Sent};
 use crate::saying::task as read;
-use crate::seats::region;
+use crate::seats::{region, work};
 use crate::shape::act::{Act, Ended, Ending, Gated, Opens, Waiting};
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
@@ -27,7 +28,7 @@ use crate::shape::ledger::{Carried, Entry, Fact, Id, Name, Outcome, Space, Time}
 use crate::shape::machine::Reaction;
 use crate::shape::parties::{Author, Capacity};
 use crate::shape::rules::Scope;
-use crate::shape::seats::{Breaks, Hold, Lease, Live, Seat};
+use crate::shape::seats::{Hold, Live, Role, Seat, Worked};
 use crate::shape::turn::{Item, Served};
 use crate::time::gated;
 
@@ -50,6 +51,8 @@ pub struct Passing {
     pub heads: Vec<Served>,
     /// Each budget they move, at its new numbers.
     pub budgets: Vec<Carried>,
+    /// The work its pass is under the hold it names as its capacity, where it names one (§3.2).
+    pub worked: Option<Worked>,
 }
 
 /// Names the reads a pass of `waiting` needs: the rules in force, the hold named as its capacity
@@ -80,14 +83,15 @@ pub fn reads(waiting: &Waiting, space: &Space, now: Time, round: &mut Round<'_>)
 /// Returns what the pass of `waiting` makes at `now`, its entries taking the places after
 /// `order`'s, each budget of a chain read as `moved` leaves it (§5): its capacity read again, a
 /// hold no longer live ending it `capacity_gone`; then the repeats guard, the act itself left out,
-/// a message said again ending it `repeat`; else the plane's `pass` and its author's `send`.
+/// a message said again ending it `repeat`; else the plane's `pass` and its author's `send`, which
+/// is work under the hold it names as its capacity, kept as a send's is (§3.2).
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a capacity that
-/// is no hold named by its id, for the caps on open tasks with a line, for work under a hold whose
-/// lease work breaks, and for a wake on a gated send; [`Stop::Fault`] for an act whose author acted
-/// as no seat.
+/// is no hold named by its id, for the caps on open tasks with a line and for a wake on a gated
+/// send; [`Stop::Fault`] for an act whose author acted as no seat, or a capacity whose role is not
+/// declared.
 pub fn pass(
     waiting: Waiting,
     space: &Space,
@@ -125,44 +129,44 @@ pub fn pass(
         };
         return end(waiting, Ending::Refused(repeat), now, now, moved, order, round);
     }
-    unbuilt(&waiting, &met, bound, round)?;
-    passed(waiting, seat, order, now, round)
+    unbuilt(&waiting, &met, round)?;
+    let worked = match bound {
+        Some(live) => Some(work::kept(role(live, round)?, live, now)),
+        None => None,
+    };
+    let mut passing = passed(waiting, seat, order, now, round)?;
+    passing.worked = worked;
+    Ok(passing)
+}
+
+/// Returns the declaration of the role of the hold a gated act names as its capacity.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where it is not known; [`Stop::Fault`] for a role that is not declared.
+fn role<'r>(live: &Live, round: &mut Round<'r>) -> Result<&'r Role, Stop> {
+    round
+        .need::<kind::Role>(region::of(&live.region).1.clone())?
+        .as_ref()
+        .ok_or(Stop::Fault(Fault(
+            "a capacity at a seat whose role is not declared",
+        )))
 }
 
 /// Stops a pass as not built where it meets what is not built after its capacity and its repeats:
-/// a cap on open tasks with a line, which its tasks would meet as they open; work under the hold it
-/// names as its capacity, where that hold's lease is one that work breaks (§3.2); and a wake, where
-/// a registration at its address has a door (§8.4, rule 7).
+/// a cap on open tasks with a line, which its tasks would meet as they open, and a wake, where a
+/// registration at its address has a door (§8.4, rule 7).
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for each.
-fn unbuilt(
-    waiting: &Waiting,
-    met: &[Guard],
-    bound: Option<&Live>,
-    round: &mut Round<'_>,
-) -> Result<(), Stop> {
+fn unbuilt(waiting: &Waiting, met: &[Guard], round: &mut Round<'_>) -> Result<(), Stop> {
     for guard in met {
         if matches!(guard, Guard::Unattended | Guard::Gated | Guard::Share)
             && let Some(why) = guards::not_built(*guard)
         {
             return Err(Stop::NotBuilt(why));
         }
-    }
-    if let Some(live) = bound
-        && let Some(role) = round.need::<kind::Role>(region::of(&live.region).1.clone())?
-        && matches!(
-            role.lease,
-            Some(Lease {
-                breaks: Breaks::Work,
-                silence: _,
-            })
-        )
-    {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "work under a hold whose lease work breaks",
-        )));
     }
     let holders = round.need::<kind::Holders>(opened(&waiting.opens).to.clone())?;
     for registration in holders.iter().filter_map(super::registration) {
@@ -245,6 +249,7 @@ fn passed(
         entries: vec![pass, authored],
         heads: vec![opening.served],
         budgets,
+        worked: None,
     })
 }
 
@@ -303,6 +308,7 @@ pub fn end(
         facts,
         heads: vec![served],
         budgets: released.budgets,
+        worked: None,
     })
 }
 
