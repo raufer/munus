@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Turns (§4.5, §4.6): a turn belongs to the registration that pulls it, at its incarnation; it
+//! Turns (§4.5, §4.6): a turn belongs to the registration that pulls it, at its incarnation, and
+//! at a seat that parties hold to the puller's registration of the agent's seat that holds it; it
 //! ends by its runtime's `attend`, by its hour, or by its registration's end or new start. Its
 //! showings are counted for the line that sets a task aside, and an `attend` completes what it
 //! fetched and showed that the seat has not taken on.
@@ -9,13 +10,34 @@ use alloc::vec::Vec;
 use crate::saying::parent::HOUR;
 use crate::shape::ask::Fault;
 use crate::shape::ledger::{Generation, Id, Name, Revision, Time};
-use crate::shape::seats::Live;
+use crate::shape::seats::{Hold, Holder, Live, Region, Seat};
 use crate::shape::task::Acted;
 use crate::shape::turn::{By, Ended, Fetched, Open, Turn};
 
 /// How many showings in a row, each ended unfinished, set a task aside, by default: the line of
 /// showings (§4.5, §6.7).
 pub const SHOWINGS: u32 = 3;
+
+/// Returns, among `holders`, the holds of `seat`, a seat that parties hold, the live bindings by
+/// which a signal there may be made, in the order they are tried (§4.6): those an agent's seat
+/// holds, the one of exactly `seat` first, then by the place in the order at which each was taken,
+/// as the chain of holds reads a capacity (§2).
+#[must_use]
+pub fn holders<'h>(holders: &'h [Hold], seat: &Seat) -> Vec<&'h Live> {
+    let exact = Region::Seat(seat.clone());
+    let mut bound: Vec<&Live> = holders
+        .iter()
+        .filter_map(|hold| match hold {
+            Hold::Live(live) => match live.holder {
+                Holder::Seat(_) => Some(live),
+                Holder::Principal(_) => None,
+            },
+            Hold::Ended(_) => None,
+        })
+        .collect();
+    bound.sort_by_key(|binding| (binding.region != exact, binding.taken));
+    bound
+}
 
 /// How many releases set a task aside, by default: the line of releases (§4.5, §6.7).
 pub const RELEASES: u32 = 12;

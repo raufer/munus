@@ -144,6 +144,30 @@ pub struct History {
     /// Each act its custodian made on it under a registration, which says whether a turn that
     /// fetched it finished (§4.5).
     pub acts: Vec<Acted>,
+    /// How its custodian's questions have stopped its clock (§4.3, §5).
+    pub pause: Pause,
+}
+
+/// How a task's clock stops for its custodian's questions: one pause exists, and no general one
+/// (§4.3, §5). Every pause of a task, taken together, stays within the task's own length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct Pause {
+    /// The task's own length, from its opening to its deadline as first set.
+    pub length: Time,
+    /// How long the pauses that have ended stopped its clock, taken together.
+    pub taken: Time,
+    /// The question that stops it now, where one is open.
+    pub reply: Option<Reply>,
+}
+
+/// An open question on a task: since when its clock has stopped, and the time to reply by, past
+/// which it runs again (§4.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Reply {
+    /// When the pause began; a later question keeps it.
+    pub since: Time,
+    /// The time to reply by, held within the task's own length.
+    pub by: Time,
 }
 
 /// What a task is stamped with when it opens (§1.5, §6.7, §10), so that neither is a walk of

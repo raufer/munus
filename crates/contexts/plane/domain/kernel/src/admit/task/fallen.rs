@@ -6,6 +6,7 @@
 use crate::admit::due::{self, Fallen};
 use crate::admit::task::{Order, closing, ended};
 use crate::parties::acting::Attending;
+use crate::saying::joined::{self, Clock};
 use crate::saying::task;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, kind};
 use crate::shape::ledger::{Bookmark, Fact, Id, Outcome, Time};
@@ -52,12 +53,14 @@ pub fn named(id: &Id, fallen: &Fallen, round: &mut Round<'_>) -> Result<Task, St
 /// Returns `found` and what fell due, with its end at its deadline recorded where that has come
 /// by `now` (§5; §8.1, step 4): the plane's `end`, `expired`, due at the deadline, at the place
 /// after what fell due before it, and what the ending moves, serves and records after it; the task
-/// closed at its deadline (§4.5).
+/// closed at its deadline (§4.5). While a question stops the task's clock its deadline does not run
+/// (§4.3).
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where a budget the ending moves is not known; [`Stop::Fault`] for a budget its
-/// task carries that the store does not keep.
+/// [`Stop::Ask`] where a budget the ending moves is not known; [`Stop::NotBuilt`] for a question
+/// whose time to reply has come, which tells the custodian and runs the clock again, §5's own;
+/// [`Stop::Fault`] for a budget its task carries that the store does not keep.
 pub fn expire(
     found: Task,
     mut fallen: Fallen,
@@ -65,6 +68,16 @@ pub fn expire(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<(Task, Fallen), Stop> {
+    match joined::clock(&found, now) {
+        Clock::Runs => {}
+        Clock::Stopped => return Ok((found, fallen)),
+        Clock::RanOut(_) => {
+            return Err(Stop::NotBuilt(NotBuilt(
+                "a question whose time to reply has come: `unanswered` served to the task's \
+                 address, and its clock run again from that time (§5)",
+            )));
+        }
+    }
     let Some(when) = deadline::come(&found, now) else {
         return Ok((found, fallen));
     };

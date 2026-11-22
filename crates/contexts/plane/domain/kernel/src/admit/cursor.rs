@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A cursor (§4.6): a runtime reports that it has shown a seat's head through a position, after
 //! the thing was shown. It is a signal: it takes no revision. What the plane keeps is the furthest
-//! position the registration reported at the seat; a cursor of a task its author does not hold
-//! keeps nothing, as the model keeps nothing of it, and is refused nothing.
+//! position the registration reported at the seat, a position and never a mark on the task; a
+//! cursor of a task its author does not hold keeps nothing, as the model keeps nothing of it, and
+//! is refused nothing. At a seat that parties hold, the registration is the reporter's of the
+//! agent's seat that holds it (`task::holding`), and the task is held as that agent's seat.
 
-use crate::admit::task;
+use crate::admit::task::{self, holding};
 use crate::saying::on;
 use crate::saying::task as read;
 use crate::saying::turn::{self, Show};
-use crate::shape::ask::{Decider, Heard, NotBuilt, Round, Stop, kind};
+use crate::shape::ask::{Decider, Heard, Round, Stop, kind};
 use crate::shape::ledger::{Kept, Signalled, Time};
 use crate::shape::turn::{Head, Item};
 
@@ -27,7 +29,11 @@ impl Decider for Sight {
             return;
         };
         let seat = read::to(found).clone();
-        round.read::<kind::Role>(seat.role.clone());
+        if let Some(Some(role)) = round.read::<kind::Role>(seat.role.clone())
+            && !role.keys
+        {
+            holding::reads(principal, &seat, round);
+        }
         round.read::<kind::Chain>((principal.clone(), seat.clone(), None));
         round.read::<kind::Head>(seat);
     }
@@ -44,17 +50,19 @@ impl Decider for Sight {
             .need::<kind::Role>(seat.role.clone())?
             .as_ref()
             .is_some_and(|role| role.keys);
-        if !keys {
-            return Err(Stop::NotBuilt(NotBuilt(
-                "a cursor of a task at a seat that parties hold: the registration of the agent's \
-                 seat that holds it, which no question names",
-            )));
-        }
-        let Some(attending) = task::attends(principal, seat, round)? else {
-            return Ok(nothing());
+        let (registration, acting) = if keys {
+            let Some(attending) = task::attends(principal, seat, round)? else {
+                return Ok(nothing());
+            };
+            (attending.registration(), seat)
+        } else {
+            let Some(held) = holding::holding(principal, seat, round)? else {
+                return Ok(nothing());
+            };
+            (held.registration, held.seat)
         };
-        let held =
-            read::custody(found).is_some_and(|custody| on::is(&custody.custodian, principal, seat));
+        let held = read::custody(found)
+            .is_some_and(|custody| on::is(&custody.custodian, principal, acting));
         if !held {
             return Ok(nothing());
         }
@@ -67,7 +75,7 @@ impl Decider for Sight {
         };
         let through = u64::try_from(at).map_or(u64::MAX, |at| at.saturating_add(1));
         Ok(turn::heard(Ok(Some(Signalled::Cursor {
-            registration: attending.registration().id.clone(),
+            registration: registration.id.clone(),
             seat: seat.clone(),
             position: Head(through),
             kept: Kept { at: now, due: None },

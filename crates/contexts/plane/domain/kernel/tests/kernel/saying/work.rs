@@ -85,6 +85,8 @@ fn held(lease: Option<Lease>) -> (World, Id) {
             budget: Vec::new(),
             turn: None,
             parent: None,
+            about: None,
+            reply_by: None,
         }),
     );
     (world, binding)
@@ -348,6 +350,8 @@ fn registered() -> (World, Id) {
             budget: Vec::new(),
             turn: None,
             parent: None,
+            about: None,
+            reply_by: None,
         }),
     );
     world.now = Time(10);

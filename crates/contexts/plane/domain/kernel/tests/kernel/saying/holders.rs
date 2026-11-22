@@ -107,6 +107,8 @@ fn a_task_one_holder_took_at_a_seat_that_parties_hold_is_not_another_holder_s() 
             budget: Vec::new(),
             turn: None,
             parent: None,
+            about: None,
+            reply_by: None,
         }),
     );
     world.must(

@@ -201,6 +201,8 @@ fn send(world: &mut World, content: &str, at: u64) -> Came {
             budget: Vec::new(),
             turn: None,
             parent: None,
+            about: None,
+            reply_by: None,
         }),
     };
     world.decided(&made)

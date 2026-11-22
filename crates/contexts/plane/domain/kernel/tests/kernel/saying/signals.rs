@@ -7,11 +7,13 @@ use munus_kernel::admit::cursor::Sight;
 use munus_kernel::admit::pull::Fetch;
 use munus_kernel::saying::task;
 use munus_kernel::saying::turn::{self, Pull, Show};
+use munus_kernel::seats::end;
 use munus_kernel::shape::act::Act;
-use munus_kernel::shape::ask::{Heard, NotBuilt};
-use munus_kernel::shape::ledger::{Fact, Generation, Id, Signalled, Time};
+use munus_kernel::shape::ask::{Answers, Asked, Fault, Heard, NotBuilt, Question, decide, kind};
+use munus_kernel::shape::ledger::{Fact, Generation, Id, Revision, Signalled, Time};
 use munus_kernel::shape::machine::Refusal;
 use munus_kernel::shape::parties::{Credential, Runtime};
+use munus_kernel::shape::seats::{Ending, Hold, Holder, Live, Region, Token};
 use munus_kernel::shape::task::{Changed, Custodian, Taken, Task, Waiting};
 use munus_kernel::shape::turn::{Head, Turn};
 
@@ -122,19 +124,15 @@ fn a_pull_opens_and_adds_to_a_turn_and_is_refused_in_order() {
     );
 }
 
-/// A pull of a task at the line of showings, and a pull at a seat that parties hold, stop as not
-/// built.
+/// A pull of a task at the line of showings stops as not built.
 ///
 /// Scenario: ana sends `x` to bo, who takes it; three of bo's turns fetch it and end unfinished,
-/// an hour passing after them; bo pulls `d` fetching it (§4.5). Apart, ana sends to
-/// `review/space`, which bo holds, and bo pulls at `review/space` (§4.6).
+/// an hour passing after them; bo pulls `d` fetching it (§4.5).
 ///
 /// Expected behavior:
-/// - the pull at the line stops as not built: the task's `aside` goes to the scope's `owner`;
-/// - the pull at `review/space` stops as not built: the agent's seat that holds it is no
-///   question's.
+/// - the pull at the line stops as not built: the task's `aside` goes to the scope's `owner`.
 #[test]
-fn a_pull_at_the_line_of_showings_or_at_a_seat_that_parties_hold_is_not_built() {
+fn a_pull_of_a_task_at_the_line_of_showings_is_not_built() {
     let mut world = sent(&seat("agent", "bo"));
     world.must(
         "bo",
@@ -153,15 +151,171 @@ fn a_pull_at_the_line_of_showings_or_at_a_seat_that_parties_hold_is_not_built() 
             "a pull of a task at the line of showings: its `aside` served to the scope's `owner` seat"
         ))
     );
+}
+
+/// A pull at a seat that parties hold is made under the puller's registration of the agent's seat
+/// that holds it, and fetches only what it holds there as that agent's seat.
+///
+/// Scenario: ana sends `x` to `review/space`, which ana and bo each hold by a binding of their
+/// agent's seat, and bo takes it as `agent/bo` (§4.4, §4.6). cy, who holds no binding of
+/// `review/space`, pulls there; ana pulls `u` there fetching the task; bo pulls `u` there fetching
+/// it.
+///
+/// Expected behavior:
+/// - cy's pull is refused `not_holder`;
+/// - ana's is refused `not_held`, the task being bo's, and keeps no turn;
+/// - bo's keeps the turn `u`, open, under bo's registration of `agent/bo` at incarnation 1, at
+///   `review/space`, fetching the task.
+#[test]
+fn a_pull_at_a_seat_that_parties_hold_is_made_under_the_registration_of_the_agent_s_seat_holding_it()
+ {
     let mut world = sent(&seat("review", "space"));
-    let mut at_review = pull("bo", "u", &["task-1"]);
-    at_review.seat = seat("review", "space");
-    assert_eq!(
-        world.signal::<Fetch>(&at_review),
-        Err(NotBuilt(
-            "a pull at a seat that parties hold: the registration of the agent's seat that holds it, which no question names"
-        ))
+    world.must(
+        "bo",
+        Some(seat("agent", "bo")),
+        Stated::Take(Taking::Task(one())),
     );
+    let at_review = |who: &str| {
+        let mut made = pull(who, "u", &["task-1"]);
+        made.seat = seat("review", "space");
+        made
+    };
+
+    let stranger = world.signal::<Fetch>(&at_review("cy"));
+    let other = world.signal::<Fetch>(&at_review("ana"));
+    let turns = world.state.turns.len();
+    world.signal::<Fetch>(&at_review("bo")).unwrap();
+
+    assert_eq!(code(&stranger), Some("not_holder".to_owned()));
+    assert_eq!(code(&other), Some("not_held".to_owned()));
+    assert_eq!(turns, 0);
+    let key = (Id("hold-2".to_owned()), Generation(1), name("u"));
+    let opened_at = match world.state.turns.get(&key) {
+        Some(Turn::Open(open)) => Some(open.seat.clone()),
+        Some(Turn::Ended(_)) | None => None,
+    };
+    assert_eq!(opened_at, Some(seat("review", "space")));
+    assert_eq!(
+        turn::fetched(world.state.turns.get(&key).unwrap())
+            .iter()
+            .map(|fetched| fetched.task.clone())
+            .collect::<Vec<_>>(),
+        [one()]
+    );
+}
+
+/// A chain at an agent's seat holding a seat that parties hold, answered with another principal's
+/// registration, is a fault of whoever answered.
+///
+/// Scenario: ana sends `x` to `review/space`, which ana and bo each hold by a binding of their
+/// agent's seat, and bo takes it as `agent/bo`; bo pulls at `review/space`, and the chain asked at
+/// each agent's seat in the capacity of `review/space` is answered with ana's registration (§4.6,
+/// §2).
+///
+/// Expected behavior:
+/// - the pull is the fault of a chain whose registration is another principal's.
+#[test]
+fn a_chain_of_another_principal_answered_to_a_pull_at_a_seat_that_parties_hold_is_a_fault() {
+    let mut world = sent(&seat("review", "space"));
+    world.must(
+        "bo",
+        Some(seat("agent", "bo")),
+        Stated::Take(Taking::Task(one())),
+    );
+    let mut made = pull("bo", "u", &["task-1"]);
+    made.seat = seat("review", "space");
+    let ana = world.state.facts.get(&Id("hold-1".to_owned())).cloned();
+    let Some(Fact::Hold(Hold::Live(ana))) = ana else {
+        panic!("no registration of ana: {ana:?}");
+    };
+
+    let mut known = Answers::default();
+    let mut handed = std::collections::BTreeMap::new();
+    let mut fault = None;
+    for _ in 0..16 {
+        match decide::<Fetch>(&made, world.now, &known) {
+            Ok(Asked::Questions(questions)) => {
+                for question in &questions {
+                    world.answer(question, &mut handed, &mut known);
+                    if let Question::Chain(key) = question
+                        && key.2.is_some()
+                        && let Some(Some(mut chain)) = known.get::<kind::Chain>(key).cloned()
+                    {
+                        chain.registration = ana.clone();
+                        known.put::<kind::Chain>(key.clone(), Some(chain));
+                    }
+                }
+            }
+            Ok(Asked::Output(_) | Asked::NotBuilt(_)) => break,
+            Err(found) => {
+                fault = Some(found);
+                break;
+            }
+        }
+    }
+
+    assert_eq!(
+        fault,
+        Some(Fault("a chain whose registration is another principal's"))
+    );
+}
+
+/// The bindings a signal at a seat that parties hold may be made under are tried with the one of
+/// exactly that seat first, then in the order they were taken, and only bindings count.
+///
+/// Scenario: the live holds of `review/space` (§4.6, §3.1): a binding of the prefix `review/`
+/// taken first, a binding of exactly `review/space` taken next, a registration taken before both,
+/// a later binding of exactly the seat, and a binding that ended.
+///
+/// Expected behavior:
+/// - the bindings come in the order: the first of exactly the seat, the later one of exactly the
+///   seat, then the prefix's; the registration and the ended hold are left out.
+#[test]
+fn the_bindings_at_a_seat_that_parties_hold_are_tried_exact_first_then_by_when_each_was_taken() {
+    let space = munus_kernel::shape::ledger::Space(name("space"));
+    let live = |id: &str, holder: Holder, region: Region, taken: u64| Live {
+        id: Id(id.to_owned()),
+        holder,
+        region,
+        units: 1,
+        limit: None,
+        generation: Generation(1),
+        token: Token {
+            generation: Generation(1),
+            revision: None,
+        },
+        began: Time(0),
+        taken: Revision(taken),
+        renewed: Time(0),
+        source: None,
+    };
+    let by = |who: &str| Holder::Seat(seat("agent", who));
+    let exact = || Region::Seat(seat("review", "space"));
+    let prefix = Region::Prefix {
+        space,
+        role: name("review"),
+        prefix: name(""),
+    };
+    let ended = live("ended", by("ana"), exact(), 0);
+    let holds = [
+        Hold::Live(live("prefix", by("ana"), prefix, 2)),
+        Hold::Live(live("exact", by("bo"), exact(), 3)),
+        Hold::Live(live(
+            "registration",
+            Holder::Principal(principal("cy")),
+            exact(),
+            1,
+        )),
+        Hold::Live(live("later", by("cy"), exact(), 5)),
+        end::ended(&ended, Time(1), Ending::Release),
+    ];
+
+    let tried: Vec<&str> = turn::holders(&holds, &seat("review", "space"))
+        .iter()
+        .map(|binding| binding.id.0.as_str())
+        .collect();
+
+    assert_eq!(tried, ["exact", "later", "prefix"]);
 }
 
 /// A cursor keeps the furthest position on its seat's head its registration reported, as far as
@@ -292,27 +446,40 @@ fn a_pull_of_a_task_another_runtime_holds_is_refused_not_held() {
     assert!(world.state.turns.is_empty());
 }
 
-/// A cursor of a task at a seat that parties hold stops as not built.
+/// A cursor of a task at a seat that parties hold keeps a position on that seat's head, under the
+/// registration of the agent's seat that holds the task there; another holder's keeps nothing.
 ///
-/// Scenario: ana sends `x` to `review/space`, which bo holds (§4.6); bo's cursor shows the task.
+/// Scenario: ana sends `x` to `review/space`, which ana and bo each hold by a binding of their
+/// agent's seat, and bo takes it as `agent/bo` (§4.4, §4.6). ana's cursor shows the task, then
+/// bo's.
 ///
 /// Expected behavior:
-/// - the cursor stops as not built: the agent's seat that holds the seat is no question's.
+/// - ana's is heard and keeps nothing;
+/// - bo's keeps `review/space` shown through 1 under bo's registration of `agent/bo`, and no
+///   other cursor is kept.
 #[test]
-fn a_cursor_of_a_task_at_a_seat_that_parties_hold_is_not_built() {
+fn a_cursor_of_a_task_at_a_seat_that_parties_hold_keeps_the_position_of_the_agent_s_seat_s_registration()
+ {
     let mut world = sent(&seat("review", "space"));
-
-    let heard = world.signal::<Sight>(&Show {
-        credential: Credential("bo".to_owned()),
+    world.must(
+        "bo",
+        Some(seat("agent", "bo")),
+        Stated::Take(Taking::Task(one())),
+    );
+    let show = |who: &str| Show {
+        credential: Credential(who.to_owned()),
         task: one(),
-    });
+    };
 
+    let other = world.signal::<Sight>(&show("ana")).unwrap();
+    let kept = world.state.cursors.clone();
+    world.signal::<Sight>(&show("bo")).unwrap();
+
+    assert_eq!(other.kept, Ok(None));
+    assert!(kept.is_empty());
     assert_eq!(
-        heard,
-        Err(NotBuilt(
-            "a cursor of a task at a seat that parties hold: the registration of the agent's seat \
-             that holds it, which no question names"
-        ))
+        world.state.cursors.into_iter().collect::<Vec<_>>(),
+        [((Id("hold-2".to_owned()), seat("review", "space")), Head(1))]
     );
 }
 

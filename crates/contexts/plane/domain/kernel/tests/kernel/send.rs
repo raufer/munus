@@ -38,6 +38,8 @@ fn send() -> munus_kernel::acts::Made {
             budget: Vec::new(),
             turn: None,
             parent: None,
+            about: None,
+            reply_by: None,
         }),
     )
 }
@@ -339,6 +341,8 @@ fn to_nobody() -> munus_kernel::acts::Made {
         budget: Vec::new(),
         turn: None,
         parent: None,
+        about: None,
+        reply_by: None,
     });
     act
 }

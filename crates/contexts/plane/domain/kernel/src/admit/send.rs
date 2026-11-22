@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A `send` to one seat (§4.2, §8.1): its checks in §8.1's order, the seat it is made as, its
 //! lookups, what falls due on its author's chain, its parent and turn, the guards, its budget,
-//! its wake, and the work it is under the binding it names (§3.2).
+//! its wake, and the work it is under the binding it names (§3.2). A send about a fact is first
+//! decided by `joined`, which says whether it joins a task, and opens none, or opens its own.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -32,6 +33,7 @@ const TASK: &str = "task";
 
 pub mod approval;
 mod gated;
+mod joined;
 mod pass;
 mod under;
 
@@ -39,11 +41,15 @@ mod under;
 /// as, in the capacity it names, both roles, the rules that may match, its group of the repeats
 /// guard, each meter its budget names that is not built in, the holds of its address, the
 /// revision and the ids it makes; then, from those answers, the turn its registration has open
-/// at the seat, what its capacity needs, and the door of each registration at the address.
+/// at the seat, what its capacity needs, and the door of each registration at the address; and,
+/// for a send about a fact, what `joined` needs.
 pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: &mut Round<'_>) {
     let Some(seat) = &made.seat else {
         return;
     };
+    if let Some(about) = &send.about {
+        joined::reads(made, about, principal, round);
+    }
     let chain = round.read::<kind::Chain>((principal.clone(), seat.clone(), made.capacity.clone()));
     let held = round.read::<kind::Role>(seat.role.clone());
     if let (Some(Some(chain)), Some(Some(held))) = (chain, held) {
@@ -84,7 +90,8 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
 /// guards in force, of which repeats refuses a message said again while the first is unattended
 /// (§6.7); what its budget draws from the nearest budget at or above its parent (§1.5); and no
 /// wake owed (§8.4, rule 7). Its task is stamped with its depth and its nearest budgets. Admitted
-/// in the capacity of a binding, it is work under it, which its verdict keeps (§3.2).
+/// in the capacity of a binding, it is work under it, which its verdict keeps (§3.2). A send about
+/// a fact is first decided by `joined`, and goes on here only where it opens a task of its own.
 ///
 /// # Errors
 ///
@@ -97,6 +104,11 @@ pub fn checks(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
+    if let Some(about) = &send.about
+        && let Some(decided) = joined::checks(made, send, about, principal, now, round)?
+    {
+        return Ok(decided);
+    }
     let Some(seat) = made.seat.as_ref() else {
         return Ok(refused("not_holder", None));
     };
@@ -168,6 +180,9 @@ fn decided(
         Err(refusal) => return Ok(refusal),
     };
     if let Some(waits) = gate::waits(rules).map_err(Stop::NotBuilt)? {
+        if send.about.is_some() {
+            return not_built("a gated send about a fact, whose pass opens a task about it");
+        }
         let author = acting.author(&lent);
         let gating = gated::Gating {
             author,
@@ -218,11 +233,11 @@ fn decided(
     Ok(verdict)
 }
 
-/// The key of the send's group of the repeats guard, at `now`.
+/// The key of the send's group of the repeats guard, at `now`: what it says, about what (§6.7).
 fn repeats(seat: &Seat, send: &Send, now: Time) -> (Measure, Vec<Grouped>, Time) {
     (
         guards::repeats(),
-        guards::group(seat, &send.to, &send.content, None),
+        guards::group(seat, &send.to, &send.content, send.about.as_ref()),
         now,
     )
 }

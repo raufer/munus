@@ -321,6 +321,8 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
             budget: Vec::new(),
             turn: None,
             parent: None,
+            about: None,
+            reply_by: None,
         },
         Sent {
             act: Id("act-1".to_owned()),

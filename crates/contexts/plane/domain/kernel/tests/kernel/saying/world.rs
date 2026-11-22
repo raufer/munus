@@ -13,7 +13,7 @@ use munus_kernel::seats::offer;
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ask::{Answers, Asked, NotBuilt, Question, Verdict, decide, kind};
 use munus_kernel::shape::ledger::{
-    Bookmark, Digest, Entry, Fact, Generation, Grouped, Id, Revision, Time,
+    Bookmark, Digest, Entry, Generation, Grouped, Id, Revision, Time,
 };
 use munus_kernel::shape::machine::Refusal;
 use munus_kernel::shape::parties::{
@@ -24,7 +24,10 @@ use munus_kernel::shape::task::Task;
 
 use crate::talk::{declaration, line, name, principal, scope, seat, space};
 
+mod facts;
 mod turns;
+
+use facts::{as_gated, as_hold, as_message, as_task};
 
 /// The most rounds an act is given.
 pub(super) const ROUNDS: usize = 16;
@@ -337,15 +340,17 @@ impl World {
                         Grouped::Party(from),
                         Grouped::Party(to),
                         Grouped::Digest(content),
-                        Grouped::About(_),
+                        Grouped::About(about),
                     ] => self
                         .tasks()
                         .into_iter()
                         .filter(|found| {
+                            let envelope = task::envelope(found);
                             task::unattended(found)
-                                && task::sender(task::envelope(found)) == Some(from)
+                                && task::sender(envelope) == Some(from)
                                 && Party::Seat(task::to(found).clone()) == *to
                                 && self.content(task::message(found)) == Some(content)
+                                && envelope.about.as_ref().map(|on| &on.fact) == about.as_ref()
                         })
                         .count(),
                     [Grouped::Party(Party::Seat(at))] => self
@@ -377,6 +382,12 @@ impl World {
                 let found = state.facts.get(id).and_then(as_message).cloned();
                 known.put::<kind::Message>(id.clone(), found);
             }
+            Question::Gated(id) => {
+                let found = state.facts.get(id).and_then(as_gated).cloned();
+                known.put::<kind::Gated>(id.clone(), found);
+            }
+            // No act the world makes opens a set.
+            Question::Set(id) => known.put::<kind::Set>(id.clone(), None),
             Question::Head(at) => known
                 .put::<kind::Head>(at.clone(), state.heads.get(at).cloned().unwrap_or_default()),
             Question::Turn(key) => {
@@ -438,8 +449,6 @@ impl World {
             | Question::Members(_)
             | Question::Grant(_)
             | Question::Copies(_)
-            | Question::Set(_)
-            | Question::Gated(_)
             | Question::Without(_)
             | Question::Waiting(_)
             | Question::Due(_)
@@ -470,29 +479,5 @@ fn by(entry: &Entry, who: &Principal, at: Option<&Seat>) -> bool {
         } => at.is_some_and(|at| principal == who && seat == at),
         Author::Owner(owner) => at.is_none() && owner == who,
         Author::Plane(_) => false,
-    }
-}
-
-/// The task a fact is, where it is one.
-const fn as_task(fact: &Fact) -> Option<&Task> {
-    match fact {
-        Fact::Task(found) => Some(found),
-        Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) | Fact::Gated(_) | Fact::Offer(_) => None,
-    }
-}
-
-/// The hold a fact is, where it is one.
-const fn as_hold(fact: &Fact) -> Option<&Hold> {
-    match fact {
-        Fact::Hold(hold) => Some(hold),
-        Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_) => None,
-    }
-}
-
-/// The message a fact is, where it is one.
-const fn as_message(fact: &Fact) -> Option<&munus_kernel::shape::saying::Message> {
-    match fact {
-        Fact::Message(message) => Some(message),
-        Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_) => None,
     }
 }

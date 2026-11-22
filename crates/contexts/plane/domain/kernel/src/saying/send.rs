@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A send to one seat (§4.1, §4.2, §4.6, §10): what it states, and what it opens; and the message
-//! any act leaves, about a task or about nothing.
+//! any act leaves, about a fact or about nothing. A send about an open task by one of its two
+//! parties to the other opens nothing: it joins the task (`saying::joined`).
 
 use alloc::boxed::Box;
 use alloc::vec;
@@ -14,13 +15,14 @@ use crate::shape::parties::{Author, Party};
 use crate::shape::rules::Scope;
 use crate::shape::saying::Message;
 use crate::shape::seats::Seat;
-use crate::shape::task::{History, Stamp, Task, Waiting};
+use crate::shape::task::{History, Pause, Stamp, Task, Waiting};
 use crate::shape::turn::{Item, Served};
 
 /// A `send` to one seat (§4.2, §7, §10): its address, the digest of its content, which the plane
 /// compares and never reads, the deadline its author stated, the budget it gives its task on each
-/// meter (§1.5), what it said of its turn and the parent it named, and the time its author stated
-/// as its expiry, should it wait at a gate (§5).
+/// meter (§1.5), what it said of its turn and the parent it named, the time its author stated
+/// as its expiry, should it wait at a gate (§5), the fact it is about, and a time to reply by
+/// (§4.3).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Send {
     /// The seat it is to.
@@ -38,6 +40,12 @@ pub struct Send {
     pub turn: Option<Said>,
     /// The parent it named among what its turn fetched, where it named one (§10).
     pub parent: Option<Id>,
+    /// The fact it is about, where it is about one: a message about a fact is in that fact's
+    /// thread, and one about nothing starts its own (§4.1).
+    pub about: Option<Id>,
+    /// The time to reply by it names, where it names one: a custodian's joined message that names
+    /// one is a question (§4.3).
+    pub reply_by: Option<Time>,
 }
 
 /// A task's deadline where its sender and its kind state none: fourteen days (§4.2).
@@ -157,11 +165,12 @@ pub fn message(
     }
 }
 
-/// Returns what `send`, made as `by` says, opens at `now`: one message, to the address, about
-/// nothing, so that it starts a thread of its own (§4.1); and one task, the address's copy, waiting
-/// with the plane, its deadline the sender's or else [`DEADLINE`] from now (§4.2), served to the
-/// address's head as a `task` (§4.6), carrying the budgets the send gives it, as admission
-/// stamped them (§1.5), under its parent, with its stamp and the turn its send named (§10).
+/// Returns what `send`, made as `by` says, opens at `now`: one message, to the address, in the
+/// thread of the fact it is about, or starting one of its own (§4.1); and one task, the address's
+/// copy, about the same fact, waiting with the plane, its deadline the sender's or else
+/// [`DEADLINE`] from now, which fixes its own length (§4.2, §4.3), served to the address's head as
+/// a `task` (§4.6), carrying the budgets the send gives it, as admission stamped them (§1.5), under
+/// its parent, with its stamp and the turn its send named (§10).
 #[must_use]
 pub fn opened(send: &Send, by: Sent, now: Time) -> Opened {
     let deadline = send
@@ -172,7 +181,7 @@ pub fn opened(send: &Send, by: Sent, now: Time) -> Opened {
         author: &by.author,
         from: &by.sender,
         to: &send.to,
-        about: None,
+        about: send.about.as_ref(),
     };
     let message = message(&saying, by.message.clone(), None, send.content.clone(), now);
     let mut owed = envelope(
@@ -197,6 +206,10 @@ pub fn opened(send: &Send, by: Sent, now: Time) -> Opened {
         history: Box::new(History {
             stamp: by.stamp,
             turn,
+            pause: Pause {
+                length: Time(deadline.0.saturating_sub(now.0)),
+                ..Pause::default()
+            },
             ..History::default()
         }),
     });

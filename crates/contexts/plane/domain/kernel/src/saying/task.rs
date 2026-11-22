@@ -29,18 +29,22 @@ pub enum Position {
 }
 
 /// Returns the position a task reads as (§4.5): `set aside` in place of `waiting` while the plane
-/// holds it at one of its lines, and else its own position. A question is a fact of its own, which
-/// no act the kernel takes yet makes.
+/// holds it at one of its lines; else `input-required` in place of `waiting`, `taken` or
+/// `working` while a question on it is open (§4.3); and else its own position.
 #[must_use]
-pub const fn position(task: &Task) -> Position {
+pub fn position(task: &Task) -> Position {
+    let asked = |history: &History, own: Position| match history.pause.reply {
+        Some(_) => Position::InputRequired,
+        None => own,
+    };
     match task {
         Task::Gated(_) => Position::Gated,
         Task::Waiting(waiting) => match waiting.aside {
             Some(_) => Position::SetAside,
-            None => Position::Waiting,
+            None => asked(&waiting.history, Position::Waiting),
         },
-        Task::Taken(_) => Position::Taken,
-        Task::Working(_) => Position::Working,
+        Task::Taken(taken) => asked(&taken.history, Position::Taken),
+        Task::Working(working) => asked(&working.history, Position::Working),
         Task::Closed(_) => Position::Closed,
     }
 }

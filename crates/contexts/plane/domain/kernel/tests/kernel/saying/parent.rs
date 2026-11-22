@@ -31,6 +31,8 @@ fn turned() -> World {
             },
             turn: None,
             parent: None,
+            about: None,
+            reply_by: None,
         };
         world.must("ana", Some(seat("agent", "ana")), Stated::Send(stated));
     }
@@ -65,6 +67,8 @@ fn under(turn: Option<Said>, parent: Option<&str>, budget: i64) -> Stated {
         },
         turn,
         parent: parent.map(|parent| Id(parent.to_owned())),
+        about: None,
+        reply_by: None,
     })
 }
 

@@ -31,6 +31,7 @@ use crate::shape::task::{Ending, Task};
 use crate::shape::turn::Served;
 
 pub mod fallen;
+pub mod holding;
 
 use crate::admit::task::fallen::{chained, expire, named};
 

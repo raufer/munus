@@ -90,6 +90,8 @@ pub fn answer(
         Question::Task(id) => into.put::<kind::Task>(id.clone(), found_task(space, id).cloned()),
         Question::Sourced(id) => into.put::<kind::Sourced>(id.clone(), sourced(space, id)),
         Question::Message(id) => into.put::<kind::Message>(id.clone(), message(space, id).cloned()),
+        // The kernel's state holds no set until a send with a line or an ask can open one.
+        Question::Set(id) => into.put::<kind::Set>(id.clone(), None),
         Question::Head(seat) => into.put::<kind::Head>(
             seat.clone(),
             state.heads.get(seat).cloned().unwrap_or_default(),
@@ -108,7 +110,6 @@ pub fn answer(
         | Question::Members(_)
         | Question::Grant(_)
         | Question::Copies(_)
-        | Question::Set(_)
         | Question::Waiting(_)
         | Question::Due(_)
         | Question::Hands(_)
