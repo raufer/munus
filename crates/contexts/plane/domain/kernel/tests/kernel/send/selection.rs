@@ -75,22 +75,23 @@ fn ruled(code: &str, rule: &str) -> Refusal {
 /// of its seats, in the order stated, and its receipt names the tasks with no outcome.
 ///
 /// Scenario: in a space of the agents ana, bo, cy and di, ana sends `x` to the selection of
-/// `agent/cy` and `agent/bo`, in that order, with no line (§4.7; §13, the reads of a message and of
-/// a receipt).
+/// `agent/cy`, `agent/bo` and `agent/di`, in that order, with no line (§4.7; §13, the reads of a
+/// message and of a receipt).
 ///
 /// Expected behavior:
-/// - one entry, `send`, stating the list of the two seats in their order and the pair `selection`
-///   with the selection's digest, whose effects are `message-1`, `task-1` and `task-2`;
-/// - the message is to the selection, the two seats in their order with its digest, and its
+/// - one entry, `send`, stating the list of the three seats in their order and the pair
+///   `selection` with the selection's digest, whose effects are `message-1`, `task-1`, `task-2` and
+///   `task-3`;
+/// - the message is to the selection, the three seats in their order with its digest, and its
 ///   envelope names the selection as owing;
-/// - `task-1` is at `agent/cy` and `task-2` at `agent/bo`, each a task of `message-1` whose
-///   envelope names its own address as owing;
-/// - `task-1` is served to `agent/cy`'s head and `task-2` to `agent/bo`'s, each as a `task`;
-/// - its receipt refers to `task-1` and `task-2`, in order, with no outcome.
+/// - `task-1` is at `agent/cy`, `task-2` at `agent/bo` and `task-3` at `agent/di`, each a task of
+///   `message-1` whose envelope names its own address as owing;
+/// - each is served to its own address's head as a `task`;
+/// - its receipt refers to `task-1`, `task-2` and `task-3`, in order, with no outcome.
 #[test]
 fn a_send_to_a_selection_opens_a_task_at_each_seat_and_one_message_to_the_selection() {
     let mut world = World::new(&AGENTS, &[]);
-    let to = seats(&["cy", "bo"]);
+    let to = seats(&["cy", "bo", "di"]);
 
     let sent = world.must(
         "ana",
@@ -113,6 +114,7 @@ fn a_send_to_a_selection_opens_a_task_at_each_seat_and_one_message_to_the_select
             Effect::from(id("message-1")),
             Effect::from(id("task-1")),
             Effect::from(id("task-2")),
+            Effect::from(id("task-3")),
         ]
     );
     let frozen = Party::Selection(Selection {
@@ -124,7 +126,7 @@ fn a_send_to_a_selection_opens_a_task_at_each_seat_and_one_message_to_the_select
     };
     assert_eq!(message.to, frozen);
     assert!(message.envelope.parties.contains(&(Label::Debtor, frozen)));
-    for (copy, at) in [("task-1", &to[0]), ("task-2", &to[1])] {
+    for (copy, at) in [("task-1", &to[0]), ("task-2", &to[1]), ("task-3", &to[2])] {
         let found = world.task(&id(copy)).unwrap();
         assert_eq!(
             (task::to(found), task::message(found)),
@@ -133,7 +135,7 @@ fn a_send_to_a_selection_opens_a_task_at_each_seat_and_one_message_to_the_select
         let owing = (Label::Debtor, Party::Seat(at.clone()));
         assert!(task::envelope(found).parties.contains(&owing));
     }
-    for (at, copy) in [(&to[0], "task-1"), (&to[1], "task-2")] {
+    for (at, copy) in [(&to[0], "task-1"), (&to[1], "task-2"), (&to[2], "task-3")] {
         assert_eq!(
             world.state.heads.get(at).cloned().unwrap_or_default(),
             [Served {
@@ -146,7 +148,7 @@ fn a_send_to_a_selection_opens_a_task_at_each_seat_and_one_message_to_the_select
     assert_eq!(
         sent.receipt,
         Some(Receipt {
-            refers: Referred::Several(vec![id("task-1"), id("task-2")]),
+            refers: Referred::Several(vec![id("task-1"), id("task-2"), id("task-3")]),
             outcome: None,
         })
     );
@@ -180,6 +182,32 @@ fn a_send_to_a_selection_names_each_address_s_reads_and_its_digest_in_its_first_
             "Chain Role Rules Measure Measure Holders Holders Revision Made Made",
             "Made Digest OpenTurn Door Door"
         ]
+    );
+}
+
+/// A selection that its shape refuses before any address's own check names no address's own reads.
+///
+/// Scenario: in a space of the agents ana, bo, cy and di, the rounds of ana's send of `x` to the
+/// selection of `agent/bo` twice, refused for its repeated seat before the repeats guard or a wake
+/// is read at any address (§4.7; §8.1, the act's shape before the guards).
+///
+/// Expected behavior:
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Rules`,
+///   `Revision`, `Made` and `Made`, after which it is decided: no `Measure`, `Holders`, `Door` or
+///   `Digest` is named.
+#[test]
+fn a_selection_its_shape_refuses_names_no_address_s_own_reads() {
+    let world = World::new(&AGENTS, &[]);
+
+    let rounds = world.rounds(
+        "ana",
+        Some(seat("agent", "ana")),
+        selected(&seats(&["bo", "bo"]), None, 0, None),
+    );
+
+    assert_eq!(
+        kinds(&rounds),
+        ["Principal", "Entry", "Chain Role Rules Revision Made Made"]
     );
 }
 

@@ -117,6 +117,25 @@ fn what_an_act_stated_is_written_as_the_kit_writes_it() {
     assert_eq!(said(&Said::Seat(seat("agent", "bo"))), json!("agent/bo"));
 }
 
+/// A selection's seats are written as the list of them in their order, and its digest bare.
+///
+/// Scenario: what a send to a selection states (§1.1, §4.7): the list of `agent/cy` and
+/// `agent/bo`, in that order, and the selection's digest `selection:agent/cy,agent/bo`.
+///
+/// Expected behavior:
+/// - the seats are written as `["agent/cy", "agent/bo"]`;
+/// - the digest is written as the string `selection:agent/cy,agent/bo`.
+#[test]
+fn a_selection_s_seats_are_written_as_their_list_and_its_digest_bare() {
+    let seats = vec![seat("agent", "cy"), seat("agent", "bo")];
+    let digest = kernel::shape::ledger::Digest("selection:agent/cy,agent/bo".to_owned());
+
+    let (written, frozen) = (said(&Said::Seats(seats)), said(&Said::Digest(digest)));
+
+    assert_eq!(written, json!(["agent/cy", "agent/bo"]));
+    assert_eq!(frozen, json!("selection:agent/cy,agent/bo"));
+}
+
 /// A reaction's entry is written with the reaction's word of §8.2.
 ///
 /// Scenario: the plane's entries of three reactions that the thin path makes none of: an `end`,

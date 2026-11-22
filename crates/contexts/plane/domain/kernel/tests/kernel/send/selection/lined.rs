@@ -116,6 +116,48 @@ fn a_line_over_a_selection_counts_each_address_apart_so_one_principal_completing
     );
 }
 
+/// A set over a selection counts each address once, with its principal, however often its copy's
+/// ending is told.
+///
+/// Scenario: ana sends `x` to the selection of `agent/bo` and `agent/cy` under `all`; bo takes
+/// `task-1` as `agent/bo` and completes it by a report; the set as it then stands is told the ending
+/// of `task-1` again, by `saying::set::told` (§4.7: the copies at different addresses each on its
+/// own, each once).
+///
+/// Expected behavior:
+/// - bo at `agent/bo` is counted once;
+/// - `task-1`'s ending was served to the set's tally both times.
+#[test]
+fn a_set_over_a_selection_counts_an_address_once_however_often_its_copy_s_ending_is_told() {
+    let mut world = World::new(&AGENTS, &[]);
+    let bo = seat("agent", "bo");
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        selected(&seats(&["bo", "cy"]), Some(Line::All), 0, None),
+    );
+    world.must(
+        "bo",
+        Some(bo.clone()),
+        Stated::Take(Taking::Task(id("task-1"))),
+    );
+    let done = Stated::Report(Report {
+        task: id("task-1"),
+        completion: true,
+    });
+    world.must("bo", Some(bo.clone()), done);
+    let copy = world.task(&id("task-1")).cloned().unwrap();
+
+    let told = munus_kernel::saying::set::told(set(&world), &copy);
+
+    let tally = munus_kernel::saying::set::tally(&told);
+    assert_eq!(
+        tally.counted,
+        Counted::Addresses(vec![(bo, principal("bo"))])
+    );
+    assert_eq!(tally.served, [id("task-1"), id("task-1")]);
+}
+
 /// The set `set-1` as the space holds it.
 fn set(world: &World) -> Set {
     match world.state.facts.get(&id("set-1")) {

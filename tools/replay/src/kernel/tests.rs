@@ -117,6 +117,138 @@ fn a_send_s_turn_is_spelled_as_it_was_said() {
     assert_eq!(turn(None), Some(None));
 }
 
+/// A send's `to` that is a list of seats is spelled as a selection, in its order, and one that is
+/// neither a seat nor a list of them is not built.
+///
+/// Scenario: three sends from ana: to `["agent/cy", "agent/bo"]`, to `"agent/bo"`, and to the
+/// number 7 (§4.7).
+///
+/// Expected behavior:
+/// - the list is a selection of `agent/cy` and `agent/bo`, in that order;
+/// - the one seat is a send to `agent/bo`;
+/// - the number is not built, in words that name it.
+#[test]
+fn a_send_s_list_of_seats_is_spelled_as_a_selection_in_its_order() {
+    use kernel::acts::Stated;
+    use kernel::saying::send::Addressed;
+    use kernel::shape::ledger::{Name, Space};
+    let space = Space(Name("kit".to_owned()));
+    let to = |to: Value| {
+        let step = json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": to, "content": "x"});
+        let step = step.as_object().cloned().unwrap_or_default();
+        match super::spell::made(&step, &space, "act-1") {
+            Built::Answered(made) => {
+                let Stated::Send(send) = made.stated else {
+                    panic!("no send");
+                };
+                Ok(send.to)
+            }
+            Built::NotBuilt(what) => Err(what),
+        }
+    };
+    let seat = |text: &str| super::spell::seat(&json!(text), &space).unwrap();
+
+    let (listed, one, other) = (
+        to(json!(["agent/cy", "agent/bo"])),
+        to(json!("agent/bo")),
+        to(json!(7)),
+    );
+
+    assert_eq!(
+        listed,
+        Ok(Addressed::Selection(vec![
+            seat("agent/cy"),
+            seat("agent/bo")
+        ]))
+    );
+    assert_eq!(one, Ok(Addressed::Seat(seat("agent/bo"))));
+    assert_eq!(
+        other,
+        Err("act send: a send to no seat and no list of seats".to_owned())
+    );
+}
+
+/// The driver answers a selection's digest by its seats in their order: one list, one digest, and
+/// another order or other seats, another.
+///
+/// Scenario: a fresh space, asked the digest of `agent/bo` then `agent/cy`, of the same again, of
+/// `agent/cy` then `agent/bo`, and of `agent/bo` then `agent/di` (§4.7: a selection is frozen by
+/// its digest).
+///
+/// Expected behavior:
+/// - the same list twice has one digest;
+/// - the other order and the other seats each have a digest of their own, and the three differ.
+#[test]
+fn a_selection_s_digest_is_answered_by_its_seats_in_their_order() {
+    use kernel::shape::ask::{Answers, Question, kind};
+    use kernel::shape::ledger::{Name, Space};
+    let Ok(Built::Answered(space)) = new(&Map::new()) else {
+        panic!("no space");
+    };
+    let kit = Space(Name("kit".to_owned()));
+    let seats = |points: &[&str]| -> Vec<kernel::shape::seats::Seat> {
+        points
+            .iter()
+            .map(|text| super::spell::seat(&json!(text), &kit).unwrap())
+            .collect()
+    };
+    let digest = |list: Vec<kernel::shape::seats::Seat>| {
+        let mut into = Answers::default();
+        let mut handed = super::answer::Handed::new();
+        super::answer::answer(
+            &space,
+            &mut handed,
+            &Question::Digest(list.clone()),
+            &mut into,
+        )
+        .unwrap();
+        into.get::<kind::Digest>(&list).cloned().unwrap()
+    };
+
+    let first = digest(seats(&["agent/bo", "agent/cy"]));
+    let again = digest(seats(&["agent/bo", "agent/cy"]));
+    let turned = digest(seats(&["agent/cy", "agent/bo"]));
+    let other = digest(seats(&["agent/bo", "agent/di"]));
+
+    assert_eq!(first, again);
+    assert!(
+        first != turned && first != other && turned != other,
+        "each list has a digest of its own"
+    );
+}
+
+/// The driver takes the line on a selection's size only at its default, which the kernel holds as
+/// its own, and gives the kernel no clause for it.
+///
+/// Scenario: a space made with no settings, and one made with `selections` set to 1 (§6.7).
+///
+/// Expected behavior:
+/// - with no settings, no line in force is named `selections`;
+/// - with `selections` at 1, the space is not built, in words that name the setting.
+#[test]
+fn the_line_on_a_selection_s_size_is_taken_only_at_its_default() {
+    let Ok(Built::Answered(plain)) = new(&Map::new()) else {
+        panic!("no space");
+    };
+    let mut settings = Map::new();
+    settings.insert("selections".to_owned(), json!(1));
+
+    let set = new(&settings);
+
+    assert!(
+        plain
+            .start
+            .lines
+            .iter()
+            .all(|(name, _)| name != "selections"),
+        "no line in force is the selections line"
+    );
+    assert!(
+        matches!(set, Ok(Built::NotBuilt(ref what)) if what == "new: the setting `selections`"),
+        "the setting is not built"
+    );
+}
+
 /// The settings under which no guard has a line but repeats.
 pub(super) fn unlined() -> Map<String, Value> {
     [
