@@ -132,6 +132,7 @@ async fn plans(client: &Client, schema: &str) -> [Vec<Node>; 3] {
         (&space as &(dyn ToSql + Sync), Type::BYTEA),
         (&by, Type::INT8),
     ];
+    // jscpd:ignore-start: the plan of a keep binds the keep's own values, in the keep's own order
     let keep: [(&(dyn ToSql + Sync), Type); 8] = [
         (&space, Type::BYTEA),
         (&signal, Type::BYTEA),
@@ -142,6 +143,7 @@ async fn plans(client: &Client, schema: &str) -> [Vec<Node>; 3] {
         (&generation, Type::INT8),
         (&revision, Type::INT8),
     ];
+    // jscpd:ignore-end
     [
         nodes(&planned(client, schema, DUE, &due_list).await),
         nodes(&planned(client, schema, &reading(BY_DUE), &by_due).await),

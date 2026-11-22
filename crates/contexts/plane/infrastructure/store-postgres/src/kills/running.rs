@@ -107,6 +107,7 @@ pub(super) struct Running {
 }
 
 impl Running {
+    // jscpd:ignore-start: the kill harness's glue is each store's own, as the embedded store's is, until one crate of tests holds it
     /// Returns the parent's side of `process`, reading its standard output on a thread of its
     /// own.
     pub(super) fn new(mut process: Process, holds: Holds, watched: Watched) -> Self {
@@ -133,6 +134,7 @@ impl Running {
             watched,
         }
     }
+    // jscpd:ignore-end
 
     /// Returns the next word, keeping where the child stands, or none once its output has
     /// ended; when it says that it holds, the server is asked for the head's lock.
@@ -154,6 +156,7 @@ impl Running {
     /// never will, where it ended its output or began a step past the one it holds inside.
     async fn holding(&mut self, said: &mut Vec<Word>) -> Option<String> {
         while !self.held {
+            // jscpd:ignore-start: the kill harness's glue is each store's own, as the embedded store's is, until one crate of tests holds it
             let inside = self.opened.map(|opened| opened + HOLDS_AT);
             if let Some(inside) = inside
                 && self.begun > inside
@@ -169,6 +172,7 @@ impl Running {
             said.push(word);
         }
         None
+        // jscpd:ignore-end
     }
 }
 
@@ -183,6 +187,7 @@ impl Child for Running {
             Holds::InsideAStep => self.holding(&mut said).await,
             Holds::Never => None,
         };
+        // jscpd:ignore-start: the kill harness's glue is each store's own, as the embedded store's is, until one crate of tests holds it
         let mut spun = 0_u64;
         for _ in 0..spins {
             spun = std::hint::black_box(spun.wrapping_add(1));
@@ -197,5 +202,6 @@ impl Child for Running {
             })
         });
         ended.map_err(|_| Error::Unavailable)
+        // jscpd:ignore-end
     }
 }

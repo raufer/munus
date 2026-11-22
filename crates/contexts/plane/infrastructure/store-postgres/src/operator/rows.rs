@@ -275,6 +275,7 @@ impl Filled {
 
     /// Adds the row a record of a region writes, under its space and its fact.
     fn cover(&mut self, record: &Record) -> Result<(), Error> {
+        // jscpd:ignore-start: each store builds again the rows of a region from an export's record by the port's `kept::cover`, as the embedded store does
         let at = |place: usize| match record.fields.get(place) {
             Some(Field::Text(text)) => Ok(text.clone()),
             Some(Field::Number(_) | Field::Amount(_) | Field::Bytes(_) | Field::Maybe(_))
@@ -332,6 +333,7 @@ impl Filled {
             | Kind::LastAble
             | Kind::Cursor => return Err(Error::Unreadable),
         };
+        // jscpd:ignore-end
         self.covers
             .entry(space.into_bytes())
             .or_default()

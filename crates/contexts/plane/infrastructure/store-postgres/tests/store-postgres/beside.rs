@@ -8,7 +8,7 @@ use kernel::shape::ledger::{Id, Signal, Space, Time};
 use kernel::shape::parties::Party;
 use kernel::shape::seats::Region;
 use store::kept::keys;
-use store::{Beside, By, Commit, Kept, Keys, Ledger, Read};
+use store::{Beside, By, Commit, Courier, Due, Feed, Followers, Kept, Keys, Ledger, Read};
 
 use crate::factory::{connected, named, opened, quoted, runtime};
 use crate::fixture::{fact, head, home, name, seat, step};
@@ -174,8 +174,7 @@ fn due(at: Option<u64>) -> Keys {
 /// A read by due time answers the facts of the space due by it, the earliest first.
 ///
 /// Scenario: one step writes the facts `ten`, due at 10, `five`, due at 5, and `never`, due at no
-/// time; a step of the space `b` writes `other`, due at 1 (§8.2). The courier's group, which holds
-/// this read, is not built here, so the store's own test holds it.
+/// time; a step of the space `b` writes `other`, due at 1 (§8.2).
 ///
 /// Expected behavior:
 /// - by 4 nothing is due;
@@ -264,5 +263,40 @@ fn a_signal_moves_a_fact_s_due_time_only_where_it_stands_and_nothing_moved_it_si
         assert_eq!(moved, [String::new(), "f".to_owned()]);
         assert_eq!(kept, [String::new(), "f".to_owned()]);
         assert_eq!(late, [String::new(), "f".to_owned()]);
+    });
+}
+
+/// What is due and the feed, asked for more items than a `bigint` counts, give every item.
+///
+/// Scenario: one step writes the facts `f` and `g`, each due at 3, in two entries; what is due by 5
+/// and the feed from the empty cursor are each asked for `usize::MAX` items, a limit past what
+/// Postgres's `bigint` holds, which the store reads as every item.
+///
+/// Expected behavior:
+/// - what is due gives `f` and `g`, each due at 3;
+/// - the feed gives the step's two entries.
+#[test]
+fn a_limit_past_a_bigint_gives_every_item_due_and_every_entry_fed() {
+    runtime().block_on(async {
+        let (_place, store) = opened("limits").await;
+        let mut written = step(0, &["one", "two"]);
+        written.facts = vec![fact("f", "f", due(Some(3))), fact("g", "g", due(Some(3)))];
+        store.commit(written).await.unwrap();
+
+        let mut found = store.due(Time(5), usize::MAX).await.unwrap();
+        found.sort_by(|one, other| one.about.0.cmp(&other.about.0));
+        let fed = store.feed(&home(), head(0), usize::MAX).await.unwrap();
+
+        let item = |about: &str| Due {
+            space: home(),
+            about: Id(about.to_owned()),
+            at: Time(3),
+        };
+        assert_eq!(found, [item("f"), item("g")]);
+        let at = match fed {
+            Feed::Entries(entries) => entries.iter().map(|entry| entry.at).collect(),
+            Feed::TooOld => Vec::new(),
+        };
+        assert_eq!(at, [head(1), head(2)]);
     });
 }

@@ -139,6 +139,7 @@ impl Operator for Postgres {
     }
 }
 
+// jscpd:ignore-start: each store drains its supply whole and gives its sink chunks alike, as the embedded store does; one helper for both would be the port's
 /// Returns every byte a supply gives, to its end.
 async fn drain<S: Supply>(from: &mut S) -> Result<Vec<u8>, Error> {
     let mut all = Vec::new();
@@ -155,6 +156,7 @@ async fn send<S: Sink>(into: &mut S, bytes: &[u8]) -> Result<(), Error> {
     }
     Ok(())
 }
+// jscpd:ignore-end
 
 /// Returns the head of each space that holds an entry, by space, as the records of the heads
 /// give it.

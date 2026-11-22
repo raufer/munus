@@ -5,6 +5,7 @@
 //! harness's word that it holds there and waits until it is ended; the parent ends it only once it
 //! has said so.
 
+// jscpd:ignore-start: the kill harness's glue is each store's own, as the embedded store's is, until one crate of tests holds it
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 
@@ -60,6 +61,7 @@ fn hold(k: u64) -> ! {
         thread::park();
     }
 }
+// jscpd:ignore-end
 
 // jscpd:ignore-start: a handle that passes the port's calls through names each as the port states it, as the suite's wrapper of faults does
 impl Ledger for Holding<'_> {

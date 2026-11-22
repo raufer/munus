@@ -90,6 +90,7 @@ enum Commits {
     Held(&'static str),
 }
 
+// jscpd:ignore-start: the kill harness's glue is each store's own, as the embedded store's is, until one crate of tests holds it
 /// Writes one word of the child to its standard output, as the one line the parent reads.
 #[expect(
     clippy::disallowed_methods,
@@ -111,6 +112,7 @@ fn child(commits: Commits) -> bool {
         Ok("before") => Acknowledges::BeforeTheCommit,
         _ => Acknowledges::AfterTheCommit,
     };
+    // jscpd:ignore-end
     runtime().block_on(async {
         let opened = match Schema::at(&url(), &name).await {
             Ok(place) => place.open().await,
@@ -144,6 +146,7 @@ fn child(commits: Commits) -> bool {
 fn held_from(test: &'static str, seed: u64) -> Result<Ran, Broken> {
     let word = if seed == 1 { "holds_one" } else { "holds_two" };
     let factory = Schemas::new(test, word, Holds::Never);
+    // jscpd:ignore-start: the kill harness's glue is each store's own, as the embedded store's is, until one crate of tests holds it
     let kills = std::env::var(KILLS)
         .ok()
         .and_then(|count| count.parse().ok())
@@ -154,6 +157,7 @@ fn held_from(test: &'static str, seed: u64) -> Result<Ran, Broken> {
         seed,
         ..EVERY_CHANGE
     };
+    // jscpd:ignore-end
     runtime().block_on(kills::acknowledged_steps_outlive_the_end_of_their_process(
         &factory,
         &harness,
@@ -379,6 +383,7 @@ fn a_commit_in_its_transaction_holds_where_the_commit_that_opens_none_breaks() {
     let held: Vec<Probed> = (0..30).map(|n| Probed::Locked(4 + 3 * n)).collect();
     assert_eq!(pair.probed, held, "{:?}", pair.ran);
     assert_eq!(pair.ran, Ok(Ran::Held), "{:?}", pair.ran);
+    // jscpd:ignore-start: the kill harness's glue is each store's own, as the embedded store's is, until one crate of tests holds it
     let tally = Tally {
         kills: 30,
         inside: 30,
@@ -386,6 +391,7 @@ fn a_commit_in_its_transaction_holds_where_the_commit_that_opens_none_breaks() {
         landed_unacknowledged: 0,
     };
     assert_eq!(pair.tally, tally);
+    // jscpd:ignore-end
 }
 
 /// A child of the pair that ends, or begins a step past the one it holds inside, before it says
@@ -415,6 +421,7 @@ fn a_child_of_the_pair_that_never_holds_is_judged_so() {
         (own, "unheld_six", 6),
     ]
     .into_iter()
+    // jscpd:ignore-start: the kill harness's glue is each store's own, as the embedded store's is, until one crate of tests holds it
     .map(|(test, word, seed)| {
         let factory = Schemas::new(test, word, Holds::InsideAStep);
         let harness = Harness {
@@ -442,6 +449,7 @@ fn a_child_of_the_pair_that_never_holds_is_judged_so() {
         assert!(found.starts_with("kill 0 of 30"), "{found}");
         assert!(found.ends_with(end), "{found}");
     }
+    // jscpd:ignore-end
 }
 
 /// The handle the pair's child commits through passes every other call of the port to the store.

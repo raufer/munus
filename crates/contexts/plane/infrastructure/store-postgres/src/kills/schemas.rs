@@ -124,6 +124,7 @@ impl Ends for Schemas {
         place: &Place,
         acknowledges: Acknowledges,
     ) -> impl Future<Output = Result<Running, Error>> + Send {
+        // jscpd:ignore-start: the kill harness's glue is each store's own, as the embedded store's is, until one crate of tests holds it
         let when = match acknowledges {
             Acknowledges::AfterTheCommit => "after",
             Acknowledges::BeforeTheCommit => "before",
@@ -138,6 +139,7 @@ impl Ends for Schemas {
                 .stderr(Stdio::null())
                 .spawn()
         });
+        // jscpd:ignore-end
         let schema = quoted(&place.name);
         async move {
             let process = started.map_err(|_| Error::Unavailable)?;
