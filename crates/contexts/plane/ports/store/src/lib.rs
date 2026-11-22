@@ -35,7 +35,7 @@
 //! read of a seat's head, which a step writes and nothing reads back yet.
 //! Migrations are no call: each adapter carries its own, with its schema's version. The
 //! format of an export is one for every adapter, and is stated with the first adapter that
-//! writes it.
+//! writes it; [`records`] is the form of its bytes, which the anchor kept as a file shares.
 
 mod anchor;
 mod beside;
@@ -45,6 +45,7 @@ mod error;
 mod followers;
 mod ledger;
 mod operator;
+pub mod records;
 
 pub use anchor::{Advance, Anchor, Anchored, Checkpoint, Count, Era, MemoryAnchor};
 pub use beside::{Beside, Kept};

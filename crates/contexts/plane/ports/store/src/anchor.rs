@@ -7,7 +7,10 @@
 //! clause 3); and each space's highest revision issued, so that the revision goes on past every
 //! revision issued before a restore (§1.1). Nothing in it goes back: every value an advance or a
 //! record names must be after the one that stands, or the call is refused and writes nothing.
-//! That also orders two writers that read the same value: the second is refused.
+//! That also orders two writers that read the same value: the second is refused. Every number it
+//! holds is below 2^63, as a store's are, so a value it is given that is not is refused whole.
+//! An anchor that outlives its process holds, after a call its process's end cut short, what
+//! stood before the call or what the call answered, never a part of each.
 //!
 //! The highest revision issued is kept by a block reserved ahead, which is the plane's duty: the
 //! anchor holds a revision at or past every revision a step of the space has landed at, and before
@@ -65,8 +68,10 @@ pub trait Anchor {
     ///
     /// # Errors
     ///
-    /// [`Error::AdvanceBehind`] when a value it names is not after what stands, and nothing is
-    /// written; [`Error::Unavailable`] when the anchor does not answer.
+    /// [`Error::TooLarge`] when a value it names is not below 2^63, before any other check, and
+    /// nothing is written; [`Error::AdvanceBehind`] when a value it names is not after what
+    /// stands, and nothing is written; [`Error::Unavailable`] when the anchor does not answer;
+    /// [`Error::Unreadable`] when what it holds does not read back.
     fn advance(&self, to: Advance) -> impl Future<Output = Result<Anchored, Error>> + Send;
 
     /// Records a signed checkpoint in place of the last, as [`Anchored::recorded`] says, and
@@ -75,8 +80,10 @@ pub trait Anchor {
     ///
     /// # Errors
     ///
-    /// [`Error::AdvanceBehind`] when its number is not after the last one's, and nothing is
-    /// written; [`Error::Unavailable`] when the anchor does not answer.
+    /// [`Error::TooLarge`] when its number is not below 2^63, before any other check, and nothing
+    /// is written; [`Error::AdvanceBehind`] when its number is not after the last one's, and
+    /// nothing is written; [`Error::Unavailable`] when the anchor does not answer;
+    /// [`Error::Unreadable`] when what it holds does not read back.
     fn record(
         &self,
         checkpoint: Checkpoint,
@@ -146,10 +153,12 @@ impl Anchored {
     /// stands when it is reached; a generation, a count or a highest revision issued that the
     /// anchor does not hold stands at 0. So a generation, a count or a highest revision issued
     /// named twice at one value is refused, and named twice ascending, the last stands. An advance
-    /// that names nothing returns what is held.
+    /// that names nothing returns what is held. Before any of that, every value it names must be
+    /// below 2^63.
     ///
     /// # Errors
     ///
+    /// [`Error::TooLarge`] when a value it names is not below 2^63, whatever else it names;
     /// [`Error::AdvanceBehind`] when a value it names is not after what stands.
     ///
     /// # Examples
@@ -164,6 +173,13 @@ impl Anchored {
     /// assert_eq!(after.advanced(&forward), Err(Error::AdvanceBehind));
     /// ```
     pub fn advanced(&self, to: &Advance) -> Result<Self, Error> {
+        let mut named = (to.era.iter().map(|era| era.0))
+            .chain(to.generations.iter().map(|(_, generation)| generation.0))
+            .chain(to.counts.iter().map(|count| count.next))
+            .chain(to.issued.iter().map(|(_, revision)| revision.0));
+        if !named.all(below) {
+            return Err(Error::TooLarge);
+        }
         let mut next = self.clone();
         if let Some(era) = to.era {
             if era <= next.era {
@@ -201,11 +217,12 @@ impl Anchored {
 
     /// Returns what an anchor holds after a checkpoint is recorded in place of the last, or the
     /// refusal of it: the rule every anchor applies before it writes. The first checkpoint may
-    /// take any number, 0 included, and everything else held stays.
+    /// take any number below 2^63, 0 included, and everything else held stays.
     ///
     /// # Errors
     ///
-    /// [`Error::AdvanceBehind`] when its number is not after the last checkpoint's.
+    /// [`Error::TooLarge`] when its number is not below 2^63; [`Error::AdvanceBehind`] when its
+    /// number is not after the last checkpoint's.
     ///
     /// # Examples
     ///
@@ -218,6 +235,9 @@ impl Anchored {
     /// assert_eq!(after.recorded(first), Err(Error::AdvanceBehind));
     /// ```
     pub fn recorded(&self, checkpoint: Checkpoint) -> Result<Self, Error> {
+        if !below(checkpoint.number) {
+            return Err(Error::TooLarge);
+        }
         if let Some(last) = &self.checkpoint
             && checkpoint.number <= last.number
         {
@@ -227,6 +247,11 @@ impl Anchored {
         next.checkpoint = Some(checkpoint);
         Ok(next)
     }
+}
+
+/// Returns whether a number is below 2^63, as every number an anchor holds is.
+const fn below(number: u64) -> bool {
+    number < 1 << 63
 }
 
 /// Keeps an anchor in memory, for a run that keeps nothing and for tests.
