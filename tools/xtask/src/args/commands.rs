@@ -68,6 +68,13 @@ pub const COMMANDS: &[Listed] = &[
         does: "Makes each decision of the workflow `.github/workflows/ci.yml`; `cargo xtask ci` alone names its commands.",
         read: ci_command,
     },
+    Listed {
+        word: "semantic",
+        takes: "[RULE …] [--base REF] [--format text|json|github]",
+        options: &["--base", "--format"],
+        does: "Judges each rule of the semantic tier over its labelled cases, or with `--base` asks perch every rule of the change's code, with perch's key, which only CI holds.",
+        read: semantic_options,
+    },
 ];
 
 impl Listed {
@@ -198,19 +205,7 @@ fn doctor_options(listed: &Listed, rest: &[String]) -> Result<Command, ToolFailu
 /// Reads the id and the options of `explain`: one id at most, before or
 /// after its options, the word after `--format` being the format's.
 fn explain_options(listed: &Listed, rest: &[String]) -> Result<Command, ToolFailure> {
-    let mut options = Vec::new();
-    let mut ids = Vec::new();
-    let mut words = rest.iter();
-    while let Some(word) = words.next() {
-        if !word.starts_with("--") {
-            ids.push(word);
-            continue;
-        }
-        options.push(word.clone());
-        if word == "--format" {
-            options.extend(words.next().cloned());
-        }
-    }
+    let (options, ids) = apart(rest);
     let given = listed.given(&options)?;
     if let Some(second) = ids.get(1) {
         return Err(listed.takes_no(second));
@@ -219,6 +214,43 @@ fn explain_options(listed: &Listed, rest: &[String]) -> Result<Command, ToolFail
         id: ids.first().map(|id| (*id).clone()),
         format: given.format,
     })
+}
+
+/// Reads the rules and the options of `semantic`: the rules' names before or
+/// after its options; `--base` takes none, since it judges the change by
+/// every rule and its cases by those it touches.
+fn semantic_options(listed: &Listed, rest: &[String]) -> Result<Command, ToolFailure> {
+    let (options, rules) = apart(rest);
+    let given = listed.given(&options)?;
+    if !rules.is_empty() && given.base != Base::Default {
+        return Err(
+            listed.refused("`--base` judges the change by every rule, and takes no rule's name.")
+        );
+    }
+    Ok(Command::Semantic {
+        rules: rules.into_iter().cloned().collect(),
+        base: given.base,
+        format: given.format,
+    })
+}
+
+/// Splits a command's words into its options, each with the word after
+/// `--format` or `--base`, and the other words.
+fn apart(rest: &[String]) -> (Vec<String>, Vec<&String>) {
+    let mut options = Vec::new();
+    let mut others = Vec::new();
+    let mut words = rest.iter();
+    while let Some(word) = words.next() {
+        if !word.starts_with("--") {
+            others.push(word);
+            continue;
+        }
+        options.push(word.clone());
+        if word == "--format" || word == "--base" {
+            options.extend(words.next().cloned());
+        }
+    }
+    (options, others)
 }
 
 /// Reads the command of `ci` and its words, which [`crate::ci::parse`]

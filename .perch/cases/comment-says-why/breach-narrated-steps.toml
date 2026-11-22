@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+label = "breach"
+from = "written"
+why = "Each of its three comments narrates the step below it."
+unit = "tools/xtask/src/stages/counted.rs::counted"
+
+[[file]]
+path = "tools/xtask/src/stages/counted.rs"
+text = '''
+// SPDX-License-Identifier: Apache-2.0
+//! Counts the findings of a report.
+
+/// Returns how many lines of `path` open with `[`.
+pub fn counted(path: &std::path::Path) -> usize {
+    // Read the file.
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    // Keep the lines that open with a bracket.
+    let lines = text.lines().filter(|line| line.starts_with('['));
+    // Return how many there are.
+    lines.count()
+}
+'''

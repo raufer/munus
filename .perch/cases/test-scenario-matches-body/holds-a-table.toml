@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+label = "holds"
+from = "tree"
+why = "A test over a table: its scenario names what is fixed and what varies, and its one item holds of every case, as the loop asserts."
+unit = "tools/xtask/src/ci/plan.rs::a_manifest_the_lockfile_or_the_policy_makes_the_advisories_due"
+
+[[file]]
+path = "tools/xtask/src/ci/plan.rs"
+text = '''
+fn change(paths: &[&str]) -> Change {
+    Change::Known {
+        base: "main".to_owned(),
+        from: "0123456789ab".to_owned(),
+        paths: paths
+            .iter()
+            .map(|path| Changed {
+                path: (*path).to_owned(),
+                deleted: false,
+            })
+            .collect(),
+    }
+}
+
+/// A change to a manifest, the lockfile or the dependency policy makes the
+/// advisories due.
+///
+/// Scenario: a push to `main` that changes one file. What varies is the
+/// file: a crate's manifest, `Cargo.lock`, `deny.toml` and the root
+/// manifest.
+///
+/// Expected behavior:
+/// - each push is due `plan`, `verify` and `advisories`, in that order.
+#[test]
+fn a_manifest_the_lockfile_or_the_policy_makes_the_advisories_due() {
+    for path in [
+        "crates/wire/Cargo.toml",
+        "Cargo.lock",
+        "deny.toml",
+        "Cargo.toml",
+    ] {
+        assert_eq!(
+            due("push", None, &change(&[path])),
+            Ok(vec!["plan", "verify", "advisories"]),
+            "{path}"
+        );
+    }
+}
+'''

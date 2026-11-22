@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: Apache-2.0
+label = "holds"
+from = "tree"
+why = "Its two comments say what the code relies on: a repository with no commit tracks every file as new, and unrelated histories have no merge base."
+unit = "tools/xtask/src/change/changed.rs::read"
+
+[[file]]
+path = "tools/xtask/src/change/changed.rs"
+text = '''
+/// Reads the changed set of the repository at `root` against `base`.
+///
+/// # Errors
+///
+/// Returns a [`ToolFailure`] of `git` when `--base` cannot be honoured, or
+/// when git fails inside a repository.
+pub fn read(system: &dyn System, root: &Path, base: &Base) -> Result<Change, ToolFailure> {
+    if let Some(why) = outside(system, root) {
+        return match base {
+            Base::Default => Ok(Change::Unknown(why)),
+            Base::Given(name) => Err(ToolFailure::new(
+                "git",
+                &format!("`--base {name}` asks for a comparison with git. {why}"),
+                "Run `cargo xtask verify` without `--base` to run every stage, or run it in a git checkout.",
+            )),
+        };
+    }
+    let Some((name, sha)) = named(system, root, base)? else {
+        // A repository with no commit: every file it would track is new.
+        let all = run_git(
+            system,
+            root,
+            &[
+                "ls-files",
+                "-z",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+            ],
+        )?;
+        let paths = untracked(&all.stdout);
+        return Ok(Change::Known {
+            base: "HEAD".to_owned(),
+            from: "no commit".to_owned(),
+            paths,
+        });
+    };
+    let merge_base = Invocation::new("git", &["merge-base", &sha, "HEAD"], root);
+    let from = match system.run(&merge_base) {
+        Ok(output) if output.succeeded() => output.stdout.trim().to_owned(),
+        // Unrelated histories have no merge base; the base itself is then
+        // what the change is measured from.
+        Ok(_) | Err(_) => sha,
+    };
+    let tracked = run_git(
+        system,
+        root,
+        &[
+            "diff",
+            "--name-status",
+            "-z",
+            "--no-renames",
+            "--relative",
+            &from,
+        ],
+    )?;
+    let others = run_git(
+        system,
+        root,
+        &["ls-files", "-z", "--others", "--exclude-standard"],
+    )?;
+    let mut paths = name_status(&tracked.stdout);
+    paths.extend(untracked(&others.stdout));
+    paths.sort();
+    paths.dedup();
+    let from = from.chars().take(12).collect();
+    Ok(Change::Known {
+        base: name,
+        from,
+        paths,
+    })
+}
+'''

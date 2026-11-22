@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: Apache-2.0
+# What `pnpm --dir .perch install` leaves beside the pin.
+/node_modules/

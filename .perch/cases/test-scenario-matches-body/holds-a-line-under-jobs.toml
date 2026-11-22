@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+label = "holds"
+from = "tree"
+why = "Its scenario is the workflow its body writes, and each of its four items is one of its four assertions."
+unit = "tools/xtask/src/ci/verdict.rs::a_job_is_found_at_its_line_under_jobs_and_else_at_line_one"
+
+[[file]]
+path = "tools/xtask/src/ci/verdict.rs"
+text = '''
+/// A job is found at the line that opens it under `jobs:`, and else at line
+/// 1.
+///
+/// Scenario: a workflow whose key `plan` is opened once under `on:`, at
+/// line 3, and once under `jobs:`, at line 5, with the job `verify` at line
+/// 7 and no job `advisories`; and an empty workflow.
+///
+/// Expected behavior:
+/// - `plan` is at line 5, not at its line under `on:`;
+/// - `verify` is at line 7;
+/// - `advisories` is at line 1;
+/// - in the empty workflow, `plan` is at line 1.
+#[test]
+fn a_job_is_found_at_its_line_under_jobs_and_else_at_line_one() {
+    let workflow = "name: ci\non:\n  plan:\njobs:\n  plan:\n    runs-on: x\n  verify:\n";
+
+    assert_eq!(line(workflow, "plan"), 5);
+    assert_eq!(line(workflow, "verify"), 7);
+    assert_eq!(line(workflow, "advisories"), 1);
+    assert_eq!(line("", "plan"), 1);
+}
+'''

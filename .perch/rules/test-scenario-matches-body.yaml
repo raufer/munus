@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# The judgement half of `TEST-005`: the lint holds that a test's doc has its
+# three parts, and this rule asks whether they are true of its body. It
+# reports and does not gate until its measured cases are approved.
+- name: test-scenario-matches-body
+  each: test
+  where: "**/*.rs"
+  sees: calls
+  min: 70
+  gate: false
+  ensure: >-
+    The doc comment above this test opens with a sentence, then a paragraph
+    that opens with `Scenario:`, then `Expected behavior:` and a list. The
+    scenario describes the situation that the body sets up, and every item
+    of the list is an outcome that an assertion of the body checks. A
+    scenario that describes another situation than the body's breaks this
+    rule, and so does an item that no assertion checks. A test with no such
+    doc comment satisfies this rule, since a lint holds that part.

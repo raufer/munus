@@ -40,9 +40,10 @@ pub const OWNERS: &str = ".github/CODEOWNERS";
 /// specification, its models and the vectors recorded from them, the
 /// licence, the workflows and this file,
 /// the policy files (the toolchain under both its names, and npm's
-/// configuration of the root), `verify`'s own code and configuration, and what
-/// configures the lints, the format and the tests' runs wherever it sits.
-pub const HELD: [&str; 26] = [
+/// configuration of the root), `verify`'s own code and configuration, the
+/// semantic tier's rules, cases and pin, and what configures the lints, the
+/// format and the tests' runs wherever it sits.
+pub const HELD: [&str; 27] = [
     "/docs/spec/",
     "/models/",
     "/spec/",
@@ -63,6 +64,7 @@ pub const HELD: [&str; 26] = [
     "/tools/xtask/",
     "/crates/map.toml",
     "/known.toml",
+    "/.perch/",
     "/.config/",
     "**/clippy.toml",
     "**/.clippy.toml",

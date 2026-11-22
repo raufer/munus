@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "The semantic tier's one tool, perch, at exactly its pin; the workflow `semantic` installs it and every package its lockfile resolves with `pnpm --dir .perch install --frozen-lockfile --ignore-scripts`, and `cargo xtask semantic` refuses another version.",
+  "dependencies": {
+    "@lakeday/perch": "0.5.2"
+  }
+}

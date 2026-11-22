@@ -21,8 +21,9 @@
 //! | `ci-ok` runs `if: always()`, needs every other job, and no step of it runs on any other condition | the required check answers whatever happened, and judges every time |
 //! | a job, in any workflow, that fetches the tool `plan` uploads (the artefact `xtask`, one whose path is the tool, by a name or pattern that can match it, by an id from the job that uploads it, or every artefact of a run that holds it) fetches by `artifact-ids` alone; runs nothing it fetched before a step checks it with `sha256sum --check`; and gives no token to the step that runs it. An artefact of a workflow's own, which is not the tool, is not held here | nothing that code in `verify` writes into the run's artefacts can stand in for the tool that judges, or hold a token |
 //! | in the workflow that holds `ci-ok`, each job that `ci-ok` waits for, and `ci-ok`, holds the steps of [`required::REQUIRED`] whole, in order: each its name, its script line for line and its `env:`, and nothing else; the workflow's `env:` and `defaults`, and each such job's runner, condition and settings, are what the shape states; no script writes to `GITHUB_PATH` or `GITHUB_ENV`; and no other line of the job names one of its commands | a step whose failure is a verdict cannot be let through in a form that no list foresaw: any other form is the step changed |
+//! | the semantic tier's workflow runs on `pull_request` alone, its one job skips a fork's pull request and Dependabot's and is granted `contents: read` alone, and it holds the steps of [`semantic::SEMANTIC`] whole, in order, with no other line that names perch | perch's key reaches no stranger's change and nothing but the tier's command |
 //!
-//! A finding of the last two rules is at the line of the step it is about.
+//! A finding of the last three rules is at the line of the step it is about.
 
 use serde_json::{Map, Value};
 
@@ -38,6 +39,7 @@ use self::required::required;
 mod fetched;
 mod lines;
 pub mod required;
+pub mod semantic;
 mod shell;
 
 /// The id of every finding of the shape.
@@ -135,6 +137,9 @@ pub fn findings(path: &str, text: &str) -> Vec<Finding> {
             } else {
                 top(&mut found, &document);
                 jobs(&mut found, &document);
+                if path == semantic::WORKFLOW {
+                    semantic::held(&mut found, &document);
+                }
             }
         }
     }

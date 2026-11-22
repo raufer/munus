@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+label = "holds"
+from = "tree"
+why = "Its one comment says why the glob stands beside `--no-ignore hidden`: alone it would walk into git's own folder."
+unit = "tools/xtask/src/system.rs::parser"
+
+[[file]]
+path = "tools/xtask/src/system.rs"
+text = '''
+impl Invocation {
+    /// Returns an invocation of ast-grep's `command` with `args`, run in
+    /// `root`, under the tool's own configuration, the `sgconfig.yml` of
+    /// [`PARSER_FOLDER`] in `home`, the tool's folder from the root, so that
+    /// no configuration in the tree or above it changes what it reads. A
+    /// command that walks folders also obeys no `.ignore` file, in the tree
+    /// or above it, and enters a folder whose name opens with a dot, which it
+    /// passes over otherwise (a hidden file it reads either way), but git's
+    /// own folder at any depth. It still obeys git's ignore rules, which say
+    /// what the tree holds.
+    #[must_use]
+    pub fn parser(command: Parser, home: &str, args: &[&str], root: &Path) -> Self {
+        let config = format!("{home}/{PARSER_FOLDER}/sgconfig.yml");
+        let (name, walks) = match command {
+            Parser::Scan => ("scan", true),
+            Parser::Run => ("run", true),
+            Parser::Test => ("test", false),
+        };
+        let mut all = vec![name, "--config", config.as_str()];
+        if walks {
+            // `--no-ignore hidden` alone would walk into git's own folder.
+            all.extend([
+                "--no-ignore",
+                "dot",
+                "--no-ignore",
+                "hidden",
+                "--globs",
+                "!.git",
+            ]);
+        }
+        all.extend_from_slice(args);
+        Self::new("ast-grep", &all, root)
+    }
+}
+'''

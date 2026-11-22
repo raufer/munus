@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# The words a hub's `## Language` says its code never says, read from the
+# hub itself, its one home: this rule is the tools' hub's. It reports and
+# does not gate until its measured cases are approved.
+- name: tools-never-says
+  where: "tools/**/*.rs"
+  context: tools/AGENTS.md
+  min: 70
+  gate: false
+  ensure: >-
+    Read the line that opens with `Never says:` in the `## Language`
+    section of the hub. No name, comment, doc comment or message of this
+    file uses a word that line lists, in the sense it lists it. The same
+    word in another sense satisfies this rule.

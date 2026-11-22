@@ -227,6 +227,16 @@ registered! {
             case: "tools/xtask/src/stages/format.rs::each_file_with_a_change_is_one_finding_at_its_first_change",
             shown: None,
         },
+        /// `semantic`.
+        Semantic => Entry {
+            id: "semantic",
+            rule: "Every rule of `.perch/rules/` states `gate: false` unless its owner approved it in `GATING`, and holds labelled cases of both labels under `.perch/cases/`, each one that perch asks the rule of; no root `perch.yaml` or `.env` changes what perch asks or where it sends its key.",
+            reason: "so that no rule of the semantic tier is trusted on the model's own confidence",
+            fix: Fix::Said("Give the rule `gate: false` and its cases, each a breach or a hold whose unit the rule covers, and remove a root `perch.yaml` or `.env`."),
+            held: &["tools/xtask/src/args/semantic/rules.rs", "tools/xtask/src/args/semantic.rs"],
+            case: "tools/xtask/tests/semantic/form.rs::a_rule_that_gates_or_lacks_a_label_of_case_is_a_finding_at_its_line",
+            shown: None,
+        },
         /// `uv`.
         Uv => Entry {
             id: "uv",
