@@ -120,11 +120,23 @@ pub fn checks(
         ));
     }
     let fallen = on.fallen.clone();
+    let mut order = Order(on.fallen.after(*round.need::<kind::Revision>(())?));
+    let joining = Joining { made, send, about };
     let verdict = match side {
-        Side::Sender => by_sender(made, send, about, on, now, round)?,
-        Side::Addressed => by_address(made, send, about, on, now, round)?,
+        Side::Sender => by_sender(&joining, on, &mut order, now, round)?,
+        Side::Addressed => by_address(&joining, on, &mut order, now, round)?,
     };
     Ok(Some(fallen.carried(verdict)))
+}
+
+/// A send about a task that joins it: the act, what it states, and the task it is about.
+struct Joining<'a> {
+    /// The act.
+    made: &'a Made,
+    /// What it states.
+    send: &'a Send,
+    /// The task it is about.
+    about: &'a Id,
 }
 
 /// Returns why a guard in force with a line stops a joined message as not built, or none where it
@@ -207,17 +219,14 @@ fn other(
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known.
 fn by_sender(
-    made: &Made,
-    send: &Send,
-    about: &Id,
+    joining: &Joining<'_>,
     on: On<'_>,
+    order: &mut Order,
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let mut order = Order(on.fallen.after(*round.need::<kind::Revision>(())?));
     let to = read::to(&on.task).clone();
-    let between = (on.principal, on.seat, &to);
-    let said = said(made, send, between, about, &mut order, now, round)?;
+    let said = said(joining, (on.principal, on.seat, &to), order, now, round)?;
     let found = joined::answered(joined::joined(on.task, said.id.clone()), now);
     Ok(admitted(said, None, found, to))
 }
@@ -234,36 +243,33 @@ fn by_sender(
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a take of a task
 /// set aside; [`Stop::Fault`] for a taking on of a task that nobody holds.
 fn by_address(
-    made: &Made,
-    send: &Send,
-    about: &Id,
+    joining: &Joining<'_>,
     on: On<'_>,
+    order: &mut Order,
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let mut order = Order(on.fallen.after(*round.need::<kind::Revision>(())?));
     let Some(Party::Seat(sender)) = read::sender(read::envelope(&on.task)).cloned() else {
         return Err(Stop::NotBuilt(NotBuilt(
             "a message about a task whose sender is no seat",
         )));
     };
     if on.stands == Stands::Neither {
-        let between = (on.principal, on.seat, &sender);
-        let said = said(made, send, between, about, &mut order, now, round)?;
+        let said = said(joining, (on.principal, on.seat, &sender), order, now, round)?;
         let found = joined::joined(on.task, said.id.clone());
         return Ok(admitted(said, None, found, sender));
     }
     let worked = on.worked.clone();
-    let acting = match custody::acting(made, on, Lands::AnyHolder, now, &mut order)? {
+    let acting = match custody::acting(joining.made, on, Lands::AnyHolder, now, order)? {
         Ok(acting) => acting,
         Err(refusal) => return Ok(refusal),
     };
     let between = (acting.on.principal, acting.on.seat, &sender);
-    let said = said(made, send, between, about, &mut order, now, round)?;
+    let said = said(joining, between, order, now, round)?;
     let taken = custody::acted(acting.task, &acting.on, &said.entry);
     let mut found = crate::saying::custody::taken_on(taken, now).map_err(Stop::Fault)?;
     found = joined::joined(found, said.id.clone());
-    if let Some(by) = send.reply_by {
+    if let Some(by) = joining.send.reply_by {
         found = joined::asked(found, by, now);
     }
     let mut verdict = admitted(said, acting.landed, found, sender);
@@ -282,23 +288,21 @@ struct Said {
     message: Message,
 }
 
-/// Returns what a joined message records, made by the principal of `between` as its first seat to
-/// its second, about the task `about`, at the next place of `order` (§1.1, §4.1): its entry,
-/// stating `about` and naming the task alone, in no capacity, since it names none (§2); and its
-/// message, in the task's thread.
+/// Returns what `joining` records, made by the principal of `between` as its first seat to its
+/// second, at the next place of `order` (§1.1, §4.1): its entry, stating `about` and naming the
+/// task alone, in no capacity, since it names none (§2); and its message, in the task's thread.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where the id of its message is not known.
 fn said(
-    made: &Made,
-    send: &Send,
+    joining: &Joining<'_>,
     (principal, from, to): (&Principal, &Seat, &Seat),
-    about: &Id,
     order: &mut Order,
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Said, Stop> {
+    let Joining { made, send, about } = *joining;
     let author = Author::Principal {
         principal: principal.clone(),
         seat: from.clone(),
