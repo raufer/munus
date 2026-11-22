@@ -15,6 +15,7 @@ use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{Amount, Digest, Effect, Fact, Id, Meter};
 use munus_kernel::shape::machine::{Receipt, Referred, Refusal, Values};
+use munus_kernel::shape::parties::Capacity;
 use munus_kernel::shape::rules::{Clause, Gate, Layer, Modal, RolloutState};
 use munus_kernel::shape::seats::{Places, Seat};
 use munus_kernel::shape::task::{Stamp, Task};
@@ -22,7 +23,7 @@ use munus_kernel::shape::turn::{Item, Served};
 
 use crate::saying::acts::{AGENTS, by, refusal, sent, words};
 use crate::saying::world::World;
-use crate::talk::{kinds, name, scope, seat};
+use crate::talk::{kinds, made, name, scope, seat};
 
 /// A send to `to` in `copies` copies, giving each `budget` on `money`, under `turn`; its content is
 /// `x` and the budget, so that sends of one budget say the same.
@@ -153,12 +154,14 @@ fn a_send_of_copies_names_the_ids_of_its_copies_in_its_first_half() {
 ///
 /// Scenario: in a space where ana and bo bind `review/space`, a seat of two places, and each agent
 /// has a seat of one place, cy sends three copies there; three copies to `desk/space`, a role not
-/// declared; three copies there naming a turn `u` it has not pulled; two copies to `agent/bo`; and
-/// two copies to `review/space` (§4.7; §8.1, which refusal).
+/// declared; three copies there in the capacity of `hold-9`, which `agent/cy` does not hold;
+/// three copies there naming a turn `u` it has not pulled; two copies to `agent/bo`; and two
+/// copies to `review/space` (§4.7; §8.1, which refusal).
 ///
 /// Expected behavior:
 /// - three copies at two places are refused `more_copies_than_places`;
-/// - at a role not declared they are refused `undeclared`, a lookup before the shape;
+/// - at a role not declared they are refused `undeclared`, and in a capacity not held
+///   `capacity_ended`, each a lookup before the shape;
 /// - under a turn not pulled they are refused `more_copies_than_places`, the shape before the turn;
 /// - two copies at a seat of one place are refused `more_copies_than_places`;
 /// - two copies at two places are admitted.
@@ -170,6 +173,14 @@ fn a_send_for_more_copies_than_its_seat_has_places_is_refused_after_its_lookups_
 
     let past = by(&mut world, "cy", copied(&review(), 3, 0, None));
     let undeclared = by(&mut world, "cy", copied(&seat("desk", "space"), 3, 0, None));
+    let mut lent = made(
+        "cy",
+        Some(seat("agent", "cy")),
+        "s9",
+        copied(&review(), 3, 0, None),
+    );
+    lent.capacity = Some(Capacity::Hold(id("hold-9")));
+    let unheld = world.decided(&lent);
     let unturned = by(&mut world, "cy", copied(&review(), 3, 0, turn));
     let one_place = by(&mut world, "cy", copied(&seat("agent", "bo"), 2, 0, None));
     let two = by(&mut world, "cy", copied(&review(), 2, 0, None));
@@ -178,6 +189,10 @@ fn a_send_for_more_copies_than_its_seat_has_places_is_refused_after_its_lookups_
     assert_eq!(
         undeclared.map(|came| came.map_err(|refused| refused.code)),
         Ok(Err(name("undeclared")))
+    );
+    assert_eq!(
+        unheld.map(|came| came.map_err(|refused| refused.code)),
+        Ok(Err(name("capacity_ended")))
     );
     assert_eq!(unturned, Ok(Err(refusal("more_copies_than_places"))));
     assert_eq!(one_place, Ok(Err(refusal("more_copies_than_places"))));
