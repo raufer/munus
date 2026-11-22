@@ -11,21 +11,22 @@
 //!
 //! The drawn kills end the child wherever the machine happens to be, within its first steps: its
 //! writes flush the file and its folder, about ten milliseconds each on a laptop, so a run that must
-//! fit its time cannot aim further. Three cases are built to decide at their first kill, since a
+//! fit its time cannot aim further. Four cases are built to decide at their first kill, since a
 //! drawn kill only seldom falls between the bytes of one write: each child holds itself inside its
 //! fourth step and is ended there. A child that acknowledges its advance before it makes it breaks
-//! the judge, and so does one that writes its file in place, held after half its bytes; the write
-//! as it ships, held after half the bytes of its next file, holds, and that file is read at the
-//! hold so that the case cannot hold by writing nothing.
+//! the judge, as one that writes its file in place, held after half its bytes, does, and one that
+//! writes its step's advance in two, held between them; the write as it ships, held after half the
+//! bytes of its next file, holds, and that file is read at the hold so that the case cannot hold
+//! by writing nothing.
 
 mod child;
 mod parent;
 
 use std::path::{Path, PathBuf};
 
-use store::Anchored;
+use store::{Anchored, Checkpoint};
 
-use self::parent::{Tally, run};
+use self::parent::{Tally, run, whole};
 use crate::FileAnchor;
 use crate::format;
 
@@ -52,15 +53,19 @@ enum Does {
     /// Writes as the anchor ships, and holds inside the write of its fourth step's advance after
     /// half the bytes of its next file: the case that must hold where the write in place breaks.
     HoldsInItsWrite,
+    /// Takes its fourth step's advance in two, the era first, and holds between the two: a case
+    /// that must break, since the file then holds a part of the step, whole.
+    WritesInTwo,
 }
 
 impl Does {
     /// Every member.
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
         Self::Ships,
         Self::AcknowledgesFirst,
         Self::WritesInPlace,
         Self::HoldsInItsWrite,
+        Self::WritesInTwo,
     ];
 
     /// Returns the word a child is told it by.
@@ -70,6 +75,7 @@ impl Does {
             Self::AcknowledgesFirst => "acknowledges-first",
             Self::WritesInPlace => "writes-in-place",
             Self::HoldsInItsWrite => "holds-in-its-write",
+            Self::WritesInTwo => "writes-in-two",
         }
     }
 
@@ -77,7 +83,10 @@ impl Does {
     const fn holds(self) -> bool {
         match self {
             Self::Ships => false,
-            Self::AcknowledgesFirst | Self::WritesInPlace | Self::HoldsInItsWrite => true,
+            Self::AcknowledgesFirst
+            | Self::WritesInPlace
+            | Self::HoldsInItsWrite
+            | Self::WritesInTwo => true,
         }
     }
 }
@@ -266,4 +275,81 @@ fn the_write_ended_inside_its_next_file_leaves_what_stood() {
     let held: Vec<(u64, bool)> = (0..4).map(|n| (4 + 3 * n, true)).collect();
     assert_eq!(tally.reached, held);
     assert_eq!(tally.kills, 4);
+}
+
+/// An advance written in two, ended between them, breaks the judge at its first kill.
+///
+/// Scenario: a child that takes three steps as the anchor ships, then advances its fourth step's
+/// era alone, says that it holds, and is ended there before it advances the step's other values; a
+/// case built to break, which proves that the judge finds a file that holds a part of a step, each
+/// write of it whole.
+///
+/// Expected behavior:
+/// - the run breaks at its first kill, after the child said `held 4`;
+/// - what it found is that the anchor holds no whole step.
+#[test]
+fn an_advance_written_in_two_breaks_the_judge() {
+    if child() {
+        return;
+    }
+
+    let tally = killed(
+        "kills::an_advance_written_in_two_breaks_the_judge",
+        Does::WritesInTwo,
+        3,
+        1,
+    );
+
+    let found = tally.unwrap_err();
+    assert!(found.starts_with("kill 0 of 3"), "{found}");
+    assert!(
+        found.contains("\"held 4\"]: the anchor holds no whole step"),
+        "{found}"
+    );
+}
+
+/// The judge takes a whole step, and names one of which only a part stands.
+///
+/// Scenario: what an anchor holds after a kill, given by hand: nothing at all; step 5's advance
+/// alone, its checkpoint still step 4's; step 5 with its checkpoint; and three that are no whole
+/// step: step 5 with its count of tasks still at 4, step 5 with step 3's checkpoint, and step 5
+/// with a checkpoint numbered 5 whose bytes are another step's; what varies is what is held.
+///
+/// Expected behavior:
+/// - nothing at all is step 0, and step 5 with either checkpoint is step 5;
+/// - each of the other three is named as no whole step.
+#[test]
+fn the_judge_takes_a_whole_step_and_names_a_part_of_one() {
+    let at = |k: u64| Anchored::default().advanced(&child::advance(k)).unwrap();
+    let with = |k: u64, checkpoint: Checkpoint| Anchored {
+        checkpoint: Some(checkpoint),
+        ..at(k)
+    };
+    let mut behind = at(5);
+    for next in behind.counts.values_mut() {
+        *next = 4;
+    }
+    let other = Checkpoint {
+        number: 5,
+        signed: child::checkpoint(6).signed,
+    };
+
+    let whole_steps = [
+        Anchored::default(),
+        with(5, child::checkpoint(4)),
+        with(5, child::checkpoint(5)),
+    ]
+    .map(|held| whole(&held));
+    let parts = [
+        Anchored {
+            checkpoint: Some(child::checkpoint(4)),
+            ..behind
+        },
+        with(5, child::checkpoint(3)),
+        with(5, other),
+    ]
+    .map(|held| whole(&held).map_err(|found| found.starts_with("the anchor holds no whole step")));
+
+    assert_eq!(whole_steps, [Ok(0), Ok(5), Ok(5)]);
+    assert_eq!(parts, [Err(true), Err(true), Err(true)]);
 }

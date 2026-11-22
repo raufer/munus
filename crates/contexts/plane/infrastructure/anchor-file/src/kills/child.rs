@@ -162,8 +162,19 @@ fn stepped(
         file: paths.file.clone(),
         in_place,
     };
+    if does == Does::WritesInTwo && armed {
+        let era = Advance {
+            era: Some(Era(k)),
+            ..Advance::default()
+        };
+        at_once(anchor.advance(era))
+            .and_then(|answer| answer)
+            .map_err(|error| failed("advance", error))?;
+        say(&Word::Held(k));
+        wait();
+    }
     let advanced = match does {
-        Does::Ships | Does::AcknowledgesFirst => {
+        Does::Ships | Does::AcknowledgesFirst | Does::WritesInTwo => {
             at_once(anchor.advance(advance(k))).and_then(|answer| answer)
         }
         Does::HoldsInItsWrite => {
