@@ -241,14 +241,14 @@ fn a_test_of_the_store_timed_again_alone_runs_on_the_same_throwaway_postgres() {
 
     let run = run("verify --tests", &fake);
 
-    let url = Some("postgresql://munus@127.0.0.1:49153/munus".to_owned());
+    let url = || Some("postgresql://munus@127.0.0.1:49153/munus".to_owned());
     assert_eq!(
         fake.found("--profile verify-alone", VARIABLE),
-        [url.clone()],
+        [url()],
         "{:?}",
         run.err
     );
-    assert_eq!(fake.found("--profile verify ", VARIABLE), [url]);
+    assert_eq!(fake.found("--profile verify ", VARIABLE), [url()]);
     assert_eq!(
         fake.lines("docker rm"),
         [format!("docker rm --force {NAME}")]
