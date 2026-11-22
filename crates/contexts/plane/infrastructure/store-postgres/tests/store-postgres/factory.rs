@@ -111,8 +111,8 @@ pub async fn waiting(name: &str, count: i64) -> bool {
 }
 
 /// A factory of places, each a schema of the database named by the factory's word and a count:
-/// a new one, or one a clause before gave back, its tables emptied and its era and clock set back,
-/// so that a group's clauses do not each pay for a schema's making.
+/// a new one, or one a place before gave back, its tables emptied and its era and clock set back,
+/// so that a place taken after another was given back does not pay for a schema's making.
 pub struct Schemas {
     /// The word that opens each schema's name, one for each test.
     word: String,
