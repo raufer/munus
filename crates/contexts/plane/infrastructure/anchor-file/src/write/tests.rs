@@ -8,11 +8,11 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use store::kept::anchor as format;
 use store::{Advance, Anchored, Era, Error};
 
 use super::{Paths, changed, found, held, made, opened, placed};
 use crate::disk::Disk;
-use crate::format;
 use crate::unopened::Unopened;
 
 /// What a file system in memory shares with its locks: each call made, and each file's bytes.
