@@ -35,7 +35,14 @@ pub fn ruled(space: &Kernel, gate: Option<Gate>) -> Answers {
 pub fn found(space: &Kernel, id: &Id) -> Option<Gated> {
     match space.state.facts.get(id) {
         Some(Fact::Gated(gated)) => Some(gated.clone()),
-        Some(Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) | Fact::Task(_) | Fact::Offer(_))
+        Some(
+            Fact::Role(_)
+            | Fact::Hold(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Offer(_)
+            | Fact::Set(_),
+        )
         | None => None,
     }
 }
@@ -73,7 +80,8 @@ pub fn repeating(space: &Kernel, group: &Group<'_>, besides: Option<&Id>) -> usi
             | Fact::Hold(_)
             | Fact::Message(_)
             | Fact::Task(_)
-            | Fact::Offer(_) => None,
+            | Fact::Offer(_)
+            | Fact::Set(_) => None,
         })
         .filter(|waiting| besides != Some(&waiting.id) && counts(waiting, group))
         .count()

@@ -1,27 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kernel's outputs in the kit's words: a verdict as a step's observation, and what a
-//! reader sees as a read's answer. Only words are spelled here: every value is the kernel's.
+//! reader sees as a read's answer. Only words are spelled here: every value is the kernel's. Each
+//! fact's read is spelled in [`reads`].
 //!
-//! A task's read holds two fields whose state no input the kernel takes yet can move: the set it
-//! is a copy in, and the hands at its doors. Each reads as it stands at a task's opening, which is
-//! what the model gives, until the input that moves it is built and gives it state.
+//! A task's read holds one field whose state no input the kernel takes yet can move: the hands at
+//! its doors. It reads as it stands at a task's opening, which is what the model gives, until the
+//! input that moves it is built and gives it state.
 
 use kernel::ledger::budget;
 use kernel::project::Seen;
 use kernel::saying;
-use kernel::saying::task::{self, Position};
+use kernel::saying::task;
 use kernel::shape::act::Act;
 use kernel::shape::ask::{Heard, Verdict};
 use kernel::shape::envelope::{Kind, Said};
 use kernel::shape::ledger::{Entry, Fact, Outcome};
 use kernel::shape::machine::{Referred, Values};
 use kernel::shape::parties::{Author, Capacity, Party};
-use kernel::shape::seats::{Ending, Hold, Holder, Lapse, Region};
-use kernel::shape::task::{By, Custodian, Ending as Ended, Reason, Task};
+use kernel::shape::seats::Hold;
 use kernel::shape::turn::Item;
 use serde_json::{Map, Value, json};
 
 use crate::driver::{Fault, Observation};
+use crate::kernel::observe::reads::{hold_read, holder, set_head, set_read, task_read};
 use crate::kernel::spell::text;
 
 /// Returns the observation a verdict gives (§13): its outcome, its refusal, its receipt and the
@@ -177,12 +178,14 @@ fn kind_of(fact: &Fact, id: &kernel::shape::ledger::Id) -> Option<&'static str> 
         Fact::Message(message) if message.id == *id => Some("message"),
         Fact::Task(found) if task::id(found) == id => Some("task"),
         Fact::Gated(found) if kernel::time::gated::id(found) == id => Some("gated act"),
+        Fact::Set(found) if kernel::saying::set::id(found) == id => Some("set"),
         Fact::Hold(_)
         | Fact::Message(_)
         | Fact::Task(_)
         | Fact::Role(_)
         | Fact::Gated(_)
-        | Fact::Offer(_) => None,
+        | Fact::Offer(_)
+        | Fact::Set(_) => None,
     }
 }
 
@@ -247,6 +250,27 @@ const fn act(act: Act) -> &'static str {
     }
 }
 
+/// Returns what a reader sees of a set's head, as the kit's answer to its read of `{"head": {"set":
+/// ..}}` (§4.6, §13): `null` for nothing.
+///
+/// # Errors
+///
+/// A [`Fault`] for what is no set.
+pub fn set_seen(seen: &Seen) -> Result<Value, Fault> {
+    match seen {
+        Seen::Nothing => Ok(Value::Null),
+        Seen::Set(found) => Ok(set_head(found)),
+        Seen::Hold { .. }
+        | Seen::Seat { .. }
+        | Seen::Head(_)
+        | Seen::Task { .. }
+        | Seen::Message(_)
+        | Seen::Budget(_)
+        | Seen::Turn { .. }
+        | Seen::Gated(_) => Err(Fault("a set's head read of what is no set".to_owned())),
+    }
+}
+
 /// Returns what a reader sees, as the kit's answer to its read (§13): `null` for nothing.
 ///
 /// # Errors
@@ -274,6 +298,7 @@ pub fn seen(seen: &Seen) -> Result<Value, Fault> {
             showings,
         } => task_read(task, (*position, *unattended, *showings)),
         Seen::Gated(found) => gated::read(found),
+        Seen::Set(found) => set_read(found),
         Seen::Turn { turn, open } => json!({
             "open": open,
             "fetched": saying::turn::fetched(turn)
@@ -354,147 +379,7 @@ const fn item(item: Item) -> &'static str {
     }
 }
 
-/// A hold's read (§13).
-fn hold_read(
-    hold: &Hold,
-    tokens: &[(
-        kernel::shape::parties::Principal,
-        kernel::shape::seats::Token,
-    )],
-) -> Result<Value, Fault> {
-    let (holder, region, generation, units) = match hold {
-        Hold::Live(live) => (&live.holder, &live.region, live.generation, live.units),
-        Hold::Ended(ended) => (&ended.holder, &ended.region, ended.generation, ended.units),
-    };
-    let seat = match region {
-        Region::Seat(seat) => text(seat),
-        Region::Prefix {
-            space: _,
-            role,
-            prefix,
-        } => format!("{}/{}", role.0, prefix.0),
-        Region::Interval { .. } | Region::All { .. } => {
-            return Err(Fault(
-                "the kit's words for a hold of an interval or of every seat are not spelled"
-                    .to_owned(),
-            ));
-        }
-    };
-    let holder = self::holder(holder);
-    let (live, ended, ended_at) = match hold {
-        Hold::Live(_) => (true, Value::Null, Value::Null),
-        Hold::Ended(ended) => (false, json!(ending(&ended.ending)?), json!(ended.ended.0)),
-    };
-    let mut read = json!({
-        "seat": seat, "holder": holder, "live": live, "ended": ended,
-        "ended_at": ended_at, "generation": generation.0, "units": units,
-    });
-    if live && let Value::Object(fields) = &mut read {
-        let token: Map<String, Value> = tokens
-            .iter()
-            .map(|(principal, token)| {
-                let value = token.revision.map_or_else(
-                    || json!({"generation": token.generation.0, "orders": false}),
-                    |revision| json!({"generation": token.generation.0, "revision": revision.0}),
-                );
-                (principal.0.0.clone(), value)
-            })
-            .collect();
-        fields.insert("token".to_owned(), Value::Object(token));
-    }
-    Ok(read)
-}
-
-/// Who holds, as the kit writes it: a principal by its name, a seat as `<role>/<point>`.
-fn holder(holder: &Holder) -> Value {
-    match holder {
-        Holder::Principal(principal) => json!(principal.0.0),
-        Holder::Seat(seat) => json!(text(seat)),
-    }
-}
-
-/// How a hold ended, as the kit writes it.
-fn ending(ending: &Ending) -> Result<&'static str, Fault> {
-    match ending {
-        Ending::Release => Ok("released"),
-        Ending::Lapse(Lapse::Lease) => Ok("lapsed"),
-        Ending::Lapse(Lapse::Term) => Ok("expired"),
-        Ending::Lapse(Lapse::Revoke) => Ok("revoked"),
-        Ending::Lapse(Lapse::Restore) => Ok("generation"),
-        Ending::Lapse(Lapse::Source) | Ending::Hand(_) => Err(Fault(
-            "the kit's word for this ending of a hold is not spelled".to_owned(),
-        )),
-    }
-}
-
-/// A task's read (§13), from the task, its position and whether it is unattended.
-fn task_read(found: &Task, (position, unattended, showings): (Position, bool, u32)) -> Value {
-    let envelope = task::envelope(found);
-    let (to, custodian, ended) = match found {
-        Task::Gated(gated) => (&gated.to, None, None),
-        Task::Waiting(waiting) => (&waiting.to, None, None),
-        Task::Taken(taken) => (&taken.to, Some(&taken.custody.custodian), None),
-        Task::Working(working) => (&working.to, Some(&working.custody.custodian), None),
-        Task::Closed(closed) => (&closed.to, None, Some(closed.ending)),
-    };
-    let custodian = match custodian {
-        Some(Custodian::Runtime(runtime)) => json!(runtime.principal.0.0),
-        Some(Custodian::Seat { seat: _, principal }) => json!(principal.0.0),
-        None => Value::Null,
-    };
-    let history = task::history(found);
-    let (ending, detail) = match ended {
-        None => (Value::Null, Value::Null),
-        Some(Ended::Completed(by)) => (
-            json!("completed"),
-            json!(match by {
-                By::Attention => "attention",
-                By::Answer => "answer",
-                By::Report => "report",
-            }),
-        ),
-        Some(Ended::Refused(reason)) => (
-            json!("refused"),
-            json!(match reason {
-                Reason::Declined => "declined",
-                Reason::Failed => "failed",
-                Reason::Gone => "gone",
-            }),
-        ),
-        Some(Ended::Canceled) => (json!("canceled"), Value::Null),
-        Some(Ended::Expired) => (json!("expired"), Value::Null),
-    };
-    json!({
-        "to": text(to),
-        "position": match position {
-            Position::Gated => "gated",
-            Position::Waiting => "waiting",
-            Position::Taken => "taken",
-            Position::Working => "working",
-            Position::InputRequired => "input-required",
-            Position::SetAside => "set aside",
-            Position::Closed => "closed",
-        },
-        "generation": envelope.lifetime.generation.0,
-        "custodian": custodian,
-        "ending": ending,
-        "detail": detail,
-        "deadline": task::deadline(envelope).map(|time| time.0),
-        "parent": envelope.source.parent.as_ref().map(|parent| parent.0.clone()),
-        "set": null,
-        "unattended": unattended,
-        "input_required": position == Position::InputRequired,
-        "set_aside": position == Position::SetAside,
-        "showings": showings,
-        "releases": history.releases,
-        "redrives": history.redrives,
-        "joined": history.joined.len(),
-        "hands": {},
-        "turn": history.turn.as_ref().map(|turn| turn.0.clone()),
-        "offer": history.offer.map(|offer| offer.0),
-    })
-}
-
 mod gated;
+pub mod reads;
 #[cfg(test)]
 mod tests;

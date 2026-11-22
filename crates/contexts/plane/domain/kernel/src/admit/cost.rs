@@ -94,10 +94,10 @@ pub fn checks(
     }
     let moved = match stamp::nearest(&found, &cost.meter) {
         Some(carrier) => budget::cost(
-            task::chain(
+            task::budgets::chain(
                 &carrier,
                 &cost.meter,
-                task::Reach::Cost,
+                task::budgets::Reach::Cost,
                 &fallen.budgets,
                 round,
             )?,
@@ -115,14 +115,16 @@ pub fn checks(
         &[&cost.task],
     );
     let mut verdict = admitted(entry, vec![Fact::Task(found)], vec![], None);
-    verdict.follows = task::overruns(&moved.overruns, now, &mut order);
+    verdict.follows = task::budgets::overruns(&moved.overruns, now, &mut order);
     let above: alloc::vec::Vec<_> = moved
         .overruns
         .iter()
         .filter(|carried| carried.carrier != cost.task)
         .cloned()
         .collect();
-    verdict.facts.extend(task::carriers(&above, round)?);
+    verdict
+        .facts
+        .extend(task::budgets::carriers(&above, round)?);
     verdict.budgets = moved.budgets;
     Ok(fallen.carried(verdict))
 }

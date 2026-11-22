@@ -117,8 +117,8 @@ pub fn checks(
             .follows
             .push(task::ended(&id, ending, now, &mut order));
         let ends = task::ends(found, ending, now, &mut order, round)?;
-        verdict.follows.extend(ends.overruns);
-        verdict.facts.extend(ends.carriers);
+        verdict.follows.extend(ends.follows);
+        verdict.facts.extend(ends.facts);
         verdict.facts.push(Fact::Task(ends.task));
         verdict.heads.extend(ends.served);
         verdict.budgets.extend(ends.budgets);

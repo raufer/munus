@@ -134,8 +134,8 @@ pub fn opens(
 /// Returns the send that a gated act's pass makes in its author's name, as `opens` holds it from
 /// its admission (§5): to its address, with its content, the deadline its admission fixed, the
 /// turn it stated, the parent its turn gave it and the budget it gives; about nothing, since a
-/// gated send about a fact is not built, and of one copy, since a gated send of several is not
-/// built either.
+/// gated send about a fact is not built, and of one copy under no line, since a gated send of
+/// several is not built either.
 #[must_use]
 pub fn sent(opens: &Opens) -> Send {
     match opens {
@@ -157,6 +157,7 @@ pub fn sent(opens: &Opens) -> Send {
             about: None,
             reply_by: None,
             copies: 1,
+            set: None,
         },
     }
 }

@@ -13,7 +13,7 @@ use crate::shape::ledger::{Amount, Budget, Digest, Generation, Id, Meter, Name, 
 use crate::shape::machine::{Audience, Grade, Timing};
 use crate::shape::parties::{Author, Party};
 use crate::shape::rules::Scope;
-use crate::shape::saying::Message;
+use crate::shape::saying::{Line, Message, Rest, SetDefault};
 use crate::shape::seats::Seat;
 use crate::shape::task::{History, Pause, Stamp, Task, Waiting};
 use crate::shape::turn::{Item, Served};
@@ -22,7 +22,7 @@ use crate::shape::turn::{Item, Served};
 /// compares and never reads, the deadline its author stated, the budget it gives its task on each
 /// meter (§1.5), what it said of its turn and the parent it named, the time its author stated
 /// as its expiry, should it wait at a gate (§5), the fact it is about, a time to reply by (§4.3),
-/// and how many copies its address is given (§4.7).
+/// how many copies its address is given, and the line its copies close as a set by (§4.7).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Send {
     /// The seat it is to.
@@ -49,6 +49,22 @@ pub struct Send {
     /// How many tasks its address is given, 1 by default: above 1, that many copies at the seat
     /// (§4.7).
     pub copies: u32,
+    /// How its copies close together as a set, where it states a line (§4.7); without one, each
+    /// copy ends by itself.
+    pub set: Option<Closing>,
+}
+
+/// How a send's copies close together as a set (§4.7): its line, what the close does to the copies
+/// still open, and its default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Closing {
+    /// Its line.
+    pub line: Line,
+    /// What the close does to the copies still open: `cancel` by default.
+    pub rest: Rest,
+    /// What follows for an act gated after the close where the set ends `refused` or `expired`:
+    /// `stop` by default.
+    pub default: SetDefault,
 }
 
 /// A task's deadline where its sender and its kind state none: fourteen days (§4.2).
@@ -87,6 +103,9 @@ pub struct Sent {
     pub parent: Option<Id>,
     /// What its task is stamped with (§1.5, §6.7).
     pub stamp: Stamp,
+    /// The set its copies close as, where it states a line: each copy is then owed to the plane
+    /// (§4.7).
+    pub set: Option<Id>,
 }
 
 /// Who leaves a message, and about what (§4.1): the act and its author, the seat it is said as,
@@ -213,6 +232,7 @@ pub fn opened(send: &Send, by: Sent, now: Time) -> Opened {
                 length: Time(deadline.0.saturating_sub(now.0)),
                 ..Pause::default()
             },
+            set: by.set,
             ..History::default()
         }),
     });

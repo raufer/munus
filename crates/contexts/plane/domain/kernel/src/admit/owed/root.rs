@@ -3,8 +3,8 @@
 //! cancel that names it acts on every copy. Each copy is a fact it names, so what falls due on each
 //! is recorded first (step 4); then every copy still open is canceled in one entry, as a cancel is
 //! one entry that states its ending (§1.1), its effects naming each copy it ends in their order,
-//! and each ending is served to the sender. Copies under a line are a set's, whose root is no
-//! message the kernel can open yet.
+//! and each ending is served to the sender. Copies under a line are a set's, and a cancel of their
+//! root names the set (`owed::set`): one that names their message stops as not built.
 
 use alloc::vec::Vec;
 
@@ -20,7 +20,7 @@ use crate::saying::task as read;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Carried, Fact, Id, Name, Time};
 use crate::shape::parties::Principal;
-use crate::shape::task::{Ending, Task};
+use crate::shape::task::{Canceled, Ending, Task};
 
 /// Names every read a cancel of the root needs once its id is looked up: the chain at the seat it
 /// is made as, its role and what falls due on its registration, the message, the copies it opened
@@ -44,8 +44,8 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a message that
-/// does not exist, for an act made as a seat other than the one the copies were sent as, and for
-/// what falls due on its way that is not built; [`Stop::Fault`] for a copy whose ending does not fit
+/// does not exist or whose copies are under a line, for an act made as a seat other than the one
+/// the copies were sent as, and for what falls due on its way that is not built; [`Stop::Fault`] for a copy whose ending does not fit
 /// it.
 pub fn cancel(
     made: &Made,
@@ -65,8 +65,14 @@ pub fn cancel(
             "an act on a message that does not exist",
         )));
     }
+    let opened = round.need::<kind::Copies>(id.clone())?;
+    if opened.iter().any(|copy| read::history(copy).set.is_some()) {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "a cancel naming the message of copies under a line, whose root is their set (§4.7)",
+        )));
+    }
     let mut copies: Vec<Task> = Vec::new();
-    for copy in round.need::<kind::Copies>(id.clone())? {
+    for copy in opened {
         let (copy, after) = fallen::expire(copy.clone(), fallen, at, now, round)?;
         fallen = after;
         copies.push(copy);
@@ -97,13 +103,14 @@ pub fn cancel(
     let mut done = admitted(entry, Vec::new(), Vec::new(), None);
     let mut moved: Vec<Carried> = fallen.budgets.clone();
     for copy in open {
-        let closed = ending::closed(copy.clone(), Ending::Canceled, now).map_err(Stop::Fault)?;
+        let closed = ending::closed(copy.clone(), Ending::Canceled(Canceled::Party), now)
+            .map_err(Stop::Fault)?;
         let ends = task::closing(copy, closed, now, &moved, &mut order, round)?;
         moved.extend(ends.budgets.iter().cloned());
         done.facts.push(Fact::Task(ends.task));
-        done.facts.extend(ends.carriers);
+        done.facts.extend(ends.facts);
         done.heads.extend(ends.served);
-        done.follows.extend(ends.overruns);
+        done.follows.extend(ends.follows);
         done.budgets.extend(ends.budgets);
     }
     Ok(fallen.carried(done))

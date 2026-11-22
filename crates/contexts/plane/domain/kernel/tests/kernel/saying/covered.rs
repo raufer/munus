@@ -61,7 +61,8 @@ fn prefixed(lease: Option<Lease>) -> (World, Live) {
             | Fact::Message(_)
             | Fact::Task(_)
             | Fact::Gated(_)
-            | Fact::Offer(_) => None,
+            | Fact::Offer(_)
+            | Fact::Set(_) => None,
         })
         .unwrap();
     world.must(
@@ -78,6 +79,7 @@ fn prefixed(lease: Option<Lease>) -> (World, Live) {
             about: None,
             reply_by: None,
             copies: 1,
+            set: None,
         }),
     );
     (world, binding)

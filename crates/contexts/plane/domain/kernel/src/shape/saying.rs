@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Saying (§4.1, §4.7): the message, and a set of copies or an ask with its tally.
+//! Saying (§4.1, §4.7): the message, and a set of copies or an ask, in its position, with its
+//! tally.
 
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::shape::envelope::Envelope;
 use crate::shape::ledger::{Digest, Id, Name, Time};
-use crate::shape::parties::Party;
+use crate::shape::parties::{Party, Principal};
 use crate::shape::seats::Seat;
 
 /// What one party says to another, on its author's own word, written once (§4.1). It has no
@@ -76,32 +77,107 @@ pub enum Reveal {
     Tally,
 }
 
-/// One more task that the plane holds for a set of copies or an ask, closed once (§4.7).
+/// What follows for an act gated after a set's close where the set ends `refused` or `expired`
+/// (§4.7): a set's default, `stop` unless its sender states another. The specification's word with
+/// its owner's, so that no trait of the language is shadowed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SetDefault {
+    /// The act ends; the default.
+    Stop,
+    /// The act passes.
+    Proceed,
+    /// The same ask is put to the next party of its escalation; for a set of copies, which has
+    /// none, it reads as `stop`.
+    Escalate,
+}
+
+/// One more task that the plane holds for copies under a line, or for an ask, in its position
+/// (§4.7): open until the plane closes it, once.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Set {
+pub enum Set {
+    /// It has not closed.
+    Open(Open),
+    /// It has closed, and its sender was told its one ending.
+    Closed(Closed),
+}
+
+/// A set that has not closed (§4.7).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Open {
     /// The set's id.
     pub id: Id,
-    /// Its root: the message with several copies, or the ask.
+    /// Its root: the message whose copies it holds.
     pub root: Id,
+    /// The seat its send was made as, told its one ending.
+    pub sender: Seat,
+    /// The principal that sent it, to whom it is owed: only it cancels the set.
+    pub principal: Principal,
     /// How it closes.
     pub line: Line,
-    /// What its close does to copies still open.
+    /// What its close does to the copies still open.
     pub rest: Rest,
-    /// What is shown before its close.
-    pub reveal: Reveal,
+    /// What follows for an act gated after its close, where it ends `refused` or `expired`.
+    pub default: SetDefault,
     /// Its deadline, every copy's.
     pub deadline: Time,
-    /// Its tally.
+    /// Its copies, in the order its send opened them.
+    pub copies: Vec<Id>,
+    /// What was served to it, and what counted.
     pub tally: Tally,
 }
 
-/// A set's tally: its expected members, what was counted, and what was not (§4.7).
+/// A set that has closed, once (§4.7).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Closed {
+    /// The set's id.
+    pub id: Id,
+    /// Its root.
+    pub root: Id,
+    /// The seat its send was made as.
+    pub sender: Seat,
+    /// The principal that sent it.
+    pub principal: Principal,
+    /// How it closed.
+    pub line: Line,
+    /// What its close did to the copies still open.
+    pub rest: Rest,
+    /// Its default.
+    pub default: SetDefault,
+    /// Its deadline.
+    pub deadline: Time,
+    /// Its copies.
+    pub copies: Vec<Id>,
+    /// What was served to it, before its close and after; what counted, as it stood at its close.
+    pub tally: Tally,
+    /// When it closed.
+    pub ended: Time,
+    /// How it ended.
+    pub ending: Ending,
+}
+
+/// How a set ended, with its detail (§4.5, §4.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Ending {
+    /// Its line was met: the detail `line met`.
+    Completed,
+    /// Every copy ended and its line was not met: the reason `failed`, and its default the detail.
+    Refused(SetDefault),
+    /// Its deadline passed: its default the detail.
+    Expired(SetDefault),
+    /// Its sender canceled its root: no detail.
+    Canceled,
+}
+
+/// A set's tally (§4.6, §4.7): what was served to it, which is its head, what counted towards its
+/// line, and the answers that came after a copy ended.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Tally {
-    /// The expected members.
-    pub expected: Vec<Seat>,
-    /// What was counted.
-    pub counted: Vec<Id>,
-    /// What was not.
-    pub not_counted: Vec<Id>,
+    /// Each copy whose ending was served to the set, in the order served: the set's head, whose
+    /// one word is `ending`.
+    pub served: Vec<Id>,
+    /// The distinct principals that held to its end a copy completed by an answer, a report or
+    /// attention, in the order counted; it stands as it was at the close.
+    pub counted: Vec<Principal>,
+    /// The principal of each answer of a copy that had ended, which counts for nothing, in order.
+    pub late: Vec<Principal>,
 }

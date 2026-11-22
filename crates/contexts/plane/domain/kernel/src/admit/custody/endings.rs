@@ -32,11 +32,13 @@ pub fn answer_reads(made: &Made, principal: &Principal, id: &Id, round: &mut Rou
 /// Makes an `answer` of a task and returns its verdict (§4.3, §4.5): a joined message that also
 /// discharges, served to the sender as `joined`, which completes the task by `answer`, and the
 /// plane's `end` follows; an answer after the task ended, by a party that held it or holds its
-/// seat, is recorded as late and counts for nothing.
+/// seat, is recorded as late and counts for nothing, and, for a copy under a line, its principal is
+/// kept in its set's tally as late, whether the set is open or closed (§4.7).
 ///
 /// # Errors
 ///
-/// As [`task`].
+/// As [`task`]; and [`Stop::Ask`] where the set of a copy answered late is not known,
+/// [`Stop::Fault`] where the store keeps none.
 pub fn answer(
     made: &Made,
     id: &Id,
@@ -51,10 +53,24 @@ pub fn answer(
         None if on::ever_held(&on.task, on.principal) => After::Late,
         None => After::Refused,
     };
+    let lined = read::history(&on.task).set.as_ref().map(|set| {
+        let fallen = on.fallen.set(set).cloned();
+        (set.clone(), fallen, on.principal.clone())
+    });
     let answering = unless_ended(made, on, after, now, &mut order, round)?;
     let acting = match answering {
         Ok(answering) => answering,
-        Err(late_or_refused) => return Ok(late_or_refused),
+        Err(mut late_or_refused) => {
+            if let (Some((set, fallen, principal)), Ok(_)) = (lined, &late_or_refused.act) {
+                let found = match fallen {
+                    Some(found) => found,
+                    None => task::set::kept(&set, round)?,
+                };
+                let late = crate::saying::set::late(found, &principal);
+                late_or_refused.facts.push(Fact::Set(late));
+            }
+            return Ok(late_or_refused);
+        }
     };
     let Some(Party::Seat(sender)) = read::sender(read::envelope(&acting.task)).cloned() else {
         return Err(Stop::NotBuilt(NotBuilt(
@@ -150,8 +166,8 @@ pub fn refuse(
         ends.served,
         None,
     );
-    done.follows = ends.overruns;
-    done.facts.extend(ends.carriers);
+    done.follows = ends.follows;
+    done.facts.extend(ends.facts);
     done.budgets = ends.budgets;
     Ok(done)
 }

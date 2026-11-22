@@ -23,16 +23,19 @@ use crate::saying::task;
 use crate::seats::work;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
-use crate::shape::ledger::{Bookmark, Carried, Entry, Fact, Id, Meter, Name, Time};
+use crate::shape::ledger::{Bookmark, Carried, Entry, Fact, Id, Name, Time};
 use crate::shape::machine::Reaction;
 use crate::shape::parties::{Author, Capacity, Principal};
 use crate::shape::seats::{Hold, Live, Seat, Worked};
 use crate::shape::task::{Ending, Task};
 use crate::shape::turn::Served;
 
+pub mod budgets;
 pub mod fallen;
 pub mod holding;
+pub mod set;
 
+use crate::admit::task::budgets::{Reach, carriers, chain, overruns};
 use crate::admit::task::fallen::{chained, expire, named};
 
 /// An act on a task as admission finds it: who makes it, as which seat, under which registration,
@@ -64,8 +67,8 @@ pub struct On<'a> {
 /// Names the reads an act on the task `id` needs once its id is looked up: the chain at the seat
 /// it is made as, its role and what falls due on its registration, the task and the revision; and
 /// once the task is known, the copies its message opened where nobody holds it, for a take the act
-/// may land (§4.7), and, where its seat is another, the chain in the capacity of that seat, its
-/// role, and what falls due on the binding found there.
+/// may land (§4.7), what a copy under a line needs of its set, and, where its seat is another, the
+/// chain in the capacity of that seat, its role, and what falls due on the binding found there.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
     let Some(seat) = &made.seat else {
         return;
@@ -78,6 +81,9 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
         && task::custody(found).is_none()
     {
         round.read::<kind::Copies>(task::message(found).clone());
+    }
+    if let Some(Some(found)) = found {
+        set::reads(found, round);
     }
     if let Some(Some(found)) = found
         && task::to(found) != seat
@@ -285,30 +291,35 @@ impl Order {
     }
 }
 
-/// What a task's ending makes in its step (§1.5, §4.5): the task closed, what it serves, what it
-/// moves of each budget it carries, and the plane's overruns that follow.
+/// What a task's ending makes in its step (§1.5, §4.5, §4.7): the task closed, what it serves, what
+/// it moves of each budget, and the plane's entries that follow, with the facts they name.
 #[derive(Clone, Debug)]
 pub struct Ends {
     /// The task, closed.
     pub task: Task,
-    /// What it serves: an `ending` to its sender.
+    /// What it serves to seats' heads: an `ending` to its sender; for a copy under a line, none,
+    /// but its set's one `ending` to the set's sender where the ending closes the set.
     pub served: Vec<Served>,
-    /// What it moves of each budget.
+    /// What it moves of each budget, and what each copy its set's close ends moves.
     pub budgets: Vec<Carried>,
-    /// The plane's entry for each overrun it records.
-    pub overruns: Vec<Entry>,
-    /// Each task above whose budget records an overrun, which that entry names, as it stands.
-    pub carriers: Vec<Fact>,
+    /// The plane's entries that follow its end: each overrun it records; then, where it closes its
+    /// set, the `close` and the end of each copy the close ends, each with its overruns.
+    pub follows: Vec<Entry>,
+    /// Each fact those entries name, as it stands: each task above whose budget records an
+    /// overrun; for a copy under a line, its set, and each copy its close ends.
+    pub facts: Vec<Fact>,
 }
 
-/// Returns what ending `found` with `ending` at `now` makes, its overruns taking the places after
-/// `order`'s (§1.5, §4.5): on each meter on which it carries a budget, `budget::ended` over the
-/// chain from its own budget up through ended tasks.
+/// Returns what ending `found` with `ending` at `now` makes, the entries that follow taking the
+/// places after `order`'s (§1.5, §4.5, §4.7): on each meter on which it carries a budget,
+/// `budget::ended` over the chain from its own budget up through ended tasks; and, for a copy under
+/// a line, what its ending makes of its set (`set::told`).
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where a budget of the chain is not known; [`Stop::Fault`] for a task that has
-/// ended, or a budget it carries that the store does not keep.
+/// [`Stop::Ask`] where a budget of the chain, or the set of a copy, is not known;
+/// [`Stop::NotBuilt`] for a close of a set on which anything waits; [`Stop::Fault`] for a task that
+/// has ended, or a budget it carries, or a set, that the store does not keep.
 pub fn ends(
     found: &Task,
     ending: Ending,
@@ -321,12 +332,32 @@ pub fn ends(
 }
 
 /// Returns what ending `found` as `closed` makes in a step at `now`, as [`ends`] says, each budget
-/// of a chain read as `moved` leaves it where an earlier end of the same step moved it.
+/// of a chain read as `moved` leaves it where an earlier end of the same step moved it: every
+/// ending of a task passes here.
 ///
 /// # Errors
 ///
 /// As [`ends`].
 pub fn closing(
+    found: &Task,
+    closed: Task,
+    now: Time,
+    moved: &[Carried],
+    order: &mut Order,
+    round: &mut Round<'_>,
+) -> Result<Ends, Stop> {
+    let ends = alone(found, closed, now, moved, order, round)?;
+    set::told(found, ends, now, moved, order, round)
+}
+
+/// Returns what ending `found` as `closed` makes of itself and the budgets above it, as
+/// [`closing`] says, and nothing of a set it is a copy under: its overruns, and an `ending` to its
+/// sender where it is owed to a seat.
+///
+/// # Errors
+///
+/// As [`ends`].
+pub fn alone(
     found: &Task,
     closed: Task,
     now: Time,
@@ -352,110 +383,9 @@ pub fn closing(
         served: ending::served(&closed).into_iter().collect(),
         task: closed,
         budgets: step.budgets,
-        overruns: entries,
-        carriers: carriers(&above, round)?,
+        follows: entries,
+        facts: carriers(&above, round)?,
     })
-}
-
-/// What moves at the first budget of a chain (§1.5).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reach {
-    /// A cost counts at it: what moves reaches above it only once its carrier has ended.
-    Cost,
-    /// Its carrier ends in this step: what moves reaches the budget it was drawn on.
-    Ending,
-}
-
-/// Returns the chain of budgets on `meter` that a change at the one `carrier` carries reaches:
-/// that one, then each above it while its carrier has ended, the first's carrier counted as ended
-/// where it ends in this step (§1.5). Each is read as `moved` leaves it, where something earlier in
-/// the same step moved it, and else as the store answers it.
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where a budget of the chain is not known; [`Stop::Fault`] where `carrier`
-/// carries none on `meter`.
-pub fn chain(
-    carrier: &Id,
-    meter: &Meter,
-    reach: Reach,
-    moved: &[Carried],
-    round: &mut Round<'_>,
-) -> Result<Vec<Carried>, Stop> {
-    let kept = |carrier: Id, round: &mut Round<'_>| -> Result<Option<Carried>, Stop> {
-        if let Some(found) = moved
-            .iter()
-            .rev()
-            .find(|carried| carried.carrier == carrier && carried.budget.meter == *meter)
-        {
-            return Ok(Some(found.clone()));
-        }
-        Ok(round
-            .need::<kind::Budget>((carrier, meter.clone()))?
-            .clone())
-    };
-    let Some(first) = kept(carrier.clone(), round)? else {
-        return Err(Stop::Fault(Fault(
-            "a budget that its carrier does not keep",
-        )));
-    };
-    let mut above = match reach {
-        Reach::Cost => budget::reaches(&first).cloned(),
-        Reach::Ending => first.budget.drawn_on.clone(),
-    };
-    let mut chain = vec![first];
-    while let Some(next) = above {
-        let Some(next) = kept(next, round)? else {
-            return Err(Stop::Fault(Fault("a budget drawn on one that is not kept")));
-        };
-        above = budget::reaches(&next).cloned();
-        chain.push(next);
-    }
-    Ok(chain)
-}
-
-/// Returns each task whose budget among `overruns` records an overrun, as it stands, once each:
-/// the overrun's entry names it, so the verdict carries it (§1.1).
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where a task is not known; [`Stop::Fault`] for a budget whose task the store does
-/// not keep.
-pub fn carriers(overruns: &[Carried], round: &mut Round<'_>) -> Result<Vec<Fact>, Stop> {
-    let mut facts = Vec::new();
-    let mut seen: Vec<&Id> = Vec::new();
-    for carried in overruns {
-        if seen.contains(&&carried.carrier) {
-            continue;
-        }
-        seen.push(&carried.carrier);
-        let Some(found) = round.need::<kind::Task>(carried.carrier.clone())? else {
-            return Err(Stop::Fault(Fault("a budget whose task is not kept")));
-        };
-        facts.push(Fact::Task(found.clone()));
-    }
-    Ok(facts)
-}
-
-/// Returns the plane's entry for each overrun recorded at `overruns`, in order, each taking the
-/// next place after `order`'s (§1.5, §8.2): it states the meter, and names the budget's task.
-#[must_use]
-pub fn overruns(overruns: &[Carried], now: Time, order: &mut Order) -> Vec<Entry> {
-    overruns
-        .iter()
-        .map(|carried| {
-            reaction(
-                Reaction::Overrun,
-                Declared {
-                    said: vec![Said::Name(carried.budget.meter.0.clone())],
-                    ..Declared::default()
-                },
-                order.next(),
-                now,
-                &[&carried.carrier],
-            )
-        })
-        .collect()
 }
 
 /// Returns the plane's entry for a task's ending that its custodian's act made true, at the next

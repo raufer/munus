@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kit's `send` in the kernel's words: to one seat, about a fact or about nothing, with a time
-//! to reply by or none, of one copy or of the copies it states, and the budget it gives.
+//! to reply by or none, of one copy or of the copies it states, under the line it states or none,
+//! and the budget it gives.
 
 use kernel::acts::Stated;
 use kernel::saying::parent::Said;
-use kernel::saying::send::Send;
+use kernel::saying::send::{Closing, Send};
 use kernel::shape::ledger::{Amount, Digest, Meter, Name, Space, Time};
+use kernel::shape::saying::{Line, Rest, SetDefault};
 use serde_json::{Map, Value};
 
 use super::{beyond, gated, id, seat};
@@ -19,7 +21,7 @@ pub fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> 
         step,
         &[
             "to", "content", "deadline", "capacity", "budget", "turn", "parent", "gate", "expires",
-            "about", "reply_by", "copies",
+            "about", "reply_by", "copies", "line", "rest", "default",
         ],
     )?;
     let to = step
@@ -70,6 +72,57 @@ pub fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> 
                 .and_then(|copies| u32::try_from(copies).ok())
                 .ok_or_else(|| format!("the copies `{value}`"))?,
         },
+        set: closing(step)?,
+    }))
+}
+
+/// How a send's copies close as a set, where its step states a `line`: the line, `{"k_of_n": k}`,
+/// `one`, `majority`, `all` or `none`; its `rest`, `cancel` by default or `detach`; and its
+/// `default`, `stop` by default, `proceed` or `escalate` (§4.7). A `rest` or a `default` with no
+/// line is not built.
+fn closing(step: &Map<String, Value>) -> Result<Option<Closing>, String> {
+    let Some(stated) = step.get("line") else {
+        return match ["rest", "default"]
+            .iter()
+            .find(|key| step.contains_key(**key))
+        {
+            Some(key) => Err(format!("the field `{key}` with no line")),
+            None => Ok(None),
+        };
+    };
+    let line = match stated {
+        Value::String(word) if word == "one" => Line::One,
+        Value::String(word) if word == "majority" => Line::Majority,
+        Value::String(word) if word == "all" => Line::All,
+        Value::String(word) if word == "none" => Line::None,
+        Value::Object(form) if form.len() == 1 => form
+            .get("k_of_n")
+            .and_then(Value::as_u64)
+            .and_then(|k| u32::try_from(k).ok())
+            .map(Line::KOfN)
+            .ok_or_else(|| format!("the line `{stated}`"))?,
+        Value::Null
+        | Value::Bool(_)
+        | Value::Number(_)
+        | Value::String(_)
+        | Value::Array(_)
+        | Value::Object(_) => return Err(format!("the line `{stated}`")),
+    };
+    let rest = match step.get("rest").map(|value| (value, value.as_str())) {
+        None | Some((_, Some("cancel"))) => Rest::Cancel,
+        Some((_, Some("detach"))) => Rest::Detach,
+        Some((value, _)) => return Err(format!("the rest `{value}`")),
+    };
+    let default = match step.get("default").map(|value| (value, value.as_str())) {
+        None | Some((_, Some("stop"))) => SetDefault::Stop,
+        Some((_, Some("proceed"))) => SetDefault::Proceed,
+        Some((_, Some("escalate"))) => SetDefault::Escalate,
+        Some((value, _)) => return Err(format!("the default `{value}`")),
+    };
+    Ok(Some(Closing {
+        line,
+        rest,
+        default,
     }))
 }
 

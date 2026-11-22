@@ -23,6 +23,7 @@ use crate::shape::ledger::{
 };
 use crate::shape::machine::Reaction;
 use crate::shape::parties::{Author, Plane, Principal};
+use crate::shape::saying::Set;
 use crate::shape::seats::{Breaks, Ending, Hold, Holder, Live, Role, Seat};
 use crate::shape::task::Task;
 use crate::shape::turn::Served;
@@ -39,7 +40,8 @@ pub struct Fallen {
     /// Each task held under a hold that lapsed, back with the plane at its seat (§3.3, rule 5).
     pub returned: Vec<Task>,
     /// Each task and each gated act that expired, closed, and each task above whose budget its
-    /// expiry records an overrun, as it stands (§1.5, §5).
+    /// expiry records an overrun, as it stands (§1.5, §5); and each set that closed at its
+    /// deadline, with the copies its close ended (§4.7).
     pub expired: Vec<Fact>,
     /// What the expiries serve: an `ending` to each task's sender (§4.6).
     pub served: Vec<Served>,
@@ -78,6 +80,22 @@ impl Fallen {
             .iter()
             .rev()
             .find(|found| task::id(found) == id)
+    }
+
+    /// Returns the set `id` as its close at its deadline on the way left it; none where it did not
+    /// close on the way (§4.7).
+    #[must_use]
+    pub fn set(&self, id: &Id) -> Option<&Set> {
+        self.expired.iter().rev().find_map(|fact| match fact {
+            Fact::Set(found) if crate::saying::set::id(found) == id => Some(found),
+            Fact::Set(_)
+            | Fact::Role(_)
+            | Fact::Hold(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Gated(_)
+            | Fact::Offer(_) => None,
+        })
     }
 
     /// Returns `verdict` with what fell due on its way: the plane's entries first; each hold they

@@ -14,7 +14,12 @@ use munus_kernel::shape::task::Task;
 pub const fn as_task(fact: &Fact) -> Option<&Task> {
     match fact {
         Fact::Task(found) => Some(found),
-        Fact::Role(_) | Fact::Hold(_) | Fact::Message(_) | Fact::Gated(_) | Fact::Offer(_) => None,
+        Fact::Role(_)
+        | Fact::Hold(_)
+        | Fact::Message(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_)
+        | Fact::Set(_) => None,
     }
 }
 
@@ -22,7 +27,12 @@ pub const fn as_task(fact: &Fact) -> Option<&Task> {
 pub const fn as_hold(fact: &Fact) -> Option<&Hold> {
     match fact {
         Fact::Hold(hold) => Some(hold),
-        Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_) => None,
+        Fact::Role(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_)
+        | Fact::Set(_) => None,
     }
 }
 
@@ -30,7 +40,12 @@ pub const fn as_hold(fact: &Fact) -> Option<&Hold> {
 pub const fn as_message(fact: &Fact) -> Option<&Message> {
     match fact {
         Fact::Message(message) => Some(message),
-        Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_) => None,
+        Fact::Role(_)
+        | Fact::Hold(_)
+        | Fact::Task(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_)
+        | Fact::Set(_) => None,
     }
 }
 
@@ -52,6 +67,11 @@ pub fn copies(state: &State, id: &Id) -> Vec<Task> {
 pub const fn as_gated(fact: &Fact) -> Option<&Gated> {
     match fact {
         Fact::Gated(gated) => Some(gated),
-        Fact::Role(_) | Fact::Hold(_) | Fact::Task(_) | Fact::Message(_) | Fact::Offer(_) => None,
+        Fact::Role(_)
+        | Fact::Hold(_)
+        | Fact::Task(_)
+        | Fact::Message(_)
+        | Fact::Offer(_)
+        | Fact::Set(_) => None,
     }
 }

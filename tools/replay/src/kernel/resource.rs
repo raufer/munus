@@ -33,9 +33,12 @@ pub fn issue(space: &mut Kernel) {
         .values()
         .filter_map(|fact| match fact {
             Fact::Hold(hold) => Some(hold.clone()),
-            Fact::Role(_) | Fact::Message(_) | Fact::Task(_) | Fact::Gated(_) | Fact::Offer(_) => {
-                None
-            }
+            Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Gated(_)
+            | Fact::Offer(_)
+            | Fact::Set(_) => None,
         })
         .collect();
     for hold in &holds {

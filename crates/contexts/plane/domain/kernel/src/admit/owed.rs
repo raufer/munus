@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The acts of the party a task is owed to, and of an authority (§4.5, §7, §8.1): a `cancel` and
 //! an `amend` by its sender, and an `assign` that offers again a task set aside, a redrive; a
-//! `cancel` of the root of several copies is in `root`.
+//! `cancel` of the root of several copies is in `root`, and one of copies under a line, which
+//! names their set, in `set`.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -21,19 +22,24 @@ use crate::shape::ledger::{Fact, Id, Name, Time};
 use crate::shape::parties::{Author, Principal};
 use crate::shape::rules::Scope;
 use crate::shape::seats::Seat;
-use crate::shape::task::{Ending, Task};
+use crate::shape::task::{Canceled, Ending, Task};
 
 /// The word of a message, the kind of fact whose id the plane makes for an amendment's message.
 const MESSAGE: &str = "message";
 
 pub mod root;
+pub mod set;
 
 /// Names every read an act of a task's sender needs once its id is looked up: the chain at the
-/// seat it is made as, its role and what falls due on its registration, the task and the revision.
+/// seat it is made as, its role and what falls due on its registration, the task and the revision;
+/// and once the task is known, what a copy under a line needs of its set.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
     due::chained(made, principal, round);
-    round.read::<kind::Task>(id.clone());
+    let found = round.read::<kind::Task>(id.clone());
     round.read::<kind::Revision>(());
+    if let Some(Some(found)) = found {
+        task::set::reads(found, round);
+    }
 }
 
 /// Names every read an amendment needs once its id is looked up: what every act of a task's
@@ -55,13 +61,13 @@ struct Owed<'a> {
 /// Makes the checks every act of the party a task is owed to shares, in §8.1's order, and returns
 /// what it finds, or its refusal, which carries what fell due on its way: the seat it is made as,
 /// attended (`not_holder`); what falls due on its registration and on the task (step 4), an author
-/// whose registration ended on the way refused `not_holder`; the task's sender is its author's
-/// principal, as the seat it sent as (`not_owed`); and a task that has ended is `closed`. So what it
+/// whose registration ended on the way refused `not_holder`; and then as `checked` says. So what it
 /// finds has had nothing fall due on the way: an end there refuses the act.
 fn owed<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
     id: &Id,
+    act: Act,
     now: Time,
     round: &mut Round<'r>,
 ) -> Result<Result<Owed<'a>, Verdict>, Stop> {
@@ -78,7 +84,7 @@ fn owed<'a, 'r: 'a>(
     if lapsed {
         return Ok(Err(fallen.carried(refused("not_holder", None))));
     }
-    match checked(principal, seat, &found)? {
+    match checked(principal, seat, &found, act)? {
         Some(refusal) => Ok(Err(fallen.carried(refusal))),
         None => Ok(Ok(Owed {
             author: attending.author(&crate::parties::capacity::InCapacity::Alone),
@@ -88,18 +94,35 @@ fn owed<'a, 'r: 'a>(
     }
 }
 
-/// Returns the refusal of an act of the party `found` is owed to, made by `principal` as `seat`,
-/// where one refuses it: its sender is another principal (`not_owed`), or it has ended (`closed`).
+/// Returns the refusal of `act`, a cancel or an amend by the party `found` is owed to, made by
+/// `principal` as `seat`, where one refuses it, in the reference model's order: its sender is
+/// another principal (`not_owed`); a cancel of a copy under a line, which is owed to the plane and
+/// whose root alone its sender cancels (`cancel_the_root`, §4.7); a task that has ended (`closed`).
 ///
 /// # Errors
 ///
-/// [`Stop::NotBuilt`] for an act made as a seat other than the one the task was sent as.
-fn checked(principal: &Principal, seat: &Seat, found: &Task) -> Result<Option<Verdict>, Stop> {
+/// [`Stop::NotBuilt`] for an act made as a seat other than the one the task was sent as, and for an
+/// amend of an open copy under a line, whose deadline is its set's.
+fn checked(
+    principal: &Principal,
+    seat: &Seat,
+    found: &Task,
+    act: Act,
+) -> Result<Option<Verdict>, Stop> {
     if let Some(refusal) = sent(principal, seat, found)? {
         return Ok(Some(refusal));
     }
+    let lined = read::history(found).set.is_some();
+    if lined && act == Act::Cancel {
+        return Ok(Some(refused("cancel_the_root", None)));
+    }
     if !read::open(found) {
         return Ok(Some(refused("closed", None)));
+    }
+    if lined {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "an amend of a copy under a line, whose deadline is its set's (§4.7)",
+        )));
     }
     Ok(None)
 }
@@ -147,7 +170,7 @@ pub fn cancel(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let found = match owed(made, principal, id, now, round)? {
+    let found = match owed(made, principal, id, Act::Cancel, now, round)? {
         Ok(found) => found,
         Err(refusal) => return Ok(refusal),
     };
@@ -160,11 +183,17 @@ pub fn cancel(
         now,
         &[id],
     );
-    let ends = task::ends(&found.task, Ending::Canceled, now, &mut order, round)?;
+    let ends = task::ends(
+        &found.task,
+        Ending::Canceled(Canceled::Party),
+        now,
+        &mut order,
+        round,
+    )?;
     let mut done =
         crate::admit::entry::admitted(entry, vec![Fact::Task(ends.task)], ends.served, None);
-    done.follows = ends.overruns;
-    done.facts.extend(ends.carriers);
+    done.follows = ends.follows;
+    done.facts.extend(ends.facts);
     done.budgets = ends.budgets;
     Ok(done)
 }
@@ -185,7 +214,7 @@ pub fn amend(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let found = match owed(made, principal, &amend.task, now, round)? {
+    let found = match owed(made, principal, &amend.task, Act::Amend, now, round)? {
         Ok(found) => found,
         Err(refusal) => return Ok(refusal),
     };

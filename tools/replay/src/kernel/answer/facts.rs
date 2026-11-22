@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The facts the driver's space holds, read by their kind: a message, a task, a hold and a set by
+//! id; the tasks a message opened and those held under a hold; and what waits on a set's close.
+
+use kernel::saying::task;
+use kernel::shape::act::{Gated, Waits};
+use kernel::shape::ledger::{Entry, Fact, Id};
+use kernel::shape::saying::Set;
+use kernel::shape::seats::Hold;
+use kernel::shape::task::Task;
+
+use crate::kernel::Kernel;
+
+/// A set by its id.
+#[must_use]
+pub fn set<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Set> {
+    match space.state.facts.get(id) {
+        Some(Fact::Set(found)) => Some(found),
+        Some(
+            Fact::Role(_)
+            | Fact::Hold(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Gated(_)
+            | Fact::Offer(_),
+        )
+        | None => None,
+    }
+}
+
+/// The gated acts that wait on the close of the set `id`, in the order of their ids (§5).
+#[must_use]
+pub fn waiting(space: &Kernel, id: &Id) -> Vec<Id> {
+    space
+        .state
+        .facts
+        .values()
+        .filter_map(|fact| match fact {
+            Fact::Gated(Gated::Waiting(waiting)) if waiting.waits == Waits::Set(id.clone()) => {
+                Some(waiting.id.clone())
+            }
+            Fact::Gated(_)
+            | Fact::Role(_)
+            | Fact::Hold(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Offer(_)
+            | Fact::Set(_) => None,
+        })
+        .collect()
+}
+
+/// The tasks a holder has in hand under the hold `id`, whose custody's source it is, in the order
+/// of their ids.
+#[must_use]
+pub fn sourced(space: &Kernel, id: &Id) -> Vec<Task> {
+    space
+        .state
+        .facts
+        .values()
+        .filter_map(as_task)
+        .filter(|found| task::custody(found).is_some_and(|custody| custody.source == *id))
+        .cloned()
+        .collect()
+}
+
+/// The tasks the message `id` opened, in the order the entry that made it names them.
+#[must_use]
+pub fn copies(space: &Kernel, id: &Id) -> Vec<Task> {
+    let named = |entry: &&Entry| entry.effects.iter().any(|effect| effect.fact == *id);
+    let Some(made) = space.state.entries.iter().find(named) else {
+        return Vec::new();
+    };
+    made.effects
+        .iter()
+        .filter_map(|effect| found_task(space, &effect.fact))
+        .filter(|found| task::message(found) == id)
+        .cloned()
+        .collect()
+}
+
+/// A task by its id.
+#[must_use]
+pub fn found_task<'a>(space: &'a Kernel, id: &Id) -> Option<&'a Task> {
+    space.state.facts.get(id).and_then(as_task)
+}
+
+/// The hold a fact is, where it is one.
+#[must_use]
+pub const fn as_hold(fact: &Fact) -> Option<&Hold> {
+    match fact {
+        Fact::Hold(hold) => Some(hold),
+        Fact::Role(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_)
+        | Fact::Set(_) => None,
+    }
+}
+
+/// The task a fact is, where it is one.
+#[must_use]
+pub const fn as_task(fact: &Fact) -> Option<&Task> {
+    match fact {
+        Fact::Task(task) => Some(task),
+        Fact::Role(_)
+        | Fact::Message(_)
+        | Fact::Hold(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_)
+        | Fact::Set(_) => None,
+    }
+}
+
+/// A message by its id.
+#[must_use]
+pub fn message<'a>(space: &'a Kernel, id: &Id) -> Option<&'a kernel::shape::saying::Message> {
+    match space.state.facts.get(id) {
+        Some(Fact::Message(message)) => Some(message),
+        Some(
+            Fact::Role(_)
+            | Fact::Hold(_)
+            | Fact::Task(_)
+            | Fact::Gated(_)
+            | Fact::Offer(_)
+            | Fact::Set(_),
+        )
+        | None => None,
+    }
+}

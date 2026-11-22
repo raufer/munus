@@ -101,8 +101,9 @@ const fn to_its_end(changed: Changed) -> bool {
     }
 }
 
-/// Returns the principal that took a custody, which one copy each counts (§4.7).
-const fn taker(custodian: &Custodian) -> &Principal {
+/// Returns the principal that took a custody, which one copy each and a line count (§4.7).
+#[must_use]
+pub const fn taker(custodian: &Custodian) -> &Principal {
     match custodian {
         Custodian::Runtime(runtime) => &runtime.principal,
         Custodian::Seat { seat: _, principal } => principal,

@@ -126,6 +126,9 @@ pub enum Canceling {
     Task(Id),
     /// A message with several copies, their root, by its id: it acts on every copy (§4.7).
     Message(Id),
+    /// The set that copies under a line close as, by its id: a cancel of their root ends every
+    /// copy, whatever the set's `rest` says (§4.7).
+    Set(Id),
 }
 
 /// What a `revoke` revokes, a closed sum of its targets (§3.3, rule 4; §7; §10): a word that acts

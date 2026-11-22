@@ -324,6 +324,7 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
             about: None,
             reply_by: None,
             copies: 1,
+            set: None,
         },
         Sent {
             act: Id("act-1".to_owned()),
@@ -334,6 +335,7 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
             budgets: Vec::new(),
             parent: None,
             stamp: kernel::shape::task::Stamp::default(),
+            set: None,
         },
         Time(0),
     );
@@ -363,7 +365,10 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
         history,
     });
 
-    let read = super::task_read(&working, (super::Position::Working, false, 3));
+    let read = super::task_read(
+        &working,
+        (kernel::saying::task::Position::Working, false, 3),
+    );
 
     let field = |key: &str| read.get(key).cloned();
     assert_eq!(field("custodian"), Some(json!("p1")));

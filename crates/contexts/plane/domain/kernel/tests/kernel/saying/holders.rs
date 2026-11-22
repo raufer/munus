@@ -110,6 +110,7 @@ fn a_task_one_holder_took_at_a_seat_that_parties_hold_is_not_another_holder_s() 
             about: None,
             reply_by: None,
             copies: 1,
+            set: None,
         }),
     );
     world.must(

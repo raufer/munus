@@ -11,9 +11,13 @@ use crate::shape::task::{Ending, Task};
 
 /// Returns the deadline of an open task where it has come by `now`, so that its end falls due:
 /// the deadline at the instant itself included (§5, §8.2); none for a task that has ended, or
-/// whose deadline is still to come.
+/// whose deadline is still to come, and none for a copy under a line, whose deadline is its set's
+/// and is never read of the copy itself (§4.7, §8.2, step 4).
 #[must_use]
 pub fn come(found: &Task, now: Time) -> Option<Time> {
+    if task::history(found).set.is_some() {
+        return None;
+    }
     task::deadline(task::envelope(found)).filter(|at| task::open(found) && *at <= now)
 }
 

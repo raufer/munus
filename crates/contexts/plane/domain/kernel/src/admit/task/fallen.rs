@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What falls due on an act's way on the facts an act on a task names, recorded before it is
 //! decided (§8.1, step 4): its author's registration, then the task, its end at its deadline
-//! after the ends of holds, as §8.2 orders them (§5).
+//! after the ends of holds, as §8.2 orders them (§5), or, for a copy under a line, its set's.
 
 use crate::admit::due::{self, Fallen};
-use crate::admit::task::{Order, closing, ended};
+use crate::admit::task::{Order, closing, ended, set};
 use crate::parties::acting::Attending;
 use crate::saying::joined::{self, Clock};
 use crate::saying::task;
@@ -54,13 +54,16 @@ pub fn named(id: &Id, fallen: &Fallen, round: &mut Round<'_>) -> Result<Task, St
 /// by `now` (§5; §8.1, step 4): the plane's `end`, `expired`, due at the deadline, at the place
 /// after what fell due before it, and what the ending moves, serves and records after it; the task
 /// closed at its deadline (§4.5). While a question stops the task's clock its deadline does not run
-/// (§4.3).
+/// (§4.3). A copy under a line names its set, whose deadline is the copy's and does not stop for a
+/// question: where it has come, the set closes `expired` first, and the copy as its close leaves it
+/// (`set::lapsed`, §4.7).
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where a budget the ending moves is not known; [`Stop::NotBuilt`] for a question
-/// whose time to reply has come, which tells the custodian and runs the clock again, §5's own;
-/// [`Stop::Fault`] for a budget its task carries that the store does not keep.
+/// [`Stop::Ask`] where a budget the ending moves, or the set of a copy, is not known;
+/// [`Stop::NotBuilt`] for a question whose time to reply has come, which tells the custodian and
+/// runs the clock again, §5's own, and for a set's close on which anything waits; [`Stop::Fault`]
+/// for a budget its task carries, or a set, that the store does not keep.
 pub fn expire(
     found: Task,
     mut fallen: Fallen,
@@ -68,18 +71,18 @@ pub fn expire(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<(Task, Fallen), Stop> {
-    match joined::clock(&found, now) {
-        Clock::Runs => {}
-        Clock::Stopped => return Ok((found, fallen)),
+    let stopped = match joined::clock(&found, now) {
+        Clock::Runs => false,
+        Clock::Stopped => true,
         Clock::RanOut(_) => {
             return Err(Stop::NotBuilt(NotBuilt(
                 "a question whose time to reply has come: `unanswered` served to the task's \
                  address, and its clock run again from that time (§5)",
             )));
         }
-    }
-    let Some(when) = deadline::come(&found, now) else {
-        return Ok((found, fallen));
+    };
+    let Some(when) = deadline::come(&found, now).filter(|_| !stopped) else {
+        return set::lapsed(found, fallen, at, now, round);
     };
     let mut order = Order(fallen.after(at));
     let mut end = ended(task::id(&found), Ending::Expired, now, &mut order);
@@ -87,9 +90,9 @@ pub fn expire(
     let closed = deadline::expired(found.clone(), when).map_err(Stop::Fault)?;
     let ends = closing(&found, closed, now, &fallen.budgets, &mut order, round)?;
     fallen.due.push(end);
-    fallen.due.extend(ends.overruns);
+    fallen.due.extend(ends.follows);
     fallen.expired.push(Fact::Task(ends.task.clone()));
-    fallen.expired.extend(ends.carriers);
+    fallen.expired.extend(ends.facts);
     fallen.served.extend(ends.served);
     fallen.budgets.extend(ends.budgets);
     Ok((ends.task, fallen))

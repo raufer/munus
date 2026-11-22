@@ -175,7 +175,8 @@ fn bound() -> (World, Id) {
             | Fact::Message(_)
             | Fact::Task(_)
             | Fact::Gated(_)
-            | Fact::Offer(_) => None,
+            | Fact::Offer(_)
+            | Fact::Set(_) => None,
         })
         .unwrap();
     (world, binding)
@@ -204,6 +205,7 @@ fn send(world: &mut World, content: &str, at: u64) -> Came {
             about: None,
             reply_by: None,
             copies: 1,
+            set: None,
         }),
     };
     world.decided(&made)
@@ -262,7 +264,8 @@ fn ending(world: &World, hold: &Id) -> Option<(Time, Ending)> {
             | Fact::Message(_)
             | Fact::Task(_)
             | Fact::Gated(_)
-            | Fact::Offer(_),
+            | Fact::Offer(_)
+            | Fact::Set(_),
         )
         | None => None,
     }

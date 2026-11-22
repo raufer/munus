@@ -80,6 +80,7 @@ pub fn send_in(capacity: Capacity) -> munus_kernel::acts::Made {
             about: None,
             reply_by: None,
             copies: 1,
+            set: None,
         }),
     );
     act.capacity = Some(capacity);
@@ -259,6 +260,7 @@ fn the_address_is_looked_up_before_the_capacity_and_the_seat_before_both() {
         about: None,
         reply_by: None,
         copies: 1,
+        set: None,
     });
     let mut by_cy = send_in(Capacity::Hold(Id("hold-8".to_owned())));
     by_cy.credential = Credential("cy".to_owned());

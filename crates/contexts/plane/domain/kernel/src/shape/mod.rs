@@ -11,7 +11,7 @@
 //!
 //! A position is a case of a closed sum that carries only its own fields: an act's, in
 //! [`act::Gated`]; a task's, in [`task::Task`]; a hold's, in [`seats::Hold`]; a turn's, in
-//! [`turn::Turn`]; a hand's, in [`hand::Hand`]. A transition takes the case it leaves by
+//! [`turn::Turn`]; a hand's, in [`hand::Hand`]; a set's, in [`saying::Set`]. A transition takes the case it leaves by
 //! value and names every field of it.
 
 pub mod act;

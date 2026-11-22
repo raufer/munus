@@ -167,6 +167,7 @@ fn opened() -> send::Opened {
             about: None,
             reply_by: None,
             copies: 1,
+            set: None,
         },
         Sent {
             act: Id("s1".to_owned()),
@@ -185,6 +186,7 @@ fn opened() -> send::Opened {
                 depth: 1,
                 nearest: Vec::new(),
             },
+            set: None,
         },
         Time(0),
     )

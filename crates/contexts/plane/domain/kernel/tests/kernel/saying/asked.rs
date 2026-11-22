@@ -38,6 +38,7 @@ fn said(to: &str, reply_by: Option<u64>) -> Stated {
     Stated::Send(Send {
         reply_by: reply_by.map(Time),
         copies: 1,
+        set: None,
         ..about(&seat("agent", to), "task-1")
     })
 }

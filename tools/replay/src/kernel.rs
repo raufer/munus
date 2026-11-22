@@ -15,14 +15,11 @@
 //! [`kernel::project::Project`], over the same state and nothing else, so that a fault in the
 //! state is seen at the step that makes it. Every read is a reader's (§8.3): the kit names none,
 //! and the driver reads each thing as a party that §8.3 says sees its envelope: "A fact's
-//! stakeholders, the parties that its envelope names, always see its envelope." So it reads a
-//! task, its budget and its message as its sender, a
-//! hold as its holder, a seat and its head as a principal that attends the seat, or, for a seat
-//! that parties hold, as a principal that attends the agent's seat that binds it, in the
-//! capacity of the seat it reads (§2), and a gated act and the draw it holds as its author, the
-//! one party §5 names that the kit's reads are made as. The envelope
-//! holds every field the kit reads. This is the driver's choice of a reader, and no rule of the
-//! kit; a thing that no such party reads is not built.
+//! stakeholders, the parties that its envelope names, always see its envelope." [`reader`] says
+//! which party for each thing; a gated act and the draw it holds are read as its author, the one
+//! party §5 names that the kit's reads are made as. The envelope holds every field the kit reads.
+//! This is the driver's choice of a reader, and no rule of the kit; a thing that no such party
+//! reads is not built.
 //!
 //! # How the driver grows
 //!
@@ -43,6 +40,7 @@ pub mod answer;
 pub mod differs;
 pub mod due;
 pub mod observe;
+pub mod reader;
 pub mod resource;
 pub mod signal;
 pub mod spell;
@@ -56,18 +54,16 @@ use std::marker::PhantomData;
 use kernel::acts::Made;
 use kernel::admit::Admit;
 use kernel::ledger::{self, State};
-use kernel::project::{Project, Read, Reader, Seen, Thing};
-use kernel::saying::task;
+use kernel::project::{Project, Read, Seen, Thing};
 use kernel::shape::ask::{Answers, Asked, Decider, Verdict, decide};
 use kernel::shape::ledger::{Fact, Generation, Id, Meter, Name, Time};
-use kernel::shape::parties::{Author, Capacity, Credential, Party};
-use kernel::shape::seats::{Holder, Region, Seat};
 use serde_json::{Map, Value};
 
 use crate::driver::{Built, Driver, Fault, Observation};
 use crate::form::Query;
 pub use crate::kernel::abstraction::Abstraction;
 use crate::kernel::answer::Handed;
+use crate::kernel::reader::reader;
 use crate::kernel::start::Start;
 
 /// The most rounds a decider is given before the driver gives up on it.
@@ -113,6 +109,17 @@ impl<'a, P> Seeing<'a, P> {
 impl<P: Decider<Happened = Read, Output = Seen>> Seeing<'_, P> {
     /// What `P` lets the thing's stakeholder see of it, spelled as the kit's read of `kind`.
     fn seen(&self, kind: &str, thing: Option<Thing>) -> Result<Built<Value>, Fault> {
+        self.spelled(kind, thing, observe::seen)
+    }
+
+    /// What `P` lets the thing's stakeholder see of it, spelled by `spell` as the kit's read of
+    /// `kind`.
+    fn spelled(
+        &self,
+        kind: &str,
+        thing: Option<Thing>,
+        spell: fn(&Seen) -> Result<Value, Fault>,
+    ) -> Result<Built<Value>, Fault> {
         let Some(thing) = thing else {
             return Ok(Built::NotBuilt(format!(
                 "read {kind}: a thing that is no `<role>/<point>` or id"
@@ -126,7 +133,7 @@ impl<P: Decider<Happened = Read, Output = Seen>> Seeing<'_, P> {
         let read = Read { reader, of: thing };
         let mut handed = Handed::new();
         match converse::<P>(&read, self.space, &mut handed)? {
-            Built::Answered(seen) => observe::seen(&seen).map(Built::Answered),
+            Built::Answered(seen) => spell(&seen).map(Built::Answered),
             Built::NotBuilt(what) => Ok(Built::NotBuilt(format!("read {kind}: {what}"))),
         }
     }
@@ -136,10 +143,17 @@ impl<P: Decider<Happened = Read, Output = Seen>> Abstraction for Seeing<'_, P> {
     fn task(&self, task: &Value) -> Result<Built<Value>, Fault> {
         self.seen("task", id(task).map(Thing::Task))
     }
+    fn set(&self, set: &Value) -> Result<Built<Value>, Fault> {
+        self.seen("set", id(set).map(Thing::Set))
+    }
     fn hold(&self, hold: &Value) -> Result<Built<Value>, Fault> {
         self.seen("hold", id(hold).map(Thing::Hold))
     }
     fn head(&self, head: &Value) -> Result<Built<Value>, Fault> {
+        // A set's head is read as `{"set": <id>}`: what is served to a set is kept in its tally.
+        if let Some(set) = head.get("set") {
+            return self.spelled("head", id(set).map(Thing::Set), observe::set_seen);
+        }
         self.seen(
             "head",
             spell::seat(head, &self.space.start.space).map(Thing::Head),
@@ -186,87 +200,6 @@ impl<P: Decider<Happened = Read, Output = Seen>> Abstraction for Seeing<'_, P> {
 /// The id a query names.
 fn id(value: &Value) -> Option<Id> {
     value.as_str().map(|text| Id(text.to_owned()))
-}
-
-/// The party that reads `thing`: one of its stakeholders, as the module says.
-fn reader(space: &Kernel, thing: &Thing) -> Option<Reader> {
-    let as_seat = |seat: &Seat| match answer::attending(space, seat) {
-        Some(principal) => Some(Reader {
-            credential: Credential(principal.0.0.clone()),
-            seat: seat.clone(),
-            capacity: None,
-        }),
-        None => answer::bound(space, seat).map(|(agent, principal)| Reader {
-            credential: Credential(principal.0.0.clone()),
-            seat: agent.clone(),
-            capacity: Some(Capacity::Seat(seat.clone())),
-        }),
-    };
-    let sender = |envelope| match task::sender(envelope) {
-        Some(Party::Seat(seat)) => as_seat(seat),
-        Some(Party::Selection(_) | Party::Scope(_) | Party::Plane(_)) | None => None,
-    };
-    match thing {
-        Thing::Seat(seat) | Thing::Head(seat) => as_seat(seat),
-        // A turn is read by the holder of the registration that pulled it, as that hold is.
-        Thing::Turn(registration, _, _) => reader(space, &Thing::Hold(registration.clone())),
-        Thing::Hold(id)
-        | Thing::Task(id)
-        | Thing::Message(id)
-        | Thing::Budget(id, _)
-        | Thing::Gated(id) => {
-            match space.state.facts.get(id)? {
-                Fact::Task(found) => sender(task::envelope(found)),
-                Fact::Message(message) => sender(&message.envelope),
-                Fact::Hold(hold) => {
-                    let (holder, region) = kernel::seats::read::held(hold);
-                    match (holder, region) {
-                        (Holder::Principal(principal), Region::Seat(seat)) => Some(Reader {
-                            credential: Credential(principal.0.0.clone()),
-                            seat: seat.clone(),
-                            capacity: None,
-                        }),
-                        (
-                            Holder::Principal(principal),
-                            Region::Prefix {
-                                space,
-                                role,
-                                prefix,
-                            },
-                        ) => Some(Reader {
-                            credential: Credential(principal.0.0.clone()),
-                            seat: Seat {
-                                space: space.clone(),
-                                role: role.clone(),
-                                point: prefix.clone(),
-                            },
-                            capacity: None,
-                        }),
-                        (Holder::Seat(seat), _) => as_seat(seat),
-                        (Holder::Principal(_), Region::Interval { .. } | Region::All { .. }) => {
-                            None
-                        }
-                    }
-                }
-                // Only its author and those whose record would let it pass see a gated act (§5):
-                // its author reads it, and the draw it holds, as the seat it acted as.
-                Fact::Gated(gated) => match kernel::time::gated::author(gated) {
-                    Author::Principal {
-                        principal,
-                        seat,
-                        capacity: _,
-                        chain: _,
-                    } => Some(Reader {
-                        credential: Credential(principal.0.0.clone()),
-                        seat: seat.clone(),
-                        capacity: None,
-                    }),
-                    Author::Owner(_) | Author::Plane(_) => None,
-                },
-                Fact::Role(_) | Fact::Offer(_) => None,
-            }
-        }
-    }
 }
 
 /// Calls the decider `D` until it gives its output, answering each round's questions from

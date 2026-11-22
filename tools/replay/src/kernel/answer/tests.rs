@@ -328,7 +328,8 @@ fn hold_of(space: &Kernel, role: &str, point: &str) -> Id {
             | Fact::Message(_)
             | Fact::Task(_)
             | Fact::Gated(_)
-            | Fact::Offer(_) => None,
+            | Fact::Offer(_)
+            | Fact::Set(_) => None,
         })
         .unwrap()
 }
