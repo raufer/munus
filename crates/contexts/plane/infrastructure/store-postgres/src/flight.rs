@@ -14,10 +14,31 @@
 use std::pin::{Pin, pin};
 use std::task::{Context, Poll, Waker};
 
-use tokio_postgres::Client;
+use tokio_postgres::types::{ToSql, Type};
+use tokio_postgres::{Client, Row};
 
 /// A statement's future in a flight, boxed so that one flight holds statements of every shape.
 pub(crate) type Sent<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// What a statement of a flight answers.
+pub(crate) type Answer = Result<Vec<Row>, tokio_postgres::Error>;
+
+/// A statement's parameters, each with its type.
+pub(crate) type Parameters<'a> = Vec<(&'a (dyn ToSql + Sync), Type)>;
+
+/// Returns a typed statement's future in a flight.
+pub(crate) fn typed<'a>(
+    client: &'a Client,
+    text: &'a str,
+    parameters: &'a [(&'a (dyn ToSql + Sync), Type)],
+) -> Sent<'a, Answer> {
+    Box::pin(client.query_typed(text, parameters))
+}
+
+/// Returns the future of fixed text, no value in it, in a flight.
+pub(crate) fn fixed<'a>(client: &'a Client, text: &'static str) -> Sent<'a, Answer> {
+    Box::pin(async move { client.batch_execute(text).await.map(|()| Vec::new()) })
+}
 
 /// Returns what each future of a flight gives, in the order of the flight, once every one has
 /// given it; each is polled first in that order, so that each statement is sent in it.

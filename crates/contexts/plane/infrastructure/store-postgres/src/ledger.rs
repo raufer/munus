@@ -48,7 +48,7 @@ const BY_PARTY: &str = "LEFT JOIN LATERAL (SELECT fact.id, fact.written FROM {s}
     ORDER BY found.id";
 
 /// The facts whose due time has come by a time, the earliest first.
-const BY_DUE: &str = "LEFT JOIN LATERAL (SELECT id, written, due FROM {s}.fact
+pub(crate) const BY_DUE: &str = "LEFT JOIN LATERAL (SELECT id, written, due FROM {s}.fact
         WHERE space = $1 AND due <= $2) AS found ON true
     ORDER BY found.due";
 
@@ -56,6 +56,12 @@ const BY_DUE: &str = "LEFT JOIN LATERAL (SELECT id, written, due FROM {s}.fact
 const APPENDED: &str = "LEFT JOIN LATERAL (SELECT time, amount, revision, place FROM {s}.appended
         WHERE space = $1 AND measure = $2 AND grouped = $3) AS added ON true
     ORDER BY added.revision, added.place";
+
+/// Returns the template of a read whose rows the body given finds: the era and the head, joined to
+/// each row's id and what was written of it.
+pub(crate) fn reading(body: &str) -> String {
+    format!("{HEAD}, found.id, found.written {JOINED} {body}")
+}
 
 impl Ledger for Postgres {
     async fn read(&self, space: &Space, by: By) -> Result<Read, Error> {
@@ -76,7 +82,7 @@ impl Ledger for Postgres {
             By::Due(time) => (BY_DUE.to_owned(), vec![Value::Number(number(time.0)?)]),
             By::Region(region) => overlapping(region)?,
         };
-        let statement = self.sql(&format!("{HEAD}, found.id, found.written {JOINED} {body}"));
+        let statement = self.sql(&reading(&body));
         let mut parameters: Vec<(&(dyn ToSql + Sync), Type)> = vec![(&kept, Type::BYTEA)];
         parameters.extend(values.iter().map(Value::parameter));
         let client = self.client().await;
