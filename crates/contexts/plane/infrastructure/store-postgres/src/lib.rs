@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The store on Postgres: the store's port kept in a schema of a database it is given, the one crate that reaches Postgres.
+//!
+//! A store is kept at a place, and served through handles opened on it, each a connection of its
+//! own. [`Schema`] is a place: a schema of a database, which [`Schema::new`] makes the store's
+//! tables in where it holds nothing, and [`Schema::at`] opens again, in this process or another.
+//! [`Postgres`] is a handle, and implements the port's group of a step, [`store::Ledger`], and of
+//! what takes no revision, [`store::Beside`], and no other: the courier's, the followers' and the
+//! operator's calls are not built, and the compiler holds that no caller is given them. [`Unopened`]
+//! says why a place was not opened.
+//!
+//! Every call is asynchronous, and runs on the Tokio runtime the place was opened in, which each
+//! connection's task is spawned on; a handle holds its connection under an asynchronous lock for
+//! the length of a call. A call's statements go to the server in flights, sent one after another
+//! and answered together; each is the driver's typed call on the unnamed statement, so no
+//! statement is prepared and no setting of the session is taken, and a transaction pooler may
+//! stand between the store and the server. No advisory lock, no lock of the session and no
+//! `LISTEN` is taken. TLS is not built: a place connects as its address says, without it.
+//!
+//! | Module | What it holds |
+//! |---|---|
+//! | `schema` | the place, its opening and the connections of its handles |
+//! | `unopened` | why a place was not opened, and the settings every connection is held to |
+//! | `migration` | the migrations, the schema's version, and a schema's name in a statement |
+//! | `handle` | a handle and its connection, what a store lacks, and the store's time |
+//! | `ledger` | the group of a step: the reads, the read of a measure and the store's time |
+//! | `commit` | the one write, in two flights |
+//! | `beside` | what takes no revision: a signal's last value, which may move a fact's due time, a refusal's count, the last time the plane could admit |
+//! | `cover` | the index by overlap of regions: the statements that write what each fact covers and find what overlaps a region |
+//! | `flight` | statements sent together, and a transaction never left open |
+//! | `fault` | what a failure of Postgres answers |
+//!
+//! A number of the kernel is kept as Postgres's `bigint`, so a call that names a generation, a
+//! revision, a time, an era, or an interval of seats whose first or last point is not below 2^63
+//! is refused whole with [`store::Error::TooLarge`], before any statement.
+
+mod beside;
+mod commit;
+mod cover;
+mod fault;
+mod flight;
+mod handle;
+mod ledger;
+mod migration;
+mod schema;
+mod unopened;
+
+pub use handle::Postgres;
+pub use schema::Schema;
+pub use unopened::Unopened;

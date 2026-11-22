@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The group of a step on Postgres: the reads by id, by party, by due time and by overlap of
+//! regions, and the read of one group of a measure over a window, each with the era and the head
+//! it was read at; the store's time; and the commit, which `commit` holds.
+//!
+//! A read by id, by party or by due time, and the read of a measure, is one statement, which sees
+//! one snapshot, so the era, the head and the rows it gives are of one revision (§8.3): the era
+//! and the head joined to what is found, a row of the era and head alone where nothing is. A read
+//! by overlap makes several searches (`cover`), so it is one flight in one `REPEATABLE READ READ
+//! ONLY` transaction, whose first statement fixes what the others see. Keys order by their bytes:
+//! a read by party answers in the order of the facts' ids, a read by id in the order of the
+//! entries' revisions, a read by due time the earliest first, and a read by overlap in the order
+//! of the ids, each fact once.
+//!
+//! The read of one group over a window takes every amount appended to the group, each at the
+//! time of its step's last entry and in the order of the steps, and sums them by the kernel's own
+//! function, so that what a window holds is said in one place, the kernel's.
+
+use std::collections::BTreeMap;
+
+use kernel::ledger::measure;
+use kernel::shape::ledger::{Grouped, Id, Measure, Space, Time, Window};
+use kernel::shape::seats::Region;
+use store::kept::form::{self, standing};
+use store::kept::keys::{self, natural, number};
+use store::{By, Commit, Era, Error, Ledger, Read, Row, Step, Summed};
+use tokio_postgres::types::{ToSql, Type};
+
+use crate::Postgres;
+use crate::commit;
+use crate::cover::searches;
+use crate::fault::{column, fault, text};
+use crate::flight::{Open, Sent, all};
+
+/// The era and the space's head, the head of every read.
+const HEAD: &str = "SELECT era.era, head.generation, head.revision, head.time";
+
+/// The era and the space's head, joined to what a read finds.
+const JOINED: &str = "FROM {s}.era LEFT JOIN {s}.head ON head.space = $1";
+
+/// A fact by its id.
+const BY_FACT: &str = "LEFT JOIN {s}.fact AS found ON found.space = $1 AND found.id = $2";
+
+/// The entries under an id, of whichever author, in the order of their revisions.
+const BY_ENTRY: &str = "LEFT JOIN LATERAL (SELECT id, written, revision FROM {s}.entry
+        WHERE space = $1 AND id = $2) AS found ON true
+    ORDER BY found.revision";
+
+/// The facts whose envelope names a party, in the order of their ids.
+const BY_PARTY: &str = "LEFT JOIN LATERAL (SELECT fact.id, fact.written FROM {s}.fact_party
+        JOIN {s}.fact ON fact.space = fact_party.space AND fact.id = fact_party.fact
+        WHERE fact_party.space = $1 AND fact_party.party = $2) AS found ON true
+    ORDER BY found.id";
+
+/// The facts whose due time has come by a time, the earliest first.
+const BY_DUE: &str = "LEFT JOIN LATERAL (SELECT id, written, due FROM {s}.fact
+        WHERE space = $1 AND due <= $2) AS found ON true
+    ORDER BY found.due";
+
+/// Every amount appended to one group of a measure, at its time, in the order of the steps.
+const APPENDED: &str = "LEFT JOIN LATERAL (SELECT time, amount, revision, place FROM {s}.appended
+        WHERE space = $1 AND measure = $2 AND grouped = $3) AS added ON true
+    ORDER BY added.revision, added.place";
+
+/// The opening of a read by overlap: fixed text, no value in it.
+const BEGIN: &str = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY";
+
+impl Ledger for Postgres {
+    async fn read(&self, space: &Space, by: By) -> Result<Read, Error> {
+        let kept = keys::space(space).as_bytes().to_vec();
+        let (body, key): (&str, Key) = match &by {
+            By::Fact(id) => (BY_FACT, Key::Bytes(id.0.as_bytes().to_vec())),
+            By::Entry(id) => (BY_ENTRY, Key::Bytes(id.0.as_bytes().to_vec())),
+            By::Party(party) => (BY_PARTY, Key::Bytes(keys::party(party).into_bytes())),
+            By::Due(time) => (BY_DUE, Key::Number(number(time.0)?)),
+            By::Region(region) => return self.overlapping(&kept, region).await,
+        };
+        let statement = self.sql(&format!("{HEAD}, found.id, found.written {JOINED} {body}"));
+        let (key, kind) = key.parameter();
+        let client = self.client().await;
+        let rows = client
+            .query_typed(&statement, &[(&kept, Type::BYTEA), (key, kind)])
+            .await
+            .map_err(fault)?;
+        drop(client);
+        let (era, head) = headed(rows.first())?;
+        let mut found = Vec::new();
+        for row in &rows {
+            let (id, written): (Option<Vec<u8>>, Option<Vec<u8>>) =
+                (column(row, 4)?, column(row, 5)?);
+            if let Some((id, written)) = id.zip(written) {
+                found.push(Row {
+                    id: Id(text(id)?),
+                    written,
+                });
+            }
+        }
+        Ok(Read {
+            era,
+            head,
+            rows: found,
+        })
+    }
+
+    async fn sum(
+        &self,
+        space: &Space,
+        measure: &Measure,
+        group: &[Grouped],
+        window: Window,
+        now: Time,
+    ) -> Result<Summed, Error> {
+        form::window(window, now)?;
+        let kept = keys::space(space).as_bytes().to_vec();
+        let (named, grouped) = (measure.name.0.as_bytes(), keys::group(group).into_bytes());
+        let statement = self.sql(&format!(
+            "{HEAD}, added.time, added.amount {JOINED} {APPENDED}"
+        ));
+        let client = self.client().await;
+        let rows = client
+            .query_typed(
+                &statement,
+                &[
+                    (&kept, Type::BYTEA),
+                    (&named, Type::BYTEA),
+                    (&grouped, Type::BYTEA),
+                ],
+            )
+            .await
+            .map_err(fault)?;
+        drop(client);
+        let (era, head) = headed(rows.first())?;
+        let mut amounts = Vec::new();
+        for row in &rows {
+            let (time, amount): (Option<i64>, Option<i64>) = (column(row, 4)?, column(row, 5)?);
+            if let Some((time, amount)) = time.zip(amount) {
+                amounts.push((Time(natural(time)?), amount));
+            }
+        }
+        let sum = measure::summed(&amounts, window, now);
+        Ok(Summed { era, head, sum })
+    }
+
+    async fn time(&self) -> Result<Time, Error> {
+        self.now().await
+    }
+
+    async fn commit(&self, step: Step) -> Result<Commit, Error> {
+        commit::commit(self, &step).await
+    }
+}
+
+/// Holds the key a read is by: a key kept as bytes, or a time.
+enum Key {
+    /// A key, kept as its bytes.
+    Bytes(Vec<u8>),
+    /// A time below 2^63.
+    Number(i64),
+}
+
+impl Key {
+    /// Returns the key as a statement's parameter, with its type.
+    fn parameter(&self) -> (&(dyn ToSql + Sync), Type) {
+        match self {
+            Self::Bytes(bytes) => (bytes, Type::BYTEA),
+            Self::Number(number) => (number, Type::INT8),
+        }
+    }
+}
+
+/// Returns the era and the space's head a read's first row gives.
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] when the read gave no row, which is a store without its era, or a number
+/// that does not read back.
+fn headed(
+    row: Option<&tokio_postgres::Row>,
+) -> Result<(Era, kernel::shape::ledger::Bookmark), Error> {
+    let Some(row) = row else {
+        return Err(Error::Unreadable);
+    };
+    let era = Era(natural(column(row, 0)?)?);
+    let generation: Option<i64> = column(row, 1)?;
+    let revision: Option<i64> = column(row, 2)?;
+    let time: Option<i64> = column(row, 3)?;
+    let kept = generation
+        .zip(revision)
+        .zip(time)
+        .map(|((generation, revision), time)| (generation, revision, time));
+    Ok((era, standing(kept)?.at))
+}
+
+impl Postgres {
+    /// Reads the facts of a space one of whose regions overlaps `region`, each once and in the
+    /// order of their ids, in one flight of one `REPEATABLE READ READ ONLY` transaction.
+    async fn overlapping(&self, space: &Vec<u8>, region: &Region) -> Result<Read, Error> {
+        let searched = searches(region)?;
+        let head = self.sql(&format!("{HEAD} {JOINED}"));
+        let texts: Vec<String> = searched
+            .iter()
+            .map(|search| self.sql(&search.text))
+            .collect();
+        let first: [(&(dyn ToSql + Sync), Type); 1] = [(space, Type::BYTEA)];
+        let parameters: Vec<Vec<(&(dyn ToSql + Sync), Type)>> = searched
+            .iter()
+            .map(|search| {
+                let mut each: Vec<(&(dyn ToSql + Sync), Type)> =
+                    vec![(space, Type::BYTEA), (&search.role, Type::BYTEA)];
+                each.extend(search.values.iter().map(crate::cover::Value::parameter));
+                each
+            })
+            .collect();
+        let client = self.client().await;
+        let mut open = Open::on(&client);
+        let mut flight: Vec<Sent<'_, _>> = vec![Box::pin(async {
+            client.batch_execute(BEGIN).await.map(|()| Vec::new())
+        })];
+        flight.push(Box::pin(client.query_typed(&head, &first)));
+        for (text, each) in texts.iter().zip(&parameters) {
+            flight.push(Box::pin(client.query_typed(text, each)));
+        }
+        flight.push(Box::pin(async {
+            client.batch_execute("COMMIT").await.map(|()| Vec::new())
+        }));
+        let answers = all(flight).await;
+        open.ended();
+        drop(open);
+        drop(client);
+        let mut answers = answers
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(fault)?
+            .into_iter()
+            .skip(1);
+        let (era, head) = headed(answers.next().unwrap_or_default().first())?;
+        let mut found = BTreeMap::new();
+        for row in answers.flatten() {
+            let (id, written): (Vec<u8>, Vec<u8>) = (column(&row, 0)?, column(&row, 1)?);
+            found.insert(id, written);
+        }
+        let rows = found
+            .into_iter()
+            .map(|(id, written)| {
+                Ok(Row {
+                    id: Id(text(id)?),
+                    written,
+                })
+            })
+            .collect::<Result<_, Error>>()?;
+        Ok(Read { era, head, rows })
+    }
+}

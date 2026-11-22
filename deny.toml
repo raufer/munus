@@ -53,6 +53,10 @@ deny = [
     { crate = "rusqlite", wrappers = ["munus-store-embedded"], reason = "MAP-006: SQLite" },
     # SQLite's C binding enters through its Rust binding alone, so that no crate goes round it.
     { crate = "libsqlite3-sys", wrappers = ["rusqlite"], reason = "MAP-006: SQLite" },
+    { crate = "tokio-postgres", wrappers = ["munus-store-postgres"], reason = "MAP-006: Postgres" },
+    # Postgres's protocol and its types enter through its driver alone, so that no crate goes round it.
+    { crate = "postgres-protocol", wrappers = ["tokio-postgres", "postgres-types"], reason = "MAP-006: Postgres" },
+    { crate = "postgres-types", wrappers = ["tokio-postgres"], reason = "MAP-006: Postgres" },
 ]
 
 [sources]
