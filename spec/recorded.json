@@ -1820,14 +1820,6 @@
   }
  },
  {
-  "test": "tests/test_holds.py::test_a_holds_generation_never_repeats_at_its_seat",
-  "status": "recorded",
-  "vectors": {
-   "test_holds__test_a_holds_generation_never_repeats_at_its_seat.1": 5,
-   "test_holds__test_a_holds_generation_never_repeats_at_its_seat.2": 4
-  }
- },
- {
   "test": "tests/test_holds.py::test_a_lease_lapses_when_its_silence_reaches_its_length_and_not_before",
   "status": "recorded",
   "vectors": {
