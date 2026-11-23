@@ -31,8 +31,9 @@ pub struct Names {
     name: BTreeMap<String, String>,
 }
 
-/// Whether `value` is a name.
-fn name(value: &Value) -> Option<&str> {
+/// Returns `value` as a name, where it is one: a string that starts with `@`.
+#[must_use]
+pub fn name(value: &Value) -> Option<&str> {
     value.as_str().filter(|text| text.starts_with('@'))
 }
 
