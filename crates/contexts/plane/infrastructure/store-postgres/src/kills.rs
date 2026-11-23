@@ -14,10 +14,11 @@
 //! checks the place by one statement of what a store holds whole, on one connection its factory
 //! keeps.
 //!
-//! The run on every change is two tests of 30 kills, from the seeds 1 and 2, each on a place of
-//! its own, at least half of them inside a step. The long run is either test with more kills,
-//! started by hand: `MUNUS_STORE_KILLS` gives their count, as the store's hub says. A killed
-//! server is not held here.
+//! The run on every change is three tests of 20 kills, from the seeds 1, 2 and 113, each on a
+//! place of its own, at least half of them inside a step; each also holds how many of its kills
+//! spun from the child's start, which its seed alone decides, so that no two of them run one seed.
+//! The long run is any of them with more kills, started by hand: `MUNUS_STORE_KILLS` gives their
+//! count, as the store's hub says. A killed server is not held here.
 //!
 //! The pair stands at an instant the drawn kills reach only by chance: inside a commit, once its
 //! first flight has moved the space's head and before any row of the step is written. Both halves
@@ -55,15 +56,18 @@ const ACKNOWLEDGES: &str = "MUNUS_STORE_CHILD_ACKNOWLEDGES";
 /// The variable that gives the count of kills of a long run, started by hand.
 const KILLS: &str = "MUNUS_STORE_KILLS";
 
-/// The harness of each run on every change: 30 kills on one place, at least half inside a step,
-/// the seed its test's own.
+/// The harness of each test of the run on every change: 20 kills on one place, at least half
+/// inside a step, the seed its test's own.
 const EVERY_CHANGE: Harness = Harness {
-    kills: 30,
-    per_place: 30,
+    kills: 20,
+    per_place: 20,
     spins: 20_000,
-    inside: 15,
+    inside: 10,
     seed: 1,
 };
+
+/// How many kills of a long run, started by hand, each place takes before the next.
+const LONG_PER_PLACE: u64 = 30;
 
 /// The harness each half of the pair runs: 30 kills on one place, each at the child's hold and so
 /// inside a step, with the seed 6, whose first kill spins from the child's start, so that the
@@ -137,29 +141,39 @@ fn child(commits: Commits) -> bool {
     true
 }
 
-/// Runs the harness's one clause on a place of its own, its children this binary running
-/// `test`, from the seed given, with the kills `MUNUS_STORE_KILLS` gives, or the run's on every
-/// change.
-fn held_from(test: &'static str, seed: u64) -> Result<Ran, Broken> {
-    let word = if seed == 1 { "holds_one" } else { "holds_two" };
+// jscpd:ignore-start: the three tests of the run on every change differ by their seed alone, and the kill harness's glue is each store's own, until one crate of tests holds it
+/// Runs the harness's one clause on a place of its own, named by `word`, its children this binary
+/// running `test`, from the seed given: the run on every change, or the long run where
+/// `MUNUS_STORE_KILLS` gives its count, 30 kills on each place and half of them due inside a
+/// step; returns how it ran and how its kills fell.
+fn held_from(test: &'static str, word: &'static str, seed: u64) -> (Result<Ran, Broken>, Tally) {
     let factory = Schemas::new(test, word, Holds::Never);
-    // jscpd:ignore-start: the kill harness's glue is each store's own, as the embedded store's is, until one crate of tests holds it
-    let kills = std::env::var(KILLS)
-        .ok()
-        .and_then(|count| count.parse().ok())
-        .unwrap_or(EVERY_CHANGE.kills);
-    let harness = Harness {
-        kills,
-        inside: kills * EVERY_CHANGE.inside / EVERY_CHANGE.kills,
-        seed,
-        ..EVERY_CHANGE
-    };
-    // jscpd:ignore-end
-    runtime().block_on(kills::acknowledged_steps_outlive_the_end_of_their_process(
+    let harness = by_hand().map_or(
+        Harness {
+            seed,
+            ..EVERY_CHANGE
+        },
+        |kills| Harness {
+            kills,
+            per_place: LONG_PER_PLACE,
+            inside: kills / 2,
+            seed,
+            ..EVERY_CHANGE
+        },
+    );
+    let (ran, tally) = runtime().block_on(kills::tallied(
         &factory,
         &harness,
         Acknowledges::AfterTheCommit,
-    ))
+    ));
+    (ran, tally)
+}
+
+/// Returns the count of kills of a long run, where `MUNUS_STORE_KILLS` gives one.
+fn by_hand() -> Option<u64> {
+    std::env::var(KILLS)
+        .ok()
+        .and_then(|count| count.parse().ok())
 }
 
 /// Holds what one half of the pair gave: how the harness's clause ran, how its kills fell, and
@@ -198,52 +212,91 @@ fn broke(run: &store_suite::Run) -> Option<String> {
 /// The kill harness holds on Postgres.
 ///
 /// Scenario: a child process commits workload steps on a store in a schema of a real Postgres, and
-/// is ended with a signal it cannot catch, 30 times on one place, the seed 1; after each kill the
+/// is ended with a signal it cannot catch, 20 times on one place, the seed 1; after each kill the
 /// server rolls back what the child left open, the store's check of what it holds runs, and the
 /// store is read on a new handle (§9, clause 2). The drawn kills end the child wherever the machine
-/// happens to be (opening, inside a step or between steps); a long run started by hand gives the
-/// count in `MUNUS_STORE_KILLS`, half of them due inside a step.
+/// happens to be (opening, inside a step or between steps). With the tests from a second and a
+/// third seed it is the run on every change; a long run started by hand gives the count in
+/// `MUNUS_STORE_KILLS`, 30 on each place and half of them due inside a step.
 ///
 /// Expected behavior:
 /// - the harness's one clause holds: every acknowledged step is there, nothing half-written is,
-///   and at least half the kills fell inside a step;
-/// - it is not left unrun: a store on Postgres keeps what it commits.
+///   and at least half the kills fell inside a step; it is not left unrun, since a store on
+///   Postgres keeps what it commits;
+/// - on every change, all 20 kills were made, 5 of them spun from the child's start, as the seed 1
+///   alone decides.
 #[test]
 fn the_kill_harness_holds_on_postgres() {
     if child(Commits::Shipped) {
         return;
     }
 
-    let ran = held_from("kills::the_kill_harness_holds_on_postgres", 1);
+    let (ran, tally) = held_from("kills::the_kill_harness_holds_on_postgres", "holds_one", 1);
 
-    assert_eq!(ran, Ok(Ran::Held));
+    assert_eq!(ran, Ok(Ran::Held), "{ran:?}");
+    let drawn = (tally.kills, tally.at_start);
+    assert!(by_hand().is_some() || drawn == (20, 5), "{tally:?}");
 }
 
 /// The kill harness holds on Postgres from a second seed, on a place of its own.
 ///
-/// Scenario: the run of `the_kill_harness_holds_on_postgres` from the seed 2, so that the 30 kills
-/// fall at other steps and spins, on a place of its own; the two together are the run on every
-/// change.
+/// Scenario: the run of `the_kill_harness_holds_on_postgres` from the seed 2, so that its 20 kills
+/// fall at other steps and spins, on a place of its own; with the first seed's test and the third
+/// it is the run on every change.
 ///
 /// Expected behavior:
-/// - the harness's one clause holds, and is not left unrun.
+/// - the harness's one clause holds, and is not left unrun;
+/// - on every change, all 20 kills were made, 2 of them spun from the child's start, as the seed 2
+///   alone decides.
 #[test]
 fn the_kill_harness_holds_on_postgres_from_a_second_seed() {
     if child(Commits::Shipped) {
         return;
     }
 
-    let ran = held_from(
+    let (ran, tally) = held_from(
         "kills::the_kill_harness_holds_on_postgres_from_a_second_seed",
+        "holds_two",
         2,
     );
 
-    assert_eq!(ran, Ok(Ran::Held));
+    assert_eq!(ran, Ok(Ran::Held), "{ran:?}");
+    let drawn = (tally.kills, tally.at_start);
+    assert!(by_hand().is_some() || drawn == (20, 2), "{tally:?}");
 }
+
+/// The kill harness holds on Postgres from a third seed, on a place of its own.
+///
+/// Scenario: the run of `the_kill_harness_holds_on_postgres` from the seed 113, so that its 20
+/// kills fall at other steps and spins, on a place of its own; the three seeds were chosen so that
+/// their 60 kills aim at as many steps as the two seeds of 30 did; with the first two seeds' tests
+/// it is the run on every change.
+///
+/// Expected behavior:
+/// - the harness's one clause holds, and is not left unrun;
+/// - on every change, all 20 kills were made, 3 of them spun from the child's start, as the seed
+///   113 alone decides.
+#[test]
+fn the_kill_harness_holds_on_postgres_from_a_third_seed() {
+    if child(Commits::Shipped) {
+        return;
+    }
+
+    let (ran, tally) = held_from(
+        "kills::the_kill_harness_holds_on_postgres_from_a_third_seed",
+        "holds_three",
+        113,
+    );
+
+    assert_eq!(ran, Ok(Ran::Held), "{ran:?}");
+    let drawn = (tally.kills, tally.at_start);
+    assert!(by_hand().is_some() || drawn == (20, 3), "{tally:?}");
+}
+// jscpd:ignore-end
 
 /// A child that ends by itself is judged so, and not as ended by the signal.
 ///
-/// Scenario: the run of 30 kills on a store on Postgres whose children are this binary asked for
+/// Scenario: the run of 20 kills on a store on Postgres whose children are this binary asked for
 /// a test of no name it holds, so each runs no test and ends by itself at once.
 ///
 /// Expected behavior:
@@ -260,7 +313,7 @@ fn a_child_that_ends_by_itself_is_judged_so() {
     ));
 
     let found = broke(&run).unwrap_or_default();
-    assert!(found.starts_with("kill 0 of 30"), "{run}");
+    assert!(found.starts_with("kill 0 of 20"), "{run}");
     assert!(
         found.ends_with("the child ended by itself before it was ended"),
         "{run}"
@@ -269,7 +322,7 @@ fn a_child_that_ends_by_itself_is_judged_so() {
 
 /// A child that acknowledges a step before its commit breaks the kill harness at its first kill.
 ///
-/// Scenario: the run of 30 kills from the seed 1 on a store on Postgres whose child acknowledges
+/// Scenario: the run of 20 kills from the seed 1 on a store on Postgres whose child acknowledges
 /// its first three steps after their commits, then acknowledges the fourth, never commits it, says
 /// that it holds there and waits; the harness ends it once it has said so: one of the suite's two
 /// cases that must fail. It proves that what the harness reads after a kill finds a step
@@ -299,7 +352,7 @@ fn a_child_that_acknowledges_before_its_commit_breaks_the_kill_harness() {
 
     assert_eq!(
         broke(&run).unwrap_or_default(),
-        "kill 0 of 30, seed 1, aimed at step 4 with 15804 spins, after the child said \
+        "kill 0 of 20, seed 1, aimed at step 4 with 15804 spins, after the child said \
          [`acknowledged 3`, `begun 4`, `acknowledged 4`, `held 4`]: the store holds step 3, where \
          step 4 was acknowledged",
         "{run}"
@@ -394,7 +447,7 @@ fn a_commit_in_its_transaction_holds_where_the_commit_that_opens_none_breaks() {
 /// A child of the pair that ends, or begins a step past the one it holds inside, before it says
 /// that it holds is judged so.
 ///
-/// Scenario: the run of 30 kills on a store on Postgres whose children are ended only once they
+/// Scenario: the run of 20 kills on a store on Postgres whose children are ended only once they
 /// say that they hold: in one, the children are this binary asked for a test of no name it holds,
 /// so each runs no test and its output ends at once; in the others they are this test's own, which
 /// commit through the store itself and so never hold, once with the seed 1, whose first kill waits
@@ -443,7 +496,7 @@ fn a_child_of_the_pair_that_never_holds_is_judged_so() {
          holds inside step 4",
     ];
     for (found, end) in found.iter().zip(ends) {
-        assert!(found.starts_with("kill 0 of 30"), "{found}");
+        assert!(found.starts_with("kill 0 of 20"), "{found}");
         assert!(found.ends_with(end), "{found}");
     }
     // jscpd:ignore-end
