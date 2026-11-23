@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Budgets (§1.5): a task carries its budget; a send draws the sum for every task it opens on the nearest budget
-above, or nothing; a gated send holds its draw while it waits; and a cost counts, in its step, against the
-nearest budget at or above its task."""
+above, or nothing; a gated send holds its draw while it waits; a cost counts, in its step, against the nearest
+budget at or above its task; the overruns of one step come in order; and a send's `declared` holds no budget."""
 import pytest
 
 from kernel import door as D, holds as H, meters as M, surface as S, tasks as T
@@ -491,3 +491,57 @@ def test_an_approved_send_whose_parent_overran_while_it_waited_passes_with_what_
     w = S.witness(w, "owner", None, g)
     t = max(w.tasks, key=lambda x: int(x[1:]))
     assert w.gated[g]["state"] == "passed" and M._m(w)["budgets"][t]["amounts"] == {"money": 6}
+
+
+# ---- the overruns of one step, in their order; a send's `declared` holds no budget (§1.1, §1.5) ----
+def test_the_overruns_of_one_step_follow_their_budgets_in_the_order_given_then_their_meters():
+    """The overruns one step records follow the budgets in the order they were given, each in its meters' order.
+
+    Scenario: ana gives bo a task with a budget of 5 tokens and 5 money, stated in that order; in his turn bo gives cy
+    a part with the same budget, and in hers cy gives dee a part of that. dee records a cost of 9 on each meter, cy
+    completes her part while dee's is open, and then dee completes his. His ending moves what was used under it into
+    both budgets above, past each (§1.5).
+
+    Expected behavior:
+    - dee's completion records its `report`, the task's `end`, then the overruns of ana's task on tokens and on money,
+      then of cy's task on tokens and on money.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    for p in ("ana", "bo", "cy", "dee"):
+        w, _ = S.take(w, p, "agent", p)
+    dee, budget = ("agent", "dee"), {"tokens": 5, "money": 5}
+    w, first = S.send(w, "ana", ANA, BO, "the work", budget=budget)
+    w, _ = S.take(w, "bo", first, as_seat=BO)
+    w, second = S.send(S.pull(w, "bo", BO, "u1", fetch=[first]), "bo", BO, CY, "a part", budget=budget, turn="u1")
+    w, _ = S.take(w, "cy", second, as_seat=CY)
+    w, third = S.send(S.pull(w, "cy", CY, "u2", fetch=[second]), "cy", CY, dee, "a part of it", budget=budget,
+                      turn="u2")
+    w, _ = S.take(w, "dee", third, as_seat=dee)
+    for meter in ("tokens", "money"):
+        w = S.witness(w, "dee", dee, third, meter=meter, amount=9)
+    w = S.report(w, "cy", second, completion=True, as_seat=CY)
+    n = len(w.entries)
+    w = S.report(w, "dee", third, completion=True, as_seat=dee)
+    assert [brief(e) for e in w.entries[n:]] == [
+        ("report", third, "report"), ("end", third, "completed"), ("overrun", first, "tokens"),
+        ("overrun", first, "money"), ("overrun", second, "tokens"), ("overrun", second, "money")]
+
+
+def test_a_sends_declared_holds_no_budget_which_is_its_tasks():
+    """A send's `declared` holds no budget: the budget is the task's, read from the task.
+
+    Scenario: ana sends bo a task with a budget of 5 money, with nothing above it that carries a budget (§1.1, §1.5).
+
+    Expected behavior:
+    - the send's entry states the seat it is sent to and nothing else;
+    - the task's budget on money reads 5, drawn on none, with nothing allotted or used under it and 5 left.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    for p in ("ana", "bo"):
+        w, _ = S.take(w, p, "agent", p)
+    w, t = S.send(w, "ana", ANA, BO, "the work", budget={"money": 5})
+    assert [e for e in w.entries if e["act"] == "send"][-1]["declared"] == [BO]
+    assert S.read(w, {"budget": t, "meter": "money"}) == dict(amount=5, drawn_on=None, allotted=0, used=0, left=5,
+                                                              overrun=False)

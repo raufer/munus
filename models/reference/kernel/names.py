@@ -29,7 +29,7 @@ def nearest(name, among, n=3):
     for x in sorted(among):
         forms.setdefault(canonical(x), x)
     missed = canonical(name)
-    # §8.1: Ratcliff and Obershelp's method sets nothing aside; the library's own matcher would set aside the
+    # §8.1: Ratcliff and Obershelp's method has no junk; the library's matcher, by default, treats as junk the
     # characters frequent in a name of 200 characters or more (`autojunk`).
     ratios = [(difflib.SequenceMatcher(None, form, missed, autojunk=False).ratio(), form) for form in forms]
     return [forms[form] for _, form in heapq.nlargest(n, [(r, form) for r, form in ratios if r >= 0.6])]

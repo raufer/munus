@@ -9,13 +9,11 @@
 //! two have in common, then the same on each side of it; a candidate is near at a ratio of at least
 //! 0.6, compared as an exact fraction.
 //!
-//! Where the text says nothing, the function keeps the model's order, which the text does not
-//! state: candidates of equal similarity come in the descending order of their canonical forms; of
-//! two candidates with one canonical form, the first in the order of the names is kept and the
-//! other dropped; of two longest blocks, the one that starts first in the candidate is taken, then
-//! the one that starts first in the name that missed. Where the model's library and the text
-//! differ, it follows the text: the library sets aside the characters that are frequent in a name
-//! of 200 characters or more before it matches, and nothing here sets any aside.
+//! The order is the text's (§8.1), as the model keeps it: candidates of equal similarity come in
+//! the descending order of their canonical forms; of two candidates with one canonical form, the
+//! first in the order of the names is kept and the other dropped; of two longest blocks, the one
+//! that starts first in the candidate is taken, then the one that starts first in the name that
+//! missed. The method has no junk, as the model's matcher has none, whatever a name's length.
 
 use alloc::string::String;
 use alloc::vec;

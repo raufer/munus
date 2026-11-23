@@ -284,8 +284,8 @@ def judge_take(w, principal, name, region, as_seat=None, units=1, offered=False,
 
 def commit_take(w, v):
     name, region = v["name"], v["region"]
-    # §3.3 rule 3: one more than the highest generation begun at the seat, a new start's included, so that a
-    # generation never repeats there and a former holder presenting it is fenced.
+    # §3.3 rule 3: a hold begun, or a new start, takes one more than the highest generation begun at its seat, so
+    # that a generation never repeats there and a former holder presenting it is fenced.
     seat_gen = 1 + max((b["gen"] for b in w.bindings.values() if (b["role"], b["region"]) == (name, region)), default=0)
     was = (w.__dict__.get("_seat"), w.__dict__.get("_capacity"))
     if isinstance(v["holder"], str):                  # §2: a take in a principal's own name is made as the seat it takes
@@ -302,7 +302,7 @@ def commit_take(w, v):
         return v["renew"]
     if v["renew"]:                                    # a principal's take that presents no incarnation: a new start (§3.3)
         b = w.bindings[v["renew"]]
-        b.update(since=e["revision"], G=w.G, gen=b["gen"] + 1, renewed=w.now, principal=v["principal"])
+        b.update(since=e["revision"], G=w.G, gen=seat_gen, renewed=w.now, principal=v["principal"])
     else:
         bid = "b%d" % (len(w.bindings) + 1)
         b = dict(id=bid, holder=v["holder"], principal=v["principal"], role=name, region=region, units=v["units"],

@@ -30,6 +30,8 @@ RULES = [
      ["It also adds the kind of answer that counts", "`completed`, by its stop kind |", "Only answers of the kind that counts are counted."]),
     ("`proceed` on silence by the members' cursors", "§4.7", "saying and owing", ["`proceed` on silence applies"]),
     ("milestones", "§4.5", "saying and owing", ["Each custody keeps the first time", "What a runtime cannot evidence"]),
+    ("a fixed window's bounds, the kinds of measure taken over a window, and a ratio over no entries", "§1.4",
+     "the ledger", ["A fixed window runs from its start", "Over a window, a measure is taken", "A ratio over no entries"]),
     ("a revoked principal restored", "§10", "the acts", ["A party with the power may restore it."]),
     ("the rule machinery: norms, layers, validity and narrowing as laws, epochs and notice periods, the change table, conditions, consequences, rollout states, enactments, measures across scopes",
      "§1.4, §3.2, §3.3, §6.1, §6.2, §6.5, §9", "rules; conditions",
