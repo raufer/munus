@@ -301,8 +301,8 @@ def _():
     first = S.read(w, {"hold": b})["live"]
     w = S.courier(S.tick(w, 100))
     e = [x for x in w.entries if x["act"] == "end" and x["effects"] and x["effects"][0]["id"] == b]
-    return "live at 1 s: %s; the silence runs from the first pass that saw no principal attend its holder, and it " \
-           "lapses due %s" % ("yes" if first else "no", e[-1]["due"] if e else "never")
+    return "live at 1 s: %s; the silence runs from the instant its holder's seat was last attended, and it lapses " \
+           "due %s" % ("yes" if first else "no", e[-1]["due"] if e else "never")
 
 
 @case("a take of a place held only by a former holder's `delay`", "§3.2, §8.1")

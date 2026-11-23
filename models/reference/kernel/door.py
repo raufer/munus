@@ -4,7 +4,7 @@
 The plane makes two calls at a door, `hand` and `wake`, and a runtime makes none back: it pulls, acts and
 signals through the public interface. Only a registration has a door.
 """
-from .holds import acts_as, apply_due, covers
+from .holds import apply_due, attends, covers
 from .tasks import _custodian
 from .world import PLANE, OWNER
 
@@ -88,8 +88,7 @@ def turn_ended(w, principal, seat, turn):
     that the seat has not taken on."""
     from .tasks import _binding, _end
     w = w.clone()
-    if not acts_as(w, principal, seat):
-        w.refuse("not_holder", seat=seat)              # §2: a seat that parties hold is never acted as, nor searched for
+    attends(w, principal, seat)                        # §2: a seat that parties hold is never acted as, nor searched for
     from .tasks import _registration
     reg = _registration(w, principal, seat)
     key = ((reg["id"], reg["gen"]), turn) if reg else None   # §4.6: the registration at its incarnation

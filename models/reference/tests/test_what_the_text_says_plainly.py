@@ -260,3 +260,34 @@ def test_a_miss_on_an_address_finds_its_candidate_by_canonical_form():
     with pytest.raises(Refused) as r:
         T.send(w, "ana", ANA, ("bigdatafix", "x"), "hi")
     assert r.value.details["candidates"] == ["BIG_DATA_FIX"]
+
+
+def refused(act, *a, **kw):
+    """Returns a refused act's code and the space it leaves: the ends recorded on its way, or the space it was given."""
+    with pytest.raises(Refused) as r:
+        act(*a, **kw)
+    return r.value.code, r.value.world or a[0]
+
+
+def test_a_refused_act_leaves_the_space_the_act_before_it_left():
+    """A refused act changes nothing, even right after an act that ended a hold on its way.
+
+    Scenario: `agent` declared, and `desk` with a term of 100; p1 attends `agent/k1` and binds `desk/x` as that seat; at
+    200, p2 attends `agent/k2` and takes `desk/x` as that seat, which ends p1's binding at its term on its way and
+    lands; then p4, who acts as no seat, declares a role (§1.1: an act that is refused makes no entry, and changes
+    nothing).
+
+    Expected behavior:
+    - the declaration is refused `not_holder`;
+    - the space it leaves holds p2's binding of `desk/x`, live, and p1's, ended `expired`.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "desk", eligible="any", term=100)
+    w, _ = S.take(w, "p1", "agent", "k1")
+    w, first = S.take(w, "p1", "desk", "x", as_seat=("agent", "k1"))
+    w, _ = S.take(S.tick(w, 200), "p2", "agent", "k2")
+    w, second = S.take(w, "p2", "desk", "x", as_seat=("agent", "k2"))
+    refusal, left = refused(S.rule, w, "p4", "role", "desk", eligible="any")
+    assert refusal == "not_holder"
+    assert S.read(left, {"hold": second})["live"] and S.read(left, {"hold": first})["ended"] == "expired"

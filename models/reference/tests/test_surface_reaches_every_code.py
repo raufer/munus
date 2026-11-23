@@ -238,9 +238,9 @@ def scenarios():
         S.rule(w, "owner", "enforce", "c")
     s["planted_case_fails"] = planted_case_fails
 
-    def reason_needed():
+    def reason_needed():                               # as a seat its author attends: §8.1 checks the seat first
         w = judged_space()
-        S.witness(w, "owner", None, kind="safe", digest="d1", settles=True, reason="")
+        S.witness(w, "ana", ANA, kind="safe", digest="d1", settles=True, reason="")
     s["reason_needed"] = reason_needed
     return s
 

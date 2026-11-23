@@ -6,8 +6,8 @@ is a record over one exact digest. A clause that reads a judged kind keeps three
 it starts in `log`, and what silence does is declared. With the judging seat empty, a judged gate is an
 approval gate, held by the party that the seat's `vacant` names.
 """
-from .holds import acts_as, apply_due
-from .tasks import _open, commit_send, judge_send, read_again
+from .holds import acts_as, admitted, apply_due, attends
+from .tasks import _open, commit_send, judge_send, read_again, recorded_under
 from .world import PLANE
 
 # What a judged kind may never be read for: each of these would confer something, or choose somebody.
@@ -72,6 +72,12 @@ def enforce(w, by, name):
 
 
 # ---- who judges ----
+def _role_held(w, as_seat, role):
+    """The holds of `role` that the seat acted as holds: the link of the act's chain that carries its power (§2, §8.1
+    step 4)."""
+    return {k for k, b in w.bindings.items() if b["role"] == role and b["holder"] == as_seat}
+
+
 def _holds_role(w, principal, as_seat, role):
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)              # §8.1: the seat the act is made as, before any power
@@ -111,8 +117,9 @@ def _passes(w, c, digest, author=None):
 def record(w, principal, as_seat, kind, digest, belief, by):
     """A judge's record: an act through admission, like any witness's. The plane asked nothing."""
     w = w.clone()
-    apply_due(w, {("principal", principal)})
+    attends(w, principal, as_seat)                           # §8.1 step 3 before step 4
     j = _j(w)
+    apply_due(w, {("principal", principal)} | _role_held(w, as_seat, j["kinds"][kind]["role"]))
     if not _holds_role(w, principal, as_seat, j["kinds"][kind]["role"]):
         w.refuse("no_power")
     if any(w.gated[g]["principal"] == principal and wt["digest"] == digest and w.gated[g]["state"] == "waiting"
@@ -123,7 +130,7 @@ def record(w, principal, as_seat, kind, digest, belief, by):
     if old is not None:
         if old["belief"] != belief:
             w.refuse("id_conflict")                          # another belief under one id (clause 3)
-        return w                                             # made again from its own log: nothing new
+        return admitted(w)                                   # made again from its own log: nothing new
     w.entry(as_seat, ("witness", kind, digest), belief=belief, by=by)
     j["records"][key] = dict(kind=kind, over=digest, belief=belief, by=by, witness=principal, seat=as_seat,
                              rev=w.rev, override=False)
@@ -134,8 +141,9 @@ def record(w, principal, as_seat, kind, digest, belief, by):
 def override(w, principal, as_seat, kind, digest, passes, reason):
     """A record of a second kind, by a party with the power. A person's belief is 0 or 1."""
     w = w.clone()
-    apply_due(w, {("principal", principal)})
+    attends(w, principal, as_seat)                           # §8.1 step 3 before step 4, and before the reason
     j = _j(w)
+    apply_due(w, {("principal", principal)} | _role_held(w, as_seat, j["kinds"][kind]["vacant"]))
     if not reason:
         w.refuse("reason_needed")
     if not _holds_role(w, principal, as_seat, j["kinds"][kind]["vacant"]):
@@ -153,10 +161,12 @@ def override(w, principal, as_seat, kind, digest, passes, reason):
 def send(w, principal, as_seat, to, content, clause, **kw):
     """A send that a judged clause covers. Every other rule is judged first: the clause only adds a check."""
     w = w.clone()
-    apply_due(w, {("principal", principal)})
+    if not recorded_under(w, principal, as_seat, kw.get("id")):   # §8.1: a retry first, then the seat, then step 4
+        attends(w, principal, as_seat)
+    apply_due(w, {("principal", principal)} | {x for x in (kw.get("about"), kw.get("capacity")) if x})
     v = judge_send(w, principal, as_seat, to, content, **kw)
     if "known" in v:
-        return w, commit_send(w, v)
+        return admitted(w), commit_send(w, v)
     after = cover(w, v, clause, principal)
     ref = commit_send(w, v)
     after(ref)
