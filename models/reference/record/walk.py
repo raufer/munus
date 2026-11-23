@@ -148,8 +148,6 @@ REFUSED = ("§1.1: a refused act changes nothing, where the model answers it fro
            "standing")
 SEAT = ("§8.1, steps 3 and 4: an act made as a seat its principal does not attend is refused before anything is "
         "brought up to date, where the model first ends a hold the act names")
-MESSAGE = ("§1.1: an answer's entry names its task or set alone, where its message is a fact it made, so a read of "
-           "that message binds nothing")
 ANSWER_SET = ("§8.1, step 3: an answer naming a set, made as a seat its author does not attend, is refused before "
               "anything is brought up to date: of copies, or of an ask as no member of its expected set, `not_holder`, "
               "where the model refuses it `answer_a_copy` or `not_asked`; and of an ask as a member at the ask's "
@@ -318,9 +316,6 @@ def known(w, raw):
         return REFUSED
     if observed.get("outcome") == "admitted" and unworked(w, raw):
         return WORK
-    named = {effect.get("id") for entry in observed.get("entries", []) for effect in entry.get("effects", [])}
-    if raw.get("act") == "answer" and any(m not in w.messages and m not in named for m in after.messages):
-        return MESSAGE
     acting = seat_of(raw.get("as"))
     named = [raw.get("hold"), raw.get("capacity")]
     place = seat_of(raw.get("seat")) if raw.get("act") == "take" else None

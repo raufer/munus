@@ -73,7 +73,7 @@ WALKERS = frozenset("tests/test_walk.py::" + name for name in (
     "test_an_act_whose_own_chain_holds_a_hold_past_its_term_is_known_where_the_model_applies_nothing",
     "test_an_act_the_model_brings_nothing_up_to_date_for_is_walked_where_only_a_hold_outside_its_own_chain_is_due",
     "test_an_act_on_a_task_that_ends_the_binding_it_is_made_under_is_walked_and_one_that_ends_another_is_known",
-    "test_a_step_whose_answer_made_a_message_no_entry_names_is_known_and_a_send_s_is_not",
+    "test_a_step_whose_answer_made_a_message_no_entry_names_is_walked_as_a_send_s_is",
     "test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_known",
     "test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_known_and_a_take_and_a_report_on_work_are_not",
 ))

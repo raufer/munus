@@ -21,13 +21,17 @@
 //! read again in that walk even if the state comes back to one its reader can read: the walk
 //! loses that read's reach from that step to its end. A replay of the lines kept that stops at an
 //! earlier step stays a difference: those lines no longer replay.
+//!
+//! A read whose query uses a name that only a read left unread bound, as an answer's message is
+//! named by the head it is served to and by no entry (§1.1), can no longer be asked: it is left
+//! unread with it, counted under its own words, and named to the model.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 
 use crate::driver::Fault;
-use crate::form::{self, Vector};
+use crate::form::{self, Query, Vector};
 use crate::replay::Replayed;
 
 /// The model, as the walk speaks to it: one line said, one line heard.
@@ -216,6 +220,7 @@ fn answer(
                         "the read {query} is left unread, and the replay still asks it"
                     )));
                 }
+                let before = unbound(lines, candidate);
                 if stated(lines, &query).is_some() {
                     for kept in lines.iter_mut() {
                         unstate(kept, &query);
@@ -223,6 +228,7 @@ fn answer(
                     unstate(candidate, &query);
                     count(&mut census.answered, &not_built);
                     unread.push(query);
+                    orphans(lines, candidate, &before, census, &mut unread);
                     continue;
                 }
                 if !unstate(candidate, &query) {
@@ -232,8 +238,95 @@ fn answer(
                 }
                 count(&mut census.unread, &not_built);
                 unread.push(query);
+                orphans(lines, candidate, &before, census, &mut unread);
             }
         }
+    }
+}
+
+/// Leaves unread each read of the lines kept and of `candidate` whose query uses a name that only
+/// a read just left unread bound: one that [`unbound`] finds now and did not find `before`. Each is
+/// taken out of every line, counted as the read it stood beside is, under its own words, and named
+/// to the model.
+fn orphans(
+    lines: &mut [Value],
+    candidate: &mut Value,
+    before: &[Value],
+    census: &mut Census,
+    unread: &mut Vec<Value>,
+) {
+    for query in unbound(lines, candidate) {
+        if before.contains(&query) || unread.contains(&query) {
+            continue;
+        }
+        let counts = if stated(lines, &query).is_some() {
+            &mut census.answered
+        } else {
+            &mut census.unread
+        };
+        let kind = Query::try_from(query.clone()).map_or("of no kind", |read| read.kind());
+        count(
+            counts,
+            &format!("read {kind}: a name that only a read left unread bound"),
+        );
+        for kept in lines.iter_mut() {
+            unstate(kept, &query);
+        }
+        unstate(candidate, &query);
+        unread.push(query);
+    }
+}
+
+/// The reads of the lines kept and of `candidate`, in their order, whose query uses a name that
+/// nothing before it binds, as a replay binds names: at a name's first place in a step's
+/// observation, or in the answer of a read the replay asks before it. A step's observation is
+/// compared before its reads, and a read whose query uses a name not bound binds nothing.
+fn unbound(lines: &[Value], candidate: &Value) -> Vec<Value> {
+    let mut bound = BTreeSet::new();
+    let mut found = Vec::new();
+    for line in lines.iter().chain(std::iter::once(candidate)) {
+        if let Some(expect) = line.get("expect").and_then(Value::as_object) {
+            for (part, observed) in expect {
+                if part != "reads" {
+                    names(observed, &mut bound);
+                }
+            }
+        }
+        for read in reads(line) {
+            let query = read.get("read").cloned().unwrap_or(Value::Null);
+            let mut used = BTreeSet::new();
+            names(&query, &mut used);
+            if !used.is_subset(&bound) {
+                if !found.contains(&query) {
+                    found.push(query);
+                }
+            } else if let Some(answer) = read.get("answer") {
+                names(answer, &mut bound);
+            }
+        }
+    }
+    found
+}
+
+/// Adds each name in `value` to `found`: a string that starts with `@`, wherever it is.
+fn names(value: &Value, found: &mut BTreeSet<String>) {
+    match value {
+        Value::String(text) => {
+            if text.starts_with('@') {
+                found.insert(text.clone());
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                names(item, found);
+            }
+        }
+        Value::Object(fields) => {
+            for field in fields.values() {
+                names(field, found);
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
 }
 
