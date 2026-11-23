@@ -169,3 +169,36 @@ fn each_vector_s_result_is_given_as_json_with_the_kit_s_keys() {
         ))
     );
 }
+
+/// A vector named otherwise by its head and by its file is refused at its first line under its
+/// file's name, and one named alike passes.
+///
+/// Scenario: the text of the tool's own vector `a-send-and-its-reads`, replayed through the
+/// stand-in driver twice: from a file named `a-send.jsonl`, and from a file of the name its
+/// head gives.
+///
+/// Expected behavior:
+/// - from `a-send.jsonl`, the vector is named `a-send`, and its one finding, whole, is at the
+///   file's line 1: not in the form, with both names, and the fix that records it again;
+/// - from a file of its own name, it passes.
+#[test]
+fn a_vector_named_otherwise_by_its_head_and_its_file_is_refused_and_one_named_alike_passes() {
+    let text = crate::vector("a-send-and-its-reads");
+    let mut driver = StandIn::default();
+
+    let misnamed = report::file(&mut driver, "tests/replay/vectors/a-send.jsonl", text);
+    let named = report::file(
+        &mut driver,
+        "tests/replay/vectors/a-send-and-its-reads.jsonl",
+        text,
+    );
+
+    assert_eq!(misnamed.name, "a-send");
+    assert_eq!(
+        misnamed.finding().as_deref(),
+        Some(
+            "[replay] tests/replay/vectors/a-send.jsonl:1: The vector `a-send` is not in the form, so it was not replayed. Its head names it `a-send-and-its-reads`, and its file `a-send.jsonl`; a vector's head names it as its file does. — fix: Record the vector again from the model, in the form that `tools/replay/schemas/line.v1.json` gives, rather than edit it by hand."
+        )
+    );
+    assert_eq!(named.word(), "passed");
+}

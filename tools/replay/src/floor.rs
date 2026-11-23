@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The floor under the replay: a file that names the vectors that pass, one name a line, which
-//! only grows. A run given the file holds every vector it replayed to it: a vector the file
-//! names that is now out of scope is a finding, so that a kernel cannot pass by answering not
-//! built; and a vector that passes and that the file does not name is a finding too, so that
-//! the file is always what passes. A vector the file names that fails already has its own
-//! finding, and gets no second. The file is written by the replayer itself ([`written`]): what
-//! it named, with every vector that passed, and never fewer.
+//! The floor under the replay: a file that names the vectors that pass, one name a line, from
+//! which a name leaves only with its vector. A run given the file holds every vector it replayed
+//! to it: a vector the file names that is now out of scope is a finding, so that a kernel cannot
+//! pass by answering not built; a vector that passes and that the file does not name is a
+//! finding too, so that the file is always what passes; and so is a name of no vector of the
+//! run, so that a name left by a vector renamed or retired, or a mistyped one, never stays. A
+//! vector the file names that fails already has its own finding, and gets no second. The file is
+//! written by the replayer itself ([`written`]): each name it held of a vector of the run,
+//! whatever that vector's result, with every vector that passed. That a name leaves only with
+//! its vector is held against the change's base, by the stage `replay` of `cargo xtask verify`.
 //!
 //! A line that opens with `#`, or holds nothing, is no name.
 
@@ -17,8 +20,8 @@ use crate::report::{self, LINT, Replay, Vector};
 /// What the file says above its names, as [`written`] writes it.
 pub const HEADER: &str = "# SPDX-License-Identifier: Apache-2.0
 # The vectors of `vectors/` that pass against the kernel's driver, one name a line, in the order
-# of their names. `cargo run -q -p replay -- --write spec/passed.txt spec/vectors` writes it, and it
-# only grows: the stage `replay` of `cargo xtask verify` holds every vector it names to pass.
+# of their names. `cargo run -q -p replay -- --write spec/passed.txt spec/vectors` writes it, and a
+# name leaves only with its vector. `cargo xtask verify` holds every vector it names to pass.
 ";
 
 /// Each name the file's `text` holds, with its line, counted from 1.
@@ -64,6 +67,15 @@ pub fn findings(path: &str, text: &str, vectors: &[Vector], replayed: &str) -> V
             Replay::Replayed(Replayed::Failed { .. }) | Replay::Refused(_) => {}
         }
     }
+    let run = of_the_run(vectors);
+    found.extend(
+        named
+            .iter()
+            .filter(|(_, name)| !run.contains(name.as_str()))
+            .map(|(line, name)| format!(
+                "[{LINT}] {path}:{line}: The file names `{name}`, and no vector of `{replayed}` is named so. — fix: Run `cargo run -q -p replay -- --write {path} {replayed}`, which drops each name of no vector, and commit what it writes."
+            )),
+    );
     found
 }
 
@@ -75,13 +87,16 @@ pub fn failed(vectors: &[Vector], breaches: &[String]) -> bool {
 }
 
 /// The file's text once a run of `vectors` is written into the file that held `text`: the
-/// header, then every name it held and every vector that passed, once each, in the order of
-/// their names.
+/// header, then each name it held of a vector of the run, whatever that vector's result, and
+/// every vector that passed, once each, in the order of their names. A name of no vector of the
+/// run is dropped.
 #[must_use]
 pub fn written(text: &str, vectors: &[Vector]) -> String {
+    let run = of_the_run(vectors);
     let all: BTreeSet<String> = names(text)
         .into_iter()
         .map(|(_, name)| name)
+        .filter(|name| run.contains(name.as_str()))
         .chain(
             vectors
                 .iter()
@@ -95,4 +110,9 @@ pub fn written(text: &str, vectors: &[Vector]) -> String {
         out.push('\n');
     }
     out
+}
+
+/// The name of each vector of a run, whatever its result.
+fn of_the_run(vectors: &[Vector]) -> BTreeSet<&str> {
+    vectors.iter().map(|vector| vector.name.as_str()).collect()
 }

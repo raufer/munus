@@ -2,20 +2,22 @@
 //! The conformance kit: every vector under `spec/vectors/`, replayed against
 //! the kernel's driver by the tool `replay`, as `cargo run -p replay` starts
 //! it in the build that the tests made, held to the floor under it,
-//! `spec/passed.txt`: the vectors that pass, which only grows.
+//! `spec/passed.txt`: the vectors that pass, from which a name leaves only
+//! with its vector.
 //!
 //! The replayer prints each vector that failed as a finding in the
 //! repository's form, `[replay] path:line: what — fix: how`, and each breach
 //! of the floor the same way: a vector the floor names that is now out of
-//! scope, and a vector that passes and that the floor does not name. A vector
-//! out of scope that the floor does not name is no finding. The stage reads
-//! those lines back, and its note gives the replayer's counts of what passed,
-//! failed and was out of scope.
+//! scope, a vector that passes and that the floor does not name, and a name
+//! of no vector. A vector out of scope that the floor does not name is no
+//! finding. The stage reads those lines back, and its note gives the
+//! replayer's counts of what passed, failed and was out of scope.
 //!
 //! Against the change's base, the stage holds the floor itself: a name the
-//! base held that is gone while its vector is still under `spec/vectors/`,
-//! and a floor of fewer names than the base's, are each a finding. No
-//! trailer admits either.
+//! base held that is gone while its vector is still under `spec/vectors/` is
+//! a finding, and no trailer admits it. A name gone with its vector, renamed
+//! or retired, is none. A vector is named here by its file, and by its head
+//! in the replayer, which refuses a vector whose two names differ.
 //!
 //! It runs for a change to the vectors, to the floor, to the replayer, to the
 //! kernel whose driver it is, or to the workspace's build.
@@ -173,17 +175,16 @@ fn against_the_base(context: &Context, system: &dyn System) -> Outcome {
 }
 
 /// Returns the findings of a floor that names `now` against a base that
-/// named `base`, where `held` names the vectors under `spec/vectors/`: each
-/// name the base held that is gone while its vector is held, and a floor of
-/// fewer names than the base's.
+/// named `base`, where `held` names the vectors under `spec/vectors/`: one
+/// for each name the base held that is gone while its vector is held. A name
+/// gone with its vector is none, however many go.
 #[must_use]
 pub fn shrunk(
     base: &BTreeSet<String>,
     now: &BTreeSet<String>,
     held: &BTreeSet<String>,
 ) -> Vec<Finding> {
-    let mut found: Vec<Finding> = base
-        .iter()
+    base.iter()
         .filter(|name| !now.contains(*name) && held.contains(*name))
         .map(|name| {
             Finding::new(
@@ -193,22 +194,8 @@ pub fn shrunk(
                 &format!(
                     "The vector `{name}` was named at the base, and the file names it no longer, while `{VECTORS}/{name}.jsonl` still holds it"
                 ),
-                "Name it again: a vector that passed stays passed, and the file only grows",
+                "Name it again: a vector that passed stays passed, and a name leaves the file only with its vector",
             )
         })
-        .collect();
-    if now.len() < base.len() {
-        found.push(Finding::new(
-            LINT,
-            PASSED,
-            1,
-            &format!(
-                "The file names {} vectors, and the base named {}",
-                now.len(),
-                base.len()
-            ),
-            "Name again each vector that the base named, under its name in `spec/vectors/`: the file only grows",
-        ));
-    }
-    found
+        .collect()
 }
