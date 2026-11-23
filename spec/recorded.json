@@ -4354,10 +4354,31 @@
   }
  },
  {
+  "test": "tests/test_scenarios.py::test_a_capacity_may_be_named_by_its_holds_id",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_a_capacity_may_be_named_by_its_holds_id": 8
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_a_child_task_stays_open_when_the_task_it_was_sent_under_ends",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_a_child_task_stays_open_when_the_task_it_was_sent_under_ends": 11
+  }
+ },
+ {
   "test": "tests/test_scenarios.py::test_a_cost_on_a_task_handed_and_not_taken_is_refused_and_lands_no_take",
   "status": "recorded",
   "vectors": {
    "test_scenarios__test_a_cost_on_a_task_handed_and_not_taken_is_refused_and_lands_no_take": 12
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_a_crossing_is_told_to_the_two_holders_alone",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_a_crossing_is_told_to_the_two_holders_alone": 9
   }
  },
  {
@@ -4382,10 +4403,24 @@
   }
  },
  {
+  "test": "tests/test_scenarios.py::test_a_holds_generation_never_repeats_at_its_seat",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_a_holds_generation_never_repeats_at_its_seat": 9
+  }
+ },
+ {
   "test": "tests/test_scenarios.py::test_a_late_courier_runs_a_questions_clock_again_and_then_expires_the_task_in_one_pass",
   "status": "recorded",
   "vectors": {
    "test_scenarios__test_a_late_courier_runs_a_questions_clock_again_and_then_expires_the_task_in_one_pass": 13
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_a_long_names_nearest_values_set_no_character_aside",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_a_long_names_nearest_values_set_no_character_aside": 8
   }
  },
  {
@@ -4410,6 +4445,20 @@
   }
  },
  {
+  "test": "tests/test_scenarios.py::test_a_read_of_a_hold_whose_holder_nobody_attends_is_answered_whole",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_a_read_of_a_hold_whose_holder_nobody_attends_is_answered_whole": 9
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_a_record_over_a_task_is_named_by_its_entry_and_read",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_a_record_over_a_task_is_named_by_its_entry_and_read": 6
+  }
+ },
+ {
   "test": "tests/test_scenarios.py::test_a_revoked_principal_takes_nothing_again",
   "status": "recorded",
   "vectors": {
@@ -4431,6 +4480,13 @@
   }
  },
  {
+  "test": "tests/test_scenarios.py::test_a_sends_declared_holds_no_budget_which_is_its_tasks",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_a_sends_declared_holds_no_budget_which_is_its_tasks": 7
+  }
+ },
+ {
   "test": "tests/test_scenarios.py::test_a_tasks_own_deadline_does_not_run_while_its_question_is_open",
   "status": "recorded",
   "vectors": {
@@ -4442,6 +4498,13 @@
   "status": "recorded",
   "vectors": {
    "test_scenarios__test_a_turn_pulled_at_a_seat_that_parties_hold_is_not_open_at_the_agents_seat": 12
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_an_act_is_made_under_the_exact_hold_of_its_seat_else_under_the_one_taken_first",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_an_act_is_made_under_the_exact_hold_of_its_seat_else_under_the_one_taken_first": 17
   }
  },
  {
@@ -4480,10 +4543,31 @@
   }
  },
  {
+  "test": "tests/test_scenarios.py::test_an_interval_of_seats_is_over_numbers_up_to_its_last",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_an_interval_of_seats_is_over_numbers_up_to_its_last": 10
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_an_offer_of_a_seat_stands_after_its_take",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_an_offer_of_a_seat_stands_after_its_take": 6
+  }
+ },
+ {
   "test": "tests/test_scenarios.py::test_attend_completes_no_task_that_was_given_back_after_its_fetch",
   "status": "recorded",
   "vectors": {
    "test_scenarios__test_attend_completes_no_task_that_was_given_back_after_its_fetch": 16
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_equal_nearest_values_come_in_descending_canonical_form_and_one_form_keeps_its_first_name",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_equal_nearest_values_come_in_descending_canonical_form_and_one_form_keeps_its_first_name": 13
   }
  },
  {
@@ -4548,6 +4632,13 @@
   "status": "recorded",
   "vectors": {
    "test_scenarios__test_the_limit_for_a_pair_counts_seats": 8
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_the_overruns_of_one_step_follow_their_budgets_in_the_order_given_then_their_meters",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_the_overruns_of_one_step_follow_their_budgets_in_the_order_given_then_their_meters": 18
   }
  },
  {

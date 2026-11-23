@@ -105,9 +105,11 @@ def witness(w, principal, as_seat, tid, capacity=None):
         last = t["custody"][-1] if t["custody"] else None
         if last and as_seat == (w.bindings[last["binding"]]["role"], w.bindings[last["binding"]]["region"]):
             w.refuse("not_distinct")
-    w.entry(as_seat, ("witness", tid))
+    e = w.entry(as_seat, ("witness", tid))
     from .tasks import _made
-    w.evidence.append(dict(kind="record", task=tid, witness=principal, id=_made(w, "r"), audience=set(), rev=w.rev))
+    rid = _made(w, "r")
+    w.evidence.append(dict(kind="record", task=tid, witness=principal, id=rid, audience=set(), rev=w.rev))
+    e["effects"].append(dict(kind="record", id=rid))   # §1.1: every fact the entry made, so the record can be read
     return w
 
 

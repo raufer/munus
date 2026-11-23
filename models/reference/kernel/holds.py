@@ -284,7 +284,9 @@ def judge_take(w, principal, name, region, as_seat=None, units=1, offered=False,
 
 def commit_take(w, v):
     name, region = v["name"], v["region"]
-    seat_gen = 1 + sum(1 for b in w.bindings.values() if (b["role"], b["region"]) == (name, region))
+    # §3.3 rule 3: one more than the highest generation begun at the seat, a new start's included, so that a
+    # generation never repeats there and a former holder presenting it is fenced.
+    seat_gen = 1 + max((b["gen"] for b in w.bindings.values() if (b["role"], b["region"]) == (name, region)), default=0)
     was = (w.__dict__.get("_seat"), w.__dict__.get("_capacity"))
     if isinstance(v["holder"], str):                  # §2: a take in a principal's own name is made as the seat it takes
         w._seat, w._capacity = (name, region), None
