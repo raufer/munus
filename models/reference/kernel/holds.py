@@ -219,6 +219,13 @@ def _named_hold(w, b, names):
     return False
 
 
+def admitted(w):
+    """Returns `w`, an act's world that it returns admitted with no entry of its own, without what fell due on its way
+    (§1.1): a later act refused on it carries none of that."""
+    w.__dict__.pop("after_due", None)
+    return w
+
+
 def apply_due(w, names=None):
     w.__dict__.pop("after_due", None)
     for n in names or ():                             # §1.1: a refusal is counted by its author

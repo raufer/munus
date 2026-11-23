@@ -128,6 +128,7 @@ class World:
             effects.setdefault("id", "%s:%s:%d:%d" % (act[0], act[1] if len(act) > 1 else "", self.G, seen[k]))   # §8.2
         elif author != PLANE:
             effects.pop("due", None)                  # §1.1: only a reaction says when it was due; an act says nothing else
+            self.__dict__.pop("after_due", None)      # §1.1: an act recorded is admitted; what fell due on its way stands
         self.rev += 1
         self.outside["max_rev"] = max(self.outside["max_rev"], self.rev)
         from .entry import shape
@@ -140,10 +141,7 @@ class World:
         self.refusals[code] = self.refusals.get(code, 0) + 1   # counted; no entry, no revision
         key = (code, rule, self.__dict__.get("_author"))      # §1.1: by code, by the rule, and by author
         self.refusals[key] = self.refusals.get(key, 0) + 1
-        # §1.1: the ends recorded on its own act's way stay. A state that an earlier act left, refused while no act is
-        # under way on it, carries none of that act's: nothing fell due on this one's way.
-        due = self.__dict__.get("after_due") if self.__dict__.get("_author") is not None else None
-        raise Refused(code, world=due, rule=rule, **details)
+        raise Refused(code, world=self.__dict__.get("after_due"), rule=rule, **details)
 
     def serve(self, seat, kind, ref):
         """Advance a seat's head in the step that records the thing."""

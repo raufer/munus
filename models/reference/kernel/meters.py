@@ -141,7 +141,7 @@ def send_under(w, principal, as_seat, to, content, budget, parent=None, clause=N
     in force (`clause`) covers it as any send that says something (§6.4)."""
     w = w.clone()
     m = _m(w)
-    from .holds import apply_due, check_seat
+    from .holds import admitted, apply_due, check_seat
     from .tasks import commit_send, judge_send
     if not (kw.get("id") and (principal, as_seat, kw["id"]) in w.ids):   # §8.1: a retry first, then the seat, then step 4
         check_seat(w, principal, as_seat)
@@ -150,7 +150,7 @@ def send_under(w, principal, as_seat, to, content, budget, parent=None, clause=N
     v = judge_send(w, principal, as_seat, to, content, parent=parent, budgeted=True,
                    budget_part=tuple(sorted(budget.items())), **kw)
     if "known" in v:
-        return w, commit_send(w, v)                    # a retry under its id: what was recorded, and nothing drawn
+        return admitted(w), commit_send(w, v)          # a retry under its id: what was recorded, and nothing drawn
     if v["joins"]:
         w.refuse("budget_without_task", budget=dict(budget))   # a joined message opens no task to carry one (§1.5)
     cause = v["cause"]

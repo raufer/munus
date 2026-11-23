@@ -6,7 +6,7 @@ A message about an open task, by one of its two parties, joins that task and ope
 A send may ask for several copies at a seat, and may carry a line that closes them as one set.
 """
 from . import guards as G
-from .holds import acts_as, apply_due, check_seat, work
+from .holds import acts_as, admitted, apply_due, check_seat, work
 from .world import PLANE, Refused, OWNER
 
 FINAL = ("attended", "answered", "reported")          # how a custodian's part ends well
@@ -639,7 +639,7 @@ def take_task(w, principal, tid, via="door"):
         w.refuse("not_holder", seat=t["to"])
     c = _custodian(t)
     if c and c["principal"] == principal:
-        return w                                       # a repeated hand: taken once
+        return admitted(w)                             # a repeated hand: taken once
     if c and principal in t.get("offers", ()):         # §3.3 rule 1: a transfer's offer, landed by its taker's take
         c["outcome"] = "handed"
         t["offers"].discard(principal)
@@ -1137,7 +1137,7 @@ def apply_plan(w, principal, as_seat, digest):
             w.entry(PLANE, ("end", p["gid"], r.code))
             w.serve(as_seat, "ending", p["gid"])      # what it held is released with it (§1.5)
         w.plans.pop((as_seat, digest))
-        return w, None
+        return admitted(w), None
     w = w2
     if g is not None:
         w.gated[p["gid"]]["state"] = "passed"

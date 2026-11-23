@@ -6,7 +6,7 @@ is a record over one exact digest. A clause that reads a judged kind keeps three
 it starts in `log`, and what silence does is declared. With the judging seat empty, a judged gate is an
 approval gate, held by the party that the seat's `vacant` names.
 """
-from .holds import acts_as, apply_due, check_seat
+from .holds import acts_as, admitted, apply_due, check_seat
 from .tasks import _open, commit_send, judge_send, read_again
 from .world import PLANE
 
@@ -130,7 +130,7 @@ def record(w, principal, as_seat, kind, digest, belief, by):
     if old is not None:
         if old["belief"] != belief:
             w.refuse("id_conflict")                          # another belief under one id (clause 3)
-        return w                                             # made again from its own log: nothing new
+        return admitted(w)                                   # made again from its own log: nothing new
     w.entry(as_seat, ("witness", kind, digest), belief=belief, by=by)
     j["records"][key] = dict(kind=kind, over=digest, belief=belief, by=by, witness=principal, seat=as_seat,
                              rev=w.rev, override=False)
@@ -166,7 +166,7 @@ def send(w, principal, as_seat, to, content, clause, **kw):
     apply_due(w, {("principal", principal)} | {x for x in (kw.get("about"), kw.get("capacity")) if x})
     v = judge_send(w, principal, as_seat, to, content, **kw)
     if "known" in v:
-        return w, commit_send(w, v)
+        return admitted(w), commit_send(w, v)
     after = cover(w, v, clause, principal)
     ref = commit_send(w, v)
     after(ref)
