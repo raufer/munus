@@ -5,7 +5,7 @@
 //! the silence of a lease that work breaks again. A refused act and a late completion keep none.
 
 use munus_kernel::acts::rule::Rule;
-use munus_kernel::acts::{Canceling, Releasing, Stated, Taking};
+use munus_kernel::acts::{Answering, Canceling, Releasing, Stated, Taking};
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::on::{Refuse, Report};
 use munus_kernel::saying::send::{Addressed, Send};
@@ -230,7 +230,7 @@ fn taken() -> (World, Id) {
 #[test]
 fn each_act_of_a_task_s_holder_under_a_binding_is_work_under_it() {
     let acts = [
-        Stated::Answer(one()),
+        Stated::Answer(Answering::Task(one())),
         Stated::Report(Report {
             task: one(),
             completion: true,

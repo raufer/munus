@@ -426,7 +426,7 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
 /// - the open set reads open, with no ending, detail or reason, and its line `{"n": 2}`.
 #[test]
 fn a_set_s_read_and_its_head_are_written_in_the_kit_s_words() {
-    use kernel::shape::saying::{Counted, Ending, Line, Open, Rest, Set, SetDefault, Tally};
+    use kernel::shape::saying::{Counted, Ending, Line, Of, Open, Rest, Set, SetDefault, Tally};
     let tally = Tally {
         served: vec![Id("task-1".to_owned()), Id("task-2".to_owned())],
         counted: Counted::Principals(vec![
@@ -445,7 +445,7 @@ fn a_set_s_read_and_its_head_are_written_in_the_kit_s_words() {
             rest,
             default,
             deadline: Time(50),
-            copies: vec![Id("task-1".to_owned()), Id("task-2".to_owned())],
+            of: Of::Copies(vec![Id("task-1".to_owned()), Id("task-2".to_owned())]),
             tally,
         })
     };

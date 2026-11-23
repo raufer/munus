@@ -7,7 +7,7 @@
 //! case's fields are its section's: a `take` of a seat's, a `release`'s and a `revoke`'s of a hold
 //! in `seats`, a `send`'s and every act on a task's in `saying`, a `rule`'s in [`rule`]. A word
 //! that acts on more than one kind of thing names its target as a closed sum: [`Taking`],
-//! [`Releasing`], [`Revoking`], [`Canceling`].
+//! [`Releasing`], [`Revoking`], [`Canceling`], [`Asking`], [`Answering`].
 
 pub mod rule;
 
@@ -15,6 +15,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::saying::amend::Amend;
+use crate::saying::ask::{Addition, Answer, Ask};
 use crate::saying::cost::Cost;
 use crate::saying::on::{Refuse, Report};
 use crate::saying::parent::Said as Turned;
@@ -56,10 +57,12 @@ pub enum Stated {
     Take(Taking),
     /// A `send`, to one seat or to a selection.
     Send(Send),
+    /// An `ask`, or an addition to one by an `ask` naming its set.
+    Ask(Asking),
     /// A `report` on a task.
     Report(Report),
-    /// An `answer` of a task, by the task's id.
-    Answer(Id),
+    /// An `answer`, of a task or of an ask.
+    Answer(Answering),
     /// A `refuse` of a task.
     Refuse(Refuse),
     /// A `cancel`, of what it names.
@@ -88,6 +91,26 @@ pub enum Taking {
     Task(Id),
     /// The amendment offered of a task, by the task's id.
     Amendment(Id),
+}
+
+/// What an `ask` states (§4.7, §7): an ask, which opens its set; or an addition to the expected set
+/// of one, by an `ask` naming its set.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Asking {
+    /// An ask.
+    Ask(Ask),
+    /// An addition to an ask.
+    Addition(Addition),
+}
+
+/// What an `answer` answers (§4.3, §4.7): a word that acts on more than one kind of thing names its
+/// target as a closed sum.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Answering {
+    /// A task, by its id: a joined message that also ends it.
+    Task(Id),
+    /// An ask, by its set's id, with the kind of the answer: it counts in the ask.
+    Set(Answer),
 }
 
 /// What a `witness` records (§1.2, §1.5, §5).
@@ -147,6 +170,7 @@ impl Stated {
             Self::Rule(_) => Act::Rule,
             Self::Take(_) => Act::Take,
             Self::Send(_) => Act::Send,
+            Self::Ask(_) => Act::Ask,
             Self::Report(_) => Act::Report,
             Self::Answer(_) => Act::Answer,
             Self::Refuse(_) => Act::Refuse,
@@ -162,7 +186,8 @@ impl Stated {
 
     /// Returns what the act's entry records of what it stated alone (§1.1): a role's name for a
     /// `rule` that declares it, a seat's role and point for a `take` of a seat, the address and
-    /// what it said of its turn for a `send`, the deadline for an `amend`, the turn for an
+    /// what it said of its turn for a `send`, the seat it is to and its turn for an `ask` and
+    /// `add` for an addition to one, the deadline for an `amend`, the turn for an
     /// `attend`, and how a hold ended for a `release` and a `revoke` of one (§1.1's table). What
     /// the plane decides of an act on a task, its taker, its ending or who recorded a cost, the
     /// act's own decider adds where it records it.
@@ -180,17 +205,20 @@ impl Stated {
             ],
             Self::Send(send) => {
                 if let Some(turn) = &send.turn {
-                    let said = match turn {
-                        Turned::Turn(name) => name.clone(),
-                        Turned::None => Name("none".into()),
-                    };
-                    fields.push((Name("turn".into()), Said::Name(said)));
+                    fields.push((Name("turn".into()), Said::Name(turned(turn))));
                 }
                 vec![match &send.to {
                     Addressed::Seat(seat) => Said::Seat(seat.clone()),
                     Addressed::Selection(seats) => Said::Seats(seats.clone()),
                 }]
             }
+            Self::Ask(Asking::Ask(ask)) => {
+                if let Some(turn) = &ask.turn {
+                    fields.push((Name("turn".into()), Said::Name(turned(turn))));
+                }
+                vec![Said::Seat(ask.to.clone())]
+            }
+            Self::Ask(Asking::Addition(_)) => vec![Said::Name(Name("add".into()))],
             Self::Amend(amend) => vec![Said::Number(
                 i64::try_from(amend.deadline.0).unwrap_or(i64::MAX),
             )],
@@ -216,5 +244,14 @@ impl Stated {
             fields,
             ..Declared::default()
         }
+    }
+}
+
+/// Returns the name an act's entry records for what it said of its turn (§1.1): the turn's name, or
+/// `none` where it said it is under none.
+fn turned(turn: &Turned) -> Name {
+    match turn {
+        Turned::Turn(name) => name.clone(),
+        Turned::None => Name("none".into()),
     }
 }

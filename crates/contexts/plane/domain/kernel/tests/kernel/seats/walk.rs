@@ -96,6 +96,7 @@ impl Walk {
             )
             | Stated::Rule(_)
             | Stated::Send(_)
+            | Stated::Ask(_)
             | Stated::Release(_)
             | Stated::Revoke(_)
             | Stated::Report(_)

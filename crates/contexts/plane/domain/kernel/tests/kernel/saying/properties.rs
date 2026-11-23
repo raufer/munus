@@ -12,7 +12,7 @@ use munus_kernel::shape::envelope::{Label, Said};
 use munus_kernel::shape::ledger::{Entry, Fact, Id};
 use munus_kernel::shape::machine::Reaction;
 use munus_kernel::shape::parties::{Author, Party};
-use munus_kernel::shape::saying::{Counted, Message, Set};
+use munus_kernel::shape::saying::{Counted, Message, Of, Set};
 use munus_kernel::shape::task::{History, Task};
 use munus_kernel::shape::turn::Item;
 
@@ -273,8 +273,12 @@ pub fn p6(before: &State, after: &State) -> Result<(), String> {
             continue;
         };
         let (sender, counted, copies, closed) = match found {
-            Set::Open(open) => (&open.sender, &open.tally.counted, &open.copies, false),
-            Set::Closed(was) => (&was.sender, &was.tally.counted, &was.copies, true),
+            Set::Open(open) => (&open.sender, &open.tally.counted, &open.of, false),
+            Set::Closed(was) => (&was.sender, &was.tally.counted, &was.of, true),
+        };
+        let copies = match copies {
+            Of::Copies(copies) => copies.as_slice(),
+            Of::Ask(_) => &[],
         };
         let twice = match counted {
             Counted::Principals(principals) => {
@@ -282,6 +286,10 @@ pub fn p6(before: &State, after: &State) -> Result<(), String> {
             }
             Counted::Addresses(addresses) => {
                 addresses.iter().collect::<BTreeSet<_>>().len() != addresses.len()
+            }
+            Counted::Answers(answers) => {
+                let principals = answers.iter().map(|(principal, _)| principal);
+                principals.collect::<BTreeSet<_>>().len() != answers.len()
             }
         };
         if twice {

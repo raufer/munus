@@ -19,7 +19,7 @@ use crate::saying::task;
 use crate::shape::ask::Fault;
 use crate::shape::ledger::{Fact, Id, Time};
 use crate::shape::parties::Principal;
-use crate::shape::saying::{Closed, Counted, Ending, Line, Open, Rest, Set, Tally};
+use crate::shape::saying::{Closed, Counted, Ending, Line, Of, Open, Rest, Set, Tally};
 use crate::shape::seats::Seat;
 use crate::shape::task::{Changed, Ending as Ended, Task};
 
@@ -96,7 +96,7 @@ pub fn opened(opening: Opening, closing: Closing, deadline: Time) -> Set {
         rest: closing.rest,
         default: closing.default,
         deadline,
-        copies,
+        of: Of::Copies(copies),
         tally: Tally {
             served: Vec::new(),
             counted,
@@ -127,18 +127,21 @@ pub fn told(mut set: Set, copy: &Task) -> Set {
                     addresses.push(counted);
                 }
             }
+            // An ask opens no copy: what it counts is its answers, which `saying::ask` keeps.
+            Counted::Answers(_) => {}
         }
     }
     set
 }
 
-/// Returns how many count towards a set's line: its distinct principals, or its addresses, each
-/// with its principal (§4.7).
+/// Returns how many count towards a set's line: its distinct principals, its addresses, each with
+/// its principal, or the principals that answered an ask (§4.7).
 #[must_use]
 pub const fn count(counted: &Counted) -> usize {
     match counted {
         Counted::Principals(principals) => principals.len(),
         Counted::Addresses(addresses) => addresses.len(),
+        Counted::Answers(answers) => answers.len(),
     }
 }
 
@@ -161,20 +164,30 @@ fn completed_by(copy: &Task) -> Option<&Principal> {
 }
 
 /// Returns how an open set closes now, its copies as `copies` holds them: `completed` where its
-/// line is met; `refused`, with its default, where every copy has ended and it was not, which never
-/// happens under `none`; none while neither holds, and for a set that has closed (§4.7).
+/// line is met, over its copies or an ask's expected set; for copies, `refused`, with its default,
+/// where every copy has ended and it was not, which never happens under `none`; none while neither
+/// holds, and for a set that has closed. An ask is never refused: it runs to its deadline (§4.7).
 #[must_use]
 pub fn closes(set: &Set, copies: &[Task]) -> Option<Ending> {
     let open = match set {
         Set::Open(open) => open,
         Set::Closed(_) => return None,
     };
-    let needed = needed(open.line, open.copies.len());
+    let size = match &open.of {
+        Of::Copies(ids) => ids.len(),
+        Of::Ask(asked) => asked.expected.len(),
+    };
+    let needed = needed(open.line, size);
     if needed.is_some_and(|needed| count(&open.tally.counted) >= needed) {
         return Some(Ending::Completed);
     }
-    let ended = copies.iter().all(|copy| !task::open(copy));
-    (ended && needed.is_some()).then_some(Ending::Refused(open.default))
+    match &open.of {
+        Of::Copies(_) => {
+            let ended = copies.iter().all(|copy| !task::open(copy));
+            (ended && needed.is_some()).then_some(Ending::Refused(open.default))
+        }
+        Of::Ask(_) => None,
+    }
 }
 
 /// Returns `set` closed at `now` with `ending`, what it counted standing as it is (§4.7).
@@ -193,7 +206,7 @@ pub fn closed(set: Set, ending: Ending, now: Time) -> Result<Set, Fault> {
             rest,
             default,
             deadline,
-            copies,
+            of,
             tally,
         }) => Ok(Set::Closed(Closed {
             id,
@@ -204,7 +217,7 @@ pub fn closed(set: Set, ending: Ending, now: Time) -> Result<Set, Fault> {
             rest,
             default,
             deadline,
-            copies,
+            of,
             tally,
             ended: now,
             ending,
@@ -223,8 +236,9 @@ pub const fn cancels(ending: Ending, rest: Rest) -> bool {
     }
 }
 
-/// Returns `set` with the answer of `principal` to a copy that had ended kept as late, which counts
-/// for nothing, whether the set is open or closed, as the reference model keeps it (§4.5, §4.7).
+/// Returns `set` with the answer of `principal` to a copy that had ended, or to an ask that had
+/// closed, kept as late, which counts for nothing, whether the set is open or closed, as the
+/// reference model keeps it (§4.5, §4.7).
 #[must_use]
 pub fn late(mut set: Set, principal: &Principal) -> Set {
     tally_mut(&mut set).late.push(principal.clone());
@@ -303,12 +317,21 @@ pub const fn sender(set: &Set) -> (&Seat, &Principal) {
     }
 }
 
-/// Returns a set's copies, in the order its send opened them.
+/// Returns a set's copies, in the order its send opened them; none for an ask.
 #[must_use]
 pub fn copies(set: &Set) -> &[Id] {
+    match held_for(set) {
+        Of::Copies(ids) => ids,
+        Of::Ask(_) => &[],
+    }
+}
+
+/// Returns what a set is held for: copies, or an ask.
+#[must_use]
+pub const fn held_for(set: &Set) -> &Of {
     match set {
-        Set::Open(open) => &open.copies,
-        Set::Closed(closed) => &closed.copies,
+        Set::Open(open) => &open.of,
+        Set::Closed(closed) => &closed.of,
     }
 }
 

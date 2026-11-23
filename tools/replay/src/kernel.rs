@@ -57,7 +57,7 @@ use kernel::admit::Admit;
 use kernel::ledger::{self, State};
 use kernel::project::{Project, Read, Seen, Thing};
 use kernel::shape::ask::{Answers, Asked, Decider, Verdict, decide};
-use kernel::shape::ledger::{Fact, Generation, Id, Meter, Name, Time};
+use kernel::shape::ledger::{Generation, Id, Meter, Name, Time};
 use serde_json::{Map, Value};
 
 use crate::driver::{Built, Driver, Fault, Observation};
@@ -329,9 +329,10 @@ pub fn verdict<A: Decider<Happened = Made, Output = Verdict>>(
 ) -> Result<Built<(Verdict, Handed)>, Fault> {
     let id = format!("act-{}", space.steps.saturating_add(1));
     let made = match spell::made(step, &space.start.space, &id) {
-        Built::Answered(made) => spell::aimed(made, |id| {
-            matches!(space.state.facts.get(id), Some(Fact::Message(_)))
-        }),
+        Built::Answered(made) => match spell::aimed(made, |id| space.state.facts.get(id)) {
+            Built::Answered(made) => made,
+            Built::NotBuilt(what) => return Ok(Built::NotBuilt(what)),
+        },
         Built::NotBuilt(what) => return Ok(Built::NotBuilt(what)),
     };
     if let Some(what) = differs::clause(space, &made) {

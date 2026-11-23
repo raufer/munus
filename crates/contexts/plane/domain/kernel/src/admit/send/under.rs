@@ -9,11 +9,11 @@ use crate::admit::entry::{refusal, refused};
 use crate::ledger::{budget, meter};
 use crate::parties::acting::Attending;
 use crate::saying::on;
-use crate::saying::parent::{self, Under};
+use crate::saying::parent::{self, Said, Under};
 use crate::saying::send::{self, Send};
 use crate::saying::stamp;
 use crate::shape::ask::{Fault, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Amount, Budget, Carried, Time};
+use crate::shape::ledger::{Amount, Budget, Carried, Id, Time};
 use crate::shape::machine::Values;
 use crate::shape::task::Task;
 
@@ -32,24 +32,10 @@ pub fn parent<'a>(
     now: Time,
     round: &mut Round<'a>,
 ) -> Result<Result<Option<&'a Task>, Verdict>, Stop> {
-    let registration = acting.registration();
-    let open = round.need::<kind::OpenTurn>((registration.id.clone(), acting.seat().clone()))?;
-    let named = match parent::under(send.turn.as_ref(), send.parent.as_ref(), open.as_ref()) {
-        Ok(Under::Nothing) => return Ok(Ok(None)),
-        Ok(Under::Turn(named)) => named,
-        Err(why) => return Ok(Err(refused(why.code(), None))),
-    };
-    let key = (registration.id.clone(), registration.generation, named);
-    let turn = round.need::<kind::Turn>(key)?;
-    let id = match parent::parent(turn.as_ref(), send.parent.as_ref(), now) {
-        Ok(Some(id)) => id,
+    let found = match turned(send.turn.as_ref(), send.parent.as_ref(), acting, now, round)? {
+        Ok(Some(found)) => found,
         Ok(None) => return Ok(Ok(None)),
-        Err(why) => return Ok(Err(refused(why.code(), None))),
-    };
-    let Some(found) = round.need::<kind::Task>(id)? else {
-        return Err(Stop::Fault(Fault(
-            "a parent its turn fetched that is not held",
-        )));
+        Err(refusal) => return Ok(Err(refusal)),
     };
     if !send.budget.is_empty() {
         let held = crate::saying::task::custody(found)
@@ -59,6 +45,42 @@ pub fn parent<'a>(
         }
     }
     Ok(Ok(Some(found)))
+}
+
+/// Returns the task an act that opens something is made under, from what it said of its turn,
+/// `turn`, and the parent it named, `named`, where it has a parent, or its refusal: §10's table in
+/// its order, and the turn its author's registration pulled under that name at its incarnation.
+///
+/// # Errors
+///
+/// As [`parent`].
+pub fn turned<'a>(
+    turn: Option<&Said>,
+    named: Option<&Id>,
+    acting: &Attending<'_>,
+    now: Time,
+    round: &mut Round<'a>,
+) -> Result<Result<Option<&'a Task>, Verdict>, Stop> {
+    let registration = acting.registration();
+    let open = round.need::<kind::OpenTurn>((registration.id.clone(), acting.seat().clone()))?;
+    let pulled = match parent::under(turn, named, open.as_ref()) {
+        Ok(Under::Nothing) => return Ok(Ok(None)),
+        Ok(Under::Turn(pulled)) => pulled,
+        Err(why) => return Ok(Err(refused(why.code(), None))),
+    };
+    let key = (registration.id.clone(), registration.generation, pulled);
+    let fetched = round.need::<kind::Turn>(key)?;
+    let id = match parent::parent(fetched.as_ref(), named, now) {
+        Ok(Some(id)) => id,
+        Ok(None) => return Ok(Ok(None)),
+        Err(why) => return Ok(Err(refused(why.code(), None))),
+    };
+    match round.need::<kind::Task>(id)? {
+        Some(found) => Ok(Ok(Some(found))),
+        None => Err(Stop::Fault(Fault(
+            "a parent its turn fetched that is not held",
+        ))),
+    }
 }
 
 /// What a send draws on each meter it names: the budget each of its tasks is given, stamped with

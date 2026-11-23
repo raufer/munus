@@ -105,6 +105,7 @@ impl Reached {
             | (Stated::Take(Taking::Task(_) | Taking::Amendment(_)), None)
             | (
                 Stated::Send(_)
+                | Stated::Ask(_)
                 | Stated::Revoke(_)
                 | Stated::Report(_)
                 | Stated::Answer(_)

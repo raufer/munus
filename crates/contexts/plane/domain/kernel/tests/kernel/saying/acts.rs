@@ -6,7 +6,7 @@
 mod copies;
 mod sets;
 
-use munus_kernel::acts::{Stated, Taking};
+use munus_kernel::acts::{Answering, Stated, Taking};
 use munus_kernel::saying::on::{Refuse, Report};
 use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::saying::task::{self, Position};
@@ -252,7 +252,7 @@ fn a_report_takes_a_task_on_and_a_completion_ends_it() {
 #[test]
 fn an_answer_joins_the_task_and_completes_it() {
     let mut world = sent(&seat("agent", "bo"));
-    let answered = by(&mut world, "bo", Stated::Answer(one()));
+    let answered = by(&mut world, "bo", Stated::Answer(Answering::Task(one())));
     assert_eq!(
         words(&answered),
         [
@@ -301,11 +301,15 @@ fn an_answer_joins_the_task_and_completes_it() {
         ]
     );
     assert_eq!(
-        by(&mut world, "cy", Stated::Answer(one())),
+        by(&mut world, "cy", Stated::Answer(Answering::Task(one()))),
         Ok(Err(refusal("not_custodian")))
     );
     assert_eq!(
-        words(&by(&mut world, "bo", Stated::Answer(one()))),
+        words(&by(
+            &mut world,
+            "bo",
+            Stated::Answer(Answering::Task(one()))
+        )),
         [(Act::Answer, vec![bare("late")])]
     );
 }

@@ -20,7 +20,7 @@ use crate::shape::ask::{Fault, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Bookmark, Carried, Entry, Fact, Id, Name, Outcome, Time};
 use crate::shape::machine::Reaction;
-use crate::shape::saying::{Ending, Set};
+use crate::shape::saying::{Ending, Of, Set};
 use crate::shape::task::{Canceled, Ending as Ended, Task};
 use crate::shape::turn::{Item, Served};
 use crate::time::deadline;
@@ -58,6 +58,18 @@ pub struct Closes {
     pub served: Vec<Served>,
     /// What each ending of a copy moves of each budget.
     pub budgets: Vec<Carried>,
+}
+
+impl Closes {
+    /// Returns the verdict of the act at `entry` whose step closes the set as this holds it (§1.1,
+    /// §8.2): admitted, the plane's entries right after it, with what they make, serve and move.
+    #[must_use]
+    pub fn after(self, entry: Entry) -> crate::shape::ask::Verdict {
+        let mut done = crate::admit::entry::admitted(entry, self.facts, self.served, None);
+        done.follows = self.entries;
+        done.budgets = self.budgets;
+        done
+    }
 }
 
 /// Returns what ending `found`, closed as `ends` holds it, makes of its set, where it is a copy
@@ -268,12 +280,17 @@ pub fn kept(id: &Id, round: &mut Round<'_>) -> Result<Set, Stop> {
 }
 
 /// Returns the copies of `found`, the tasks its root opened, as `moved` holds those that moved
-/// earlier in the step and the store holds the rest, in the order its send opened them.
+/// earlier in the step and the store holds the rest, in the order its send opened them; none for an
+/// ask, which opens no task, and whose root's copies are not asked.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where the copies of its root are not known.
 pub fn standing(found: &Set, moved: &[Task], round: &mut Round<'_>) -> Result<Vec<Task>, Stop> {
+    match set::held_for(found) {
+        Of::Copies(_) => {}
+        Of::Ask(_) => return Ok(Vec::new()),
+    }
     Ok(round
         .need::<kind::Copies>(set::root(found).clone())?
         .iter()

@@ -2,7 +2,7 @@
 //! P2, P4 and P6 held on walks of copies under a line, drawn from a seed, each step an act through
 //! admission over a space that answers from its own state (§4.7, §11).
 
-use munus_kernel::acts::{Canceling, Releasing, Stated, Taking};
+use munus_kernel::acts::{Answering, Canceling, Releasing, Stated, Taking};
 use munus_kernel::saying::on::{Refuse, Report};
 use munus_kernel::saying::task;
 use munus_kernel::shape::ledger::{Fact, Id, Time};
@@ -71,7 +71,7 @@ fn step(world: &mut World, seeded: &mut Seeded) {
             task,
             completion: true,
         }),
-        6 => Stated::Answer(task),
+        6 => Stated::Answer(Answering::Task(task)),
         7 | 8 => Stated::Refuse(Refuse { task, reason: None }),
         9 => Stated::Release(Releasing::Task(task)),
         10 => Stated::Cancel(Canceling::Task(task)),
@@ -86,6 +86,7 @@ fn step(world: &mut World, seeded: &mut Seeded) {
         Stated::Rule(_)
         | Stated::Take(_)
         | Stated::Send(_)
+        | Stated::Ask(_)
         | Stated::Report(_)
         | Stated::Answer(_)
         | Stated::Refuse(_)
