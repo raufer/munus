@@ -558,7 +558,7 @@ For an act by principal `p`, as seat `a`, in capacity `c`:
 4. **Apply what is due.** For every fact the act names, the author's own chain of holds included, and for every hold that covers a place the act would take, record first any end that has passed and any start whose time has come. What falls due elsewhere is the courier's (§8.2), and an act reads it as it stands.
 5. **Decide.** The capacity must be a live hold or grant of `a`. **[awaits the model]** Each generation the act names must be current. A power must exist for an act that needs one. A synopsis that the kind requires must be present and well formed (§1.2). Then the norms that match, slowest layer first, and each line gives `refuse`, `gate` or `log`. If any refuses, the act is refused.
 
-**Which refusal.** Admission stops at the first check that refuses, and returns that refusal alone. The checks come in the order of these steps: the id (step 2); the seat the act is made as, and then any lookup the act needs, an address, a name or a capacity (steps 3 and 5); then the rest of step 5. For an act that opens a task, the grammar's own checks then come in this order: the act's shape, in this order (a selection's repeated seats, then its size; copies against the seat's places; then its line, over a single copy before its number); its parent and its turn, by §10's table in its order, the hold of its parent where it states a budget, and hops last; the guards on messages, repeats, the rate, the burst and the limit for a pair, in that order; the caps on open tasks and the shares, address by address, each cap before its share; and its budget (§1.5). A charter's lines follow the grammar's, slowest layer first. A plan of a send is refused at its first refusal among the checks made when it is made, in the same order: its seat, its parent and turn as above, hops included, the guards on messages and its budget; its addresses' lookups, its shape and the caps are made at its pass; a plan of a change to a rule refuses nothing for what it finds, and its answer lists every finding, in the order of the layers and of the clauses within each. Otherwise, if any gates, the act is gated, and waits for all of them. A breach in `log` is recorded only where the act is admitted or gated. A take is decided the same way however it lands: by a reply at a door, by an explicit `take`, or by an act on a task that was handed.
+**Which refusal.** Admission stops at the first check that refuses, and returns that refusal alone. The checks come in the order of these steps: the id (step 2); the seat the act is made as, and then any lookup the act needs, an address, a name or a capacity (steps 3 and 5); then the rest of step 5. An answer naming a set checks what the set is, and its member seat with attendance, before step 3. For an act that opens a task, the grammar's own checks then come in this order: the act's shape, in this order (a selection's repeated seats, then its size; copies against the seat's places; then its line, over a single copy before its number); its parent and its turn, by §10's table in its order, the hold of its parent where it states a budget, and hops last; the guards on messages, repeats, the rate, the burst and the limit for a pair, in that order; the caps on open tasks and the shares, address by address, each cap before its share; and its budget (§1.5). A charter's lines follow the grammar's, slowest layer first. A plan of a send is refused at its first refusal among the checks made when it is made, in the same order: its seat, its parent and turn as above, hops included, the guards on messages and its budget; its addresses' lookups, its shape and the caps are made at its pass; a plan of a change to a rule refuses nothing for what it finds, and its answer lists every finding, in the order of the layers and of the clauses within each. Otherwise, if any gates, the act is gated, and waits for all of them. A breach in `log` is recorded only where the act is admitted or gated. A take is decided the same way however it lands: by a reply at a door, by an explicit `take`, or by an act on a task that was handed.
 6. **Commit.** In one serialisable step: the entry, the facts, the measures and the heads. Answer `ok` only when the entry will survive a failover.
 
 Serving and audit are not steps of admission. They follow the ledger by cursor and never fail an act.
@@ -568,7 +568,7 @@ Serving and audit are not steps of admission. They follow the ledger by cursor a
 | Code | Refused under | Its case, where no sentence says |
 |---|---|---|
 | `absence_unstated` | §6.6 | no act: a read of a measure grouped by a field that states no `absent`, where an open task of the kind lacks the field |
-| `answer_a_copy` | §4.7 |  |
+| `answer_a_copy` | §4.7, §8.1 |  |
 | `binding_unstated` | §6.6 |  |
 | `budget_without_task` | §1.5 |  |
 | `built_in` | §1.5 |  |
@@ -599,7 +599,7 @@ Serving and audit are not steps of admission. They follow the ledger by cursor a
 | `no_such_call` | §8.4 |  |
 | `no_such_fact` | §4.3 |  |
 | `no_such_turn` | §4.6, §10 |  |
-| `not_asked` | §4.7 |  |
+| `not_asked` | §4.7, §8.1 |  |
 | `not_custodian` | §1.5, §8.1, §10 |  |
 | `not_distinct` | §6.3 |  |
 | `not_eligible` | §3.1, §3.2 |  |

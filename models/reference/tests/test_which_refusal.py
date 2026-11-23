@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Which refusal an act gets when it breaks several checks (§8.1): the id first; then the seat acted as; the lookups;
 the act's own shape; its parent and turn (§10), the guard on hops last among them; the guards on messages, repeats,
-the rate, the burst and the limit for a pair, in that order; the caps; and the budget (§1.5). Admission stops at the
+the rate, the burst and the limit for a pair, in that order; the caps; and the budget (§1.5). An answer naming a set
+checks what the set is, and its member seat with attendance, before the seat acted as. Admission stops at the
 first that refuses. Each test breaks two neighbouring checks and is refused by the first."""
 import pytest
 
@@ -163,3 +164,61 @@ def test_a_plan_is_refused_by_hops_when_it_is_made():
     w, _ = space(hops=1)
     w, t = under_a_turn(w)
     assert code(T.plan_send, w, "bo", BO, [CY, ANA], "onward", turn="u") == "hops"
+
+
+# ---- an answer naming a set checks what the set is, and its member seat with attendance, before step 3 (§8.1) ----
+def test_an_answer_naming_a_set_as_a_seat_its_author_does_not_attend_or_as_none_is_refused_for_the_set():
+    """An answer naming a set, made as a seat its author does not attend or as no seat, is refused for what the set
+    is, or for the member seat it names.
+
+    Scenario: ana, bo and cy attend their agents' seats, and bo's holds `review/space`, of two places. ana sends two
+    copies to `review/space` under the line `one`, which opens a set of copies, and asks `agent/bo`, expecting
+    `agent/bo` and `agent/cy`. cy answers the set of copies as `agent/bo`, a seat cy does not attend; answers the ask
+    as `agent/zed`, a seat cy does not attend and no member of its expected set; and answers the ask stating no seat
+    (§4.7, §8.1).
+
+    Expected behavior:
+    - the answer of the set of copies is refused `answer_a_copy`;
+    - the answer of the ask as `agent/zed` is refused `not_asked`;
+    - the answer of the ask that states no seat is refused `not_asked`.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=2, eligible="any")
+    for p in ("ana", "bo", "cy"):
+        w, _ = S.take(w, p, "agent", p)
+    w, _ = S.take(w, "bo", "review", "space", as_seat=BO)
+    w, copies = S.send(w, "ana", ANA, SEAT, "one of two", copies=2, line={"n": 1})
+    w, asked = S.ask(w, "ana", ANA, BO, "which?", expected=[BO, CY], line={"n": "all"})
+    assert code(S.answer, w, "cy", copies, as_seat=BO) == "answer_a_copy"
+    assert code(S.answer, w, "cy", asked, as_seat=("agent", "zed")) == "not_asked"
+    assert code(S.answer, w, "cy", asked) == "not_asked"
+
+
+def test_an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refused_for_the_set():
+    """An answer naming a set, made as a seat whose registration ends on the act's way, is refused for what the set
+    is, or for the member seat it names.
+
+    Scenario: `runner` declared, whose seats are its keys, with a lease of 100 seconds that work or a heartbeat breaks;
+    ana and bo attend their agents' seats, bo's holds `review/space`, of two places, and cy registers `runner/cy`. ana
+    sends two copies to `review/space` under the line `one`, and asks `agent/bo`, expecting `agent/bo` alone. At 200
+    seconds, with no courier since, cy answers the set of copies as `runner/cy`, and the ask as `runner/cy`, no member
+    of its expected set (§4.7, §8.1).
+
+    Expected behavior:
+    - the answer of the set of copies is refused `answer_a_copy`;
+    - the answer of the ask is refused `not_asked`.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=2, eligible="any")
+    w = S.rule(w, "owner", "role", "runner", scope="key", eligible="any", lease=100)
+    for p in ("ana", "bo"):
+        w, _ = S.take(w, p, "agent", p)
+    w, _ = S.take(w, "bo", "review", "space", as_seat=BO)
+    w, _ = S.take(w, "cy", "runner", "cy")
+    w, copies = S.send(w, "ana", ANA, SEAT, "one of two", copies=2, line={"n": 1})
+    w, asked = S.ask(w, "ana", ANA, BO, "which?", expected=[BO], line={"n": "all"})
+    w = S.tick(w, 200)
+    assert code(S.answer, w, "cy", copies, as_seat=("runner", "cy")) == "answer_a_copy"
+    assert code(S.answer, w, "cy", asked, as_seat=("runner", "cy")) == "not_asked"

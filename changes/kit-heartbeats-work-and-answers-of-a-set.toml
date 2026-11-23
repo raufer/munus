@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-kind = "added"
+kind = "changed"
 breaks = false
-surfaces = ["kit"]
-text = "The conformance kit holds eight vectors more: a heartbeat on a binding is taken from any principal that attends the seat that holds it (§3.1, §3.2); an answer, a completion report, a refuse, a release and a take of an amendment are each work under the binding they are made under (§3.2); and an answer naming a set, made as a seat its author does not attend or as no seat, is refused for what the set is or for the member seat it names (§4.7, §8.1)."
+surfaces = ["specification", "kit"]
+text = "§8.1 says that an answer naming a set checks what the set is, and its member seat with attendance, before step 3, and its table of codes puts `answer_a_copy` and `not_asked` under §8.1 as well as §4.7. The conformance kit holds eight vectors more: a heartbeat on a binding is taken from any principal that attends the seat that holds it (§3.1, §3.2); an answer, a completion report, a refuse, a release and a take of an amendment are each work under the binding they are made under (§3.2); and an answer naming a set, made as a seat its author does not attend or as no seat, is refused for what the set is or for the member seat it names (§4.7, §8.1)."

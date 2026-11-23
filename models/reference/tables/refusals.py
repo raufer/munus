@@ -11,14 +11,14 @@ import pathlib
 KERNEL = pathlib.Path(os.path.dirname(os.path.abspath(__file__))).parent / "kernel"
 
 SECTION = {
-    "absence_unstated": "§6.6", "answer_a_copy": "§4.7", "binding_unstated": "§6.6", "budget_without_task": "§1.5",
+    "absence_unstated": "§6.6", "answer_a_copy": "§4.7, §8.1", "binding_unstated": "§6.6", "budget_without_task": "§1.5",
     "built_in": "§1.5", "cancel_the_root": "§4.7", "cannot_hand": "§3.3", "capacity_ended": "§2, §8.1",
     "closed": "§4.5, §8.1", "confidential_refuse_only": "§6.5", "fetch_unnamed": "§4.6", "field_required": "§6.6",
     "floor_needed": "§6.4", "full": "§3.3", "gated": "§4.5", "grant_ended": "§10", "hops": "§6.7",
     "id_conflict": "§8.1, §9", "judged_confers": "§6.4", "line_below_one": "§4.7", "line_over_one_copy": "§4.7",
     "line_past_copies": "§4.7", "more_copies_than_places": "§4.7", "negative_cost": "§1.5", "no_change": "§8.1",
     "no_offer": "§7", "no_power": "§8.1, §12", "no_such_call": "§8.4", "no_such_fact": "§4.3", "no_such_turn": "§4.6, §10",
-    "not_asked": "§4.7", "not_custodian": "§1.5, §8.1, §10", "not_distinct": "§6.3", "not_eligible": "§3.1, §3.2",
+    "not_asked": "§4.7, §8.1", "not_custodian": "§1.5, §8.1, §10", "not_distinct": "§6.3", "not_eligible": "§3.1, §3.2",
     "not_fetched": "§10", "not_granted": "§10", "not_held": "§4.6", "not_holder": "§2, §8.1", "not_owed": "§7",
     "not_set_aside": "§4.5", "not_the_grantor": "§6.3", "one_copy_each": "§4.7", "over_budget": "§1.5",
     "overrun": "§1.5", "own_act_only": "§4.4", "pair": "§6.7", "parent_unnamed": "§10", "parent_without_turn": "§10",

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Holds (§3): the token of a chain and the mark that orders nothing (§3.3, rule 3), a renewal and its generation
-(§3.3, rule 1), the places in force (§3.3, rule 2), a place's delay after a lapse (§3.2), and a seat that reads
-as vacant (§3.1)."""
+(§3.3, rule 1), the places in force (§3.3, rule 2), a place's delay after a lapse (§3.2), a seat that reads as
+vacant (§3.1), and what renews a lease: a heartbeat, and work under the hold (§3.1, §3.2)."""
 import pytest
 
 from kernel import holds as H, surface as S
@@ -268,3 +268,75 @@ def test_a_lease_lapses_when_its_silence_reaches_its_length_and_not_before():
     assert w.bindings[bid]["live"]
     w = H.courier(H.tick(w, 1))
     assert not w.bindings[bid]["live"] and w.bindings[bid]["ended_at"] == 5 and check(w) == []
+
+
+# ---- a heartbeat on a binding is taken from any principal that attends the seat that holds it (§3.1, §3.2) ----
+def test_a_heartbeat_on_a_binding_is_taken_from_any_principal_that_attends_the_seat_that_holds_it():
+    """A heartbeat on a binding is taken from any principal that attends the seat that holds it, and from no other; a
+    heartbeat on a registration, from its own principal alone.
+
+    Scenario: `agent` declared with two places, and `lock` and `runner`, the second's seats its keys, each with a lease
+    of 100 seconds that work or a heartbeat breaks. ana and bo each register `agent/k1`, and cy `agent/cy`; ana binds
+    `lock/x` as `agent/k1`, and registers `runner/r1`. At 60 seconds bo, who attends `agent/k1` and did not take the
+    binding, sends a heartbeat that names it, and one that names ana's registration of `runner/r1`; the courier
+    passes at 120 seconds. At 150 seconds cy, who attends no seat that holds the binding, sends a heartbeat that names
+    it, and the courier passes at 170 seconds (§3.1, §3.2).
+
+    Expected behavior:
+    - at 120 seconds the binding is live, 60 after bo's heartbeat;
+    - at 120 seconds ana's registration of `runner/r1` has lapsed, due at 100, which bo's heartbeat did not renew;
+    - at 170 seconds the binding has lapsed, due at 160, 100 after bo's heartbeat.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=2)
+    w = S.rule(w, "owner", "role", "lock", eligible="any", lease=100)
+    w = S.rule(w, "owner", "role", "runner", scope="key", eligible="any", lease=100)
+    for p, point in (("ana", "k1"), ("bo", "k1"), ("cy", "cy")):
+        w, _ = S.take(w, p, "agent", point)
+    w, b = S.take(w, "ana", "lock", "x", as_seat=K1)
+    w, runner = S.take(w, "ana", "runner", "r1")
+    w = S.courier(S.tick(S.heartbeat(S.heartbeat(S.tick(w, 60), "bo", b), "bo", runner), 60))
+    ended = ("live", "ended", "ended_at")
+    assert S.read(w, {"hold": b})["live"]
+    assert {k: S.read(w, {"hold": runner})[k] for k in ended} == {"live": False, "ended": "lapsed", "ended_at": 100}
+    w = S.courier(S.tick(S.heartbeat(S.tick(w, 30), "cy", b), 20))
+    assert {k: S.read(w, {"hold": b})[k] for k in ended} == {"live": False, "ended": "lapsed", "ended_at": 160}
+
+
+# ---- work under a hold is any admitted act that names it as its custody (§3.2) ----
+@pytest.mark.parametrize("act", ["answer", "completion report", "refuse", "release", "take of the amendment"])
+def test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under(act):
+    """An answer, a completion report, a refuse, a release and a take of an amendment are each work under the binding
+    they are made under, and renew its lease.
+
+    Scenario: ana and bo attend their agents' seats, and `review` is declared with a lease of 100 seconds that work
+    breaks; bo's seat binds `review/space`. ana sends a task to `review/space`, which bo takes as `agent/bo` at once,
+    and at 50 seconds she offers an earlier deadline for it. At 60 seconds bo makes one act on the task as `agent/bo`,
+    and the courier passes at 130 seconds, 130 after the take and 70 after the act (§3.2). What varies is the act: an
+    answer, a completion report, a refuse, a release, or a take of the amendment offered.
+
+    Expected behavior:
+    - the binding is live, whichever the act.
+    """
+    review = ("review", "space")
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", eligible="any", lease=100)
+    for p in ("ana", "bo"):
+        w, _ = S.take(w, p, "agent", p)
+    w, b = S.take(w, "bo", "review", "space", as_seat=BO)
+    w, t = S.send(w, "ana", ANA, review, "review this", deadline=1000)
+    w, _ = S.take(w, "bo", t, as_seat=BO)
+    w = S.tick(S.amend(S.tick(w, 50), "ana", t, 900, as_seat=ANA), 10)
+    if act == "answer":
+        w = S.answer(w, "bo", t, as_seat=BO)
+    elif act == "completion report":
+        w = S.report(w, "bo", t, completion=True, as_seat=BO)
+    elif act == "refuse":
+        w = S.refuse(w, "bo", t, as_seat=BO)
+    elif act == "release":
+        w = S.release(w, "bo", t, as_seat=BO)
+    else:
+        w, _ = S.take(w, "bo", t, as_seat=BO, amend=True)
+    w = S.courier(S.tick(w, 70))
+    assert S.read(w, {"hold": b})["live"]
