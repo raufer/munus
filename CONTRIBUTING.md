@@ -20,7 +20,9 @@ To ask a question or propose a change, open an issue. To report a vulnerability,
 | a person from outside | that person | `Signed-off-by`, which the DCO app checks; and `Assisted-by` as well, if they used an AI tool |
 | the maintainer | the maintainer | no sign-off: the commits are the project owner's own work |
 
-When the project's bot, a GitHub App owned by the organisation that holds this repository, exists, the project's agents commit as it, and this file changes then.
+An agent's text on a pull request, its description or a comment, is posted from the maintainer's account and ends with the line `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+
+When the project's bot, a GitHub App owned by the organisation that holds this repository, exists, the project's agents commit and post as it, and this file and [`GOVERNANCE.md`](GOVERNANCE.md) change then.
 
 A person from outside signs off a commit with `git commit -s`, which adds `Signed-off-by` with the name and e-mail address of git's configuration. The sign-off certifies the [Developer Certificate of Origin](https://developercertificate.org/) for that commit.
 

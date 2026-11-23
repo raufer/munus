@@ -35,7 +35,7 @@ may_import = ["cli", "wire", "utils"]
 never_imports = ["contexts"]
 
 [row.contexts]
-says = "The two bounded contexts."
+says = "The bounded contexts."
 holds = "contexts"
 may_import = ["mechanisms", "wire", "utils"]
 
