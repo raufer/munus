@@ -6,7 +6,7 @@ is a record over one exact digest. A clause that reads a judged kind keeps three
 it starts in `log`, and what silence does is declared. With the judging seat empty, a judged gate is an
 approval gate, held by the party that the seat's `vacant` names.
 """
-from .holds import acts_as, apply_due
+from .holds import acts_as, apply_due, check_seat
 from .tasks import _open, commit_send, judge_send, read_again
 from .world import PLANE
 
@@ -111,6 +111,7 @@ def _passes(w, c, digest, author=None):
 def record(w, principal, as_seat, kind, digest, belief, by):
     """A judge's record: an act through admission, like any witness's. The plane asked nothing."""
     w = w.clone()
+    check_seat(w, principal, as_seat)                        # §8.1 step 3 before step 4
     apply_due(w, {("principal", principal)})
     j = _j(w)
     if not _holds_role(w, principal, as_seat, j["kinds"][kind]["role"]):
@@ -134,6 +135,7 @@ def record(w, principal, as_seat, kind, digest, belief, by):
 def override(w, principal, as_seat, kind, digest, passes, reason):
     """A record of a second kind, by a party with the power. A person's belief is 0 or 1."""
     w = w.clone()
+    check_seat(w, principal, as_seat)                        # §8.1 step 3 before step 4, and before the reason
     apply_due(w, {("principal", principal)})
     j = _j(w)
     if not reason:
@@ -153,6 +155,8 @@ def override(w, principal, as_seat, kind, digest, passes, reason):
 def send(w, principal, as_seat, to, content, clause, **kw):
     """A send that a judged clause covers. Every other rule is judged first: the clause only adds a check."""
     w = w.clone()
+    if not (kw.get("id") and (principal, as_seat, kw["id"]) in w.ids):   # §8.1: a retry first, then the seat, then step 4
+        check_seat(w, principal, as_seat)
     apply_due(w, {("principal", principal)})
     v = judge_send(w, principal, as_seat, to, content, **kw)
     if "known" in v:

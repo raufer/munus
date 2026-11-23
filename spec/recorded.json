@@ -1785,6 +1785,27 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_a_hold_ends_at_its_term_where_its_term_ran_out_before_its_lease",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_hold_ends_at_its_term_where_its_term_ran_out_before_its_lease": 10
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_hold_whose_lease_and_term_run_out_at_one_instant_ends_by_its_lease",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_hold_whose_lease_and_term_run_out_at_one_instant_ends_by_its_lease": 4
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_hold_whose_lease_presence_breaks_still_ends_at_its_term",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_hold_whose_lease_presence_breaks_still_ends_at_its_term": 7
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_a_lease_lapses_when_its_silence_reaches_its_length_and_not_before",
   "status": "recorded",
   "vectors": {
@@ -1878,6 +1899,27 @@
   "status": "recorded",
   "vectors": {
    "test_holds__test_a_token_of_a_role_with_one_place_is_still_larger_than_every_one_before_it": 10
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_brings_up_to_date_its_own_chain_and_not_a_binding_another_seat_of_its_principal_holds",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_brings_up_to_date_its_own_chain_and_not_a_binding_another_seat_of_its_principal_holds": 9
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_brings_up_to_date_the_hold_by_which_its_author_attends_the_seat_it_acts_as",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_brings_up_to_date_the_hold_by_which_its_author_attends_the_seat_it_acts_as": 5
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_brings_up_to_date_the_binding_it_is_made_under",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_brings_up_to_date_the_binding_it_is_made_under": 8
   }
  },
  {
@@ -6843,12 +6885,12 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_a_step_that_ends_a_hold_outside_its_chain_and_its_place_is_known_and_one_inside_is_not",
+  "test": "tests/test_walk.py::test_a_step_beside_a_hold_past_its_term_outside_its_chain_and_its_place_is_walked_and_so_is_one_inside",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_a_step_the_model_refuses_from_an_earlier_act_s_world_is_known",
+  "test": "tests/test_walk.py::test_a_step_the_model_refuses_right_after_an_act_that_ended_a_hold_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -6868,7 +6910,7 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_a_take_that_ends_a_hold_by_its_lease_after_its_term_ran_out_is_known",
+  "test": "tests/test_walk.py::test_a_take_that_ends_a_hold_whose_term_ran_out_before_its_lease_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -6878,7 +6920,7 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_an_act_on_a_task_that_ends_the_binding_it_is_made_under_is_walked_and_one_that_ends_another_is_known",
+  "test": "tests/test_walk.py::test_an_act_on_a_task_that_ends_the_binding_it_is_made_under_is_walked_and_so_is_one_beside_another_seat_s_binding",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -6990,6 +7032,13 @@
   "status": "recorded",
   "vectors": {
    "test_what_the_text_says_plainly__test_a_refused_act_keeps_the_ends_that_admission_recorded_on_its_way": 8
+  }
+ },
+ {
+  "test": "tests/test_what_the_text_says_plainly.py::test_a_refused_act_leaves_the_space_the_act_before_it_left",
+  "status": "recorded",
+  "vectors": {
+   "test_what_the_text_says_plainly__test_a_refused_act_leaves_the_space_the_act_before_it_left": 8
   }
  },
  {
@@ -7708,6 +7757,14 @@
   }
  },
  {
+  "test": "tests/test_which_refusal.py::test_a_retry_of_a_send_with_a_budget_or_under_a_judged_clause_comes_before_the_seat_acted_as",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_a_retry_of_a_send_with_a_budget_or_under_a_judged_clause_comes_before_the_seat_acted_as.1": 10,
+   "test_which_refusal__test_a_retry_of_a_send_with_a_budget_or_under_a_judged_clause_comes_before_the_seat_acted_as.2": 13
+  }
+ },
+ {
   "test": "tests/test_which_refusal.py::test_a_selections_repeated_seats_come_before_its_line",
   "status": "recorded",
   "vectors": {
@@ -7817,6 +7874,34 @@
   "status": "recorded",
   "vectors": {
    "test_which_refusal__test_the_seat_acted_as_comes_before_a_lookup_that_missed": 8
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_the_seat_acted_as_comes_before_a_plans_expiry_falls_due",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_the_seat_acted_as_comes_before_a_plans_expiry_falls_due": 7
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_the_seat_acted_as_comes_before_an_asks_close_falls_due",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_the_seat_acted_as_comes_before_an_asks_close_falls_due": 8
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_the_seat_acted_as_comes_before_an_overrides_reason",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_the_seat_acted_as_comes_before_an_overrides_reason": 5
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_the_seat_acted_as_comes_before_anything_falls_due",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_the_seat_acted_as_comes_before_anything_falls_due": 9
   }
  },
  {

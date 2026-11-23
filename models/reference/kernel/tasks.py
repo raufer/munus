@@ -6,7 +6,7 @@ A message about an open task, by one of its two parties, joins that task and ope
 A send may ask for several copies at a seat, and may carry a line that closes them as one set.
 """
 from . import guards as G
-from .holds import acts_as, apply_due, work
+from .holds import acts_as, apply_due, check_seat, work
 from .world import PLANE, Refused, OWNER
 
 FINAL = ("attended", "answered", "reported")          # how a custodian's part ends well
@@ -478,6 +478,7 @@ def send(w, principal, as_seat, to, content, **kw):
     w = w.clone()
     if kw.get("id") and (principal, as_seat, kw["id"]) in w.ids:   # §8.1 step 2 before step 4: a retry is answered first
         return w, commit_send(w, judge_send(w, principal, as_seat, to, content, **kw))
+    check_seat(w, principal, as_seat)                 # §8.1 step 3 before step 4: an act as a seat not attended records nothing
     apply_due(w, {("principal", principal)} | {x for x in (kw.get("about"), kw.get("capacity")) if x})
     return w, commit_send(w, judge_send(w, principal, as_seat, to, content, **kw))
 
@@ -502,6 +503,7 @@ def send_each(w, principal, as_seat, seats, content, line=None, deadline=None, d
               counted=False, turn=None, parent=None, fixed=_UNREAD, budget=None, clause=None):
     """One message, and a task at each address of a selection: an explicit list, frozen by digest, applied as exactly that."""
     w = w.clone()
+    check_seat(w, principal, as_seat)                 # §8.1 step 3 before step 4
     apply_due(w, {("principal", principal)})
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
@@ -574,6 +576,7 @@ def ask(w, principal, as_seat, to, content, expected, line, deadline=None, defau
         escalation=None, turn=None, budget=None):
     """An ask: no copies. Each member is told, any member may answer, and a line closes it."""
     w = w.clone()
+    check_seat(w, principal, as_seat)                 # §8.1 step 3 before step 4
     apply_due(w, {("principal", principal)})
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
@@ -724,6 +727,9 @@ def take_on(w, principal, tid):
 def answer(w, principal, ref, kind="answer", as_seat=None):
     """The reply that discharges: it ends a task, or counts in an ask."""
     w = w.clone()
+    if ref in w.sets and (as_seat is None or not acts_as(w, principal, as_seat)):
+        # §8.1 step 3 before step 4: an answer as a seat not attended records nothing, in the codes `_answer_ask` gives
+        w.refuse("answer_a_copy" if w.sets[ref]["expected"] is None else "not_asked")
     apply_due(w, {("principal", principal), ref})
     if ref in w.sets:
         return _answer_ask(w, principal, w.sets[ref], kind, as_seat)
@@ -1113,6 +1119,7 @@ def apply_plan(w, principal, as_seat, digest):
     if p is None or p["principal"] != principal:
         w.refuse("plan_digest", digest=digest)
     w = w.clone()
+    check_seat(w, principal, as_seat)                 # §8.1 step 3 before step 4: an expiry due is not recorded for it
     apply_due(w, {("principal", principal), p.get("gid")})
     g = w.gated.get(p.get("gid"))
     if not acts_as(w, principal, as_seat):

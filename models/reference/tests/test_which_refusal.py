@@ -163,3 +163,133 @@ def test_a_plan_is_refused_by_hops_when_it_is_made():
     w, _ = space(hops=1)
     w, t = under_a_turn(w)
     assert code(T.plan_send, w, "bo", BO, [CY, ANA], "onward", turn="u") == "hops"
+
+
+# Each line of §6.7 that a space has by default, set to no line.
+NO_LINES = dict.fromkeys(("rate", "burst", "limit for a pair", "hops", "unattended", "gated", "share"))
+
+
+def test_the_seat_acted_as_comes_before_anything_falls_due():
+    """An act made as a seat its author does not attend is refused before anything is brought up to date, so it
+    records nothing that was due on what it names.
+
+    Scenario: under no line of §6.7, `agent` declared with two places, and `lock` with a term of 100; p1 and p2 attend
+    `agent/k1`; p1 binds `lock/x` as that seat and then releases its registration; at 200, past the binding's term, p1
+    sends as `agent/k1` in the binding's capacity, and, on the same space, sends with a budget in that capacity (§8.1,
+    steps 3 and 4, and "Which refusal": the seat the act is made as comes first).
+
+    Expected behavior:
+    - each send is refused `not_holder`;
+    - the space each refusal leaves holds no entry more than the space it was given: the binding's end was not
+      recorded.
+    """
+    k1 = ("agent", "k1")
+    w = S.space(**NO_LINES)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=2)
+    w = S.rule(w, "owner", "role", "lock", eligible="any", term=100)
+    w, registration = S.take(w, "p1", "agent", "k1")
+    w, _ = S.take(w, "p2", "agent", "k1")
+    w, b = S.take(w, "p1", "lock", "x", as_seat=k1)
+    w = S.tick(S.release(w, "p1", registration, as_seat=k1), 200)
+    left = []
+    for content, budget in (("a", None), ("b", {"money": 1})):
+        with pytest.raises(Refused) as r:
+            S.send(w, "p1", k1, ("agent", "k2"), content, capacity=b, budget=budget)
+        left.append((r.value.code, (r.value.world or w).entries == w.entries))
+    assert left == [("not_holder", True), ("not_holder", True)]
+
+
+def test_the_seat_acted_as_comes_before_an_asks_close_falls_due():
+    """An answer of an ask made as a member seat its author does not attend is refused before the ask's close is
+    recorded.
+
+    Scenario: under no line of §6.7, `agent` declared with two places; p1 and p2 attend `agent/k1` and p3 attends
+    `agent/k3`; p3 asks itself, expecting `agent/k1` and `agent/k3` under `all`, its deadline at 100; p1 releases its
+    registration; at 200, before any pass of the courier, p1 answers the ask as `agent/k1` (§8.1, steps 3 and 4; §4.7;
+    §13: an answer as a member seat its author does not attend is refused `not_asked`).
+
+    Expected behavior:
+    - the answer is refused `not_asked`;
+    - the space it leaves holds no entry more than the space it was given: the ask's close was not recorded.
+    """
+    k1, k3 = ("agent", "k1"), ("agent", "k3")
+    w = S.space(**NO_LINES)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=2)
+    w, registration = S.take(w, "p1", "agent", "k1")
+    for p, point in (("p2", "k1"), ("p3", "k3")):
+        w, _ = S.take(w, p, "agent", point)
+    w, s = S.ask(w, "p3", k3, k3, "agree?", expected=[k1, k3], line={"n": "all"}, deadline=100)
+    w = S.tick(S.release(w, "p1", registration, as_seat=k1), 200)
+    with pytest.raises(Refused) as r:
+        S.answer(w, "p1", s, as_seat=k1)
+    assert r.value.code == "not_asked"
+    assert (r.value.world or w).entries == w.entries
+
+
+def test_the_seat_acted_as_comes_before_a_plans_expiry_falls_due():
+    """An apply of a plan made as a seat its author no longer attends is refused before the plan's expiry is recorded.
+
+    Scenario: `agent` declared with two places; p1 and p2 attend `agent/k1`; p1 plans a send as `agent/k1`, its wait
+    expiring at 50, and then releases its registration; at 100, before any pass of the courier, p1 applies the plan as
+    `agent/k1` (§5, a plan's pass is its author's `apply`; §8.1, steps 3 and 4).
+
+    Expected behavior:
+    - the apply is refused `not_holder`;
+    - the space it leaves holds no entry more than the space it was given: the plan's expiry was not recorded.
+    """
+    k1 = ("agent", "k1")
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=2)
+    w, registration = S.take(w, "p1", "agent", "k1")
+    w, _ = S.take(w, "p2", "agent", "k1")
+    w, plan = S.send(w, "p1", k1, [("agent", "k2")], "planned", plan=True, expires=50)
+    w = S.tick(S.release(w, "p1", registration, as_seat=k1), 100)
+    with pytest.raises(Refused) as r:
+        S.apply(w, "p1", k1, plan["plan"])
+    assert r.value.code == "not_holder"
+    assert (r.value.world or w).entries == w.entries
+
+
+def test_the_seat_acted_as_comes_before_an_overrides_reason():
+    """An override made as a seat its author does not attend is refused `not_holder`, before its missing reason.
+
+    Scenario: `agent` and `judge` declared, and a judged kind `safe` with two planted cases; p1 attends `agent/k1`; p2,
+    who attends no seat, records an override of `safe` as `agent/k1` with an empty reason (§6.4; §8.1, "Which refusal":
+    the seat the act is made as, then the rest).
+
+    Expected behavior:
+    - the override is refused `not_holder`.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "judge", eligible="any")
+    w = S.rule(w, "owner", "judged kind", "safe", statement="is safe", planted=[("d1", True), ("d0", False)])
+    w, _ = S.take(w, "p1", "agent", "k1")
+    with pytest.raises(Refused) as r:
+        S.witness(w, "p2", ("agent", "k1"), kind="safe", digest="d1", settles=True, reason="")
+    assert r.value.code == "not_holder"
+
+
+def test_a_retry_of_a_send_with_a_budget_or_under_a_judged_clause_comes_before_the_seat_acted_as():
+    """A retry under its id of a send with a budget, or of a send that a judged clause covers, is answered with what was
+    recorded, though its author no longer attends the seat it sent as.
+
+    Scenario: ana, bo and cy attend their agents' seats; ana sends bo a task with a budget of 5 under the id `b1`, and
+    then releases her registration and sends it again under `b1`. Beside it, a judged kind and a judged clause over
+    sends are declared, ana sends bo a task under the id `j1`, which the clause covers, and then releases her
+    registration and sends it again under `j1` (§8.1, step 2: the id is looked up before the seat).
+
+    Expected behavior:
+    - each retry is answered with the task its first send opened.
+    """
+    w, regs = space()
+    w, budgeted = S.send(w, "ana", ANA, BO, "work", budget={"money": 5}, id="b1")
+    left = S.release(w, "ana", regs["ana"], as_seat=ANA)
+    again = S.send(left, "ana", ANA, BO, "work", budget={"money": 5}, id="b1")[1]
+    w, regs = space()
+    w = S.rule(w, "owner", "role", "judge", eligible="any")
+    w = S.rule(w, "owner", "judged kind", "safe", statement="is safe", planted=[("d1", True), ("d0", False)])
+    w = S.rule(w, "owner", "judged clause", "c", kind="safe", reads_for="gate", accepts={"m1": 0.5})
+    w, judged = S.send(w, "ana", ANA, BO, "work", id="j1")
+    left = S.release(w, "ana", regs["ana"], as_seat=ANA)
+    assert (again, S.send(left, "ana", ANA, BO, "work", id="j1")[1]) == (budgeted, judged)

@@ -111,6 +111,11 @@ class World:
         w.refusals = refusals                         # §1.1: counted outside the revision, so a refused act's count stays
         return w
 
+    def acting(self):
+        """The seat the act under way is made as, and the seat it acts at, a task's seat for an act on a task (§2)."""
+        at = self.__dict__.get("_seat")
+        return self.__dict__.get("_agent_seat") or at, at
+
     # ---- the ledger ----
     def entry(self, author, act, outcome="admitted", **effects):
         if author == PLANE and outcome == "admitted":
@@ -135,7 +140,10 @@ class World:
         self.refusals[code] = self.refusals.get(code, 0) + 1   # counted; no entry, no revision
         key = (code, rule, self.__dict__.get("_author"))      # §1.1: by code, by the rule, and by author
         self.refusals[key] = self.refusals.get(key, 0) + 1
-        raise Refused(code, world=self.__dict__.get("after_due"), rule=rule, **details)
+        # §1.1: the ends recorded on its own act's way stay. A state that an earlier act left, refused while no act is
+        # under way on it, carries none of that act's: nothing fell due on this one's way.
+        due = self.__dict__.get("after_due") if self.__dict__.get("_author") is not None else None
+        raise Refused(code, world=due, rule=rule, **details)
 
     def serve(self, seat, kind, ref):
         """Advance a seat's head in the step that records the thing."""
