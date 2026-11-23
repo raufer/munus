@@ -31,7 +31,9 @@ SECTION = {
 }
 DYNAMIC = {"rate": "guards.message", "burst": "guards.message", "cap": "guards.place", "share": "guards.place"}
 ORDERED = {"a take": "holds.judge_take", "a pull": "door.pull", "a cost": "meters.record_cost",
-           "an approval": "rules.approve", "a record": "rules.witness"}   # each act that opens a task: §8.1's order
+           "an approval": "rules.approve", "a record": "rules.witness",
+           "an assign of a seat": ("holds.attends", "surface.assign", "holds.assign")}
+# each act that opens no task, and the functions whose checks it makes, in turn: §8.1's order
 
 
 def scan():
@@ -73,8 +75,11 @@ def generate():
     for code in sorted(made):
         rows.append("| `%s` | %s | %s |" % (code, SECTION[code], CASE.get(code, "")))
     orders = ["| Act | Its checks, in order |", "|---|---|"]
-    for act, fn in ORDERED.items():
-        orders.append("| %s | %s |" % (act, ", ".join("`%s`" % c for c in order[fn])))
+    for act, fns in ORDERED.items():
+        codes = []
+        for fn in (fns if isinstance(fns, tuple) else (fns,)):
+            codes += [c for c in order[fn] if c not in codes]
+        orders.append("| %s | %s |" % (act, ", ".join("`%s`" % c for c in codes)))
     return {"codes": "\n".join(rows), "orders": "\n".join(orders)}
 
 

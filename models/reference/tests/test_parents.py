@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A send's parent (§10): the task that its turn fetched, what an act that opens a task says of its turn, and the
-guard on hops, which counts the chain of parents (§6.7)."""
+"""A send's parent (§10): the task that its turn fetched, what an act that opens a task says of its turn, the
+guard on hops, which counts the chain of parents (§6.7), and a child that does not end with its parent (§5)."""
 import pytest
 
 from kernel import door as D, holds as H, meters as M, surface as S, tasks as T
@@ -284,3 +284,27 @@ def test_a_gated_send_keeps_the_parent_its_turn_gave_it_though_the_turn_ends_bef
     w = S.witness(w, "owner", None, g)
     c = max(w.tasks, key=lambda x: int(x[1:]))
     assert w.gated[g]["state"] == "passed" and w.tasks[c]["cause"] == t
+
+
+# ---- a task sent under another does not end with it (§5) ----
+def test_a_child_task_stays_open_when_the_task_it_was_sent_under_ends():
+    """A task sent under another stays open when that one ends, until an end of its own.
+
+    Scenario: ana sends bo a task, which bo takes and pulls in his turn `u`. In that turn bo sends cy a task, its child,
+    and then answers ana's task (§4.2, §5, §10).
+
+    Expected behavior:
+    - ana's task ends `completed`, by `answer`, and is closed;
+    - bo's task to cy has no ending, waits at `agent/cy`, and reads ana's task as its parent.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    for p in ("ana", "bo", "cy"):
+        w, _ = S.take(w, p, "agent", p)
+    w, parent = S.send(w, "ana", ANA, BO, "the work")
+    w, _ = S.take(w, "bo", parent, as_seat=BO)
+    w, child = S.send(S.pull(w, "bo", BO, "u", fetch=[parent]), "bo", BO, CY, "a part", turn="u")
+    w = S.answer(w, "bo", parent, as_seat=BO)
+    ended, open_ = S.read(w, {"task": parent}), S.read(w, {"task": child})
+    assert (ended["ending"], ended["detail"], ended["position"]) == ("completed", "answer", "closed")
+    assert (open_["ending"], open_["position"], open_["parent"]) == (None, "waiting", parent)

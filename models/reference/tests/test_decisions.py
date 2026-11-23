@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """What version 2 of the specification added, beyond judged records: meters and budgets (P19), an id that survives a
-rephrase, candidates on a miss, a field required from an epoch, what reads a field, confidential clauses."""
+rephrase, candidates on a miss, a field required from an epoch, what reads a field, confidential clauses; and the
+candidates of a long name, and in what order equal candidates come."""
 import pytest
 
 from kernel import surface as S
@@ -130,3 +131,47 @@ def test_a_miss_finds_its_candidate_by_canonical_form():
     w = S.rule(w, "owner", "kind", "quote-request", fields={"line"})
     r = refused(N.send_kind, w, "p1", K1, K2, "QUOTE_REQUESTS", {"line": "GL"}, "terms, please")
     assert r.code == "undeclared" and r.details["candidates"] == ["quote-request"]
+
+
+def missed(roles, names):
+    """The code and the nearest values of a take by bo, as `agent/bo`, of a seat of each name, where the owner has
+    declared `roles` in their order."""
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w, _ = S.take(w, "bo", "agent", "bo")
+    for role in roles:
+        w = S.rule(w, "owner", "role", role)
+    found = []
+    for name in names:
+        r = refused(S.take, w, "bo", name, "x", as_seat=("agent", "bo"))
+        found.append((r.code, r.details["candidates"]))
+    return found
+
+
+def test_the_nearest_values_of_a_long_name_are_found_with_no_junk():
+    """The nearest valid values of a name of 200 characters or more are found as a short name's are, with no junk.
+
+    Scenario: the owner declares a role named `q` and 209 `r`s. bo takes a seat of the role named 209 `r`s and `q`,
+    which is not declared. The two names have a block of 209 characters in common, so their ratio is above 0.6 by
+    Ratcliff and Obershelp's method, which treats no character as junk, however often it occurs (§8.1).
+
+    Expected behavior:
+    - the take is refused `undeclared`, with the declared role as its one nearest value.
+    """
+    declared = "q" + "r" * 209
+    assert missed([declared], ["r" * 209 + "q"]) == [("undeclared", [declared])]
+
+
+def test_equal_nearest_values_come_in_descending_canonical_form_and_one_form_keeps_its_first_name():
+    """Equal nearest values come in descending order of their canonical forms, and one form keeps its first name.
+
+    Scenario: the owner declares, in this order, the roles `desk`, `abcg`, `abce`, `Desk` and `abcf`: `abce`, `abcf`
+    and `abcg` are each as near to `abcd` as the others, and `desk` and `Desk` have one canonical form, `Desk` the first
+    of the two in the order of names. bo takes a seat of `abcd`, then one of `dsk`, neither declared (§8.1).
+
+    Expected behavior:
+    - the take of `abcd` is refused `undeclared`, its nearest values `abcg`, `abcf` and `abce`, in that order;
+    - the take of `dsk` is refused `undeclared`, its one nearest value `Desk`.
+    """
+    assert missed(["desk", "abcg", "abce", "Desk", "abcf"], ["abcd", "dsk"]) == [
+        ("undeclared", ["abcg", "abcf", "abce"]), ("undeclared", ["Desk"])]

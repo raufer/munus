@@ -182,6 +182,13 @@
   }
  },
  {
+  "test": "tests/test_budgets.py::test_a_sends_declared_holds_no_budget_which_is_its_tasks",
+  "status": "recorded",
+  "vectors": {
+   "test_budgets__test_a_sends_declared_holds_no_budget_which_is_its_tasks": 4
+  }
+ },
+ {
   "test": "tests/test_budgets.py::test_a_task_two_levels_below_an_ended_task_stays_allotted_above_it",
   "status": "recorded",
   "vectors": {
@@ -267,6 +274,13 @@
   "test": "tests/test_budgets.py::test_the_checker_catches_an_overrun_that_is_not_recorded",
   "status": "excluded",
   "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
+ },
+ {
+  "test": "tests/test_budgets.py::test_the_overruns_of_one_step_follow_their_budgets_in_the_order_given_then_their_meters",
+  "status": "recorded",
+  "vectors": {
+   "test_budgets__test_the_overruns_of_one_step_follow_their_budgets_in_the_order_given_then_their_meters": 17
+  }
  },
  {
   "test": "tests/test_copies.py::test_a_copy_completed_by_attention_counts_towards_the_line",
@@ -507,6 +521,20 @@
   "status": "recorded",
   "vectors": {
    "test_decisions__test_an_exact_lookup_that_misses_answers_with_candidates": 7
+  }
+ },
+ {
+  "test": "tests/test_decisions.py::test_equal_nearest_values_come_in_descending_canonical_form_and_one_form_keeps_its_first_name",
+  "status": "recorded",
+  "vectors": {
+   "test_decisions__test_equal_nearest_values_come_in_descending_canonical_form_and_one_form_keeps_its_first_name": 9
+  }
+ },
+ {
+  "test": "tests/test_decisions.py::test_the_nearest_values_of_a_long_name_are_found_with_no_junk",
+  "status": "recorded",
+  "vectors": {
+   "test_decisions__test_the_nearest_values_of_a_long_name_are_found_with_no_junk": 4
   }
  },
  {
@@ -1785,6 +1813,13 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_a_crossing_is_told_to_the_two_holders_alone",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_crossing_is_told_to_the_two_holders_alone": 7
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_a_hold_ends_at_its_term_where_its_term_ran_out_before_its_lease",
   "status": "recorded",
   "vectors": {
@@ -1934,6 +1969,20 @@
   "status": "recorded",
   "vectors": {
    "test_holds__test_an_act_on_a_task_brings_up_to_date_the_binding_it_is_made_under": 8
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_interval_of_seats_is_over_numbers_up_to_its_last",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_interval_of_seats_is_over_numbers_up_to_its_last": 8
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_offer_of_a_seat_stands_after_its_take",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_offer_of_a_seat_stands_after_its_take": 6
   }
  },
  {
@@ -3789,6 +3838,13 @@
   }
  },
  {
+  "test": "tests/test_parents.py::test_a_child_task_stays_open_when_the_task_it_was_sent_under_ends",
+  "status": "recorded",
+  "vectors": {
+   "test_parents__test_a_child_task_stays_open_when_the_task_it_was_sent_under_ends": 9
+  }
+ },
+ {
   "test": "tests/test_parents.py::test_a_gated_send_keeps_the_parent_its_turn_gave_it_though_the_turn_ends_before_it_passes",
   "status": "recorded",
   "vectors": {
@@ -4631,6 +4687,13 @@
   }
  },
  {
+  "test": "tests/test_seats.py::test_a_capacity_may_be_named_by_its_holds_id",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_capacity_may_be_named_by_its_holds_id": 6
+  }
+ },
+ {
   "test": "tests/test_seats.py::test_a_gated_task_is_refused_by_nobody",
   "status": "recorded",
   "vectors": {
@@ -4676,6 +4739,13 @@
   "test": "tests/test_seats.py::test_a_selection_and_an_ask_may_be_made_as_a_seat_that_a_held_region_covers",
   "status": "unrecordable",
   "reason": "a line the format has no word for: 1"
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_is_made_under_the_exact_hold_of_its_seat_else_under_the_one_taken_first",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_is_made_under_the_exact_hold_of_its_seat_else_under_the_one_taken_first": 16
+  }
  },
  {
   "test": "tests/test_seats.py::test_every_act_asks_one_thing_of_the_seat_it_is_made_as",
@@ -7247,6 +7317,13 @@
   }
  },
  {
+  "test": "tests/test_what_the_text_states.py::test_a_read_of_a_hold_whose_holder_nobody_attends_is_answered_whole",
+  "status": "recorded",
+  "vectors": {
+   "test_what_the_text_states__test_a_read_of_a_hold_whose_holder_nobody_attends_is_answered_whole": 5
+  }
+ },
+ {
   "test": "tests/test_what_the_text_states.py::test_a_record_by_an_answerer_the_clause_does_not_accept_tells_nobody",
   "status": "recorded",
   "vectors": {
@@ -7258,6 +7335,13 @@
   "status": "recorded",
   "vectors": {
    "test_what_the_text_states__test_a_record_over_a_digest_two_waiting_acts_share_serves_both_in_their_order": 15
+  }
+ },
+ {
+  "test": "tests/test_what_the_text_states.py::test_a_record_over_a_task_is_named_by_its_entry_and_read",
+  "status": "recorded",
+  "vectors": {
+   "test_what_the_text_states__test_a_record_over_a_task_is_named_by_its_entry_and_read": 6
   }
  },
  {
