@@ -4,7 +4,7 @@
 
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::saying::parent::Said;
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::saying::task;
 use munus_kernel::shape::ledger::{Amount, Digest, Id, Meter, Name, Time};
 use munus_kernel::shape::machine::{Refusal, Values};
@@ -20,7 +20,7 @@ fn turned() -> World {
     let bo = seat("agent", "bo");
     for (content, budget) in [("x", 10), ("y", 0)] {
         let stated = Send {
-            to: bo.clone(),
+            to: Addressed::Seat(bo.clone()),
             content: Digest(content.to_owned()),
             deadline: None,
             expires: None,
@@ -58,7 +58,7 @@ fn turned() -> World {
 /// bo's send to cy, saying `turn` of its turn, naming `parent`, with `budget` on `money`.
 fn under(turn: Option<Said>, parent: Option<&str>, budget: i64) -> Stated {
     Stated::Send(Send {
-        to: seat("agent", "cy"),
+        to: Addressed::Seat(seat("agent", "cy")),
         content: Digest(format!("part {turn:?} {parent:?} {budget}")),
         deadline: None,
         expires: None,
@@ -89,7 +89,7 @@ fn relay(world: &mut World, who: &str, task: &str, to: &str) {
     world.pull(who, &at, &turn, &[&Id(task.to_owned())]);
     let mut stated = under(Some(named(&turn)), None, 0);
     if let Stated::Send(send) = &mut stated {
-        send.to = seat("agent", to);
+        send.to = Addressed::Seat(seat("agent", to));
     }
     world.must(who, Some(at), stated);
 }

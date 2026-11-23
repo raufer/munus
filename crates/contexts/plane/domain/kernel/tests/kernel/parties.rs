@@ -6,6 +6,7 @@
 use munus_kernel::admit::Admit;
 use munus_kernel::parties::{acting, capacity};
 use munus_kernel::project::{Project, Read, Reader, Seen, Thing};
+use munus_kernel::saying::send::Addressed;
 use munus_kernel::seats::declare::{self, Declaration};
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::{Answers, Fault, NotBuilt, Stop, kind};
@@ -70,7 +71,7 @@ pub fn send_in(capacity: Capacity) -> munus_kernel::acts::Made {
         Some(seat("agent", "ana")),
         "s1",
         munus_kernel::acts::Stated::Send(munus_kernel::saying::send::Send {
-            to: seat("agent", "bo"),
+            to: Addressed::Seat(seat("agent", "bo")),
             content: Digest("x".to_owned()),
             deadline: None,
             expires: None,
@@ -250,7 +251,7 @@ fn the_address_is_looked_up_before_the_capacity_and_the_seat_before_both() {
     );
     let mut to_nobody = send_in(Capacity::Hold(Id("hold-8".to_owned())));
     to_nobody.stated = munus_kernel::acts::Stated::Send(munus_kernel::saying::send::Send {
-        to,
+        to: Addressed::Seat(to),
         content: Digest("x".to_owned()),
         deadline: None,
         expires: None,

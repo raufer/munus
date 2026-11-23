@@ -107,6 +107,8 @@ pub fn reaction(
         .chain(declared.said.iter().filter_map(|said| match said {
             crate::shape::envelope::Said::Name(name) => Some(name.0.as_str()),
             crate::shape::envelope::Said::Seat(_)
+            | crate::shape::envelope::Said::Seats(_)
+            | crate::shape::envelope::Said::Digest(_)
             | crate::shape::envelope::Said::Number(_)
             | crate::shape::envelope::Said::Waits(_) => None,
         }))

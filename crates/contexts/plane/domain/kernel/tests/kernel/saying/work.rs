@@ -8,7 +8,7 @@ use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Canceling, Releasing, Stated, Taking};
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::on::{Refuse, Report};
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::envelope::Said;
@@ -79,7 +79,7 @@ fn held(lease: Option<Lease>) -> (World, Id) {
         "ana",
         Some(seat("agent", "ana")),
         Stated::Send(Send {
-            to: seat("review", "space"),
+            to: Addressed::Seat(seat("review", "space")),
             content: Digest("x".to_owned()),
             deadline: None,
             expires: None,
@@ -351,7 +351,7 @@ fn registered() -> (World, Id) {
         "ana",
         Some(seat("agent", "ana")),
         Stated::Send(Send {
-            to: seat("agent", "bo"),
+            to: Addressed::Seat(seat("agent", "bo")),
             content: Digest("x".to_owned()),
             deadline: None,
             expires: None,

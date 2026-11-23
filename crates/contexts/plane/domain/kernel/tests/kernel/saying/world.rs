@@ -47,6 +47,8 @@ pub struct World {
     pub lines: Vec<munus_kernel::shape::ledger::Name>,
     /// The clauses of the charter in force after the grammar's lines, those that gate a send.
     pub charter: Vec<munus_kernel::shape::rules::Clause>,
+    /// The registrations that have a door, by their ids; every other has none.
+    pub doors: Vec<Id>,
 }
 
 /// What an act came to: admitted or gated, with its verdict; refused, with its refusal; or a
@@ -405,7 +407,7 @@ impl World {
                     });
                 known.put::<kind::Cursor>(key.clone(), (None, shown));
             }
-            Question::Door(id) => known.put::<kind::Door>(id.clone(), None),
+            Question::Door(id) => known.put::<kind::Door>(id.clone(), self.door(id)),
             Question::Revision(()) => known.put::<kind::Revision>((), self.head()),
             Question::Worked(key) => {
                 known.put::<kind::Worked>(key.clone(), state.worked.get(key).copied());
@@ -419,6 +421,7 @@ impl World {
                 *most = (*most).max(key.1);
                 known.put::<kind::Made>(key.clone(), Id(format!("{}-{}", key.0.0, count + key.1)));
             }
+            Question::Digest(seats) => known.put::<kind::Digest>(seats.clone(), digest(seats)),
             Question::Epochs(_)
             | Question::Authorization(_)
             | Question::Members(_)
@@ -429,10 +432,43 @@ impl World {
             | Question::Live(_)
             | Question::Nearest(_)
             | Question::Condition(_)
-            | Question::Digest(_)
             | Question::Draw(_) => panic!("the world answers no {question:?}"),
         }
     }
+}
+
+impl World {
+    /// The door and card of the registration `id`, where it is one of the world's doors.
+    fn door(
+        &self,
+        id: &Id,
+    ) -> Option<(
+        munus_kernel::shape::seats::Door,
+        munus_kernel::shape::seats::Card,
+    )> {
+        self.doors.contains(id).then(|| {
+            (
+                munus_kernel::shape::seats::Door {
+                    registration: id.clone(),
+                    address: name("a door"),
+                },
+                munus_kernel::shape::seats::Card {
+                    repeat_safe: false,
+                    shared_state: false,
+                    wait: Time(30),
+                },
+            )
+        })
+    }
+}
+
+/// The digest of a selection: its seats, each as `<role>/<point>`, in their order.
+pub fn digest(seats: &[Seat]) -> munus_kernel::shape::ledger::Digest {
+    let seats: Vec<String> = seats
+        .iter()
+        .map(|seat| format!("{}/{}", seat.role.0, seat.point.0))
+        .collect();
+    munus_kernel::shape::ledger::Digest(format!("selection:{}", seats.join(",")))
 }
 
 /// Whether `entry` is `who`'s act as `at`, or as none for the owner.

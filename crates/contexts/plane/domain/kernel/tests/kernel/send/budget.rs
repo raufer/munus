@@ -4,7 +4,7 @@
 
 use munus_kernel::acts::{Made, Stated};
 use munus_kernel::admit::Admit;
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::shape::ask::kind;
 use munus_kernel::shape::envelope::{Declared, Said};
 use munus_kernel::shape::ledger::{Amount, Budget, Carried, Digest, Fact, Id, Meter};
@@ -19,7 +19,7 @@ fn budgeted(budget: &[(&str, i64)]) -> Made {
         Some(seat("agent", "ana")),
         "s1",
         Stated::Send(Send {
-            to: seat("agent", "bo"),
+            to: Addressed::Seat(seat("agent", "bo")),
             content: Digest("x".to_owned()),
             deadline: None,
             expires: None,

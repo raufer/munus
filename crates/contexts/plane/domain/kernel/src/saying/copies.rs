@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Copies at one seat (§4.7): how many a seat's places allow, the copies a send of several opens
-//! beside its first, and the rule that one principal holds, or has held to its end, at most one
+//! beside its first, at its seat or at each address of a selection, and the rule that one principal holds, or has held to its end, at most one
 //! copy of what was said at one seat, however its take lands (P1). A copy with no line ends by
 //! itself, and its ending is served to its sender as any task's is.
 
@@ -8,9 +8,10 @@ use alloc::vec::Vec;
 
 use crate::saying::task;
 use crate::shape::ask::Fault;
+use crate::shape::envelope::Label;
 use crate::shape::ledger::Id;
-use crate::shape::parties::Principal;
-use crate::shape::seats::Places;
+use crate::shape::parties::{Party, Principal};
+use crate::shape::seats::{Places, Seat};
 use crate::shape::task::{Changed, Custodian, Task, Waiting};
 use crate::shape::turn::{Item, Served};
 
@@ -23,28 +24,36 @@ pub fn more_than_places(copies: u32, places: Places) -> bool {
 }
 
 /// Returns the copies a send of several opens beside `first`, the task its first copy is, one under
-/// each of `ids`, in order: each the same task as the first, waiting at the same address under its
-/// own id, and served to that address's head as a `task` (§4.6, §4.7).
+/// each id of `at` at its seat, in order: each the same task as the first, waiting under its own id
+/// at its own address, which its envelope names as owing, and served to that address's head as a
+/// `task` (§4.2, §4.6, §4.7). The copies at one seat are all at the first copy's address; a
+/// selection gives each of its seats one.
 ///
 /// # Errors
 ///
 /// A [`Fault`] for a first copy that does not wait with the plane, as a task a send opens does.
-pub fn copied(first: &Task, ids: &[Id]) -> Result<Vec<(Task, Served)>, Fault> {
+pub fn copied(first: &Task, at: &[(Id, Seat)]) -> Result<Vec<(Task, Served)>, Fault> {
     match first {
         Task::Waiting(Waiting {
             id: _,
             envelope,
             message,
-            to,
+            to: _,
             taken_on,
             aside,
             history,
-        }) => Ok(ids
+        }) => Ok(at
             .iter()
-            .map(|id| {
+            .map(|(id, to)| {
+                let mut owing = envelope.clone();
+                for (label, party) in &mut owing.parties {
+                    if *label == Label::Debtor {
+                        *party = Party::Seat(to.clone());
+                    }
+                }
                 let copy = Task::Waiting(Waiting {
                     id: id.clone(),
-                    envelope: envelope.clone(),
+                    envelope: owing,
                     message: message.clone(),
                     to: to.clone(),
                     taken_on: *taken_on,

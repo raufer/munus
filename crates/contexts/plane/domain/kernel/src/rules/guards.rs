@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The default guards (§6.7): the grammar's lines, which a send to one seat meets, in which
-//! order, and the repeats guard.
+//! The default guards (§6.7): the grammar's lines, which a send meets, in which order, the repeats
+//! guard, and the line on a selection's size.
 //!
 //! A guard in force is a clause of the grammar named for it; a guard whose line is set to none
-//! is no clause at all, and holds nothing. Of the guards a send to one seat meets, only repeats
-//! is built here: every other one with a line stops the send as not built.
+//! is no clause at all, and holds nothing. Of the guards a send meets at its admission, only repeats
+//! is built here: every other one with a line stops the send as not built. A send to a selection
+//! meets each guard once for each address, and the line on its size, which the kernel holds at the
+//! grammar's default as its own.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -183,4 +185,15 @@ pub fn group(from: &Seat, to: &Seat, content: &Digest, about: Option<&Id>) -> Ve
 #[must_use]
 pub const fn past(counted: i64) -> bool {
     counted > 0
+}
+
+/// How many seats one selection may name: the grammar's default line, which the kernel holds as
+/// its own (§6.7).
+pub const SELECTIONS: usize = 10_000;
+
+/// Returns whether a selection of `seats` is past the line on a selection's size, and so refused
+/// whole (§6.7).
+#[must_use]
+pub const fn past_selections(seats: usize) -> bool {
+    seats > SELECTIONS
 }

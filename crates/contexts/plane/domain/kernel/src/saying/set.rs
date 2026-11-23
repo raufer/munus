@@ -4,7 +4,8 @@
 //! holds one more task, the set, and each copy is owed to it: a copy's ending is served to the
 //! set's tally and never to its sender, and counts only before the close. What a line counts is
 //! the distinct principals that held to its end a copy completed by an answer, a report or
-//! attention. The set closes once: `completed` where its line is met; `refused`, the reason
+//! attention, at one seat, and each address apart across the seats of a selection. The set closes
+//! once: `completed` where its line is met; `refused`, the reason
 //! `failed`, where every copy has ended and it was not, which never happens under `none`; `expired`
 //! at its deadline; `canceled` by its sender. Its close ends the copies still open where its `rest`
 //! is `cancel` or its sender canceled it, a detached copy ends by itself or at the set's deadline,
@@ -13,12 +14,12 @@
 use alloc::vec::Vec;
 
 use crate::saying::copies::taker;
-use crate::saying::send::Closing;
+use crate::saying::send::{Addressed, Closing};
 use crate::saying::task;
 use crate::shape::ask::Fault;
 use crate::shape::ledger::{Fact, Id, Time};
 use crate::shape::parties::Principal;
-use crate::shape::saying::{Closed, Ending, Line, Open, Rest, Set, Tally};
+use crate::shape::saying::{Closed, Counted, Ending, Line, Open, Rest, Set, Tally};
 use crate::shape::seats::Seat;
 use crate::shape::task::{Changed, Ending as Ended, Task};
 
@@ -52,7 +53,7 @@ pub fn needed(line: Line, copies: usize) -> Option<usize> {
 }
 
 /// Who and what a set opened by a send is: its id, its root, the seat and principal of its sender,
-/// and its copies in their order.
+/// its copies in their order, and whom the send was to, which fixes what its line counts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Opening {
     /// The set's id.
@@ -65,10 +66,13 @@ pub struct Opening {
     pub principal: Principal,
     /// The copies the send opened, in order.
     pub copies: Vec<Id>,
+    /// Whom the send was to: one seat, or a selection.
+    pub to: Addressed,
 }
 
 /// Returns the set that a send under `closing` opens, `opening`, open, with the deadline of every
-/// copy and nothing yet served or counted (§4.7).
+/// copy and nothing yet served or counted (§4.7): its line counts distinct principals where its
+/// copies are at one seat, and each address apart where they are at the seats of a selection.
 #[must_use]
 pub fn opened(opening: Opening, closing: Closing, deadline: Time) -> Set {
     let Opening {
@@ -77,7 +81,12 @@ pub fn opened(opening: Opening, closing: Closing, deadline: Time) -> Set {
         sender,
         principal,
         copies,
+        to,
     } = opening;
+    let counted = match to {
+        Addressed::Seat(_) => Counted::Principals(Vec::new()),
+        Addressed::Selection(_) => Counted::Addresses(Vec::new()),
+    };
     Set::Open(Open {
         id,
         root,
@@ -88,25 +97,49 @@ pub fn opened(opening: Opening, closing: Closing, deadline: Time) -> Set {
         default: closing.default,
         deadline,
         copies,
-        tally: Tally::default(),
+        tally: Tally {
+            served: Vec::new(),
+            counted,
+            late: Vec::new(),
+        },
     })
 }
 
 /// Returns `set` with the ending of `copy` served to its tally (§4.6, §4.7): kept in the order
 /// served; and, while the set is open, where the copy was completed, by an answer, a report or
-/// attention, the principal that held it to its end counted once.
+/// attention, the principal that held it to its end counted once at one seat, and with its address
+/// across the addresses of a selection, each apart.
 #[must_use]
 pub fn told(mut set: Set, copy: &Task) -> Set {
     let counts = open(&set);
     let tally = tally_mut(&mut set);
     tally.served.push(task::id(copy).clone());
-    if counts
-        && let Some(principal) = completed_by(copy)
-        && !tally.counted.contains(principal)
-    {
-        tally.counted.push(principal.clone());
+    if counts && let Some(principal) = completed_by(copy) {
+        match &mut tally.counted {
+            Counted::Principals(principals) => {
+                if !principals.contains(principal) {
+                    principals.push(principal.clone());
+                }
+            }
+            Counted::Addresses(addresses) => {
+                let counted = (task::to(copy).clone(), principal.clone());
+                if !addresses.contains(&counted) {
+                    addresses.push(counted);
+                }
+            }
+        }
     }
     set
+}
+
+/// Returns how many count towards a set's line: its distinct principals, or its addresses, each
+/// with its principal (§4.7).
+#[must_use]
+pub const fn count(counted: &Counted) -> usize {
+    match counted {
+        Counted::Principals(principals) => principals.len(),
+        Counted::Addresses(addresses) => addresses.len(),
+    }
 }
 
 /// Returns the principal that held `copy` to its end, where it ended completed: an answer, a
@@ -137,7 +170,7 @@ pub fn closes(set: &Set, copies: &[Task]) -> Option<Ending> {
         Set::Closed(_) => return None,
     };
     let needed = needed(open.line, open.copies.len());
-    if needed.is_some_and(|needed| open.tally.counted.len() >= needed) {
+    if needed.is_some_and(|needed| count(&open.tally.counted) >= needed) {
         return Some(Ending::Completed);
     }
     let ended = copies.iter().all(|copy| !task::open(copy));

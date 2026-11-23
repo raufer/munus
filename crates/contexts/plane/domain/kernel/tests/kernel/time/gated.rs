@@ -5,6 +5,7 @@
 use munus_kernel::admit::Admit;
 use munus_kernel::rules::gate;
 use munus_kernel::rules::guards::{self, Guard};
+use munus_kernel::saying::send::Addressed;
 use munus_kernel::shape::act::{Act, Waits};
 use munus_kernel::shape::ask::{NotBuilt, Verdict, kind};
 use munus_kernel::shape::envelope::{Declared, Said};
@@ -166,7 +167,7 @@ fn a_gated_send_draws_its_budget_at_its_admission_and_is_refused_past_what_is_le
     let money = || Meter(name("money"));
     let sent = |to: &str, content: &str, amount: i64, turn: Option<Said>| {
         Stated::Send(munus_kernel::saying::send::Send {
-            to: seat("agent", to),
+            to: Addressed::Seat(seat("agent", to)),
             content: Digest(content.to_owned()),
             deadline: None,
             expires: None,

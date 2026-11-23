@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use munus_kernel::ledger::{State, apply};
-use munus_kernel::saying::send::{self, Send, Sent};
+use munus_kernel::saying::send::{self, Addressed, Send, Sent};
 use munus_kernel::shape::ask::Verdict;
 use munus_kernel::shape::envelope::Declared;
 use munus_kernel::shape::ledger::{
@@ -157,7 +157,7 @@ fn a_refused_verdict_leaves_the_state_but_for_what_fell_due_on_its_way() {
 fn opened() -> send::Opened {
     send::opened(
         &Send {
-            to: seat("agent", "bo"),
+            to: Addressed::Seat(seat("agent", "bo")),
             content: Digest("x".to_owned()),
             deadline: None,
             expires: None,
@@ -169,6 +169,7 @@ fn opened() -> send::Opened {
             copies: 1,
             set: None,
         },
+        &seat("agent", "bo"),
         Sent {
             act: Id("s1".to_owned()),
             author: Author::Principal {
