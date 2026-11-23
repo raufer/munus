@@ -212,13 +212,13 @@ fn held_after_the_rows(test: &'static str, opener: Opener) -> Pair {
     }
 }
 
+// jscpd:ignore-start: the three tests of the run on every change differ by their seed alone, and the kill harness's glue is each store's own, until one crate of tests holds it
 /// Runs the harness's one clause on a place of its own, its children this binary running `test`,
 /// from the seed given: the run on every change, or the long run where `MUNUS_STORE_KILLS` gives
 /// its count, 30 kills on each place and half of them due inside a step; returns how it ran and
 /// how its kills fell.
 fn held_from(test: &'static str, seed: u64) -> (Result<Ran, Broken>, Tally) {
     let factory = Files::new(test, Opened::Shipped);
-    // jscpd:ignore-start: the kill harness's glue is each store's own, as the store on Postgres's is, until one crate of tests holds it
     let harness = by_hand().map_or(
         Harness {
             seed,
@@ -232,7 +232,6 @@ fn held_from(test: &'static str, seed: u64) -> (Result<Ran, Broken>, Tally) {
             ..EVERY_CHANGE
         },
     );
-    // jscpd:ignore-end
     let (ran, tally) = drive(kills::tallied(
         &factory,
         &harness,
@@ -330,6 +329,7 @@ fn the_kill_harness_holds_on_a_file_from_a_third_seed() {
     let drawn = (tally.kills, tally.at_start);
     assert!(by_hand().is_some() || drawn == (20, 3), "{tally:?}");
 }
+// jscpd:ignore-end
 
 /// Returns what broke the harness's one clause in a run, or none where nothing broke.
 fn broke(run: &store_suite::Run) -> Option<String> {
