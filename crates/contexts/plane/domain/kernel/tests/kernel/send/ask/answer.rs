@@ -339,10 +339,13 @@ fn an_answer_of_a_set_is_refused_in_the_text_s_order() {
     let copies_unattended = copies.act("di", Some(seat("agent", "bo")), answer("answer"));
 
     assert_eq!(unattended, Ok(Err(refusal("not_asked"))));
+    // Held as the kernel has it until the specification's seventh version; model: `not_asked`.
     assert_eq!(outside, Ok(Err(refusal("not_holder"))));
+    // Held as the kernel has it until the specification's seventh version; model: `not_asked`.
     assert_eq!(seatless, Ok(Err(refusal("not_holder"))));
     assert_eq!(stranger, Ok(Err(refusal("not_asked"))));
     assert_eq!(of_copies, Ok(Err(refusal("answer_a_copy"))));
+    // Held as the kernel has it until the specification's seventh version; model: `answer_a_copy`.
     assert_eq!(copies_unattended, Ok(Err(refusal("not_holder"))));
 }
 
@@ -367,6 +370,7 @@ fn an_answer_as_a_member_seat_its_author_does_not_attend_is_not_asked() {
     let unattended = answered(&mut world, "di", &seat("agent", "k1"), "answer");
 
     assert_eq!(unattended, Ok(Err(refusal("not_asked"))));
+    // Step 3 before step 4, held as the kernel has it until the specification's seventh version.
     assert_eq!(world.state.entries.len(), before);
     assert!(matches!(set(&world), Set::Open(_)));
 }
@@ -470,6 +474,6 @@ fn an_answer_as_a_seat_of_the_escalation_its_author_does_not_attend_is_not_holde
 
     let escalated = answered(&mut world, "bo", &seat("agent", "di"), "answer");
 
-    // The kernel's side, held until the specification's seventh version; the model: `not_asked`.
+    // Held as the kernel has it until the specification's seventh version; model: `not_asked`.
     assert_eq!(escalated, Ok(Err(refusal("not_holder"))));
 }
