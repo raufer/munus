@@ -10,6 +10,7 @@ use std::task::{Context, Poll, Waker};
 
 use object_store::path::Path;
 use store::kept::anchor as format;
+use store::records::{self, Format, Record, Shape};
 use store::{Advance, Anchored, Era, Error};
 
 use super::{Objects, ROUNDS, changed, held, made, opened};
@@ -26,8 +27,11 @@ struct Kept {
     objects: BTreeMap<String, (Vec<u8>, String)>,
     /// How many `ETag`s it gave.
     tags: u64,
-    /// Whether it ignores every condition, as a server that does not honour them does.
-    ignores: bool,
+    /// Whether it ignores a create's condition, as a server that does not honour `If-None-Match`
+    /// does.
+    ignores_creates: bool,
+    /// Whether it ignores an update's condition, as a server that does not honour `If-Match` does.
+    ignores_updates: bool,
     /// Whether a read gives no `ETag`.
     tagless: bool,
     /// What another writer writes to the anchor just before each coming update lands, in order.
@@ -84,7 +88,7 @@ impl Bucket for Recording {
     fn create(&self, key: &Path, bytes: Vec<u8>) -> impl Future<Output = Put> + Send {
         let mut kept = self.kept();
         kept.calls.push(format!("create {key}"));
-        if kept.objects.contains_key(key.as_ref()) && !kept.ignores {
+        if kept.objects.contains_key(key.as_ref()) && !kept.ignores_creates {
             return ready(Put::Lost);
         }
         kept.put(key, bytes);
@@ -101,7 +105,7 @@ impl Bucket for Recording {
             return ready(answer);
         }
         let stands = kept.objects.get(key.as_ref()).map(|(_, tag)| tag.clone());
-        if stands.as_ref() != Some(&tag) && !kept.ignores {
+        if stands.as_ref() != Some(&tag) && !kept.ignores_updates {
             return ready(Put::Lost);
         }
         kept.put(key, bytes);
@@ -205,7 +209,8 @@ fn a_new_anchor_is_made_after_the_probe_by_a_create_and_never_where_an_object_is
 #[test]
 fn an_opening_on_a_server_that_ignores_its_conditions_is_refused_before_the_anchor_is_named() {
     let bucket = Recording::default();
-    bucket.kept().ignores = true;
+    bucket.kept().ignores_creates = true;
+    bucket.kept().ignores_updates = true;
     let objects = Objects::under("p");
 
     let new = answered(made(&bucket, &objects));
@@ -453,4 +458,85 @@ fn a_missing_object_reads_and_advances_unavailable_and_an_empty_prefix_keeps_the
         ("anchor".to_owned(), "anchor.probe".to_owned())
     );
     assert_eq!(read, Ok(Anchored::default()));
+}
+
+/// An opening on a server that ignores one condition alone is refused before any request names
+/// the anchor.
+///
+/// Scenario: two buckets in memory, one that ignores a create's condition and honours an
+/// update's, as a server that does not honour `If-None-Match` does, and one that honours a
+/// create's and ignores an update's, as a server that does not honour `If-Match` does; on each an
+/// anchor is made under `p`, and one is opened there.
+///
+/// Expected behavior:
+/// - on each, both are refused as `Unconditional`;
+/// - on each, every request made names the probe, and no object is at `p/anchor`.
+#[test]
+fn an_opening_on_a_server_that_ignores_one_condition_alone_is_refused_before_the_anchor_is_named() {
+    let ignoring = |creates: bool| {
+        let bucket = Recording::default();
+        bucket.kept().ignores_creates = creates;
+        bucket.kept().ignores_updates = !creates;
+        bucket
+    };
+    let objects = Objects::under("p");
+
+    let found = [true, false].map(|creates| {
+        let bucket = ignoring(creates);
+        let new = answered(made(&bucket, &objects));
+        let at = answered(opened(&bucket, &objects));
+        let probe_alone = bucket
+            .calls()
+            .iter()
+            .all(|call| call.contains("p/anchor.probe"));
+        let made_anchor = bucket.kept().objects.contains_key("p/anchor");
+        (new, at, probe_alone, made_anchor)
+    });
+
+    let refused = (
+        Err(Unopened::Unconditional),
+        Err(Unopened::Unconditional),
+        true,
+        false,
+    );
+    assert_eq!(found, [refused.clone(), refused]);
+}
+
+/// The one kind of record of bytes that hold no anchor, for this test.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Other;
+
+impl records::Kind for Other {
+    fn every() -> &'static [Self] {
+        &[Self]
+    }
+
+    fn shape(self) -> &'static [Shape] {
+        &[Shape::Number]
+    }
+}
+
+/// An opening refuses bytes whose opening, format and hash are whole and whose records hold no
+/// anchor.
+///
+/// Scenario: a bucket in memory holding, under `p`, bytes written in the port's form of records
+/// under the anchor's opening `munus anchor` at format 1, their hash whole, holding no record and
+/// so no era.
+///
+/// Expected behavior:
+/// - the opening under `p` is refused as unreadable.
+#[test]
+fn an_opening_refuses_whole_records_that_hold_no_anchor() {
+    let bucket = Recording::default();
+    let anchor = Format {
+        opening: b"munus anchor\n",
+        number: format::NUMBER,
+    };
+    let none: [Record<Other>; 0] = [];
+    let bytes = records::written(&anchor, &none).unwrap();
+    bucket.kept().put(&Path::from("p/anchor"), bytes);
+
+    let opening = answered(opened(&bucket, &Objects::under("p")));
+
+    assert_eq!(opening, Err(Unopened::Anchor(Error::Unreadable)));
 }

@@ -15,6 +15,7 @@ use crate::unopened::Unopened;
 /// Every call reads the object as it stands, so any number of processes, on any hosts, may hold
 /// the same anchor: the server orders their writes by its conditions, and a refused one writes
 /// nothing. A write is one request that carries the whole object, its length and its signed hash,
+/// the signing one setting of the client held by review as its retries are,
 /// so a write cut short is refused by the server and the object holds what stood or what was
 /// answered; that the server keeps what it acknowledged is the server's own. A write whose answer
 /// is lost is answered `Unavailable`, as any failure of a request is, and its caller reads again

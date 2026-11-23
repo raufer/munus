@@ -12,7 +12,9 @@
 //! comes back refused, as a lost race, and the anchor's rule would then refuse its own write.
 //! With no retry, a failure whose outcome is not known is [`Put::Failed`], which the anchor
 //! answers as unavailable, and its caller reads again. That the client sends nothing twice is
-//! held by review: no test of behaviour sees a resent request.
+//! held by review: no test of behaviour sees a resent request. So is that the client signs the
+//! body's hash, `with_unsigned_payload(false)`, which is what refuses a write cut short: no test
+//! cuts one.
 
 use object_store::aws::{AmazonS3, AmazonS3Builder, S3ConditionalPut};
 use object_store::path::Path;
