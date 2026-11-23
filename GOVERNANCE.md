@@ -6,8 +6,8 @@ The project is owned and published by the organisation that holds its repository
 
 ## Who decides what
 
-- **The maintainer** approves the project's intent, its trust root and each release. The trust root is what judges a change and makes a release: the paths that have a code owner, and the rule that guards `main`.
-- **The project's agents** write and merge every other change. Their commits are authored under the maintainer's account, and each message ends with a `Co-Authored-By` line that names the model that wrote it. When the project's bot, a GitHub App owned by the organisation, exists, they commit as it, and this file changes then.
+- **The maintainer** approves the project's intent, each release and each change to who may approve one.
+- **The project's agents** write changes and merge them, as below. [`CONTRIBUTING.md`](CONTRIBUTING.md) says how a reader tells what an agent wrote.
 - **The organisation's owners** alone can change the rule that guards `main`, since it is held as a ruleset of the organisation. They alone can bypass it, and only through a pull request.
 
 ## The rule that guards `main`
@@ -17,6 +17,6 @@ The project is owned and published by the organisation that holds its repository
 - A path with a code owner needs that owner's approval of the commit that merges, and a new push dismisses that approval.
 - Review threads are resolved before a change merges.
 
-## What merges without a person
+## Who merges
 
-A pull request that touches no path with a code owner merges without a person once `ci-ok` passes and its review threads are resolved. A change to a path with a code owner, and every release, waits for the maintainer.
+The maintainer has authorised the project's agents to merge a change once `ci-ok` passes and the change has been accepted, a change to a path with a code owner included: an agent merges under the maintainer's account, through the owners' bypass where the rule asks for a code owner's approval. A change to the release's signers, `.github/allowed_signers`, and every release wait for the maintainer in person.
