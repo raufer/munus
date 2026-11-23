@@ -298,20 +298,31 @@ fn every_member_of_the_five_groups_has_its_test_under_its_name_and_every_test_na
     assert_eq!(unsaid, Vec::<String>::new());
 }
 
+/// Returns whether the crate's kill tests call a clause of the kill harness, under the suite's
+/// module `kills`: by its function, or by `tallied`, which runs the one clause and gives its tally.
+fn called(clause: Kills) -> bool {
+    let by = |function: &str| KILLS.contains(&format!("kills::{function}("));
+    match clause {
+        Kills::AcknowledgedStepsOutliveTheEndOfTheirProcess => by(clause.name()) || by("tallied"),
+    }
+}
+
 /// Every clause of the kill harness is run by the crate's kill tests.
 ///
 /// Scenario: the members of the storage suite's closed sum of the kill harness's clauses, and the
 /// text of the crate's kill tests, `src/kills.rs`, which start children of the crate's own test
-/// binary and so are its unit tests.
+/// binary and so are its unit tests. The harness's one clause may be run through the suite's
+/// `tallied`, which runs it as its function does and gives the tally of its kills beside it.
 ///
 /// Expected behavior:
-/// - the kill tests call each member's clause by its function, under the suite's module `kills`.
+/// - the kill tests call each member's clause under the suite's module `kills`, by its function
+///   or, for the one clause, by `tallied`.
 #[test]
 fn every_clause_of_the_kill_harness_is_run_by_the_crate_s_kill_tests() {
     let unrun: Vec<&str> = Kills::ALL
         .iter()
+        .filter(|clause| !called(**clause))
         .map(|clause| clause.name())
-        .filter(|name| !KILLS.contains(&format!("kills::{name}(")))
         .collect();
 
     assert_eq!(unrun, Vec::<&str>::new());
