@@ -6,7 +6,7 @@ A message about an open task, by one of its two parties, joins that task and ope
 A send may ask for several copies at a seat, and may carry a line that closes them as one set.
 """
 from . import guards as G
-from .holds import acts_as, apply_due, attends, work
+from .holds import acts_as, admitted, apply_due, attends, work
 from .world import PLANE, Refused, OWNER
 
 FINAL = ("attended", "answered", "reported")          # how a custodian's part ends well
@@ -94,6 +94,12 @@ def counted_as(w, principal, asserted=None):
 
 
 # ---- send ----
+def recorded_under(w, principal, as_seat, id):
+    """What an act under `id`, by this principal as this seat, recorded, or None: a retry is answered with it before
+    anything else is decided (§8.1, step 2; §9, clause 3)."""
+    return w.ids.get((principal, as_seat, id)) if id else None
+
+
 def judge_send(w, principal, as_seat, to, content, id=None, copies=1, line=None, deadline=None, about=None,
                gate=None, capacity=None, default="stop", rest="cancel", reply_by=None, asserted=None, parent=None,
                turn=None, expires=None, budgeted=False, budget_part=None):
@@ -103,7 +109,7 @@ def judge_send(w, principal, as_seat, to, content, id=None, copies=1, line=None,
     digest = _digest(to, content, copies, about)       # what was said, about what: the state a witness judges
     act_digest = _digest(to, content, copies, about, line, deadline, gate, default, rest, reply_by, expires, turn, parent,
                          capacity, budget_part)            # §1.1, §8.1 step 2: the digest of the whole act, for its id
-    known = w.ids.get((principal, as_seat, id)) if id else None   # §9 clause 3: the principal and the seat
+    known = recorded_under(w, principal, as_seat, id)   # §9 clause 3: the principal and the seat
     if known and w.sw["id_first"]:
         if known[0] != act_digest:
             w.refuse("id_conflict", recorded=known[2])    # an author that retries may reword: it is told what landed
@@ -476,8 +482,9 @@ def _resume(w, t, at=None):
 
 def send(w, principal, as_seat, to, content, **kw):
     w = w.clone()
-    if kw.get("id") and (principal, as_seat, kw["id"]) in w.ids:   # §8.1 step 2 before step 4: a retry is answered first
+    if recorded_under(w, principal, as_seat, kw.get("id")):   # §8.1 step 2 before step 4: a retry is answered first
         return w, commit_send(w, judge_send(w, principal, as_seat, to, content, **kw))
+    attends(w, principal, as_seat)                    # §8.1 step 3 before step 4: an act as a seat not attended records nothing
     apply_due(w, {("principal", principal)} | {x for x in (kw.get("about"), kw.get("capacity")) if x})
     return w, commit_send(w, judge_send(w, principal, as_seat, to, content, **kw))
 
@@ -502,6 +509,7 @@ def send_each(w, principal, as_seat, seats, content, line=None, deadline=None, d
               counted=False, turn=None, parent=None, fixed=_UNREAD, budget=None, clause=None):
     """One message, and a task at each address of a selection: an explicit list, frozen by digest, applied as exactly that."""
     w = w.clone()
+    attends(w, principal, as_seat)                    # §8.1 step 3 before step 4
     apply_due(w, {("principal", principal)})
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
@@ -574,6 +582,7 @@ def ask(w, principal, as_seat, to, content, expected, line, deadline=None, defau
         escalation=None, turn=None, budget=None):
     """An ask: no copies. Each member is told, any member may answer, and a line closes it."""
     w = w.clone()
+    attends(w, principal, as_seat)                    # §8.1 step 3 before step 4
     apply_due(w, {("principal", principal)})
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
@@ -640,7 +649,7 @@ def take_task(w, principal, tid, via="door", as_seat=None):
         w.refuse("not_holder", seat=t["to"])
     c = _custodian(t)
     if c and c["principal"] == principal:
-        return w                                       # a repeated hand: taken once
+        return admitted(w)                             # a repeated hand: taken once
     if c and principal in t.get("offers", ()):         # §3.3 rule 1: a transfer's offer, landed by its taker's take
         c["outcome"] = "handed"
         t["offers"].discard(principal)
@@ -728,6 +737,10 @@ def take_on(w, principal, tid):
 def answer(w, principal, ref, kind="answer", as_seat=None):
     """The reply that discharges: it ends a task, or counts in an ask."""
     w = w.clone()
+    if ref in w.sets and (as_seat is None or not acts_as(w, principal, as_seat)):
+        # §4.7: an answer naming a set, as a seat its author does not attend, is refused before anything falls due, in
+        # the codes `_answer_ask` gives
+        w.refuse("answer_a_copy" if w.sets[ref]["expected"] is None else "not_asked")
     apply_due(w, {("principal", principal), ref})
     if ref in w.sets:
         return _answer_ask(w, principal, w.sets[ref], kind, as_seat)
@@ -1117,6 +1130,7 @@ def apply_plan(w, principal, as_seat, digest):
     if p is None or p["principal"] != principal:
         w.refuse("plan_digest", digest=digest)
     w = w.clone()
+    attends(w, principal, as_seat)                    # §8.1 step 3 before step 4: an expiry due is not recorded for it
     apply_due(w, {("principal", principal), p.get("gid")})
     g = w.gated.get(p.get("gid"))
     if not acts_as(w, principal, as_seat):
@@ -1134,7 +1148,7 @@ def apply_plan(w, principal, as_seat, digest):
             w.entry(PLANE, ("end", p["gid"], r.code))
             w.serve(as_seat, "ending", p["gid"])      # what it held is released with it (§1.5)
         w.plans.pop((as_seat, digest))
-        return w, None
+        return admitted(w), None
     w = w2
     if g is not None:
         w.gated[p["gid"]]["state"] = "passed"

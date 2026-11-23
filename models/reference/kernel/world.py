@@ -111,6 +111,11 @@ class World:
         w.refusals = refusals                         # §1.1: counted outside the revision, so a refused act's count stays
         return w
 
+    def acting(self):
+        """The seat the act under way is made as, and the seat it acts at, a task's seat for an act on a task (§2)."""
+        at = self.__dict__.get("_seat")
+        return self.__dict__.get("_agent_seat") or at, at
+
     # ---- the ledger ----
     def entry(self, author, act, outcome="admitted", **effects):
         if author == PLANE and outcome == "admitted":
@@ -123,6 +128,7 @@ class World:
             effects.setdefault("id", "%s:%s:%d:%d" % (act[0], act[1] if len(act) > 1 else "", self.G, seen[k]))   # §8.2
         elif author != PLANE:
             effects.pop("due", None)                  # §1.1: only a reaction says when it was due; an act says nothing else
+            self.__dict__.pop("after_due", None)      # §1.1: an act recorded is admitted; what fell due on its way stands
         self.rev += 1
         self.outside["max_rev"] = max(self.outside["max_rev"], self.rev)
         from .entry import shape

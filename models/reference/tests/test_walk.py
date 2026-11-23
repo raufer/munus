@@ -364,20 +364,20 @@ def test_an_act_the_model_brings_nothing_up_to_date_for_is_walked_where_only_a_h
     assert verdicts == dict.fromkeys(spaces, [None] * 3)
 
 
-def test_an_act_on_a_task_that_ends_the_binding_it_is_made_under_is_walked_and_one_that_ends_another_is_known():
+def test_an_act_on_a_task_that_ends_the_binding_it_is_made_under_is_walked_and_so_is_one_beside_another_seat_s_binding():
     """A take, an answer and a completion report of a task at a seat that parties hold, on whose way the model ends the
-    binding of the task's seat they are made under, are walked, since that binding is a link of their chain; the same
-    acts, where the model also ends a binding of another seat, are a known difference.
+    binding of the task's seat they are made under, are walked, since that binding is a link of their chain; so are the
+    same acts beside a binding of another seat past its term, which the model leaves to the courier.
 
     Scenario: `agent` declared, and `lock` of two places with a term of 300; p3 registers `agent/k3` and binds
     `lock/space` as that seat; p2 registers `agent/k2` and sends two tasks to `lock/space`, the first of which p3 takes;
     at 660, when the binding is past its term, p3's take of the second task, and his answer and completion report of
     each, as `agent/k3`. Beside it, the same with `desk` declared with a term of 300 and bound as `agent/k3` too, a
-    binding of no seat these acts name, which the model ends on their way as well (§2; §3.3, rule 5; §8.1, step 4).
+    binding of no seat these acts name (§2; §3.3, rule 5; §8.1, step 4: what falls due elsewhere is the courier's).
 
     Expected behavior:
     - without the binding of `desk`, none of the five acts is known;
-    - with it, each is known, by the clause of §8.1, step 4, with §2.
+    - with it, none is known either.
     """
     def late(desk):
         start = [rule("agent", {"scope": "key", "eligible": "any"}),
@@ -398,7 +398,7 @@ def test_an_act_on_a_task_that_ends_the_binding_it_is_made_under_is_walked_and_o
         return [WALK.known(w, raw) for raw in acts]
 
     assert late(False) == [None] * 5
-    assert late(True) == [WALK.CHAIN] * 5
+    assert late(True) == [None] * 5
 
 
 def test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_known():
@@ -424,18 +424,19 @@ def test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_known():
     assert WALK.known(w, dict(refuse, by="p3", **{"as": "agent/k4"})) is None
 
 
-def test_a_take_that_ends_a_hold_by_its_lease_after_its_term_ran_out_is_known():
-    """A step on whose way the model ends a hold by its lease, though its term ran out first, is a known difference.
+def test_a_take_that_ends_a_hold_whose_term_ran_out_before_its_lease_is_walked():
+    """A step on whose way the model ends a hold whose lease and term have both run out is walked: the model ends it at
+    the first of its ends.
 
     Scenario: `agent` declared with a lease of 100 seconds and a term of 300, and p1's registration of `agent/k1`; p1
     takes the seat again at 90, 180 and 270, each a new start that renews the lease; then, at 400, p2 takes it, on whose
-    way the model ends p1's hold by its lease at 370, where its term ran out at 300; at 180, before either has,
+    way the model ends p1's hold at its term, at 300, before its lease ran out at 370; at 180, before either has,
     p2's take; and, beside them, `agent` with a lease of 100 and a term of 100, p1's registration never renewed, and
     p2's take at 150, on whose way the model ends p1's hold by its lease at 100, the instant its term ends too (§5, a
     fact ends at the first of its ends, and at one instant by its lease; §8.1, step 4).
 
     Expected behavior:
-    - p2's take at 400 is known, by the clause of §5;
+    - p2's take at 400 is not known;
     - p2's take at 180 is not;
     - p2's take where the lease and the term run out at one instant is not.
     """
@@ -448,42 +449,43 @@ def test_a_take_that_ends_a_hold_by_its_lease_after_its_term_ran_out_is_known():
     together = state([rule("agent", {"scope": "key", "eligible": "any", "lease": 100, "term": 100}),
                       take("p1", "agent/k1"), {"do": "time", "advance": 150}])
 
-    assert WALK.known(late, take("p2", "agent/k1")) == WALK.TERM
+    assert WALK.known(late, take("p2", "agent/k1")) is None
     assert WALK.known(early, take("p2", "agent/k1")) is None
     assert WALK.known(together, take("p2", "agent/k1")) is None
 
 
-def test_a_step_while_a_hold_whose_lease_presence_breaks_is_past_its_term_is_known():
-    """A step while a hold of a role whose lease presence breaks is past its term is a known difference.
+def test_a_step_while_a_hold_whose_lease_presence_breaks_is_past_its_term_is_walked():
+    """A step while a hold of a role whose lease presence breaks is past its term is walked: the model ends such a hold at
+    its term, as the text does.
 
     Scenario: `agent` declared with a lease broken by presence and a term of 100, and p1's registration of `agent/k1`;
     p2's take of `agent/k2` at 150, when p1's hold is past its term, and at 50, when it is not (§3.2).
 
     Expected behavior:
-    - the take at 150 is known, by the clause of §3.2;
+    - the take at 150 is not known;
     - the take at 50 is not.
     """
     declared = rule("agent", {"scope": "key", "eligible": "any", "by_presence": True, "term": 100})
     start = [declared, take("p1", "agent/k1")]
     late, early = state(start + [{"do": "time", "advance": 150}]), state(start + [{"do": "time", "advance": 50}])
 
-    assert WALK.known(late, take("p2", "agent/k2")) == WALK.PRESENCE
+    assert WALK.known(late, take("p2", "agent/k2")) is None
     assert WALK.known(early, take("p2", "agent/k2")) is None
 
 
-def test_a_step_that_ends_a_hold_outside_its_chain_and_its_place_is_known_and_one_inside_is_not():
-    """A step on whose way the model ends a hold outside the act's chain and the place it takes is a known difference;
-    one whose due hold is in its chain, or covers the place it takes, is walked.
+def test_a_step_beside_a_hold_past_its_term_outside_its_chain_and_its_place_is_walked_and_so_is_one_inside():
+    """A step beside a hold past its term outside the act's chain and the place it takes is walked, since the model
+    leaves that hold to the courier; so is one whose due hold is in its chain, or covers the place it takes.
 
     Scenario: `agent` declared, and `review` with a term of 300; p2 registers `agent/k2` and binds `review/x` as that
     seat, and p3 registers `agent/k3`; at 400, when p2's binding is past its term: p2's take of `agent/k4` in its own
     name; p2's take of `review/y` as `agent/k2`, whose seat holds the binding, which it names in no capacity; and
     p3's take of `review/x` as `agent/k3`, whose place the binding covers. Beside them, `agent` with a term of 300,
     and p2's take of `review/y` as `agent/k2` at 400, when its own registration, its chain, is past its term (§2;
-    §8.1, step 4).
+    §8.1, step 4: what falls due elsewhere is the courier's).
 
     Expected behavior:
-    - p2's take of `agent/k4`, and of `review/y` beside its binding, are known, by the clause of §8.1, step 4;
+    - p2's take of `agent/k4`, and of `review/y` beside its binding, are not known;
     - p3's take of `review/x`, and p2's beside its own registration past its term, are not.
     """
     w = state([rule("agent", {"scope": "key", "eligible": "any"}), rule("review", {"eligible": "any", "term": 300}),
@@ -492,23 +494,23 @@ def test_a_step_that_ends_a_hold_outside_its_chain_and_its_place_is_known_and_on
     chained = state([rule("agent", {"scope": "key", "eligible": "any", "term": 300}), rule("review", {"eligible": "any"}),
                      take("p2", "agent/k2"), {"do": "time", "advance": 400}])
 
-    assert WALK.known(w, take("p2", "agent/k4")) == WALK.CHAIN
-    assert WALK.known(w, take("p2", "review/y", "agent/k2")) == WALK.CHAIN
+    assert WALK.known(w, take("p2", "agent/k4")) is None
+    assert WALK.known(w, take("p2", "review/y", "agent/k2")) is None
     assert WALK.known(w, take("p3", "review/x", "agent/k3")) is None
     assert WALK.known(chained, take("p2", "review/y", "agent/k2")) is None
 
 
-def test_a_step_the_model_refuses_from_an_earlier_act_s_world_is_known():
-    """A step the model refuses from the world an earlier act left standing is a known difference, and the same
-    refusal from a world no act left is not.
+def test_a_step_the_model_refuses_right_after_an_act_that_ended_a_hold_is_walked():
+    """A step the model refuses right after an act that ended a hold on its way is walked, as the same refusal is where
+    nothing ended: the model answers it from the world that act left.
 
     Scenario: `agent` declared, and `desk` with a term of 100; p1 registers `agent/k1` and binds `desk/x` as that seat;
     at 200, p2 registers `agent/k2` and takes `desk/x` as that seat, which ends p1's binding on its way and lands; then
     p4's rule that declares `desk`, which the model refuses `not_holder` before anything falls due on its way. Beside
-    it, the same rule where nothing ended on an earlier act's way (§1.1).
+    it, the same rule where nothing ended on an earlier act's way (§1.1: a refused act changes nothing).
 
     Expected behavior:
-    - the rule after the take is known, by the clause of §1.1;
+    - the rule after the take is not known;
     - the rule with nothing ended before it is not.
     """
     start = [rule("agent", {"scope": "key", "eligible": "any"}), rule("desk", {"eligible": "any", "term": 100}),
@@ -518,31 +520,30 @@ def test_a_step_the_model_refuses_from_an_earlier_act_s_world_is_known():
     nothing_ended = state(start)
     refused = dict(rule("desk", {"eligible": "any"}), by="p4")
 
-    assert WALK.known(after_an_end, refused) == WALK.REFUSED
+    assert WALK.known(after_an_end, refused) is None
     assert WALK.known(nothing_ended, refused) is None
 
 
-def test_a_send_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_known_and_a_take_never_is():
-    """A send the model refuses for the seat it is made as, after ending on its way a hold the send names, is a known
-    difference; the same send by a principal that attends the seat, with nothing due, or by one whose attending ends
-    only on the send's way, is not; and a take, which the model refuses for its seat before anything is brought up to
-    date, never is.
+def test_a_send_or_a_take_refused_for_its_seat_is_walked_whatever_falls_due_on_its_way():
+    """A send or a take that the model refuses for the seat it is made as is walked, whatever falls due on its way on a
+    hold it names: the model refuses either before anything is brought up to date, as the text does, so neither is a
+    known difference.
 
     Scenario: `agent` declared, and `lock` with a term of 100; p1 registers `agent/k1` and binds `lock/x` as that seat,
     then releases its registration, and p2 registers `agent/k1`; at 200, when the binding is past its term, a send as
     `agent/k1` that names the binding as its capacity, by p1, who no longer attends the seat, which the model refuses
-    `not_holder` after ending the binding on its way; the same send by p2, who attends it; and p1's send at once, when
-    nothing is due, which the model refuses with nothing ended. Beside them, `agent` with a lease of 10, and p1's send
-    at 200, when its own registration of `agent/k1` is past its lease too: p1 attends the seat when the act is made,
-    and the model ends the registration on its way before it refuses `not_holder`. Beside them, at 200, p1's take of
-    `lock/x` as `agent/k1`, whose place the binding covers, which the model refuses `not_holder` before anything is
-    brought up to date, as the text does, and the same take by p2; and at once, with nothing due, p1's take of
-    `lock/x` as `agent/k1` presenting the incarnation 0, below the binding's, which the model refuses `not_holder`
-    before it reads the incarnation, as the text does, and the same take by p2 (§8.1, steps 3 and 4: the seat an act
-    is made as is checked before anything is brought up to date, and before step 5's generation).
+    `not_holder` with nothing ended; the same send by p2, who attends it; and p1's send at once, when nothing is due,
+    which the model refuses with nothing ended. Beside them, `agent` with a lease of 10, and p1's send at 200, when its
+    own registration of `agent/k1` is past its lease too: p1 attends the seat when the act is made, and the model ends
+    the registration on its way before it refuses `not_holder`. Beside them, at 200, p1's take of `lock/x` as
+    `agent/k1`, whose place the binding covers, which the model refuses `not_holder` with nothing ended, and the same
+    take by p2; and at once, with nothing due, p1's take of `lock/x` as `agent/k1` presenting the incarnation 0, below
+    the binding's, which the model refuses `not_holder` before it reads the incarnation, and the same take by p2
+    (§8.1, steps 3 and 4: the seat an act is made as is checked before anything is brought up to date, and before step
+    5's generation).
 
     Expected behavior:
-    - p1's send at 200 is known, by the clause of §8.1, steps 3 and 4;
+    - p1's send at 200 is not known;
     - p2's send at 200 is not;
     - p1's send at once is not;
     - p1's send beside its own registration past its lease is not;
@@ -564,7 +565,7 @@ def test_a_send_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_kno
     send = {"do": "act", "act": "send", "by": "p1", "as": "agent/k1", "content": "a", "to": "agent/k2",
             "capacity": binding}
 
-    assert WALK.known(late, send) == WALK.SEAT
+    assert WALK.known(late, send) is None
     assert WALK.known(late, dict(send, by="p2")) is None
     assert WALK.known(w, send) is None
     assert WALK.known(lapsing, dict(send, capacity=lapsing_binding)) is None
@@ -576,8 +577,8 @@ def test_a_send_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_kno
 
 def test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_known():
     """An answer naming a set of copies, or an ask as no member, made as a seat its author does not attend, is a known
-    difference, and so is one of an ask as a member at its deadline; the same answer of copies by the principal that
-    attends that seat is walked, and so is an answer of an ask as a member before its deadline.
+    difference; the same answer of copies by the principal that attends that seat is walked, and so is an answer of an
+    ask as a member, before its deadline and at it, which the model refuses before anything is brought up to date.
 
     Scenario: `agent` and `review`, a seat of two places, declared; p1 registers `agent/k1` and binds `review/space`
     as it, and p2 registers `agent/k2`; p2 sends `x` to `review/space` in two copies under the line `k_of_n(1)`, which
@@ -592,7 +593,7 @@ def test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_kno
     - p1's answer of copies, as a seat p1 does not attend, is known, by the clause of §8.1, step 3;
     - p2's, as the seat p2 attends, is not;
     - p2's answer of the ask as `agent/k1` is not known, and as `agent/k9` is known, by the same clause;
-    - p2's answer of the ask as `agent/k1` at 100 is known, by the same clause.
+    - p2's answer of the ask as `agent/k1` at 100 is not known.
     """
     w = state([rule("agent", {"scope": "key", "eligible": "any"}), rule("review", {"places": 2}),
                take("p1", "agent/k1"), take("p1", "review/space", "agent/k1"), take("p2", "agent/k2"),
@@ -610,7 +611,7 @@ def test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_kno
     assert WALK.known(w, dict(answer, by="p2")) is None
     assert WALK.known(asked, dict(of_the_ask, **{"as": "agent/k1"})) is None
     assert WALK.known(asked, dict(of_the_ask, **{"as": "agent/k9"})) == WALK.ANSWER_SET
-    assert WALK.known(late, dict(of_the_ask, **{"as": "agent/k1"})) == WALK.ANSWER_SET
+    assert WALK.known(late, dict(of_the_ask, **{"as": "agent/k1"})) is None
 
 
 def test_a_step_whose_answer_made_a_message_no_entry_names_is_walked_as_a_send_s_is():
