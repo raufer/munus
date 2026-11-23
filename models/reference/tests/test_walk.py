@@ -534,19 +534,19 @@ def test_an_act_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_kno
     nothing is due, which the model refuses with nothing ended. Beside them, `agent` with a lease of 10, and p1's send
     at 200, when its own registration of `agent/k1` is past its lease too: p1 attends the seat when the act is made,
     and the model ends the registration on its way before it refuses `not_holder`. Beside them, at 200, p1's take of
-    `lock/x` as `agent/k1`, whose place the binding covers, which the model refuses `not_holder` after ending the
-    binding on its way, and the same take by p2; and at once, with nothing due, p1's take of `lock/x` as `agent/k1`
-    presenting the incarnation 0, below the binding's, which the model refuses `superseded`, and the same take by p2
-    (§8.1, steps 3 and 4: the seat an act is made as is checked before anything is brought up to date, and before
-    step 5's generation).
+    `lock/x` as `agent/k1`, whose place the binding covers, which the model refuses `not_holder` before anything is
+    brought up to date, as the text does, and the same take by p2; and at once, with nothing due, p1's take of
+    `lock/x` as `agent/k1` presenting the incarnation 0, below the binding's, which the model refuses `not_holder`
+    before it reads the incarnation, as the text does, and the same take by p2 (§8.1, steps 3 and 4: the seat an act
+    is made as is checked before anything is brought up to date, and before step 5's generation).
 
     Expected behavior:
     - p1's send at 200 is known, by the clause of §8.1, steps 3 and 4;
     - p2's send at 200 is not;
     - p1's send at once is not;
     - p1's send beside its own registration past its lease is not;
-    - p1's take of `lock/x` at 200 is known, by the same clause, and p2's is not;
-    - p1's take presenting the incarnation 0 is known, by the same clause, and p2's is not.
+    - p1's take of `lock/x` at 200 is not known, and nor is p2's;
+    - p1's take presenting the incarnation 0 is not known, and nor is p2's.
     """
     w = state([rule("agent", {"scope": "key", "eligible": "any"}), rule("lock", {"eligible": "any", "term": 100}),
                take("p1", "agent/k1"), take("p1", "lock/x", "agent/k1")])
@@ -567,9 +567,9 @@ def test_an_act_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_kno
     assert WALK.known(late, dict(send, by="p2")) is None
     assert WALK.known(w, send) is None
     assert WALK.known(lapsing, dict(send, capacity=lapsing_binding)) is None
-    assert WALK.known(late, take("p1", "lock/x", "agent/k1")) == WALK.SEAT
+    assert WALK.known(late, take("p1", "lock/x", "agent/k1")) is None
     assert WALK.known(late, take("p2", "lock/x", "agent/k1")) is None
-    assert WALK.known(w, dict(take("p1", "lock/x", "agent/k1"), incarnation=0)) == WALK.SEAT
+    assert WALK.known(w, dict(take("p1", "lock/x", "agent/k1"), incarnation=0)) is None
     assert WALK.known(w, dict(take("p2", "lock/x", "agent/k1"), incarnation=0)) is None
 
 

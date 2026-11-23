@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["specification", "kit"]
+text = "A take checks the seat it is made as first, before anything is brought up to date, and again before the role it names and the incarnation it presents: §8.1's order of a take's checks is `not_holder`, `undeclared`, `superseded`, `revoked`, `not_eligible`, `full`, and the kit holds one vector more for it."

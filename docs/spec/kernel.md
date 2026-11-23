@@ -644,7 +644,7 @@ Where an act that opens no task makes several checks, it makes them in this orde
 
 | Act | Its checks, in order |
 |---|---|
-| a take | `undeclared`, `superseded`, `not_holder`, `revoked`, `not_eligible`, `full` |
+| a take | `not_holder`, `undeclared`, `superseded`, `revoked`, `not_eligible`, `full` |
 | a pull | `fetch_unnamed`, `not_holder`, `turn_ended`, `not_held` |
 | a cost | `undeclared_meter`, `no_such_fact`, `no_power`, `negative_cost` |
 | an approval | `closed`, `not_distinct`, `no_power` |
