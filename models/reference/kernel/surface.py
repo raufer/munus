@@ -82,7 +82,9 @@ def take(w, principal, what, region=None, as_seat=None, amend=False, presenting=
     """`take`: of a seat (§3.1, §3.3), of a task (§4.4), or of an amendment offered (§7)."""
     if what in w.tasks:
         w = _on_task(w, principal, what, as_seat)
-        return (T.take_amend(w, principal, what) if amend else T.take_task(w, principal, what, via="agent")), what
+        if amend:
+            return T.take_amend(w, principal, what), what
+        return T.take_task(w, principal, what, via="agent", as_seat=as_seat), what
     w = _as(w, principal, as_seat)
     kw = {"presenting": presenting} if presenting is not None else {}
     return H.take(w, principal, what, region, as_seat=as_seat, units=units, **kw)
@@ -242,13 +244,7 @@ def revoke(w, by, target, ground=None, since=0, as_seat=None):
     return R.revoke_principal(w, by, target, since)
 
 
-def _attends(w, principal, as_seat):
-    """§2: a principal never acts in its own name; it acts as a seat that it attends. The scope's owner alone acts with
-    no seat (§1.1)."""
-    if principal == "owner" and as_seat is None:
-        return
-    if as_seat is None or not H.acts_as(w, principal, as_seat):
-        w.refuse("not_holder", seat=as_seat)
+_attends = H.attends                                   # §2: a principal acts only as a seat that it attends
 
 
 @_with_id

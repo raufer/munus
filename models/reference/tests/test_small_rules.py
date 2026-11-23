@@ -268,3 +268,30 @@ def test_a_refusal_by_act_makes_the_takes_entry_then_the_ending():
     w = T.refuse_task(w, "bo", t)
     assert [e["act"] for e in w.entries[n:]] == ["take", "refuse"]
 
+
+# ---- §1.1: a take refused for its seat is counted under its own principal, however it lands
+def test_a_take_refused_for_its_seat_is_counted_under_its_own_principal_however_it_lands():
+    """A take refused for the seat it is made as is counted under the principal that made it, whether it takes a seat,
+    takes a task by an act, or lands by a door's `taken`.
+
+    Scenario: `agent`, `review` and `lock` declared; ana, bo and cy attend their agents' seats, and the runtime
+    registers `agent/run` and opens its door; ana sends bo a task and the runtime another, which the courier hands at
+    its door, and the runtime then releases its registration. ana takes `lock/x` as `agent/bo`; cy takes bo's task as
+    `agent/bo`; and the door replies `taken` (§1.1, §2, §8.1).
+
+    Expected behavior:
+    - each is refused `not_holder`;
+    - each refusal is counted once, under ana, cy and the runtime in turn.
+    """
+    w = space("ana", "bo", "cy")
+    w = S.rule(w, "owner", "role", "lock", eligible="any")
+    w, b = S.take(w, "runtime", "agent", "run")
+    w = S.door(S.card(w, "runtime", b), "runtime", b)
+    w, t = S.send(w, "ana", ANA, BO, "work")
+    w, handed = S.send(w, "ana", ANA, ("agent", "run"), "work")
+    w = S.release(S.courier(w), "runtime", b, as_seat=("agent", "run"))
+    seat = code(S.take, w, "ana", "lock", "x", as_seat=BO)
+    task = code(S.take, w, "cy", t, as_seat=BO)
+    door = code(S.reply, w, b, handed, "taken")
+    assert (seat, task, door) == ("not_holder", "not_holder", "not_holder")
+    assert [w.refusals.get(("not_holder", None, p)) for p in ("ana", "cy", "runtime")] == [1, 1, 1]

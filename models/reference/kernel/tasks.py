@@ -6,7 +6,7 @@ A message about an open task, by one of its two parties, joins that task and ope
 A send may ask for several copies at a seat, and may carry a line that closes them as one set.
 """
 from . import guards as G
-from .holds import acts_as, apply_due, work
+from .holds import acts_as, apply_due, attends, work
 from .world import PLANE, Refused, OWNER
 
 FINAL = ("attended", "answered", "reported")          # how a custodian's part ends well
@@ -621,10 +621,14 @@ def post(w, principal, as_seat, audience, content, asserted=None):
 
 
 # ---- custody ----
-def take_task(w, principal, tid, via="door"):
-    """A take moves custody. At a door it lays no duty. An agent's own take is a taking on."""
+def take_task(w, principal, tid, via="door", as_seat=None):
+    """A take moves custody. At a door it lays no duty. An agent's own take is a taking on. Its caller checks the seat
+    it is made as before anything is brought up to date; once what fell due is recorded, the take checks that seat
+    again, first (§8.1)."""
     w = w.clone()
     apply_due(w, {("principal", principal), tid})
+    if as_seat is not None:
+        attends(w, principal, as_seat)                # what fell due on the way may have ended its attending
     t = w.tasks[tid]
     b = _binding(w, principal, t["to"])
     t["noes"], t["round"] = {}, set()                 # §8.4 rule 2: a take ends the round of hands and its noes

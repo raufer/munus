@@ -185,7 +185,8 @@ fn a_take_of_a_role_that_matches_by_prefix_holds_the_prefix_and_meets_a_seat_und
 }
 
 /// The first register in an empty charter declares its role, and a take of a role not declared
-/// otherwise is refused `undeclared` with the nearest names.
+/// otherwise is refused `undeclared` with the nearest names, or first `not_holder` where it is made
+/// as a seat its taker does not attend.
 ///
 /// Scenario: ana takes `agent/ana` where the space declares no role at all; where it declares
 /// `agents` alone; and, as `agent/ana`, where it declares none (§3.2, the paragraph on the first
@@ -195,7 +196,8 @@ fn a_take_of_a_role_that_matches_by_prefix_holds_the_prefix_and_meets_a_seat_und
 /// - the first is admitted: it declares `agent` as an agent, its declarer ana, with the defaults,
 ///   states the pair `declared` and `agent`, and begins ana's registration of `agent/ana`;
 /// - the second is refused `undeclared`, its nearest names `agents`;
-/// - the third, made as a seat, is no register, and is refused `undeclared` with no name near.
+/// - the third, made as a seat, is no register, and is refused `not_holder`: in an empty charter its
+///   taker attends no seat, and the seat comes before the role is looked up.
 #[test]
 fn the_first_register_declares_its_role_and_another_take_of_no_role_is_undeclared() {
     let empty = || {
@@ -240,10 +242,7 @@ fn the_first_register_declares_its_role_and_another_take_of_no_role_is_undeclare
         refused(&missed),
         Some(("undeclared", &Values::Nearest(vec![name("agents")])))
     );
-    assert_eq!(
-        refused(&seated),
-        Some(("undeclared", &Values::Nearest(Vec::new())))
-    );
+    assert_eq!(refused(&seated), Some(("not_holder", &Values::None)));
 }
 
 /// `who`'s registration of the prefix `point` of `agent`, taken at revision `revision`.
@@ -471,4 +470,103 @@ fn a_take_as_a_seat_not_attended_is_refused_not_holder_before_it_is_superseded()
         Ok(Err(name("not_holder")))
     );
     assert_eq!(world.state.entries.len(), before);
+}
+
+/// A space at 120 in which ana and bo attend their agents' seats, and cy's registration of
+/// `runner/cy`, under a lease of 100 that work breaks, has run out while di's has not; cy bound
+/// `lock/y` as that seat at 0.
+fn lapsing() -> crate::saying::world::World {
+    use munus_kernel::acts::rule::Rule;
+    use munus_kernel::shape::seats::{Breaks, Lease, Places};
+    let mut world = crate::saying::world::World::default();
+    let mut runner = crate::talk::declaration();
+    runner.places = Some(Places {
+        lower: 1,
+        upper: Some(2),
+    });
+    runner.lease = Some(Lease {
+        silence: Time(100),
+        breaks: Breaks::Work,
+    });
+    runner.keepalive = Some(false);
+    let mut lock = crate::talk::declaration();
+    lock.keys = false;
+    let roles = [
+        ("agent", crate::talk::declaration()),
+        ("runner", runner),
+        ("lock", lock),
+    ];
+    for (named, declaration) in roles {
+        let name = name(named);
+        world.must(
+            "owner",
+            None,
+            Stated::Rule(Rule::Role { name, declaration }),
+        );
+    }
+    world.must("ana", None, take_of("agent", "ana", None));
+    world.must("bo", None, take_of("agent", "bo", None));
+    world.must("cy", None, take_of("runner", "cy", None));
+    world.must("cy", Some(seat("runner", "cy")), take_of("lock", "y", None));
+    world.now = Time(50);
+    world.must("di", None, take_of("runner", "cy", None));
+    world.now = Time(120);
+    world
+}
+
+/// A take of the seat `role/point`, presenting `incarnation`.
+fn take_of(role: &str, point: &str, incarnation: Option<u64>) -> Stated {
+    Stated::Take(Taking::Seat(Take {
+        seat: seat(role, point),
+        incarnation: incarnation.map(Generation),
+    }))
+}
+
+/// A take is refused `not_holder` for the seat it is made as before its role and its incarnation:
+/// with nothing recorded where its taker does not attend the seat, and once its end is recorded
+/// where the registration by which it attends it ends on the take's way.
+///
+/// Scenario: `agent`; `runner`, whose seats are its keys, of two places under a lease of 100 that
+/// work breaks; and `lock`. ana and bo register their agents' seats; cy registers `runner/cy` and
+/// binds `lock/y` as that seat at 0, at generation 1, and di registers `runner/cy` at 50. At 120,
+/// when cy's registration has run out and di's has not: ana takes `lokc/x`, of a role not declared,
+/// as `agent/bo`; and, each in that same space, cy takes `lokc/y` as `runner/cy`, and `lock/y` as
+/// `runner/cy` presenting the incarnation 0 (§2; §8.1, "Which refusal").
+///
+/// Expected behavior:
+/// - ana's take is refused `not_holder`, and records nothing;
+/// - cy's take of `lokc/y` is refused `not_holder`, and records one entry, the end of its
+///   registration;
+/// - cy's take of `lock/y` presenting 0 is refused `not_holder`, and records that end too.
+#[test]
+fn a_take_is_refused_for_its_seat_before_its_role_and_its_incarnation_before_and_after_step_4() {
+    use munus_kernel::shape::act::Act;
+    use munus_kernel::shape::machine::Reaction;
+    let code = |came: crate::saying::world::Came| came.map(|came| came.err().map(|r| r.code));
+    let mut world = lapsing();
+    let before = world.state.entries.len();
+    let stranger = world.act("ana", Some(seat("agent", "bo")), take_of("lokc", "x", None));
+    assert_eq!(
+        (code(stranger), world.state.entries.len()),
+        (Ok(Some(name("not_holder"))), before)
+    );
+
+    for (role, incarnation) in [("lokc", None), ("lock", Some(0))] {
+        let mut world = lapsing();
+        let came = world.act(
+            "cy",
+            Some(seat("runner", "cy")),
+            take_of(role, "y", incarnation),
+        );
+        let ended = world.state.entries.last().map(|entry| entry.act);
+        assert_eq!(
+            (code(came), world.state.entries.len(), ended),
+            (
+                Ok(Some(name("not_holder"))),
+                before + 1,
+                Some(Act::Reaction(Reaction::End))
+            ),
+            "{role}"
+        );
+    }
 }

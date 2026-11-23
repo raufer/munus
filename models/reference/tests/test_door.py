@@ -395,3 +395,48 @@ def test_an_unanswered_push_is_charged_to_its_own_task_when_the_door_replies_to_
     assert (D.counts(w, p)["showings"], D.counts(w, h1)["showings"]) == (0, 0)   # not yet charged
     w = D.reply(w, b, h1, "taken")
     assert (D.counts(w, p)["showings"], D.counts(w, h1)["showings"]) == (1, 0) and check(w) == []
+
+
+def test_a_taken_from_a_door_whose_registration_ended_is_refused_for_its_seat_before_anything_is_due():
+    """A door's `taken`, from a runtime that no longer attends the seat its door is on, is refused `not_holder` with
+    nothing recorded: the take a reply makes checks its seat before anything is brought up to date, as any take does.
+
+    Scenario: the runtime registers `agent/run`, whose card states a wait of 120 seconds, and opens its door; ana sends
+    it a task due in 50 seconds, which the courier hands at the door; the runtime then releases its registration. At
+    60 seconds, past the task's deadline and within the door's wait, with no courier since, the door replies `taken`
+    (§8.1, steps 3 and 4; §8.4, rule 2).
+
+    Expected behavior:
+    - the reply is refused `not_holder`, and its refusal records nothing, the task's expiry included.
+    """
+    w, b = space(wait=120)
+    w, t = T.send(w, "ana", ANA, RUN, "work", deadline=50)
+    w = H.release(D.react(w), "runtime", b)
+    r = refused(S.reply, H.tick(w, 60), b, t, "taken")
+    assert (r.code, r.world) == ("not_holder", None)
+
+
+def test_a_taken_from_a_door_on_a_binding_at_a_seat_that_parties_hold_is_refused_own_act_only():
+    """A door opened on a binding at a seat that parties hold is handed a task there, and its `taken` is refused
+    `own_act_only`: the take is made as the seat that holds the binding, which its runtime attends, and at a seat that
+    parties hold a task is taken only by a holder's own act.
+
+    Scenario: `agent` declared, and `review`, a seat that parties hold; ana registers `agent/ana`, and bo `agent/bo`,
+    which binds `review/space`; bo opens a door on that binding; ana sends `review/space` a task, which the courier
+    hands at the door; and the door replies `taken` (§4.4, §8.1, §8.4).
+
+    Expected behavior:
+    - the door is handed the task;
+    - the reply is refused `own_act_only`.
+    """
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", eligible="any")
+    for p in ("ana", "bo"):
+        w, _ = S.take(w, p, "agent", p)
+    w, b = S.take(w, "bo", "review", "space", as_seat=("agent", "bo"))
+    w = S.door(S.card(w, "bo", b), "bo", b)
+    w, t = S.send(w, "ana", ANA, ("review", "space"), "work")
+    w = S.courier(w)
+    assert [c["task"] for c in w.doors[b]["calls"]] == [t]
+    assert refused(S.reply, w, b, t, "taken").code == "own_act_only"

@@ -4,7 +4,7 @@
 The plane makes two calls at a door, `hand` and `wake`, and a runtime makes none back: it pulls, acts and
 signals through the public interface. Only a registration has a door.
 """
-from .holds import apply_due, covers
+from .holds import apply_due, attends, covers
 from .tasks import _custodian
 from .world import PLANE, OWNER
 
@@ -331,8 +331,11 @@ def reply(w, bid, tid, answer):
         if not {w.doors[b]["principal"] for b in serving} <= set(noes):
             return w                                   # every live door that serves the address has not yet said no
         return T.refuse_task(w, d["principal"], tid, reason=_pool_reason(w, noes), via="door")
-    if answer == "taken":
-        w = T.take_task(w, d["principal"], tid, via="door")
+    if answer == "taken":                              # the runtime's take, made as the seat its door is on (§2)
+        hold = w.bindings[bid]
+        seat = hold["holder"] if not isinstance(hold["holder"], str) else (hold["role"], hold["region"])
+        attends(w, d["principal"], seat)               # §8.1, step 3: before anything is brought up to date
+        w = T.take_task(w, d["principal"], tid, via="door", as_seat=seat)
         c = _custodian(w.tasks[tid])
         c.setdefault("taken_at", w.now)
         c.setdefault("door", bid)

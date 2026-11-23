@@ -522,10 +522,11 @@ def test_a_step_the_model_refuses_from_an_earlier_act_s_world_is_known():
     assert WALK.known(nothing_ended, refused) is None
 
 
-def test_an_act_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_known():
-    """An act the model refuses for the seat it is made as, after ending on its way a hold the act names, is a known
-    difference; the same act by a principal that attends the seat, with nothing due, or by one whose attending ends
-    only on the act's way, is not.
+def test_a_send_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_known_and_a_take_never_is():
+    """A send the model refuses for the seat it is made as, after ending on its way a hold the send names, is a known
+    difference; the same send by a principal that attends the seat, with nothing due, or by one whose attending ends
+    only on the send's way, is not; and a take, which the model refuses for its seat before anything is brought up to
+    date, never is.
 
     Scenario: `agent` declared, and `lock` with a term of 100; p1 registers `agent/k1` and binds `lock/x` as that seat,
     then releases its registration, and p2 registers `agent/k1`; at 200, when the binding is past its term, a send as

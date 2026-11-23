@@ -30,9 +30,9 @@ SECTION = {
     "rate": "§6.7", "burst": "§6.7", "cap": "§6.7", "share": "§6.7",
 }
 DYNAMIC = {"rate": "guards.message", "burst": "guards.message", "cap": "guards.place", "share": "guards.place"}
-ORDERED = {"a take": "holds.judge_take", "a pull": "door.pull", "a cost": "meters.record_cost",
-           "an approval": "rules.approve", "a record": "rules.witness",
-           "an assign of a seat": ("surface._attends", "surface.assign", "holds.assign")}
+ORDERED = {"a take of a seat": ("holds.attends", "holds.judge_take"), "a pull": "door.pull",
+           "a cost": "meters.record_cost", "an approval": "rules.approve", "a record": "rules.witness",
+           "an assign of a seat": ("holds.attends", "surface.assign", "holds.assign")}
 # each act that opens no task, and the functions whose checks it makes, in turn: §8.1's order
 
 

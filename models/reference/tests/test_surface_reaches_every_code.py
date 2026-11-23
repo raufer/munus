@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Every refusal code of §8.1's generated table that the unmarked text states can be produced through the surface
-alone (`kernel/surface.py`), and each act's entry forms with them. The codes the surface cannot produce are listed in
-UNREACHED, each with why."""
+alone (`kernel/surface.py`), and each act's entry forms with them. The codes this census does not produce are listed
+in UNREACHED, each with why."""
 import pytest
 
 from kernel import surface as S
@@ -11,7 +11,10 @@ ANA, BO, CY, DI, REVIEW = ("agent", "ana"), ("agent", "bo"), ("agent", "cy"), ("
 UNREACHED = {
     "no_such_call": "a door's call that is not `hand` or `wake`: the plane makes calls, no input does (§8.4)",
     "not_the_grantor": "a gate that asks for the grantor's own yes: no unmarked sentence states one (§6.3, §6.5)",
-    "own_act_only": "a door's take at a seat that parties hold: 'at any other seat there is no door' (§4.4)",
+    "own_act_only": "a door's take at a seat that parties hold, from a door opened on a binding: a run added here would "
+                    "renumber the kit's vectors of the runs after it, so `test_door.py`'s "
+                    "`test_a_taken_from_a_door_on_a_binding_at_a_seat_that_parties_hold_is_refused_own_act_only` "
+                    "reaches it through the surface (§4.4)",
 }
 
 

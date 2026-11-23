@@ -113,6 +113,17 @@ def acts_as(w, principal, seat):
     return False
 
 
+def attends(w, principal, seat):
+    """Refuses `not_holder` an act made as a seat its principal does not attend (§2): §8.1's step 3, which comes before
+    anything is brought up to date (step 4), so that such an act records nothing. The scope's owner alone acts with no
+    seat (§1.1). An act checks the seat again after step 4, which may have ended the hold by which its principal
+    attended it."""
+    if principal == "owner" and seat is None:
+        return
+    if seat is None or not acts_as(w, principal, seat):
+        w.refuse("not_holder", author=principal, seat=seat)   # §1.1: counted under the act's own author
+
+
 def chain_since(w, b, principal=None):
     """The revision of the latest take in the chain a principal acts under: the hold itself, and
     that principal's own hold of the seat that holds (specification §3.3, rule 3)."""
@@ -256,8 +267,8 @@ def _holder_by_scope(w, name, as_seat):
 
 
 def judge_take(w, principal, name, region, as_seat=None, units=1, offered=False, presenting=None):
-    if as_seat and not acts_as(w, principal, as_seat):
-        w.refuse("not_holder", seat=as_seat)          # §8.1: the seat it is made as, then the role, then the incarnation
+    if as_seat:
+        attends(w, principal, as_seat)                # §8.1: the seat it is made as, then the role, then the incarnation
     if name not in w.roles:
         from .names import nearest
         w.refuse("undeclared", name=name, candidates=nearest(name, w.roles))   # §6.6, §8.1
@@ -331,9 +342,9 @@ def take(w, principal, name, region, **kw):
     """One serialisable step: the seat it is made as, then what is due, then the verdict and its commit. The seat is
     asked again in the verdict, where what fell due on the way has ended the author's attending (§8.1, steps 3 to 5)."""
     w = w.clone()
-    if kw.get("as_seat") and not acts_as(w, principal, kw["as_seat"]):
-        w.refuse("not_holder", seat=kw["as_seat"])
-    first =not w.roles and name not in w.roles and not kw.get("as_seat")
+    if kw.get("as_seat"):
+        attends(w, principal, kw["as_seat"])
+    first = not w.roles and name not in w.roles and not kw.get("as_seat")
     if first:                                         # §3.2: the first `register` declares its role, in the same step
         declare(w, name, principal, quiet=True, scope="key")
     apply_due(w, {("principal", principal), ("place", name, region)})
