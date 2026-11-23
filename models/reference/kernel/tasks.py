@@ -50,6 +50,13 @@ def _digest(*parts):
     return repr(parts)
 
 
+def _a_fact(w, ref):
+    """Whether an id names a fact the plane keeps (§1.2): a task, a set, a message, a hold, a gated act, a grant, or
+    evidence."""
+    return (ref in w.tasks or ref in w.sets or ref in w.messages or ref in w.bindings or ref in w.gated
+            or ref in getattr(w, "powers", {}) or any(f.get("id") == ref for f in w.evidence))
+
+
 def _binding(w, principal, seat):
     """The live hold that covers a seat and under which this principal acts: the seat itself, or a region of its role
     that holds it (§3.1). A hold held by a seat is acted under by whichever principal attends that seat now, and no
@@ -121,7 +128,8 @@ def judge_send(w, principal, as_seat, to, content, id=None, copies=1, line=None,
         from .names import nearest
         w.refuse("undeclared", name=to[0], candidates=nearest(to[0], w.roles))
     if about is not None and about not in w.tasks and about not in w.sets and about not in w.messages:
-        w.refuse("no_such_fact", about=about)        # §4.3: a message about a fact that does not exist
+        # §4.3: a message is about a task, a set or a message; about any other fact, or one that does not exist, refused
+        w.refuse("not_a_thread" if _a_fact(w, about) else "no_such_fact", about=about)
     if capacity and (capacity not in w.bindings or not w.bindings[capacity]["live"]
                      or w.bindings[capacity]["holder"] != as_seat):   # §8.1 step 5: a live hold of the seat acted as
         w.refuse("capacity_ended")                    # an act under a hold that has ended is refused
@@ -130,9 +138,13 @@ def judge_send(w, principal, as_seat, to, content, id=None, copies=1, line=None,
         side = _party(w, w.tasks[about], principal, as_seat)
         other = {"sender": w.tasks[about]["to"], "custodian": w.tasks[about]["sender"]}.get(side)
         joins = side is not None and to == other
+    if joins and (copies != 1 or line):               # §4.7: a joined message takes no copies and no line
+        w.refuse("joined_takes_no_copies")
     if not joins:                                     # the act's own shape, before its parent
         role = w.roles.get(to[0])
         upper = role["places"][1] if role is not None and isinstance(role["places"], tuple) else (None if role is not None and role["places"] == "any" else (role or {}).get("places"))
+        if copies < 1:
+            w.refuse("no_copies")                     # §4.7: an address is given at least one task
         if copies > 1 and (role is None or (upper is not None and upper < copies)):
             w.refuse("more_copies_than_places")       # two copies at a seat with one place could never both be taken
         if line and copies == 1:
@@ -506,22 +518,33 @@ _UNREAD = object()
 
 
 def send_each(w, principal, as_seat, seats, content, line=None, deadline=None, default="stop", rest="cancel", asserted=None,
-              counted=False, turn=None, parent=None, fixed=_UNREAD, budget=None, clause=None):
-    """One message, and a task at each address of a selection: an explicit list, frozen by digest, applied as exactly that."""
+              counted=False, turn=None, parent=None, fixed=_UNREAD, budget=None, clause=None, copies=1, about=None,
+              capacity=None):
+    """One message, and a task at each address of a selection: an explicit list, frozen by digest, applied as exactly that.
+    It may name a capacity, as a send to one seat may (§2); it states no copies but one, and is about no fact (§4.7)."""
     w = w.clone()
     attends(w, principal, as_seat)                    # §8.1 step 3 before step 4
-    apply_due(w, {("principal", principal)})
+    apply_due(w, {("principal", principal)} | ({capacity} if capacity else set()))
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
     for seat in seats:                                   # §8.1: the lookups, after the seat acted as
         if seat[0] not in w.roles:
             from .names import nearest
             w.refuse("undeclared", name=seat[0], candidates=nearest(seat[0], w.roles))
+    if capacity and (capacity not in w.bindings or not w.bindings[capacity]["live"]
+                     or w.bindings[capacity]["holder"] != as_seat):   # §8.1 step 5: a live hold of the seat acted as
+        w.refuse("capacity_ended")
+    if about is not None:                                # a joined message joins one task, and a selection opens many
+        w.refuse("about_on_a_selection")
     if len(set(seats)) != len(seats):
         w.refuse("selection_repeats")                    # a selection is a set of seats
+    if not seats:
+        w.refuse("empty_selection")                      # §8.1: an act that would change nothing is refused
     cap = w.counts.get("selection_cap", SELECTION_CAP)
     if len(seats) > cap:
         w.refuse("selection_cap", cap=cap, size=len(seats))   # refused whole: no part of a selection is sent
+    if copies != 1:
+        w.refuse("copies_on_a_selection")                # §4.7: copies above one are for a send to a single seat
     if line and len(seats) == 1:
         w.refuse("line_over_one_copy")                   # a selection of one seat is one copy (§4.7)
     if line:
@@ -535,7 +558,7 @@ def send_each(w, principal, as_seat, seats, content, line=None, deadline=None, d
     if why:
         w.refuse(why, sender=unit)
     v = dict(selection=selection_digest(seats), principal=principal, as_seat=as_seat, to=tuple(seats), content=content, id=None, digest=_digest(seats, content),
-             copies=len(seats), line=line, deadline=deadline, about=None, gate=None, capacity=None, default=default,
+             copies=len(seats), line=line, deadline=deadline, about=None, gate=None, capacity=capacity, default=default,
              rest=rest, reply_by=None, joins=False, sender_key=unit, positions=positions, cause=cause, turn=said)
     G.count(w, sent)
     after = None
@@ -835,6 +858,7 @@ def refuse_task(w, principal, tid, reason="declined", via="act"):
     may = t["open"] and not t.get("gated") and ((c and c["principal"] == principal) or (not c and at_its_own_seat))
     if may:
         if not c and via == "act":                    # §4.5: the act lands the take first
+            _one_copy_each(w, t, principal)           # §4.7: however its take lands
             w.entry(t["to"], ("take", tid, principal))
             t["custody"].append(dict(principal=principal, binding=b["id"], shown=False, taken_on=False, outcome=None))
         _end(w, t, "refused", reason, t["to"] if via == "act" else PLANE)   # §8.4: a door's reply is no act
@@ -844,18 +868,24 @@ def refuse_task(w, principal, tid, reason="declined", via="act"):
 
 
 def cancel(w, principal, ref):
-    """By the party it is owed to. Cancelling a set ends every copy."""
+    """By the party it is owed to. Cancelling a set ends every copy. A cancel that names the message of copies under a
+    line cancels their set, which is their root (§4.7)."""
     w = w.clone()
+    mid = None
     if ref in w.messages and ref not in w.sets and ref not in w.tasks:   # §4.7: the root names the message
-        copies = [t for t in w.tasks.values() if t.get("message") == ref and not t.get("parent")]
-        if not copies or principal != copies[0]["sender_principal"]:
-            w.refuse("not_owed")
-        if not any(t["open"] for t in copies):
-            w.refuse("closed")
-        for t in copies:
-            if t["open"]:
-                _end(w, t, "canceled", None, t["sender"])
-        return w
+        copies = [t for t in w.tasks.values() if t.get("message") == ref]
+        lined = [t["parent"] for t in copies if t.get("parent")]
+        if lined:
+            mid, ref = ref, lined[0]                   # under a line the root is the set, and the cancel ends it
+        else:
+            if not copies or principal != copies[0]["sender_principal"]:
+                w.refuse("not_owed")
+            if not any(t["open"] for t in copies):
+                w.refuse("closed")
+            for t in copies:
+                if t["open"]:
+                    _end(w, t, "canceled", None, t["sender"])
+            return w
     thing = w.sets.get(ref) or w.tasks[ref]
     if principal != thing["sender_principal"]:
         w.refuse("not_owed")
@@ -863,7 +893,11 @@ def cancel(w, principal, ref):
         w.refuse("cancel_the_root", set=thing["parent"])   # a copy under a line is owed to the plane, which holds the set
     if not thing["open"]:
         w.refuse("closed", ending=thing["ending"])    # §8.1: an act that would change nothing is refused
-    if ref in w.sets:
+    if ref in w.sets and mid is not None:
+        sid, ending = ref, "canceled"                 # §1.1: its entry names the message it names, then the set it ends
+        w.entry(thing["sender"], ("close", mid, sid, ending))
+        _close_set(w, thing, ending, None, thing["sender"], entry=False)
+    elif ref in w.sets:
         _close_set(w, thing, "canceled", None, thing["sender"])
     else:
         _end(w, thing, "canceled", None, thing["sender"])
@@ -935,12 +969,12 @@ def _end(w, t, ending, by, author, due=None, tell=True):
     w.entry(author, ("end", t["id"], ending), due=due)
     w.outside.setdefault("endings", []).append((w.G, t["id"]))   # P4 holds within one generation of the space
     _serve_ending(w, t)
+    if hasattr(w, "meters"):                          # §1.5: a child's ending moves its costs into its parent's used,
+        from .meters import settle                    # and what it passes is recorded right after its end, before
+        settle(w)                                     # its set's close and the endings that close makes
     s = w.sets.get(t["parent"]) if t["parent"] else None
     if s is not None and tell and s["open"]:
         _set_progress(w, s)                           # under a line the sender is told one ending: the set's
-    if hasattr(w, "meters"):                          # §1.5: a child's ending moves its costs into its parent's used
-        from .meters import settle
-        settle(w)
 
 
 def _serve_ending(w, t):
@@ -985,12 +1019,14 @@ def _set_progress(w, s):
             _close_set(w, s, "expired", s["default"], PLANE)
 
 
-def _close_set(w, s, ending, by, author, due=None):
+def _close_set(w, s, ending, by, author, due=None, entry=True):
+    """Closes a set, once (§4.7); with `entry` false, the act that closes it has recorded its own entry."""
     s["open"], s["ending"], s["by"] = False, ending, by
     s["closes"] += 1
     s["ended_at"] = w.now
     s["counted_at_close"] = _results(w, s)
-    w.entry(author, ("close", s["id"], ending), due=due)
+    if entry:
+        w.entry(author, ("close", s["id"], ending), due=due)
     w.outside.setdefault("closings", []).append((w.G, s["id"]))   # P6 holds within one generation of the space
     if s["rest"] == "cancel" or ending == "canceled":
         for tid in s["copies"]:
@@ -1037,6 +1073,8 @@ def amend(w, principal, tid, deadline):
     t = w.tasks[tid]
     if principal != t["sender_principal"]:
         w.refuse("not_owed")
+    if t.get("parent"):
+        w.refuse("cancel_the_root", set=t["parent"])   # a copy under a line is owed to the plane, as for a cancel of it
     if not t["open"]:
         w.refuse("closed", state=t["ending"])          # §8.1: an act on a thing that has closed
     if deadline == t["deadline"]:
@@ -1076,9 +1114,12 @@ def retire(w, tid):
 
 # ---- a plan and its apply (specification §5) ----
 def add_to_ask(w, principal, sid, members, asserted=None):
-    """§4.7: the asker adds to the expected set until the close; each member added counts against the rate then."""
+    """§4.7: the asker adds to the expected set until the close; each member added counts against the rate then. What it
+    names is checked first: a set of copies has no expected set (§8.1, the lookups before the rest)."""
     w = w.clone()
     s = w.sets[sid]
+    if s["expected"] is None:
+        w.refuse("not_an_ask")                         # §4.7: a set of copies has no expected set to add to
     if principal != s["sender_principal"]:
         w.refuse("not_owed")
     if not s["open"]:

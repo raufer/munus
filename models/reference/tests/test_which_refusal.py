@@ -290,3 +290,57 @@ def test_a_retry_of_a_send_with_a_budget_or_under_a_judged_clause_comes_before_t
     w, judged = S.send(w, "ana", ANA, BO, "work", id="j1")
     left = S.release(w, "ana", regs["ana"], as_seat=ANA)
     assert (again, S.send(left, "ana", ANA, BO, "work", id="j1")[1]) == (budgeted, judged)
+
+
+def test_a_selections_capacity_comes_before_what_it_is_about_then_its_seats_then_its_copies():
+    """A send to a selection that breaks two neighbouring checks of what it states is refused by the first: its
+    capacity, what it is about, its repeated seats, its size, then its copies.
+
+    Scenario: ana, bo and cy attend their agents' seats, and ana sends bo a task; then ana sends to `agent/bo` and
+    `agent/cy` in a capacity it does not hold and about that task; to `agent/bo` twice about that task; to `agent/bo`
+    twice stating two copies; and to no seats stating two copies (§8.1, "Which refusal": the lookups, a capacity among
+    them, before the act's shape; for a selection, what it is about, its repeated seats, its size, then any copies it
+    states).
+
+    Expected behavior:
+    - the four are refused `capacity_ended`, `about_on_a_selection`, `selection_repeats` and `empty_selection`.
+    """
+    w, _ = space()
+    w, t = S.send(w, "ana", ANA, BO, "a task")
+    assert [code(S.send, w, "ana", ANA, to, "x", **stated) for to, stated in (
+        ([BO, CY], {"capacity": "b99", "about": t}), ([BO, BO], {"about": t}), ([BO, BO], {"copies": 2}),
+        ([], {"copies": 2}))] == ["capacity_ended", "about_on_a_selection", "selection_repeats", "empty_selection"]
+
+
+def test_a_joined_messages_copies_come_before_a_sends_own_and_no_copies_before_its_line():
+    """A message that joins a task and states no copies is refused for joining with copies, and a send of no copies
+    under a line for its copies, before its line.
+
+    Scenario: ana, bo and cy attend their agents' seats, and ana sends bo a task; then ana sends bo a message about
+    that task stating no copies; and ana sends the review seat no copies under the line `k_of_n(3)` (§8.1, "Which
+    refusal": for a send to one seat, the copies or the line that a joined message states, else its copies, then its
+    line).
+
+    Expected behavior:
+    - the two are refused `joined_takes_no_copies` and `no_copies`.
+    """
+    w, _ = space()
+    w, t = S.send(w, "ana", ANA, BO, "a task")
+    assert [code(S.send, w, "ana", ANA, BO, "x", about=t, copies=0),
+            code(S.send, w, "ana", ANA, SEAT, "x", copies=0, line={"n": 3})] == ["joined_takes_no_copies", "no_copies"]
+
+
+def test_an_addition_is_refused_for_what_it_names_before_whose_it_is():
+    """An addition to a set of copies by another principal than its sender is refused for the set, before its author.
+
+    Scenario: ana, bo and cy attend their agents' seats, and bo's and cy's seats hold the review seat; ana sends two
+    copies there under the line `all`; cy adds `agent/bo` to their set by an `ask` naming it (§8.1, "Which refusal":
+    after the seat, the lookups, what the act names among them, then the rest of step 5; the table of the checks of an
+    addition to an ask).
+
+    Expected behavior:
+    - the addition is refused `not_an_ask`, not `not_owed`.
+    """
+    w, _ = space()
+    w, s = S.send(w, "ana", ANA, SEAT, "two looks", copies=2, line={"n": "all"})
+    assert code(S.ask, w, "cy", CY, add_to=s, members=[BO]) == "not_an_ask"

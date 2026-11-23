@@ -13,7 +13,8 @@ KERNEL = MODEL / "kernel"
 
 ID_KIND = [("tid", "task"), ('t["id"]', "task"), ("ref", "task or set"), ("about", "task"), ("gid", "gated act"),
            ('v["id_"]', "gated act"), ('p["gid"]', "gated act"), ("sid", "set"), ('s["id"]', "set"), ("nid", "set"),
-           ("bid", "hold"), ('b["id"]', "hold"), ('o["task"]', "task"), ("fact_id", "fact"), ("fact", "fact")]
+           ("bid", "hold"), ('b["id"]', "hold"), ('o["task"]', "task"), ("fact_id", "fact"), ("fact", "fact"),
+           ("mid", "message")]
 NAMES = {'v["to"]': "to", "to": "to", "deadline": "deadline", "kind": "kind", "turn": "turn", "principal": "principal",
          "taker": "taker", "name": "role", "region": "region", "ending": "ending", "how": "how", "why": "why",
          "r.code": "code", "meter": "meter", "gated": "line", "reader": "reader", "seat": "seat", 'd["principal"]': "principal",

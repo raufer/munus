@@ -5,8 +5,10 @@ its root."""
 import pytest
 
 from kernel import holds as H, surface as S, tasks as T
+from kernel.entry import brief
 from kernel.props import check
 from kernel.world import Refused, World
+from record.walk import NO_LINES
 from seats import attended, seat_of
 
 SEAT, ASKER = ("review", "space"), ("agent", "asker")
@@ -296,3 +298,174 @@ def test_a_detached_copy_that_completes_after_the_close_is_not_counted_and_the_s
     assert w.tasks[t2]["ending"] == "completed" and ("ending", t2) in w.heads[("set", s)]   # served to the set
     assert (after["ending"], after["detail"], after["counted"]) == ("completed", "line met", ["p1"])   # the closed set's word (§4.5)
     assert [it for it in w.heads[ASKER] if it[0] == "ending"] == [("ending", s)] and check(w) == []
+
+
+# ---- a refusal that lands its take, a cancel or an amend under a line, a joined message, no copies, an addition to
+# copies, and the endings of copies with no line (§4.3, §4.5, §4.7) ----
+def a_review_seat():
+    """Under no line of §6.7: `review/space` of two places, held by p1 and p2, each as its own agent's seat."""
+    w = S.space(**NO_LINES)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=2, eligible="any")
+    w, _ = S.take(w, "asker", "agent", "asker")
+    for p, k in (("p1", "k1"), ("p2", "k2")):
+        w, _ = S.take(w, p, "agent", k)
+        w, _ = S.take(w, p, "review", "space", as_seat=("agent", k))
+    return w
+
+
+def refused(fn, *a, **kw):
+    """The refusal an act meets."""
+    with pytest.raises(Refused) as r:
+        fn(*a, **kw)
+    return r.value
+
+
+def test_a_refusal_by_act_that_lands_its_take_meets_one_copy_each():
+    """A refusal by act of a copy, which lands its take first, is refused where its principal holds another copy of the
+    same message at that seat.
+
+    Scenario: under no line of §6.7, a pool, `agent/pool` of two places, attended by r1 and r2; the asker sends two
+    copies there; r1 takes the first, and then refuses the second by act (§4.5: at an agent's seat a refusal by act
+    lands the take first; §4.7: one principal holds at most one copy of what was said at one seat, however its take
+    lands).
+
+    Expected behavior:
+    - the refusal is refused `one_copy_each`;
+    - the second copy still reads `waiting`, with no custodian.
+    """
+    pool = ("agent", "pool")
+    w = S.space(**NO_LINES)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=2)
+    for p, k in (("asker", "asker"), ("r1", "pool"), ("r2", "pool")):
+        w, _ = S.take(w, p, "agent", k)
+    w, (c1, c2) = S.send(w, "asker", ASKER, pool, "look at this", copies=2)
+    w, _ = S.take(w, "r1", c1, as_seat=pool)
+    assert code(S.refuse, w, "r1", c2, as_seat=pool) == "one_copy_each"
+    second = S.read(w, {"task": c2})
+    assert (second["position"], second["custodian"]) == ("waiting", None)
+
+
+def test_a_cancel_naming_the_message_of_copies_under_a_line_cancels_their_set():
+    """A sender's cancel that names the message of copies under a line cancels their set, as a cancel of the set does,
+    and its entry names the message, then the set.
+
+    Scenario: under no line of §6.7, `review/space` of two places, held by p1 and p2; the asker sends two copies there
+    under the line `all`, and cancels naming their message (§1.1: an entry names what the act names, then what it
+    made or changed; §4.7: a message with several copies is their root, `cancel` names the message and acts on every
+    copy, and a cancel of the root ends every copy, whatever `rest` says).
+
+    Expected behavior:
+    - the cancel appends the asker's `cancel`, stating `canceled` and naming the message and then the set, and then the
+      plane's end of each copy;
+    - the set reads `canceled`;
+    - each copy reads `canceled`, with the detail `at the close`.
+    """
+    w = a_review_seat()
+    w, s = S.send(w, "asker", ASKER, SEAT, "two looks", copies=2, line={"n": "all"})
+    m, (t1, t2) = w.sets[s]["message"], w.sets[s]["copies"]
+    before = len(w.entries)
+    w = S.cancel(w, "asker", m, as_seat=ASKER)
+    assert [brief(e) for e in w.entries[before:]] == [("cancel", m, s, "canceled"), ("end", t1, "canceled"),
+                                                      ("end", t2, "canceled")]
+    assert S.read(w, {"set": s})["ending"] == "canceled"
+    assert [(S.read(w, {"task": t})["ending"], S.read(w, {"task": t})["detail"]) for t in (t1, t2)] == \
+        [("canceled", "at the close")] * 2
+
+
+def test_an_amend_of_a_copy_under_a_line_is_refused_as_a_cancel_of_it_is():
+    """A sender's amend of one copy under a line is refused, as a cancel of that copy is, and the copy keeps the set's
+    deadline.
+
+    Scenario: under no line of §6.7, `review/space` of two places, held by p1 and p2; the asker sends two copies there
+    under the line `all`, due at 100, and amends the first copy's deadline to 200 (§4.7: the set's deadline is the
+    deadline of every copy, and a copy under a line is owed to the plane, which holds the set).
+
+    Expected behavior:
+    - the amend is refused `cancel_the_root`;
+    - the copy still reads the deadline 100, at generation 1.
+    """
+    w = a_review_seat()
+    w, s = S.send(w, "asker", ASKER, SEAT, "two looks", copies=2, line={"n": "all"}, deadline=100)
+    t1, _ = w.sets[s]["copies"]
+    assert code(S.amend, w, "asker", t1, 200, as_seat=ASKER) == "cancel_the_root"
+    first = S.read(w, {"task": t1})
+    assert (first["deadline"], first["generation"]) == (100, 1)
+
+
+def test_a_joined_message_that_states_copies_or_a_line_is_refused():
+    """A message that would join a task, and states copies or a line, is refused, and joins nothing.
+
+    Scenario: under no line of §6.7, the asker and bo attend their own seats, beside `review/space` held by p1 and p2;
+    the asker sends bo a task, then sends bo a message about it stating three copies, and another stating the line
+    `all` (§4.3: a message about an open task, by one of its two parties, to the other, joins it; §4.7: a joined
+    message takes no copies and no line).
+
+    Expected behavior:
+    - each is refused `joined_takes_no_copies`;
+    - the task has no joined message.
+    """
+    bo = ("agent", "bo")
+    w = a_review_seat()
+    w, _ = S.take(w, "bo", "agent", "bo")
+    w, t = S.send(w, "asker", ASKER, bo, "a task")
+    codes = [code(S.send, w, "asker", ASKER, bo, "more", about=t, **stated)
+             for stated in ({"copies": 3}, {"line": {"n": "all"}})]
+    assert codes == ["joined_takes_no_copies", "joined_takes_no_copies"]
+    assert S.read(w, {"task": t})["joined"] == 0
+
+
+def test_a_send_of_no_copies_is_refused():
+    """A send to one seat that states no copies is refused, and opens nothing.
+
+    Scenario: under no line of §6.7, `review/space` of two places, held by p1 and p2; the asker sends there stating 0
+    copies (§4.7: `copies` is how many tasks an address is given, 1 by default, and at least 1).
+
+    Expected behavior:
+    - the send is refused `no_copies`;
+    - the refusal leaves no entry.
+    """
+    w = a_review_seat()
+    r = refused(S.send, w, "asker", ASKER, SEAT, "none", copies=0)
+    assert r.code == "no_copies"
+    assert (r.world or w).entries == w.entries
+
+
+def test_an_addition_to_a_set_of_copies_is_refused():
+    """An addition naming a set of copies, which has no expected set, is refused.
+
+    Scenario: under no line of §6.7, `review/space` of two places, held by p1 and p2; the asker sends two copies there
+    under the line `all`, then adds `agent/k1` to their set by an `ask` naming it (§4.7: an asker adds to an ask's
+    expected set, by an `ask` naming it; a set of copies has none).
+
+    Expected behavior:
+    - the addition is refused `not_an_ask`;
+    - the set still reads no expected set.
+    """
+    w = a_review_seat()
+    w, s = S.send(w, "asker", ASKER, SEAT, "two looks", copies=2, line={"n": "all"})
+    assert code(S.ask, w, "asker", ASKER, add_to=s, members=[("agent", "k1")]) == "not_an_ask"
+    assert S.read(w, {"set": s})["expected"] is None
+
+
+def test_each_ending_of_copies_with_no_line_is_served_to_their_sender_apart():
+    """Each ending of copies sent with no line is served to the sender's head on its own, in the step that records it.
+
+    Scenario: under no line of §6.7, `review/space` of two places, held by p1 and p2; the asker sends two copies there
+    with no line; p1 answers the first, and then p2 the second (§4.6: a head advances in the step that records anything
+    served to it; §4.7: without a line, each copy ends by itself, and the sender is told each ending, each served
+    apart).
+
+    Expected behavior:
+    - after the first answer, the sender's head holds one `ending`, the first copy's;
+    - after the second, it holds two, the first copy's and then the second's.
+    """
+    w = a_review_seat()
+    w, (t1, t2) = S.send(w, "asker", ASKER, SEAT, "two looks", copies=2)
+
+    def endings(w):
+        return [it["fact"] for it in S.read(w, {"head": ASKER}) if it["word"] == "ending"]
+    w = S.answer(w, "p1", t1, as_seat=("agent", "k1"))
+    assert endings(w) == [t1]
+    w = S.answer(w, "p2", t2, as_seat=("agent", "k2"))
+    assert endings(w) == [t1, t2]

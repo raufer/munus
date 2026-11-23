@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["specification", "kit"]
+text = "In the specification and the conformance kit a send to a selection of no seats, a selection that states copies or is about a fact, a send of no copies, a joined message that states copies or a line, an addition to a set of copies and a message about a fact that is no task, set or message are each refused under a code of their own (§4.3, §4.7); a selection may name a capacity (§2); a cancel naming the message of copies under a line cancels their set, and an amend of one such copy is refused `cancel_the_root` (§4.7); a refusal by act that lands its take meets one copy each (§4.7); each ending's overruns follow that ending (§1.5); and the endings of copies with no line are served to their sender apart (§4.7). Sixty-three vectors more hold these."
