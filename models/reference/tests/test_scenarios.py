@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Twenty-two scenarios, each a test through `kernel/surface.py` alone: fifteen places where a sentence had to be
-read with care, six rules that a faulty implementation could pass, and the rows of the text's tables of examples. §1.5, §3.2, §4.3 to §4.7, §6.3, §6.7, §8.2, §10."""
+"""Twenty-five scenarios, each a test through `kernel/surface.py` alone: fifteen places where a sentence had to be
+read with care, nine rules that a faulty implementation could pass, and the rows of the text's tables of examples. §1.5, §3.2, §4.3 to §4.7, §6.3, §6.7, §8.2, §10."""
 import pytest
 
 from kernel import surface as S
@@ -233,6 +233,76 @@ def test_a_gated_task_whose_deadline_has_passed_expires_and_never_starts():
     w = S.courier(S.tick(w, 5))
     assert task(w, t2)["ending"] == "expired"
     assert not [e for e in w.entries if e["act"] == "pass" and {"kind": "task", "id": t2} in e["effects"]]
+
+
+def test_an_empty_asserted_value_is_no_value():
+    """A value asserted empty is no value, so the guards count its principal alone.
+
+    Scenario: `svc1` and `svc2` attend every run's seat (`workflow/run`, by prefix) and bo attends `agent/bo`, under
+    a cap of 8 unattended tasks and a share of a quarter, the guards counting by the attribute `run` (§6.7, §10).
+    `svc1` sends bo three tasks as `workflow/run/c`: the first asserts `run` as the empty string, the second as none,
+    the third asserts nothing.
+
+    Expected behavior:
+    - the third task is gated: all three count as `svc1`'s own, and its share is full.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "workflow", scope="key", eligible="any", match="prefix", places=2)
+    w, _ = S.take(w, "svc1", "workflow", "run")
+    w, _ = S.take(w, "svc2", "workflow", "run")
+    w, _ = S.take(w, "bo", "agent", "bo")
+    w = S.rule(w, "owner", "limit", **{"unattended": 8, "share": 0.25})
+    w = S.rule(w, "owner", "count_by", "run")
+    run = ("workflow", "run/c")
+    w, _ = S.send(w, "svc1", run, BO, "one", asserted={"run": ""})
+    w, _ = S.send(w, "svc1", run, BO, "two", asserted={"run": None})
+    w, t = S.send(w, "svc1", run, BO, "three")                        # all three are svc1 itself: its share is full
+    assert S.read(w, {"task": t})["position"] == "gated"
+
+
+def test_a_tasks_own_deadline_does_not_run_while_its_question_is_open():
+    """A task's own deadline does not run while its question is open.
+
+    Scenario: ana sends bo a task due at 100, which bo takes. At 50 bo asks ana which part, about the task, with a
+    reply due by 500, so the question pauses the task until 150, the task's own length. The courier passes at 120,
+    past the deadline the task was sent with (§4.3).
+
+    Expected behavior:
+    - the task reads `input-required`;
+    - it has no ending.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    for p in ("ana", "bo"):
+        w, _ = S.take(w, p, "agent", p)
+    w, t = S.send(w, "ana", ("agent", "ana"), BO, "the work", deadline=100)
+    w, _ = S.take(w, "bo", t, as_seat=BO)
+    w, _ = S.send(S.tick(w, 50), "bo", BO, ("agent", "ana"), "which part?", about=t, reply_by=500)   # open until 150,
+    w = S.courier(S.tick(w, 70))                                      # the task's own length; at 120, past the deadline
+    assert S.read(w, {"task": t})["position"] == "input-required"
+    assert S.read(w, {"task": t})["ending"] is None
+
+
+def test_the_limit_for_a_pair_counts_seats():
+    """The limit for a pair counts the pair of seats, so one principal's two seats are two senders.
+
+    Scenario: ana attends `agent/ana` and `agent/ana-2`, and bo attends `agent/bo`, under a limit for a pair of one
+    message a day. ana sends bo one message from each of her seats, then a third from `agent/ana` (§6.7).
+
+    Expected behavior:
+    - the task that the second message opens, from her other seat, has no ending;
+    - the third message, from a seat that already sent one, is refused `pair`.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    for p, point in (("ana", "ana"), ("ana", "ana-2"), ("bo", "bo")):
+        w, _ = S.take(w, p, "agent", point)
+    w = S.rule(w, "owner", "limit", **{"limit for a pair": (1, 86400)})
+    w, _ = S.send(w, "ana", ("agent", "ana"), BO, "one")
+    w, t = S.send(w, "ana", ("agent", "ana-2"), BO, "two")            # another seat: another pair
+    assert S.read(w, {"task": t})["ending"] is None
+    assert code(S.send, w, "ana", ("agent", "ana"), BO, "three") == "pair"
 
 
 # ---------------------------------------------------------------- the tables of examples

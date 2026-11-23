@@ -4431,6 +4431,13 @@
   }
  },
  {
+  "test": "tests/test_scenarios.py::test_a_tasks_own_deadline_does_not_run_while_its_question_is_open",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_a_tasks_own_deadline_does_not_run_while_its_question_is_open": 9
+  }
+ },
+ {
   "test": "tests/test_scenarios.py::test_a_turn_pulled_at_a_seat_that_parties_hold_is_not_open_at_the_agents_seat",
   "status": "recorded",
   "vectors": {
@@ -4456,6 +4463,13 @@
   "status": "recorded",
   "vectors": {
    "test_scenarios__test_an_assign_of_a_seat_that_is_not_an_agents_names_a_principal_whose_agent_seat_takes_it": 12
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_an_empty_asserted_value_is_no_value",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_an_empty_asserted_value_is_no_value": 10
   }
  },
  {
@@ -4527,6 +4541,13 @@
   "status": "recorded",
   "vectors": {
    "test_scenarios__test_the_budget_is_checked_meter_by_meter_in_the_authors_order_overrun_first": 14
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_the_limit_for_a_pair_counts_seats",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_the_limit_for_a_pair_counts_seats": 8
   }
  },
  {
