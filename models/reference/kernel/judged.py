@@ -72,6 +72,12 @@ def enforce(w, by, name):
 
 
 # ---- who judges ----
+def _role_held(w, as_seat, role):
+    """The holds of `role` that the seat acted as holds: the link of the act's chain that carries its power (§2, §8.1
+    step 4)."""
+    return {k for k, b in w.bindings.items() if b["role"] == role and b["holder"] == as_seat}
+
+
 def _holds_role(w, principal, as_seat, role):
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)              # §8.1: the seat the act is made as, before any power
@@ -112,8 +118,8 @@ def record(w, principal, as_seat, kind, digest, belief, by):
     """A judge's record: an act through admission, like any witness's. The plane asked nothing."""
     w = w.clone()
     check_seat(w, principal, as_seat)                        # §8.1 step 3 before step 4
-    apply_due(w, {("principal", principal)})
     j = _j(w)
+    apply_due(w, {("principal", principal)} | _role_held(w, as_seat, j["kinds"][kind]["role"]))
     if not _holds_role(w, principal, as_seat, j["kinds"][kind]["role"]):
         w.refuse("no_power")
     if any(w.gated[g]["principal"] == principal and wt["digest"] == digest and w.gated[g]["state"] == "waiting"
@@ -136,8 +142,8 @@ def override(w, principal, as_seat, kind, digest, passes, reason):
     """A record of a second kind, by a party with the power. A person's belief is 0 or 1."""
     w = w.clone()
     check_seat(w, principal, as_seat)                        # §8.1 step 3 before step 4, and before the reason
-    apply_due(w, {("principal", principal)})
     j = _j(w)
+    apply_due(w, {("principal", principal)} | _role_held(w, as_seat, j["kinds"][kind]["vacant"]))
     if not reason:
         w.refuse("reason_needed")
     if not _holds_role(w, principal, as_seat, j["kinds"][kind]["vacant"]):
@@ -157,7 +163,7 @@ def send(w, principal, as_seat, to, content, clause, **kw):
     w = w.clone()
     if not (kw.get("id") and (principal, as_seat, kw["id"]) in w.ids):   # §8.1: a retry first, then the seat, then step 4
         check_seat(w, principal, as_seat)
-    apply_due(w, {("principal", principal)})
+    apply_due(w, {("principal", principal)} | {x for x in (kw.get("about"), kw.get("capacity")) if x})
     v = judge_send(w, principal, as_seat, to, content, **kw)
     if "known" in v:
         return w, commit_send(w, v)
