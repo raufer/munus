@@ -155,7 +155,10 @@ pub fn failed(vectors: &[Vector]) -> bool {
     vectors.iter().any(|vector| vector.word() == "failed")
 }
 
-/// Reads the vector in `text`, from the file `path`, and replays it through `driver`.
+/// Reads the vector in `text`, from the file `path`, and replays it through `driver`. A vector
+/// whose head names it otherwise than its file does is refused at its first line, so that a
+/// vector has one name: the floor reads its head's, and the stage `replay` of `cargo xtask
+/// verify` its file's.
 pub fn file<D: Driver>(driver: &mut D, path: &str, text: &str) -> Vector {
     let stem = path
         .rsplit('/')
@@ -163,7 +166,7 @@ pub fn file<D: Driver>(driver: &mut D, path: &str, text: &str) -> Vector {
         .unwrap_or(path)
         .trim_end_matches(".jsonl")
         .to_owned();
-    match form::read(text) {
+    match form::read(text).and_then(|vector| named(vector, &stem)) {
         Ok(vector) => Vector {
             path: path.to_owned(),
             name: vector.head.vector.clone(),
@@ -175,4 +178,19 @@ pub fn file<D: Driver>(driver: &mut D, path: &str, text: &str) -> Vector {
             result: Replay::Refused(refused),
         },
     }
+}
+
+/// Returns `vector` where its head names it as its file does, `stem`; else what refuses it, at
+/// the file's first line.
+fn named(vector: form::Vector, stem: &str) -> Result<form::Vector, Refused> {
+    if vector.head.vector == stem {
+        return Ok(vector);
+    }
+    Err(Refused {
+        line: 1,
+        what: format!(
+            "Its head names it `{}`, and its file `{stem}.jsonl`; a vector's head names it as its file does.",
+            vector.head.vector
+        ),
+    })
 }

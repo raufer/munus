@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The vectors of `vectors/` that pass against the kernel's driver, one name a line, in the order
-# of their names. `cargo run -q -p replay -- --write spec/passed.txt spec/vectors` writes it, and it
-# only grows: the stage `replay` of `cargo xtask verify` holds every vector it names to pass.
+# of their names. `cargo run -q -p replay -- --write spec/passed.txt spec/vectors` writes it, and a
+# name leaves only with its vector. `cargo xtask verify` holds every vector it names to pass.
 test_budgets__test_a_budget_on_a_joined_message_is_refused
 test_budgets__test_a_cost_on_a_part_with_no_budget_counts_at_once_against_the_budget_above_and_records_its_overrun
 test_budgets__test_a_cost_on_a_task_with_no_budgeted_task_above_counts_against_no_budget
