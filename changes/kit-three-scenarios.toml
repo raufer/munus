@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["kit"]
+text = "The conformance kit holds three vectors more: a value asserted empty is no value (§6.7, §10), a task's own deadline does not run while its question is open (§4.3), and the limit for a pair counts seats (§6.7)."
