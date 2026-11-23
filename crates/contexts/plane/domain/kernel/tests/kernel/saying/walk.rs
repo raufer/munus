@@ -2,7 +2,7 @@
 //! P2, P4, P11, P12 and P16 held on walks drawn from a seed, each step an act through admission
 //! over a space that answers from its own state (§11).
 
-use munus_kernel::acts::{Canceling, Stated, Taking, Witnessed};
+use munus_kernel::acts::{Answering, Canceling, Stated, Taking, Witnessed};
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::cost::Cost;
 use munus_kernel::saying::on::{Refuse, Report};
@@ -107,7 +107,7 @@ fn step(world: &mut World, seeded: &mut Seeded) {
             task,
             completion: seeded.one_in(2),
         }),
-        4 => Stated::Answer(task),
+        4 => Stated::Answer(Answering::Task(task)),
         5 => Stated::Refuse(Refuse {
             task,
             reason: seeded.one_in(4).then(|| name("busy")),

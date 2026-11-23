@@ -3,7 +3,7 @@
 //! closes `expired` on an act's way; a late answer of a copy is kept in its set's tally; a close on
 //! which an act waits stops; its sender reads it; and the questions a set's acts name at once.
 
-use munus_kernel::acts::{Stated, Taking};
+use munus_kernel::acts::{Answering, Stated, Taking};
 use munus_kernel::project::{Seen, Thing};
 use munus_kernel::shape::act::{Gated, Waits};
 use munus_kernel::shape::ask::NotBuilt;
@@ -165,7 +165,7 @@ fn a_late_answer_of_a_copy_is_kept_in_its_set_s_late() {
     let answered = world.act(
         "bo",
         Some(seat("agent", "bo")),
-        Stated::Answer(id("task-2")),
+        Stated::Answer(Answering::Task(id("task-2"))),
     );
 
     assert_eq!(
@@ -202,14 +202,14 @@ fn a_refused_answer_keeps_nothing_and_one_late_on_the_close_s_way_is_kept_as_the
     let stranger = world.act(
         "di",
         Some(seat("agent", "di")),
-        Stated::Answer(id("task-2")),
+        Stated::Answer(Answering::Task(id("task-2"))),
     );
     let before = set(&world, &id("set-1"));
     world.now = Time(1_000);
     let answered = world.act(
         "bo",
         Some(seat("agent", "bo")),
-        Stated::Answer(id("task-2")),
+        Stated::Answer(Answering::Task(id("task-2"))),
     );
 
     assert_eq!(stranger, Ok(Err(refusal("not_custodian"))));

@@ -49,12 +49,7 @@ pub fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> 
             None => Vec::new(),
             Some(value) => budget(value).ok_or_else(|| format!("the budget `{value}`"))?,
         },
-        turn: match step.get("turn") {
-            None => None,
-            Some(Value::String(turn)) if turn == "none" => Some(Said::None),
-            Some(Value::String(turn)) => Some(Said::Turn(Name(turn.clone()))),
-            Some(turn) => return Err(format!("the turn `{turn}`")),
-        },
+        turn: turn(step)?,
         parent: step.get("parent").map(id).transpose()?,
         about: step.get("about").map(id).transpose()?,
         reply_by: match step.get("reply_by") {
@@ -80,7 +75,7 @@ pub fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> 
 /// `one`, `majority`, `all` or `none`; its `rest`, `cancel` by default or `detach`; and its
 /// `default`, `stop` by default, `proceed` or `escalate` (§4.7). A `rest` or a `default` with no
 /// line is not built.
-fn closing(step: &Map<String, Value>) -> Result<Option<Closing>, String> {
+pub fn closing(step: &Map<String, Value>) -> Result<Option<Closing>, String> {
     let Some(stated) = step.get("line") else {
         return match ["rest", "default"]
             .iter()
@@ -142,10 +137,20 @@ fn addressed(value: &Value, space: &Space) -> Option<Addressed> {
 }
 
 /// A send's budget: an object of each meter's name and the amount it gives, in its order.
-fn budget(value: &Value) -> Option<Vec<(Meter, Amount)>> {
+pub fn budget(value: &Value) -> Option<Vec<(Meter, Amount)>> {
     value
         .as_object()?
         .iter()
         .map(|(named, amount)| Some((Meter(Name(named.clone())), Amount(amount.as_i64()?))))
         .collect()
+}
+
+/// What a step said of its turn, where it said anything: a turn by its name, or `none` (§10).
+pub fn turn(step: &Map<String, Value>) -> Result<Option<Said>, String> {
+    match step.get("turn") {
+        None => Ok(None),
+        Some(Value::String(turn)) if turn == "none" => Ok(Some(Said::None)),
+        Some(Value::String(turn)) => Ok(Some(Said::Turn(Name(turn.clone())))),
+        Some(turn) => Err(format!("the turn `{turn}`")),
+    }
 }

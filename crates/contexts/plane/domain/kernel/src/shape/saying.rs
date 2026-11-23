@@ -106,9 +106,9 @@ pub enum Set {
 pub struct Open {
     /// The set's id.
     pub id: Id,
-    /// Its root: the message whose copies it holds.
+    /// Its root: the message whose copies it holds, or the message an ask leaves.
     pub root: Id,
-    /// The seat its send was made as, told its one ending.
+    /// The seat its send or its ask was made as, told its one ending.
     pub sender: Seat,
     /// The principal that sent it, to whom it is owed: only it cancels the set.
     pub principal: Principal,
@@ -120,8 +120,8 @@ pub struct Open {
     pub default: SetDefault,
     /// Its deadline, every copy's.
     pub deadline: Time,
-    /// Its copies, in the order its send opened them.
-    pub copies: Vec<Id>,
+    /// What it is held for: copies, in the order its send opened them, or an ask.
+    pub of: Of,
     /// What was served to it, and what counted.
     pub tally: Tally,
 }
@@ -145,14 +145,35 @@ pub struct Closed {
     pub default: SetDefault,
     /// Its deadline.
     pub deadline: Time,
-    /// Its copies.
-    pub copies: Vec<Id>,
+    /// What it is held for: copies, or an ask.
+    pub of: Of,
     /// What was served to it, before its close and after; what counted, as it stood at its close.
     pub tally: Tally,
     /// When it closed.
     pub ended: Time,
     /// How it ended.
     pub ending: Ending,
+}
+
+/// What a set is held for (§4.7): copies under a line, or an ask, which opens no task.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Of {
+    /// Copies under a line: its tasks, in the order its send opened them.
+    Copies(Vec<Id>),
+    /// An ask: whom it expects an answer from, and what it was made under.
+    Ask(Asked),
+}
+
+/// What an ask holds beside its set (§4.7, §13): its expected set of seats, frozen at admission
+/// and added to by its asker until the close, its escalation, and the task it was made under.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Asked {
+    /// Its members, in the order stated, with those added after.
+    pub expected: Vec<Seat>,
+    /// The seats its default `escalate` puts it to, in their order.
+    pub escalation: Vec<Seat>,
+    /// The task it was made under, where its turn gave it one (§10).
+    pub parent: Option<Id>,
 }
 
 /// How a set ended, with its detail (§4.5, §4.7).
@@ -173,17 +194,19 @@ pub enum Ending {
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Tally {
     /// Each copy whose ending was served to the set, in the order served: the set's head, whose
-    /// one word is `ending`.
+    /// one word is `ending`; an ask's has none.
     pub served: Vec<Id>,
     /// What counted towards its line, in the order counted; it stands as it was at the close.
     pub counted: Counted,
-    /// The principal of each answer of a copy that had ended, which counts for nothing, in order.
+    /// The principal of each answer that came late, which counts for nothing, in order: to a copy
+    /// that had ended, or to an ask that had closed.
     pub late: Vec<Principal>,
 }
 
 /// What a line counts (§4.7): the copies completed by an answer, a report or attention, each for a
 /// distinct principal among the copies at one seat, and the copies at different addresses each on
-/// its own. Which of the two a set counts is fixed when it opens.
+/// its own; or, for an ask, its answers, each principal once. Which of the three a set counts is
+/// fixed when it opens.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Counted {
     /// Copies at one seat: each distinct principal that held one to its end.
@@ -191,6 +214,9 @@ pub enum Counted {
     /// Copies at the addresses of a selection: each address apart, with the principal that held
     /// its copy to its end.
     Addresses(Vec<(Seat, Principal)>),
+    /// An ask's answers: each principal that answered, once, with the kind of its latest answer,
+    /// which replaces its earlier one until the close.
+    Answers(Vec<(Principal, Name)>),
 }
 
 impl Default for Counted {
