@@ -89,6 +89,29 @@ pub fn rooting<'a, 'r: 'a>(
     }))
 }
 
+/// Returns what an act made as a seat finds before it reads what it names, as [`rooting`] gives it,
+/// or its refusal `not_holder` where its author does not attend the seat it is made as, or its
+/// registration ended on the way, with what fell due.
+///
+/// # Errors
+///
+/// As [`rooting`].
+pub fn attended<'a, 'r: 'a>(
+    made: &'a Made,
+    principal: &'a Principal,
+    now: Time,
+    round: &mut Round<'r>,
+) -> Result<Result<Rooting<'a>, Verdict>, Stop> {
+    let rooted = match rooting(made, principal, now, round)? {
+        Ok(rooted) => rooted,
+        Err(refusal) => return Ok(Err(refusal)),
+    };
+    if rooted.fallen.ended(&rooted.attending.registration().id) {
+        return Ok(Err(rooted.fallen.carried(refused("not_holder", None))));
+    }
+    Ok(Ok(rooted))
+}
+
 /// What an act of the party a task is owed to finds: its author, the seat it acts as, and the task,
 /// open, with nothing fallen due on the act's way.
 struct Owed<'a> {

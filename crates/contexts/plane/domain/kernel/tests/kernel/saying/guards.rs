@@ -5,7 +5,7 @@
 //! conditions under which an attend completes, a sender's act as another seat or under a guard on
 //! messages, and the owner's redrive (§1.5, §4.4 to §4.6, §7, §10).
 
-use munus_kernel::acts::{Assigned, Canceling, Made, Stated, Taking, Witnessed};
+use munus_kernel::acts::{Answering, Assigned, Canceling, Made, Stated, Taking, Witnessed};
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::cost::Cost;
 use munus_kernel::saying::on::Report;
@@ -59,7 +59,7 @@ fn an_act_on_a_task_at_a_cap_is_refused_gated_and_a_take_of_one_set_aside_is_not
     for stated in [
         Stated::Take(Taking::Task(one())),
         report,
-        Stated::Answer(one()),
+        Stated::Answer(Answering::Task(one())),
     ] {
         assert_eq!(by(&mut world, "bo", stated), Ok(Err(refusal("gated"))));
     }
@@ -123,9 +123,17 @@ fn a_late_answer_by_a_holder_of_the_task_s_seat_is_recorded() {
         Some(seat("agent", "bo")),
         Stated::Take(Taking::Task(one())),
     );
-    world.must("bo", Some(seat("agent", "bo")), Stated::Answer(one()));
+    world.must(
+        "bo",
+        Some(seat("agent", "bo")),
+        Stated::Answer(Answering::Task(one())),
+    );
     assert_eq!(
-        words(&by(&mut world, "ana", Stated::Answer(one()))),
+        words(&by(
+            &mut world,
+            "ana",
+            Stated::Answer(Answering::Task(one()))
+        )),
         [(Act::Answer, vec![bare("late")])]
     );
 }

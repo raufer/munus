@@ -13,15 +13,18 @@
 //! kernel compares digests and never makes one, and the kit compares none.
 
 use kernel::acts::rule::Rule;
-use kernel::acts::{Assigned, Canceling, Made, Releasing, Revoking, Stated, Taking, Witnessed};
+use kernel::acts::{
+    Answering, Assigned, Canceling, Made, Releasing, Revoking, Stated, Taking, Witnessed,
+};
 use kernel::saying::amend::Amend;
+use kernel::saying::ask::Answer;
 use kernel::saying::cost::Cost;
 use kernel::saying::on::{Refuse, Report};
 use kernel::seats::declare::Declaration;
 use kernel::seats::end::{Release, Revoke};
 use kernel::seats::offer::Assign;
 use kernel::seats::take::Take;
-use kernel::shape::ledger::{Amount, Digest, Generation, Id, Meter, Name, Space, Time};
+use kernel::shape::ledger::{Amount, Digest, Fact, Generation, Id, Meter, Name, Space, Time};
 use kernel::shape::parties::{Capacity, Credential, Principal};
 use kernel::shape::seats::{Breaks, Eligible, Lease, Match, Places, Seat};
 use serde_json::{Map, Value};
@@ -70,7 +73,8 @@ pub fn made(step: &Map<String, Value>, space: &Space, made: &str) -> Built<Made>
         Some("take") => take(step, space),
         Some("send") => send::send(step, space),
         Some("report") => report(step),
-        Some("answer") => answer(step),
+        Some("answer") => ask::answer(step),
+        Some("ask") => ask::ask(step, space),
         Some("refuse") => refuse(step),
         Some("cancel") if step.contains_key("set") => beyond(step, &["set"])
             .and_then(|()| id(step.get("set").unwrap_or(&Value::Null)))
@@ -116,21 +120,36 @@ pub fn made(step: &Map<String, Value>, space: &Space, made: &str) -> Built<Made>
     })
 }
 
-/// Returns `made` with its target read as the kit names it: a cancel names a task, or the message
-/// that is the root of several copies, under one field, `task`, as the model's recorder writes any
-/// target but a set (§4.7); `message` says which ids the space holds as messages.
+/// Returns `made` with its target read as the kit names it, by the fact `fact` says the space
+/// holds under an id: a cancel names a task, or the message that is the root of several copies,
+/// under one field, `task`, as the model's recorder writes any target but a set (§4.7); an answer
+/// names a task, or the set of an ask, under one field, `to`, its kind `answer` unless it states
+/// another. An answer that states a kind, of what the space holds as no set, is not built.
 #[must_use]
-pub fn aimed(made: Made, message: impl Fn(&Id) -> bool) -> Made {
+pub fn aimed<'f>(made: Made, fact: impl Fn(&Id) -> Option<&'f Fact>) -> Built<Made> {
     if let Stated::Cancel(Canceling::Task(id)) = &made.stated
-        && message(id)
+        && matches!(fact(id), Some(Fact::Message(_)))
     {
-        let root = Canceling::Message(id.clone());
-        return Made {
-            stated: Stated::Cancel(root),
-            ..made
-        };
+        let stated = Stated::Cancel(Canceling::Message(id.clone()));
+        return Built::Answered(Made { stated, ..made });
     }
-    made
+    if let Stated::Answer(Answering::Task(id)) = &made.stated
+        && matches!(fact(id), Some(Fact::Set(_)))
+    {
+        let stated = Stated::Answer(Answering::Set(Answer {
+            set: id.clone(),
+            kind: Name("answer".to_owned()),
+        }));
+        return Built::Answered(Made { stated, ..made });
+    }
+    if let Stated::Answer(Answering::Set(answer)) = &made.stated
+        && !matches!(fact(&answer.set), Some(Fact::Set(_)))
+    {
+        return Built::NotBuilt(
+            "act answer: an answer that states a kind, of what is no set of an ask".to_owned(),
+        );
+    }
+    Built::Answered(made)
 }
 
 /// Returns the fields of `step` beyond `allowed`, as the words of what is not built.
@@ -341,15 +360,6 @@ fn report(step: &Map<String, Value>) -> Result<Stated, String> {
     }))
 }
 
-/// An `answer` of a task, by the field `to`.
-fn answer(step: &Map<String, Value>) -> Result<Stated, String> {
-    beyond(step, &["to"])?;
-    id(step
-        .get("to")
-        .ok_or_else(|| "an answer to nothing".to_owned())?)
-    .map(Stated::Answer)
-}
-
 /// A `refuse` of a task, with the reason it gives.
 fn refuse(step: &Map<String, Value>) -> Result<Stated, String> {
     let named = task(step, &["reason"])?;
@@ -444,6 +454,7 @@ fn revoke(step: &Map<String, Value>) -> Result<Stated, String> {
     })))
 }
 
+mod ask;
 mod gated;
 mod send;
 

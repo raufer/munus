@@ -4,7 +4,7 @@
 
 use kernel::saying::set as owing;
 use kernel::saying::task::{self, Position};
-use kernel::shape::saying::{Counted, Ending as Closed, Line, Rest, Set, SetDefault};
+use kernel::shape::saying::{Counted, Ending as Closed, Line, Of, Rest, Set, SetDefault};
 use kernel::shape::seats::{Ending, Hold, Holder, Lapse, Region};
 use kernel::shape::task::{By, Canceled, Custodian, Ending as Ended, Reason, Task};
 use serde_json::{Map, Value, json};
@@ -161,10 +161,11 @@ pub fn task_read(found: &Task, (position, unattended, showings): (Position, bool
 }
 
 /// A set's read (§13): whether it is open; its ending, with its detail and its reason; its line
-/// as `{"n": ..}`, a number or the line's word; its `rest` and its default; no parent, which a set
-/// of copies has none of, and no expected set, which only an ask has; its copies; no answers; what
-/// it counted, in the order of their names: the principals, by name, or, where it counts each
-/// address of a selection apart, `[seat, principal]` for each; its late answers; and its deadline.
+/// as `{"n": ..}`, a number or the line's word; its `rest` and its default; an ask's parent, which a
+/// set of copies has none of, and its expected set, in order, none for copies; its copies, none for
+/// an ask; an ask's answers, each principal's latest kind; what it counted, in the order of their
+/// names: the principals, by name, or, where it counts each address of a selection apart,
+/// `[seat, principal]` for each; its late answers; and its deadline.
 #[must_use]
 pub fn set_read(found: &Set) -> Value {
     let ending = match found {
@@ -196,6 +197,27 @@ pub fn set_read(found: &Set) -> Value {
             .iter()
             .map(|(seat, principal)| json!([text(seat), principal.0.0]))
             .collect(),
+        Counted::Answers(answers) => answers
+            .iter()
+            .map(|(principal, _)| json!(principal.0.0))
+            .collect(),
+    };
+    let answers: Map<String, Value> = match &tally.counted {
+        Counted::Answers(answers) => answers
+            .iter()
+            .map(|(principal, kind)| (principal.0.0.clone(), json!(kind.0)))
+            .collect(),
+        Counted::Principals(_) | Counted::Addresses(_) => Map::new(),
+    };
+    let (parent, expected) = match owing::held_for(found) {
+        Of::Ask(asked) => (
+            asked
+                .parent
+                .as_ref()
+                .map_or(Value::Null, |parent| json!(parent.0)),
+            json!(asked.expected.iter().map(text).collect::<Vec<_>>()),
+        ),
+        Of::Copies(_) => (Value::Null, Value::Null),
     };
     counted.sort_unstable_by_key(Value::to_string);
     json!({
@@ -209,10 +231,10 @@ pub fn set_read(found: &Set) -> Value {
             Rest::Detach => "detach",
         },
         "default": word(closing.default),
-        "parent": null,
-        "expected": null,
+        "parent": parent,
+        "expected": expected,
         "copies": owing::copies(found).iter().map(|id| id.0.as_str()).collect::<Vec<_>>(),
-        "answers": {},
+        "answers": answers,
         "counted": counted,
         "late": tally.late.iter().map(|principal| principal.0.0.as_str()).collect::<Vec<_>>(),
         "deadline": owing::deadline(found).0,

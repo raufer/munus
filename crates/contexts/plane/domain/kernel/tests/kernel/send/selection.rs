@@ -2,9 +2,11 @@
 //! A send to a selection, decided by admission over a space that answers from its own state
 //! (§1.5, §4.7, §6.7, §8.1): what it opens, its rounds, its checks in §8.1's order, each address
 //! on its own for the repeats guard, its budget given to each address, and what is not built; its
-//! line, held to its size and counting each address apart, in `lined`.
+//! line, held to its size and counting each address apart, in `lined`; the order of the checks its
+//! addresses and its shape share, in `order`.
 
 mod lined;
+mod order;
 
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::rules::guards;

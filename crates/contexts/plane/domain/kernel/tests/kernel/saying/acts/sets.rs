@@ -14,7 +14,7 @@ use munus_kernel::saying::send::{Addressed, Closing, Send};
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ledger::{Digest, Fact, Id, Time};
 use munus_kernel::shape::machine::{Reaction, Receipt, Referred};
-use munus_kernel::shape::saying::{Counted, Ending, Line, Rest, Set, SetDefault};
+use munus_kernel::shape::saying::{Counted, Ending, Line, Of, Rest, Set, SetDefault};
 use munus_kernel::shape::seats::Seat;
 use munus_kernel::shape::task::{Canceled, Ending as Ended, Task};
 use munus_kernel::shape::turn::{Item, Served};
@@ -166,7 +166,7 @@ fn a_send_under_a_line_opens_its_set_beside_its_copies_and_its_receipt_names_the
             open.rest,
             open.default,
             open.deadline,
-            open.copies,
+            open.of,
             open.tally,
         ),
         (
@@ -177,7 +177,7 @@ fn a_send_under_a_line_opens_its_set_beside_its_copies_and_its_receipt_names_the
             Rest::Cancel,
             SetDefault::Stop,
             Time(1_000),
-            vec![id("task-1"), id("task-2")],
+            Of::Copies(vec![id("task-1"), id("task-2")]),
             munus_kernel::shape::saying::Tally::default(),
         )
     );

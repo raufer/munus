@@ -6,30 +6,91 @@
 //! open, `canceled` at the close, right after it; the sender is told the set's one ending.
 
 use crate::acts::Made;
-use crate::admit::custody::named;
+use crate::admit::custody;
 use crate::admit::due;
-use crate::admit::entry::{admitted, refused, stating};
+use crate::admit::entry::{refused, stating};
 use crate::admit::owed::{Rooting, rooting};
 use crate::admit::task::Order;
 use crate::admit::task::set::{self, Recorded};
+use crate::parties::acting::Attending;
 use crate::parties::capacity::InCapacity;
 use crate::saying::set as owing;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Id, Name, Time};
+use crate::shape::ledger::{Bookmark, Id, Name, Time};
 use crate::shape::parties::Principal;
-use crate::shape::saying::Ending;
+use crate::shape::saying::{Ending, Set};
 
-/// Names every read a cancel of a set needs once its id is looked up: the chain at the seat it is
-/// made as, its role and what falls due on its registration, the set, what waits on it and the
-/// revision; and once the set is known, the copies of its root.
+/// Names every read an act that names the set `id` needs once its id is looked up, a cancel of it,
+/// an addition to an ask or an answer of one: the chain at the seat it is made as, its role and what
+/// falls due on its registration, the set, what waits on it and the revision; and once the set is
+/// known to hold copies, the copies of its root.
 pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
     due::chained(made, principal, round);
     let found = round.read::<kind::Set>(id.clone());
     round.read::<kind::Waiting>(id.clone());
     round.read::<kind::Revision>(());
-    if let Some(Some(found)) = found {
+    if let Some(Some(found)) = found
+        && crate::saying::ask::asked(found).is_none()
+    {
         round.read::<kind::Copies>(owing::root(found).clone());
     }
+}
+
+/// What an act that names a set finds once what fell due on its way is recorded: its author, as the
+/// seat it is made as, the revision its answers are read at, what fell due, and the set as that
+/// leaves it.
+pub struct Named<'a> {
+    /// The author, as the seat it is made as.
+    pub attending: Attending<'a>,
+    /// The revision its answers are read at.
+    pub at: Bookmark,
+    /// What fell due on its way.
+    pub fallen: due::Fallen,
+    /// The set, as what fell due leaves it.
+    pub found: Set,
+}
+
+/// Returns what an act that names the set `id` finds, in §8.1's order, or its refusal: the seat it
+/// is made as, attended (step 3; `not_holder`); what falls due on its registration, and the set's
+/// close at its deadline where that has come (step 4), an author whose registration ended on the way
+/// refused `not_holder` with what fell due.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a set that does
+/// not exist, for an act in a capacity it names, for a close on which anything waits and for what
+/// falls due on its way that is not built.
+pub fn named<'a, 'r: 'a>(
+    made: &'a Made,
+    principal: &'a Principal,
+    id: &Id,
+    now: Time,
+    round: &mut Round<'r>,
+) -> Result<Result<Named<'a>, Verdict>, Stop> {
+    let Rooting {
+        attending,
+        at,
+        fallen,
+    } = match rooting(made, principal, now, round)? {
+        Ok(rooting) => rooting,
+        Err(refusal) => return Ok(Err(refusal)),
+    };
+    if round.need::<kind::Set>(id.clone())?.is_none() {
+        return Err(Stop::NotBuilt(NotBuilt(
+            "an act on a set that does not exist",
+        )));
+    }
+    let returned = fallen.returned.clone();
+    let (found, fallen) = set::expired(id, &returned, fallen, at, now, round)?;
+    if fallen.ended(&attending.registration().id) {
+        return Ok(Err(fallen.carried(refused("not_holder", None))));
+    }
+    Ok(Ok(Named {
+        attending,
+        at,
+        fallen,
+        found,
+    }))
 }
 
 /// Makes a `cancel` of the set `id` and returns its verdict (§4.7, §7, §8.1): the seat it is made
@@ -53,24 +114,16 @@ pub fn cancel(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let Rooting {
+    let Named {
         attending,
         at,
         fallen,
-    } = match rooting(made, principal, now, round)? {
-        Ok(rooting) => rooting,
+        found,
+    } = match named(made, principal, id, now, round)? {
+        Ok(found) => found,
         Err(refusal) => return Ok(refusal),
     };
-    if round.need::<kind::Set>(id.clone())?.is_none() {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "an act on a set that does not exist",
-        )));
-    }
     let returned = fallen.returned.clone();
-    let (found, fallen) = set::expired(id, &returned, fallen, at, now, round)?;
-    if fallen.ended(&attending.registration().id) {
-        return Ok(fallen.carried(refused("not_holder", None)));
-    }
     let (seat, sender) = owing::sender(&found);
     if sender != principal {
         return Ok(fallen.carried(refused("not_owed", None)));
@@ -87,7 +140,7 @@ pub fn cancel(
     let entry = stating(
         made,
         attending.author(&InCapacity::Alone),
-        named(&Name("canceled".into())),
+        custody::named(&Name("canceled".into())),
         order.next(),
         now,
         &[id],
@@ -102,8 +155,5 @@ pub fn cancel(
         &mut order,
         round,
     )?;
-    let mut done = admitted(entry, closes.facts, closes.served, None);
-    done.follows = closes.entries;
-    done.budgets = closes.budgets;
-    Ok(fallen.carried(done))
+    Ok(fallen.carried(closes.after(entry)))
 }

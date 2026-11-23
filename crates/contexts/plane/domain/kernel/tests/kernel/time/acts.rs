@@ -2,7 +2,7 @@
 //! What an act records first of what fell due on the facts it names (§8.1, step 4), in the order
 //! §8.2 gives, and what it, a signal and a read take as it stands.
 
-use munus_kernel::acts::{Assigned, Canceling, Stated, Taking, Witnessed};
+use munus_kernel::acts::{Answering, Assigned, Canceling, Stated, Taking, Witnessed};
 use munus_kernel::admit::pull::Fetch;
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::cost::Cost;
@@ -115,7 +115,7 @@ fn each_act_on_a_task_records_first_its_end_at_its_deadline() {
     };
     let cases: [Case; 11] = [
         (kept, "bo", bo(), Stated::Take(Taking::Task(one()))),
-        (taken, "bo", bo(), Stated::Answer(one())),
+        (taken, "bo", bo(), Stated::Answer(Answering::Task(one()))),
         (taken, "bo", bo(), report(true)),
         (taken, "bo", bo(), report(false)),
         (

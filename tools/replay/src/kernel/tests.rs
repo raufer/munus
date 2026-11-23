@@ -372,3 +372,51 @@ fn an_act_on_a_task_at_a_seat_its_principal_does_not_attend_is_refused_and_not_s
     };
     assert_eq!(refused, Some("not_custodian".to_owned()));
 }
+
+/// An answer naming a set, made as a seat its author does not attend, stops the vector in words
+/// that name §8.1's step 3; made as a member seat its author attends, it is decided.
+///
+/// Scenario: ana attends `agent/ana`, bo `agent/bo` and cy `agent/cy`; bo asks `agent/cy`,
+/// expecting `agent/cy`, under `one`; cy answers the ask's set as `agent/ana`, which it does not
+/// attend; and cy answers it as `agent/cy` (§4.7; §8.1, step 3).
+///
+/// Expected behavior:
+/// - the answer as `agent/ana` is not built: the text refuses it `not_holder`, and the model
+///   `answer_a_copy` or `not_asked`;
+/// - the answer as `agent/cy` is decided, and not stopped.
+#[test]
+fn an_answer_of_a_set_as_a_seat_not_attended_stops_the_vector() {
+    let space = after(
+        &unlined(),
+        &[
+            json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "agent", "declaration": {"scope": "key", "eligible": "any"}}),
+            json!({"do": "act", "act": "take", "by": "ana", "as": null, "seat": "agent/ana"}),
+            json!({"do": "act", "act": "take", "by": "bo", "as": null, "seat": "agent/bo"}),
+            json!({"do": "act", "act": "take", "by": "cy", "as": null, "seat": "agent/cy"}),
+            json!({"do": "act", "act": "ask", "by": "bo", "as": "agent/bo", "to": "agent/cy", "content": "q", "expected": ["agent/cy"], "line": "one"}),
+        ],
+    );
+    let answer = |made_as: &str| {
+        json!({"do": "act", "act": "answer", "by": "cy", "as": made_as, "to": "set-1"})
+            .as_object()
+            .cloned()
+            .unwrap_or_default()
+    };
+
+    let elsewhere = verdict::<Admit>(&space, &answer("agent/ana"));
+    let member = verdict::<Admit>(&space, &answer("agent/cy"));
+
+    assert_eq!(
+        elsewhere.map(|built| match built {
+            Built::NotBuilt(what) => what,
+            Built::Answered(_) => String::new(),
+        }),
+        Ok(
+            "act answer: an answer naming a set, made as a seat its author does not attend, \
+             which the text refuses `not_holder` (§8.1, step 3) and the model `answer_a_copy` or \
+             `not_asked`"
+                .to_owned()
+        )
+    );
+    assert!(matches!(member, Ok(Built::Answered(_))), "{member:?}");
+}

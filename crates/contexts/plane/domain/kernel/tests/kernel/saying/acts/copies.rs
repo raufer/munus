@@ -4,7 +4,7 @@
 //! from its own state, and held as a table over the ways a custody stands.
 
 use munus_kernel::acts::rule::Rule;
-use munus_kernel::acts::{Canceling, Releasing, Stated, Taking};
+use munus_kernel::acts::{Answering, Canceling, Releasing, Stated, Taking};
 use munus_kernel::saying::on::{Refuse, Report};
 use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::saying::{copies, custody, ending};
@@ -100,7 +100,7 @@ fn one_principal_takes_one_copy_however_its_take_lands() {
         as_ana2(&mut world, Stated::Take(Taking::Task(id("task-2")))),
         as_ana2(&mut world, report),
         as_ana2(&mut world, said),
-        as_ana2(&mut world, Stated::Answer(id("task-2"))),
+        as_ana2(&mut world, Stated::Answer(Answering::Task(id("task-2")))),
     ];
     let waiting = world.task(&id("task-2")).cloned();
     let stranger = by(&mut world, "di", Stated::Take(Taking::Task(id("task-2"))));

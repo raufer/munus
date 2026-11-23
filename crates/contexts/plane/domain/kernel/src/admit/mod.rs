@@ -6,7 +6,8 @@
 //! then all the act needs at once. Its second half makes the checks in the order of §8.1, each
 //! read taken with [`Round::need`]: the steps every act shares here, and each act's own in its
 //! module: `rule`, `take` of a seat, with an `assign` of one in `take`'s `offer`, `send`, with a
-//! send that a rule gates, an approval of a gated act and its pass beside it (§5), and `hold`, and
+//! send that a rule gates, an approval of a gated act and its pass beside it (§5), and an `ask`,
+//! what adds to it and what answers it beside it (§4.7), and `hold`, and
 //! what falls due on the holds an act names in `due`; what every act on a task shares in `task`,
 //! what falls due on its way among it,
 //! a task's end at its deadline after the ends of holds; the acts of a task's holder in
@@ -38,7 +39,9 @@ mod send;
 mod take;
 mod task;
 
-use crate::acts::{Assigned, Canceling, Made, Releasing, Revoking, Stated, Taking, Witnessed};
+use crate::acts::{
+    Answering, Asking, Assigned, Canceling, Made, Releasing, Revoking, Stated, Taking, Witnessed,
+};
 use crate::shape::ask::{Decider, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::Time;
 use crate::shape::parties::Principal;
@@ -77,7 +80,16 @@ impl Decider for Admit {
                 task: id,
                 reason: _,
             }) => custody::reads(made, principal, id, round),
-            Stated::Answer(id) => custody::endings::answer_reads(made, principal, id, round),
+            Stated::Answer(Answering::Task(id)) => {
+                custody::endings::answer_reads(made, principal, id, round);
+            }
+            Stated::Answer(Answering::Set(stated)) => {
+                send::ask::answer::reads(made, stated, principal, round);
+            }
+            Stated::Ask(Asking::Ask(stated)) => send::ask::reads(made, stated, principal, round),
+            Stated::Ask(Asking::Addition(stated)) => {
+                send::ask::addition::reads(made, stated, principal, round);
+            }
             Stated::Amend(stated) => owed::amend_reads(made, principal, &stated.task, round),
             Stated::Assign(Assigned::Task(id)) => owed::assign_reads(made, principal, id, round),
             Stated::Assign(Assigned::Seat(stated)) => {
@@ -124,10 +136,19 @@ impl Decider for Admit {
                 round,
                 |on, order, round| custody::report(made, stated, on, order, now, round),
             ),
-            Stated::Answer(id) => {
+            Stated::Answer(Answering::Task(id)) => {
                 custody::holding(made, principal, id, now, round, |on, order, round| {
                     custody::endings::answer(made, id, on, order, now, round)
                 })
+            }
+            Stated::Answer(Answering::Set(stated)) => {
+                send::ask::answer::checks(made, stated, principal, now, round)
+            }
+            Stated::Ask(Asking::Ask(stated)) => {
+                send::ask::checks(made, stated, principal, now, round)
+            }
+            Stated::Ask(Asking::Addition(stated)) => {
+                send::ask::addition::checks(made, stated, principal, now, round)
             }
             Stated::Refuse(stated) => custody::holding(
                 made,
