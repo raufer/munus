@@ -271,3 +271,22 @@ fn an_addition_as_another_seat_or_to_a_set_of_copies_stops_as_not_built() {
         ))
     );
 }
+
+/// An addition by another principal to an ask that has closed is refused `not_owed`, before the
+/// close is looked at.
+///
+/// Scenario: ana's ask of `agent/bo`, expecting `agent/cy`, under `one`, met by cy's answer; then bo
+/// adds `agent/di` as `agent/bo` (§8.1, "Which refusal": an act on a set is its asker's before it is
+/// on an open set; the model's order, `not_owed` before `closed`).
+///
+/// Expected behavior:
+/// - bo's addition is refused `not_owed`.
+#[test]
+fn an_addition_by_another_principal_to_a_closed_ask_is_refused_not_owed() {
+    let mut world = asked(Line::One);
+    by(&mut world, "cy", answering()).unwrap().unwrap();
+
+    let stranger = by(&mut world, "bo", adding(members(&["di"])));
+
+    assert_eq!(stranger, Ok(Err(refusal("not_owed"))));
+}

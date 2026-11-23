@@ -356,3 +356,61 @@ fn an_answer_of_an_ask_names_its_reads_and_asks_no_copies() {
         vec!["Principal", "Entry", "Chain Role Set Waiting Revision"]
     );
 }
+
+/// An ask's line counts over its expected set alone, its escalation left out: under `all` and under
+/// `majority` it is met once every expected member's principal has answered.
+///
+/// Scenario: in a space of the agents ana, bo, cy and di, a table of cases, each in a space of its
+/// own: ana asks `agent/bo`, expecting `agent/cy` and `agent/di`, with the escalation `agent/bo`,
+/// under `all`; and with the escalation `agent/bo` and `agent/ana`, under `majority`; cy answers,
+/// then di (§4.7: "`all` is ... for an ask, every member of the expected set; `majority` is more
+/// than half of them").
+///
+/// Expected behavior:
+/// - after cy's answer the set is open;
+/// - after di's it is closed `completed`.
+#[test]
+fn an_ask_s_line_counts_over_its_expected_set_alone_and_not_its_escalation() {
+    for (line, escalation) in [(Line::All, vec!["bo"]), (Line::Majority, vec!["bo", "ana"])] {
+        let mut world = World::new(&AGENTS, &[]);
+        let mut ask = asking(&seat("agent", "bo"), &members(&["cy", "di"]), line);
+        ask.escalation = members(&escalation);
+        world.must("ana", Some(seat("agent", "ana")), stated(ask));
+
+        answered(&mut world, "cy", &seat("agent", "cy"), "answer")
+            .unwrap()
+            .unwrap();
+        let after_cy = set(&world);
+        answered(&mut world, "di", &seat("agent", "di"), "answer")
+            .unwrap()
+            .unwrap();
+
+        assert!(matches!(after_cy, Set::Open(_)), "{line:?}: {after_cy:?}");
+        let Set::Closed(closed) = set(&world) else {
+            panic!("{line:?}: an open set");
+        };
+        assert_eq!(closed.ending, Ending::Completed, "{line:?}");
+    }
+}
+
+/// An answer made as a seat of the ask's escalation that is no member of its expected set is
+/// refused `not_asked`.
+///
+/// Scenario: in a space of the agents ana, bo, cy and di, ana asks `agent/bo`, expecting `agent/cy`,
+/// with the escalation `agent/di`; di answers as `agent/di`, which it attends (§4.7: an answer is
+/// made under the member's seat in the expected set; "An answer from outside the expected set is
+/// refused").
+///
+/// Expected behavior:
+/// - di's answer is refused `not_asked`.
+#[test]
+fn an_answer_as_a_seat_of_the_escalation_is_not_asked() {
+    let mut world = World::new(&AGENTS, &[]);
+    let mut ask = asking(&seat("agent", "bo"), &members(&["cy"]), Line::One);
+    ask.escalation = members(&["di"]);
+    world.must("ana", Some(seat("agent", "ana")), stated(ask));
+
+    let escalated = answered(&mut world, "di", &seat("agent", "di"), "answer");
+
+    assert_eq!(escalated, Ok(Err(refusal("not_asked"))));
+}
