@@ -144,19 +144,11 @@ fn child(commits: Commits) -> bool {
 /// Runs the harness's one clause on a place of its own, named by `word`, its children this binary
 /// running `test`, from the seed given: the run on every change, or the long run where
 /// `MUNUS_STORE_KILLS` gives its count, 30 kills on each place and half of them due inside a
-/// step; returns how it ran and, for the run on every change, how many kills were made and how
-/// many spun from the child's start.
-fn held_from(
-    test: &'static str,
-    word: &'static str,
-    seed: u64,
-) -> (Result<Ran, Broken>, Option<(u64, u64)>) {
+/// step; returns how it ran and how its kills fell.
+fn held_from(test: &'static str, word: &'static str, seed: u64) -> (Result<Ran, Broken>, Tally) {
     let factory = Schemas::new(test, word, Holds::Never);
     // jscpd:ignore-start: the kill harness's glue is each store's own, as the embedded store's is, until one crate of tests holds it
-    let long: Option<u64> = std::env::var(KILLS)
-        .ok()
-        .and_then(|count| count.parse().ok());
-    let harness = long.map_or(
+    let harness = by_hand().map_or(
         Harness {
             seed,
             ..EVERY_CHANGE
@@ -175,7 +167,14 @@ fn held_from(
         &harness,
         Acknowledges::AfterTheCommit,
     ));
-    (ran, long.is_none().then_some((tally.kills, tally.at_start)))
+    (ran, tally)
+}
+
+/// Returns the count of kills of a long run, where `MUNUS_STORE_KILLS` gives one.
+fn by_hand() -> Option<u64> {
+    std::env::var(KILLS)
+        .ok()
+        .and_then(|count| count.parse().ok())
 }
 
 /// Holds what one half of the pair gave: how the harness's clause ran, how its kills fell, and
@@ -233,10 +232,11 @@ fn the_kill_harness_holds_on_postgres() {
         return;
     }
 
-    let (ran, drawn) = held_from("kills::the_kill_harness_holds_on_postgres", "holds_one", 1);
+    let (ran, tally) = held_from("kills::the_kill_harness_holds_on_postgres", "holds_one", 1);
 
     assert_eq!(ran, Ok(Ran::Held), "{ran:?}");
-    assert!(drawn.is_none_or(|drawn| drawn == (20, 5)), "{drawn:?}");
+    let drawn = (tally.kills, tally.at_start);
+    assert!(by_hand().is_some() || drawn == (20, 5), "{tally:?}");
 }
 
 /// The kill harness holds on Postgres from a second seed, on a place of its own.
@@ -255,14 +255,15 @@ fn the_kill_harness_holds_on_postgres_from_a_second_seed() {
         return;
     }
 
-    let (ran, drawn) = held_from(
+    let (ran, tally) = held_from(
         "kills::the_kill_harness_holds_on_postgres_from_a_second_seed",
         "holds_two",
         2,
     );
 
     assert_eq!(ran, Ok(Ran::Held), "{ran:?}");
-    assert!(drawn.is_none_or(|drawn| drawn == (20, 2)), "{drawn:?}");
+    let drawn = (tally.kills, tally.at_start);
+    assert!(by_hand().is_some() || drawn == (20, 2), "{tally:?}");
 }
 
 /// The kill harness holds on Postgres from a third seed, on a place of its own.
@@ -282,14 +283,15 @@ fn the_kill_harness_holds_on_postgres_from_a_third_seed() {
         return;
     }
 
-    let (ran, drawn) = held_from(
+    let (ran, tally) = held_from(
         "kills::the_kill_harness_holds_on_postgres_from_a_third_seed",
         "holds_three",
         113,
     );
 
     assert_eq!(ran, Ok(Ran::Held), "{ran:?}");
-    assert!(drawn.is_none_or(|drawn| drawn == (20, 3)), "{drawn:?}");
+    let drawn = (tally.kills, tally.at_start);
+    assert!(by_hand().is_some() || drawn == (20, 3), "{tally:?}");
 }
 
 /// A child that ends by itself is judged so, and not as ended by the signal.
