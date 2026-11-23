@@ -391,8 +391,8 @@ def test_a_hold_whose_lease_and_term_run_out_at_one_instant_ends_by_its_lease():
     """A hold whose lease and term run out at one instant ends by its lease, at that instant.
 
     Scenario: `agent` declared with a lease of 100 and a term of 100; p1 attends `agent/k1`, with no heartbeat; at 150,
-    p2 takes `agent/k1`, a place p1's registration covers (§5: a fact ends at the first of its ends; where two end at
-    one instant, the model records the lease's).
+    p2 takes `agent/k1`, a place p1's registration covers (§5: a fact ends at the first of its ends, and where a
+    hold's lease and its term end at one instant, the end recorded is its lease's).
 
     Expected behavior:
     - p1's registration has ended `lapsed`, at 100.
