@@ -99,24 +99,28 @@ def holds(w, principal, seat):
     return any(b["live"] and b["holder"] == principal and (b["role"], b["region"]) == seat for b in w.bindings.values())
 
 
+def _covers_seat(w, b, seat):
+    """Does this hold cover a seat: the seat itself, or a region of its role that holds it (§3.1)?"""
+    if seat is None or b["role"] != seat[0]:
+        return False
+    return b["region"] == seat[1] or (isinstance(b["region"], str) and isinstance(seat[1], str)
+                                      and covers(w.roles[b["role"]]["match"], b["region"], seat[1]))
+
+
 def acts_as(w, principal, seat):
     """May this principal act as this seat? Only as a seat that it attends itself: the seat, or a region of its role
     that covers it (specification §2, §3.1). A seat that one of its seats holds is named as a capacity, and is never
     acted as. Every act that names the seat it is made as asks this, and nothing else."""
-    for b in w.bindings.values():
-        if not (b["live"] and b["holder"] == principal and b["role"] == seat[0]):
-            continue
-        if b["region"] == seat[1]:
-            return True
-        if isinstance(b["region"], str) and isinstance(seat[1], str) and covers(w.roles[b["role"]]["match"], b["region"], seat[1]):
-            return True
-    return False
+    return any(b["live"] and b["holder"] == principal and _covers_seat(w, b, seat) for b in w.bindings.values())
 
 
-def check_seat(w, principal, seat):
-    """Refuses `not_holder` an act made as a seat its principal does not attend: §8.1's step 3, which comes before
-    anything is brought up to date (step 4), so that such an act records nothing. An act checks the seat again after
-    step 4, which may have ended the hold by which its principal attended it."""
+def attends(w, principal, seat):
+    """Refuses `not_holder` an act made as a seat its principal does not attend (§2): §8.1's step 3, which comes before
+    anything is brought up to date (step 4), so that such an act records nothing. The scope's owner alone acts with no
+    seat (§1.1). An act checks the seat again after step 4, which may have ended the hold by which its principal
+    attended it."""
+    if principal == "owner" and seat is None:
+        return
     if seat is None or not acts_as(w, principal, seat):
         w.refuse("not_holder", seat=seat)
 
@@ -191,14 +195,6 @@ def token(w, b, principal=None):
 
 
 # ---- acts ----
-def _covers_seat(w, b, seat):
-    """Does this hold cover a seat: the seat itself, or a region of its role that holds it (§3.1)?"""
-    if seat is None or b["role"] != seat[0]:
-        return False
-    return b["region"] == seat[1] or (isinstance(b["region"], str) and isinstance(seat[1], str)
-                                      and covers(w.roles[b["role"]]["match"], b["region"], seat[1]))
-
-
 def _named_hold(w, b, names):
     """Is this hold among what an act names: by its id; a link of the act's own chain (§2), the hold by which its
     principal attends the seat it acts as or the one that seat holds of the task's seat it acts at; or covering a place
@@ -274,7 +270,7 @@ def _apply_due(w, names=None):
         expired = b["began"] + d["term"] if d["term"] is not None and w.now >= b["began"] + d["term"] else None
         if expired is not None and (lapsed is None or expired < lapsed):   # §5: a hold ends at the first of its ends
             end_binding(w, b, "expired", PLANE, at=expired)
-        elif lapsed is not None:                      # §6.2: at its instant, and the lease's where both end at once
+        elif lapsed is not None:                      # §5: at its instant, and the lease's where both end at once
             end_binding(w, b, "lapsed", PLANE, at=lapsed)
     from .tasks import tasks_due
     tasks_due(w, names)

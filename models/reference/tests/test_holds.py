@@ -7,6 +7,7 @@ import pytest
 from kernel import holds as H, surface as S
 from kernel.props import check
 from kernel.world import Refused, World
+from record.walk import NO_LINES
 from seats import hold_seat, set_lines
 
 K1, K2, K3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")
@@ -352,7 +353,7 @@ def test_an_act_brings_up_to_date_the_hold_by_which_its_author_attends_the_seat_
     - the send is refused `not_holder`;
     - the space it leaves holds p1's registration ended `lapsed`, at 30, the end its way recorded.
     """
-    w = S.space(**dict.fromkeys(("rate", "burst", "limit for a pair", "hops", "unattended", "gated", "share")))
+    w = S.space(**NO_LINES)
     w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", lease=30)
     w, registration = S.take(w, "p1", "agent", "k1")
     w, _ = S.take(w, "p2", "agent", "k2")
@@ -374,7 +375,7 @@ def test_an_act_on_a_task_brings_up_to_date_the_binding_it_is_made_under():
     - the take is refused `not_holder`;
     - the space it leaves holds the binding ended `expired`, at 300, the end its way recorded.
     """
-    w = S.space(**dict.fromkeys(("rate", "burst", "limit for a pair", "hops", "unattended", "gated", "share")))
+    w = S.space(**NO_LINES)
     w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w = S.rule(w, "owner", "role", "lock", eligible="any", term=300)
     w, _ = S.take(w, "p3", "agent", "k3")

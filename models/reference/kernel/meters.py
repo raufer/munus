@@ -141,10 +141,10 @@ def send_under(w, principal, as_seat, to, content, budget, parent=None, clause=N
     in force (`clause`) covers it as any send that says something (§6.4)."""
     w = w.clone()
     m = _m(w)
-    from .holds import admitted, apply_due, check_seat
-    from .tasks import commit_send, judge_send
-    if not (kw.get("id") and (principal, as_seat, kw["id"]) in w.ids):   # §8.1: a retry first, then the seat, then step 4
-        check_seat(w, principal, as_seat)
+    from .holds import admitted, apply_due, attends
+    from .tasks import commit_send, judge_send, recorded_under
+    if not recorded_under(w, principal, as_seat, kw.get("id")):   # §8.1: a retry first, then the seat, then step 4
+        attends(w, principal, as_seat)
     apply_due(w, {("principal", principal)} | {x for x in (kw.get("about"), kw.get("capacity")) if x})
     # §8.1: every other check first, in the order every send keeps; the budget last
     v = judge_send(w, principal, as_seat, to, content, parent=parent, budgeted=True,

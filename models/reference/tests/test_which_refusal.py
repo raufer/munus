@@ -9,6 +9,7 @@ from kernel import surface as S
 from seats import set_lines, hold_seat, seat_of
 from kernel import door as D, holds as H, meters as M, tasks as T
 from kernel.world import Refused, World
+from record.walk import NO_LINES
 
 ANA, BO, CY = ("agent", "ana"), ("agent", "bo"), ("agent", "cy")
 SEAT = ("review", "space")
@@ -163,10 +164,6 @@ def test_a_plan_is_refused_by_hops_when_it_is_made():
     w, _ = space(hops=1)
     w, t = under_a_turn(w)
     assert code(T.plan_send, w, "bo", BO, [CY, ANA], "onward", turn="u") == "hops"
-
-
-# Each line of §6.7 that a space has by default, set to no line.
-NO_LINES = dict.fromkeys(("rate", "burst", "limit for a pair", "hops", "unattended", "gated", "share"))
 
 
 def test_the_seat_acted_as_comes_before_anything_falls_due():
