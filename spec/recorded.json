@@ -1902,6 +1902,13 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_a_presence_leases_silence_reads_its_own_seat_and_no_other",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_presence_leases_silence_reads_its_own_seat_and_no_other": 12
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_a_presence_leases_silence_runs_from_its_seat_last_attended",
   "status": "recorded",
   "vectors": {
@@ -2936,6 +2943,13 @@
    "test_judged__test_a_judged_send_record_and_override_bring_up_to_date_the_hold_their_power_or_capacity_is.2": 12,
    "test_judged__test_a_judged_send_record_and_override_bring_up_to_date_the_hold_their_power_or_capacity_is.3": 12,
    "test_judged__test_a_judged_send_record_and_override_bring_up_to_date_the_hold_their_power_or_capacity_is.4": 14
+  }
+ },
+ {
+  "test": "tests/test_judged.py::test_a_judges_record_brings_up_to_date_its_own_seats_judging_hold_and_no_other_seats",
+  "status": "recorded",
+  "vectors": {
+   "test_judged__test_a_judges_record_brings_up_to_date_its_own_seats_judging_hold_and_no_other_seats": 10
   }
  },
  {

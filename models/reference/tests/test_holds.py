@@ -531,3 +531,24 @@ def test_a_crossing_is_told_to_the_two_holders_alone():
     assert S.read(w, {"head": BO}) == [{"word": "crossing", "fact": cys}]
     assert S.read(w, {"head": CY}) == [{"word": "crossing", "fact": bos}]
     assert S.read(w, {"head": ANA}) == []
+
+
+def test_a_presence_leases_silence_reads_its_own_seat_and_no_other():
+    """A lease that presence breaks runs its silence from its own seat's last attendance, whatever another seat's
+    registration does later.
+
+    Scenario: `agent` declared, and `oncall` with a lease of 100 broken by presence; p1 attends `agent/k1`, binds
+    `oncall/week` as that seat, and releases its registration at 50; p3 attends `agent/k3` and releases that
+    registration at 500; at 1000, p2 attends `agent/k2` and takes `oncall/week` as that seat (§3.2: the silence runs
+    from the instant that seat was last attended).
+
+    Expected behavior:
+    - p1's binding has ended `lapsed`, at 150, not at 600.
+    """
+    w, b = presence_space()
+    w, other = S.take(w, "p3", "agent", "k3")
+    w = S.release(S.tick(w, 450), "p3", other, as_seat=("agent", "k3"))
+    w, _ = S.take(S.tick(w, 500), "p2", "agent", "k2")
+    w, _ = S.take(w, "p2", "oncall", "week", as_seat=("agent", "k2"))
+    read = S.read(w, {"hold": b})
+    assert (read["ended"], read["ended_at"]) == ("lapsed", 150)

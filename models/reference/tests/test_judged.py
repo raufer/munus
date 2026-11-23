@@ -367,3 +367,29 @@ def test_a_judged_send_record_and_override_bring_up_to_date_the_hold_their_power
 
     assert acts(50) == ["admitted"] * 3
     assert acts(200) == ["capacity_ended", "no_power", "no_power"]
+
+
+def test_a_judges_record_brings_up_to_date_its_own_seats_judging_hold_and_no_other_seats():
+    """A judge's record brings up to date the judging hold of the seat it is made as, and not one that another seat
+    holds.
+
+    Scenario: `agent` declared, `judge` with a term of 100, and a judged kind `safe`; p2 attends `agent/k2`, which takes
+    `judge/desk` at 0; p1 attends `agent/k1`, which takes `judge/space` at 150; at 200, past the term of `agent/k2`'s
+    hold and within `agent/k1`'s, p1 records `safe` of a digest as `agent/k1` (§2: the hold the seat acted as holds is a
+    link of its chain; §6.4; §8.1, step 4: what falls due elsewhere is the courier's).
+
+    Expected behavior:
+    - the record is admitted;
+    - `agent/k2`'s judging hold is still live after it.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "judge", eligible="any", term=100)
+    w = S.rule(w, "owner", "judged kind", "safe", statement="is safe", planted=[("d1", True), ("d0", False)])
+    w, _ = S.take(w, "p2", "agent", "k2")
+    w, other = S.take(w, "p2", "judge", "desk", as_seat=("agent", "k2"))
+    w, _ = S.take(S.tick(w, 150), "p1", "agent", "k1")
+    w, _ = S.take(w, "p1", "judge", "space", as_seat=("agent", "k1"))
+    w = S.witness(S.tick(w, 50), "p1", ("agent", "k1"), kind="safe", digest="d9", belief=0.9, by="m1")
+    assert w.entries[-1]["act"] == "witness"
+    assert S.read(w, {"hold": other})["live"]
