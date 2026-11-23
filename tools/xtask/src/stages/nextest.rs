@@ -16,8 +16,11 @@
 //!
 //! Each test's time allowance is judged here too, on the same report, by
 //! [`crate::rules::time`]. The tests of the store on Postgres are given a throwaway Postgres
-//! ([`postgres`]).
+//! ([`postgres`]), and those of the anchor as an object a throwaway object store ([`objects`]),
+//! each a container ([`containers`]).
 
+pub mod containers;
+pub mod objects;
 pub mod postgres;
 pub mod rewrite;
 pub mod switched;
@@ -36,6 +39,8 @@ use crate::stage::cargo_messages::{Levels, compiler_findings, place};
 use crate::stage::tool::{Tool, cargo, rust_decision};
 use crate::stage::{Decision, Kind, Stage};
 use crate::system::{Invocation, Output, System};
+
+use self::containers::Server;
 
 /// The profile of `tools/xtask/nextest.toml` that `verify` runs.
 const PROFILE: &str = "verify";
@@ -72,23 +77,58 @@ impl Stage for Nextest {
             Err(failed) => return failed,
         };
         let scope = affected::scope(context);
-        let server = match postgres::started(context, system, &scope) {
-            Ok(server) => server,
+        let servers = match started(context, system, &scope) {
+            Ok(servers) => servers,
             Err(failed) => return failed,
         };
-        let mut outcome = tested(context, system, (&tool, &scope, &server), (&report, &store));
-        outcome.absorb(postgres::stopped(context, system, &server));
-        outcome.note = outcome.note.or_else(|| server.said());
+        let mut outcome = tested(
+            context,
+            system,
+            (&tool, &scope, &servers),
+            (&report, &store),
+        );
+        for server in &servers {
+            outcome.absorb(containers::stopped(context, system, server));
+        }
+        let said: Vec<String> = servers.iter().filter_map(Server::said).collect();
+        outcome.note = outcome
+            .note
+            .or_else(|| (!said.is_empty()).then(|| said.join(" ")));
         outcome
     }
 }
 
-/// Runs the tests `scope` chooses under the stage's profile, each run given `server`'s address,
-/// and judges what they found, their time allowance and the keys that switch tests off.
+/// Starts the throwaway servers the tests `scope` chooses need, Postgres's and the object
+/// store's, in that order; where the second fails, the first is removed.
+fn started(
+    context: &Context,
+    system: &dyn System,
+    scope: &affected::Scope,
+) -> Result<[Server; 2], Outcome> {
+    let postgres = postgres::started(context, system, scope)?;
+    match objects::started(context, system, scope) {
+        Ok(objects) => Ok([postgres, objects]),
+        Err(mut failed) => {
+            failed.absorb(containers::stopped(context, system, &postgres));
+            Err(failed)
+        }
+    }
+}
+
+/// Returns `invocation`, given the address of each server the stage started.
+fn given(servers: &[Server], invocation: Invocation) -> Invocation {
+    servers
+        .iter()
+        .fold(invocation, |invocation, server| server.given(invocation))
+}
+
+/// Runs the tests `scope` chooses under the stage's profile, each run given the servers'
+/// addresses, and judges what they found, their time allowance and the keys that switch tests
+/// off.
 fn tested(
     context: &Context,
     system: &dyn System,
-    (tool, scope, server): (&Tool, &affected::Scope, &postgres::Server),
+    (tool, scope, servers): (&Tool, &affected::Scope, &[Server]),
     (report, store): (&Path, &Path),
 ) -> Outcome {
     let chosen = affected::packages(scope, "--workspace");
@@ -99,7 +139,7 @@ fn tested(
         affected::Scope::Crates(_) => selection.extend(["--no-tests", "warn"]),
         affected::Scope::Nothing | affected::Scope::Workspace => {}
     }
-    let invocation = server.given(invocation(context, store, PROFILE, &selection));
+    let invocation = given(servers, invocation(context, store, PROFILE, &selection));
     let output = match tool.launch(system, &invocation) {
         Ok(output) => output,
         Err(failed) => return failed,
@@ -112,7 +152,7 @@ fn tested(
     outcome.absorb(Outcome::found(allowance(
         context,
         system,
-        (store, server),
+        (store, servers),
         report,
     )));
     outcome.absorb(Outcome::found(switched::manifest_keys(
@@ -188,7 +228,7 @@ fn failures(
 fn allowance(
     context: &Context,
     system: &dyn System,
-    (store, server): (&Path, &postgres::Server),
+    (store, servers): (&Path, &[Server]),
     report: &Path,
 ) -> Vec<Finding> {
     let cases = system
@@ -198,7 +238,7 @@ fn allowance(
         .unwrap_or_default();
     time::judge(
         &cases,
-        |case| alone(context, system, (store, server), case),
+        |case| alone(context, system, (store, servers), case),
         |case| time::place(case, context, system),
     )
 }
@@ -208,7 +248,7 @@ fn allowance(
 fn alone(
     context: &Context,
     system: &dyn System,
-    (store, server): (&Path, &postgres::Server),
+    (store, servers): (&Path, &[Server]),
     case: &Timed,
 ) -> Option<Duration> {
     let report = context
@@ -221,7 +261,10 @@ fn alone(
     let expression = format!("binary_id(={}) & test(={})", case.class, case.name);
     let selection = ["-p", package, "-E", expression.as_str()];
     system
-        .run(&server.given(invocation(context, store, time::ALONE, &selection)))
+        .run(&given(
+            servers,
+            invocation(context, store, time::ALONE, &selection),
+        ))
         .ok()?;
     let xml = system.read(&report).ok()?;
     junit::timed(&xml)

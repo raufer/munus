@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# An adapter of the plane: it imports the store's port of the workspace, and
+# the client of an object store, its one supplier (MAP-006).
+[package]
+name = "munus-anchor-object"
+description = "The anchor as an object: the store port's anchor kept in one object of an object store, written whole by a conditional write."
+# An internal crate: it promises no stable interface, and is numbered
+# `0.0.N` with the other internal crates, as `packaging/release.toml` says.
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+[dependencies]
+store.workspace = true
+# The client. `aws` alone speaks S3's protocol: it brings reqwest with rustls,
+# whose provider is aws-lc-rs and its C library; the default features would
+# add the code of a store on a file system the anchor does not use.
+object_store = { version = "=0.14.2", default-features = false, features = ["aws"] }
+# The runtime the client's requests run on, which an opening asks is there.
+tokio = { version = "1.54.1", default-features = false, features = ["rt"] }
+
+[dev-dependencies]
+# The kernel's names of a space and a generation, which the tests' advances name.
+kernel.workspace = true
+# The storage suite, whose group of the anchor the crate's tests run.
+store-suite.workspace = true

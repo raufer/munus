@@ -12,30 +12,47 @@ all-features = true
 
 [advisories]
 # An advisory is ignored only by its id, with the reason beside it.
-ignore = []
+ignore = [
+    { id = "RUSTSEC-2026-0542", reason = "humantime is unmaintained, a notice with no vulnerability stated; it is reached through the object store's client alone, and the line goes when the client drops it" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, a notice with no vulnerability stated; it is reached through the object store's client alone, and the line goes when the client drops it" },
+]
 
 [licenses]
 # The project is Apache-2.0. A licence is allowed when a dependency in fact
 # carries it and it is permissive; nothing copyleft. An expression is met when
 # one of its choices is allowed. The crates that carry each, today:
 allow = [
-    # The workspace's own crates, and 49 dependencies, most as
+    # The workspace's own crates, and 196 dependencies, most as
     # `MIT OR Apache-2.0`.
     "Apache-2.0",
-    # Those 49 but ryu-js, and libsqlite3-sys, memchr, pulldown-cmark,
-    # quick-xml, rusqlite, schemars, schemars_derive, winnow, zmij.
+    # 235 dependencies, most as `MIT OR Apache-2.0`; among them under MIT
+    # alone libsqlite3-sys, rusqlite, tokio and the HTTP stack of the object
+    # store's client (hyper, h2, tower).
     "MIT",
     # encoding_rs, as `(Apache-2.0 OR MIT) AND BSD-3-Clause`, through the
-    # workflows' parser, serde-saphyr.
+    # workflows' parser, serde-saphyr; subtle; and aws-lc-sys, the C library
+    # of the object store's TLS.
     "BSD-3-Clause",
-    # unicode-ident, beside `MIT OR Apache-2.0`.
+    # unicode-ident, unicode-normalization and unicode-properties, beside
+    # `MIT OR Apache-2.0`; and 18 crates of ICU4X (icu_*, zerovec, yoke and
+    # their kin), through the object store's client's reading of addresses.
     "Unicode-3.0",
-    # memchr, as `Unlicense OR MIT`.
+    # memchr, aho-corasick, byteorder, same-file, walkdir and winapi-util,
+    # each as `Unlicense OR MIT`.
     "Unlicense",
-    # foldhash.
+    # foldhash; and tinyvec, lru-slab and two crates of objc2, beside
+    # `MIT OR Apache-2.0`.
     "Zlib",
-    # hmac-sha256.
+    # hmac-sha256, rustls-webpki and untrusted; and ring, aws-lc-rs and
+    # aws-lc-sys beside Apache-2.0, the object store's TLS.
     "ISC",
+]
+# One crate may carry one licence more, and no other crate may: the root
+# certificates' data, which the object store's TLS verifier reaches on
+# wasm32 alone, under the Community Data License Agreement, a permissive
+# licence of data.
+exceptions = [
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
 ]
 # A licence that no crate carries any longer is a finding, so that the list
 # stays the list of what is in fact carried.
@@ -57,6 +74,9 @@ deny = [
     # Postgres's protocol and its types enter through its driver alone, so that no crate goes round it.
     { crate = "postgres-protocol", wrappers = ["tokio-postgres", "postgres-types"], reason = "MAP-006: Postgres" },
     { crate = "postgres-types", wrappers = ["tokio-postgres"], reason = "MAP-006: Postgres" },
+    { crate = "object_store", wrappers = ["munus-anchor-object"], reason = "MAP-006: an object store" },
+    # The object store's HTTP client enters through its client alone, so that no crate goes round it.
+    { crate = "reqwest", wrappers = ["object_store"], reason = "MAP-006: an object store" },
 ]
 
 [sources]
