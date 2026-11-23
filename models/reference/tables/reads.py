@@ -61,8 +61,7 @@ HOLDS = {
     ("hold", "ended"): "none while live; else how: `released`, `revoked`, `lapsed`, `expired` or `generation` (a "
                        "restore)",
     ("hold", "ended_at"): "none while live; else a time",
-    ("hold", "generation"): "a number: 1 for the first hold begun at its seat; for each later hold begun there, and "
-                            "each new start, one more than the highest generation begun at that seat",
+    ("hold", "generation"): "a number: its place among the holds begun at its seat, and one more at each new start",
     ("hold", "units"): "a number",
     ("hold", "token"): "while live, a map from each principal acting under it to its token: `{generation, revision}`, "
                        "with `orders: false` and no revision where it orders nothing",

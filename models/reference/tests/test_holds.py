@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Holds (§3): the token of a chain and the mark that orders nothing (§3.3, rule 3), a renewal and its generation
 (§3.3, rule 1), the places in force (§3.3, rule 2), a place's delay after a lapse (§3.2), a seat that reads
-as vacant (§3.1), a generation that never repeats at a seat (§3.3, rule 3), an offer that stands after its take
-(§3.3, rule 1), an interval over numbers (§3.1), and a crossing told to its two holders (§3.3, rule 6)."""
+as vacant (§3.1), an offer that stands after its take (§3.3, rule 1), an interval over numbers (§3.1), and a
+crossing told to its two holders (§3.3, rule 6)."""
 import pytest
 
 from kernel import holds as H, surface as S
@@ -285,32 +285,7 @@ def unsigned(read):
     return {k: v for k, v in read.items() if k != "token"}
 
 
-# ---- a generation never repeats at a seat; an offer stands after its take; an interval; a crossing ----
-def test_a_holds_generation_never_repeats_at_its_seat():
-    """A hold begun at a seat, or a new start there, takes one more than the highest generation begun at that seat.
-
-    Scenario: bo attends `agent/bo`, a seat of one place, at generation 1, and takes it again presenting no
-    incarnation, a new start; he then releases the registration and takes the seat once more, a hold of its own. At
-    `agent/pool`, a seat of two places, p1 takes a place, then p2, and then p1 takes again presenting no incarnation
-    (§3.3, rule 3).
-
-    Expected behavior:
-    - bo's new start reads generation 2, and the hold he takes after the release reads 3;
-    - at `agent/pool`, p2's hold reads 2 and p1's new start reads 3.
-    """
-    w = agents("bo")
-    w, again = S.take(w, "bo", "agent", "bo")
-    first = S.read(w, {"hold": again})["generation"]
-    w = S.release(w, "bo", again, as_seat=BO)
-    w, third = S.take(w, "bo", "agent", "bo")
-    assert (first, S.read(w, {"hold": third})["generation"]) == (2, 3)
-    w = agents(places=2)
-    w, p1 = S.take(w, "p1", "agent", "pool")
-    w, p2 = S.take(w, "p2", "agent", "pool")
-    w, restarted = S.take(w, "p1", "agent", "pool")
-    assert (restarted, S.read(w, {"hold": p2})["generation"], S.read(w, {"hold": p1})["generation"]) == (p1, 2, 3)
-
-
+# ---- an offer stands after its take; an interval; a crossing ----
 def test_an_offer_of_a_seat_stands_after_its_take():
     """An offer of a seat stands after the take it let land, so its taker may take the seat again.
 

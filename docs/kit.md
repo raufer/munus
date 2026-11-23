@@ -97,7 +97,7 @@ A role's `declaration` holds §3.2's fields by their names. A `rule` that declar
 
 ### Entries
 
-An entry is §1.1's record, nothing in it renamed; only values are written as the format writes them. `author` is `"plane"`, or `{"principal", "seat", "capacity"}`, each `null` where the act names none. A reaction's entry carries `due`, the time it was due, and `id`, the id the plane derives for it. `effects` lists each fact the entry made or changed, as `{"kind", "id"}`: those the act names first, then those it made, in the order it made them. Revisions are compared exactly. A hold's generation is one more than the highest begun at its seat: the first hold of a seat is 1, and each later hold begun there, and each new start, takes one more than the highest so far, whoever takes it; a renewal keeps its number.
+An entry is §1.1's record, nothing in it renamed; only values are written as the format writes them. `author` is `"plane"`, or `{"principal", "seat", "capacity"}`, each `null` where the act names none. A reaction's entry carries `due`, the time it was due, and `id`, the id the plane derives for it. `effects` lists each fact the entry made or changed, as `{"kind", "id"}`: those the act names first, then those it made, in the order it made them. Revisions are compared exactly. A hold's generation is numbered by the holds begun at its seat: the first hold of a seat is 1 and the next 2, whoever takes it; a renewal keeps its number.
 
 ### Reads
 
