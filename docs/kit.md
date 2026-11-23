@@ -97,7 +97,7 @@ A role's `declaration` holds §3.2's fields by their names. A `rule` that declar
 
 ### Entries
 
-An entry is §1.1's record, nothing in it renamed; only values are written as the format writes them. `author` is `"plane"`, or `{"principal", "seat", "capacity"}`, each `null` where the act names none. A reaction's entry carries `due`, the time it was due, and `id`, the id the plane derives for it. `effects` lists each fact the entry made or changed, as `{"kind", "id"}`. Revisions are compared exactly. A hold's generation is numbered by the holds begun at its seat: the first hold of a seat is 1 and the next 2, whoever takes it; a renewal keeps its number.
+An entry is §1.1's record, nothing in it renamed; only values are written as the format writes them. `author` is `"plane"`, or `{"principal", "seat", "capacity"}`, each `null` where the act names none. A reaction's entry carries `due`, the time it was due, and `id`, the id the plane derives for it. `effects` lists each fact the entry made or changed, as `{"kind", "id"}`: those the act names first, then those it made, in the order it made them. Revisions are compared exactly. A hold's generation is numbered by the holds begun at its seat: the first hold of a seat is 1 and the next 2, whoever takes it; a renewal keeps its number.
 
 ### Reads
 
@@ -163,7 +163,6 @@ A walk with fresh seeds also runs hosted, as the job `walk` of `.github/workflow
 - An entry's fields that §1.1 leaves for later: each effect's generation, and an entry's own id, its digest and the hash chain.
 - A refusal's fix, and the count of refusals.
 - The reads the model holds no state for: projection and grades (§8.3), briefs and cursors beyond `shown`, subscriptions and milestones.
-- A record's `counts` once its witness takes a task opened under the task it is over (§6.3, §10): no observation names the record, so no vector can read it.
 
 ## How the kit is made
 

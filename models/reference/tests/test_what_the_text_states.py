@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """What the text states that an earlier version left unsaid, and where two of its sentences disagreed, each held
-through `kernel/surface.py`. §1.1, §3.3, §4.3 to §4.7, §6.4, §8.4."""
+through `kernel/surface.py`. §1.1, §3.3, §4.3 to §4.7, §6.4, §8.3, §8.4, §13."""
 import pytest
 
 from kernel import surface as S
@@ -719,3 +719,45 @@ def test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators():
 def test_the_texts_table_of_what_each_act_records_is_the_generators():
     table = spec.generated("sequences")["sequences"]
     assert table in spec.text()
+
+
+# ---- the kit's reads name no reader; a record over a task is named by its entry (§1.1, §8.3, §13) ----
+def test_a_read_of_a_hold_whose_holder_nobody_attends_is_answered_whole():
+    """A read of the kit names no reader: a hold whose holder no principal attends is read whole, as the plane holds it.
+
+    Scenario: bo's seat takes the lock `lock/r`, whose role states no lease, and bo then releases his registration of
+    `agent/bo`, so no principal attends the lock's holder. The lock is read with no reader (§8.3, §13).
+
+    Expected behavior:
+    - the read gives the lock's seat, `agent/bo` as its holder, live, at generation 1, of one unit, with no principal
+      acting under it.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w, reg = S.take(w, "bo", "agent", "bo")
+    w = S.rule(w, "owner", "role", "lock")
+    w, lock = S.take(w, "bo", "lock", "r", as_seat=BO)
+    w = S.release(w, "bo", reg, as_seat=BO)
+    assert S.read(w, {"hold": lock}) == dict(seat=("lock", "r"), holder=BO, live=True, ended=None, ended_at=None,
+                                             generation=1, units=1, token={})
+
+
+def test_a_record_over_a_task_is_named_by_its_entry_and_read():
+    """A record over a task is named by the entry of the `witness` that made it, after the task, and is read as a fact.
+
+    Scenario: the agents' role carries the power to witness. ana sends bo a task, and di, who never held it, witnesses
+    it: a record over the task (§1.1, §1.2, §6.3, §13).
+
+    Expected behavior:
+    - the witness's entry names the task, then the record;
+    - the record reads the task it is over, di as its witness, and that it counts.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", carries=("witness",))
+    for p in ("ana", "bo", "di"):
+        w, _ = S.take(w, p, "agent", p)
+    w, t = S.send(w, "ana", ANA, BO, "the report")
+    w = S.witness(w, "di", DI, t)
+    effects = w.entries[-1]["effects"]
+    assert [f["kind"] for f in effects] == ["task", "record"] and effects[0]["id"] == t
+    assert S.read(w, {"record": effects[1]["id"]}) == {"task": t, "witness": "di", "counts": True}

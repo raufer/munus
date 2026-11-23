@@ -35,7 +35,9 @@ def sites():
     by_site = {}
     for p in sorted(KERNEL.glob("*.py")):
         src = p.read_text()
-        for node in ast.walk(ast.parse(src)):
+        tree = ast.parse(src)
+        added = appended(tree)
+        for node in ast.walk(tree):
             if not (isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "entry" and len(node.args) >= 2):
                 continue
             author, act = ast.get_source_segment(src, node.args[0]), node.args[1]
@@ -67,6 +69,7 @@ def sites():
                 facts = ["gated act"] if "waits" in stated else ["message", "task (each)", "set (under a line)"]
             if word == "take" and stated[:2] == ["role", "region"]:
                 facts = ["hold"]
+            facts += [k for k in added.get(id(node), []) if k not in facts]   # §1.1: what it names, then what it made
             site = by_site.setdefault((p.stem, node.lineno, node.end_lineno), [])
             if author == "author":                        # a fact's end, made by the plane or by a party's own act
                 ends = {"end": [("end", "the plane"), ("refuse", "a party"), ("cancel", "a party")],
@@ -81,6 +84,32 @@ def sites():
             site.append((word, who, ", ".join(stated) or "nothing", ", ".join(facts) or "none"))
             assert SHOWN.setdefault(site[-1], shown) == shown, ("one form written two ways", site[-1])
     return by_site
+
+
+def appended(tree):
+    """For each entry made as `<name> = w.entry(...)`, the kinds of fact its function adds to its effects after it
+    begins (`<name>["effects"].append(dict(kind=...))`), in the order of the code."""
+    out = {}
+    for fn in ast.walk(tree):
+        if not isinstance(fn, ast.FunctionDef):
+            continue
+        made = {}
+        for node in ast.walk(fn):
+            if (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+                    and isinstance(node.value, ast.Call) and getattr(node.value.func, "attr", None) == "entry"):
+                made[node.targets[0].id] = id(node.value)
+        calls = sorted((n for n in ast.walk(fn) if isinstance(n, ast.Call)), key=lambda n: (n.lineno, n.col_offset))
+        for node in calls:
+            target = node.func.value if getattr(node.func, "attr", None) == "append" else None
+            if not (isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name)
+                    and target.value.id in made and isinstance(target.slice, ast.Constant)
+                    and target.slice.value == "effects" and node.args and isinstance(node.args[0], ast.Call)):
+                continue
+            kind = next((k.value.value for k in node.args[0].keywords
+                         if k.arg == "kind" and isinstance(k.value, ast.Constant)), None)
+            if kind is not None and kind not in out.setdefault(made[target.value.id], []):
+                out[made[target.value.id]].append(kind)
+    return out
 
 
 SHAPES = ("a party at its agent's seat", "a party with a capacity: a seat that parties hold, or a grant",
