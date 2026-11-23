@@ -13,6 +13,10 @@ use store::{Advance, Anchor, Anchored, Count, Error};
 
 use crate::{Folder, answered, made};
 
+/// How many times a writer of the shared count tries one value before the test fails: far past
+/// the most refusals one value met among four writers on a loaded machine.
+const TRIES: u32 = 400;
+
 /// Returns the space of the given name.
 fn space(name: &str) -> Space {
     Space(Name(name.to_owned()))
@@ -78,8 +82,8 @@ fn of_two_writers_that_read_one_value_the_second_is_refused() {
 /// back.
 ///
 /// Scenario: four threads, each with a handle of its own on one new anchor's file, each move a
-/// shared count forward by one from what it last read, again when refused, and their own count by
-/// one, twelve times each.
+/// shared count forward by one from what it last read, again when refused, at most 400 times for
+/// one value, and their own count by one, twelve times each.
 ///
 /// Expected behavior:
 /// - the shared count stands at 48, and the 48 values acknowledged to the writers are each distinct;
@@ -98,7 +102,10 @@ fn writers_at_once_on_one_file_are_ordered_by_its_lock() {
                 let own = format!("own {writer}");
                 let mut acknowledged = Vec::new();
                 for k in 1..=12 {
+                    let mut tried = 0;
                     loop {
+                        tried += 1;
+                        assert!(tried <= TRIES, "writer {writer} was refused {TRIES} times");
                         let shared = counted(&answered(anchor.read()).unwrap(), "shared");
                         let mut both = count("shared", shared + 1);
                         both.counts.extend(count(&own, k).counts);

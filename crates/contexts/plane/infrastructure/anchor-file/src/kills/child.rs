@@ -174,7 +174,7 @@ fn stepped(
         wait();
     }
     let advanced = match does {
-        Does::Ships | Does::AcknowledgesFirst | Does::WritesInTwo => {
+        Does::Ships | Does::AcknowledgesFirst | Does::WritesInTwo | Does::HoldsBeforeItsRecord => {
             at_once(anchor.advance(advance(k))).and_then(|answer| answer)
         }
         Does::HoldsInItsWrite => {
@@ -183,8 +183,25 @@ fn stepped(
         Does::WritesInPlace => write::changed(&held(true), paths, |now| now.advanced(&advance(k))),
     };
     advanced.map_err(|error| failed("advance", error))?;
+    if does == Does::HoldsBeforeItsRecord && k == opened + 1 {
+        say(&Word::Held(k));
+        wait();
+    }
     let recorded = at_once(anchor.record(checkpoint(k))).and_then(|answer| answer);
     recorded.map_err(|error| failed("record", error)).map(drop)
+}
+
+/// Returns the step the anchor holds, having first recorded that step's checkpoint where a kill
+/// between its advance and its record left the checkpoint behind: a writer finishes the step it
+/// finds half done before it takes the next.
+pub(super) fn resumed(anchor: &FileAnchor) -> Result<u64, Error> {
+    let held: Anchored = at_once(anchor.read()).and_then(|answer| answer)?;
+    let k = held.era.0;
+    let behind = held.checkpoint.as_ref().is_none_or(|kept| kept.number < k);
+    if k > 0 && behind {
+        at_once(anchor.record(checkpoint(k))).and_then(|answer| answer)?;
+    }
+    Ok(k)
 }
 
 /// Runs as the child on the anchor's file at `place`, as `does` says, until it is ended.
@@ -192,8 +209,8 @@ pub(super) fn run(place: &Path, does: Does) {
     let opened = FileAnchor::at(place)
         .map_err(Error::from)
         .and_then(|anchor| {
-            let held: Anchored = at_once(anchor.read()).and_then(|answer| answer)?;
-            Ok((anchor, held.era.0))
+            let k = resumed(&anchor)?;
+            Ok((anchor, k))
         });
     let (anchor, opened) = match opened {
         Ok(opened) => opened,
