@@ -44,13 +44,15 @@ pub fn clause(space: &Kernel, made: &Made) -> Option<&'static str> {
             if crate::kernel::answer::registration(space, &principal, seat).is_some() {
                 return None;
             }
-            let asked = match space.state.facts.get(&answer.set) {
-                Some(Fact::Set(found)) => {
+            let asked = space
+                .state
+                .facts
+                .get(&answer.set)
+                .and_then(kernel::saying::set::of)
+                .is_some_and(|found| {
                     kernel::saying::ask::member(found, seat)
                         && kernel::saying::set::due(found, space.now).is_none()
-                }
-                Some(_) | None => false,
-            };
+                });
             return (!asked).then_some(
                 "an answer naming a set, made as a seat of which its author holds no live \
                  registration, which the kernel refuses at §8.1's step 3 before anything is \

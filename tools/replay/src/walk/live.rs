@@ -309,14 +309,13 @@ fn unbound(lines: &[Value], candidate: &Value) -> Vec<Value> {
     found
 }
 
-/// Adds each name in `value` to `found`: a string that starts with `@`, wherever it is.
+/// Adds each name in `value` to `found`, wherever it is, by the one rule of what a name is.
 fn names(value: &Value, found: &mut BTreeSet<String>) {
+    if let Some(name) = crate::names::name(value) {
+        found.insert(name.to_owned());
+        return;
+    }
     match value {
-        Value::String(text) => {
-            if text.starts_with('@') {
-                found.insert(text.clone());
-            }
-        }
         Value::Array(items) => {
             for item in items {
                 names(item, found);
@@ -327,7 +326,7 @@ fn names(value: &Value, found: &mut BTreeSet<String>) {
                 names(field, found);
             }
         }
-        Value::Null | Value::Bool(_) | Value::Number(_) => {}
+        Value::String(_) | Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
 }
 
