@@ -33,10 +33,11 @@ pub fn reads(made: &Made, answer: &Answer, principal: &Principal, round: &mut Ro
 /// (step 3; `not_asked` where it is a member of an ask's expected set, as §13's table of the
 /// sentences that read two ways has it, and else `not_holder`), nothing brought up to date first;
 /// what falls due on its registration, and the set's close at its deadline where that has come
-/// (step 4), an author whose registration ended on the way refused the same way; a set of copies, answered on a copy (`answer_a_copy`); a seat that is no member of
-/// the expected set (`not_asked`); after the close, its entry stating `late`, its principal kept in
-/// the set's tally as late; and else its entry stating its kind, by the member seat, naming the
-/// set, its principal's latest answer, and the set's close where it meets the line.
+/// (step 4), an author whose registration ended on the way refused the same way; a set of copies,
+/// answered on a copy (`answer_a_copy`); a seat that is no member of the expected set
+/// (`not_asked`); after the close, its entry stating `late`, its principal kept in the set's tally
+/// as late; and else its entry stating its kind, by the member seat, naming the set, its
+/// principal's latest answer, and the set's close where it meets the line.
 ///
 /// # Errors
 ///

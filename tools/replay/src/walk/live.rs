@@ -246,8 +246,8 @@ fn answer(
 
 /// Leaves unread each read of the lines kept and of `candidate` whose query uses a name that only
 /// a read just left unread bound: one that [`unbound`] finds now and did not find `before`. Each is
-/// taken out of every line, counted as the read it stood beside is, under its own words, and named
-/// to the model.
+/// taken out of every line and named to the model, and counted under its own words: as answered
+/// before where a line kept states it, and else as stated first at the step.
 fn unread_beside(
     lines: &mut [Value],
     candidate: &mut Value,

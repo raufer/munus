@@ -13,10 +13,11 @@
 //!   the state stands as it was, and the walk draws again;
 //! - a read is not built at the step that first states it: the read is left unread for the rest
 //!   of the walk, and counted;
+//! - a read that was answered at an earlier step is not built now: it is left unread too, taken
+//!   out of every line kept, and counted apart, as answered before;
 //! - a read whose name only a read left unread bound, as an answer's message, which no entry
 //!   names: it is left unread with it, and counted under its own words;
-//! - a read that was answered at an earlier step is not built now: that is a difference, since
-//!   a kernel that lost a thing reads it as nothing a party attends;
+//! - a step kept before that no longer replays is a difference;
 //! - any other difference stops the walk, with the step, the observation and both answers.
 //!
 //! So the walk keeps to what the kernel has built, and goes further as it builds more, with no
