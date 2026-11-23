@@ -385,10 +385,12 @@ def revoke(w, by, bid, ground):
 
 
 def heartbeat(w, principal, bid):
-    """A signal: it moves a time and takes no revision."""
+    """A signal: it moves a time and takes no revision. A hold that a principal holds takes it from that principal; one
+    that a seat holds, from any principal that attends that seat, as a release of it does (§3.1, §3.2)."""
     w = w.clone()
     b = w.bindings[bid]
-    if b["live"] and b["principal"] == principal and w.roles[b["role"]]["keepalive"]:
+    mine = b["principal"] == principal if isinstance(b["holder"], str) else acts_as(w, principal, b["holder"])
+    if b["live"] and mine and w.roles[b["role"]]["keepalive"]:
         b["renewed"] = w.now
     return w
 

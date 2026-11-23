@@ -4382,6 +4382,13 @@
   }
  },
  {
+  "test": "tests/test_scenarios.py::test_a_heartbeat_on_a_binding_is_taken_from_any_principal_that_attends_the_seat_that_holds_it",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_a_heartbeat_on_a_binding_is_taken_from_any_principal_that_attends_the_seat_that_holds_it": 17
+  }
+ },
+ {
   "test": "tests/test_scenarios.py::test_a_late_courier_runs_a_questions_clock_again_and_then_expires_the_task_in_one_pass",
   "status": "recorded",
   "vectors": {
@@ -4442,6 +4449,55 @@
   "status": "recorded",
   "vectors": {
    "test_scenarios__test_a_turn_pulled_at_a_seat_that_parties_hold_is_not_open_at_the_agents_seat": 12
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under[answer]",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under_answer_": 13
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under[completion report]",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under_completion_report_": 13
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under[refuse]",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under_refuse_": 13
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under[release]",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under_release_": 13
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under[take of the amendment]",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under_take_of_the_amendment_": 13
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_an_answer_naming_a_set_as_a_seat_its_author_does_not_attend_or_as_none_is_refused_for_the_set",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_an_answer_naming_a_set_as_a_seat_its_author_does_not_attend_or_as_none_is_refused_for_the_set": 12
+  }
+ },
+ {
+  "test": "tests/test_scenarios.py::test_an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refused_for_the_set",
+  "status": "recorded",
+  "vectors": {
+   "test_scenarios__test_an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refused_for_the_set": 14
   }
  },
  {
