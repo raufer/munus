@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Holds (§3): the token of a chain and the mark that orders nothing (§3.3, rule 3), a renewal and its generation
-(§3.3, rule 1), the places in force (§3.3, rule 2), a place's delay after a lapse (§3.2), a seat that reads as
-vacant (§3.1), and what renews a lease: a heartbeat, and work under the hold (§3.1, §3.2)."""
+(§3.3, rule 1), the places in force (§3.3, rule 2), a place's delay after a lapse (§3.2), a seat that reads
+as vacant (§3.1), an offer that stands after its take (§3.3, rule 1), an interval over numbers (§3.1), a
+crossing told to its two holders (§3.3, rule 6), and what renews a lease: a heartbeat, and work under the hold
+(§3.1, §3.2)."""
 import pytest
 
 from kernel import holds as H, surface as S
@@ -10,7 +12,7 @@ from kernel.world import Refused, World
 from seats import hold_seat, set_lines
 
 K1, K2, K3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")
-ANA, BO = ("agent", "ana"), ("agent", "bo")
+ANA, BO, CY = ("agent", "ana"), ("agent", "bo"), ("agent", "cy")
 
 
 def fleet(**sw):
@@ -268,6 +270,83 @@ def test_a_lease_lapses_when_its_silence_reaches_its_length_and_not_before():
     assert w.bindings[bid]["live"]
     w = H.courier(H.tick(w, 1))
     assert not w.bindings[bid]["live"] and w.bindings[bid]["ended_at"] == 5 and check(w) == []
+
+
+def agents(*principals, places=1):
+    """A space whose agents' role any principal may take, with each principal attending its own agent's seat."""
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=places)
+    for p in principals:
+        w, _ = S.take(w, p, "agent", p)
+    return w
+
+
+def unsigned(read):
+    """A hold's read without its token, whose revision is the take's place in the ledger."""
+    return {k: v for k, v in read.items() if k != "token"}
+
+
+# ---- an offer stands after its take; an interval; a crossing ----
+def test_an_offer_of_a_seat_stands_after_its_take():
+    """An offer of a seat stands after the take it let land, so its taker may take the seat again.
+
+    Scenario: the owner declares the agents' role, whose seats only its declarer and whom it offers may take, and
+    offers `agent/bo` to bo by `assign`. bo takes the seat, releases it and takes it again; cy, offered nothing, takes
+    `agent/cy` (§3.2, §3.3 rule 1, §7).
+
+    Expected behavior:
+    - bo's second take is admitted: its registration of `agent/bo` is live, at generation 2, of one unit;
+    - cy's take is refused `not_eligible`.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key")
+    w = S.assign(w, "owner", "agent", "bo", "bo")
+    w, first = S.take(w, "bo", "agent", "bo")
+    w = S.release(w, "bo", first, as_seat=BO)
+    w, again = S.take(w, "bo", "agent", "bo")
+    assert unsigned(S.read(w, {"hold": again})) == dict(seat=BO, holder="bo", live=True, ended=None, ended_at=None,
+                                                        generation=2, units=1)
+    assert code(S.take, w, "cy", "agent", "cy") == "not_eligible"
+
+
+def test_an_interval_of_seats_is_over_numbers_up_to_its_last():
+    """An interval of seats runs over numbers, from its first up to, and not including, its last.
+
+    Scenario: `room` matches by interval, with one place. bo's seat takes the interval from 2 to 10 of `room/r`; then
+    cy's seat takes the interval from 10 to 20, and ana's the one from 9 to 10. As text, `9` would sort after `10`
+    (§3.1).
+
+    Expected behavior:
+    - cy's take is admitted: its hold of the interval from 10 to 20 is live, held by `agent/cy`, at generation 1;
+    - ana's take is refused `full`, naming `agent/bo` as the holder.
+    """
+    w = S.rule(agents("ana", "bo", "cy"), "owner", "role", "room", match="interval")
+    w, _ = S.take(w, "bo", "room", ("r", 2, 10), as_seat=BO)
+    w, beside = S.take(w, "cy", "room", ("r", 10, 20), as_seat=CY)
+    assert unsigned(S.read(w, {"hold": beside})) == dict(seat=("room", ("r", 10, 20)), holder=CY, live=True,
+                                                         ended=None, ended_at=None, generation=1, units=1)
+    with pytest.raises(Refused) as r:
+        S.take(w, "ana", "room", ("r", 9, 10), as_seat=ANA)
+    assert (r.value.code, r.value.details["holders"]) == ("full", ["agent/bo"])
+
+
+def test_a_crossing_is_told_to_the_two_holders_alone():
+    """A take that crosses another hold is told to the two holders and to no other seat.
+
+    Scenario: `charting` is an advisory claim, with no upper end to its places. bo's seat takes `charting/p1`, then
+    cy's seat takes it too (§3.2, §3.3 rule 6, §4.6).
+
+    Expected behavior:
+    - `agent/bo`'s head holds one `crossing`, naming cy's hold;
+    - `agent/cy`'s head holds one `crossing`, naming bo's hold;
+    - `agent/ana`'s head holds nothing.
+    """
+    w = S.rule(agents("ana", "bo", "cy"), "owner", "role", "charting", places=None, eligible="any")
+    w, bos = S.take(w, "bo", "charting", "p1", as_seat=BO)
+    w, cys = S.take(w, "cy", "charting", "p1", as_seat=CY)
+    assert S.read(w, {"head": BO}) == [{"word": "crossing", "fact": cys}]
+    assert S.read(w, {"head": CY}) == [{"word": "crossing", "fact": bos}]
+    assert S.read(w, {"head": ANA}) == []
 
 
 # ---- a heartbeat on a binding is taken from any principal that attends the seat that holds it (§3.1, §3.2) ----

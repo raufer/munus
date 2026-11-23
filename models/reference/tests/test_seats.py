@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Acting as a seat (§2), the replicas of one runtime (§3.3), and a registration with no lease (§3.2)."""
+"""Acting as a seat (§2), the replicas of one runtime (§3.3), a registration with no lease (§3.2), the hold an act
+is made under where several cover its seat (§3.1), and a capacity named by a hold's id (§2)."""
 import pytest
 
 from kernel import holds as H, rules as R, surface as S, tasks as T
@@ -142,3 +143,65 @@ def test_a_revoked_principals_records_stop_counting_on_open_tasks_and_a_closed_t
     rec = {f["task"]: f.get("void", False) for f in w.evidence if f["kind"] == "record"}
     assert rec == {t1: False, t2: True} and w.tasks[t1]["ending"] == "completed"
     assert not any(b["live"] for b in w.bindings.values() if b["holder"] == "cy")
+
+
+def agents_and_files():
+    """ana and bo attend their agents' seats; `files` matches by prefix, has three places, and its leases are broken
+    by work after 100 s of silence."""
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    for p in ("ana", "bo"):
+        w, _ = S.take(w, p, "agent", p)
+    return S.rule(w, "owner", "role", "files", match="prefix", places=3, eligible="any", lease=100)
+
+
+# ---- which hold an act is made under; a capacity named by a hold's id ----
+def test_an_act_is_made_under_the_exact_hold_of_its_seat_else_under_the_one_taken_first():
+    """An act at a seat that several holds cover is made under the hold of exactly that seat, else the one taken first.
+
+    Scenario: at 0 bo's seat takes, in this order, `files/src/a`, `files/src`, `files/src/a/b` and `files/src/b`, each
+    with a lease that work breaks after 100 s. At 60 bo takes a task sent to `files/src/b`, which `files/src` covers
+    too; at 70 one sent to `files/src/a/b/x`, which `files/src/a`, `files/src` and `files/src/a/b` cover, none exactly.
+    Each take is work under the hold it is made under, and renews its lease. The courier passes at 165 (§2, §3.1,
+    §3.2).
+
+    Expected behavior:
+    - `files/src/a`, the first taken of the three that cover `files/src/a/b/x`, neither the widest nor the narrowest,
+      is live: renewed at 70;
+    - `files/src/b` has lapsed at 160: renewed at 60 by the take at its own seat, though `files/src` was taken first;
+    - `files/src` and `files/src/a/b`, never renewed, have lapsed at 100.
+    """
+    w = agents_and_files()
+    holds = {}
+    for point in ("src/a", "src", "src/a/b", "src/b"):
+        w, holds[point] = S.take(w, "bo", "files", point, as_seat=BO)
+    w, exact = S.send(S.tick(w, 60), "ana", ANA, ("files", "src/b"), "one")
+    w, _ = S.take(w, "bo", exact, as_seat=BO)
+    w, below = S.send(S.tick(w, 10), "ana", ANA, ("files", "src/a/b/x"), "two")
+    w, _ = S.take(w, "bo", below, as_seat=BO)
+    w = S.courier(S.tick(w, 95))
+    ends = {point: (S.read(w, {"hold": b})["ended"], S.read(w, {"hold": b})["ended_at"]) for point, b in holds.items()}
+    assert ends == {"src/a": (None, None), "src/b": ("lapsed", 160), "src": ("lapsed", 100),
+                    "src/a/b": ("lapsed", 100)}
+
+
+def test_a_capacity_may_be_named_by_its_holds_id():
+    """A capacity may be named by the id of the hold that carries it.
+
+    Scenario: bo's seat holds `review/space`. bo sends cy a task as `agent/bo`, naming that hold's id as his capacity
+    (§2, §8.1 step 5).
+
+    Expected behavior:
+    - the task opens, waiting at `agent/cy`;
+    - the send's entry names bo, `agent/bo` and the hold's id as its author.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=2, eligible="any")
+    for p in ("bo", "cy"):
+        w, _ = S.take(w, p, "agent", p)
+    w, held = S.take(w, "bo", "review", "space", as_seat=BO)
+    w, t = S.send(w, "bo", BO, CY, "for the team", capacity=held)
+    assert (S.read(w, {"task": t})["position"], S.read(w, {"task": t})["to"]) == ("waiting", CY)
+    assert [e for e in w.entries if e["act"] == "send"][-1]["author"] == {"principal": "bo", "seat": BO,
+                                                                       "capacity": held}
