@@ -23,7 +23,7 @@ The repository holds:
 - the repository's own tools, [`tools/xtask`](tools/xtask), which judges a change, and [`tools/replay`](tools/replay), which replays the kit against the kernel; neither is published;
 - [`crates/map.toml`](crates/map.toml), which says what each row and layer may import.
 
-The kernel decides part of the specification, not all of it, and how much is measured by the kit: the vectors that the kernel's driver passes, of all the kit's vectors. [`spec/passed.txt`](spec/passed.txt) names each vector that passes, the stage `replay` of `cargo xtask verify` holds it, and it only grows; the rest stop at what the kernel has not built. Read the two numbers from the tree:
+The kernel decides part of the specification, not all of it, and how much is measured by the kit: the vectors that the kernel's driver passes, of all the kit's vectors. [`spec/passed.txt`](spec/passed.txt) names each vector that passes, the stage `replay` of `cargo xtask verify` holds it, and a name leaves it only with its vector; the rest stop at what the kernel has not built. Read the two numbers from the tree:
 
 ```sh
 grep -vc '^#' spec/passed.txt   # the vectors that the kernel passes

@@ -255,8 +255,58 @@ fn a_named_vector_now_out_of_scope_is_one_finding_of_the_stage_as_the_replayer_p
     )));
 }
 
-/// A floor that drops a name the base held, while its vector is still recorded, is a
-/// finding, and so is a floor of fewer names than the base's.
+/// What the replayer printed, in a real run over a copy of the kit, for a floor whose line 5
+/// names a vector mistyped and whose line 6 names a vector since recorded under another name,
+/// beside a copy of a vector under a file name its head does not give.
+const RENAMED: [&str; 4] = [
+    "[replay] spec/vectors/a_copy_under_another_name.jsonl:1: The vector `a_copy_under_another_name` is not in the form, so it was not replayed. Its head names it `test_budgets__test_a_cost_on_a_task_with_no_budgeted_task_above_counts_against_no_budget`, and its file `a_copy_under_another_name.jsonl`; a vector's head names it as its file does. — fix: Record the vector again from the model, in the form that `tools/replay/schemas/line.v1.json` gives, rather than edit it by hand.",
+    "[replay] spec/passed.txt:1: The vector `test_budgets__test_a_budget_on_a_joined_message_is_refused_renamed` passes, and the file does not name it. — fix: Run `cargo run -q -p replay -- --write spec/passed.txt spec/vectors`, and commit what it writes.",
+    "[replay] spec/passed.txt:5: The file names `test_budgets__test_a_budget_on_a_joined_mesage_is_refused`, and no vector of `spec/vectors` is named so. — fix: Run `cargo run -q -p replay -- --write spec/passed.txt spec/vectors`, which drops each name of no vector, and commit what it writes.",
+    "[replay] spec/passed.txt:6: The file names `test_budgets__test_a_budget_on_a_joined_message_is_refused`, and no vector of `spec/vectors` is named so. — fix: Run `cargo run -q -p replay -- --write spec/passed.txt spec/vectors`, which drops each name of no vector, and commit what it writes.",
+];
+
+/// A name of no vector is a finding of the stage, as the replayer printed it, beside the
+/// other breaches of the same run.
+///
+/// Scenario: in git, a change that records a vector of the floor again under
+/// another name, copies another vector under a file name its head does not
+/// give, and names a vector mistyped on the floor's line 5; the replayer, held
+/// to `spec/passed.txt`, printed in a real run the copy as not in the form, the
+/// renamed vector as passing unnamed, and the mistyped name and the name left
+/// behind as names of no vector, and exited 1.
+///
+/// Expected behavior:
+/// - `verify --base main` exits 1;
+/// - its findings are the replayer's four lines, each whole, in the order of
+///   their paths: the floor's three by line, then the copy's;
+/// - the stage's note counts four findings, and gives the replayer's counts:
+///   2164 vectors, 447 passed, 1 failed and 1716 out of scope.
+#[test]
+fn a_name_of_no_vector_is_a_finding_of_the_stage_as_the_replayer_printed_it() {
+    let fake = changed("M\0spec/passed.txt\0D\0spec/vectors/test_budgets__test_a_budget_on_a_joined_message_is_refused.jsonl\0A\0spec/vectors/test_budgets__test_a_budget_on_a_joined_message_is_refused_renamed.jsonl\0A\0spec/vectors/a_copy_under_another_name.jsonl\0")
+        .answering(
+            REPLAY,
+            Answer::Exits(
+                1,
+                format!("{}\n", RENAMED.join("\n")),
+                "note: 2164 vectors, 6833 steps: 447 passed, 1 failed, 1716 out of scope\n"
+                    .to_owned(),
+            ),
+        );
+
+    let run = run("verify --base main", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(run.out, [RENAMED[1], RENAMED[2], RENAMED[3], RENAMED[0]]);
+    assert!(run.err.contains(&ran(
+        4,
+        0,
+        "2164 vectors: 447 passed, 1 failed and 1716 out of scope"
+    )));
+}
+
+/// A floor that drops a name the base held, while its vector is still recorded, is one
+/// finding, and a name dropped with its vector is none.
 ///
 /// Scenario: in git, a change to `spec/passed.txt`: the base's floor named the
 /// vectors `kept` and `gone`, and the floor now names neither, while
@@ -264,12 +314,12 @@ fn a_named_vector_now_out_of_scope_is_one_finding_of_the_stage_as_the_replayer_p
 /// nothing.
 ///
 /// Expected behavior:
-/// - `verify --base main` exits 1, with two findings, in order, each whole, at
-///   the floor's line 1: `kept`, named at the base and no longer, while its
-///   vector holds it; and the floor of 0 names against the base's 2;
-/// - `gone`, whose vector is no longer recorded, gives no finding of its own.
+/// - `verify --base main` exits 1, with one finding, whole, at the floor's
+///   line 1: `kept`, named at the base and no longer, while its vector holds
+///   it;
+/// - `gone`, whose vector is no longer recorded, gives none.
 #[test]
-fn a_floor_that_drops_a_recorded_name_or_names_fewer_than_the_base_is_a_finding() {
+fn a_floor_that_drops_a_name_while_its_vector_is_recorded_is_a_finding() {
     let fake = changed("M\0spec/passed.txt\0")
         .answering("-- spec/passed.txt", exits(0, "spec/passed.txt\0"))
         .answering(":./spec/passed.txt", exits(0, &floor(&["gone", "kept"])))
@@ -282,10 +332,44 @@ fn a_floor_that_drops_a_recorded_name_or_names_fewer_than_the_base_is_a_finding(
     assert_eq!(
         run.out,
         [
-            "[replay] spec/passed.txt:1: The file names 0 vectors, and the base named 2. — fix: Name again each vector that the base named, under its name in `spec/vectors/`: the file only grows.",
-            "[replay] spec/passed.txt:1: The vector `kept` was named at the base, and the file names it no longer, while `spec/vectors/kept.jsonl` still holds it. — fix: Name it again: a vector that passed stays passed, and the file only grows.",
+            "[replay] spec/passed.txt:1: The vector `kept` was named at the base, and the file names it no longer, while `spec/vectors/kept.jsonl` still holds it. — fix: Name it again: a vector that passed stays passed, and a name leaves the file only with its vector.",
         ]
     );
+}
+
+/// A floor that drops a name with its vector, retired or renamed in the change, breaks
+/// nothing.
+///
+/// Scenario: in git, against a base whose floor named `a` and `b`, a table of
+/// two changes to `spec/vectors/` and `spec/passed.txt`: `b` retired, its
+/// vector removed and the floor naming `a` alone; and `b` recorded again as
+/// `b2`, the floor naming `a` and `b2`. What varies is the change; the
+/// replayer finds nothing.
+///
+/// Expected behavior:
+/// - each change exits 0 under `verify --base main`, with no finding.
+#[test]
+fn a_floor_that_drops_a_name_with_its_vector_retired_or_renamed_breaks_nothing() {
+    let retired: (&str, &[&str]) = ("D\0spec/vectors/b.jsonl\0M\0spec/passed.txt\0", &["a"]);
+    let renamed: (&str, &[&str]) = (
+        "D\0spec/vectors/b.jsonl\0A\0spec/vectors/b2.jsonl\0M\0spec/passed.txt\0",
+        &["a", "b2"],
+    );
+
+    for (tracked, now) in [retired, renamed] {
+        let fake = now.iter().fold(
+            changed(tracked)
+                .answering("-- spec/passed.txt", exits(0, "spec/passed.txt\0"))
+                .answering(":./spec/passed.txt", exits(0, &floor(&["a", "b"])))
+                .with_file("/r/spec/passed.txt", &floor(now)),
+            |fake, name| fake.with_file(&format!("/r/spec/vectors/{name}.jsonl"), ""),
+        );
+
+        let run = run("verify --base main", &fake);
+
+        assert_eq!(run.exit, Exit::Clean, "{tracked:?}");
+        assert_eq!(run.out, Vec::<String>::new(), "{tracked:?}");
+    }
 }
 
 /// A floor that keeps every name the base held, or renames a vector that is no longer

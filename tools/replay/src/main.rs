@@ -6,7 +6,8 @@
 //! In text, each failed vector is a finding on standard output and the summary is notes on
 //! standard error; as JSON, one line on standard output. With `--passed`, the run is held to
 //! the file of the vectors that pass ([`replay::floor`]), and each breach of it is a finding
-//! too; with `--write`, that file is written with every vector that passed. The exit is 0 when
+//! too; with `--write`, that file is written with every vector that passed and each name it
+//! held of a vector given, and a name of no vector given is dropped. The exit is 0 when
 //! no vector failed and nothing breached the file, 1 when one did, and 2 when a path cannot be
 //! read or written or the command line is not one it takes.
 //!

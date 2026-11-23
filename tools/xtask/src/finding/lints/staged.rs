@@ -184,7 +184,7 @@ registered! {
             reason: "so that a vector that passed never stops passing in silence",
             fix: Fix::Said("Mend the kernel so that the vector passes again, or record the vector again from the model."),
             held: &["tools/xtask/src/stages/replay.rs"],
-            case: "tools/xtask/tests/verify/selection/kit.rs::a_floor_that_drops_a_recorded_name_or_names_fewer_than_the_base_is_a_finding",
+            case: "tools/xtask/tests/verify/selection/kit.rs::a_floor_that_drops_a_name_while_its_vector_is_recorded_is_a_finding",
             shown: None,
         },
         /// `reuse`.
