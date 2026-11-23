@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Which refusal an act gets when it breaks several checks (§8.1): the id first; then the seat acted as; the lookups;
 the act's own shape; its parent and turn (§10), the guard on hops last among them; the guards on messages, repeats,
-the rate, the burst and the limit for a pair, in that order; the caps; and the budget (§1.5). An answer naming a set
-checks what the set is, and its member seat with attendance, before the seat acted as. Admission stops at the
-first that refuses. Each test breaks two neighbouring checks and is refused by the first."""
+the rate, the burst and the limit for a pair, in that order; the caps; and the budget (§1.5). An answer naming a set,
+made as a seat its author does not attend when the act is made or as none, checks what the set is, and its member seat
+with attendance, before the seat acted as; one whose author's registration ends on its way is refused the same way,
+with what fell due recorded. Admission stops at the first that refuses. Each test breaks two neighbouring checks and is
+refused by the first."""
 import pytest
 
 from kernel import surface as S
@@ -166,7 +168,7 @@ def test_a_plan_is_refused_by_hops_when_it_is_made():
     assert code(T.plan_send, w, "bo", BO, [CY, ANA], "onward", turn="u") == "hops"
 
 
-# ---- an answer naming a set checks what the set is, and its member seat with attendance, before step 3 (§8.1) ----
+# ---- an answer naming a set, as a seat not attended or one that lapses on its way, is refused for the set (§8.1) ----
 def test_an_answer_naming_a_set_as_a_seat_its_author_does_not_attend_or_as_none_is_refused_for_the_set():
     """An answer naming a set, made as a seat its author does not attend or as no seat, is refused for what the set
     is, or for the member seat it names.
@@ -197,7 +199,7 @@ def test_an_answer_naming_a_set_as_a_seat_its_author_does_not_attend_or_as_none_
 
 def test_an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refused_for_the_set():
     """An answer naming a set, made as a seat whose registration ends on the act's way, is refused for what the set
-    is, or for the member seat it names.
+    is, or for the member seat it names, with that end recorded.
 
     Scenario: `runner` declared, whose seats are its keys, with a lease of 100 seconds that work or a heartbeat breaks;
     ana and bo attend their agents' seats, bo's holds `review/space`, of two places, and cy registers `runner/cy`. ana
@@ -207,7 +209,9 @@ def test_an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_
 
     Expected behavior:
     - the answer of the set of copies is refused `answer_a_copy`;
-    - the answer of the ask is refused `not_asked`.
+    - the space that refusal leaves holds cy's registration ended `lapsed` at 100 seconds;
+    - the answer of the ask is refused `not_asked`;
+    - the space that refusal leaves holds the same end.
     """
     w = S.space()
     w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
@@ -216,9 +220,16 @@ def test_an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_
     for p in ("ana", "bo"):
         w, _ = S.take(w, p, "agent", p)
     w, _ = S.take(w, "bo", "review", "space", as_seat=BO)
-    w, _ = S.take(w, "cy", "runner", "cy")
+    w, runner = S.take(w, "cy", "runner", "cy")
     w, copies = S.send(w, "ana", ANA, SEAT, "one of two", copies=2, line={"n": 1})
     w, asked = S.ask(w, "ana", ANA, BO, "which?", expected=[BO], line={"n": "all"})
     w = S.tick(w, 200)
-    assert code(S.answer, w, "cy", copies, as_seat=("runner", "cy")) == "answer_a_copy"
-    assert code(S.answer, w, "cy", asked, as_seat=("runner", "cy")) == "not_asked"
+    lapsed = dict(seat=("runner", "cy"), holder="cy", live=False, ended="lapsed", ended_at=100, generation=1, units=1)
+    with pytest.raises(Refused) as of_copies:
+        S.answer(w, "cy", copies, as_seat=("runner", "cy"))
+    assert of_copies.value.code == "answer_a_copy"
+    assert S.read(of_copies.value.world, {"hold": runner}) == lapsed
+    with pytest.raises(Refused) as of_ask:
+        S.answer(w, "cy", asked, as_seat=("runner", "cy"))
+    assert of_ask.value.code == "not_asked"
+    assert S.read(of_ask.value.world, {"hold": runner}) == lapsed
