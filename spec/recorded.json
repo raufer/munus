@@ -4431,20 +4431,6 @@
   }
  },
  {
-  "test": "tests/test_scenarios.py::test_a_take_is_refused_for_the_seat_it_is_made_as_before_anything_is_due_and_before_its_incarnation",
-  "status": "recorded",
-  "vectors": {
-   "test_scenarios__test_a_take_is_refused_for_the_seat_it_is_made_as_before_anything_is_due_and_before_its_incarnation": 9
-  }
- },
- {
-  "test": "tests/test_scenarios.py::test_a_take_made_as_a_seat_whose_registration_ends_on_its_way_is_refused_once_that_end_is_recorded",
-  "status": "recorded",
-  "vectors": {
-   "test_scenarios__test_a_take_made_as_a_seat_whose_registration_ends_on_its_way_is_refused_once_that_end_is_recorded": 5
-  }
- },
- {
   "test": "tests/test_scenarios.py::test_a_tasks_own_deadline_does_not_run_while_its_question_is_open",
   "status": "recorded",
   "vectors": {
@@ -7733,6 +7719,20 @@
   "status": "recorded",
   "vectors": {
    "test_which_refusal__test_a_selections_repeated_seats_come_before_its_size": 9
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_a_take_is_refused_for_the_seat_it_is_made_as_before_anything_is_due_and_before_its_incarnation",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_a_take_is_refused_for_the_seat_it_is_made_as_before_anything_is_due_and_before_its_incarnation": 9
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_a_take_made_as_a_seat_whose_registration_ends_on_its_way_is_refused_once_that_end_is_recorded",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_a_take_made_as_a_seat_whose_registration_ends_on_its_way_is_refused_once_that_end_is_recorded": 5
   }
  },
  {
