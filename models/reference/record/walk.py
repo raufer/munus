@@ -237,7 +237,10 @@ def unattended(w, raw):
     model still part: a set of copies, or an ask as a seat that is no member of its expected set, which the text refuses
     `not_holder` at §8.1's step 3; or an ask as a member, refused `not_asked` by both, at the ask's deadline, whose
     close the text leaves unrecorded, being refused before step 4, and the model records first. An answer of an ask as
-    a member before its deadline is refused `not_asked` by both, and walked."""
+    a member before its deadline is refused `not_asked` by both, and walked. Attendance is read in the state before the
+    step, so an answer made as a seat whose registration ends on the way, of copies or as no member, which still parts
+    the two, is not named here; the walk's `agent` role states no lease, so it never reaches one. An answer that states
+    no seat is named here, though the walk never draws one."""
     answering = seat_of(raw.get("as"))
     if answering is not None and H.acts_as(w, raw.get("by"), answering):
         return False

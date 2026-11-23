@@ -416,11 +416,12 @@ fn an_answer_of_a_set_as_a_seat_not_attended_stops_the_vector() {
             Built::Answered(_) => String::new(),
         })
     };
-    let words = "act answer: an answer naming a set, made as a seat its author does not attend, \
-                 which the text refuses at §8.1's step 3 before anything is brought up to date: \
-                 of copies or as no member of an ask `not_holder`, where the model refuses \
-                 `answer_a_copy` or `not_asked`, and as a member of an ask at its deadline, \
-                 where the model records the ask's close first";
+    let words = "act answer: an answer naming a set, made as a seat of which its author holds no \
+                 live registration, which the kernel refuses at §8.1's step 3 before anything is \
+                 brought up to date: of copies or as no member of an ask `not_holder`, where the \
+                 model refuses `answer_a_copy` or `not_asked`, and as a member of an ask at its \
+                 deadline `not_asked` with no close recorded, where the model records the ask's \
+                 close first";
 
     let elsewhere = verdict::<Admit>(&space, &answer("cy", "agent/ana"));
     let member = verdict::<Admit>(&space, &answer("cy", "agent/cy"));
