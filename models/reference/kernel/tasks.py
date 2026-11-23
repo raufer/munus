@@ -728,7 +728,8 @@ def answer(w, principal, ref, kind="answer", as_seat=None):
     """The reply that discharges: it ends a task, or counts in an ask."""
     w = w.clone()
     if ref in w.sets and (as_seat is None or not acts_as(w, principal, as_seat)):
-        # §8.1 step 3 before step 4: an answer as a seat not attended records nothing, in the codes `_answer_ask` gives
+        # §4.7: an answer naming a set, as a seat its author does not attend, is refused before anything falls due, in
+        # the codes `_answer_ask` gives
         w.refuse("answer_a_copy" if w.sets[ref]["expected"] is None else "not_asked")
     apply_due(w, {("principal", principal), ref})
     if ref in w.sets:
