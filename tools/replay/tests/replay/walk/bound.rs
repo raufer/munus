@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::walk::{judge, kernel_driver};
 
 /// The census's words for a read left unread beside the read that alone bound its name.
-const ORPHANED: &str = "read message: a name that only a read left unread bound";
+const LEFT_BESIDE: &str = "read message: a name that only a read left unread bound";
 
 /// The census's words for a read of what no party attends.
 const ATTENDS: &str = "a thing that no party attends to read";
@@ -150,7 +150,7 @@ fn a_read_whose_name_only_a_read_left_unread_bound_is_left_unread_with_it() {
         (
             BTreeMap::from([
                 (format!("read head: {ATTENDS}"), 1),
-                (ORPHANED.to_owned(), 1),
+                (LEFT_BESIDE.to_owned(), 1),
                 (format!("read task: {ATTENDS}"), 1),
             ]),
             BTreeMap::from([
@@ -209,7 +209,7 @@ fn a_read_whose_name_only_a_read_left_unread_beside_another_bound_is_left_unread
         (
             BTreeMap::from([
                 (format!("read head: {ATTENDS}"), 1),
-                (ORPHANED.to_owned(), 2),
+                (LEFT_BESIDE.to_owned(), 2),
                 (format!("read task: {ATTENDS}"), 1),
             ]),
             BTreeMap::from([
@@ -270,7 +270,7 @@ fn a_read_answered_before_whose_name_only_a_read_left_unread_bound_is_left_unrea
             BTreeMap::new(),
             BTreeMap::from([
                 (format!("read head: {ATTENDS}"), 1),
-                (ORPHANED.to_owned(), 1),
+                (LEFT_BESIDE.to_owned(), 1),
                 (format!("read message: {ATTENDS}"), 1),
                 (format!("read seat: {ATTENDS}"), 1),
                 (format!("read task: {ATTENDS}"), 1),

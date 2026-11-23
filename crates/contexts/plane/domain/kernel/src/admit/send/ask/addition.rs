@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::admit::entry::{admitted, missed, refused, stating};
-use crate::admit::owed::{self, set::Named, set::Unattended};
+use crate::admit::owed::{self, set::Named, set::NotAttending};
 use crate::admit::send::ask::guarded;
 use crate::ledger::order::next;
 use crate::parties::capacity::InCapacity;
@@ -63,7 +63,7 @@ pub fn checks(
         made,
         principal,
         &addition.set,
-        Unattended::Holder,
+        NotAttending::Holder,
         now,
         round,
     )? {

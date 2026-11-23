@@ -232,7 +232,7 @@ def seat_of(text):
     return role, point
 
 
-def unattended(w, raw):
+def not_attending(w, raw):
     """Whether `raw`, an answer naming a set, is made as a seat its author does not attend where the text and this
     model still part: a set of copies, or an ask as a seat that is no member of its expected set, which the text refuses
     `not_holder` at §8.1's step 3; or an ask as a member, refused `not_asked` by both, at the ask's deadline, whose
@@ -295,7 +295,7 @@ def known(w, raw):
         if (DM.seat_t(raw["as"]) != to and isinstance(to, tuple) and w.roles.get(to[0], {}).get("scope") == "key"
                 and DM.H.acts_as(w, raw["by"], to)):
             return OTHER_SEAT
-    if raw.get("act") == "answer" and raw.get("to") in w.sets and unattended(w, raw):
+    if raw.get("act") == "answer" and raw.get("to") in w.sets and not_attending(w, raw):
         return ANSWER_SET
     named = unapplied(w, raw)
     if named:

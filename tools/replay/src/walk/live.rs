@@ -228,7 +228,7 @@ fn answer(
                     unstate(candidate, &query);
                     count(&mut census.answered, &not_built);
                     unread.push(query);
-                    orphans(lines, candidate, &before, census, &mut unread);
+                    unread_beside(lines, candidate, &before, census, &mut unread);
                     continue;
                 }
                 if !unstate(candidate, &query) {
@@ -238,7 +238,7 @@ fn answer(
                 }
                 count(&mut census.unread, &not_built);
                 unread.push(query);
-                orphans(lines, candidate, &before, census, &mut unread);
+                unread_beside(lines, candidate, &before, census, &mut unread);
             }
         }
     }
@@ -248,7 +248,7 @@ fn answer(
 /// a read just left unread bound: one that [`unbound`] finds now and did not find `before`. Each is
 /// taken out of every line, counted as the read it stood beside is, under its own words, and named
 /// to the model.
-fn orphans(
+fn unread_beside(
     lines: &mut [Value],
     candidate: &mut Value,
     before: &[Value],
@@ -264,7 +264,8 @@ fn orphans(
         } else {
             &mut census.unread
         };
-        let kind = Query::try_from(query.clone()).map_or("of no kind", |read| read.kind());
+        let kind = Query::try_from(query.clone())
+            .map_or_else(|_| query.to_string(), |read| read.kind().to_owned());
         count(
             counts,
             &format!("read {kind}: a name that only a read left unread bound"),

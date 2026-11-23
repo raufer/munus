@@ -13,7 +13,7 @@ use alloc::vec::Vec;
 use crate::acts::Made;
 use crate::admit::custody::named;
 use crate::admit::entry::{admitted, refused, stating};
-use crate::admit::owed::{self, set::Named, set::Unattended};
+use crate::admit::owed::{self, set::Named, set::NotAttending};
 use crate::admit::task::Order;
 use crate::admit::task::set::{self, Recorded};
 use crate::parties::capacity::InCapacity;
@@ -55,7 +55,14 @@ pub fn checks(
         at,
         fallen,
         found,
-    } = match owed::set::named(made, principal, &answer.set, Unattended::Member, now, round)? {
+    } = match owed::set::named(
+        made,
+        principal,
+        &answer.set,
+        NotAttending::Member,
+        now,
+        round,
+    )? {
         Ok(found) => found,
         Err(refusal) => return Ok(refusal),
     };
