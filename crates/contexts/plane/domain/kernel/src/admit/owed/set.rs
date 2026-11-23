@@ -19,6 +19,7 @@ use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Bookmark, Id, Name, Time};
 use crate::shape::parties::Principal;
 use crate::shape::saying::{Ending, Set};
+use crate::shape::seats::Seat;
 
 /// Names every read an act that names the set `id` needs once its id is looked up, a cancel of it,
 /// an addition to an ask or an answer of one: the chain at the seat it is made as, its role and what
@@ -50,10 +51,32 @@ pub struct Named<'a> {
     pub found: Set,
 }
 
+/// What an act that names a set is refused where its author does not attend the seat it is made
+/// as, at step 3 or once its registration has ended on the way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unattended {
+    /// `not_holder`, whatever the set (§2; §8.1, step 3): a cancel and an addition.
+    Holder,
+    /// `not_asked` where the set is an ask and the seat is a member of its expected set, as §13's
+    /// table of the sentences that read two ways has it; `not_holder` for any other: an answer.
+    Member,
+}
+
+/// Returns the code of an act made as `seat`, which its author does not attend, on `found`, as
+/// `unattended` says.
+fn unattending(unattended: Unattended, found: &Set, seat: Option<&Seat>) -> &'static str {
+    let asked = match unattended {
+        Unattended::Member => seat.is_some_and(|seat| crate::saying::ask::member(found, seat)),
+        Unattended::Holder => false,
+    };
+    if asked { "not_asked" } else { "not_holder" }
+}
+
 /// Returns what an act that names the set `id` finds, in §8.1's order, or its refusal: the seat it
-/// is made as, attended (step 3; `not_holder`); what falls due on its registration, and the set's
-/// close at its deadline where that has come (step 4), an author whose registration ended on the way
-/// refused `not_holder` with what fell due.
+/// is made as, attended (step 3; refused as `unattended` says, the set looked up only for its
+/// code); what falls due on its registration, and the set's close at its deadline where that has
+/// come (step 4), an author whose registration ended on the way refused as `unattended` says, with
+/// what fell due.
 ///
 /// # Errors
 ///
@@ -64,6 +87,7 @@ pub fn named<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
     id: &Id,
+    unattended: Unattended,
     now: Time,
     round: &mut Round<'r>,
 ) -> Result<Result<Named<'a>, Verdict>, Stop> {
@@ -73,7 +97,13 @@ pub fn named<'a, 'r: 'a>(
         fallen,
     } = match rooting(made, principal, now, round)? {
         Ok(rooting) => rooting,
-        Err(refusal) => return Ok(Err(refusal)),
+        Err(refusal) => {
+            let Some(found) = round.need::<kind::Set>(id.clone())? else {
+                return Ok(Err(refusal));
+            };
+            let code = unattending(unattended, found, made.seat.as_ref());
+            return Ok(Err(refused(code, None)));
+        }
     };
     if round.need::<kind::Set>(id.clone())?.is_none() {
         return Err(Stop::NotBuilt(NotBuilt(
@@ -83,7 +113,8 @@ pub fn named<'a, 'r: 'a>(
     let returned = fallen.returned.clone();
     let (found, fallen) = set::expired(id, &returned, fallen, at, now, round)?;
     if fallen.ended(&attending.registration().id) {
-        return Ok(Err(fallen.carried(refused("not_holder", None))));
+        let code = unattending(unattended, &found, Some(attending.seat()));
+        return Ok(Err(fallen.carried(refused(code, None))));
     }
     Ok(Ok(Named {
         attending,
@@ -119,7 +150,7 @@ pub fn cancel(
         at,
         fallen,
         found,
-    } = match named(made, principal, id, now, round)? {
+    } = match named(made, principal, id, Unattended::Holder, now, round)? {
         Ok(found) => found,
         Err(refusal) => return Ok(refusal),
     };

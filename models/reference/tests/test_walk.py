@@ -574,26 +574,42 @@ def test_an_act_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_kno
 
 
 def test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_known():
-    """An answer naming a set, made as a seat its author does not attend, is a known difference; the same answer by
-    the principal that attends that seat is walked.
+    """An answer naming a set of copies, or an ask as no member, made as a seat its author does not attend, is a known
+    difference, and so is one of an ask as a member at its deadline; the same answer of copies by the principal that
+    attends that seat is walked, and so is an answer of an ask as a member before its deadline.
 
     Scenario: `agent` and `review`, a seat of two places, declared; p1 registers `agent/k1` and binds `review/space`
     as it, and p2 registers `agent/k2`; p2 sends `x` to `review/space` in two copies under the line `k_of_n(1)`, which
-    opens a set; then an answer naming that set by p1 as `agent/k2`, and by p2 as `agent/k2` (§8.1, step 3, before
-    any lookup; §4.7).
+    opens a set; then an answer naming that set by p1 as `agent/k2`, and by p2 as `agent/k2`. Beside it, p2 asks
+    `review/space`, expecting `agent/k1` and `agent/k2`, under `majority`, its deadline at 100; then an answer naming
+    the ask's set by p2 as `agent/k1`, a member it does not attend, and as `agent/k9`, no member, which it does not
+    attend; and at 100, before the courier, p2's answer as `agent/k1` again (§8.1, step 3, before step 4; §4.7; §13,
+    where a sentence reads two ways: "an answer to an ask made as a member seat its author does not attend", refused
+    `not_asked`).
 
     Expected behavior:
-    - p1's answer, as a seat p1 does not attend, is known, by the clause of §8.1, step 3;
-    - p2's, as the seat p2 attends, is not.
+    - p1's answer of copies, as a seat p1 does not attend, is known, by the clause of §8.1, step 3;
+    - p2's, as the seat p2 attends, is not;
+    - p2's answer of the ask as `agent/k1` is not known, and as `agent/k9` is known, by the same clause;
+    - p2's answer of the ask as `agent/k1` at 100 is known, by the same clause.
     """
     w = state([rule("agent", {"scope": "key", "eligible": "any"}), rule("review", {"places": 2}),
                take("p1", "agent/k1"), take("p1", "review/space", "agent/k1"), take("p2", "agent/k2"),
                {"do": "act", "act": "send", "by": "p2", "as": "agent/k2", "to": "review/space", "content": "x",
                 "copies": 2, "line": {"k_of_n": 1}}])
     answer = {"do": "act", "act": "answer", "to": next(iter(w.sets)), "as": "agent/k2"}
+    asked = state([rule("agent", {"scope": "key", "eligible": "any"}), rule("review", {"places": 2}),
+                   take("p1", "agent/k1"), take("p1", "review/space", "agent/k1"), take("p2", "agent/k2"),
+                   {"do": "act", "act": "ask", "by": "p2", "as": "agent/k2", "to": "review/space", "content": "?",
+                    "expected": ["agent/k1", "agent/k2"], "line": "majority", "deadline": 100}])
+    late, _ = DM.step(asked, {"do": "time", "advance": 100})
+    of_the_ask = {"do": "act", "act": "answer", "by": "p2", "to": next(iter(asked.sets))}
 
     assert WALK.known(w, dict(answer, by="p1")) == WALK.ANSWER_SET
     assert WALK.known(w, dict(answer, by="p2")) is None
+    assert WALK.known(asked, dict(of_the_ask, **{"as": "agent/k1"})) is None
+    assert WALK.known(asked, dict(of_the_ask, **{"as": "agent/k9"})) == WALK.ANSWER_SET
+    assert WALK.known(late, dict(of_the_ask, **{"as": "agent/k1"})) == WALK.ANSWER_SET
 
 
 def test_a_step_whose_answer_made_a_message_no_entry_names_is_known_and_a_send_s_is_not():

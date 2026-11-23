@@ -290,3 +290,26 @@ fn an_addition_by_another_principal_to_a_closed_ask_is_refused_not_owed() {
 
     assert_eq!(stranger, Ok(Err(refusal("not_owed"))));
 }
+
+/// An addition and a cancel naming an ask's set, made as a member seat their author does not
+/// attend, are refused `not_holder`: only an answer of an ask is refused `not_asked` there.
+///
+/// Scenario: ana asks `agent/bo`, expecting `agent/cy`; a table of cases, each in a space of its
+/// own: di, as `agent/cy`, which it does not attend, adds `agent/di`; and di, as `agent/cy`,
+/// cancels the ask's set (§2; §8.1, step 3; §13, where a sentence reads two ways, whose row names
+/// an answer alone).
+///
+/// Expected behavior:
+/// - each is refused `not_holder`.
+#[test]
+fn an_addition_and_a_cancel_as_a_member_seat_not_attended_are_not_holder() {
+    let cancel = Stated::Cancel(munus_kernel::acts::Canceling::Set(id("set-1")));
+    for act in [adding(members(&["di"])), cancel] {
+        let mut world = asked(Line::One);
+        let said = format!("{act:?}");
+
+        let came = world.act("di", Some(seat("agent", "cy")), act);
+
+        assert_eq!(came, Ok(Err(refusal("not_holder"))), "{said}");
+    }
+}

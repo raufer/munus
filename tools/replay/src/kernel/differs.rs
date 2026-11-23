@@ -16,8 +16,11 @@ use crate::kernel::Kernel;
 /// other than the one it is made as, which its principal also attends: the act is made as the seat
 /// it names (§2), which neither holds the task nor binds its seat, and is refused; the model makes
 /// it as the task's own seat, and records it admitted there. And an answer naming a set, made as a
-/// seat its principal does not attend: the text refuses it `not_holder` at §8.1's step 3, where the
-/// model refuses an answer of copies `answer_a_copy` and one of an ask `not_asked`.
+/// seat its principal does not attend, where it is refused at §8.1's step 3, before anything is
+/// brought up to date: of a set of copies, or of an ask as a seat that is no member of its
+/// expected set, `not_holder`, where the model refuses the first `answer_a_copy` and the second
+/// `not_asked`; and of an ask as a member, `not_asked` as the model does, but at its deadline,
+/// where the model records the ask's close first.
 #[must_use]
 pub fn clause(space: &Kernel, made: &Made) -> Option<&'static str> {
     let seat = made.seat.as_ref()?;
@@ -29,15 +32,25 @@ pub fn clause(space: &Kernel, made: &Made) -> Option<&'static str> {
                  model makes it as the agent's seat whose turn it is (§2)",
             );
         }
-        Stated::Answer(Answering::Set(_)) => {
+        Stated::Answer(Answering::Set(answer)) => {
             let principal = kernel::shape::parties::Principal(Name(made.credential.0.clone()));
-            return crate::kernel::answer::registration(space, &principal, seat)
-                .is_none()
-                .then_some(
-                    "an answer naming a set, made as a seat its author does not attend, which the \
-                     text refuses `not_holder` (§8.1, step 3) and the model `answer_a_copy` or \
-                     `not_asked`",
-                );
+            if crate::kernel::answer::registration(space, &principal, seat).is_some() {
+                return None;
+            }
+            let asked = match space.state.facts.get(&answer.set) {
+                Some(Fact::Set(found)) => {
+                    kernel::saying::ask::member(found, seat)
+                        && kernel::saying::set::due(found, space.now).is_none()
+                }
+                Some(_) | None => false,
+            };
+            return (!asked).then_some(
+                "an answer naming a set, made as a seat its author does not attend, which the \
+                 text refuses at §8.1's step 3 before anything is brought up to date: of copies \
+                 or as no member of an ask `not_holder`, where the model refuses `answer_a_copy` \
+                 or `not_asked`, and as a member of an ask at its deadline, where the model \
+                 records the ask's close first",
+            );
         }
         Stated::Take(Taking::Task(task) | Taking::Amendment(task))
         | Stated::Answer(Answering::Task(task))

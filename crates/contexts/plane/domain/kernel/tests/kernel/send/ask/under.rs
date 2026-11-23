@@ -18,15 +18,17 @@ use crate::saying::acts::{AGENTS, by, refusal};
 use crate::saying::world::World;
 use crate::talk::{name, seat};
 
-/// An ask, an addition and an answer made after their author's registration lapsed are refused
-/// `not_holder`, after the lapse is recorded.
+/// An ask, an addition and an answer made after their author's registration lapsed are refused,
+/// after the lapse is recorded: the answer, made as a member seat its author no longer attends,
+/// `not_asked`, and the others `not_holder`.
 ///
 /// Scenario: `agent` states a lease of 3 that work breaks; ana asks `agent/bo`, expecting `agent/cy`;
 /// at 6, a table of cases, each in a space of its own: ana asks again; ana adds `agent/di`; cy
-/// answers the ask (§8.1, steps 3 and 4).
+/// answers the ask (§8.1, steps 3 and 4; §13, where a sentence reads two ways: "an answer to an ask
+/// made as a member seat its author does not attend", refused `not_asked`).
 ///
 /// Expected behavior:
-/// - each is refused `not_holder`;
+/// - the ask and the addition are each refused `not_holder`, and the answer `not_asked`;
 /// - the plane's `end`, `lapsed`, is the last entry recorded, and the ask's set stays open.
 #[test]
 fn an_ask_an_addition_and_an_answer_after_their_author_s_registration_lapsed_are_refused() {
@@ -39,7 +41,11 @@ fn an_ask_an_addition_and_an_answer_after_their_author_s_registration_lapsed_are
         set: id("set-1"),
         kind: name("answer"),
     }));
-    for (who, act) in [("ana", again), ("ana", added), ("cy", answer)] {
+    for (who, act, code) in [
+        ("ana", again, "not_holder"),
+        ("ana", added, "not_holder"),
+        ("cy", answer, "not_asked"),
+    ] {
         let mut world = World::new(&AGENTS, &[]);
         by(
             &mut world,
@@ -59,7 +65,7 @@ fn an_ask_an_addition_and_an_answer_after_their_author_s_registration_lapsed_are
 
         let came = by(&mut world, who, act);
 
-        assert_eq!(came, Ok(Err(refusal("not_holder"))), "{said}");
+        assert_eq!(came, Ok(Err(refusal(code))), "{said}");
         let last = world
             .state
             .entries

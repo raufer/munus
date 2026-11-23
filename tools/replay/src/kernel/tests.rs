@@ -373,17 +373,23 @@ fn an_act_on_a_task_at_a_seat_its_principal_does_not_attend_is_refused_and_not_s
     assert_eq!(refused, Some("not_custodian".to_owned()));
 }
 
-/// An answer naming a set, made as a seat its author does not attend, stops the vector in words
-/// that name §8.1's step 3; made as a member seat its author attends, it is decided.
+/// An answer naming an ask's set, made as a seat its author does not attend that is no member,
+/// stops the vector in words that name §8.1's step 3, and so does one as a member at the ask's
+/// deadline; one as a member before its deadline, attended or not, is decided.
 ///
 /// Scenario: ana attends `agent/ana`, bo `agent/bo` and cy `agent/cy`; bo asks `agent/cy`,
-/// expecting `agent/cy`, under `one`; cy answers the ask's set as `agent/ana`, which it does not
-/// attend; and cy answers it as `agent/cy` (§4.7; §8.1, step 3).
+/// expecting `agent/cy`, under `one`, its deadline at 100; cy answers the ask's set as
+/// `agent/ana`, which it does not attend; cy answers it as `agent/cy`; bo answers it as
+/// `agent/cy`, a member it does not attend; and, with the space's time at 100, bo answers it as
+/// `agent/cy` again (§4.7; §8.1, step 3; §13, where a sentence reads two ways: "an answer to
+/// an ask made as a member seat its author does not attend", refused `not_asked`).
 ///
 /// Expected behavior:
-/// - the answer as `agent/ana` is not built: the text refuses it `not_holder`, and the model
-///   `answer_a_copy` or `not_asked`;
-/// - the answer as `agent/cy` is decided, and not stopped.
+/// - the answer as `agent/ana` is not built, in words that say the text refuses it at step 3
+///   before anything is brought up to date, and what the model does;
+/// - cy's answer as `agent/cy` is decided, and not stopped;
+/// - bo's answer as `agent/cy` is decided, and refused `not_asked`;
+/// - bo's answer at the deadline is not built, in the same words.
 #[test]
 fn an_answer_of_a_set_as_a_seat_not_attended_stops_the_vector() {
     let space = after(
@@ -393,30 +399,40 @@ fn an_answer_of_a_set_as_a_seat_not_attended_stops_the_vector() {
             json!({"do": "act", "act": "take", "by": "ana", "as": null, "seat": "agent/ana"}),
             json!({"do": "act", "act": "take", "by": "bo", "as": null, "seat": "agent/bo"}),
             json!({"do": "act", "act": "take", "by": "cy", "as": null, "seat": "agent/cy"}),
-            json!({"do": "act", "act": "ask", "by": "bo", "as": "agent/bo", "to": "agent/cy", "content": "q", "expected": ["agent/cy"], "line": "one"}),
+            json!({"do": "act", "act": "ask", "by": "bo", "as": "agent/bo", "to": "agent/cy", "content": "q", "expected": ["agent/cy"], "line": "one", "deadline": 100}),
         ],
     );
-    let answer = |made_as: &str| {
-        json!({"do": "act", "act": "answer", "by": "cy", "as": made_as, "to": "set-1"})
+    let mut late = space.clone();
+    late.now = kernel::shape::ledger::Time(100);
+    let answer = |who: &str, made_as: &str| {
+        json!({"do": "act", "act": "answer", "by": who, "as": made_as, "to": "set-1"})
             .as_object()
             .cloned()
             .unwrap_or_default()
     };
-
-    let elsewhere = verdict::<Admit>(&space, &answer("agent/ana"));
-    let member = verdict::<Admit>(&space, &answer("agent/cy"));
-
-    assert_eq!(
-        elsewhere.map(|built| match built {
+    let stopped = |built: Result<Built<_>, _>| {
+        built.map(|built| match built {
             Built::NotBuilt(what) => what,
             Built::Answered(_) => String::new(),
-        }),
-        Ok(
-            "act answer: an answer naming a set, made as a seat its author does not attend, \
-             which the text refuses `not_holder` (§8.1, step 3) and the model `answer_a_copy` or \
-             `not_asked`"
-                .to_owned()
-        )
-    );
+        })
+    };
+    let words = "act answer: an answer naming a set, made as a seat its author does not attend, \
+                 which the text refuses at §8.1's step 3 before anything is brought up to date: \
+                 of copies or as no member of an ask `not_holder`, where the model refuses \
+                 `answer_a_copy` or `not_asked`, and as a member of an ask at its deadline, \
+                 where the model records the ask's close first";
+
+    let elsewhere = verdict::<Admit>(&space, &answer("cy", "agent/ana"));
+    let member = verdict::<Admit>(&space, &answer("cy", "agent/cy"));
+    let unattended = verdict::<Admit>(&space, &answer("bo", "agent/cy"));
+    let at_deadline = verdict::<Admit>(&late, &answer("bo", "agent/cy"));
+
+    assert_eq!(stopped(elsewhere), Ok(words.to_owned()));
     assert!(matches!(member, Ok(Built::Answered(_))), "{member:?}");
+    let refused = match unattended {
+        Ok(Built::Answered((decided, _))) => decided.act.err().map(|refusal| refusal.code.0),
+        Ok(Built::NotBuilt(_)) | Err(_) => None,
+    };
+    assert_eq!(refused, Some("not_asked".to_owned()));
+    assert_eq!(stopped(at_deadline), Ok(words.to_owned()));
 }
