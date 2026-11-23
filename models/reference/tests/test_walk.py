@@ -454,21 +454,22 @@ def test_a_take_that_ends_a_hold_whose_term_ran_out_before_its_lease_is_walked()
     assert WALK.known(together, take("p2", "agent/k1")) is None
 
 
-def test_a_step_while_a_hold_whose_lease_presence_breaks_is_past_its_term_is_known():
-    """A step while a hold of a role whose lease presence breaks is past its term is a known difference.
+def test_a_step_while_a_hold_whose_lease_presence_breaks_is_past_its_term_is_walked():
+    """A step while a hold of a role whose lease presence breaks is past its term is walked: the model ends such a hold at
+    its term, as the text does.
 
     Scenario: `agent` declared with a lease broken by presence and a term of 100, and p1's registration of `agent/k1`;
     p2's take of `agent/k2` at 150, when p1's hold is past its term, and at 50, when it is not (§3.2).
 
     Expected behavior:
-    - the take at 150 is known, by the clause of §3.2;
+    - the take at 150 is not known;
     - the take at 50 is not.
     """
     declared = rule("agent", {"scope": "key", "eligible": "any", "by_presence": True, "term": 100})
     start = [declared, take("p1", "agent/k1")]
     late, early = state(start + [{"do": "time", "advance": 150}]), state(start + [{"do": "time", "advance": 50}])
 
-    assert WALK.known(late, take("p2", "agent/k2")) == WALK.PRESENCE
+    assert WALK.known(late, take("p2", "agent/k2")) is None
     assert WALK.known(early, take("p2", "agent/k2")) is None
 
 

@@ -6919,7 +6919,7 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_a_step_while_a_hold_whose_lease_presence_breaks_is_past_its_term_is_known",
+  "test": "tests/test_walk.py::test_a_step_while_a_hold_whose_lease_presence_breaks_is_past_its_term_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
