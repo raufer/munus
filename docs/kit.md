@@ -32,7 +32,7 @@ cargo run -q -p replay -- --format json spec/vectors    # each vector's result a
 
 Each vector that failed is one line that names its file, its line, the step and observation of the first difference, what was expected and what came. A summary follows. The run exits 0 when no vector failed.
 
-`spec/passed.txt` names every vector that passes against the kernel's driver, and only grows: `cargo run -q -p replay -- --write spec/passed.txt spec/vectors` writes it, and `cargo xtask verify` holds the replay to it with `--passed spec/passed.txt`, where a vector it names that is out of scope, and a vector that passes and that it does not name, are each a finding.
+`spec/passed.txt` names every vector that passes against the kernel's driver, and a name leaves it only with its vector, renamed or retired. `cargo run -q -p replay -- --write spec/passed.txt spec/vectors` writes it: each name it held of a vector given, whatever that vector's result, and every vector that passed. `cargo xtask verify` holds the replay to it with `--passed spec/passed.txt`, where a vector it names that is out of scope, a vector that passes and that it does not name, and a name of no vector are each a finding; and, against the change's base, so is a name gone while its vector is still under `spec/vectors/`.
 
 **Not built.** An implementation built in parts answers what it has not built with `{"not_built": "<what>"}`: `step` in place of an observation, for an input it cannot take, and `read` in place of an answer, for a read it cannot give. `<what>` says which, in the step's or the read's own words, such as `act rule`, `signal pull` or `read turn`. The replayer then stops that vector and counts it **out of scope**, with the step and the `<what>`. A vector is *passed* when every observation of every step, and every standing read after it, was the same; *failed* at the first difference, or when the driver raises; *out of scope* at the first input or read not built, provided no difference came before it. A run fails only if a vector failed. A driver answers not built only for an input or a read it has not built at all: one built in part answers as it can, and the comparison decides.
 
@@ -47,7 +47,7 @@ A vector is a file of JSON lines. The first line is its head; each next line is 
  "settings": {"rate": null, "burst": null, "limit for a pair": null}}
 ```
 
-`settings` holds only what differs from the specification's defaults, by the names that §6.7 gives the lines, the attribute the guards count by and the line on spend on wakes. `null` means **no line**: the guard does not hold at all. A pair of numbers is `[count, window in seconds]`; a time or a length is in seconds.
+`vector` is the vector's name, and its file is `<name>.jsonl`: the replayer refuses a vector whose head names it otherwise than its file does. `settings` holds only what differs from the specification's defaults, by the names that §6.7 gives the lines, the attribute the guards count by and the line on spend on wakes. `null` means **no line**: the guard does not hold at all. A pair of numbers is `[count, window in seconds]`; a time or a length is in seconds.
 
 ### Values
 
