@@ -19,7 +19,7 @@ The crate `store-embedded`, an adapter of the plane: it imports `store` and `ker
 ## Commands
 
 ```sh
-cargo nextest run -p munus-store-embedded   # every test, the three runs of 20 kills among them
+cargo nextest run -p munus-store-embedded   # every test, the kills among them
 MUNUS_STORE_KILLS=20000 cargo nextest run -p munus-store-embedded -E 'test(=kills::the_kill_harness_holds_on_a_file)'   # the long run, by hand
 cargo test --doc -p munus-store-embedded    # the examples
 ```

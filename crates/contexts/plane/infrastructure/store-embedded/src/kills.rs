@@ -51,6 +51,7 @@ use self::running::{Holds, Reached};
 use crate::Clock;
 use crate::file::{self, Opener};
 
+// jscpd:ignore-start: the kill harness's glue is each store's own, as the store on Postgres's is, until one crate of tests holds it
 /// The variable that names the place a child opens; a process started with it is a child.
 const PLACE: &str = "MUNUS_STORE_CHILD_PLACE";
 
@@ -83,6 +84,7 @@ const PAIR: Harness = Harness {
     inside: 30,
     seed: 6,
 };
+// jscpd:ignore-end
 
 /// A clock that stands at one time: no clause of the harness reads the store's time.
 struct Still;
@@ -340,6 +342,7 @@ fn broke(run: &store_suite::Run) -> Option<String> {
 fn a_child_that_ends_by_itself_is_judged_so() {
     let factory = Files::new("kills::no test of this name", Opened::Shipped);
 
+    // jscpd:ignore-start: the kill harness's glue is each store's own, as the store on Postgres's is, until one crate of tests holds it
     let run = drive(kills::every(
         &factory,
         &EVERY_CHANGE,
@@ -352,6 +355,7 @@ fn a_child_that_ends_by_itself_is_judged_so() {
         found.ends_with("the child ended by itself before it was ended"),
         "{run}"
     );
+    // jscpd:ignore-end
 }
 
 /// A child that acknowledges a step before its commit breaks the kill harness at its first kill.
@@ -377,6 +381,7 @@ fn a_child_that_acknowledges_before_its_commit_breaks_the_kill_harness() {
         Opened::Shipped,
     );
 
+    // jscpd:ignore-start: the kill harness's glue is each store's own, as the store on Postgres's is, until one crate of tests holds it
     let run = drive(kills::every(
         &factory,
         &EVERY_CHANGE,
@@ -390,6 +395,7 @@ fn a_child_that_acknowledges_before_its_commit_breaks_the_kill_harness() {
          step 4 was acknowledged",
         "{run}"
     );
+    // jscpd:ignore-end
 }
 
 /// A store whose connections keep no journal breaks the kill harness at its first kill.
