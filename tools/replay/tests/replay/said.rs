@@ -202,3 +202,35 @@ fn a_vector_named_otherwise_by_its_head_and_its_file_is_refused_and_one_named_al
     );
     assert_eq!(named.word(), "passed");
 }
+
+/// A vector whose head's name and file's name differ only by an end that one of them adds is
+/// refused, whichever adds it.
+///
+/// Scenario: the text of the tool's own vector `a-send-and-its-reads`, replayed through the
+/// stand-in driver from two files: `a-send-and-its-reads-again.jsonl`, whose name begins with
+/// the head's, and `a-send-and-its.jsonl`, whose name the head's begins with. What varies is
+/// the file.
+///
+/// Expected behavior:
+/// - from each file, the vector is named by its file, and its one finding, whole, is at the
+///   file's line 1: not in the form, with both names, and the fix that records it again.
+#[test]
+fn a_vector_whose_head_and_file_differ_by_an_end_either_adds_is_refused() {
+    let text = crate::vector("a-send-and-its-reads");
+    let mut driver = StandIn::default();
+
+    for stem in ["a-send-and-its-reads-again", "a-send-and-its"] {
+        let path = format!("tests/replay/vectors/{stem}.jsonl");
+
+        let vector = report::file(&mut driver, &path, text);
+
+        assert_eq!(vector.name, stem);
+        assert_eq!(
+            vector.finding(),
+            Some(format!(
+                "[replay] {path}:1: The vector `{stem}` is not in the form, so it was not replayed. Its head names it `a-send-and-its-reads`, and its file `{stem}.jsonl`; a vector's head names it as its file does. — fix: Record the vector again from the model, in the form that `tools/replay/schemas/line.v1.json` gives, rather than edit it by hand."
+            )),
+            "{stem}"
+        );
+    }
+}
