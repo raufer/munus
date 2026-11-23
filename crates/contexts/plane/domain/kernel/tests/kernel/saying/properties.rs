@@ -12,7 +12,7 @@ use munus_kernel::shape::envelope::{Label, Said};
 use munus_kernel::shape::ledger::{Entry, Fact, Id};
 use munus_kernel::shape::machine::Reaction;
 use munus_kernel::shape::parties::{Author, Party};
-use munus_kernel::shape::saying::{Message, Set};
+use munus_kernel::shape::saying::{Counted, Message, Set};
 use munus_kernel::shape::task::{History, Task};
 use munus_kernel::shape::turn::Item;
 
@@ -276,8 +276,15 @@ pub fn p6(before: &State, after: &State) -> Result<(), String> {
             Set::Open(open) => (&open.sender, &open.tally.counted, &open.copies, false),
             Set::Closed(was) => (&was.sender, &was.tally.counted, &was.copies, true),
         };
-        let distinct: BTreeSet<_> = counted.iter().collect();
-        if distinct.len() != counted.len() {
+        let twice = match counted {
+            Counted::Principals(principals) => {
+                principals.iter().collect::<BTreeSet<_>>().len() != principals.len()
+            }
+            Counted::Addresses(addresses) => {
+                addresses.iter().collect::<BTreeSet<_>>().len() != addresses.len()
+            }
+        };
+        if twice {
             return Err(format!("P6: {} counts a principal twice", id.0));
         }
         let closings = after

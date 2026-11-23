@@ -5,7 +5,7 @@
 use munus_kernel::acts::{Canceling, Stated, Taking};
 use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::on::Report;
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Digest, Effect, Id, Time};
@@ -26,7 +26,7 @@ fn id(text: &str) -> Id {
 /// A send of `content` to `to` in `copies` copies, with `deadline` where it states one.
 fn sending(to: &Seat, content: &str, copies: u32, deadline: Option<u64>) -> Stated {
     Stated::Send(Send {
-        to: to.clone(),
+        to: Addressed::Seat(to.clone()),
         content: Digest(content.to_owned()),
         deadline: deadline.map(Time),
         expires: None,

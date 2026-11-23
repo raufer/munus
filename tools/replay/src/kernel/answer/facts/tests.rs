@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The driver's answers to a set by its id, and to the gated acts that wait on a set's close.
 
-use kernel::saying::send::Closing;
+use kernel::saying::send::{Addressed, Closing};
 use kernel::saying::set::Opening;
 use kernel::shape::act::{Gated, Opens, Send, Waiting, Waits};
 use kernel::shape::ask::{Answers, Question, kind};
@@ -65,6 +65,7 @@ fn a_set_and_what_waits_on_its_close_are_answered_from_the_state() {
         sender: seat("agent/cy"),
         principal: Principal(Name("cy".to_owned())),
         copies: vec![Id("task-1".to_owned()), Id("task-2".to_owned())],
+        to: Addressed::Seat(seat("agent/bo")),
     };
     let closing = Closing {
         line: Line::One,

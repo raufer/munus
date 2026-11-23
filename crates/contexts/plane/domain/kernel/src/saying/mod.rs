@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Saying and owing (§4): what a send opens, custody, the endings, and what a task reads as.
 //!
-//! [`send`] holds what a send to one seat states and what it opens, and the message any act
-//! leaves; [`parent`] its turn and its parent, by §10's table; [`stamp`] what its task is stamped
-//! with; [`joined`] which message about a task joins it, and how a question stops its clock;
+//! [`send`] holds what a send states, to one seat or to a selection, and what it opens, and the
+//! message any act leaves; [`parent`] its turn and its parent, by §10's table; [`stamp`] what its
+//! task is stamped with; [`joined`] which message about a task joins it, and how a question stops
+//! its clock; [`selection`] a selection's seats, each once, and the party its message is to;
 //! [`copies`] how many copies a seat's places allow, the copies a send of several opens, and one
 //! copy each; [`set`] how copies under a line close together, once, and what their set counts.
 //! [`task`] says what a task reads as. [`on`] says who may act on a task; [`custody`] how a take,
@@ -19,6 +20,7 @@ pub mod ending;
 pub mod joined;
 pub mod on;
 pub mod parent;
+pub mod selection;
 pub mod send;
 pub mod set;
 pub mod stamp;

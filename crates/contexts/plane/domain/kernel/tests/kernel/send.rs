@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A `send` to one seat, decided by admission (§8.1): its rounds, its verdict, its refusals,
-//! and each check it meets that is not built; its budget, and its copies (§4.7).
+//! and each check it meets that is not built; its budget, its copies (§4.7), and a send to a
+//! selection (§4.7).
 
 use munus_kernel::acts::Stated;
 use munus_kernel::admit::Admit;
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::seats::declare;
 use munus_kernel::shape::ask::{Answers, NotBuilt, kind};
 use munus_kernel::shape::envelope::{Declared, End, Said};
@@ -24,6 +25,7 @@ use crate::talk::{
 
 mod budget;
 mod copies;
+mod selection;
 
 /// ana's send to bo, under the id `s1`.
 fn send() -> munus_kernel::acts::Made {
@@ -32,7 +34,7 @@ fn send() -> munus_kernel::acts::Made {
         Some(seat("agent", "ana")),
         "s1",
         Stated::Send(Send {
-            to: seat("agent", "bo"),
+            to: Addressed::Seat(seat("agent", "bo")),
             content: Digest("x".to_owned()),
             deadline: None,
             expires: None,
@@ -337,7 +339,7 @@ fn nobody(world: &mut Answers) {
 fn to_nobody() -> munus_kernel::acts::Made {
     let mut act = send();
     act.stated = Stated::Send(Send {
-        to: seat("nobody", "bo"),
+        to: Addressed::Seat(seat("nobody", "bo")),
         content: Digest("x".to_owned()),
         deadline: None,
         expires: None,

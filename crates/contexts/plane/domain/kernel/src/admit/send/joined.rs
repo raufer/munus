@@ -58,9 +58,10 @@ pub fn reads(made: &Made, about: &Id, principal: &Principal, round: &mut Round<'
     round.read::<kind::Made>((Name(MESSAGE.into()), 1));
 }
 
-/// Makes the checks of a send about the fact `about` that come before it is known whether it opens
-/// a task, and returns the verdict where it joins a task or is refused here; none where it opens a
-/// task of its own, as any send to one seat does (§4.3; §8.1): the seat it is made as, attended
+/// Makes the checks of a send to the one seat `to` about the fact `about` that come before it is
+/// known whether it opens a task, and returns the verdict where it joins a task or is refused here;
+/// none where it opens a task of its own, as any send to one seat does (§4.3; §8.1): the seat it is
+/// made as, attended
 /// (`not_holder`); what falls due on its chain and on the task, recorded first (step 4); the
 /// address's role (`undeclared`); the fact (`no_such_fact`); then, where it joins, its own checks.
 ///
@@ -73,6 +74,7 @@ pub fn reads(made: &Made, about: &Id, principal: &Principal, round: &mut Round<'
 pub fn checks(
     made: &Made,
     send: &Send,
+    to: &Seat,
     about: &Id,
     principal: &Principal,
     now: Time,
@@ -84,18 +86,18 @@ pub fn checks(
         )));
     }
     if round.need::<kind::Task>(about.clone())?.is_none() {
-        return other(made, send, about, principal, now, round);
+        return other(made, to, about, principal, now, round);
     }
     let on = match task::on(made, principal, about, now, round)? {
         Ok(on) => on,
         Err(refusal) => return Ok(Some(refusal)),
     };
-    if round.need::<kind::Role>(send.to.role.clone())?.is_none() {
+    if round.need::<kind::Role>(to.role.clone())?.is_none() {
         let roles = round.need::<kind::Roles>(())?;
-        let refusal = missed("undeclared", nearest(&send.to.role, roles));
+        let refusal = missed("undeclared", nearest(&to.role, roles));
         return Ok(Some(on.fallen.carried(refusal)));
     }
-    let Some(side) = joined::side(&on.task, on.seat, on.hold, &send.to) else {
+    let Some(side) = joined::side(&on.task, on.seat, on.hold, to) else {
         if on.fallen.task(about).is_some() {
             return Err(Stop::NotBuilt(NotBuilt(
                 "a send about a task whose end fell due on its way, which opens a task of its own",
@@ -173,9 +175,9 @@ const fn met(guard: Guard) -> Option<NotBuilt> {
     }
 }
 
-/// Returns the verdict of a send about `about` where no task has that id, or none where it opens a
-/// task of its own (§4.3): the seat it is made as, attended, and what falls due on its chain,
-/// recorded first, an author whose registration ended on the way refused `not_holder`; the
+/// Returns the verdict of a send to `to` about `about` where no task has that id, or none where it
+/// opens a task of its own (§4.3): the seat it is made as, attended, and what falls due on its
+/// chain, recorded first, an author whose registration ended on the way refused `not_holder`; the
 /// address's role (`undeclared`); a message or a set it is about opens a task of its own; a fact
 /// of another kind stops as not built; and no fact at all is `no_such_fact`.
 ///
@@ -185,7 +187,7 @@ const fn met(guard: Guard) -> Option<NotBuilt> {
 /// task, set or message.
 fn other(
     made: &Made,
-    send: &Send,
+    to: &Seat,
     about: &Id,
     principal: &Principal,
     now: Time,
@@ -200,9 +202,9 @@ fn other(
     if fallen.ended(&attending.registration().id) {
         return Ok(Some(fallen.carried(refused("not_holder", None))));
     }
-    if round.need::<kind::Role>(send.to.role.clone())?.is_none() {
+    if round.need::<kind::Role>(to.role.clone())?.is_none() {
         let roles = round.need::<kind::Roles>(())?;
-        let refusal = missed("undeclared", nearest(&send.to.role, roles));
+        let refusal = missed("undeclared", nearest(&to.role, roles));
         return Ok(Some(fallen.carried(refusal)));
     }
     if round.need::<kind::Message>(about.clone())?.is_some()

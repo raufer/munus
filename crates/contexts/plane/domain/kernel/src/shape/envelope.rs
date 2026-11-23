@@ -160,6 +160,10 @@ pub enum Said {
     Name(Name),
     /// A seat.
     Seat(Seat),
+    /// A list of seats, in the order stated: a selection's (§4.7).
+    Seats(Vec<Seat>),
+    /// A digest: a selection's, which its entry records (§4.7).
+    Digest(Digest),
     /// A number: a deadline, an amount.
     Number(i64),
     /// What a gated act waits for, its entry's `waits` (§5).

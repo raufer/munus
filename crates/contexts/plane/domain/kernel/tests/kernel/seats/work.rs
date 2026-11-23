@@ -7,7 +7,7 @@
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Made, Releasing, Stated, Taking};
 use munus_kernel::admit::Admit;
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::seats::end::Release;
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::act::Act;
@@ -195,7 +195,7 @@ fn send(world: &mut World, content: &str, at: u64) -> Came {
         id: Id(format!("act-{}", world.acts)),
         digest: Digest(format!("act-{}'s", world.acts)),
         stated: Stated::Send(Send {
-            to: seat("agent", "bo"),
+            to: Addressed::Seat(seat("agent", "bo")),
             content: Digest(content.to_owned()),
             deadline: None,
             expires: None,

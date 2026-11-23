@@ -6,7 +6,7 @@
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Canceling, Releasing, Stated, Taking};
 use munus_kernel::saying::on::{Refuse, Report};
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::saying::{copies, custody, ending};
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ledger::{Digest, Id, Time};
@@ -30,7 +30,7 @@ fn id(text: &str) -> Id {
 /// cy's send of `x` to `to` in two copies.
 fn two(to: &Seat) -> Stated {
     Stated::Send(Send {
-        to: to.clone(),
+        to: Addressed::Seat(to.clone()),
         content: Digest("x".to_owned()),
         deadline: None,
         expires: None,

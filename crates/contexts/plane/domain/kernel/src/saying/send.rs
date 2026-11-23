@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A send to one seat (§4.1, §4.2, §4.6, §10): what it states, and what it opens; and the message
-//! any act leaves, about a fact or about nothing. A send about an open task by one of its two
-//! parties to the other opens nothing: it joins the task (`saying::joined`).
+//! A send (§4.1, §4.2, §4.6, §4.7, §10): what it states, to one seat or to a selection, and what it
+//! opens; and the message any act leaves, about a fact or about nothing. A send about an open task
+//! by one of its two parties to the other opens nothing: it joins the task (`saying::joined`). A
+//! send to a selection opens a task at each of its seats, and its message is to the selection
+//! (`saying::selection`).
 
 use alloc::boxed::Box;
 use alloc::vec;
@@ -18,15 +20,16 @@ use crate::shape::seats::Seat;
 use crate::shape::task::{History, Pause, Stamp, Task, Waiting};
 use crate::shape::turn::{Item, Served};
 
-/// A `send` to one seat (§4.2, §7, §10): its address, the digest of its content, which the plane
-/// compares and never reads, the deadline its author stated, the budget it gives its task on each
-/// meter (§1.5), what it said of its turn and the parent it named, the time its author stated
-/// as its expiry, should it wait at a gate (§5), the fact it is about, a time to reply by (§4.3),
-/// how many copies its address is given, and the line its copies close as a set by (§4.7).
+/// A `send` (§4.2, §4.7, §7, §10): its address or its selection, the digest of its content, which
+/// the plane compares and never reads, the deadline its author stated, the budget it gives each of
+/// its tasks on each meter (§1.5), what it said of its turn and the parent it named, the time its
+/// author stated as its expiry, should it wait at a gate (§5), the fact it is about, a time to
+/// reply by (§4.3), how many copies its address is given, and the line its copies close as a set
+/// by (§4.7).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Send {
-    /// The seat it is to.
-    pub to: Seat,
+    /// Whom it is to: one seat, or a selection.
+    pub to: Addressed,
     /// The digest of its content.
     pub content: Digest,
     /// The deadline its author stated, where it stated one.
@@ -52,6 +55,34 @@ pub struct Send {
     /// How its copies close together as a set, where it states a line (§4.7); without one, each
     /// copy ends by itself.
     pub set: Option<Closing>,
+}
+
+/// Whom a send is to (§4.7): one seat, which is one address, or a selection, an explicit list of
+/// seats applied as exactly that list.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Addressed {
+    /// One seat.
+    Seat(Seat),
+    /// A selection: each seat in the order stated.
+    Selection(Vec<Seat>),
+}
+
+/// Returns each address a send names, in its order: its one seat, or each seat of its selection
+/// (§4.7).
+#[must_use]
+pub fn addresses(to: &Addressed) -> &[Seat] {
+    match to {
+        Addressed::Seat(seat) => core::slice::from_ref(seat),
+        Addressed::Selection(seats) => seats,
+    }
+}
+
+/// Returns how many tasks a send opens: its copies at each address it names, so its copies at its
+/// one seat, and one at each address of a selection (§4.7).
+#[must_use]
+pub fn tasks(send: &Send) -> u32 {
+    let addresses = u32::try_from(addresses(&send.to).len()).unwrap_or(u32::MAX);
+    addresses.saturating_mul(send.copies)
 }
 
 /// How a send's copies close together as a set (§4.7): its line, what the close does to the copies
@@ -187,14 +218,15 @@ pub fn message(
     }
 }
 
-/// Returns what `send`, made as `by` says, opens at `now`: one message, to the address, in the
-/// thread of the fact it is about, or starting one of its own (§4.1); and one task, the address's
-/// copy, about the same fact, waiting with the plane, its deadline the sender's or else
-/// [`DEADLINE`] from now, which fixes its own length (§4.2, §4.3), served to the address's head as
-/// a `task` (§4.6), carrying the budgets the send gives it, as admission stamped them (§1.5), under
-/// its parent, with its stamp and the turn its send named (§10).
+/// Returns what `send`, made as `by` says, opens at `now` at its first address `at`: one message,
+/// to that address, in the thread of the fact it is about, or starting one of its own (§4.1); and
+/// one task, the address's copy, about the same fact, waiting with the plane, its deadline the
+/// sender's or else [`DEADLINE`] from now, which fixes its own length (§4.2, §4.3), served to the
+/// address's head as a `task` (§4.6), carrying the budgets the send gives it, as admission stamped
+/// them (§1.5), under its parent, with its stamp and the turn its send named (§10). The message of
+/// a send to a selection is to the selection (`saying::selection::addressed`).
 #[must_use]
-pub fn opened(send: &Send, by: Sent, now: Time) -> Opened {
+pub fn opened(send: &Send, at: &Seat, by: Sent, now: Time) -> Opened {
     let deadline = send
         .deadline
         .unwrap_or(Time(now.0.saturating_add(DEADLINE.0)));
@@ -202,7 +234,7 @@ pub fn opened(send: &Send, by: Sent, now: Time) -> Opened {
         act: &by.act,
         author: &by.author,
         from: &by.sender,
-        to: &send.to,
+        to: at,
         about: send.about.as_ref(),
     };
     let message = message(&saying, by.message.clone(), None, send.content.clone(), now);
@@ -222,7 +254,7 @@ pub fn opened(send: &Send, by: Sent, now: Time) -> Opened {
         id: by.task.clone(),
         envelope: owed,
         message: by.message,
-        to: send.to.clone(),
+        to: at.clone(),
         taken_on: None,
         aside: None,
         history: Box::new(History {
@@ -240,7 +272,7 @@ pub fn opened(send: &Send, by: Sent, now: Time) -> Opened {
         message,
         task,
         served: Served {
-            seat: send.to.clone(),
+            seat: at.clone(),
             word: Item::Task,
             fact: by.task,
         },

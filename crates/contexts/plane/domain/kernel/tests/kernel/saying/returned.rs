@@ -5,7 +5,7 @@
 
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Releasing, Revoking, Stated, Taking};
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::saying::task::{self, Position};
 use munus_kernel::seats::end::{Release, Revoke};
 use munus_kernel::seats::take::Take;
@@ -61,7 +61,7 @@ fn held(term: Option<Time>) -> (World, Id) {
             "ana",
             Some(seat("agent", "ana")),
             Stated::Send(Send {
-                to,
+                to: Addressed::Seat(to),
                 content: Digest(said.to_owned()),
                 deadline: None,
                 expires: None,

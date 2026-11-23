@@ -5,7 +5,7 @@
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::saying::on::{self, Refuse};
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ledger::{Digest, Generation};
 use munus_kernel::shape::parties::Runtime;
@@ -100,7 +100,7 @@ fn a_task_one_holder_took_at_a_seat_that_parties_hold_is_not_another_holder_s() 
         "ana",
         Some(seat("agent", "ana")),
         Stated::Send(Send {
-            to: seat("review", "space"),
+            to: Addressed::Seat(seat("review", "space")),
             content: Digest("x".to_owned()),
             deadline: None,
             expires: None,

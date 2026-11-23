@@ -4,7 +4,7 @@
 
 use kernel::saying::set as owing;
 use kernel::saying::task::{self, Position};
-use kernel::shape::saying::{Ending as Closed, Line, Rest, Set, SetDefault};
+use kernel::shape::saying::{Counted, Ending as Closed, Line, Rest, Set, SetDefault};
 use kernel::shape::seats::{Ending, Hold, Holder, Lapse, Region};
 use kernel::shape::task::{By, Canceled, Custodian, Ending as Ended, Reason, Task};
 use serde_json::{Map, Value, json};
@@ -162,8 +162,9 @@ pub fn task_read(found: &Task, (position, unattended, showings): (Position, bool
 
 /// A set's read (§13): whether it is open; its ending, with its detail and its reason; its line
 /// as `{"n": ..}`, a number or the line's word; its `rest` and its default; no parent, which a set
-/// of copies has none of, and no expected set, which only an ask has; its copies; no answers; the
-/// principals it counted, by name; its late answers; and its deadline.
+/// of copies has none of, and no expected set, which only an ask has; its copies; no answers; what
+/// it counted, in the order of their names: the principals, by name, or, where it counts each
+/// address of a selection apart, `[seat, principal]` for each; its late answers; and its deadline.
 #[must_use]
 pub fn set_read(found: &Set) -> Value {
     let ending = match found {
@@ -186,12 +187,17 @@ pub fn set_read(found: &Set) -> Value {
         Line::None => json!("none"),
     };
     let tally = owing::tally(found);
-    let mut counted: Vec<&str> = tally
-        .counted
-        .iter()
-        .map(|principal| principal.0.0.as_str())
-        .collect();
-    counted.sort_unstable();
+    let mut counted: Vec<Value> = match &tally.counted {
+        Counted::Principals(principals) => principals
+            .iter()
+            .map(|principal| json!(principal.0.0))
+            .collect(),
+        Counted::Addresses(addresses) => addresses
+            .iter()
+            .map(|(seat, principal)| json!([text(seat), principal.0.0]))
+            .collect(),
+    };
+    counted.sort_unstable_by_key(Value::to_string);
     json!({
         "open": owing::open(found),
         "ending": said,
@@ -233,3 +239,6 @@ const fn word(default: SetDefault) -> &'static str {
         SetDefault::Escalate => "escalate",
     }
 }
+
+#[cfg(test)]
+mod tests;

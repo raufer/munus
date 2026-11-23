@@ -8,7 +8,7 @@ use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::saying::copies;
 use munus_kernel::saying::on::Report;
 use munus_kernel::saying::parent::Said as Turned;
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::saying::task;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
@@ -29,7 +29,7 @@ use crate::talk::{kinds, made, name, scope, seat};
 /// `x` and the budget, so that sends of one budget say the same.
 fn copied(to: &Seat, copies: u32, budget: i64, turn: Option<Turned>) -> Stated {
     Stated::Send(Send {
-        to: to.clone(),
+        to: Addressed::Seat(to.clone()),
         content: Digest(format!("x {budget}")),
         deadline: None,
         expires: None,

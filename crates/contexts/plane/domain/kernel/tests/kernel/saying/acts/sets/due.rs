@@ -9,7 +9,7 @@ use munus_kernel::shape::act::{Gated, Waits};
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Fact, Outcome, Time};
 use munus_kernel::shape::machine::Reaction;
-use munus_kernel::shape::saying::{Ending, Line, Rest, Set, SetDefault};
+use munus_kernel::shape::saying::{Counted, Ending, Line, Rest, Set, SetDefault};
 use munus_kernel::shape::task::{Canceled, Ending as Ended};
 
 use super::{completes, ended, id, lined, review, set, takes, under};
@@ -176,7 +176,10 @@ fn a_late_answer_of_a_copy_is_kept_in_its_set_s_late() {
         panic!("no set closed");
     };
     assert_eq!(closed.tally.late, [principal("bo")]);
-    assert_eq!(closed.tally.counted, [principal("ana")]);
+    assert_eq!(
+        closed.tally.counted,
+        Counted::Principals(vec![principal("ana")])
+    );
     assert_eq!(closed.ending, Ending::Completed);
 }
 

@@ -146,6 +146,8 @@ fn said(said: &Said) -> Value {
     match said {
         Said::Name(name) => json!(name.0),
         Said::Seat(seat) => json!(text(seat)),
+        Said::Seats(seats) => Value::Array(seats.iter().map(|seat| json!(text(seat))).collect()),
+        Said::Digest(digest) => json!(digest.0),
         Said::Number(number) => json!(number),
         Said::Waits(waits) => gated::waits(waits),
     }

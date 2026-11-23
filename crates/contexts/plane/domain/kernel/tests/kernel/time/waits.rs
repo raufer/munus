@@ -3,7 +3,7 @@
 //! of the space's charter gates, and the approvals of the gated act `gated-1` it waits as.
 
 use munus_kernel::acts::{Made, Stated, Witnessed};
-use munus_kernel::saying::send::Send;
+use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::shape::act;
 use munus_kernel::shape::ask::{Answers, Asked, Decider, NotBuilt, decide, kind};
 use munus_kernel::shape::ledger::{Digest, Grouped, Id, Measure, Time};
@@ -65,7 +65,7 @@ pub fn send() -> Made {
         Some(seat("agent", "ana")),
         "s1",
         Stated::Send(Send {
-            to: seat("agent", "bo"),
+            to: Addressed::Seat(seat("agent", "bo")),
             content: Digest("x".to_owned()),
             deadline: None,
             expires: None,
