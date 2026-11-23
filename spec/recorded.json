@@ -6837,7 +6837,7 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_a_step_whose_answer_made_a_message_no_entry_names_is_known_and_a_send_s_is_not",
+  "test": "tests/test_walk.py::test_a_step_whose_answer_made_a_message_no_entry_names_is_walked_as_a_send_s_is",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },

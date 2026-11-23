@@ -148,10 +148,10 @@ REFUSED = ("§1.1: a refused act changes nothing, where the model answers it fro
            "standing")
 SEAT = ("§8.1, steps 3 and 4: an act made as a seat its principal does not attend is refused before anything is "
         "brought up to date, where the model first ends a hold the act names")
-MESSAGE = ("§1.1: an answer's entry names its task or set alone, where its message is a fact it made, so a read of "
-           "that message binds nothing")
-ANSWER_SET = ("§8.1, step 3: an answer naming a set, made as a seat its author does not attend, is refused "
-              "`not_holder` before the set is looked at, where the model refuses it for what the set is")
+ANSWER_SET = ("§8.1, step 3: an answer naming a set, made as a seat its author does not attend, is refused before "
+              "anything is brought up to date: of copies, or of an ask as no member of its expected set, `not_holder`, "
+              "where the model refuses it `answer_a_copy` or `not_asked`; and of an ask as a member at the ask's "
+              "deadline, `not_asked` with the ask's close not recorded, where the model records it first")
 WORK = ("§3.2: an answer, a completion report, a refuse, a release and a take of an amendment are work under the hold "
         "of the task's seat they are made under, which starts the silence of a lease that work breaks again, where "
         "the model renews no lease for them")
@@ -232,6 +232,28 @@ def seat_of(text):
     return role, point
 
 
+def not_attending(w, raw):
+    """Whether `raw`, an answer naming a set, is made as a seat its author does not attend where the text and this
+    model still part: a set of copies, or an ask as a seat that is no member of its expected set, which the text refuses
+    `not_holder` at §8.1's step 3; or an ask as a member, refused `not_asked` by both, at the ask's deadline, whose
+    close the text leaves unrecorded, being refused before step 4, and the model records first. An answer of an ask as
+    a member before its deadline is refused `not_asked` by both, and walked. Attendance is read in the state before the
+    step, so an answer made as a seat whose registration ends on the way, of copies or as no member, which still parts
+    the two, is not named here; the walk's `agent` role states no lease, so it never reaches one. An answer that states
+    no seat is named here, though the walk never draws one."""
+    answering = seat_of(raw.get("as"))
+    if answering is not None and H.acts_as(w, raw.get("by"), answering):
+        return False
+    s = w.sets[raw["to"]]
+    if s["expected"] is None or answering not in s["expected"]:
+        return True
+    try:
+        _, observed = DM.step(w, raw)
+    except Exception:                                   # nothing the step could do here
+        return False
+    return any(effect.get("id") == raw["to"] for entry in observed["entries"] for effect in entry.get("effects", []))
+
+
 def in_reach(w, raw, b):
     """Whether the hold `b` is among what `raw` brings up to date by the text (§8.1, step 4, with §2): the fact it
     names, by its id or as its capacity; its author's chain at the seat it acts as, the registration by which it attends
@@ -273,8 +295,7 @@ def known(w, raw):
         if (DM.seat_t(raw["as"]) != to and isinstance(to, tuple) and w.roles.get(to[0], {}).get("scope") == "key"
                 and DM.H.acts_as(w, raw["by"], to)):
             return OTHER_SEAT
-    answering = seat_of(raw.get("as")) if raw.get("act") == "answer" and raw.get("to") in w.sets else None
-    if answering is not None and not H.acts_as(w, raw.get("by"), answering):
+    if raw.get("act") == "answer" and raw.get("to") in w.sets and not_attending(w, raw):
         return ANSWER_SET
     named = unapplied(w, raw)
     if named:
@@ -298,9 +319,6 @@ def known(w, raw):
         return REFUSED
     if observed.get("outcome") == "admitted" and unworked(w, raw):
         return WORK
-    named = {effect.get("id") for entry in observed.get("entries", []) for effect in entry.get("effects", [])}
-    if raw.get("act") == "answer" and any(m not in w.messages and m not in named for m in after.messages):
-        return MESSAGE
     acting = seat_of(raw.get("as"))
     named = [raw.get("hold"), raw.get("capacity")]
     place = seat_of(raw.get("seat")) if raw.get("act") == "take" else None

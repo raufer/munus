@@ -18,15 +18,17 @@ use crate::saying::acts::{AGENTS, by, refusal};
 use crate::saying::world::World;
 use crate::talk::{name, seat};
 
-/// An ask, an addition and an answer made after their author's registration lapsed are refused
-/// `not_holder`, after the lapse is recorded.
+/// An ask, an addition and an answer made after their author's registration lapsed are refused,
+/// after the lapse is recorded: the answer, made as a member seat its author no longer attends,
+/// `not_asked`, and the others `not_holder`.
 ///
 /// Scenario: `agent` states a lease of 3 that work breaks; ana asks `agent/bo`, expecting `agent/cy`;
 /// at 6, a table of cases, each in a space of its own: ana asks again; ana adds `agent/di`; cy
-/// answers the ask (§8.1, steps 3 and 4).
+/// answers the ask (§8.1, steps 3 and 4; §13, where a sentence reads two ways: "an answer to an ask
+/// made as a member seat its author does not attend", refused `not_asked`).
 ///
 /// Expected behavior:
-/// - each is refused `not_holder`;
+/// - the ask and the addition are each refused `not_holder`, and the answer `not_asked`;
 /// - the plane's `end`, `lapsed`, is the last entry recorded, and the ask's set stays open.
 #[test]
 fn an_ask_an_addition_and_an_answer_after_their_author_s_registration_lapsed_are_refused() {
@@ -39,7 +41,11 @@ fn an_ask_an_addition_and_an_answer_after_their_author_s_registration_lapsed_are
         set: id("set-1"),
         kind: name("answer"),
     }));
-    for (who, act) in [("ana", again), ("ana", added), ("cy", answer)] {
+    for (who, act, code) in [
+        ("ana", again, "not_holder"),
+        ("ana", added, "not_holder"),
+        ("cy", answer, "not_asked"),
+    ] {
         let mut world = World::new(&AGENTS, &[]);
         by(
             &mut world,
@@ -59,7 +65,7 @@ fn an_ask_an_addition_and_an_answer_after_their_author_s_registration_lapsed_are
 
         let came = by(&mut world, who, act);
 
-        assert_eq!(came, Ok(Err(refusal("not_holder"))), "{said}");
+        assert_eq!(came, Ok(Err(refusal(code))), "{said}");
         let last = world
             .state
             .entries
@@ -75,6 +81,56 @@ fn an_ask_an_addition_and_an_answer_after_their_author_s_registration_lapsed_are
         );
         assert!(matches!(set(&world), Set::Open(_)), "{said}");
     }
+}
+
+/// A cancel of an ask's set made after its author's registration lapsed is refused `not_holder`,
+/// after the lapse is recorded.
+///
+/// Scenario: `agent` states a lease of 3 that work breaks; ana asks `agent/bo`, expecting `agent/cy`;
+/// at 6 ana cancels the ask's set (§8.1, steps 3 and 4: a registration that ended on the way leaves
+/// its author attending no seat).
+///
+/// Expected behavior:
+/// - the cancel is refused `not_holder`;
+/// - the plane's `end`, `lapsed`, is the last entry recorded, and the ask's set stays open.
+#[test]
+fn a_cancel_of_an_ask_after_its_author_s_registration_lapsed_is_refused_not_holder() {
+    let mut world = World::new(&AGENTS, &[]);
+    by(
+        &mut world,
+        "ana",
+        stated(asking(&seat("agent", "bo"), &members(&["cy"]), Line::One)),
+    )
+    .unwrap()
+    .unwrap();
+    if let Some(role) = world.state.roles.get_mut(&name("agent")) {
+        role.lease = Some(Lease {
+            silence: Time(3),
+            breaks: Breaks::Work,
+        });
+    }
+    world.now = Time(6);
+
+    let came = by(
+        &mut world,
+        "ana",
+        Stated::Cancel(munus_kernel::acts::Canceling::Set(id("set-1"))),
+    );
+
+    assert_eq!(came, Ok(Err(refusal("not_holder"))));
+    let last = world
+        .state
+        .entries
+        .last()
+        .map(|entry| (entry.act, entry.declared.said.clone()));
+    assert_eq!(
+        last,
+        Some((
+            Act::Reaction(Reaction::End),
+            vec![Said::Name(name("lapsed"))]
+        ))
+    );
+    assert!(matches!(set(&world), Set::Open(_)));
 }
 
 /// An ask made in a turn has the task its turn fetched as its parent, and its entry states the turn.

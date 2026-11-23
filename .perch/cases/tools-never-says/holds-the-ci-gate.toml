@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 label = "holds"
 from = "tree"
-why = "Lines 1 to 12 of the tests of the shape: its `gate` is the CI gate, the required check, and the hub never says `gate` for a stage alone (labelled a hold by the planner)."
+why = "Lines 1 to 12 of the tests of the shape: its `gate` is the CI gate, the required check, and the hub never says `gate` for a stage alone."
 unit = "tools/xtask/tests/ci/shape.rs"
 
 [[file]]
