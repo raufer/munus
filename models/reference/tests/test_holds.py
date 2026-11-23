@@ -8,6 +8,7 @@ import pytest
 from kernel import holds as H, surface as S
 from kernel.props import check
 from kernel.world import Refused, World
+from record.walk import NO_LINES
 from seats import hold_seat, set_lines
 
 K1, K2, K3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")
@@ -271,6 +272,190 @@ def test_a_lease_lapses_when_its_silence_reaches_its_length_and_not_before():
     assert not w.bindings[bid]["live"] and w.bindings[bid]["ended_at"] == 5 and check(w) == []
 
 
+def test_a_hold_ends_at_its_term_where_its_term_ran_out_before_its_lease():
+    """A hold ends at the first of its ends: at its term, where its term ran out before its lease.
+
+    Scenario: `agent` declared with a lease of 100 and a term of 300; p1 attends `agent/k1` and renews the
+    registration's lease by a heartbeat at 90, 180 and 270; at 400, when its term has run out at 300 and its lease at
+    370, p2 takes `agent/k1`, a place p1's registration covers (§5: a fact ends at the first of its ends; §3.2; §8.1,
+    step 4).
+
+    Expected behavior:
+    - p1's registration has ended `expired`, at 300.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", lease=100, term=300)
+    w, registration = S.take(w, "p1", "agent", "k1")
+    for _ in range(3):
+        w = S.heartbeat(S.tick(w, 90), "p1", registration)
+    w, _ = S.take(S.tick(w, 130), "p2", "agent", "k1")
+    read = S.read(w, {"hold": registration})
+    assert (read["ended"], read["ended_at"]) == ("expired", 300)
+
+
+def test_a_hold_whose_lease_presence_breaks_still_ends_at_its_term():
+    """A hold of a role whose lease presence breaks ends at its term, though its holder is present.
+
+    Scenario: `agent` declared, and `oncall` with a lease broken by presence and a term of 3600, as §3.2's standby
+    role; p1 attends `agent/k1` and binds `oncall/week` as that seat; at 4000, p1 still attending `agent/k1`, p2
+    attends `agent/k2` and takes `oncall/week` as that seat, a place p1's binding covers (§3.2: a standby role declares
+    a lease broken by presence and a term; §5; §8.1, step 4).
+
+    Expected behavior:
+    - p1's binding has ended `expired`, at 3600, and p2's take lands.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "oncall", eligible="any", by_presence=True, term=3600)
+    w, _ = S.take(w, "p1", "agent", "k1")
+    w, b = S.take(w, "p1", "oncall", "week", as_seat=("agent", "k1"))
+    w, _ = S.take(S.tick(w, 4000), "p2", "agent", "k2")
+    w, taken = S.take(w, "p2", "oncall", "week", as_seat=("agent", "k2"))
+    read = S.read(w, {"hold": b})
+    assert (read["ended"], read["ended_at"], S.read(w, {"hold": taken})["live"]) == ("expired", 3600, True)
+
+
+def test_an_act_brings_up_to_date_its_own_chain_and_not_a_binding_another_seat_of_its_principal_holds():
+    """An act brings up to date its own chain of holds alone, and not a binding that another seat of its principal
+    holds.
+
+    Scenario: `agent` declared, and `desk` with a lease of 30; p2 attends `agent/k1` and `agent/k2`, and binds `desk/x`
+    as `agent/k1`; at 100, past the binding's lease, p2 takes `agent/k2` again, a new start of its registration there;
+    then p3 attends `agent/k3` and takes `desk/x` as that seat, a place the binding covers (§2: the first take's chain
+    is p2's registration of `agent/k2`; §8.1, step 4: what falls due elsewhere is the courier's, and an act brings up to
+    date the holds covering a place it would take).
+
+    Expected behavior:
+    - after p2's take, the binding of `desk/x` is live;
+    - after p3's take, it has ended `lapsed`, at 30.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "desk", eligible="any", lease=30)
+    w, _ = S.take(w, "p2", "agent", "k1")
+    w, _ = S.take(w, "p2", "agent", "k2")
+    w, b = S.take(w, "p2", "desk", "x", as_seat=("agent", "k1"))
+    w, _ = S.take(S.tick(w, 100), "p2", "agent", "k2")
+    assert S.read(w, {"hold": b})["live"]
+    w, _ = S.take(w, "p3", "agent", "k3")
+    w, _ = S.take(w, "p3", "desk", "x", as_seat=("agent", "k3"))
+    assert (S.read(w, {"hold": b})["ended"], S.read(w, {"hold": b})["ended_at"]) == ("lapsed", 30)
+
+
+def test_an_act_brings_up_to_date_the_hold_by_which_its_author_attends_the_seat_it_acts_as():
+    """An act brings up to date the hold by which its author attends the seat it acts as, the first link of its chain,
+    and is refused once that hold has ended.
+
+    Scenario: under no line of §6.7, `agent` declared with a lease of 30; p1 and p2 attend `agent/k1` and `agent/k2`;
+    at 100, past the lease of p1's registration, with no heartbeat, p1 sends to `agent/k2` as `agent/k1` (§2: a
+    registration is the first link of the chain; §8.1, step 4, then the seat again).
+
+    Expected behavior:
+    - the send is refused `not_holder`;
+    - the space it leaves holds p1's registration ended `lapsed`, at 30, the end its way recorded.
+    """
+    w = S.space(**NO_LINES)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", lease=30)
+    w, registration = S.take(w, "p1", "agent", "k1")
+    w, _ = S.take(w, "p2", "agent", "k2")
+    with pytest.raises(Refused) as r:
+        S.send(S.tick(w, 100), "p1", ("agent", "k1"), ("agent", "k2"), "late")
+    read = S.read(r.value.world, {"hold": registration})
+    assert (r.value.code, read["ended"], read["ended_at"]) == ("not_holder", "lapsed", 30)
+
+
+def test_an_act_on_a_task_brings_up_to_date_the_binding_it_is_made_under():
+    """An act on a task at a seat that parties hold brings up to date the binding of the task's seat it is made under,
+    a link of its chain, and finds no hold to take the task under once that binding has ended.
+
+    Scenario: under no line of §6.7, `agent` declared, and `lock` with a term of 300; p3 attends `agent/k3` and binds
+    `lock/space` as that seat; p2 attends `agent/k2` and sends a task to `lock/space`; at 400, past the binding's term,
+    p3 takes the task as `agent/k3` (§2: a binding is a link of the chain; §3.3, rule 5; §8.1, step 4).
+
+    Expected behavior:
+    - the take is refused `not_holder`;
+    - the space it leaves holds the binding ended `expired`, at 300, the end its way recorded.
+    """
+    w = S.space(**NO_LINES)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "lock", eligible="any", term=300)
+    w, _ = S.take(w, "p3", "agent", "k3")
+    w, b = S.take(w, "p3", "lock", "space", as_seat=("agent", "k3"))
+    w, _ = S.take(w, "p2", "agent", "k2")
+    w, t = S.send(w, "p2", ("agent", "k2"), ("lock", "space"), "for the lock")
+    with pytest.raises(Refused) as r:
+        S.take(S.tick(w, 400), "p3", t, as_seat=("agent", "k3"))
+    read = S.read(r.value.world, {"hold": b})
+    assert (r.value.code, read["ended"], read["ended_at"]) == ("not_holder", "expired", 300)
+
+
+def test_a_hold_whose_lease_and_term_run_out_at_one_instant_ends_by_its_lease():
+    """A hold whose lease and term run out at one instant ends by its lease, at that instant.
+
+    Scenario: `agent` declared with a lease of 100 and a term of 100; p1 attends `agent/k1`, with no heartbeat; at 150,
+    p2 takes `agent/k1`, a place p1's registration covers (§5: a fact ends at the first of its ends, and where a
+    hold's lease and its term end at one instant, the end recorded is its lease's).
+
+    Expected behavior:
+    - p1's registration has ended `lapsed`, at 100.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", lease=100, term=100)
+    w, registration = S.take(w, "p1", "agent", "k1")
+    w, _ = S.take(S.tick(w, 150), "p2", "agent", "k1")
+    read = S.read(w, {"hold": registration})
+    assert (read["ended"], read["ended_at"]) == ("lapsed", 100)
+
+
+def presence_space(term=None):
+    """Returns a space where p1 attended `agent/k1` from 0 to 50 and bound `oncall/week` as that seat, `oncall` with a
+    lease of 100 broken by presence and the term given; and the binding."""
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "oncall", eligible="any", lease=100, by_presence=True, term=term)
+    w, registration = S.take(w, "p1", "agent", "k1")
+    w, b = S.take(w, "p1", "oncall", "week", as_seat=("agent", "k1"))
+    return S.release(S.tick(w, 50), "p1", registration, as_seat=("agent", "k1")), b
+
+
+def test_a_presence_leases_silence_runs_from_its_seat_last_attended():
+    """A lease that presence breaks runs its silence from the instant the seat that holds it was last attended, not
+    from when anything first looked.
+
+    Scenario: `agent` declared, and `oncall` with a lease of 100 broken by presence; p1 attends `agent/k1`, binds
+    `oncall/week` as that seat, and releases its registration at 50; nothing looks until 1000, when p2 attends
+    `agent/k2` and takes `oncall/week` as that seat, a place p1's binding covers (§3.2: where presence breaks a
+    binding's lease, its silence runs from the instant that seat was last attended; §8.1, step 4).
+
+    Expected behavior:
+    - p1's binding has ended `lapsed`, at 150, and p2's take lands.
+    """
+    w, b = presence_space()
+    w, _ = S.take(S.tick(w, 950), "p2", "agent", "k2")
+    w, taken = S.take(w, "p2", "oncall", "week", as_seat=("agent", "k2"))
+    read = S.read(w, {"hold": b})
+    assert (read["ended"], read["ended_at"], S.read(w, {"hold": taken})["live"]) == ("lapsed", 150, True)
+
+
+def test_a_presence_lease_whose_seat_was_left_ends_at_its_silence_before_its_term():
+    """A hold whose lease presence breaks, and whose seat was left, ends by its lease when its silence runs out before
+    its term, however late the first look.
+
+    Scenario: `agent` declared, and `oncall`, §3.2's standby role, with a lease of 100 broken by presence and a term of
+    3600; p1 attends `agent/k1`, binds `oncall/week` as that seat, and releases its registration at 50; nothing looks
+    until 4000, when p2 attends `agent/k2` and takes `oncall/week` as that seat (§3.2; §5: a hold ends at the first of
+    its ends).
+
+    Expected behavior:
+    - p1's binding has ended `lapsed`, at 150, not `expired` at its term.
+    """
+    w, b = presence_space(term=3600)
+    w, _ = S.take(S.tick(w, 3950), "p2", "agent", "k2")
+    w, _ = S.take(w, "p2", "oncall", "week", as_seat=("agent", "k2"))
+    read = S.read(w, {"hold": b})
+    assert (read["ended"], read["ended_at"]) == ("lapsed", 150)
+
+
 def agents(*principals, places=1):
     """A space whose agents' role any principal may take, with each principal attending its own agent's seat."""
     w = S.space()
@@ -346,3 +531,24 @@ def test_a_crossing_is_told_to_the_two_holders_alone():
     assert S.read(w, {"head": BO}) == [{"word": "crossing", "fact": cys}]
     assert S.read(w, {"head": CY}) == [{"word": "crossing", "fact": bos}]
     assert S.read(w, {"head": ANA}) == []
+
+
+def test_a_presence_leases_silence_reads_its_own_seat_and_no_other():
+    """A lease that presence breaks runs its silence from its own seat's last attendance, whatever another seat's
+    registration does later.
+
+    Scenario: `agent` declared, and `oncall` with a lease of 100 broken by presence; p1 attends `agent/k1`, binds
+    `oncall/week` as that seat, and releases its registration at 50; p3 attends `agent/k3` and releases that
+    registration at 500; at 1000, p2 attends `agent/k2` and takes `oncall/week` as that seat (§3.2: the silence runs
+    from the instant that seat was last attended).
+
+    Expected behavior:
+    - p1's binding has ended `lapsed`, at 150, not at 600.
+    """
+    w, b = presence_space()
+    w, other = S.take(w, "p3", "agent", "k3")
+    w = S.release(S.tick(w, 450), "p3", other, as_seat=("agent", "k3"))
+    w, _ = S.take(S.tick(w, 500), "p2", "agent", "k2")
+    w, _ = S.take(w, "p2", "oncall", "week", as_seat=("agent", "k2"))
+    read = S.read(w, {"hold": b})
+    assert (read["ended"], read["ended_at"]) == ("lapsed", 150)

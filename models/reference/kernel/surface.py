@@ -242,13 +242,7 @@ def revoke(w, by, target, ground=None, since=0, as_seat=None):
     return R.revoke_principal(w, by, target, since)
 
 
-def _attends(w, principal, as_seat):
-    """§2: a principal never acts in its own name; it acts as a seat that it attends. The scope's owner alone acts with
-    no seat (§1.1)."""
-    if principal == "owner" and as_seat is None:
-        return
-    if as_seat is None or not H.acts_as(w, principal, as_seat):
-        w.refuse("not_holder", seat=as_seat)
+_attends = H.attends                                   # §2: a principal acts only as a seat that it attends
 
 
 @_with_id

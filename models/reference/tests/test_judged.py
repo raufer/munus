@@ -318,3 +318,78 @@ def test_j1_whatever_the_judge_answers_late_twice_or_never(on_silence):
             assert check(w) == [], (seed, step, check(w))
             assert all(g.get("took_effect", 0) <= 1 for g in w.gated.values())       # P5: at most once
             assert all(not (g["state"] == "passed" and g.get("took_effect", 0) != 1) for g in w.gated.values())
+
+
+def judged_holds(at):
+    """Returns a space at `at` seconds where p1 attends `agent/k1`, which holds `judge/space`, `reviewer/space` and
+    `lock/x`, each with a term of 100, beside a judged kind `safe` and a judged clause over sends; and the lock's hold."""
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    for role in ("judge", "reviewer", "lock"):
+        w = S.rule(w, "owner", "role", role, eligible="any", term=100)
+    w = S.rule(w, "owner", "judged kind", "safe", statement="is safe", planted=[("d1", True), ("d0", False)])
+    w = S.rule(w, "owner", "judged clause", "c", kind="safe", reads_for="gate", accepts={"m1": 0.5})
+    w, _ = S.take(w, "p1", "agent", "k1")
+    for role, point in (("judge", "space"), ("reviewer", "space")):
+        w, _ = S.take(w, "p1", role, point, as_seat=("agent", "k1"))
+    w, lock = S.take(w, "p1", "lock", "x", as_seat=("agent", "k1"))
+    return S.tick(w, at), lock
+
+
+def outcome(act):
+    """Returns `admitted`, or the code that refused the act."""
+    try:
+        act()
+    except Refused as r:
+        return r.code
+    return "admitted"
+
+
+def test_a_judged_send_record_and_override_bring_up_to_date_the_hold_their_power_or_capacity_is():
+    """A send that a judged clause covers, a judge's record and a person's override each bring up to date the hold of
+    their chain that carries their power or is their capacity, and are refused once it has ended.
+
+    Scenario: `agent` declared, and `judge`, `reviewer` and `lock` each with a term of 100; a judged kind `safe` and a
+    judged clause over sends; p1 attends `agent/k1`, which holds `judge/space`, `reviewer/space` and `lock/x`; then,
+    at 50 and at 200, p1 as `agent/k1` sends in the capacity of `lock/x`, records `safe` of a digest as a judge, and
+    overrides it with a reason (§2: a hold the seat acted as holds is a link of the chain; §6.4; §8.1, step 4).
+
+    Expected behavior:
+    - at 50, each of the three is admitted;
+    - at 200, past the holds' term, the send is refused `capacity_ended`, and the record and the override `no_power`.
+    """
+    def acts(at):
+        w, lock = judged_holds(at)
+        k1 = ("agent", "k1")
+        return [outcome(lambda: S.send(w, "p1", k1, ("agent", "k2"), "a", capacity=lock)),
+                outcome(lambda: S.witness(w, "p1", k1, kind="safe", digest="d9", belief=0.9, by="m1")),
+                outcome(lambda: S.witness(w, "p1", k1, kind="safe", digest="d9", settles=True, reason="checked"))]
+
+    assert acts(50) == ["admitted"] * 3
+    assert acts(200) == ["capacity_ended", "no_power", "no_power"]
+
+
+def test_a_judges_record_brings_up_to_date_its_own_seats_judging_hold_and_no_other_seats():
+    """A judge's record brings up to date the judging hold of the seat it is made as, and not one that another seat
+    holds.
+
+    Scenario: `agent` declared, `judge` with a term of 100, and a judged kind `safe`; p2 attends `agent/k2`, which takes
+    `judge/desk` at 0; p1 attends `agent/k1`, which takes `judge/space` at 150; at 200, past the term of `agent/k2`'s
+    hold and within `agent/k1`'s, p1 records `safe` of a digest as `agent/k1` (§2: the hold the seat acted as holds is a
+    link of its chain; §6.4; §8.1, step 4: what falls due elsewhere is the courier's).
+
+    Expected behavior:
+    - the record is admitted;
+    - `agent/k2`'s judging hold is still live after it.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "judge", eligible="any", term=100)
+    w = S.rule(w, "owner", "judged kind", "safe", statement="is safe", planted=[("d1", True), ("d0", False)])
+    w, _ = S.take(w, "p2", "agent", "k2")
+    w, other = S.take(w, "p2", "judge", "desk", as_seat=("agent", "k2"))
+    w, _ = S.take(S.tick(w, 150), "p1", "agent", "k1")
+    w, _ = S.take(w, "p1", "judge", "space", as_seat=("agent", "k1"))
+    w = S.witness(S.tick(w, 50), "p1", ("agent", "k1"), kind="safe", digest="d9", belief=0.9, by="m1")
+    assert w.entries[-1]["act"] == "witness"
+    assert S.read(w, {"hold": other})["live"]

@@ -99,18 +99,30 @@ def holds(w, principal, seat):
     return any(b["live"] and b["holder"] == principal and (b["role"], b["region"]) == seat for b in w.bindings.values())
 
 
+def _covers_seat(w, b, seat):
+    """Does this hold cover a seat: the seat itself, or a region of its role that holds it (§3.1)?"""
+    if seat is None or b["role"] != seat[0]:
+        return False
+    return b["region"] == seat[1] or (isinstance(b["region"], str) and isinstance(seat[1], str)
+                                      and covers(w.roles[b["role"]]["match"], b["region"], seat[1]))
+
+
 def acts_as(w, principal, seat):
     """May this principal act as this seat? Only as a seat that it attends itself: the seat, or a region of its role
     that covers it (specification §2, §3.1). A seat that one of its seats holds is named as a capacity, and is never
     acted as. Every act that names the seat it is made as asks this, and nothing else."""
-    for b in w.bindings.values():
-        if not (b["live"] and b["holder"] == principal and b["role"] == seat[0]):
-            continue
-        if b["region"] == seat[1]:
-            return True
-        if isinstance(b["region"], str) and isinstance(seat[1], str) and covers(w.roles[b["role"]]["match"], b["region"], seat[1]):
-            return True
-    return False
+    return any(b["live"] and b["holder"] == principal and _covers_seat(w, b, seat) for b in w.bindings.values())
+
+
+def attends(w, principal, seat):
+    """Refuses `not_holder` an act made as a seat its principal does not attend (§2): §8.1's step 3, which comes before
+    anything is brought up to date (step 4), so that such an act records nothing. The scope's owner alone acts with no
+    seat (§1.1). An act checks the seat again after step 4, which may have ended the hold by which its principal
+    attended it."""
+    if principal == "owner" and seat is None:
+        return
+    if seat is None or not acts_as(w, principal, seat):
+        w.refuse("not_holder", seat=seat)
 
 
 def chain_since(w, b, principal=None):
@@ -184,23 +196,30 @@ def token(w, b, principal=None):
 
 # ---- acts ----
 def _named_hold(w, b, names):
-    """Is this hold among what an act names: by its id; in the chain of the principal acting (the holds it took, and
-    those that its seats hold); or covering a place that a take would take?"""
+    """Is this hold among what an act names: by its id; a link of the act's own chain (§2), the hold by which its
+    principal attends the seat it acts as or the one that seat holds of the task's seat it acts at; or covering a place
+    that a take would take? Any other hold of its principal falls due to the courier (§8.1, step 4)."""
     if b["id"] in names:
         return True
+    acting, at = w.acting()
     for n in names:
         if not isinstance(n, tuple):
             continue
-        if n[0] == "principal":
-            p = n[1]
-            if b["holder"] == p or b.get("principal") == p:
+        if n[0] == "principal" and acting is not None:
+            if b["holder"] == n[1] and _covers_seat(w, b, acting):
                 return True
-            if not isinstance(b["holder"], str) and any(x["live"] and x["holder"] == p and (x["role"], x["region"]) == b["holder"]
-                                                        for x in w.bindings.values()):
+            if b["holder"] == acting and _covers_seat(w, b, at):
                 return True
         if n[0] == "place" and b["role"] == n[1] and overlaps(w.roles[n[1]]["match"], b["region"], n[2]):
             return True
     return False
+
+
+def admitted(w):
+    """Returns `w`, an act's world that it returns admitted with no entry of its own, without what fell due on its way
+    (§1.1): a later act refused on it carries none of that."""
+    w.__dict__.pop("after_due", None)
+    return w
 
 
 def apply_due(w, names=None):
@@ -214,6 +233,29 @@ def apply_due(w, names=None):
         w.after_due = w.clone()                       # §1.1: what an act recorded on its way stays, were it refused
 
 
+def _last_attended(w, b):
+    """The instant the seat that holds `b` was last attended: the later of `b`'s take and the last end of a hold of
+    exactly that seat by a principal (§3.2)."""
+    return max([b["began"]] + [x["ended_at"] for x in w.bindings.values() if not x["live"]
+                               and isinstance(x["holder"], str) and (x["role"], x["region"]) == b["holder"]])
+
+
+def _ran_out(w, b, d):
+    """When a hold's lease ran out, or None while it runs (§3.2): its silence counts from the take or the last renewal,
+    or, where presence breaks it, from the instant the seat that holds it was last attended."""
+    if d["by_presence"]:                              # the silence is broken by the holder's own presence
+        if attended(w, b["holder"]):
+            return None
+        if d["lease"] is None:
+            return w.now                              # no silence: it lapses when it is looked at
+        due = _last_attended(w, b) + d["lease"]       # §3.2: a silence of the lease's length, then it lapses
+    elif d["lease"] is not None:
+        due = b["renewed"] + d["lease"]
+    else:
+        return None
+    return due if w.now >= due else None
+
+
 def _apply_due(w, names=None):
     """Record what has already fallen due (specification §8.1, step 4). An act passes `names`, and only what it names
     is brought up to date: its author's chain of holds, the holds covering a place it would take, and the tasks, sets
@@ -224,19 +266,12 @@ def _apply_due(w, names=None):
             continue
         if names is not None and not _named_hold(w, b, names):
             continue
-        if d["by_presence"]:                          # the silence is broken by the holder's own presence
-            if attended(w, b["holder"]):
-                b.pop("absent_since", None)
-            elif d["lease"] is None:
-                end_binding(w, b, "lapsed", PLANE)
-            else:                                     # §3.2: a silence of the lease's length, then it lapses
-                b.setdefault("absent_since", w.now)
-                if w.now - b["absent_since"] >= d["lease"]:
-                    end_binding(w, b, "lapsed", PLANE, at=b["absent_since"] + d["lease"])
-        elif d["lease"] is not None and w.now - b["renewed"] >= d["lease"]:   # §6.2: at its instant
-            end_binding(w, b, "lapsed", PLANE, at=b["renewed"] + d["lease"])
-        elif d["term"] is not None and w.now >= b["began"] + d["term"]:
-            end_binding(w, b, "expired", PLANE, at=b["began"] + d["term"])
+        lapsed = _ran_out(w, b, d)
+        expired = b["began"] + d["term"] if d["term"] is not None and w.now >= b["began"] + d["term"] else None
+        if expired is not None and (lapsed is None or expired < lapsed):   # §5: a hold ends at the first of its ends
+            end_binding(w, b, "expired", PLANE, at=expired)
+        elif lapsed is not None:                      # §5: at its instant, and the lease's where both end at once
+            end_binding(w, b, "lapsed", PLANE, at=lapsed)
     from .tasks import tasks_due
     tasks_due(w, names)
 
