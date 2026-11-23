@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Acting as a seat (§2), the replicas of one runtime (§3.3), a registration with no lease (§3.2), the hold an act
-is made under where several cover its seat (§3.1), and a capacity named by a hold's id (§2)."""
+is made under where several cover its seat (§3.1), a capacity named by a hold's id (§2), and an `attend` and an act on
+a task, each made as the agent's seat it names, with custody counted by seat (§2, §4.4, §4.6)."""
 import pytest
 
 from kernel import holds as H, rules as R, surface as S, tasks as T
@@ -205,3 +206,121 @@ def test_a_capacity_may_be_named_by_its_holds_id():
     assert (S.read(w, {"task": t})["position"], S.read(w, {"task": t})["to"]) == ("waiting", CY)
     assert [e for e in w.entries if e["act"] == "send"][-1]["author"] == {"principal": "bo", "seat": BO,
                                                                        "capacity": held}
+
+
+# ---- an act is made as the agent's seat it names, and none is searched for: an `attend`, an act on a task (§2) ----
+def test_an_attend_is_made_as_an_agents_seat_its_author_attends_and_as_any_other_seat_is_refused():
+    """An `attend` is made as an agent's seat that its author attends: made as a seat that parties hold, or as an
+    agent's seat its author does not attend, it is refused `not_holder`.
+
+    Scenario: ana, bo and cy attend their agents' seats, and bo's holds `review/space`, of two places. ana sends a task
+    to `review/space`, which bo takes as `agent/bo` and pulls in the turn `u` at `review/space`. bo then attends the
+    turn as `review/space`, then as `agent/cy`, a seat bo does not attend, and then as `agent/bo` (§2, §4.6).
+
+    Expected behavior:
+    - the attend made as `review/space` is refused `not_holder`;
+    - the attend made as `agent/cy` is refused `not_holder`;
+    - the turn is still open after both;
+    - the attend made as `agent/bo` ends the turn;
+    - the one attend recorded is bo's, made as `agent/bo` with no capacity.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=2, eligible="any")
+    regs = {}
+    for p in ("ana", "bo", "cy"):
+        w, regs[p] = S.take(w, p, "agent", p)
+    w, _ = S.take(w, "bo", "review", "space", as_seat=BO)
+    w, t = S.send(w, "ana", ANA, SEAT, "for the team")
+    w, _ = S.take(w, "bo", t, as_seat=BO)
+    w = S.pull(w, "bo", SEAT, "u", fetch=[t])
+    turn = {"turn": "u", "registration": regs["bo"], "incarnation": 1}
+    assert code(S.attend, w, "bo", SEAT, "u") == "not_holder"
+    assert code(S.attend, w, "bo", CY, "u") == "not_holder"
+    assert S.read(w, turn)["open"]
+    w = S.attend(w, "bo", BO, "u")
+    assert not S.read(w, turn)["open"]
+    attends = [e["author"] for e in w.entries if e["act"] == "attend"]
+    assert attends == [{"principal": "bo", "seat": BO, "capacity": None}]
+
+
+BO2, DESK = ("agent", "bo-2"), ("desk", "front")
+
+
+def two_seats_of_bo():
+    """ana attends `agent/ana`, and bo both `agent/bo` and `agent/bo-2`; both of bo's seats hold `review/space`, of two
+    places, and `agent/bo-2` alone holds `desk/front`."""
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=2, eligible="any")
+    w = S.rule(w, "owner", "role", "desk", eligible="any")
+    for p, point in (("ana", "ana"), ("bo", "bo"), ("bo", "bo-2")):
+        w, _ = S.take(w, p, "agent", point)
+    for seat in (BO, BO2):
+        w, _ = S.take(w, "bo", "review", "space", as_seat=seat)
+    w, _ = S.take(w, "bo", "desk", "front", as_seat=BO2)
+    return w
+
+
+def test_an_act_on_a_task_is_made_as_the_seat_it_names_and_never_as_another_its_principal_attends():
+    """An act on a task is made as the agent's seat it names: made as another agent's seat of its principal, which holds
+    neither the task nor its seat, it is refused, though the principal's other seat holds it.
+
+    Scenario: ana attends `agent/ana`, and bo both `agent/bo` and `agent/bo-2`, of which `agent/bo-2` alone holds
+    `desk/front`. ana sends a task to `agent/bo-2` and one to `desk/front`, which nobody holds. bo takes each, and
+    answers each, as `agent/bo`; then answers each as `agent/bo-2` (§2, §4.4).
+
+    Expected behavior:
+    - each take made as `agent/bo` is refused `not_holder`;
+    - each answer made as `agent/bo` is refused `not_custodian`;
+    - each answer made as `agent/bo-2` is admitted, and its task ends `completed`.
+    """
+    w = two_seats_of_bo()
+    w, at_bo2 = S.send(w, "ana", ANA, BO2, "for the second seat")
+    w, at_desk = S.send(w, "ana", ANA, DESK, "for the desk")
+    for t in (at_bo2, at_desk):
+        assert code(S.take, w, "bo", t, as_seat=BO) == "not_holder"
+        assert code(S.answer, w, "bo", t, as_seat=BO) == "not_custodian"
+        assert S.read(S.answer(w, "bo", t, as_seat=BO2), {"task": t})["ending"] == "completed"
+
+
+def _act(act, w, t, seat):
+    """One act of bo's on task `t`, made as `seat`, through the surface; returns the space it leaves."""
+    if act == "take":
+        return S.take(w, "bo", t, as_seat=seat)[0]
+    if act == "take of the amendment":
+        return S.take(w, "bo", t, as_seat=seat, amend=True)[0]
+    if act in ("report", "completion report"):
+        return S.report(w, "bo", t, completion=act == "completion report", as_seat=seat)
+    return {"answer": S.answer, "refuse": S.refuse, "release": S.release}[act](w, "bo", t, as_seat=seat)
+
+
+# each act on a task, and what it is refused made as another seat than the one that took the task
+REFUSED = {"take": "taken", "report": "not_custodian", "completion report": "not_custodian", "answer": "not_custodian",
+           "refuse": "not_custodian", "release": "not_custodian", "take of the amendment": "no_offer"}
+
+
+@pytest.mark.parametrize("act", list(REFUSED))
+def test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone(act):
+    """A task its principal took as one agent's seat is acted on as that seat alone: made as another of its principal's
+    seats that holds the task's seat too, each act is refused, as the seat that took it each is admitted.
+
+    Scenario: ana attends `agent/ana`, and bo both `agent/bo` and `agent/bo-2`, each of which holds `review/space`, of
+    two places. ana sends a task to `review/space` with a deadline at 1,000 seconds, and offers an earlier one, at 500
+    seconds, by `amend`; bo takes it as `agent/bo-2`. bo then makes one act on it as `agent/bo`, and the same act as
+    `agent/bo-2` (§2, §4.4, §7). What varies is the act: a take, a report on work, a completion report, an answer, a
+    refuse, a release, a take of the amendment.
+
+    Expected behavior:
+    - made as `agent/bo`, the act is refused: a take `taken`, a take of the amendment `no_offer`, any other
+      `not_custodian`;
+    - made as `agent/bo-2`, it is admitted, and the latest entry a party made names bo, as `agent/bo-2`, with
+      `review/space` as its capacity.
+    """
+    w = two_seats_of_bo()
+    w, t = S.send(w, "ana", ANA, SEAT, "for the team", deadline=1000)
+    w = S.amend(w, "ana", t, 500, as_seat=ANA)
+    w, _ = S.take(w, "bo", t, as_seat=BO2)
+    assert code(_act, act, w, t, BO) == REFUSED[act]
+    made = [e["author"] for e in _act(act, w, t, BO2).entries if e["author"] != "plane"]
+    assert made[-1] == {"principal": "bo", "seat": BO2, "capacity": SEAT}

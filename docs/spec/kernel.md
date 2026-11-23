@@ -36,7 +36,7 @@ Every form of entry the model makes is in this table (generated from the referen
 | `ask` | a party | to, [turn, …] | none | a party at its agent's seat |
 | `assign` | a party | `redrive` | task | the scope's owner |
 | `assign` | a party | role, region, principal | none | a party at its agent's seat; the scope's owner |
-| `attend` | a party | turn | none | a party at its agent's seat; a party with a capacity: a seat that parties hold, or a grant |
+| `attend` | a party | turn | none | a party at its agent's seat |
 | `cancel` | a party | ending | set | a party at its agent's seat; a party with a capacity: a seat that parties hold, or a grant |
 | `cancel` | a party | ending | task | a party at its agent's seat; a party with a capacity: a seat that parties hold, or a grant |
 | `change status` | the plane | `present` | hold | the plane |
@@ -932,7 +932,7 @@ Each word has one meaning in this text. Words that a section defines where it fi
 | a `rule` of a role: by a party at its agent's seat, new; the same role again by another party; by a party that attends no seat | §3.2, §12, §8.1 | admitted, as a declaration; refused `no_power`; refused `not_holder` |
 | a lock of a lease of 100 s broken by presence: its holder's agent's seat is released at 0 s, and the courier comes at 1 s and at 101 s | §3.2, §5 | live at 1 s: yes; the silence runs from the first pass that saw no principal attend its holder, and it lapses due 101 |
 | a take of a place held only by a former holder's `delay` | §3.2, §8.1 | refused `full`, naming ['agent/bo'] |
-| an act on a task at a key that a prefix registration covers: the seat its entry names | §1.1, §3.1 | workflow/run/a |
+| an act on a task at a key that a prefix registration covers: the seat its entry names | §1.1, §3.1 | workflow/run/a; made as `workflow/run`: refused `not_custodian` |
 | an answer to an ask made as a member seat its author does not attend | §4.7, §8.1 | refused `not_asked` |
 | a role declared again, stating only `places`: its other fields | §3.2, §12 | kept: a take by a party its `eligible` leaves out is refused `not_eligible` |
 | two persons settle one digest in turn, against and then for, and a judge records over it below its floor; then the same act again | §6.4 | the latest person's word decides: the act passes at once |

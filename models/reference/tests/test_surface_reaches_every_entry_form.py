@@ -89,7 +89,8 @@ def runs():
 
     def at_a_seat_that_parties_hold():
         """The same acts where the task is at a seat that parties hold: each lands its take, as the holder's agent's
-        seat with the shared seat as its capacity (§1.1, §2)."""
+        seat with the shared seat as its capacity; and the turn that fetched one is attended as the agent's seat whose
+        registration pulled it, with no capacity (§1.1, §2, §4.6)."""
         w = space()
         made = []
         for content, act in (("a", "join"), ("b", "report"), ("c", "complete"), ("d", "answer"), ("e", "refuse"),
@@ -113,7 +114,7 @@ def runs():
             else:
                 w, _ = S.take(w, "cy", t, as_seat=CY)
                 w = S.cursor(S.pull(w, "cy", REVIEW, "u", fetch=[t]), "cy", t)
-                w = S.attend(w, "cy", REVIEW, "u")
+                w = S.attend(w, "cy", CY, "u")
         return w
     r["at_a_seat_that_parties_hold"] = at_a_seat_that_parties_hold
 
@@ -360,9 +361,25 @@ def test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_
 
 
 def test_the_acts_at_a_seat_that_parties_hold_are_each_admitted_and_name_the_agents_seat():
+    """Each act on a task at a seat that parties hold is admitted as the holder's agent's seat, with the shared seat as
+    its capacity; the attend of a turn that fetched one is made as the agent's seat itself.
+
+    Scenario: the run of the acts at a seat that parties hold: ana, bo, cy and di attend their agents' seats, and bo's
+    and cy's hold `review/space`. ana sends a task there for each act; bo joins one, reports on one, completes one,
+    answers one, and takes one and refuses it, and another and releases it, each as `agent/bo`; cy takes the last as
+    `agent/cy`, pulls it in the turn `u` at `review/space`, and attends that turn as `agent/cy` (§1.1, §2, §4.6).
+
+    Expected behavior:
+    - the entries made with `review/space` as their capacity hold a take, a report, an answer, a refuse and a release;
+    - the take that bo's message about a task lands is the entry just before it, made as `agent/bo`;
+    - every entry made with that capacity names `agent/bo` or `agent/cy` as its seat;
+    - the one attend is cy's, made as `agent/cy` with no capacity.
+    """
     w = runs()["at_a_seat_that_parties_hold"]()
     parties = [e for e in w.entries if e["author"] != "plane" and e["author"]["capacity"] == REVIEW]
-    assert {e["act"] for e in parties} >= {"take", "report", "answer", "refuse", "release", "attend"}
+    assert {e["act"] for e in parties} >= {"take", "report", "answer", "refuse", "release"}
     joined = [i for i, e in enumerate(w.entries) if e["act"] == "send" and e["declared"][:1] == ["about"]][0]
     assert w.entries[joined - 1]["act"] == "take" and w.entries[joined - 1]["author"]["seat"] == BO   # the take first
     assert all(e["author"]["seat"] in (BO, CY) for e in parties)
+    attended = [e["author"] for e in w.entries if e["act"] == "attend"]
+    assert attended == [{"principal": "cy", "seat": CY, "capacity": None}]
