@@ -16,7 +16,23 @@ The repository holds:
 
 - the kernel specification, version 6, in [`docs/spec/kernel.md`](docs/spec/kernel.md), which marks `[awaits the model]` each rule that the reference model does not yet run, and its page, [`docs/spec/index.md`](docs/spec/index.md);
 - three executable models of the kernel, in Python: [`models/reference`](models/reference), and two rebuilt from the text alone, [`models/rebuild-1`](models/rebuild-1) and [`models/rebuild-2`](models/rebuild-2);
-- a Rust workspace, [`Cargo.toml`](Cargo.toml), whose crates are [`crates/wire`](crates/wire), the shapes that the command line speaks, published as `munus-wire`, [`crates/cli/cli`](crates/cli/cli), the command tree, published as `munus-cli`, [`crates/hosts/munus`](crates/hosts/munus), the program, published as `munus`, [`crates/contexts/plane/domain/kernel`](crates/contexts/plane/domain/kernel), the kernel's nouns and how it is asked, published as `munus-kernel`, and the repository's own tools, [`tools/xtask`](tools/xtask) and [`tools/replay`](tools/replay), which are never published, and [`crates/map.toml`](crates/map.toml), which says what each row and layer may import. The program and `munus-wire` carry the program's version, `version` of the root `Cargo.toml`; the internal crates, `munus-cli` and `munus-kernel`, carry one `0.0.N` of their own (`packaging/release.toml` lists which is which).
+- the conformance kit, the reference model's scenarios as data, in [`spec/vectors`](spec/vectors), and how it is replayed, in [`docs/kit.md`](docs/kit.md);
+- the kernel, in Rust, [`crates/contexts/plane/domain/kernel`](crates/contexts/plane/domain/kernel): pure functions that decide the acts and signals of the specification's sections it has built, each section in a folder of its own, which [its hub](crates/contexts/plane/domain/kernel/AGENTS.md) maps; a check it has not built stops it as not built (§13), never passing;
+- the store: its port, [`crates/contexts/plane/ports/store`](crates/contexts/plane/ports/store), which states in code what [`docs/store.md`](docs/store.md) says a store must give; the storage suite that holds every store to it, [`crates/contexts/plane/ports/store-suite`](crates/contexts/plane/ports/store-suite); two stores, one embedded on SQLite and one on Postgres, and the anchor kept as a file or as an object, all under [`crates/contexts/plane/infrastructure`](crates/contexts/plane/infrastructure);
+- the program `munus`, [`crates/hosts/munus`](crates/hosts/munus), built from the command tree, [`crates/cli/cli`](crates/cli/cli), which speaks only the published language, [`crates/wire`](crates/wire). It has one command, `munus describe`, which describes a command, a reason, a code or a word of the specification;
+- the repository's own tools, [`tools/xtask`](tools/xtask), which judges a change, and [`tools/replay`](tools/replay), which replays the kit against the kernel; neither is published;
+- [`crates/map.toml`](crates/map.toml), which says what each row and layer may import.
+
+The kernel decides part of the specification, not all of it, and how much is measured by the kit: the vectors that the kernel's driver passes, of all the kit's vectors. [`spec/passed.txt`](spec/passed.txt) names each vector that passes, the stage `replay` of `cargo xtask verify` holds it, and it only grows; the rest stop at what the kernel has not built. Read the two numbers from the tree:
+
+```sh
+grep -vc '^#' spec/passed.txt   # the vectors that the kernel passes
+ls spec/vectors | wc -l          # every vector of the kit
+```
+
+What does not exist yet: no server runs the plane, and no program composes the kernel with a store; the program `munus` reaches neither, and the kernel is run by the replayer and the tests. No release has been made, and each registry holds at most a placeholder that keeps the name ([`docs/release.md`](docs/release.md), "What the registries hold before the first release").
+
+The crates that a release publishes, and which carry the program's version and which an internal `0.0.N` of their own, are listed in [`packaging/release.toml`](packaging/release.toml); [`docs/versioning.md`](docs/versioning.md) says what each number promises.
 
 ## Build
 
@@ -24,7 +40,7 @@ The repository holds:
 
 ```sh
 cargo build --workspace   # the product's crates and the tools
-cargo install --path crates/hosts/munus   # the program, as `cargo install munus` will build it
+cargo install --path crates/hosts/munus   # the program, from this checkout; `cargo install munus` builds it once it is released
 cargo run -q -p munus -- describe   # the program's one command today: it describes itself
 cargo xtask verify
 cargo xtask gen
@@ -39,9 +55,13 @@ Each model also runs its own tests with uv:
 (cd models/rebuild-2 && uv run pytest -q)
 ```
 
+## How a change is made
+
+[`CONTRIBUTING.md`](CONTRIBUTING.md) says how to make a change and how each commit says who wrote it; [`GOVERNANCE.md`](GOVERNANCE.md) says who decides, the rule that guards `main` and who merges.
+
 ## Releases
 
-A release puts the program on crates.io, PyPI and npm, and makes a release on GitHub that holds its archives and proofs; [`docs/release.md`](docs/release.md) says each step. Each artefact can be checked:
+A release puts the program on crates.io, PyPI and npm, and makes a release on GitHub that holds its archives and proofs; [`docs/release.md`](docs/release.md) says each step. Each artefact of a release can be checked:
 
 ```sh
 gh release verify v<version> --repo reveal-hub/munus

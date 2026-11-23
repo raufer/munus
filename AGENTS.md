@@ -13,7 +13,7 @@ The root hub: read it first; the hub nearest the file you change adds to it.
 - **A file holds at most 500 lines besides its tests' docstrings, a function 80, a folder 15 modules,** so each is read in one sitting. Held by STRUCT-001, `too_many_lines` and STRUCT-006.
 - **A unit test does no input or output and is deterministic,** so that a failure repeats. Held by TEST-002.
 - **Each test has a time allowance,** so that a slow test is found when it lands. Held by TEST-027.
-- **Ports arrive as one value, and there is no global slot,** so that a test sees every port it uses. Held by PORT-001. The fakes of the door and the callouts each pass their port's suite. The store has no fake: a test that needs one runs on the embedded store in memory, behind a wrapper that injects faults.
+- **Ports arrive as one value, and there is no global slot,** so that a test sees every port it uses. Held by PORT-001. A port's fake passes its port's suite; the store has no fake: a test that needs one runs on the embedded store in memory, behind a wrapper that injects faults.
 - **No test is removed, skipped or loosened without a trailer, and every test asserts something and says its scenario,** so that coverage never falls in silence. Held by TEST-016, TEST-017 and TEST-005.
 - **Nothing prints but the one output,** so that output parses and a log carries no content. Held by OUT-001. An event's name is fixed, and what varies is a field. A log holds ids, counts and states only.
 - **Hubs are `AGENTS.md` files, and no `CLAUDE.md` sits beside one,** because Claude Code then skips the hub beside it.

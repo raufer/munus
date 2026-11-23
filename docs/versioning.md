@@ -37,7 +37,7 @@ What is not on this list promises nothing.
 | `munus-client` | the client crate, not written yet | stable |
 | `specification` | the kernel specification, [`spec/kernel.md`](spec/kernel.md), which has versions of its own | preview |
 | `kit` | the [conformance kit](kit.md)'s vectors, kept by the specification's version | preview |
-| every other crate | `munus-cli`, `munus-kernel` and each crate to come | internal |
+| every other crate | each crate that `internal-crates` of `packaging/release.toml` lists | internal |
 
 A change names the surfaces it touches by the names in the first column.
 

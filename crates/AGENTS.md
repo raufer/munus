@@ -16,7 +16,7 @@ What each row and layer may import is `map.toml`.
 <!-- begin generated map -->
 - [`hosts/`](hosts/AGENTS.md): programs. They compose, and hold no logic.
 - [`cli/`](cli/AGENTS.md): what speaks only the wire.
-- [`contexts/`](contexts/AGENTS.md): the two bounded contexts.
+- [`contexts/`](contexts/AGENTS.md): the bounded contexts.
 - [`wire/`](wire/AGENTS.md): the published language: the shapes that the command line speaks, with their schemas.
 <!-- end generated map -->
 
