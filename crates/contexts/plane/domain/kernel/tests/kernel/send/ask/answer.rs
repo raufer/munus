@@ -451,3 +451,25 @@ fn an_answer_as_a_seat_of_the_escalation_is_not_asked() {
 
     assert_eq!(escalated, Ok(Err(refusal("not_asked"))));
 }
+
+/// An answer made as a seat of the ask's escalation that its author does not attend, before any
+/// escalation, is no member: it is refused `not_holder`, as any seat that is no member is.
+///
+/// Scenario: in a space of the agents ana, bo, cy and di, ana asks `agent/bo`, expecting `agent/cy`,
+/// with the escalation `agent/di`; bo answers as `agent/di`, which it does not attend (§4.7: the
+/// escalation is put as a whole expected set only when the set's default escalates; §8.1, step 3).
+///
+/// Expected behavior:
+/// - bo's answer is refused `not_holder`.
+#[test]
+fn an_answer_as_a_seat_of_the_escalation_its_author_does_not_attend_is_not_holder() {
+    let mut world = World::new(&AGENTS, &[]);
+    let mut ask = asking(&seat("agent", "bo"), &members(&["cy"]), Line::One);
+    ask.escalation = members(&["di"]);
+    world.must("ana", Some(seat("agent", "ana")), stated(ask));
+
+    let escalated = answered(&mut world, "bo", &seat("agent", "di"), "answer");
+
+    // The kernel's side, held until the specification's seventh version; the model: `not_asked`.
+    assert_eq!(escalated, Ok(Err(refusal("not_holder"))));
+}
