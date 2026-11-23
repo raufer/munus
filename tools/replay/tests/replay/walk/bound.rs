@@ -162,6 +162,65 @@ fn a_read_whose_name_only_a_read_left_unread_bound_is_left_unread_with_it() {
     );
 }
 
+/// A read whose name only the answer of a read left unread beside another bound is left unread
+/// too: a chain of two.
+///
+/// Scenario: the walk of the answer after p2 released its registration, its answer's step stating
+/// the read of the answer's message with an answer that names `@message7`, a name nothing else
+/// binds, and after it a read of `@message7`; the head of `agent/k2`, the one read that binds the
+/// answer's message, is left unread there, as the kernel finds no party to read it by (§1.1; §13).
+///
+/// Expected behavior:
+/// - the walk runs to its end, with no difference;
+/// - the model is told the answer's step kept, with unread the head of `agent/k2`, the read of the
+///   answer's message, the read of `@message7`, then the read of the task, which nobody attends;
+/// - the census counts, as first stated at their step, the two reads of a message under their own
+///   words, and the head and the task by the driver's.
+#[test]
+fn a_read_whose_name_only_a_read_left_unread_beside_another_bound_is_left_unread_too() {
+    let mut given = script(include_str!(
+        "../vectors/an-answer-after-its-sender-left-its-seat.jsonl"
+    ));
+    let message = json!({"message": "@message2"});
+    let chained = json!({"message": "@message7"});
+    if let Some(reads) = given[6]["expect"]["reads"].as_array_mut() {
+        for read in reads.iter_mut() {
+            if read["read"] == message {
+                read["answer"]["about"] = json!("@message7");
+            }
+        }
+        reads.push(json!({"read": chained, "answer": null}));
+    }
+
+    let (walk, told) = walked(given);
+
+    assert_eq!(walk.ended, Ended::Walked);
+    assert_eq!(
+        told.last(),
+        Some(&json!({"kept": true, "unread": [
+            {"head": "agent/k2"},
+            message,
+            chained,
+            {"task": "@task1"}
+        ]}))
+    );
+    assert_eq!(
+        (walk.census.unread, walk.census.answered),
+        (
+            BTreeMap::from([
+                (format!("read head: {ATTENDS}"), 1),
+                (ORPHANED.to_owned(), 2),
+                (format!("read task: {ATTENDS}"), 1),
+            ]),
+            BTreeMap::from([
+                (format!("read message: {ATTENDS}"), 1),
+                (format!("read seat: {ATTENDS}"), 1),
+                (format!("read task: {ATTENDS}"), 1),
+            ])
+        )
+    );
+}
+
 /// An answer's message, read and answered at its step, is left unread with the head that alone
 /// binds its name where that head stops being read at a later step, and counted apart, as
 /// answered before.
