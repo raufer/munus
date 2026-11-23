@@ -431,8 +431,11 @@ def heartbeat(w, principal, bid):
 
 
 def work(w, bid):
-    """Any admitted act made under a hold renews its lease."""
-    w.bindings[bid]["renewed"] = w.now
+    """Any admitted act made under a hold renews its lease, while the lease runs: one that has run out by the act's
+    time has ended then, whether or not its end is yet recorded (§3.2, §5)."""
+    b = w.bindings[bid]
+    if _ran_out(w, b, w.roles[b["role"]]) is None:
+        b["renewed"] = w.now
 
 
 def tick(w, n=1):
