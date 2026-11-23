@@ -17,7 +17,9 @@
 //! the judge, as one that writes its file in place, held after half its bytes, does, and one that
 //! writes its step's advance in two, held between them; the write as it ships, held after half the
 //! bytes of its next file, holds, and that file is read at the hold so that the case cannot hold
-//! by writing nothing.
+//! by writing nothing. A child that opens where a kill fell between a step's advance and its record
+//! records that step's checkpoint before it takes the next; a fifth case holds each child after
+//! its first step's advance and before its record, so that kill after kill falls there.
 
 mod child;
 mod parent;
@@ -25,8 +27,9 @@ mod parent;
 use std::path::{Path, PathBuf};
 
 use store::kept::anchor as format;
-use store::{Anchored, Checkpoint};
+use store::{Anchor, Anchored, Checkpoint};
 
+use self::child::at_once;
 use self::parent::{Tally, run, whole};
 use crate::FileAnchor;
 
@@ -56,16 +59,21 @@ enum Does {
     /// Takes its fourth step's advance in two, the era first, and holds between the two: a case
     /// that must break, since the file then holds a part of the step, whole.
     WritesInTwo,
+    /// Advances its first step after its opening and holds before that step's record, so that
+    /// every kill falls between an advance and its record: the case that must hold where a child
+    /// that took the next step on a checkpoint left behind would break.
+    HoldsBeforeItsRecord,
 }
 
 impl Does {
     /// Every member.
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Ships,
         Self::AcknowledgesFirst,
         Self::WritesInPlace,
         Self::HoldsInItsWrite,
         Self::WritesInTwo,
+        Self::HoldsBeforeItsRecord,
     ];
 
     /// Returns the word a child is told it by.
@@ -76,6 +84,7 @@ impl Does {
             Self::WritesInPlace => "writes-in-place",
             Self::HoldsInItsWrite => "holds-in-its-write",
             Self::WritesInTwo => "writes-in-two",
+            Self::HoldsBeforeItsRecord => "holds-before-its-record",
         }
     }
 
@@ -86,7 +95,8 @@ impl Does {
             Self::AcknowledgesFirst
             | Self::WritesInPlace
             | Self::HoldsInItsWrite
-            | Self::WritesInTwo => true,
+            | Self::WritesInTwo
+            | Self::HoldsBeforeItsRecord => true,
         }
     }
 }
@@ -352,4 +362,72 @@ fn the_judge_takes_a_whole_step_and_names_a_part_of_one() {
 
     assert_eq!(whole_steps, [Ok(0), Ok(5), Ok(5)]);
     assert_eq!(parts, [Err(true), Err(true), Err(true)]);
+}
+
+/// A child that opens where a kill fell between a step's advance and its record records that
+/// step's checkpoint before it takes another step.
+///
+/// Scenario: an anchor's file that holds step 1 with its checkpoint and then step 2's advance with
+/// no record, as a kill between the two leaves it, made by the test with no child; a child's
+/// opening is made on it.
+///
+/// Expected behavior:
+/// - the opening answers step 2;
+/// - the file then holds step 2's advance and step 2's checkpoint, and nothing of step 3.
+#[test]
+fn a_child_that_opens_behind_its_step_s_checkpoint_records_it_before_it_advances() {
+    let kept = Kept::anchor("kills::a_child_that_opens_behind_its_step_s_checkpoint_records_it");
+    let anchor = FileAnchor::at(&kept.file()).unwrap();
+    let call = |done: Result<Result<Anchored, store::Error>, store::Error>| done.unwrap().unwrap();
+    call(at_once(anchor.advance(child::advance(1))));
+    call(at_once(anchor.record(child::checkpoint(1))));
+    call(at_once(anchor.advance(child::advance(2))));
+
+    let opened = child::resumed(&anchor);
+
+    let step = Anchored::default().advanced(&child::advance(1)).unwrap();
+    let step = step.advanced(&child::advance(2)).unwrap();
+    let expected = Anchored {
+        checkpoint: Some(child::checkpoint(2)),
+        ..step
+    };
+    assert_eq!(opened, Ok(2));
+    assert_eq!(call(at_once(anchor.read())), expected);
+}
+
+/// Kills in a row, each between a step's advance and its record, leave a whole step each time.
+///
+/// Scenario: four children on one anchor's file, each opening where the last was ended, advancing
+/// its first step and holding before that step's record, and ended there; so every kill falls
+/// between an advance and its record, the second and each later one on a file whose checkpoint the
+/// last kill left behind its step. A child that took its step on that file without recording the
+/// step it found would leave its own step beside a checkpoint two behind.
+///
+/// Expected behavior:
+/// - all four kills are judged, each inside the step the child held, and after each the file holds
+///   one whole step;
+/// - the file then holds step 4's advance beside step 3's checkpoint.
+#[test]
+fn kills_in_a_row_between_an_advance_and_its_record_leave_a_whole_step() {
+    if child() {
+        return;
+    }
+    let test = "kills::kills_in_a_row_between_an_advance_and_its_record_leave_a_whole_step";
+    let kept = Kept::anchor(test);
+
+    let tally = run(test, &kept.file(), Does::HoldsBeforeItsRecord, 4, 1);
+
+    let tally = tally.unwrap();
+    assert_eq!((tally.kills, tally.inside), (4, 4));
+    let held = at_once(FileAnchor::at(&kept.file()).unwrap().read())
+        .unwrap()
+        .unwrap();
+    let step = (1..=4).fold(Anchored::default(), |held, k| {
+        held.advanced(&child::advance(k)).unwrap()
+    });
+    let expected = Anchored {
+        checkpoint: Some(child::checkpoint(3)),
+        ..step
+    };
+    assert_eq!(held, expected);
 }
