@@ -230,17 +230,22 @@ def apply_due(w, names=None):
         w.after_due = w.clone()                       # §1.1: what an act recorded on its way stays, were it refused
 
 
+def _last_attended(w, b):
+    """The instant the seat that holds `b` was last attended: the later of `b`'s take and the last end of a hold of
+    exactly that seat by a principal (§3.2)."""
+    return max([b["began"]] + [x["ended_at"] for x in w.bindings.values() if not x["live"]
+                               and isinstance(x["holder"], str) and (x["role"], x["region"]) == b["holder"]])
+
+
 def _ran_out(w, b, d):
     """When a hold's lease ran out, or None while it runs (§3.2): its silence counts from the take or the last renewal,
-    or, where presence breaks it, from the first look that found its holder absent."""
+    or, where presence breaks it, from the instant the seat that holds it was last attended."""
     if d["by_presence"]:                              # the silence is broken by the holder's own presence
         if attended(w, b["holder"]):
-            b.pop("absent_since", None)
             return None
         if d["lease"] is None:
-            return w.now
-        b.setdefault("absent_since", w.now)           # §3.2: a silence of the lease's length, then it lapses
-        due = b["absent_since"] + d["lease"]
+            return w.now                              # no silence: it lapses when it is looked at
+        due = _last_attended(w, b) + d["lease"]       # §3.2: a silence of the lease's length, then it lapses
     elif d["lease"] is not None:
         due = b["renewed"] + d["lease"]
     else:

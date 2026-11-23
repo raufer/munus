@@ -1860,6 +1860,20 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_a_presence_lease_whose_seat_was_left_ends_at_its_silence_before_its_term",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_presence_lease_whose_seat_was_left_ends_at_its_silence_before_its_term": 9
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_presence_leases_silence_runs_from_its_seat_last_attended",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_presence_leases_silence_runs_from_its_seat_last_attended": 9
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_a_principals_take_of_its_seat_with_no_incarnation_is_still_a_new_start",
   "status": "recorded",
   "vectors": {

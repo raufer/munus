@@ -403,3 +403,52 @@ def test_a_hold_whose_lease_and_term_run_out_at_one_instant_ends_by_its_lease():
     w, _ = S.take(S.tick(w, 150), "p2", "agent", "k1")
     read = S.read(w, {"hold": registration})
     assert (read["ended"], read["ended_at"]) == ("lapsed", 100)
+
+
+def presence_space(term=None):
+    """Returns a space where p1 attended `agent/k1` from 0 to 50 and bound `oncall/week` as that seat, `oncall` with a
+    lease of 100 broken by presence and the term given; and the binding."""
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "oncall", eligible="any", lease=100, by_presence=True, term=term)
+    w, registration = S.take(w, "p1", "agent", "k1")
+    w, b = S.take(w, "p1", "oncall", "week", as_seat=("agent", "k1"))
+    return S.release(S.tick(w, 50), "p1", registration, as_seat=("agent", "k1")), b
+
+
+def test_a_presence_leases_silence_runs_from_its_seat_last_attended():
+    """A lease that presence breaks runs its silence from the instant the seat that holds it was last attended, not
+    from when anything first looked.
+
+    Scenario: `agent` declared, and `oncall` with a lease of 100 broken by presence; p1 attends `agent/k1`, binds
+    `oncall/week` as that seat, and releases its registration at 50; nothing looks until 1000, when p2 attends
+    `agent/k2` and takes `oncall/week` as that seat, a place p1's binding covers (§3.2: where presence breaks a
+    binding's lease, its silence runs from the instant that seat was last attended; §8.1, step 4).
+
+    Expected behavior:
+    - p1's binding has ended `lapsed`, at 150, and p2's take lands.
+    """
+    w, b = presence_space()
+    w, _ = S.take(S.tick(w, 950), "p2", "agent", "k2")
+    w, taken = S.take(w, "p2", "oncall", "week", as_seat=("agent", "k2"))
+    read = S.read(w, {"hold": b})
+    assert (read["ended"], read["ended_at"], S.read(w, {"hold": taken})["live"]) == ("lapsed", 150, True)
+
+
+def test_a_presence_lease_whose_seat_was_left_ends_at_its_silence_before_its_term():
+    """A hold whose lease presence breaks, and whose seat was left, ends by its lease when its silence runs out before
+    its term, however late the first look.
+
+    Scenario: `agent` declared, and `oncall`, §3.2's standby role, with a lease of 100 broken by presence and a term of
+    3600; p1 attends `agent/k1`, binds `oncall/week` as that seat, and releases its registration at 50; nothing looks
+    until 4000, when p2 attends `agent/k2` and takes `oncall/week` as that seat (§3.2; §5: a hold ends at the first of
+    its ends).
+
+    Expected behavior:
+    - p1's binding has ended `lapsed`, at 150, not `expired` at its term.
+    """
+    w, b = presence_space(term=3600)
+    w, _ = S.take(S.tick(w, 3950), "p2", "agent", "k2")
+    w, _ = S.take(w, "p2", "oncall", "week", as_seat=("agent", "k2"))
+    read = S.read(w, {"hold": b})
+    assert (read["ended"], read["ended_at"]) == ("lapsed", 150)
