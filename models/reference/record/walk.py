@@ -141,7 +141,6 @@ OTHER_SEAT = ("§2: an act on a task at another agent's seat its principal atten
 ON_A_TASK = {"take": "task", "answer": "to", "report": "task", "release": "task", "refuse": "task"}
 TERM = ("§5: a hold whose lease and term have both run out ends at the first of its ends, its term, where the model "
         "ends it by its lease")
-PRESENCE = "§3.2: a hold of a role whose lease presence breaks ends at its term, which the model never looks at"
 CHAIN = ("§8.1, step 4, with §2: an act brings up to date its own chain and the holds that cover a place it would "
          "take, where the model ends a hold of its author's principal outside them")
 REFUSED = ("§1.1: a refused act changes nothing, where the model answers it from the world an earlier act left "
@@ -150,8 +149,7 @@ SEAT = ("§8.1, steps 3 and 4: an act made as a seat its principal does not atte
         "brought up to date, where the model first ends a hold the act names")
 ANSWER_SET = ("§8.1, step 3: an answer naming a set, made as a seat its author does not attend, is refused before "
               "anything is brought up to date: of copies, or of an ask as no member of its expected set, `not_holder`, "
-              "where the model refuses it `answer_a_copy` or `not_asked`; and of an ask as a member at the ask's "
-              "deadline, `not_asked` with the ask's close not recorded, where the model records it first")
+              "where the model refuses it `answer_a_copy` or `not_asked`")
 WORK = ("§3.2: an answer, a completion report, a refuse, a release and a take of an amendment are work under the hold "
         "of the task's seat they are made under, which starts the silence of a lease that work breaks again, where "
         "the model renews no lease for them")
@@ -235,9 +233,8 @@ def seat_of(text):
 def not_attending(w, raw):
     """Whether `raw`, an answer naming a set, is made as a seat its author does not attend where the text and this
     model still part: a set of copies, or an ask as a seat that is no member of its expected set, which the text refuses
-    `not_holder` at §8.1's step 3; or an ask as a member, refused `not_asked` by both, at the ask's deadline, whose
-    close the text leaves unrecorded, being refused before step 4, and the model records first. An answer of an ask as
-    a member before its deadline is refused `not_asked` by both, and walked. Attendance is read in the state before the
+    `not_holder` at §8.1's step 3 and this model `answer_a_copy` or `not_asked`. An answer of an ask as a member is
+    refused `not_asked` by both before anything is brought up to date, at the ask's deadline too, and walked. Attendance is read in the state before the
     step, so an answer made as a seat whose registration ends on the way, of copies or as no member, which still parts
     the two, is not named here; the walk's `agent` role states no lease, so it never reaches one. An answer that states
     no seat is named here, though the walk never draws one."""
@@ -245,13 +242,7 @@ def not_attending(w, raw):
     if answering is not None and H.acts_as(w, raw.get("by"), answering):
         return False
     s = w.sets[raw["to"]]
-    if s["expected"] is None or answering not in s["expected"]:
-        return True
-    try:
-        _, observed = DM.step(w, raw)
-    except Exception:                                   # nothing the step could do here
-        return False
-    return any(effect.get("id") == raw["to"] for entry in observed["entries"] for effect in entry.get("effects", []))
+    return s["expected"] is None or answering not in s["expected"]
 
 
 def in_reach(w, raw, b):
@@ -307,10 +298,6 @@ def known(w, raw):
             return RELEASE
     if raw.get("do") == "time":
         return None
-    for b in w.bindings.values():
-        d = w.roles[b["role"]]
-        if b["live"] and d.get("by_presence") and d.get("term") is not None and w.now >= b["began"] + d["term"]:
-            return PRESENCE
     try:
         after, observed = DM.step(w, raw)
     except Exception:                                   # nothing the step could do here
