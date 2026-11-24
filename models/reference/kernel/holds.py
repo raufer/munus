@@ -114,6 +114,12 @@ def acts_as(w, principal, seat):
     return any(b["live"] and b["holder"] == principal and _covers_seat(w, b, seat) for b in w.bindings.values())
 
 
+def _acted_under_by(w, b, principal):
+    """Is hold `b` acted under by this principal: by its taker, where a principal holds it; where a seat holds it, by
+    any principal that attends that seat, and no longer by the one that took it (§3.1)?"""
+    return b["principal"] == principal if isinstance(b["holder"], str) else acts_as(w, principal, b["holder"])
+
+
 def attends(w, principal, seat):
     """Refuses `not_holder` an act made as a seat its principal does not attend (§2): §8.1's step 3, which comes before
     anything is brought up to date (step 4), so that such an act records nothing. The scope's owner alone acts with no
@@ -401,8 +407,7 @@ def amend_role(w, by, name, **changes):
 def release(w, principal, bid):
     w = w.clone()
     b = w.bindings[bid]
-    mine = b["principal"] == principal if isinstance(b["holder"], str) else acts_as(w, principal, b["holder"])
-    if not b["live"] or not mine:                     # §3.1: a binding is acted under by whoever attends its seat now
+    if not b["live"] or not _acted_under_by(w, b, principal):   # §3.1: by whoever attends its seat now
         w.refuse("not_holder")
     end_binding(w, b, "released", b["holder"])
     return w
@@ -424,8 +429,7 @@ def heartbeat(w, principal, bid):
     that a seat holds, from any principal that attends that seat, as a release of it does (§3.1, §3.2)."""
     w = w.clone()
     b = w.bindings[bid]
-    mine = b["principal"] == principal if isinstance(b["holder"], str) else acts_as(w, principal, b["holder"])
-    if b["live"] and mine and w.roles[b["role"]]["keepalive"]:
+    if b["live"] and _acted_under_by(w, b, principal) and w.roles[b["role"]]["keepalive"]:
         b["renewed"] = w.now
     return w
 

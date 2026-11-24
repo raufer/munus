@@ -2,10 +2,10 @@
 """Which refusal an act gets when it breaks several checks (§8.1): the id first; then the seat acted as; the lookups;
 the act's own shape; its parent and turn (§10), the guard on hops last among them; the guards on messages, repeats,
 the rate, the burst and the limit for a pair, in that order; the caps; and the budget (§1.5). An answer naming a set,
-made as a seat its author does not attend when the act is made or as none, checks what the set is, and its member seat
-with attendance, before the seat acted as; one whose author's registration ends on its way is refused the same way,
-with what fell due recorded. Admission stops at the first that refuses. Each test breaks two neighbouring checks and is
-refused by the first."""
+made as a seat its author does not attend when the act is made or as none, checks what the set is, and whether its
+author attends a member seat it is made as, before the seat acted as; one whose author's registration ends on its way
+is refused the same way, with what fell due recorded. Admission stops at the first that refuses. Each test breaks two
+neighbouring checks and is refused by the first."""
 import pytest
 
 from kernel import surface as S
@@ -325,8 +325,8 @@ def test_an_answer_naming_a_set_as_a_seat_its_author_does_not_attend_or_as_none_
 
 
 def test_an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refused_for_the_set():
-    """An answer naming a set, made as a seat whose registration ends on the act's way, is refused for what the set
-    is, or for the member seat it names, with that end recorded.
+    """An answer naming a set, made as a seat whose registration ends on its way, is refused for what the set is, or
+    for the member seat it names, with that end recorded.
 
     Scenario: `runner` declared, whose seats are its keys, with a lease of 100 seconds that work or a heartbeat breaks;
     ana and bo attend their agents' seats, bo's holds `review/space`, of two places, and cy registers `runner/cy`. ana
