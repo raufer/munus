@@ -6,6 +6,7 @@ A message about an open task, by one of its two parties, joins that task and ope
 A send may ask for several copies at a seat, and may carry a line that closes them as one set.
 """
 from . import guards as G
+from .entry import _kind
 from .holds import acts_as, admitted, apply_due, attends, work
 from .world import PLANE, Refused, OWNER
 
@@ -48,13 +49,6 @@ def _made(w, kind):
 
 def _digest(*parts):
     return repr(parts)
-
-
-def _a_fact(w, ref):
-    """Whether an id names a fact the plane keeps (§1.2): a task, a set, a message, a hold, a gated act, a grant, or
-    evidence."""
-    return (ref in w.tasks or ref in w.sets or ref in w.messages or ref in w.bindings or ref in w.gated
-            or ref in getattr(w, "powers", {}) or any(f.get("id") == ref for f in w.evidence))
 
 
 def _binding(w, principal, seat):
@@ -129,7 +123,7 @@ def judge_send(w, principal, as_seat, to, content, id=None, copies=1, line=None,
         w.refuse("undeclared", name=to[0], candidates=nearest(to[0], w.roles))
     if about is not None and about not in w.tasks and about not in w.sets and about not in w.messages:
         # §4.3: a message is about a task, a set or a message; about any other fact, or one that does not exist, refused
-        w.refuse("not_a_thread" if _a_fact(w, about) else "no_such_fact", about=about)
+        w.refuse("no_such_fact" if _kind(w, about) is None else "not_a_thread", about=about)
     if capacity and (capacity not in w.bindings or not w.bindings[capacity]["live"]
                      or w.bindings[capacity]["holder"] != as_seat):   # §8.1 step 5: a live hold of the seat acted as
         w.refuse("capacity_ended")                    # an act under a hold that has ended is refused
