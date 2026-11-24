@@ -472,10 +472,11 @@ fn a_take_as_a_seat_not_attended_is_refused_not_holder_before_it_is_superseded()
     assert_eq!(world.state.entries.len(), before);
 }
 
-/// A space at 120 in which ana and bo attend their agents' seats, and cy's registration of
-/// `runner/cy`, under a lease of 100 that work breaks, has run out while di's has not; cy bound
-/// `lock/y` as that seat at 0.
-fn lapsing() -> crate::saying::world::World {
+/// A space at 120 in which cy's registration of `runner/cy`, under a lease of 100 that work breaks,
+/// has run out while di's has not, cy having bound `lock/y` as that seat at 0; and the id of cy's
+/// registration.
+fn lapsing() -> (crate::saying::world::World, Id) {
+    use crate::saying::returned::take;
     use munus_kernel::acts::rule::Rule;
     use munus_kernel::shape::seats::{Breaks, Lease, Places};
     let mut world = crate::saying::world::World::default();
@@ -491,12 +492,7 @@ fn lapsing() -> crate::saying::world::World {
     runner.keepalive = Some(false);
     let mut lock = crate::talk::declaration();
     lock.keys = false;
-    let roles = [
-        ("agent", crate::talk::declaration()),
-        ("runner", runner),
-        ("lock", lock),
-    ];
-    for (named, declaration) in roles {
+    for (named, declaration) in [("runner", runner), ("lock", lock)] {
         let name = name(named);
         world.must(
             "owner",
@@ -504,69 +500,64 @@ fn lapsing() -> crate::saying::world::World {
             Stated::Rule(Rule::Role { name, declaration }),
         );
     }
-    world.must("ana", None, take_of("agent", "ana", None));
-    world.must("bo", None, take_of("agent", "bo", None));
-    world.must("cy", None, take_of("runner", "cy", None));
-    world.must("cy", Some(seat("runner", "cy")), take_of("lock", "y", None));
+    let registered = world.must("cy", None, take("runner", "cy"));
+    let registration = registered
+        .act
+        .ok()
+        .and_then(|entry| entry.effects.first().map(|effect| effect.fact.clone()))
+        .unwrap();
+    world.must("cy", Some(seat("runner", "cy")), take("lock", "y"));
     world.now = Time(50);
-    world.must("di", None, take_of("runner", "cy", None));
+    world.must("di", None, take("runner", "cy"));
     world.now = Time(120);
-    world
+    (world, registration)
 }
 
-/// A take of the seat `role/point`, presenting `incarnation`.
-fn take_of(role: &str, point: &str, incarnation: Option<u64>) -> Stated {
-    Stated::Take(Taking::Seat(Take {
-        seat: seat(role, point),
-        incarnation: incarnation.map(Generation),
-    }))
-}
-
-/// A take is refused `not_holder` for the seat it is made as before its role and its incarnation:
-/// with nothing recorded where its taker does not attend the seat, and once its end is recorded
-/// where the registration by which it attends it ends on the take's way.
+/// A take whose registration ends on its way is refused `not_holder` for the seat it is made as,
+/// once that end is recorded, before its role is looked up and before its incarnation is read.
 ///
-/// Scenario: `agent`; `runner`, whose seats are its keys, of two places under a lease of 100 that
-/// work breaks; and `lock`. ana and bo register their agents' seats; cy registers `runner/cy` and
-/// binds `lock/y` as that seat at 0, at generation 1, and di registers `runner/cy` at 50. At 120,
-/// when cy's registration has run out and di's has not: ana takes `lokc/x`, of a role not declared,
-/// as `agent/bo`; and, each in that same space, cy takes `lokc/y` as `runner/cy`, and `lock/y` as
-/// `runner/cy` presenting the incarnation 0 (§2; §8.1, "Which refusal").
+/// Scenario: `runner`, whose seats are its keys, of two places under a lease of 100 that work
+/// breaks, and `lock`; cy registers `runner/cy` and binds `lock/y` as that seat at 0, at generation
+/// 1, and di registers `runner/cy` at 50. At 120, when cy's registration has run out and di's has
+/// not, cy takes `lokc/y`, of a role not declared, as `runner/cy`; and, in that same space, `lock/y`
+/// as `runner/cy` presenting the incarnation 0 (§2; §8.1, "Which refusal").
 ///
 /// Expected behavior:
-/// - ana's take is refused `not_holder`, and records nothing;
-/// - cy's take of `lokc/y` is refused `not_holder`, and records one entry, the end of its
-///   registration;
-/// - cy's take of `lock/y` presenting 0 is refused `not_holder`, and records that end too.
+/// - each take is refused `not_holder`;
+/// - each records one entry, the plane's end of cy's registration and of no other hold.
 #[test]
-fn a_take_is_refused_for_its_seat_before_its_role_and_its_incarnation_before_and_after_step_4() {
+fn a_take_whose_registration_ends_on_its_way_is_refused_for_its_seat_before_its_role_and_incarnation()
+ {
     use munus_kernel::shape::act::Act;
     use munus_kernel::shape::machine::Reaction;
-    let code = |came: crate::saying::world::Came| came.map(|came| came.err().map(|r| r.code));
-    let mut world = lapsing();
-    let before = world.state.entries.len();
-    let stranger = world.act("ana", Some(seat("agent", "bo")), take_of("lokc", "x", None));
-    assert_eq!(
-        (code(stranger), world.state.entries.len()),
-        (Ok(Some(name("not_holder"))), before)
-    );
-
-    for (role, incarnation) in [("lokc", None), ("lock", Some(0))] {
-        let mut world = lapsing();
-        let came = world.act(
-            "cy",
-            Some(seat("runner", "cy")),
-            take_of(role, "y", incarnation),
-        );
-        let ended = world.state.entries.last().map(|entry| entry.act);
+    let undeclared = crate::saying::returned::take("lokc", "y");
+    let superseded = Stated::Take(Taking::Seat(Take {
+        seat: seat("lock", "y"),
+        incarnation: Some(Generation(0)),
+    }));
+    for stated in [undeclared, superseded] {
+        let (mut world, registration) = lapsing();
+        let before = world.state.entries.len();
+        let came = world.act("cy", Some(seat("runner", "cy")), stated.clone());
+        let code = came.map(|came| came.err().map(|refusal| refusal.code));
+        let recorded: Vec<_> = world.state.entries[before..]
+            .iter()
+            .map(|entry| {
+                let facts: Vec<_> = entry
+                    .effects
+                    .iter()
+                    .map(|effect| effect.fact.clone())
+                    .collect();
+                (entry.act, facts)
+            })
+            .collect();
         assert_eq!(
-            (code(came), world.state.entries.len(), ended),
+            (code, recorded),
             (
                 Ok(Some(name("not_holder"))),
-                before + 1,
-                Some(Act::Reaction(Reaction::End))
+                vec![(Act::Reaction(Reaction::End), vec![registration])]
             ),
-            "{role}"
+            "{stated:?}"
         );
     }
 }

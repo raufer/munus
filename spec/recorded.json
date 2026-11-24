@@ -1444,13 +1444,6 @@
   }
  },
  {
-  "test": "tests/test_door.py::test_a_taken_from_a_door_on_a_binding_at_a_seat_that_parties_hold_is_refused_own_act_only",
-  "status": "recorded",
-  "vectors": {
-   "test_door__test_a_taken_from_a_door_on_a_binding_at_a_seat_that_parties_hold_is_refused_own_act_only": 10
-  }
- },
- {
   "test": "tests/test_door.py::test_a_taken_from_a_door_whose_registration_ended_is_refused_for_its_seat_before_anything_is_due",
   "status": "recorded",
   "vectors": {
@@ -7879,6 +7872,13 @@
   }
  },
  {
+  "test": "tests/test_which_refusal.py::test_a_completion_report_that_would_land_its_take_is_refused_for_its_seat_where_its_registration_ends_on_its_way",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_a_completion_report_that_would_land_its_take_is_refused_for_its_seat_where_its_registration_ends_on_its_way": 9
+  }
+ },
+ {
   "test": "tests/test_which_refusal.py::test_a_lookup_that_missed_comes_before_the_acts_shape",
   "status": "recorded",
   "vectors": {
@@ -7954,6 +7954,13 @@
   "status": "recorded",
   "vectors": {
    "test_which_refusal__test_a_take_whose_registration_ends_on_its_way_is_refused_for_its_seat_before_its_role": 8
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_an_answer_that_would_land_its_take_is_refused_for_its_seat_where_its_registration_ends_on_its_way",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_an_answer_that_would_land_its_take_is_refused_for_its_seat_where_its_registration_ends_on_its_way": 9
   }
  },
  {

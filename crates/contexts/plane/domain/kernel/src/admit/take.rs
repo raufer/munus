@@ -85,9 +85,9 @@ pub fn checks(
     if made.capacity.is_some() {
         return Err(Stop::NotBuilt(NotBuilt("an act in a capacity")));
     }
-    if !attended(made, principal, round)? {
+    if let Err(refusal) = attending(made, take, principal, &Fallen::default(), round)? {
         // Step 3 comes before steps 4 and 5: nothing on the way is recorded for such a take.
-        return Ok(refused("not_holder", None));
+        return Ok(refusal);
     }
     let at = *round.need::<kind::Revision>(())?;
     let first;
@@ -110,7 +110,7 @@ pub fn checks(
     }
     let place = region::taken(role, &take.seat);
     let (fallen, met) = on_the_way(made, principal, role, &place, at, now, round)?;
-    let author = match seated(made, take, principal, &fallen, round)? {
+    let author = match attending(made, take, principal, &fallen, round)? {
         Ok(author) => author,
         Err(refusal) => return Ok(fallen.carried(refusal)),
     };
@@ -200,21 +200,6 @@ fn on_the_way(
         ..Fallen::default()
     };
     Ok((fallen, at_place.holds))
-}
-
-/// Returns whether the taker attends the seat a take is made as (§2; §8.1, step 3); a take in its
-/// taker's own name is the take that makes it so, and attends.
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where the chain is not known; [`Stop::Fault`] for a chain that is another
-/// principal's, or whose registration covers another seat.
-fn attended(made: &Made, principal: &Principal, round: &mut Round<'_>) -> Result<bool, Stop> {
-    let Some(as_seat) = &made.seat else {
-        return Ok(true);
-    };
-    let found = round.need::<kind::Chain>((principal.clone(), as_seat.clone(), None))?;
-    Ok(acting::attending(principal, as_seat, found.as_ref())?.is_some())
 }
 
 /// Returns what fell due on the chain at the seat a take is made as, where it is made as one: its
@@ -352,7 +337,7 @@ fn landed(
 ///
 /// # Errors
 ///
-/// As [`chained`] and [`seated`].
+/// As [`chained`] and [`attending`].
 fn undeclared(
     made: &Made,
     take: &Take,
@@ -363,22 +348,24 @@ fn undeclared(
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     let fallen = chained(made, principal, at, now, round)?;
-    let refusal = match seated(made, take, principal, &fallen, round)? {
+    let refusal = match attending(made, take, principal, &fallen, round)? {
         Ok(_) => missed("undeclared", nearest(&take.seat.role, roles)),
         Err(refusal) => refusal,
     };
     Ok(fallen.carried(refusal))
 }
 
-/// Returns the author of a take once what fell due on its way is recorded, or its refusal: made as
-/// a seat, it must still attend it, by a registration that has not fallen due on the way (§2;
-/// §8.1, the seat first among a take's checks).
+/// Returns the author of a take, attending the seat it is made as, or its refusal `not_holder`
+/// (§2): made as a seat, its taker must attend it by a registration that `fallen`, what fell due
+/// on its way, has not ended. Asked with nothing fallen it is step 3 of §8.1, before anything is
+/// brought up to date; asked after step 4, it is the first of a take's checks. A take in its
+/// taker's own name is the take that makes it so, and attends.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where the chain is not known; [`Stop::Fault`] for a chain that is another
 /// principal's, or whose registration covers another seat.
-fn seated(
+fn attending(
     made: &Made,
     take: &Take,
     principal: &Principal,

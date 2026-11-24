@@ -744,6 +744,8 @@ def answer(w, principal, ref, kind="answer", as_seat=None):
     apply_due(w, {("principal", principal), ref})
     if ref in w.sets:
         return _answer_ask(w, principal, w.sets[ref], kind, as_seat)
+    if as_seat is not None:
+        attends(w, principal, as_seat)                # §8.1: the seat again, before the task's own checks
     t = w.tasks[ref]
     if not t["open"]:                                  # late: recorded as evidence, and counts for nothing
         if principal not in [x["principal"] for x in t["custody"]] and _binding(w, principal, t["to"]) is None:
@@ -792,10 +794,13 @@ def _answer_ask(w, principal, s, kind, as_seat=None):
     return w
 
 
-def complete(w, principal, tid):
-    """A completion report on work that was taken on."""
+def complete(w, principal, tid, as_seat=None):
+    """A completion report on work that was taken on. Made as a seat, it checks that seat again once what fell due
+    on its way is recorded, before the task's own checks (§8.1)."""
     w = w.clone()
     apply_due(w, {("principal", principal), tid})
+    if as_seat is not None:
+        attends(w, principal, as_seat)
     t = w.tasks[tid]
     c = _custodian(t)
     if not t["open"]:                                  # the set closed first: recorded, and counts for nothing

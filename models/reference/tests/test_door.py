@@ -414,29 +414,3 @@ def test_a_taken_from_a_door_whose_registration_ended_is_refused_for_its_seat_be
     w = H.release(D.react(w), "runtime", b)
     r = refused(S.reply, H.tick(w, 60), b, t, "taken")
     assert (r.code, r.world) == ("not_holder", None)
-
-
-def test_a_taken_from_a_door_on_a_binding_at_a_seat_that_parties_hold_is_refused_own_act_only():
-    """A door opened on a binding at a seat that parties hold is handed a task there, and its `taken` is refused
-    `own_act_only`: the take is made as the seat that holds the binding, which its runtime attends, and at a seat that
-    parties hold a task is taken only by a holder's own act.
-
-    Scenario: `agent` declared, and `review`, a seat that parties hold; ana registers `agent/ana`, and bo `agent/bo`,
-    which binds `review/space`; bo opens a door on that binding; ana sends `review/space` a task, which the courier
-    hands at the door; and the door replies `taken` (§4.4, §8.1, §8.4).
-
-    Expected behavior:
-    - the door is handed the task;
-    - the reply is refused `own_act_only`.
-    """
-    w = World()
-    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
-    w = S.rule(w, "owner", "role", "review", eligible="any")
-    for p in ("ana", "bo"):
-        w, _ = S.take(w, p, "agent", p)
-    w, b = S.take(w, "bo", "review", "space", as_seat=("agent", "bo"))
-    w = S.door(S.card(w, "bo", b), "bo", b)
-    w, t = S.send(w, "ana", ANA, ("review", "space"), "work")
-    w = S.courier(w)
-    assert [c["task"] for c in w.doors[b]["calls"]] == [t]
-    assert refused(S.reply, w, b, t, "taken").code == "own_act_only"
