@@ -302,18 +302,6 @@ def test_a_detached_copy_that_completes_after_the_close_is_not_counted_and_the_s
 
 # ---- a refusal that lands its take, a cancel or an amend under a line, a joined message, no copies, an addition to
 # copies, and the endings of copies with no line (§4.3, §4.5, §4.7) ----
-def a_review_seat():
-    """Under no line of §6.7: `review/space` of two places, held by p1 and p2, each as its own agent's seat."""
-    w = S.space(**NO_LINES)
-    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
-    w = S.rule(w, "owner", "role", "review", places=2, eligible="any")
-    w, _ = S.take(w, "asker", "agent", "asker")
-    for p, k in (("p1", "k1"), ("p2", "k2")):
-        w, _ = S.take(w, p, "agent", k)
-        w, _ = S.take(w, p, "review", "space", as_seat=("agent", k))
-    return w
-
-
 def refused(fn, *a, **kw):
     """The refusal an act meets."""
     with pytest.raises(Refused) as r:
@@ -361,7 +349,7 @@ def test_a_cancel_naming_the_message_of_copies_under_a_line_cancels_their_set():
     - the set reads `canceled`;
     - each copy reads `canceled`, with the detail `at the close`.
     """
-    w = a_review_seat()
+    w = team_of_three(n=2)
     w, s = S.send(w, "asker", ASKER, SEAT, "two looks", copies=2, line={"n": "all"})
     m, (t1, t2) = w.sets[s]["message"], w.sets[s]["copies"]
     before = len(w.entries)
@@ -385,7 +373,7 @@ def test_an_amend_of_a_copy_under_a_line_is_refused_as_a_cancel_of_it_is():
     - the amend is refused `cancel_the_root`;
     - the copy still reads the deadline 100, at generation 1.
     """
-    w = a_review_seat()
+    w = team_of_three(n=2)
     w, s = S.send(w, "asker", ASKER, SEAT, "two looks", copies=2, line={"n": "all"}, deadline=100)
     t1, _ = w.sets[s]["copies"]
     assert code(S.amend, w, "asker", t1, 200, as_seat=ASKER) == "cancel_the_root"
@@ -406,7 +394,7 @@ def test_a_joined_message_that_states_copies_or_a_line_is_refused():
     - the task has no joined message.
     """
     bo = ("agent", "bo")
-    w = a_review_seat()
+    w = team_of_three(n=2)
     w, _ = S.take(w, "bo", "agent", "bo")
     w, t = S.send(w, "asker", ASKER, bo, "a task")
     codes = [code(S.send, w, "asker", ASKER, bo, "more", about=t, **stated)
@@ -425,7 +413,7 @@ def test_a_send_of_no_copies_is_refused():
     - the send is refused `no_copies`;
     - the refusal leaves no entry.
     """
-    w = a_review_seat()
+    w = team_of_three(n=2)
     r = refused(S.send, w, "asker", ASKER, SEAT, "none", copies=0)
     assert r.code == "no_copies"
     assert (r.world or w).entries == w.entries
@@ -442,7 +430,7 @@ def test_an_addition_to_a_set_of_copies_is_refused():
     - the addition is refused `not_an_ask`;
     - the set still reads no expected set.
     """
-    w = a_review_seat()
+    w = team_of_three(n=2)
     w, s = S.send(w, "asker", ASKER, SEAT, "two looks", copies=2, line={"n": "all"})
     assert code(S.ask, w, "asker", ASKER, add_to=s, members=[("agent", "k1")]) == "not_an_ask"
     assert S.read(w, {"set": s})["expected"] is None
@@ -460,7 +448,7 @@ def test_each_ending_of_copies_with_no_line_is_served_to_their_sender_apart():
     - after the first answer, the sender's head holds one `ending`, the first copy's;
     - after the second, it holds two, the first copy's and then the second's.
     """
-    w = a_review_seat()
+    w = team_of_three(n=2)
     w, (t1, t2) = S.send(w, "asker", ASKER, SEAT, "two looks", copies=2)
 
     def endings(w):

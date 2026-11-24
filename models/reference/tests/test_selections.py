@@ -7,7 +7,6 @@ from kernel import holds as H, surface as S, tasks as T
 from kernel.entry import brief, stated
 from kernel.props import check
 from kernel.world import Refused, World
-from record.walk import NO_LINES
 
 ASKER = ("agent", "eli")
 
@@ -70,15 +69,6 @@ def test_a_selection_past_its_cap_is_refused_whole():
 
 
 # ---- a selection of no seats, copies on a selection, and a selection in a capacity or about a fact (§2, §4.7) ----
-def a_fleet_through_the_surface():
-    """Under no line of §6.7: `agent` declared; eli and p1 to p3 attend their own seats."""
-    w = S.space(**NO_LINES)
-    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
-    for p, k in (("eli", "eli"), ("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
-        w, _ = S.take(w, p, "agent", k)
-    return w
-
-
 def test_a_send_to_a_selection_of_no_seats_is_refused():
     """A send to a selection that names no seat is refused, and opens nothing.
 
@@ -89,7 +79,7 @@ def test_a_send_to_a_selection_of_no_seats_is_refused():
     - the send is refused `empty_selection`;
     - the refusal leaves no entry.
     """
-    w = a_fleet_through_the_surface()
+    w = fleet(n=3)
     r = refused(S.send, w, "eli", ASKER, [], "to nobody")
     assert r.code == "empty_selection"
     assert (r.world or w).entries == w.entries
@@ -106,7 +96,7 @@ def test_a_selection_that_states_copies_is_refused():
     - each send is refused `copies_on_a_selection`;
     - neither refusal leaves an entry.
     """
-    w = a_fleet_through_the_surface()
+    w = fleet(n=3)
     left = []
     for copies in (2, 0):
         r = refused(S.send, w, "eli", ASKER, [("agent", "k1"), ("agent", "k2")], "copies", copies=copies)
@@ -133,7 +123,7 @@ def test_a_send_to_a_selection_in_a_capacity_is_admitted_in_that_capacity():
     - the send at 300 is refused `capacity_ended`, and the hold's lapse at 160 is recorded on its way.
     """
     k1, k2 = ("agent", "k1"), ("agent", "k2")
-    w = a_fleet_through_the_surface()
+    w = fleet(n=3)
     w = S.rule(w, "owner", "role", "lock", eligible="any", lease=100, keepalive=False)
     w, hold = S.take(w, "eli", "lock", "x", as_seat=ASKER)
     w = S.tick(w, 60)
@@ -163,7 +153,7 @@ def test_a_send_to_a_selection_about_a_fact_is_refused():
     - the task has no joined message.
     """
     k1, k2 = ("agent", "k1"), ("agent", "k2")
-    w = a_fleet_through_the_surface()
+    w = fleet(n=3)
     w, t = S.send(w, "eli", ASKER, k1, "a task")
     codes = [refused(S.send, w, "eli", ASKER, [k1, k2], "about it", about=about).code for about in (t, "t99")]
     assert codes == ["about_on_a_selection", "about_on_a_selection"]

@@ -101,6 +101,14 @@ def recorded_under(w, principal, as_seat, id):
     return w.ids.get((principal, as_seat, id)) if id else None
 
 
+def _in_capacity(w, capacity, as_seat):
+    """§2, §8.1 step 5: a send in a capacity names a live hold of the seat it is made as; one under a hold that has
+    ended is refused, a send to one seat or to a selection alike."""
+    if capacity and (capacity not in w.bindings or not w.bindings[capacity]["live"]
+                     or w.bindings[capacity]["holder"] != as_seat):
+        w.refuse("capacity_ended")
+
+
 def judge_send(w, principal, as_seat, to, content, id=None, copies=1, line=None, deadline=None, about=None,
                gate=None, capacity=None, default="stop", rest="cancel", reply_by=None, asserted=None, parent=None,
                turn=None, expires=None, budgeted=False, budget_part=None):
@@ -124,9 +132,7 @@ def judge_send(w, principal, as_seat, to, content, id=None, copies=1, line=None,
     if about is not None and about not in w.tasks and about not in w.sets and about not in w.messages:
         # §4.3: a message is about a task, a set or a message; about any other fact, or one that does not exist, refused
         w.refuse("no_such_fact" if _kind(w, about) is None else "not_a_thread", about=about)
-    if capacity and (capacity not in w.bindings or not w.bindings[capacity]["live"]
-                     or w.bindings[capacity]["holder"] != as_seat):   # §8.1 step 5: a live hold of the seat acted as
-        w.refuse("capacity_ended")                    # an act under a hold that has ended is refused
+    _in_capacity(w, capacity, as_seat)
     joins = False                                     # a message joins a task only by one of its parties, to the other
     if about and w.sw["message_kind"] and about in w.tasks and w.tasks[about]["open"]:
         side = _party(w, w.tasks[about], principal, as_seat)
@@ -525,9 +531,7 @@ def send_each(w, principal, as_seat, seats, content, line=None, deadline=None, d
         if seat[0] not in w.roles:
             from .names import nearest
             w.refuse("undeclared", name=seat[0], candidates=nearest(seat[0], w.roles))
-    if capacity and (capacity not in w.bindings or not w.bindings[capacity]["live"]
-                     or w.bindings[capacity]["holder"] != as_seat):   # §8.1 step 5: a live hold of the seat acted as
-        w.refuse("capacity_ended")
+    _in_capacity(w, capacity, as_seat)
     if about is not None:                                # a joined message joins one task, and a selection opens many
         w.refuse("about_on_a_selection")
     if len(set(seats)) != len(seats):
