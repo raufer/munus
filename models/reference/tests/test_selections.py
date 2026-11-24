@@ -116,20 +116,21 @@ def test_a_selection_that_states_copies_is_refused():
 
 def test_a_send_to_a_selection_in_a_capacity_is_admitted_in_that_capacity():
     """A send to a selection that names a capacity is admitted as a send to one seat is: its entry is made in that
-    capacity, it is work under that hold, and an ended hold is no capacity.
+    capacity, it is work under that hold, what has fallen due on the hold is applied first, and an ended hold is no
+    capacity.
 
     Scenario: under no line of §6.7, `lock` declared with one place and a lease of 100 that work renews; eli attends
     `agent/eli` and holds `lock/x` as that seat; at 60 eli sends as `agent/eli`, in the capacity of that hold, to
-    `agent/k1` and `agent/k2`; the courier passes at 120; then eli releases the hold and sends in it again (§2: an act
-    may name a capacity, another seat that the seat it acts as holds, which must be live; §3.2: work renews a lease;
-    §4.7).
+    `agent/k1` and `agent/k2`; the courier passes at 120; at 300, with no pass of the courier since, eli sends in the
+    hold again (§2: an act may name a capacity, another seat that the seat it acts as holds, which must be live; §3.2:
+    work renews a lease; §4.7; §8.1, step 4: an act applies first what is due on the facts it names).
 
     Expected behavior:
     - the send is admitted, and its one entry names its message and a task at each address, its author eli as
       `agent/eli` in the capacity of the hold;
     - each task waits at its address;
     - at 120 the hold is still live, its lease renewed by the send;
-    - the send in the released hold is refused `capacity_ended`.
+    - the send at 300 is refused `capacity_ended`, and the hold's lapse at 160 is recorded on its way.
     """
     k1, k2 = ("agent", "k1"), ("agent", "k2")
     w = a_fleet_through_the_surface()
@@ -144,8 +145,9 @@ def test_a_send_to_a_selection_in_a_capacity_is_admitted_in_that_capacity():
         [(k1, "waiting"), (k2, "waiting")]
     w = S.courier(S.tick(w, 60))
     assert S.read(w, {"hold": hold})["live"]
-    w = S.release(w, "eli", hold, as_seat=ASKER)
-    assert refused(S.send, w, "eli", ASKER, [k1, k2], "again", capacity=hold).code == "capacity_ended"
+    r = refused(S.send, S.tick(w, 180), "eli", ASKER, [k1, k2], "again", capacity=hold)
+    assert (r.code, [(brief(e), e["due"]) for e in r.world.entries[len(w.entries):]]) == \
+        ("capacity_ended", [(("end", hold, "lapsed"), 160)])
 
 
 def test_a_send_to_a_selection_about_a_fact_is_refused():
