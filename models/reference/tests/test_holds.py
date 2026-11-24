@@ -564,27 +564,30 @@ def test_a_heartbeat_on_a_binding_is_taken_from_any_principal_that_attends_the_s
     of 100 seconds that work or a heartbeat breaks. ana and bo each register `agent/k1`, and cy `agent/cy`; ana binds
     `lock/x` as `agent/k1`, and registers `runner/r1`. At 60 seconds bo, who attends `agent/k1` and did not take the
     binding, sends a heartbeat that names it, and one that names ana's registration of `runner/r1`; the courier
-    passes at 120 seconds. At 150 seconds cy, who attends no seat that holds the binding, sends a heartbeat that names
-    it, and the courier passes at 170 seconds (§3.1, §3.2).
+    passes at 120 seconds. Then ana releases her registration of `agent/k1`, which bo still attends. At 150 seconds cy,
+    who attends no seat that holds the binding, and ana, who took it and no longer attends its seat, each send a
+    heartbeat that names it, and the courier passes at 170 seconds (§3.1, §3.2).
 
     Expected behavior:
     - at 120 seconds the binding is live, 60 after bo's heartbeat;
     - at 120 seconds ana's registration of `runner/r1` has lapsed, due at 100, which bo's heartbeat did not renew;
-    - at 170 seconds the binding has lapsed, due at 160, 100 after bo's heartbeat.
+    - at 170 seconds the binding has lapsed, due at 160, 100 after bo's heartbeat: neither cy's nor ana's renewed it.
     """
     w = S.space()
     w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", places=2)
     w = S.rule(w, "owner", "role", "lock", eligible="any", lease=100)
     w = S.rule(w, "owner", "role", "runner", scope="key", eligible="any", lease=100)
+    regs = {}
     for p, point in (("ana", "k1"), ("bo", "k1"), ("cy", "cy")):
-        w, _ = S.take(w, p, "agent", point)
+        w, regs[p] = S.take(w, p, "agent", point)
     w, b = S.take(w, "ana", "lock", "x", as_seat=K1)
     w, runner = S.take(w, "ana", "runner", "r1")
     w = S.courier(S.tick(S.heartbeat(S.heartbeat(S.tick(w, 60), "bo", b), "bo", runner), 60))
     ended = ("live", "ended", "ended_at")
     assert S.read(w, {"hold": b})["live"]
     assert {k: S.read(w, {"hold": runner})[k] for k in ended} == {"live": False, "ended": "lapsed", "ended_at": 100}
-    w = S.courier(S.tick(S.heartbeat(S.tick(w, 30), "cy", b), 20))
+    w = S.release(w, "ana", regs["ana"], as_seat=K1)
+    w = S.courier(S.tick(S.heartbeat(S.heartbeat(S.tick(w, 30), "cy", b), "ana", b), 20))
     assert {k: S.read(w, {"hold": b})[k] for k in ended} == {"live": False, "ended": "lapsed", "ended_at": 160}
 
 
@@ -676,6 +679,26 @@ def test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing(
     """
     w, b, t = under_review()
     w = S.courier(S.tick(on_the_task(S.tick(w, 100), act, t), 10))
+    read = S.read(w, {"hold": b})
+    assert (read["live"], read["ended"], read["ended_at"]) == (False, "lapsed", 100)
+
+
+@pytest.mark.parametrize("act", ["answer", "completion report", "refuse", "release", "take of the amendment"])
+def test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing(act):
+    """An act on a task made at the very instant the lease of the binding it is made under runs out is no work: the
+    lease has run out at that instant, and the binding has ended then.
+
+    Scenario: ana and bo attend their agents' seats, and `review` is declared with a lease of 100 seconds that work
+    breaks; bo's seat binds `review/space` at 0. ana sends a task there, which bo takes as `agent/bo` at once, and at
+    50 seconds she offers an earlier deadline for it. At 100 seconds, with no courier since, bo makes one act on the
+    task as `agent/bo`, admitted or refused, and the courier passes at 160 seconds (§3.2, §5). What varies is the act:
+    an answer, a completion report, a refuse, a release, or a take of the amendment offered.
+
+    Expected behavior:
+    - the binding has ended `lapsed` at 100 seconds, whichever the act.
+    """
+    w, b, t = under_review()
+    w = S.courier(S.tick(on_the_task(S.tick(w, 50), act, t), 60))
     read = S.read(w, {"hold": b})
     assert (read["live"], read["ended"], read["ended_at"]) == (False, "lapsed", 100)
 
