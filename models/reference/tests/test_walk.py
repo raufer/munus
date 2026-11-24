@@ -186,23 +186,24 @@ def state(steps):
     return w
 
 
-def test_a_heartbeat_on_a_binding_from_one_that_attends_its_seat_and_did_not_take_it_is_known():
-    """A heartbeat on a binding from a principal that attends its seat and did not take it is a known difference.
+def test_a_heartbeat_on_a_binding_from_one_that_attends_its_seat_and_did_not_take_it_is_walked():
+    """A heartbeat on a binding from a principal that attends its seat and did not take it is walked, as one from
+    the principal that took it is.
 
     Scenario: `agent` of two places and `review` declared; p1 and p2 each register `agent/k1`, and p1 binds
     `review/space` as `agent/k1`; then a heartbeat on that binding from p2, who attends the seat and did not take it,
     and one from p1, who took it (§3.1).
 
     Expected behavior:
-    - p2's heartbeat is known, by the clause of §3.1;
-    - p1's is not.
+    - p2's heartbeat is not known;
+    - nor is p1's.
     """
     w = state([rule("agent", {"scope": "key", "eligible": "any", "places": 2}), rule("review", {"eligible": "any"}),
                take("p1", "agent/k1"), take("p2", "agent/k1"), take("p1", "review/space", "agent/k1")])
     binding = next(k for k, b in w.bindings.items() if not isinstance(b["holder"], str))
     beat = {"do": "signal", "signal": "heartbeat", "hold": binding}
 
-    assert WALK.known(w, dict(beat, by="p2")) == WALK.HEARTBEAT
+    assert WALK.known(w, dict(beat, by="p2")) is None
     assert WALK.known(w, dict(beat, by="p1")) is None
 
 
@@ -575,10 +576,10 @@ def test_a_send_or_a_take_refused_for_its_seat_is_walked_whatever_falls_due_on_i
     assert WALK.known(w, dict(take("p2", "lock/x", "agent/k1"), incarnation=0)) is None
 
 
-def test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_known():
-    """An answer naming a set of copies, or an ask as no member, made as a seat its author does not attend, is a known
-    difference; the same answer of copies by the principal that attends that seat is walked, and so is an answer of an
-    ask as a member, before its deadline and at it, which the model refuses before anything is brought up to date.
+def test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_walked():
+    """An answer naming a set of copies, or an ask as no member, made as a seat its author does not attend, is walked,
+    as the same answer of copies by the principal that attends that seat is, and an answer of an ask as a member,
+    before its deadline and at it: the model and the text refuse each before anything is brought up to date.
 
     Scenario: `agent` and `review`, a seat of two places, declared; p1 registers `agent/k1` and binds `review/space`
     as it, and p2 registers `agent/k2`; p2 sends `x` to `review/space` in two copies under the line `k_of_n(1)`, which
@@ -590,10 +591,10 @@ def test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_kno
     `not_asked`).
 
     Expected behavior:
-    - p1's answer of copies, as a seat p1 does not attend, is known, by the clause of §8.1, step 3;
-    - p2's, as the seat p2 attends, is not;
-    - p2's answer of the ask as `agent/k1` is not known, and as `agent/k9` is known, by the same clause;
-    - p2's answer of the ask as `agent/k1` at 100 is not known.
+    - p1's answer of copies, as a seat p1 does not attend, is not known;
+    - nor is p2's, as the seat p2 attends;
+    - nor is p2's answer of the ask as `agent/k1`, nor as `agent/k9`;
+    - nor is p2's answer of the ask as `agent/k1` at 100.
     """
     w = state([rule("agent", {"scope": "key", "eligible": "any"}), rule("review", {"places": 2}),
                take("p1", "agent/k1"), take("p1", "review/space", "agent/k1"), take("p2", "agent/k2"),
@@ -607,10 +608,10 @@ def test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_kno
     late, _ = DM.step(asked, {"do": "time", "advance": 100})
     of_the_ask = {"do": "act", "act": "answer", "by": "p2", "to": next(iter(asked.sets))}
 
-    assert WALK.known(w, dict(answer, by="p1")) == WALK.ANSWER_SET
+    assert WALK.known(w, dict(answer, by="p1")) is None
     assert WALK.known(w, dict(answer, by="p2")) is None
     assert WALK.known(asked, dict(of_the_ask, **{"as": "agent/k1"})) is None
-    assert WALK.known(asked, dict(of_the_ask, **{"as": "agent/k9"})) == WALK.ANSWER_SET
+    assert WALK.known(asked, dict(of_the_ask, **{"as": "agent/k9"})) is None
     assert WALK.known(late, dict(of_the_ask, **{"as": "agent/k1"})) is None
 
 
@@ -637,11 +638,11 @@ def test_a_step_whose_answer_made_a_message_no_entry_names_is_walked_as_a_send_s
     assert WALK.known(sent, answer) is None
 
 
-def test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_known_and_a_take_and_a_report_on_work_are_not():
+def test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_walked_as_a_take_and_a_report_on_work_are():
     """An answer, a completion report, a refuse, a release and a take of an amendment, made under the hold of the
-    task's seat where that hold's role states a lease work breaks, are each a known difference; a take of the task and
-    a report on work, which the model counts as work, are not, nor is a refused act or a completion once the task has
-    ended, and nor is any of them under a hold of no lease, or of a lease presence breaks.
+    task's seat where that hold's role states a lease work breaks, are each walked, since the model counts each as
+    work as the text does; so are a take of the task and a report on work, a refused act and a completion once the
+    task has ended, and each of them under a hold of no lease, or of a lease presence breaks.
 
     Scenario: `agent` declared, and `review` with a lease of 100 seconds; p1 registers `agent/k1` and binds
     `review/space` as that seat, and p2 registers `agent/k2` and sends `x` to `review/space`, which p1 takes, and whose
@@ -652,9 +653,9 @@ def test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_known_and_a_ta
     Each act is p1's, as `agent/k1`.
 
     Expected behavior:
-    - under the binding and under the registration, each of the five is known, by the clause of §3.2;
-    - under each, p1's take of the task before he holds it, his report on work, his refused refuse and his late
-      completion are not;
+    - under the binding and under the registration, none of the five is known;
+    - under each, nor are p1's take of the task before he holds it, his report on work, his refused refuse and his
+      late completion;
     - under the binding of no lease, and of a lease presence breaks, none of the nine is known.
     """
     def held(agent, review, to):
@@ -683,7 +684,7 @@ def test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_known_and_a_ta
     unleased = held(key, {"eligible": "any"}, "review/space")
     present = held(key, {"eligible": "any", "lease": 100, "by_presence": True}, "review/space")
 
-    assert bound == ([WALK.WORK] * 5, [None] * 4)
-    assert registered == ([WALK.WORK] * 5, [None] * 4)
+    assert bound == ([None] * 5, [None] * 4)
+    assert registered == ([None] * 5, [None] * 4)
     assert unleased == ([None] * 5, [None] * 4)
     assert present == ([None] * 5, [None] * 4)

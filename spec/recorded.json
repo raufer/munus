@@ -1891,6 +1891,13 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_a_heartbeat_on_a_binding_is_taken_from_any_principal_that_attends_the_seat_that_holds_it",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_heartbeat_on_a_binding_is_taken_from_any_principal_that_attends_the_seat_that_holds_it": 19
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_a_hold_ends_at_its_term_where_its_term_ran_out_before_its_lease",
   "status": "recorded",
   "vectors": {
@@ -1994,6 +2001,13 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_a_refused_act_on_a_task_renews_nothing",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_refused_act_on_a_task_renews_nothing": 13
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_a_resource_refuses_a_mark_of_a_generation_older_than_one_it_has_seen",
   "status": "recorded",
   "vectors": {
@@ -2043,10 +2057,127 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing[answer]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing_answer_": 11
+  },
+  "left_out": [
+   "path 1 of 1: cut before its step 12: step 12 (surface.tick) leaves another state through the surface (bindings, entries, outside, rev, tasks)"
+  ]
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing[completion report]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing_completion_report_": 11
+  },
+  "left_out": [
+   "path 1 of 1: cut before its step 12: step 12 (surface.tick) leaves another state through the surface (bindings, entries, outside, rev, tasks)"
+  ]
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing[refuse]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing_refuse_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing[release]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing_release_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing[take of the amendment]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing_take_of_the_amendment_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing[answer]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing_answer_": 11
+  },
+  "left_out": [
+   "path 1 of 1: cut before its step 12: step 12 (surface.tick) leaves another state through the surface (bindings, entries, outside, rev, tasks)"
+  ]
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing[completion report]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing_completion_report_": 11
+  },
+  "left_out": [
+   "path 1 of 1: cut before its step 12: step 12 (surface.tick) leaves another state through the surface (bindings, entries, outside, rev, tasks)"
+  ]
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing[refuse]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing_refuse_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing[release]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing_release_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing[take of the amendment]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing_take_of_the_amendment_": 13
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_an_act_on_a_task_brings_up_to_date_the_binding_it_is_made_under",
   "status": "recorded",
   "vectors": {
    "test_holds__test_an_act_on_a_task_brings_up_to_date_the_binding_it_is_made_under": 8
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under[answer]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under_answer_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under[completion report]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under_completion_report_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under[refuse]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under_refuse_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under[release]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under_release_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under[take of the amendment]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_by_its_holder_is_work_that_renews_the_lease_of_the_binding_it_is_made_under_take_of_the_amendment_": 13
   }
  },
  {
@@ -7147,7 +7278,7 @@
   "reason": "calls `wakes.serve_notice`: serves a subscription's notice the model has no subscription for"
  },
  {
-  "test": "tests/test_walk.py::test_a_heartbeat_on_a_binding_from_one_that_attends_its_seat_and_did_not_take_it_is_known",
+  "test": "tests/test_walk.py::test_a_heartbeat_on_a_binding_from_one_that_attends_its_seat_and_did_not_take_it_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -7232,12 +7363,12 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_known",
+  "test": "tests/test_walk.py::test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_known_and_a_take_and_a_report_on_work_are_not",
+  "test": "tests/test_walk.py::test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_walked_as_a_take_and_a_report_on_work_are",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -8155,6 +8286,20 @@
   "status": "recorded",
   "vectors": {
    "test_which_refusal__test_an_addition_is_refused_for_what_it_names_before_whose_it_is": 9
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_an_answer_naming_a_set_as_a_seat_its_author_does_not_attend_or_as_none_is_refused_for_the_set",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_an_answer_naming_a_set_as_a_seat_its_author_does_not_attend_or_as_none_is_refused_for_the_set": 11
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refused_for_the_set",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refused_for_the_set": 12
   }
  },
  {
