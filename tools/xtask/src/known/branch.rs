@@ -199,7 +199,9 @@ pub fn at_base(
 /// Returns the text at `from` of each of `wanted` that the commit holds, as `(path, text)`, as
 /// [`at_base`] does, in two programs a batch where it runs one a path: `git ls-tree -l` gives
 /// each blob's size, and one `git show` prints the blobs one after another, which the sizes
-/// split.
+/// split. It stands beside [`at_base`], which reads a file or two for `KNOWN-001`, `TEST-016`
+/// and the floor, because the stage `replay` reads hundreds of vectors at once, where a program
+/// a path takes some 50 ms each.
 ///
 /// # Errors
 ///

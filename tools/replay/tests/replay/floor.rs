@@ -70,7 +70,7 @@ fn a_named_vector_now_out_of_scope_is_one_finding_and_a_failed_one_gets_no_secon
     ]);
     let text = file(&named);
 
-    let found = floor::findings("spec/passed.txt", &text, &run(), "spec/vectors", &kit());
+    let found = floor::findings("spec/passed.txt", &text, &run(), &kit());
 
     assert_eq!(
         found,
@@ -94,7 +94,7 @@ fn a_named_vector_now_out_of_scope_is_one_finding_and_a_failed_one_gets_no_secon
 fn a_vector_that_passes_unnamed_is_one_finding_and_a_named_one_that_passes_is_none() {
     let text = file(&PASSING[..4]);
 
-    let found = floor::findings("spec/passed.txt", &text, &run(), "spec/vectors", &kit());
+    let found = floor::findings("spec/passed.txt", &text, &run(), &kit());
 
     assert_eq!(
         found,
@@ -137,7 +137,7 @@ fn a_name_of_no_vector_is_one_finding_at_its_line_and_a_name_of_a_vector_given_i
     ]);
     let text = file(&named);
 
-    let found = floor::findings("spec/passed.txt", &text, &run(), "spec/vectors", &kit());
+    let found = floor::findings("spec/passed.txt", &text, &run(), &kit());
 
     assert_eq!(
         found,
@@ -169,13 +169,7 @@ fn a_run_over_some_of_the_kit_judges_the_names_of_the_rest_by_the_kit_alone() {
     let mut named = PASSING.to_vec();
     named.push("a-message-sent-and-read");
 
-    let found = floor::findings(
-        "spec/passed.txt",
-        &file(&named),
-        &one,
-        "spec/vectors/a-send-and-its-reads.jsonl",
-        &kit(),
-    );
+    let found = floor::findings("spec/passed.txt", &file(&named), &one, &kit());
 
     assert_eq!(found, [no_vector(10, "a-message-sent-and-read")]);
 }
@@ -222,13 +216,7 @@ fn the_file_written_keeps_each_name_of_a_vector_given_adds_each_that_passed_and_
         ["a-message-sent-and-read", "a-send-and-its-reads.jsonl"]
     );
     assert_eq!(
-        floor::findings(
-            "spec/passed.txt",
-            &after.text,
-            &vectors,
-            "spec/vectors",
-            &kit()
-        ),
+        floor::findings("spec/passed.txt", &after.text, &vectors, &kit()),
         [
             "[replay] spec/passed.txt:12: The vector `out-of-scope-at-a-read-not-built` passed, and is now out of scope at step 1 read {\"seat\": \"agent/ana\"}, where `read seat` is not built. — fix: Mend the kernel so that the vector passes again; a vector that passed stays passed."
         ]
@@ -303,7 +291,7 @@ fn a_floor_left_by_a_renamed_vector_breaks_until_it_is_written_and_then_gives_no
     named.push("a-message-sent-and-read");
     let left = file(&named);
 
-    let found = floor::findings("spec/passed.txt", &left, &vectors, "spec/vectors", &kit());
+    let found = floor::findings("spec/passed.txt", &left, &vectors, &kit());
     let after = floor::written(&left, &vectors, &kit());
 
     assert_eq!(
@@ -315,13 +303,7 @@ fn a_floor_left_by_a_renamed_vector_breaks_until_it_is_written_and_then_gives_no
     );
     assert_eq!(after.text, file(&PASSING));
     assert_eq!(
-        floor::findings(
-            "spec/passed.txt",
-            &after.text,
-            &vectors,
-            "spec/vectors",
-            &kit()
-        ),
+        floor::findings("spec/passed.txt", &after.text, &vectors, &kit()),
         Vec::<String>::new()
     );
 }

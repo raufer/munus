@@ -2,8 +2,9 @@
 //! The conformance kit: every vector under `spec/vectors/`, replayed against
 //! the kernel's driver by the tool `replay`, as `cargo run -p replay` starts
 //! it in the build that the tests made, held to the floor under it,
-//! `spec/passed.txt`: the vectors that pass, from which a name leaves only
-//! when no vector holds the steps it passed, and a commit says why.
+//! `spec/passed.txt`: the vectors that pass, from which a pass leaves only
+//! when no vector holds its steps and a commit says why, or when its name
+//! stays held to steps recorded again in place.
 //!
 //! The replayer prints each vector that failed as a finding in the
 //! repository's form, `[replay] path:line: what — fix: how`, and each breach
@@ -18,7 +19,7 @@
 //! a name the floor does not hold, and one that ends is a finding unless the
 //! name stays held to its steps recorded again in place, or a `Test-Change`
 //! trailer names its test. Its note says where the steps of each name that
-//! left went. It reads more than the floor only when it judges a name: the
+//! left went, and which names rest on steps recorded again in place. It reads more than the floor only when it judges a name: the
 //! kit now, and the vectors the change modifies or deletes at the base, in a
 //! few programs ([`branch::blobs_at_base`]).
 //!

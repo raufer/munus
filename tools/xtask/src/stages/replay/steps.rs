@@ -24,8 +24,8 @@ pub struct Recorded {
     /// Its steps, in one canonical text; `None` for a file that holds none.
     pub steps: Option<String>,
     /// The model's test it was recorded from, as `TEST-016` names a test,
-    /// `models/reference/tests/<file>.py::<test>`, its parameters dropped; `None` where its head
-    /// names none.
+    /// `models/reference/tests/<file>.py::<test>`, with its parameters where it has them; `None`
+    /// where its head names none.
     pub test: Option<String>,
 }
 
@@ -52,10 +52,7 @@ pub fn recorded(text: &str) -> Recorded {
     let recorded_from = head
         .get("scenario")
         .and_then(Value::as_str)
-        .map(|scenario| {
-            let function = scenario.split_once('[').map_or(scenario, |(name, _)| name);
-            format!("{MODEL}{function}")
-        });
+        .map(|scenario| format!("{MODEL}{scenario}"));
     head.remove("vector");
     head.remove("scenario");
     let mut steps = String::new();

@@ -149,7 +149,6 @@ fn with_either_decider_put_aside_the_first_vector_is_out_of_scope_and_breaches_t
                 "spec/passed.txt",
                 &floor_text,
                 &[run],
-                "spec/vectors",
                 &floor::Kit {
                     folder: "spec/vectors".to_owned(),
                     names: [FIRST.0.to_owned()].into(),

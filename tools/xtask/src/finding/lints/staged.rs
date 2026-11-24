@@ -180,7 +180,7 @@ registered! {
         /// `replay`.
         Replay => Entry {
             id: "replay",
-            rule: "Every vector of the kit is in its form and replays against the kernel's driver, every vector `spec/passed.txt` names passes, and a name leaves it only when no vector holds the steps it passed and a `Test-Change` trailer names its test.",
+            rule: "Every vector of the kit is in its form and replays against the kernel's driver, every vector `spec/passed.txt` names passes, and a pass leaves it only when no vector holds its steps and a `Test-Change` trailer names its test; a name recorded again in place is held to its new steps, which the model's tests and the read of the change judge.",
             reason: "so that no pass ends unseen",
             fix: Fix::Said("Mend the kernel so that the vector passes again, name the vector that holds its steps, or record the vector again from the model."),
             held: &["tools/xtask/src/stages/replay.rs", "tools/xtask/src/stages/replay/judged.rs"],

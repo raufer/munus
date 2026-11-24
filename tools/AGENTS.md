@@ -26,7 +26,7 @@ Members outside the rows: `xtask` imports nothing of the workspace, `replay` onl
 - **Each tool that `verify` runs has one pin, in one home,** so that a laptop and CI run one version. Held by `PIN-001`.
 - **`cargo xtask gen` alone writes the generated files,** so that one command mends a stale one. Held by `gen` and `OUT-003`.
 - **`verify` rewrites no file, and writes into the tree only what `site/.gitignore` names,** so that a run leaves the checkout as it was: all else lives under `<target>/xtask/`.
-- **`replay` follows the kit's page, and holds a run to `../spec/passed.txt`, which a pass leaves only when no vector holds its steps and a commit says why,** so that no pass ends unseen. Held by `replay/tests/` and the stage `replay`.
+- **`replay` follows the kit's page, and holds a run to `../spec/passed.txt`, which a pass leaves only when no vector holds its steps and a commit says why, or its name holds new steps,** so that no pass ends unseen. Held by `replay/tests/` and the stage `replay`.
 - **`cargo xtask ci` makes every decision of `.github/workflows/ci.yml`,** so that each is code with tests. Held by `xtask/tests/ci/` and `ci`.
 - **`cargo xtask semantic` asks perch the rules of `../.perch/rules/` of a pull request's code, reports each break, and judges each rule over its labelled cases in `../.perch/cases/`,** so that no rule is trusted on the model's own confidence; none gates until its owner approves it. Held by `xtask/tests/semantic/`.
 - **A message says what happened, and its fix what to do, each in full sentences with identifiers in backticks,** so that a finding needs nothing beside it. No "please", "sorry", "illegal", "bad", "soon", "new" or "currently".

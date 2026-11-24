@@ -12,16 +12,28 @@ use crate::fake::{Fake, exits, run};
 /// The model's test the vectors here are recorded from, as a vector's head names it.
 pub const SCENARIO: &str = "tests/test_rows.py::test_every_row[edit]";
 
-/// That test as a `Test-Change` trailer names it.
+/// That test as a `Test-Change` trailer names it, by its function, which answers every case.
 pub const TEST: &str = "models/reference/tests/test_rows.py::test_every_row";
 
-/// The text of a vector named `name`, recorded from [`SCENARIO`], whose one step is an act
-/// `act`.
+/// That test's case as a `Test-Change` trailer names it, which answers that case alone.
+pub const CASE: &str = "models/reference/tests/test_rows.py::test_every_row[edit]";
+
+/// The text of a vector named `name`, recorded from [`SCENARIO`], whose steps are the acts of
+/// `acts`, joined by `+`.
 #[must_use]
-pub fn vector(name: &str, act: &str) -> String {
-    format!(
-        "{{\"vector\":\"{name}\",\"scenario\":\"{SCENARIO}\",\"settings\":{{}}}}\n{{\"step\":1,\"do\":\"act\",\"act\":\"{act}\",\"expect\":{{\"outcome\":\"admitted\"}}}}\n"
-    )
+pub fn vector(name: &str, acts: &str) -> String {
+    let head = format!("{{\"vector\":\"{name}\",\"scenario\":\"{SCENARIO}\",\"settings\":{{}}}}\n");
+    let steps: Vec<String> = acts
+        .split('+')
+        .enumerate()
+        .map(|(at, act)| {
+            format!(
+                "{{\"step\":{},\"do\":\"act\",\"act\":\"{act}\",\"expect\":{{\"outcome\":\"admitted\"}}}}\n",
+                at + 1
+            )
+        })
+        .collect();
+    head + &steps.concat()
 }
 
 /// A floor whose names are `names`, under a line of comment.
@@ -81,9 +93,15 @@ fn fake(kit: &Kit<'_>) -> Fake {
     })
 }
 
-/// One case of a table: the status of `x` in the changed set, the floor now, the kit now and
-/// the trailers.
-type Case<'a> = (&'a str, &'a [&'a str], &'a [(&'a str, &'a str)], &'a str);
+/// One case of a table: the status of `x` in the changed set, the floor now, the kit now, the
+/// trailers and what the note says.
+type Case<'a> = (
+    &'a str,
+    &'a [&'a str],
+    &'a [(&'a str, &'a str)],
+    &'a str,
+    &'a str,
+);
 
 /// The stage's note once it has run, with `findings` finding(s) and no failed tool, and said
 /// `said` of the floor.
@@ -185,7 +203,7 @@ fn a_test_whose_vectors_rotate_with_one_step_changed_ends_a_pass_under_a_name_th
     assert_eq!(
         run.out,
         [format!(
-            "[replay] spec/passed.txt:1: The vector `t.1` was named at the base, and no vector holds its steps now: `spec/vectors/t.1.jsonl` holds steps that another vector held at the base; its test is `{TEST}`, and no commit of the branch carries a `Test-Change` trailer that names it. — fix: Keep its steps under a name the file names, or add the trailer `Test-Change: {TEST} <reason>` to a commit of the branch, saying why the pass ends."
+            "[replay] spec/passed.txt:1: The vector `t.1` was named at the base, and no vector holds its steps now: `spec/vectors/t.1.jsonl` holds steps that another vector held at the base; its test is `{CASE}`, and no commit of the branch carries a `Test-Change` trailer that names it. — fix: Keep its steps under a name the file names, or add the trailer `Test-Change: {CASE} <reason>` to the last paragraph of a commit's message on the branch, saying why the pass ends."
         )]
     );
     assert!(run.err.contains(&note(
@@ -199,7 +217,8 @@ fn a_test_whose_vectors_rotate_with_one_step_changed_ends_a_pass_under_a_name_th
 ///
 /// Scenario: in git, against a base whose floor named `a` and `x`, a table of changes after
 /// which no vector holds the steps of `x` and the floor names `a` alone: `x` deleted, with no
-/// trailer; `x` deleted, with a trailer that names another test; `x` deleted, with a trailer
+/// trailer; `x` deleted, with a trailer that names another test, and with one that names
+/// another case of its test, `test_every_row[view]`; `x` deleted, with a trailer
 /// that names its test and gives no reason; and `x` recorded again in its place with another
 /// act, with no trailer. What varies is the change and the trailers.
 ///
@@ -211,13 +230,20 @@ fn a_pass_that_ends_with_no_trailer_that_names_its_test_is_a_finding() {
     let gone = "its file is gone";
     let none = "no commit of the branch carries a `Test-Change` trailer that names it";
     let keep = format!(
-        "Keep its steps under a name the file names, or add the trailer `Test-Change: {TEST} <reason>` to a commit of the branch, saying why the pass ends"
+        "Keep its steps under a name the file names, or add the trailer `Test-Change: {CASE} <reason>` to the last paragraph of a commit's message on the branch, saying why the pass ends"
     );
     let cases = [
         ("D", "", gone, none, keep.clone()),
         (
             "D",
             "Test-Change: models/reference/tests/test_rows.py::test_other the test moved\n",
+            gone,
+            none,
+            keep.clone(),
+        ),
+        (
+            "D",
+            "Test-Change: models/reference/tests/test_rows.py::test_every_row[view] the row moved\n",
             gone,
             none,
             keep.clone(),
@@ -235,7 +261,7 @@ fn a_pass_that_ends_with_no_trailer_that_names_its_test_is_a_finding() {
             "it was recorded again in its place with other steps, and the file names it no longer",
             none,
             format!(
-                "Name it again, so that it is held to its new steps, or add the trailer `Test-Change: {TEST} <reason>` to a commit of the branch, saying why the pass ends"
+                "Name it again, so that it is held to its new steps, or add the trailer `Test-Change: {CASE} <reason>` to the last paragraph of a commit's message on the branch, saying why the pass ends"
             ),
         ),
     ];
@@ -261,7 +287,7 @@ fn a_pass_that_ends_with_no_trailer_that_names_its_test_is_a_finding() {
         assert_eq!(
             run.out,
             [format!(
-                "[replay] spec/passed.txt:1: The vector `x` was named at the base, and no vector holds its steps now: {why}; its test is `{TEST}`, and {lacks}. — fix: {fix}."
+                "[replay] spec/passed.txt:1: The vector `x` was named at the base, and no vector holds its steps now: {why}; its test is `{CASE}`, and {lacks}. — fix: {fix}."
             )],
             "{status} {trailers}"
         );
@@ -296,7 +322,7 @@ fn a_name_dropped_while_a_vector_still_holds_its_steps_is_a_finding_whatever_tra
     assert_eq!(
         run.out,
         [
-            "[replay] spec/passed.txt:1: The vector `x` was named at the base, and the file names it no longer, while `spec/vectors/x.jsonl` still holds it. — fix: Name it again: a vector that passed stays passed, and a name leaves the file only with its vector."
+            "[replay] spec/passed.txt:1: The vector `x` was named at the base, and the file names it no longer, while `spec/vectors/x.jsonl` still holds it. — fix: Name it again: a vector that passed stays passed, and its pass leaves the file only when no vector holds its steps."
         ]
     );
 }
@@ -352,32 +378,36 @@ fn a_pass_renamed_or_renumbered_under_a_name_the_floor_names_breaks_nothing_and_
 }
 
 /// A pass that ends breaks nothing where its name stays held to its steps recorded again in
-/// place, or where a trailer names its test with a reason, and the note says which.
+/// place, or where a trailer names its test or that case of it with a reason, and the note
+/// says which.
 ///
 /// Scenario: in git, against a base whose floor named `a` and `x`, a table of changes after
 /// which no vector holds the steps of `x`: `x` recorded again in its place with another act and
 /// still named, with no trailer; `x` recorded again in its place and no longer named, with a
-/// trailer that names its test and gives a reason; and `x` deleted, with that trailer. What
-/// varies is the change, the floor and the trailers.
+/// trailer that names its test by its function; and `x` deleted, with a trailer that names its
+/// case, `test_every_row[edit]`. What varies is the change, the floor and the trailers.
 ///
 /// Expected behavior:
 /// - each exits 0 under `verify --base main`, with no finding;
-/// - the first says nothing of `x`; each of the other two notes that the pass of `x` ended and
-///   that a trailer naming its test answers it.
+/// - the first notes that `x` was recorded again in its place and is held to those steps; each
+///   of the other two notes that the pass of `x` ended and that a trailer naming its test
+///   answers it.
 #[test]
 fn a_pass_that_ends_breaks_nothing_held_in_place_or_answered_by_a_trailer_that_names_its_test() {
-    let trailer = format!("Test-Change: {TEST} the row is gone from the text\n");
+    let function = format!("Test-Change: {TEST} the row is gone from the text\n");
+    let case = format!("Test-Change: {CASE} the row is gone from the text\n");
     let answered = format!(
-        "The pass of `x` ended, which a `Test-Change` trailer that names its test `{TEST}` answers: no vector holds its steps."
+        "The pass of `x` ended, which a `Test-Change` trailer that names its test `{CASE}` answers: no vector holds its steps."
     );
+    let held = "`x` was recorded again in its place with other steps, and `spec/passed.txt` names it, so it is held to those steps.".to_owned();
     let in_place: &[(&str, &str)] = &[("a", "rule"), ("x", "send")];
     let cases: [Case<'_>; 3] = [
-        ("M", &["a", "x"], in_place, ""),
-        ("M", &["a"], in_place, &trailer),
-        ("D", &["a"], &[("a", "rule")], &trailer),
+        ("M", &["a", "x"], in_place, "", &held),
+        ("M", &["a"], in_place, &function, &answered),
+        ("D", &["a"], &[("a", "rule")], &case, &answered),
     ];
 
-    for (status, floor_now, now, trailers) in cases {
+    for (status, floor_now, now, trailers, said) in cases {
         let fake = fake(&Kit {
             tracked: &format!("M\0spec/passed.txt\0{status}\0spec/vectors/x.jsonl\0"),
             floor_then: &["a", "x"],
@@ -391,10 +421,49 @@ fn a_pass_that_ends_breaks_nothing_held_in_place_or_answered_by_a_trailer_that_n
 
         assert_eq!(run.exit, Exit::Clean, "{status} {floor_now:?}");
         assert_eq!(run.out, Vec::<String>::new(), "{status} {floor_now:?}");
-        assert_eq!(
-            run.err.iter().any(|line| line.contains(&answered)),
-            !trailers.is_empty(),
-            "{status} {floor_now:?}"
+        assert!(run.err.contains(&note(0, said)), "{status} {floor_now:?}");
+    }
+}
+
+/// A vector split or cut short in its place, and still named, is held to its steps now, and the
+/// note names it.
+///
+/// Scenario: in git, against a base whose floor named `t`, whose steps were a take then a send,
+/// a table of two changes: `t` recorded again with the take alone and a new `t2`, which the
+/// floor does not name, with the send; and `t` cut short to the take alone. The floor still
+/// names `t`; no commit carries a trailer. What varies is the change.
+///
+/// Expected behavior:
+/// - each exits 0 under `verify --base main`, with no finding;
+/// - each notes that `t` was recorded again in its place and is held to those steps.
+#[test]
+fn a_vector_split_or_cut_short_in_its_place_is_held_to_its_steps_now_and_the_note_names_it() {
+    let split: (&str, &[(&str, &str)]) = (
+        "M\0spec/vectors/t.jsonl\0A\0spec/vectors/t2.jsonl\0",
+        &[("t", "take"), ("t2", "send")],
+    );
+    let cut: (&str, &[(&str, &str)]) = ("M\0spec/vectors/t.jsonl\0", &[("t", "take")]);
+
+    for (tracked, now) in [split, cut] {
+        let fake = fake(&Kit {
+            tracked,
+            floor_then: &["t"],
+            then: &[("t", "take+send")],
+            floor_now: &["t"],
+            now,
+            trailers: "",
+        });
+
+        let run = run("verify --base main", &fake);
+
+        assert_eq!(run.exit, Exit::Clean, "{tracked:?}");
+        assert_eq!(run.out, Vec::<String>::new(), "{tracked:?}");
+        assert!(
+            run.err.contains(&note(
+                0,
+                "`t` was recorded again in its place with other steps, and `spec/passed.txt` names it, so it is held to those steps."
+            )),
+            "{tracked:?}"
         );
     }
 }

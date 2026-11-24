@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The floor under the replay: a file that names the vectors that pass, one name a line, beside
-//! the kit's folder `vectors/` ([`folder`]), from which a name leaves only when no vector holds
-//! the steps it passed. A run given the file holds every vector it replayed to it: a vector the
+//! the kit's folder `vectors/` ([`folder`]), from which a pass leaves only when no vector holds
+//! its steps. A run given the file holds every vector it replayed to it: a vector the
 //! file names that is now out of scope is a finding, so that a kernel cannot pass by answering
 //! not built; a vector that passes and that the file does not name is a finding too, so that the
 //! file is always what passes; and so is a name of no vector of the kit, so that a name left by a
@@ -10,8 +10,9 @@
 //! of the rest by the kit alone. The file is written by the replayer itself ([`written`]): each
 //! name it held of a vector given, whatever that vector's result, every vector that passed, and
 //! each name it held of a vector not given that the kit still holds; it drops only a name of no
-//! vector of the kit, and says each. That a name leaves only when no vector holds its steps is
-//! held against the change's base, by the stage `replay` of `cargo xtask verify`.
+//! vector of the kit, and says each. Both take only vectors of the kit ([`outside`]). That a
+//! pass leaves only when no vector holds its steps is held against the change's base, by the
+//! stage `replay` of `cargo xtask verify`.
 //!
 //! A line that opens with `#`, or holds nothing, is no name.
 
@@ -25,7 +26,7 @@ use crate::report::{self, LINT, Replay, Vector};
 pub const HEADER: &str = "# SPDX-License-Identifier: Apache-2.0
 # The vectors of `vectors/` that pass against the kernel's driver, one name a line, in the order
 # of their names. `cargo run -q -p replay -- --write spec/passed.txt spec/vectors` writes it, and a
-# name leaves only with its vector. `cargo xtask verify` holds every vector it names to pass.
+# pass leaves only when no vector holds its steps. `cargo xtask verify` holds each name to pass.
 ";
 
 /// The kit a file of the vectors that pass is held to: the folder beside it and the name of each
@@ -71,15 +72,9 @@ pub fn names(text: &str) -> Vec<(usize, String)> {
 }
 
 /// The findings of a run of `vectors` against the file at `path`, which holds `text`, beside
-/// `kit`; `replayed` is how the vectors were given on the command line, for the fix.
+/// `kit`.
 #[must_use]
-pub fn findings(
-    path: &str,
-    text: &str,
-    vectors: &[Vector],
-    replayed: &str,
-    kit: &Kit,
-) -> Vec<String> {
+pub fn findings(path: &str, text: &str, vectors: &[Vector], kit: &Kit) -> Vec<String> {
     let named = names(text);
     let mut found = Vec::new();
     for vector in vectors {
@@ -99,8 +94,8 @@ pub fn findings(
             Replay::Replayed(Replayed::Passed { .. }) => {
                 if line.is_none() {
                     found.push(format!(
-                        "[{LINT}] {path}:1: The vector `{}` passes, and the file does not name it. — fix: Run `cargo run -q -p replay -- --write {path} {replayed}`, and commit what it writes.",
-                        vector.name
+                        "[{LINT}] {path}:1: The vector `{}` passes, and the file does not name it. — fix: Run `cargo run -q -p replay -- --write {path} {}`, and commit what it writes.",
+                        vector.name, kit.folder
                     ));
                 }
             }
@@ -163,9 +158,7 @@ pub fn written(text: &str, vectors: &[Vector], kit: &Kit) -> Written {
 ///
 /// # Errors
 ///
-/// Returns the refusal, whole, where a vector is not a file of the kit's folder that the folder
-/// holds. A path is compared as written, a relative one read from the folder `from`, each `.`
-/// left out and each `..` taking the folder before it; a link is not followed.
+/// Returns the refusal of [`outside`] where a vector is not the kit's.
 pub fn write(
     path: &str,
     text: &str,
@@ -173,26 +166,7 @@ pub fn write(
     kit: &Kit,
     from: &Path,
 ) -> Result<(String, Vec<String>), String> {
-    let folder = plain(from, Path::new(&kit.folder));
-    let outside: Vec<String> = vectors
-        .iter()
-        .filter(|vector| {
-            let parent = plain(
-                from,
-                Path::new(&vector.path).parent().unwrap_or(Path::new("")),
-            );
-            parent != folder || !kit.names.contains(&vector.name)
-        })
-        .map(|vector| format!("`{}`", vector.path))
-        .collect();
-    if !outside.is_empty() {
-        return Err(format!(
-            "`--write` takes only vectors of the kit, the files of `{}`, and was given {}. — fix: Give `{}`, or files of it.",
-            kit.folder,
-            outside.join(", "),
-            kit.folder
-        ));
-    }
+    outside("--write", vectors, kit, from)?;
     let written = written(text, vectors, kit);
     let notes = written
         .dropped
@@ -205,6 +179,38 @@ pub fn write(
         })
         .collect();
     Ok((written.text, notes))
+}
+
+/// Returns nothing where every vector of `vectors` is a file of `kit`'s folder that the folder
+/// holds, given with `flag`.
+///
+/// # Errors
+///
+/// Returns the refusal, whole, that names each vector that is not. A path is compared as
+/// written, a relative one read from the folder `from`, each `.` left out and each `..` taking
+/// the folder before it; a link is not followed.
+pub fn outside(flag: &str, vectors: &[Vector], kit: &Kit, from: &Path) -> Result<(), String> {
+    let folder = plain(from, Path::new(&kit.folder));
+    let outside: Vec<String> = vectors
+        .iter()
+        .filter(|vector| {
+            let parent = plain(
+                from,
+                Path::new(&vector.path).parent().unwrap_or(Path::new("")),
+            );
+            parent != folder || !kit.names.contains(&vector.name)
+        })
+        .map(|vector| format!("`{}`", vector.path))
+        .collect();
+    if outside.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "`{flag}` takes only vectors of the kit, the files of `{}`, and was given {}. — fix: Give `{}`, or files of it.",
+        kit.folder,
+        outside.join(", "),
+        kit.folder
+    ))
 }
 
 /// The components of `path`, read from `from` where it is relative, each `.` left out and each

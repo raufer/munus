@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The floor held against the change's base: a name leaves it only when no vector holds the
-//! steps it passed, and a commit says why.
+//! The floor held against the change's base: a pass leaves it only when no vector holds its
+//! steps and a commit says why, or when its name stays held to steps recorded again in place.
 //!
 //! Each name the base's floor held whose vector the change modifies or deletes, or that the
 //! floor no longer names, is judged by its steps at the base ([`super::steps`]), whether or not
@@ -13,15 +13,19 @@
 //! 3. no vector holds them: a pass has ended, and that is a finding unless the name's file was
 //!    recorded again in its place (its steps now are not those of another vector the change
 //!    modifies or deletes, so nothing moved in) and the floor still names it, so that the
-//!    replayer holds the name to its new steps; or a `Test-Change` trailer of the branch names
-//!    the name's test at the base, with a reason, which a note then says.
+//!    replayer holds the name to its new steps, which a note says, since those steps may be
+//!    fewer; or a `Test-Change` trailer of the branch names the name's test at the base, with a
+//!    reason, which a note then says. A trailer names the test as `TEST-016` reads one
+//!    ([`named`]): by its parametrised id, which answers that case, or by its function, which
+//!    answers every case of it.
 //!
 //! A name whose vector the base did not hold is not judged: the base's own replay found it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::ci::kept::named::named;
 use crate::finding::Finding;
-use crate::known::branch::{self, Named, Spelling, TEST_CHANGE, Trailer};
+use crate::known::branch::{self, Named, TEST_CHANGE, Trailer};
 use crate::map::table::quoted;
 
 use super::steps::Recorded;
@@ -47,7 +51,8 @@ pub struct Sides<'a> {
 pub struct Judged {
     /// The findings.
     pub findings: Vec<Finding>,
-    /// One sentence for each name that left, or whose pass ended, and holds.
+    /// One sentence for each name that left, whose pass ended, or that rests on steps recorded
+    /// again in its place, and holds.
     pub notes: Vec<String>,
 }
 
@@ -139,14 +144,15 @@ fn ended(
             });
     let in_place = now.is_some() && !moved_in;
     if in_place && sides.floor_now.contains(name) {
+        judged.notes.push(format!(
+            "`{name}` was recorded again in its place with other steps, and `{PASSED}` names it, so it is held to those steps."
+        ));
         return;
     }
-    let named = then.test.as_deref().map(|test| {
-        (
-            test,
-            branch::named(trailers, TEST_CHANGE, test, Spelling::Flat),
-        )
-    });
+    let named = then
+        .test
+        .as_deref()
+        .map(|test| (test, named(trailers, test)));
     if let Some((test, Named::WithReason)) = named {
         judged.notes.push(format!(
             "The pass of `{name}` ended, which a `{TEST_CHANGE}` trailer that names its test `{test}` answers: no vector holds its steps."
@@ -169,11 +175,11 @@ fn ended(
             ),
             if in_place {
                 format!(
-                    "Name it again, so that it is held to its new steps, or add the trailer `{TEST_CHANGE}: {test} <reason>` to a commit of the branch, saying why the pass ends"
+                    "Name it again, so that it is held to its new steps, or add the trailer `{TEST_CHANGE}: {test} <reason>` to the last paragraph of a commit's message on the branch, saying why the pass ends"
                 )
             } else {
                 format!(
-                    "Keep its steps under a name the file names, or add the trailer `{TEST_CHANGE}: {test} <reason>` to a commit of the branch, saying why the pass ends"
+                    "Keep its steps under a name the file names, or add the trailer `{TEST_CHANGE}: {test} <reason>` to the last paragraph of a commit's message on the branch, saying why the pass ends"
                 )
             },
         ),
@@ -203,7 +209,7 @@ fn unnamed(name: &str, held: &[&str], sides: &Sides<'_>) -> Finding {
             &format!(
                 "The vector `{name}` was named at the base, and the file names it no longer, while `{VECTORS}/{name}.jsonl` still holds it"
             ),
-            "Name it again: a vector that passed stays passed, and a name leaves the file only with its vector",
+            "Name it again: a vector that passed stays passed, and its pass leaves the file only when no vector holds its steps",
         );
     }
     let which = if held.len() == 1 { "it" } else { "one of them" };

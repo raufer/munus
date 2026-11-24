@@ -335,7 +335,7 @@ fn a_floor_that_drops_a_name_while_its_vector_is_recorded_is_a_finding() {
     assert_eq!(
         run.out,
         [
-            "[replay] spec/passed.txt:1: The vector `kept` was named at the base, and the file names it no longer, while `spec/vectors/kept.jsonl` still holds it. — fix: Name it again: a vector that passed stays passed, and a name leaves the file only with its vector.",
+            "[replay] spec/passed.txt:1: The vector `kept` was named at the base, and the file names it no longer, while `spec/vectors/kept.jsonl` still holds it. — fix: Name it again: a vector that passed stays passed, and its pass leaves the file only when no vector holds its steps.",
         ]
     );
 }
@@ -407,7 +407,7 @@ fn a_floor_that_drops_a_name_with_its_vector_retired_or_renamed_breaks_nothing()
 /// Expected behavior:
 /// - neither gives a finding.
 #[test]
-fn a_floor_that_keeps_every_name_or_renames_one_no_longer_recorded_breaks_nothing() {
+fn a_floor_that_follows_a_vector_recorded_again_under_another_name_or_names_more_breaks_nothing() {
     let set = |names: &[&str]| -> BTreeSet<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
     };

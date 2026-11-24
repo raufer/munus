@@ -12,7 +12,7 @@
 //! `{"note": "<what>"}` as JSON. `--write` takes only vectors of the kit. The exit is 0 when
 //! no vector failed and nothing breached the file, 1 when one did, and 2 when a path cannot be
 //! read or written, the kit's folder cannot be read, a vector to write is not the kit's, or the
-//! command line is not one it takes.
+//! command line is not one it takes. `--passed` too takes only vectors of the kit.
 //!
 //! `replay --walk FIRST[-LAST] --steps N --record FOLDER`, from the repository's root, walks the
 //! reference model and the kernel from each seed ([`replay::walk`]), and writes each walk to the
@@ -216,19 +216,14 @@ fn run() -> Result<Ran, String> {
                     "`{file}` cannot be read: {error}. — fix: Give the file of the vectors that pass, which `--write` makes."
                 )
             })?;
-            let found = floor::findings(file, &text, &vectors, &command.paths.join(" "), &kit);
-            (found, Vec::new())
+            floor::outside("--passed", &vectors, &kit, &started()?)?;
+            (floor::findings(file, &text, &vectors, &kit), Vec::new())
         }
         Floor::Write(file) => {
             let kit = kit(file)?;
             // A file not made yet names nothing, and is made.
             let text = std::fs::read_to_string(file).unwrap_or_default();
-            let from = std::env::current_dir().map_err(|error| {
-                format!(
-                    "the folder the run started in cannot be read: {error}. — fix: Run the replayer from a folder that exists."
-                )
-            })?;
-            let (written, notes) = floor::write(file, &text, &vectors, &kit, &from)?;
+            let (written, notes) = floor::write(file, &text, &vectors, &kit, &started()?)?;
             std::fs::write(file, written).map_err(|error| {
                 format!(
                     "`{file}` cannot be written: {error}. — fix: Give a file in a folder that can be written."
@@ -242,6 +237,15 @@ fn run() -> Result<Ran, String> {
         vectors,
         breaches,
         notes,
+    })
+}
+
+/// The folder the run started in, which a relative path is read from.
+fn started() -> Result<PathBuf, String> {
+    std::env::current_dir().map_err(|error| {
+        format!(
+            "the folder the run started in cannot be read: {error}. — fix: Run the replayer from a folder that exists."
+        )
     })
 }
 

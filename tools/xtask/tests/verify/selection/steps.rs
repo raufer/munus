@@ -67,19 +67,19 @@ fn two_vectors_hold_the_same_steps_when_only_their_names_tests_key_order_or_numb
     assert_eq!(steps::recorded("{\"vector\":\"a\"\n").steps, None);
 }
 
-/// A vector's test is named as a `Test-Change` trailer names it, its parameters dropped.
+/// A vector's test is named as a `Test-Change` trailer names it, with its parameters.
 ///
 /// Scenario: two vectors, one from `tests/test_rows.py::test_every_row[edit]` and one whose head
 /// names no test.
 ///
 /// Expected behavior:
-/// - the first's test is `models/reference/tests/test_rows.py::test_every_row`;
+/// - the first's test is `models/reference/tests/test_rows.py::test_every_row[edit]`;
 /// - the second has none.
 #[test]
-fn a_vector_s_test_is_named_as_a_trailer_names_it_its_parameters_dropped() {
+fn a_vector_s_test_is_named_as_a_trailer_names_it_with_its_parameters() {
     assert_eq!(
         steps::recorded(&vector("a", "take")).test.as_deref(),
-        Some("models/reference/tests/test_rows.py::test_every_row")
+        Some("models/reference/tests/test_rows.py::test_every_row[edit]")
     );
     assert_eq!(
         steps::recorded("{\"vector\":\"a\",\"settings\":{}}\n").test,
@@ -163,7 +163,8 @@ fn a_pass_held_by_twins_needs_one_of_them_named_wherever_it_sorts() {
 /// its place with the steps that `u`, unchanged, holds; the floor still names both.
 ///
 /// Expected behavior:
-/// - no finding and no note: `x` stays held to its new steps.
+/// - no finding, and the one note that `x`, recorded again in its place, is held to its new
+///   steps.
 #[test]
 fn a_vector_recorded_again_in_place_is_judged_moved_in_only_by_the_vectors_the_change_touches() {
     let judged = judged::judge(
@@ -177,5 +178,11 @@ fn a_vector_recorded_again_in_place_is_judged_moved_in_only_by_the_vectors_the_c
         &[],
     );
 
-    assert_eq!(judged, judged::Judged::default());
+    assert_eq!(judged.findings, []);
+    assert_eq!(
+        judged.notes,
+        [
+            "`x` was recorded again in its place with other steps, and `spec/passed.txt` names it, so it is held to those steps."
+        ]
+    );
 }
