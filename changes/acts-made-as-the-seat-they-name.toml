@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["specification", "kit"]
+text = "An `attend` and an act on a task are made as the agent's seat they name, and no seat is searched for (§2): an `attend` made as a seat that parties hold, or as an agent's seat its author does not attend, is refused `not_holder`, and an act on a task made as another agent's seat of the same principal is refused, custody being counted by seat (§4.4). §1.1's table of entry forms and §13's table of the places that read two ways say so, and the conformance kit records the vectors these acts move again, with ten vectors more."

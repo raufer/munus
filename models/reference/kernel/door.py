@@ -83,10 +83,12 @@ def _akey(d, t):
 
 
 def turn_ended(w, principal, seat, turn):
-    """`attend`, naming the turn: the act a runtime makes at the end of a turn (§7). It ends the turn for the count
-    of showings, and completes `by: attention` each task the turn fetched that the seat has not taken on."""
+    """`attend`, naming the turn: the act a runtime makes at the end of a turn (§7), as an agent's seat that its author
+    attends (§2). It ends the turn for the count of showings, and completes `by: attention` each task the turn fetched
+    that the seat has not taken on."""
     from .tasks import _binding, _end
     w = w.clone()
+    attends(w, principal, seat)                        # §2: a seat that parties hold is never acted as, nor searched for
     from .tasks import _registration
     reg = _registration(w, principal, seat)
     key = ((reg["id"], reg["gen"]), turn) if reg else None   # §4.6: the registration at its incarnation

@@ -7,7 +7,7 @@ import pytest
 from kernel import holds as H, surface as S, tasks as T
 from kernel.props import check
 from kernel.world import Refused, World
-from seats import attended, seat_of
+from seats import attended
 
 SEAT, ASKER = ("review", "space"), ("agent", "asker")
 
@@ -87,6 +87,17 @@ def a_pool_of_two():
 # ---- a line counts distinct principals at one seat, and each address of a selection on its own (§4.7) ----
 @pytest.mark.parametrize("by_seat", [True, False])
 def test_one_engine_at_two_addresses_of_a_selection_under_a_line_of_all(by_seat):
+    """One engine that answers the copy at each of two addresses of a selection meets a line of all where the line
+    counts each address of a selection on its own, and not where it counts a distinct principal always.
+
+    Scenario: `agent` declared, whose seats are its keys, matched by prefix; the asker registers `agent/asker`, and the
+    engine registers `agent/job`, which covers every job's seat. The asker sends to the selection of `agent/job/1` and
+    `agent/job/2` under the line `all`, and the engine answers each copy as that copy's seat (§2, §4.7). What varies is
+    the switch `line_distinct_at_a_seat`: on, the rule of the text; off, version 4's.
+
+    Expected behavior:
+    - the set ends `completed` with the switch on, and `refused` with it off, and every property holds.
+    """
     w = World(line_distinct_at_a_seat=by_seat)
     w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", match="prefix")
     w, _ = H.take(w, "asker", "agent", "asker")
@@ -94,7 +105,7 @@ def test_one_engine_at_two_addresses_of_a_selection_under_a_line_of_all(by_seat)
     seats = [("agent", "job/1"), ("agent", "job/2")]
     w, s = T.send_each(w, "asker", ASKER, seats, "close the quarter", line={"n": "all"}, deadline=100)
     for t in w.sets[s]["copies"]:
-        w = (lambda _w: S.answer(_w, "engine", t, as_seat=seat_of(_w, "engine", t)))(w)                                  # each part of the round is done
+        w = S.answer(w, "engine", t, as_seat=w.tasks[t]["to"])     # each part of the round is done, as its own seat
     assert w.sets[s]["ending"] == ("completed" if by_seat else "refused") and check(w) == []
 
 

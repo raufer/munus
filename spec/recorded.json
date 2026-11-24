@@ -4762,10 +4762,98 @@
   "reason": "a line the format has no word for: 1"
  },
  {
+  "test": "tests/test_seats.py::test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone[answer]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone_answer_": 11
+  },
+  "left_out": [
+   "path 1 of 1: cut before its step 12: step 12 (surface.take) leaves another state through the surface (tasks)"
+  ]
+ },
+ {
+  "test": "tests/test_seats.py::test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone[completion report]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone_completion_report_": 11
+  },
+  "left_out": [
+   "path 1 of 1: cut before its step 12: step 12 (surface.take) leaves another state through the surface (tasks)"
+  ]
+ },
+ {
+  "test": "tests/test_seats.py::test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone[refuse]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone_refuse_": 11
+  },
+  "left_out": [
+   "path 1 of 1: cut before its step 12: step 12 (surface.take) leaves another state through the surface (tasks)"
+  ]
+ },
+ {
+  "test": "tests/test_seats.py::test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone[release]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone_release_": 11
+  },
+  "left_out": [
+   "path 1 of 1: cut before its step 12: step 12 (surface.take) leaves another state through the surface (tasks)"
+  ]
+ },
+ {
+  "test": "tests/test_seats.py::test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone[report]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone_report_": 11
+  },
+  "left_out": [
+   "path 1 of 1: cut before its step 12: step 12 (surface.take) leaves another state through the surface (tasks)"
+  ]
+ },
+ {
+  "test": "tests/test_seats.py::test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone[take of the amendment]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone_take_of_the_amendment_": 11
+  },
+  "left_out": [
+   "path 1 of 1: cut before its step 12: step 12 (surface.take) leaves another state through the surface (tasks)"
+  ]
+ },
+ {
+  "test": "tests/test_seats.py::test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone[take]",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_a_task_taken_as_one_agents_seat_is_acted_on_as_that_seat_alone_take_": 11
+  },
+  "left_out": [
+   "path 1 of 1: cut before its step 12: step 12 (surface.take) leaves another state through the surface (tasks)"
+  ]
+ },
+ {
   "test": "tests/test_seats.py::test_an_act_is_made_under_the_exact_hold_of_its_seat_else_under_the_one_taken_first",
   "status": "recorded",
   "vectors": {
    "test_seats__test_an_act_is_made_under_the_exact_hold_of_its_seat_else_under_the_one_taken_first": 16
+  }
+ },
+ {
+  "test": "tests/test_seats.py::test_an_act_on_a_task_is_made_as_the_seat_it_names_and_never_as_another_its_principal_attends",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_act_on_a_task_is_made_as_the_seat_it_names_and_never_as_another_its_principal_attends.1": 11,
+   "test_seats__test_an_act_on_a_task_is_made_as_the_seat_it_names_and_never_as_another_its_principal_attends.2": 12
+  },
+  "left_out": [
+   "path 1 of 2: cut before its step 12: step 12 (surface.take) answers otherwise through the surface (admitted against ('refused', 'not_holder'))"
+  ]
+ },
+ {
+  "test": "tests/test_seats.py::test_an_attend_is_made_as_an_agents_seat_its_author_attends_and_as_any_other_seat_is_refused",
+  "status": "recorded",
+  "vectors": {
+   "test_seats__test_an_attend_is_made_as_an_agents_seat_its_author_attends_and_as_any_other_seat_is_refused": 12
   }
  },
  {
@@ -7801,7 +7889,7 @@
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.30": 7,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.31": 12,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.32": 9,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.33": 9,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.33": 10,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.34": 7,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.35": 5,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.36": 20,

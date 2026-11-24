@@ -18,11 +18,12 @@ def seat_of(w, principal, tid=None):
 
 def attended(w, principal, tid):
     """A runtime's turn on one task, through the surface: it fetches the task in a turn of its own, shows it, and
-    attends the turn (§4.6, §7)."""
+    attends the turn as the agent's seat it holds the task through (§2, §4.6, §7)."""
     from kernel import surface as S
     seat, turn = w.tasks[tid]["to"], "turn-" + tid
     w = S.cursor(S.pull(w, principal, seat, turn, fetch=[tid]), principal, tid)
-    return S.attend(w, principal, seat, turn)
+    agents = seat if w.roles[seat[0]].get("scope") == "key" else seat_of(w, principal, tid)
+    return S.attend(w, principal, agents, turn)
 
 
 def set_lines(w, settings):

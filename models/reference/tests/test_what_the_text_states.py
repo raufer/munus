@@ -424,12 +424,21 @@ def test_a_seat_whose_places_are_any_is_never_vacant():
 
 # §4.7, §13: where a line counts each address apart, `counted` holds [seat, principal] for each
 def test_counted_holds_seat_and_principal_where_a_line_counts_each_address_apart():
+    """Where a line counts each address apart, a set's `counted` holds the seat and the principal of each answer.
+
+    Scenario: ana, bo, cy and di attend their agents' seats; `workflow` declared, whose seats are its keys, matched by
+    prefix, and svc registers `workflow/run`, which covers `workflow/run/a` and `workflow/run/b`. ana sends to both
+    under the line `all`, and svc answers each copy as that copy's seat (§2, §4.7, §13).
+
+    Expected behavior:
+    - the set's `counted` reads `workflow/run/a` with svc, then `workflow/run/b` with svc.
+    """
     w = S.rule(base(), "owner", "role", "workflow", scope="key", eligible="any", match="prefix", places=2)
     w, _ = S.take(w, "svc", "workflow", "run")
     a, b = ("workflow", "run/a"), ("workflow", "run/b")
     w, s = S.send(w, "ana", ANA, [a, b], "both", line={"n": "all"})
     for t in S.read(w, {"set": s})["copies"]:
-        w = S.answer(w, "svc", t, as_seat=("workflow", "run"))
+        w = S.answer(w, "svc", t, as_seat=S.read(w, {"task": t})["to"])
     assert S.read(w, {"set": s})["counted"] == [[a, "svc"], [b, "svc"]]
 
 

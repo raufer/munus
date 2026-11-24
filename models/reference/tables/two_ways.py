@@ -318,8 +318,9 @@ def _():
     w = S.rule(space(), "owner", "role", "workflow", scope="key", eligible="any", match="prefix")
     w, _ = S.take(w, "svc", "workflow", "run")
     w, t = S.send(w, "ana", ANA, ("workflow", "run/a"), "x")
-    w = S.report(w, "svc", t, as_seat=("workflow", "run"))
-    return "/".join(w.entries[-1]["author"]["seat"])
+    made = S.report(w, "svc", t, as_seat=("workflow", "run/a"))
+    as_region = outcome(lambda: S.report(w, "svc", t, as_seat=("workflow", "run")))
+    return "%s; made as `workflow/run`: %s" % ("/".join(made.entries[-1]["author"]["seat"]), as_region)
 
 
 @case("an answer to an ask made as a member seat its author does not attend", "§4.7, §8.1")
