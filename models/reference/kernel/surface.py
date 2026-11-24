@@ -122,8 +122,9 @@ def send(w, principal, as_seat, to, content, wake=False, budget=None, plan=False
     g = GR.check(w, principal, as_seat, grant) if grant is not None else None
     if plan:
         seats = [to] if isinstance(to, tuple) and len(to) == 2 and isinstance(to[0], str) else list(to)
+        shape = {k: kw[k] for k in ("copies", "about") if k in kw} if isinstance(to, list) else {}   # a selection's (§4.7)
         return T.plan_send(w, principal, as_seat, seats, content, budget=budget, turn=kw.get("turn"),
-                           parent=kw.get("parent"), expires=kw.get("expires"))
+                           parent=kw.get("parent"), expires=kw.get("expires"), **shape)
     if isinstance(to, list):                           # §6.4: a selection says something; §10: for whom, as any send
         w, ref = T.send_each(w, principal, as_seat, to, content, budget=budget,
                              clause=_judged_clause(w) if grant is None else None, **kw)

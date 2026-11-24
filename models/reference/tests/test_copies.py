@@ -363,16 +363,19 @@ def test_a_cancel_naming_the_message_of_copies_under_a_line_cancels_their_set():
 
 
 def test_an_amend_of_a_copy_under_a_line_is_refused_as_a_cancel_of_it_is():
-    """A sender's amend of one copy under a line is refused, as a cancel of that copy is, and the copy keeps the set's
-    deadline.
+    """A sender's amend of one copy under a line is refused, as a cancel of that copy is, whether the copy is open or
+    has closed, and the copy keeps the set's deadline.
 
     Scenario: under no line of §6.7, `review/space` of two places, held by p1 and p2; the asker sends two copies there
-    under the line `all`, due at 100, and amends the first copy's deadline to 200 (§4.7: the set's deadline is the
-    deadline of every copy, and a copy under a line is owed to the plane, which holds the set).
+    under the line `all`, due at 100, and amends the first copy's deadline to 200; then the courier passes at 100, the
+    set's deadline, and the asker amends the first copy's deadline to 300 (§4.7: the set's deadline is the deadline of
+    every copy, a copy under a line is owed to the plane, which holds the set, and a copy is neither canceled nor
+    amended alone; §8.1: an act on a thing that has closed is refused).
 
     Expected behavior:
-    - the amend is refused `cancel_the_root`;
-    - the copy still reads the deadline 100, at generation 1.
+    - the first amend is refused `cancel_the_root`;
+    - the copy still reads the deadline 100, at generation 1;
+    - the amend of the copy, now closed, is refused `cancel_the_root`, and the copy reads `canceled`, due at 100.
     """
     w = team_of_three(n=2)
     w, s = S.send(w, "asker", ASKER, SEAT, "two looks", copies=2, line={"n": "all"}, deadline=100)
@@ -380,6 +383,10 @@ def test_an_amend_of_a_copy_under_a_line_is_refused_as_a_cancel_of_it_is():
     assert code(S.amend, w, "asker", t1, 200, as_seat=ASKER) == "cancel_the_root"
     first = S.read(w, {"task": t1})
     assert (first["deadline"], first["generation"]) == (100, 1)
+    w = S.courier(S.tick(w, 100))
+    closed = S.read(w, {"task": t1})
+    assert (code(S.amend, w, "asker", t1, 300, as_seat=ASKER), closed["ending"], closed["deadline"]) == \
+        ("cancel_the_root", "canceled", 100)
 
 
 def test_a_joined_message_that_states_copies_or_a_line_is_refused():
@@ -435,6 +442,30 @@ def test_an_addition_to_a_set_of_copies_is_refused():
     w, s = S.send(w, "asker", ASKER, SEAT, "two looks", copies=2, line={"n": "all"})
     assert code(S.ask, w, "asker", ASKER, add_to=s, members=[("agent", "k1")]) == "not_an_ask"
     assert S.read(w, {"set": s})["expected"] is None
+
+
+def test_an_addition_is_refused_for_an_id_that_names_nothing_and_for_a_seat_of_an_undeclared_role():
+    """An addition is refused for a lookup that missed: an id that names no fact, and a seat of a role not declared.
+
+    Scenario: under no line of §6.7, the asker, bo and cy attend their own seats, beside `review/space` held by p1 and
+    p2; the asker asks bo, expecting bo and cy under `all`; then it adds `agent/cy` to `s99`, an id that names nothing,
+    and adds `agnet/di`, of a role not declared, to its ask (§4.7; §6.6 and §8.1: an exact lookup that missed is refused,
+    with the nearest valid names; a lookup of a fact that does not exist is refused).
+
+    Expected behavior:
+    - the addition to `s99` is refused `no_such_fact`;
+    - the addition of `agnet/di` is refused `undeclared`, with the nearest name `agent`;
+    - the ask's expected set still reads bo and cy.
+    """
+    bo, cy = ("agent", "bo"), ("agent", "cy")
+    w = team_of_three(n=2)
+    for p in ("bo", "cy"):
+        w, _ = S.take(w, p, "agent", p)
+    w, s = S.ask(w, "asker", ASKER, bo, "agree?", expected=[bo, cy], line={"n": "all"})
+    assert code(S.ask, w, "asker", ASKER, add_to="s99", members=[cy]) == "no_such_fact"
+    undeclared = refused(S.ask, w, "asker", ASKER, add_to=s, members=[("agnet", "di")])
+    assert (undeclared.code, undeclared.details["candidates"]) == ("undeclared", ["agent"])
+    assert S.read(w, {"set": s})["expected"] == [bo, cy]
 
 
 def test_each_ending_of_copies_with_no_line_is_served_to_their_sender_apart():

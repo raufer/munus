@@ -11,5 +11,4 @@
 {"step":10,"do":"act","act":"send","by":"ana","as":"agent/ana","to":["agent/bo","agent/cy"],"content":"x","capacity":"b99","about":"@task1","expect":{"outcome":"refused","refusal":{"code":"capacity_ended"},"entries":[],"reads":[]}}
 {"step":11,"do":"act","act":"send","by":"ana","as":"agent/ana","to":["agent/bo","agent/bo"],"content":"x","about":"@task1","expect":{"outcome":"refused","refusal":{"code":"about_on_a_selection"},"entries":[],"reads":[]}}
 {"step":12,"do":"act","act":"send","by":"ana","as":"agent/ana","to":["agent/bo","agent/bo"],"content":"x","copies":2,"expect":{"outcome":"refused","refusal":{"code":"selection_repeats"},"entries":[],"reads":[]}}
-{"step":13,"do":"act","act":"send","by":"ana","as":"agent/ana","to":[],"content":"x","copies":2,"expect":{"outcome":"refused","refusal":{"code":"empty_selection"},"entries":[],"reads":[]}}
-{"step":14,"do":"act","act":"send","by":"ana","as":"agent/ana","to":["agent/bo","agent/cy"],"content":"x","copies":2,"expect":{"outcome":"refused","refusal":{"code":"selection_cap","rule":"selections"},"entries":[],"reads":[]}}
+{"step":13,"do":"act","act":"send","by":"ana","as":"agent/ana","to":["agent/bo","agent/cy"],"content":"x","copies":2,"expect":{"outcome":"refused","refusal":{"code":"selection_cap","rule":"selections"},"entries":[],"reads":[]}}

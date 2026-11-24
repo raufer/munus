@@ -395,6 +395,13 @@
   }
  },
  {
+  "test": "tests/test_copies.py::test_an_addition_is_refused_for_an_id_that_names_nothing_and_for_a_seat_of_an_undeclared_role",
+  "status": "recorded",
+  "vectors": {
+   "test_copies__test_an_addition_is_refused_for_an_id_that_names_nothing_and_for_a_seat_of_an_undeclared_role": 12
+  }
+ },
+ {
   "test": "tests/test_copies.py::test_an_addition_to_a_set_of_copies_is_refused",
   "status": "recorded",
   "vectors": {
@@ -405,7 +412,7 @@
   "test": "tests/test_copies.py::test_an_amend_of_a_copy_under_a_line_is_refused_as_a_cancel_of_it_is",
   "status": "recorded",
   "vectors": {
-   "test_copies__test_an_amend_of_a_copy_under_a_line_is_refused_as_a_cancel_of_it_is": 9
+   "test_copies__test_an_amend_of_a_copy_under_a_line_is_refused_as_a_cancel_of_it_is": 12
   }
  },
  {
@@ -4974,6 +4981,15 @@
   ]
  },
  {
+  "test": "tests/test_selections.py::test_a_plan_of_a_selection_that_states_copies_or_what_it_is_about_ends_at_its_pass_for_its_shape",
+  "status": "recorded",
+  "vectors": {
+   "test_selections__test_a_plan_of_a_selection_that_states_copies_or_what_it_is_about_ends_at_its_pass_for_its_shape.1": 8,
+   "test_selections__test_a_plan_of_a_selection_that_states_copies_or_what_it_is_about_ends_at_its_pass_for_its_shape.2": 8,
+   "test_selections__test_a_plan_of_a_selection_that_states_copies_or_what_it_is_about_ends_at_its_pass_for_its_shape.3": 8
+  }
+ },
+ {
   "test": "tests/test_selections.py::test_a_seat_named_twice_in_a_selection_is_refused",
   "status": "recorded",
   "vectors": {
@@ -8229,7 +8245,7 @@
   "test": "tests/test_which_refusal.py::test_a_selections_capacity_comes_before_what_it_is_about_then_its_seats_then_its_copies",
   "status": "recorded",
   "vectors": {
-   "test_which_refusal__test_a_selections_capacity_comes_before_what_it_is_about_then_its_seats_then_its_copies": 14
+   "test_which_refusal__test_a_selections_capacity_comes_before_what_it_is_about_then_its_seats_then_its_copies": 13
   }
  },
  {

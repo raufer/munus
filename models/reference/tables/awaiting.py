@@ -49,6 +49,8 @@ RULES = [
     ("`watch`, `redact`, storage horizons, legal holds, and the signal `wait`", "§1.3, §7, §9", "the acts; the ledger",
      ["`watch` leaves a subscription", "A notice that a subscription serves is an arrival", "That wake is decided when the courier", "`redact` removes content", "Entries are kept from a stated horizon",
       "A kind declares how long its evidence is kept", "`redact` is an act, and a legal hold", "A **wait** names a message", "Every wait has a deadline."]),
+    ("a record that stops counting where its witness refuses the thing by act", "§6.3", "rules",
+     ["A refusal by act lands its take first (§4.5), and so holds the thing"]),
 ]
 
 

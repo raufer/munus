@@ -73,7 +73,7 @@ def test_a_send_to_a_selection_of_no_seats_is_refused():
     """A send to a selection that names no seat is refused, and opens nothing.
 
     Scenario: under no line of §6.7, eli and p1 to p3 attend their own seats; eli sends to a selection of no seats (§4.7:
-    a send opens one task at each address it names; §8.1: an act that would change nothing is refused).
+    a send opens one task at each address it names, and a selection of no seats is refused).
 
     Expected behavior:
     - the send is refused `empty_selection`;
@@ -102,6 +102,34 @@ def test_a_selection_that_states_copies_is_refused():
         r = refused(S.send, w, "eli", ASKER, [("agent", "k1"), ("agent", "k2")], "copies", copies=copies)
         left.append((r.code, (r.world or w).entries == w.entries))
     assert left == [("copies_on_a_selection", True), ("copies_on_a_selection", True)]
+
+
+def test_a_plan_of_a_selection_that_states_copies_or_what_it_is_about_ends_at_its_pass_for_its_shape():
+    """A plan of a send to a selection that states copies other than one, or what it is about, is admitted when made,
+    and ends at its pass for that shape, as the selection sent at once would be refused, opening nothing.
+
+    Scenario: under no line of §6.7, eli and p1 to p3 attend their own seats; eli sends `agent/k1` a task; then eli plans
+    sends to `agent/k1` and `agent/k2` stating two copies, stating none, and about that task, and applies each plan
+    (§4.7: a selection states no copies but one and is about no fact; §5 and §8.1: a plan's shape is checked at its
+    pass, and a check that fails there ends it).
+
+    Expected behavior:
+    - each plan is admitted, counting two tasks;
+    - each apply records the plane's end of the plan, stating `copies_on_a_selection`, `copies_on_a_selection` and
+      `about_on_a_selection`;
+    - no apply opens a task.
+    """
+    k1, k2 = ("agent", "k1"), ("agent", "k2")
+    w = fleet(n=3)
+    w, t = S.send(w, "eli", ASKER, k1, "a task")
+    ended = []
+    for stated in ({"copies": 2}, {"copies": 0}, {"about": t}):
+        planned, plan = S.send(w, "eli", ASKER, [k1, k2], "planned", plan=True, **stated)
+        assert plan["count"] == 2
+        applied, opened = S.apply(planned, "eli", ASKER, plan["plan"])
+        ended.append((opened, [brief(e)[2:] for e in applied.entries[len(planned.entries):]]))
+    assert ended == [(None, [("copies_on_a_selection",)]), (None, [("copies_on_a_selection",)]),
+                     (None, [("about_on_a_selection",)])]
 
 
 def test_a_send_to_a_selection_in_a_capacity_is_admitted_in_that_capacity():
