@@ -157,22 +157,22 @@ pub fn written(text: &str, vectors: &[Vector], kit: &Kit) -> Written {
     }
 }
 
-/// The note that says the file at `path` no longer names `name`, which no vector of `kit` is
-/// named.
-#[must_use]
-pub fn dropped(path: &str, kit: &Kit, name: &str) -> String {
-    format!(
-        "`{path}` no longer names `{name}`: `{}` holds no vector of that name.",
-        kit.folder
-    )
-}
-
-/// The path of each vector of `vectors` that is not a file of `kit`'s folder that the folder
-/// holds, in their order; a path is compared as written, with each `.` left out.
-#[must_use]
-pub fn outside<'a>(vectors: &'a [Vector], kit: &Kit) -> Vec<&'a str> {
+/// The file's text once `vectors` are written into the file at `path` that held `text`, beside
+/// `kit`, as [`written`] gives it, with one note for each name it drops: "`spec/passed.txt` no
+/// longer names `x`: `spec/vectors` holds no vector of that name."
+///
+/// # Errors
+///
+/// Returns the refusal, whole, where a vector is not a file of the kit's folder that the folder
+/// holds: a path is compared as written, with each `.` left out.
+pub fn write(
+    path: &str,
+    text: &str,
+    vectors: &[Vector],
+    kit: &Kit,
+) -> Result<(String, Vec<String>), String> {
     let folder: Vec<Component<'_>> = plain(Path::new(&kit.folder));
-    vectors
+    let outside: Vec<String> = vectors
         .iter()
         .filter(|vector| {
             let parent = Path::new(&vector.path)
@@ -180,21 +180,28 @@ pub fn outside<'a>(vectors: &'a [Vector], kit: &Kit) -> Vec<&'a str> {
                 .map_or_else(Vec::new, plain);
             parent != folder || !kit.names.contains(&vector.name)
         })
-        .map(|vector| vector.path.as_str())
-        .collect()
-}
-
-/// The refusal of a write given `paths`, vectors from outside the kit's `folder`.
-#[must_use]
-pub fn refused(paths: &[&str], folder: &str) -> String {
-    format!(
-        "`--write` takes only vectors of the kit, the files of `{folder}`, and was given {}. — fix: Give `{folder}`, or files of it.",
-        paths
-            .iter()
-            .map(|path| format!("`{path}`"))
-            .collect::<Vec<String>>()
-            .join(", ")
-    )
+        .map(|vector| format!("`{}`", vector.path))
+        .collect();
+    if !outside.is_empty() {
+        return Err(format!(
+            "`--write` takes only vectors of the kit, the files of `{}`, and was given {}. — fix: Give `{}`, or files of it.",
+            kit.folder,
+            outside.join(", "),
+            kit.folder
+        ));
+    }
+    let written = written(text, vectors, kit);
+    let notes = written
+        .dropped
+        .iter()
+        .map(|name| {
+            format!(
+                "`{path}` no longer names `{name}`: `{}` holds no vector of that name.",
+                kit.folder
+            )
+        })
+        .collect();
+    Ok((written.text, notes))
 }
 
 /// The components of `path`, each `.` left out.

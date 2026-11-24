@@ -106,8 +106,9 @@ pub fn judge(sides: &Sides<'_>, trailers: &[Trailer]) -> Judged {
             .collect();
         if !named.is_empty() {
             if !sides.floor_now.contains(name) {
+                let verb = if named.len() == 1 { "holds" } else { "hold" };
                 judged.notes.push(format!(
-                    "`{name}` left `{PASSED}`, and {}, which it names, holds its steps.",
+                    "`{name}` left `{PASSED}`, and {}, which it names, {verb} its steps.",
                     quoted(&named)
                 ));
             }

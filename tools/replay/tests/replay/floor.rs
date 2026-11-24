@@ -237,36 +237,42 @@ fn the_file_written_keeps_each_name_of_a_vector_given_adds_each_that_passed_and_
 /// says each name it drops.
 ///
 /// Scenario: of the tool's own vectors, `a-send-and-its-reads` alone, which passes, replayed
-/// through the stand-in driver and written into a file that names the other four that pass,
-/// `out-of-scope-at-a-read-not-built`, which the kit holds and the run did not give, and
-/// `a-message-sent-and-read`, which the kit, holding the twelve, does not hold.
+/// through the stand-in driver from `spec/vectors/a-send-and-its-reads.jsonl` and written into
+/// `spec/passed.txt`, which names the other four that pass, `out-of-scope-at-a-read-not-built`,
+/// which the kit holds and the run did not give, and `a-message-sent-and-read`, which the kit,
+/// holding the twelve, does not hold.
 ///
 /// Expected behavior:
 /// - the text written is the header, then the five that pass and
 ///   `out-of-scope-at-a-read-not-built`, in the order of their names;
-/// - the one name dropped is `a-message-sent-and-read`, and its note, whole, says that
-///   `spec/passed.txt` no longer names it and that `spec/vectors` holds no vector of that name.
+/// - the notes are one, whole, for `a-message-sent-and-read`: `spec/passed.txt` no longer names
+///   it, and `spec/vectors` holds no vector of that name.
 #[test]
 fn the_file_written_over_some_of_the_kit_keeps_each_name_not_given_and_says_each_it_drops() {
-    let one: Vec<Vector> = run()
-        .into_iter()
-        .filter(|vector| vector.name == "a-send-and-its-reads")
-        .collect();
+    let mut driver = StandIn::default();
+    let one = [report::file(
+        &mut driver,
+        "spec/vectors/a-send-and-its-reads.jsonl",
+        crate::vector("a-send-and-its-reads"),
+    )];
     let mut named = PASSING[..4].to_vec();
     named.extend([
         "out-of-scope-at-a-read-not-built",
         "a-message-sent-and-read",
     ]);
 
-    let after = floor::written(&file(&named), &one, &kit());
+    let after = floor::write("spec/passed.txt", &file(&named), &one, &kit());
 
     let mut wanted = PASSING.to_vec();
     wanted.push("out-of-scope-at-a-read-not-built");
-    assert_eq!(after.text, file(&wanted));
-    assert_eq!(after.dropped, ["a-message-sent-and-read"]);
     assert_eq!(
-        floor::dropped("spec/passed.txt", &kit(), "a-message-sent-and-read"),
-        "`spec/passed.txt` no longer names `a-message-sent-and-read`: `spec/vectors` holds no vector of that name."
+        after,
+        Ok((
+            file(&wanted),
+            vec![
+                "`spec/passed.txt` no longer names `a-message-sent-and-read`: `spec/vectors` holds no vector of that name.".to_owned()
+            ]
+        ))
     );
 }
 
@@ -338,11 +344,13 @@ fn the_kit_of_a_file_of_the_vectors_that_pass_is_the_folder_vectors_beside_it() 
 /// `./spec/vectors/a-refusal-with-its-code-and-rule.jsonl`, files of the kit's folder;
 /// `tmp/a-send-and-its-reads.jsonl`, of another folder; and
 /// `spec/vectors/a-message-sent-and-read.jsonl`, in the kit's folder but of no vector the kit
-/// holds.
+/// holds; each written into an empty `spec/passed.txt`, first the two of the kit alone, then
+/// all four.
 ///
 /// Expected behavior:
-/// - the vectors from outside the kit are the last two, by their paths, in their order;
-/// - the refusal names both, whole, and its fix gives the kit's folder.
+/// - the two of the kit are written, naming both, with no note;
+/// - the four are refused, whole: the refusal names the last two by their paths, in their
+///   order, and its fix gives the kit's folder.
 #[test]
 fn a_vector_to_write_from_outside_the_kit_is_refused_by_its_path() {
     let mut driver = StandIn::default();
@@ -360,18 +368,24 @@ fn a_vector_to_write_from_outside_the_kit_is_refused_by_its_path() {
     .map(|(path, text)| report::file(&mut driver, path, text))
     .collect();
 
-    let outside = floor::outside(&vectors, &kit());
+    let inside = floor::write(
+        "spec/passed.txt",
+        "",
+        vectors.get(..2).unwrap_or(&[]),
+        &kit(),
+    );
+    let all = floor::write("spec/passed.txt", "", &vectors, &kit());
 
     assert_eq!(
-        outside,
-        [
-            "tmp/a-send-and-its-reads.jsonl",
-            "spec/vectors/a-message-sent-and-read.jsonl"
-        ]
+        inside,
+        Ok((
+            file(&["a-refusal-with-its-code-and-rule", "a-send-and-its-reads"]),
+            Vec::new()
+        ))
     );
     assert_eq!(
-        floor::refused(&outside, "spec/vectors"),
-        "`--write` takes only vectors of the kit, the files of `spec/vectors`, and was given `tmp/a-send-and-its-reads.jsonl`, `spec/vectors/a-message-sent-and-read.jsonl`. — fix: Give `spec/vectors`, or files of it."
+        all,
+        Err("`--write` takes only vectors of the kit, the files of `spec/vectors`, and was given `tmp/a-send-and-its-reads.jsonl`, `spec/vectors/a-message-sent-and-read.jsonl`. — fix: Give `spec/vectors`, or files of it.".to_owned())
     );
 }
 

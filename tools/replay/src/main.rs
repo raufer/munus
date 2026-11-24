@@ -221,23 +221,14 @@ fn run() -> Result<Ran, String> {
         }
         Floor::Write(file) => {
             let kit = kit(file)?;
-            let outside = floor::outside(&vectors, &kit);
-            if !outside.is_empty() {
-                return Err(floor::refused(&outside, &kit.folder));
-            }
             // A file not made yet names nothing, and is made.
             let text = std::fs::read_to_string(file).unwrap_or_default();
-            let written = floor::written(&text, &vectors, &kit);
-            std::fs::write(file, &written.text).map_err(|error| {
+            let (written, notes) = floor::write(file, &text, &vectors, &kit)?;
+            std::fs::write(file, written).map_err(|error| {
                 format!(
                     "`{file}` cannot be written: {error}. — fix: Give a file in a folder that can be written."
                 )
             })?;
-            let notes = written
-                .dropped
-                .iter()
-                .map(|name| floor::dropped(file, &kit, name))
-                .collect();
             (Vec::new(), notes)
         }
     };

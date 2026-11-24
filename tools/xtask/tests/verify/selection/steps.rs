@@ -104,12 +104,13 @@ fn kit(vectors: &[(&str, &str)]) -> BTreeMap<String, Recorded> {
 /// a named twin holds it wherever it sorts.
 ///
 /// Scenario: against a base whose floor named `x`, deleted by the change, a table of kits now in
-/// which `w` and `y` both hold the steps of `x`: the floor naming neither; and the floor naming
-/// `y`, which sorts after `w`. What varies is the floor now.
+/// which `w` and `y` both hold the steps of `x`: the floor naming neither; the floor naming
+/// `y`, which sorts after `w`; and the floor naming both. What varies is the floor now.
 ///
 /// Expected behavior:
 /// - with neither named, one finding, whole, that names `w` and `y` and asks for one of them;
-/// - with `y` named, no finding, and the note that `y` holds the steps of `x`.
+/// - with `y` named, no finding, and the note that `y` holds the steps of `x`;
+/// - with both named, no finding, and the note that `w` and `y` hold them.
 #[test]
 fn a_pass_held_by_twins_needs_one_of_them_named_wherever_it_sorts() {
     let floor_then = set(&["x"]);
@@ -131,6 +132,7 @@ fn a_pass_held_by_twins_needs_one_of_them_named_wherever_it_sorts() {
 
     let neither = judge(&set(&[]));
     let second = judge(&set(&["y"]));
+    let both = judge(&set(&["w", "y"]));
 
     assert_eq!(
         neither
@@ -146,6 +148,11 @@ fn a_pass_held_by_twins_needs_one_of_them_named_wherever_it_sorts() {
     assert_eq!(
         second.notes,
         ["`x` left `spec/passed.txt`, and `y`, which it names, holds its steps."]
+    );
+    assert_eq!(both.findings, []);
+    assert_eq!(
+        both.notes,
+        ["`x` left `spec/passed.txt`, and `w` and `y`, which it names, hold its steps."]
     );
 }
 
