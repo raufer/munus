@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A `take` of a seat (§3.1, §3.3, §8.1): in its taker's own name, a registration of an agent's
-//! seat; or made as an agent's seat its taker attends, a binding. What fell due on the author's
-//! chain and on the holds that cover the place is recorded first (step 4); its checks then come in
-//! the order that §8.1's table gives a take, `undeclared`, `superseded`, `not_holder`, `revoked`,
-//! `not_eligible`, `full`, but one made as a seat its taker does not attend is refused `not_holder`
-//! first and with nothing recorded, `superseded` included, since step 3 comes before steps 4 and 5.
+//! seat; or made as an agent's seat its taker attends, a binding. One made as a seat its taker
+//! does not attend is refused `not_holder` with nothing recorded, since step 3 comes before steps 4
+//! and 5. What fell due on the author's chain and on the holds that cover the place is then
+//! recorded (step 4), and the checks come in the order that §8.1's table gives a take of a seat,
+//! `not_holder`, `undeclared`, `superseded`, `revoked`, `not_eligible`, `full`: the seat first
+//! again, where what fell due ended the registration by which its taker attended it.
 //! A take of a hold its taker has renews
 //! it, or at an agent's seat starts it again; a take of a seat whose `places` has no upper end
 //! crosses each hold it meets. Where the role's `eligible` names whom its declarer or the owner
@@ -84,6 +85,11 @@ pub fn checks(
     if made.capacity.is_some() {
         return Err(Stop::NotBuilt(NotBuilt("an act in a capacity")));
     }
+    if let Err(refusal) = attending(made, take, principal, &Fallen::default(), round)? {
+        // Step 3 comes before steps 4 and 5: nothing on the way is recorded for such a take.
+        return Ok(refusal);
+    }
+    let at = *round.need::<kind::Revision>(())?;
     let first;
     let mut declares = None;
     let role = if let Some(role) = round.need::<kind::Role>(take.seat.role.clone())? {
@@ -91,7 +97,7 @@ pub fn checks(
     } else {
         let roles = round.need::<kind::Roles>(())?;
         if !roles.is_empty() || made.seat.is_some() {
-            return Ok(missed("undeclared", nearest(&take.seat.role, roles)));
+            return undeclared(made, take, principal, roles, at, now, round);
         }
         first = first_register(take, principal);
         declares = Some(&first);
@@ -102,27 +108,25 @@ pub fn checks(
             "a take of an interval, which names its interval and no seat",
         )));
     }
-    let at = *round.need::<kind::Revision>(())?;
     let place = region::taken(role, &take.seat);
     let (fallen, met) = on_the_way(made, principal, role, &place, at, now, round)?;
+    let author = match attending(made, take, principal, &fallen, round)? {
+        Ok(author) => author,
+        Err(refusal) => return Ok(fallen.carried(refusal)),
+    };
     let holder = match &made.seat {
         Some(as_seat) => Holder::Seat(as_seat.clone()),
         None => Holder::Principal(principal.clone()),
     };
-    if !attended(made, principal, round)? {
-        // Step 3 comes before steps 4 and 5: nothing on the way is recorded for such a take.
-        return Ok(refused("not_holder", None));
-    }
     let mine = take::own(&met, &holder, &place);
     if let (Some(presented), Some(live)) = (take.incarnation, mine)
         && presented < live.generation
     {
         return Ok(fallen.carried(refused("superseded", None)));
     }
-    let author = match taker(made, take, principal, role, &fallen, round)? {
-        Ok(author) => author,
-        Err(refusal) => return Ok(fallen.carried(refusal)),
-    };
+    if let Err(refusal) = taker(made, take, principal, role, round)? {
+        return Ok(fallen.carried(refusal));
+    }
     let occupying = take::occupying(role, &met, now);
     let skip = mine.map(|live| &live.id);
     if mine.is_none() && !take::free(role, &place, 1, &occupying, skip) {
@@ -196,21 +200,6 @@ fn on_the_way(
         ..Fallen::default()
     };
     Ok((fallen, at_place.holds))
-}
-
-/// Returns whether the taker attends the seat a take is made as (§2; §8.1, step 3); a take in its
-/// taker's own name is the take that makes it so, and attends.
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where the chain is not known; [`Stop::Fault`] for a chain that is another
-/// principal's, or whose registration covers another seat.
-fn attended(made: &Made, principal: &Principal, round: &mut Round<'_>) -> Result<bool, Stop> {
-    let Some(as_seat) = &made.seat else {
-        return Ok(true);
-    };
-    let found = round.need::<kind::Chain>((principal.clone(), as_seat.clone(), None))?;
-    Ok(acting::attending(principal, as_seat, found.as_ref())?.is_some())
 }
 
 /// Returns what fell due on the chain at the seat a take is made as, where it is made as one: its
@@ -341,11 +330,70 @@ fn landed(
     )
 }
 
-/// Makes the checks of who takes, in §8.1's order for a take, and returns the author of the
-/// take, or its refusal: the seat it is made as, attended by a registration that has not fallen
-/// due on the way (§2); a principal revoked (§10); a seat taken in a principal's own name that is
-/// not an agent's, or made as a seat that is an agent's (§3.1); and a principal that the role's
-/// eligibility admits (§3.2).
+/// Returns the verdict of a take of a role that is not declared, made where the charter declares
+/// one or as a seat, once what fell due on the chain at the seat it is made as is recorded (step
+/// 4): `not_holder` where that ended its taker's registration, and otherwise `undeclared` with the
+/// nearest names, since the seat comes before any lookup (§8.1, "Which refusal").
+///
+/// # Errors
+///
+/// As [`chained`] and [`attending`].
+fn undeclared(
+    made: &Made,
+    take: &Take,
+    principal: &Principal,
+    roles: &[Name],
+    at: Bookmark,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
+    let fallen = chained(made, principal, at, now, round)?;
+    let refusal = match attending(made, take, principal, &fallen, round)? {
+        Ok(_) => missed("undeclared", nearest(&take.seat.role, roles)),
+        Err(refusal) => refusal,
+    };
+    Ok(fallen.carried(refusal))
+}
+
+/// Returns the author of a take, attending the seat it is made as, or its refusal `not_holder`
+/// (§2): made as a seat, its taker must attend it by a registration that `fallen`, what fell due
+/// on its way, has not ended. Asked with nothing fallen it is step 3 of §8.1, before anything is
+/// brought up to date; asked after step 4, it is the first of a take's checks. A take in its
+/// taker's own name is the take that makes it so, and attends.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the chain is not known; [`Stop::Fault`] for a chain that is another
+/// principal's, or whose registration covers another seat.
+fn attending(
+    made: &Made,
+    take: &Take,
+    principal: &Principal,
+    fallen: &Fallen,
+    round: &mut Round<'_>,
+) -> Result<Result<Author, Verdict>, Stop> {
+    let Some(as_seat) = &made.seat else {
+        return Ok(Ok(Author::Principal {
+            principal: principal.clone(),
+            seat: take.seat.clone(),
+            capacity: None,
+            chain: Vec::new(),
+        }));
+    };
+    let found = round.need::<kind::Chain>((principal.clone(), as_seat.clone(), None))?;
+    let Some(attending) = acting::attending(principal, as_seat, found.as_ref())? else {
+        return Ok(Err(refused("not_holder", None)));
+    };
+    if fallen.ended(&attending.registration().id) {
+        return Ok(Err(refused("not_holder", None)));
+    }
+    Ok(Ok(attending.author(&InCapacity::Alone)))
+}
+
+/// Makes the checks of whether the taker may take, in §8.1's order for a take, after its seat and
+/// its incarnation, and returns its refusal where one refuses: a principal revoked (§10); a seat
+/// taken in a principal's own name that is not an agent's, or made as a seat that is an agent's
+/// (§3.1); and a principal that the role's eligibility does not admit (§3.2).
 ///
 /// # Errors
 ///
@@ -355,27 +403,8 @@ fn taker(
     take: &Take,
     principal: &Principal,
     role: &Role,
-    fallen: &Fallen,
     round: &mut Round<'_>,
-) -> Result<Result<Author, Verdict>, Stop> {
-    let author = match &made.seat {
-        None => Author::Principal {
-            principal: principal.clone(),
-            seat: take.seat.clone(),
-            capacity: None,
-            chain: Vec::new(),
-        },
-        Some(as_seat) => {
-            let found = round.need::<kind::Chain>((principal.clone(), as_seat.clone(), None))?;
-            let Some(attending) = acting::attending(principal, as_seat, found.as_ref())? else {
-                return Ok(Err(refused("not_holder", None)));
-            };
-            if fallen.ended(&attending.registration().id) {
-                return Ok(Err(refused("not_holder", None)));
-            }
-            attending.author(&InCapacity::Alone)
-        }
-    };
+) -> Result<Result<(), Verdict>, Stop> {
     let scope = Scope::Space(made.space.clone());
     if *round.need::<kind::Revoked>((principal.clone(), scope))? {
         return Ok(Err(refused("revoked", None)));
@@ -391,5 +420,5 @@ fn taker(
     if !eligible {
         return Ok(Err(refused("not_eligible", None)));
     }
-    Ok(Ok(author))
+    Ok(Ok(()))
 }

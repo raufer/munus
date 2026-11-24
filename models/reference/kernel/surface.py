@@ -82,7 +82,9 @@ def take(w, principal, what, region=None, as_seat=None, amend=False, presenting=
     """`take`: of a seat (§3.1, §3.3), of a task (§4.4), or of an amendment offered (§7)."""
     if what in w.tasks:
         w = _on_task(w, principal, what, as_seat)
-        return (T.take_amend(w, principal, what) if amend else T.take_task(w, principal, what, via="agent")), what
+        if amend:
+            return T.take_amend(w, principal, what), what
+        return T.take_task(w, principal, what, via="agent", as_seat=as_seat), what
     w = _as(w, principal, as_seat)
     kw = {"presenting": presenting} if presenting is not None else {}
     return H.take(w, principal, what, region, as_seat=as_seat, units=units, **kw)
@@ -167,7 +169,7 @@ def post(w, principal, as_seat, audience, content, **kw):
 def answer(w, principal, ref, as_seat=None, kind="answer"):
     """`answer` (§4.3, §4.7): of a task, as the seat it is made as, or of an ask as a member seat."""
     if ref in w.tasks:
-        return T.answer(_on_task(w, principal, ref, as_seat), principal, ref, kind=kind)
+        return T.answer(_on_task(w, principal, ref, as_seat), principal, ref, kind=kind, as_seat=as_seat)
     return T.answer(_as(w, principal, as_seat), principal, ref, kind=kind, as_seat=as_seat)
 
 
@@ -175,7 +177,7 @@ def answer(w, principal, ref, as_seat=None, kind="answer"):
 def report(w, principal, tid, completion=False, as_seat=None):
     """`report` on a task (§4.4), or a completion `report` (§4.5)."""
     w = _on_task(w, principal, tid, as_seat)
-    return T.complete(w, principal, tid) if completion else T.take_on(w, principal, tid)
+    return T.complete(w, principal, tid, as_seat=as_seat) if completion else T.take_on(w, principal, tid)
 
 
 @_with_id

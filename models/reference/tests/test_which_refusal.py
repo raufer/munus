@@ -2,7 +2,9 @@
 """Which refusal an act gets when it breaks several checks (§8.1): the id first; then the seat acted as; the lookups;
 the act's own shape; its parent and turn (§10), the guard on hops last among them; the guards on messages, repeats,
 the rate, the burst and the limit for a pair, in that order; the caps; and the budget (§1.5). Admission stops at the
-first that refuses. Each test breaks two neighbouring checks and is refused by the first."""
+first that refuses. The seat an act is made as is checked before anything is brought up to date, and a take checks it
+again first at its decision, where what fell due on its way may have ended its attending. Each test breaks two checks
+or more and is refused by the first; where something falls due on the act's way, it says what the refusal keeps."""
 import pytest
 
 from kernel import surface as S
@@ -164,6 +166,167 @@ def test_a_plan_is_refused_by_hops_when_it_is_made():
     w, _ = space(hops=1)
     w, t = under_a_turn(w)
     assert code(T.plan_send, w, "bo", BO, [CY, ANA], "onward", turn="u") == "hops"
+
+
+# ---- a take asks its seat before anything is brought up to date, and before its role and incarnation (§8.1) ----
+def test_a_take_is_refused_for_the_seat_it_is_made_as_before_anything_is_due_and_before_its_incarnation():
+    """A take made as a seat its principal does not attend is refused `not_holder` before anything is brought up to
+    date and before the incarnation it presents is read; made as a seat it attends, it is refused `superseded`.
+
+    Scenario: `agent` declared, and `lock` with a term of 100 seconds; ana registers `agent/ana`, and bo registers
+    `agent/bo` and binds `lock/x` as that seat. At once ana and then bo take `lock/x` as `agent/bo`, each presenting the
+    incarnation 0, below the binding's generation 1. At 200 seconds, with no courier since, when the binding is past its
+    term, ana takes `lock/x` as `agent/bo` again (§3.3, §8.1).
+
+    Expected behavior:
+    - ana's take, as a seat she does not attend, is refused `not_holder`;
+    - bo's take, as the seat he attends, is refused `superseded`;
+    - at 200 seconds ana's take is refused `not_holder`, and its refusal records nothing on its way: the binding past
+      its term is not ended by it.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "lock", eligible="any", term=100)
+    for p in ("ana", "bo"):
+        w, _ = S.take(w, p, "agent", p)
+    w, _ = S.take(w, "bo", "lock", "x", as_seat=BO)
+    assert code(S.take, w, "ana", "lock", "x", as_seat=BO, presenting=0) == "not_holder"
+    assert code(S.take, w, "bo", "lock", "x", as_seat=BO, presenting=0) == "superseded"
+    with pytest.raises(Refused) as late:
+        S.take(S.tick(w, 200), "ana", "lock", "x", as_seat=BO)
+    assert (late.value.code, late.value.world) == ("not_holder", None)
+
+
+def test_a_take_is_refused_for_the_seat_it_is_made_as_before_its_role():
+    """A take of a role that is not declared, made as a seat its principal does not attend, is refused `not_holder`:
+    the seat it is made as comes before the lookup of the role it names.
+
+    Scenario: `agent` declared; ana registers `agent/ana`, and bo `agent/bo`. With nothing due, ana takes `lokc/x`, of
+    a role that is not declared, as `agent/bo` (§2, §8.1).
+
+    Expected behavior:
+    - ana's take is refused `not_holder`.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    for p in ("ana", "bo"):
+        w, _ = S.take(w, p, "agent", p)
+    assert code(S.take, w, "ana", "lokc", "x", as_seat=BO) == "not_holder"
+
+
+def lapsing():
+    """Returns the space at 120 seconds, when cy's registration of `runner/cy` is past its lease and di's is not."""
+    w = S.space()
+    w = S.rule(w, "owner", "role", "runner", scope="key", eligible="any", places=2, lease=100)
+    w = S.rule(w, "owner", "role", "lock", eligible="any")
+    w, runner = S.take(w, "cy", "runner", "cy")
+    w, _ = S.take(w, "cy", "lock", "y", as_seat=("runner", "cy"))
+    w, _ = S.take(S.tick(w, 50), "di", "runner", "cy")
+    return S.tick(w, 70), runner
+
+
+def test_a_take_whose_registration_ends_on_its_way_is_refused_for_its_seat_before_its_role():
+    """A take made as a seat whose registration ends on its way is refused `not_holder` once that end is recorded,
+    before the role it names is looked up.
+
+    Scenario: `runner` declared, whose seats are its keys, with two places and a lease of 100 seconds, and `lock`; cy
+    registers `runner/cy` and binds `lock/y` as that seat, and at 50 seconds di registers `runner/cy` too. At 120
+    seconds, with no courier since, when cy's registration is past its lease and di's is not, cy takes `lokc/y`, of a
+    role that is not declared, as `runner/cy` (§3.2, §8.1).
+
+    Expected behavior:
+    - cy's take is refused `not_holder`, and its refusal keeps the end of cy's registration, `lapsed`.
+    """
+    w, runner = lapsing()
+    with pytest.raises(Refused) as r:
+        S.take(w, "cy", "lokc", "y", as_seat=("runner", "cy"))
+    assert (r.value.code, S.read(r.value.world, {"hold": runner})["ended"]) == ("not_holder", "lapsed")
+
+
+def test_a_take_whose_registration_ends_on_its_way_is_refused_for_its_seat_before_its_incarnation():
+    """A take made as a seat whose registration ends on its way is refused `not_holder` once that end is recorded,
+    before the incarnation it presents is read.
+
+    Scenario: `runner` declared, whose seats are its keys, with two places and a lease of 100 seconds, and `lock`; cy
+    registers `runner/cy` and binds `lock/y` as that seat, at generation 1, and at 50 seconds di registers `runner/cy`
+    too. At 120 seconds, with no courier since, when cy's registration is past its lease and di's is not, cy takes
+    `lock/y` as `runner/cy` presenting the incarnation 0 (§3.2, §3.3, §8.1).
+
+    Expected behavior:
+    - cy's take is refused `not_holder`, and its refusal keeps the end of cy's registration, `lapsed`.
+    """
+    w, runner = lapsing()
+    with pytest.raises(Refused) as r:
+        S.take(w, "cy", "lock", "y", as_seat=("runner", "cy"), presenting=0)
+    assert (r.value.code, S.read(r.value.world, {"hold": runner})["ended"]) == ("not_holder", "lapsed")
+
+
+def handed(**send):
+    """Returns the space at 120 s, bo's registration of `runner/bo` past its lease and di's not, it and ana's task."""
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "runner", scope="key", eligible="any", places=2, lease=100)
+    w, _ = S.take(w, "ana", "agent", "ana")
+    w, runner = S.take(w, "bo", "runner", "bo")
+    w, t = S.send(w, "ana", ANA, ("runner", "bo"), "work", **send)
+    w, _ = S.take(S.tick(w, 50), "di", "runner", "bo")
+    return S.tick(w, 70), runner, t
+
+
+def test_a_take_of_a_task_whose_registration_ends_on_its_way_is_refused_for_its_seat_before_the_tasks_close():
+    """A take of a task made as a seat whose registration ends on its way is refused `not_holder` once that end is
+    recorded, before the task's own checks: its close, past its deadline, among them.
+
+    Scenario: `agent` declared, and `runner`, whose seats are its keys, with two places and a lease of 100 seconds; ana
+    registers `agent/ana` and bo `runner/bo`, and ana sends bo a task due in 50 seconds; at 50 seconds di registers
+    `runner/bo` too. At 120 seconds, with no courier since, when the task is past its deadline and bo's registration
+    past its lease, bo takes the task as `runner/bo` (§4.4, §8.1).
+
+    Expected behavior:
+    - bo's take is refused `not_holder`, and its refusal keeps the end of bo's registration, `lapsed`, and the task's
+      end, `expired`.
+    """
+    w, runner, t = handed(deadline=50)
+    with pytest.raises(Refused) as r:
+        S.take(w, "bo", t, as_seat=("runner", "bo"))
+    kept = (S.read(r.value.world, {"hold": runner})["ended"], S.read(r.value.world, {"task": t})["ending"])
+    assert (r.value.code, kept) == ("not_holder", ("lapsed", "expired"))
+
+
+def test_an_answer_that_would_land_its_take_is_refused_for_its_seat_where_its_registration_ends_on_its_way():
+    """An answer of a task that nobody holds, which would land its take, made as a seat whose registration ends on its
+    way, is refused `not_holder` once that end is recorded, before the take it would land.
+
+    Scenario: `agent` declared, and `runner`, whose seats are its keys, with two places and a lease of 100 seconds; ana
+    registers `agent/ana` and bo `runner/bo`, and ana sends bo a task; at 50 seconds di registers `runner/bo` too. At
+    120 seconds, with no courier since, when bo's registration is past its lease, bo answers the task as `runner/bo`
+    (§8.1; §8.4, rule 3).
+
+    Expected behavior:
+    - bo's answer is refused `not_holder`, and its refusal keeps the end of bo's registration, `lapsed`.
+    """
+    w, runner, t = handed()
+    with pytest.raises(Refused) as r:
+        S.answer(w, "bo", t, as_seat=("runner", "bo"))
+    assert (r.value.code, S.read(r.value.world, {"hold": runner})["ended"]) == ("not_holder", "lapsed")
+
+
+def test_a_completion_report_that_would_land_its_take_is_refused_for_its_seat_where_its_registration_ends_on_its_way():
+    """A completion report on a task that nobody holds, which would land its take, made as a seat whose registration
+    ends on its way, is refused `not_holder` once that end is recorded, before the take it would land.
+
+    Scenario: `agent` declared, and `runner`, whose seats are its keys, with two places and a lease of 100 seconds; ana
+    registers `agent/ana` and bo `runner/bo`, and ana sends bo a task; at 50 seconds di registers `runner/bo` too. At
+    120 seconds, with no courier since, when bo's registration is past its lease, bo reports the task complete as
+    `runner/bo` (§4.5, §8.1; §8.4, rule 3).
+
+    Expected behavior:
+    - bo's report is refused `not_holder`, and its refusal keeps the end of bo's registration, `lapsed`.
+    """
+    w, runner, t = handed()
+    with pytest.raises(Refused) as r:
+        S.report(w, "bo", t, completion=True, as_seat=("runner", "bo"))
+    assert (r.value.code, S.read(r.value.world, {"hold": runner})["ended"]) == ("not_holder", "lapsed")
 
 
 def test_the_seat_acted_as_comes_before_anything_falls_due():

@@ -185,7 +185,8 @@ fn a_take_of_a_role_that_matches_by_prefix_holds_the_prefix_and_meets_a_seat_und
 }
 
 /// The first register in an empty charter declares its role, and a take of a role not declared
-/// otherwise is refused `undeclared` with the nearest names.
+/// otherwise is refused `undeclared` with the nearest names, or first `not_holder` where it is made
+/// as a seat its taker does not attend.
 ///
 /// Scenario: ana takes `agent/ana` where the space declares no role at all; where it declares
 /// `agents` alone; and, as `agent/ana`, where it declares none (§3.2, the paragraph on the first
@@ -195,7 +196,8 @@ fn a_take_of_a_role_that_matches_by_prefix_holds_the_prefix_and_meets_a_seat_und
 /// - the first is admitted: it declares `agent` as an agent, its declarer ana, with the defaults,
 ///   states the pair `declared` and `agent`, and begins ana's registration of `agent/ana`;
 /// - the second is refused `undeclared`, its nearest names `agents`;
-/// - the third, made as a seat, is no register, and is refused `undeclared` with no name near.
+/// - the third, made as a seat, is no register, and is refused `not_holder`: in an empty charter its
+///   taker attends no seat, and the seat comes before the role is looked up.
 #[test]
 fn the_first_register_declares_its_role_and_another_take_of_no_role_is_undeclared() {
     let empty = || {
@@ -240,10 +242,7 @@ fn the_first_register_declares_its_role_and_another_take_of_no_role_is_undeclare
         refused(&missed),
         Some(("undeclared", &Values::Nearest(vec![name("agents")])))
     );
-    assert_eq!(
-        refused(&seated),
-        Some(("undeclared", &Values::Nearest(Vec::new())))
-    );
+    assert_eq!(refused(&seated), Some(("not_holder", &Values::None)));
 }
 
 /// `who`'s registration of the prefix `point` of `agent`, taken at revision `revision`.
@@ -471,4 +470,94 @@ fn a_take_as_a_seat_not_attended_is_refused_not_holder_before_it_is_superseded()
         Ok(Err(name("not_holder")))
     );
     assert_eq!(world.state.entries.len(), before);
+}
+
+/// A space at 120 in which cy's registration of `runner/cy`, under a lease of 100 that work breaks,
+/// has run out while di's has not, cy having bound `lock/y` as that seat at 0; and the id of cy's
+/// registration.
+fn lapsing() -> (crate::saying::world::World, Id) {
+    use crate::saying::returned::take;
+    use munus_kernel::acts::rule::Rule;
+    use munus_kernel::shape::seats::{Breaks, Lease, Places};
+    let mut world = crate::saying::world::World::default();
+    let mut runner = crate::talk::declaration();
+    runner.places = Some(Places {
+        lower: 1,
+        upper: Some(2),
+    });
+    runner.lease = Some(Lease {
+        silence: Time(100),
+        breaks: Breaks::Work,
+    });
+    runner.keepalive = Some(false);
+    let mut lock = crate::talk::declaration();
+    lock.keys = false;
+    for (named, declaration) in [("runner", runner), ("lock", lock)] {
+        let name = name(named);
+        world.must(
+            "owner",
+            None,
+            Stated::Rule(Rule::Role { name, declaration }),
+        );
+    }
+    let registered = world.must("cy", None, take("runner", "cy"));
+    let registration = registered
+        .act
+        .ok()
+        .and_then(|entry| entry.effects.first().map(|effect| effect.fact.clone()))
+        .unwrap();
+    world.must("cy", Some(seat("runner", "cy")), take("lock", "y"));
+    world.now = Time(50);
+    world.must("di", None, take("runner", "cy"));
+    world.now = Time(120);
+    (world, registration)
+}
+
+/// A take whose registration ends on its way is refused `not_holder` for the seat it is made as,
+/// once that end is recorded, before its role is looked up and before its incarnation is read.
+///
+/// Scenario: `runner`, whose seats are its keys, of two places under a lease of 100 that work
+/// breaks, and `lock`; cy registers `runner/cy` and binds `lock/y` as that seat at 0, at generation
+/// 1, and di registers `runner/cy` at 50. At 120, when cy's registration has run out and di's has
+/// not, cy takes `lokc/y`, of a role not declared, as `runner/cy`; and, in that same space, `lock/y`
+/// as `runner/cy` presenting the incarnation 0 (§2; §8.1, "Which refusal").
+///
+/// Expected behavior:
+/// - each take is refused `not_holder`;
+/// - each records one entry, the plane's end of cy's registration and of no other hold.
+#[test]
+fn a_take_whose_registration_ends_on_its_way_is_refused_for_its_seat_before_its_role_and_incarnation()
+ {
+    use munus_kernel::shape::act::Act;
+    use munus_kernel::shape::machine::Reaction;
+    let undeclared = crate::saying::returned::take("lokc", "y");
+    let superseded = Stated::Take(Taking::Seat(Take {
+        seat: seat("lock", "y"),
+        incarnation: Some(Generation(0)),
+    }));
+    for stated in [undeclared, superseded] {
+        let (mut world, registration) = lapsing();
+        let before = world.state.entries.len();
+        let came = world.act("cy", Some(seat("runner", "cy")), stated.clone());
+        let code = came.map(|came| came.err().map(|refusal| refusal.code));
+        let recorded: Vec<_> = world.state.entries[before..]
+            .iter()
+            .map(|entry| {
+                let facts: Vec<_> = entry
+                    .effects
+                    .iter()
+                    .map(|effect| effect.fact.clone())
+                    .collect();
+                (entry.act, facts)
+            })
+            .collect();
+        assert_eq!(
+            (code, recorded),
+            (
+                Ok(Some(name("not_holder"))),
+                vec![(Act::Reaction(Reaction::End), vec![registration])]
+            ),
+            "{stated:?}"
+        );
+    }
 }

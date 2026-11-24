@@ -11,7 +11,9 @@ ANA, BO, CY, DI, REVIEW = ("agent", "ana"), ("agent", "bo"), ("agent", "cy"), ("
 UNREACHED = {
     "no_such_call": "a door's call that is not `hand` or `wake`: the plane makes calls, no input does (§8.4)",
     "not_the_grantor": "a gate that asks for the grantor's own yes: no unmarked sentence states one (§6.3, §6.5)",
-    "own_act_only": "a door's take at a seat that parties hold: 'at any other seat there is no door' (§4.4)",
+    "own_act_only": "a door's take at a seat that parties hold: 'at any other seat there is no door' (§4.4); the "
+                    "model's `open_door` does not yet refuse a door opened on a binding, a difference from the text "
+                    "that is reported",
 }
 
 

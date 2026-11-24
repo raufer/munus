@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["specification", "kit"]
+text = "Every take checks the seat it is made as before anything is brought up to date, a door's `taken` as the seat its door is on, and checks it again first at its decision, once what fell due on its way is recorded: a take of a seat before its role and its incarnation, in §8.1's order for a take of a seat (`not_holder`, `undeclared`, `superseded`, `revoked`, `not_eligible`, `full`), and a take of a task before the task's close. The kit holds eight vectors more for it."
