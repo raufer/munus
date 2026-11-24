@@ -286,7 +286,7 @@ Only a registration has a **door**: how the plane reaches a runtime. So delivery
 
 A **message** is what one party says to another, on its author's own word. Its envelope holds its author, the party it is `to`, what it is `about`, its thread, and an optional kind with typed fields as they were said. It is written once. It has no custodian, no position, no deadline and no ending, and nothing is ever owed on it.
 
-A **thread** is a key. A message about a fact is in that fact's thread, and a message about nothing starts one.
+A **thread** is a key. A message about a task, a set or a message is in that fact's thread, and a message about nothing starts one; nothing else has a thread (§4.3).
 
 ### 4.2 The task
 
