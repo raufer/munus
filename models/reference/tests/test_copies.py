@@ -344,8 +344,8 @@ def test_a_cancel_naming_the_message_of_copies_under_a_line_cancels_their_set():
     copy, and a cancel of the root ends every copy, whatever `rest` says).
 
     Expected behavior:
-    - the cancel appends the asker's `cancel`, stating `canceled` and naming the message and then the set, and then the
-      plane's end of each copy;
+    - the cancel appends the asker's `cancel`, made as its own seat in no capacity, stating `canceled` and naming the
+      message and then the set, and then the plane's end of each copy;
     - the set reads `canceled`;
     - each copy reads `canceled`, with the detail `at the close`.
     """
@@ -354,8 +354,9 @@ def test_a_cancel_naming_the_message_of_copies_under_a_line_cancels_their_set():
     m, (t1, t2) = w.sets[s]["message"], w.sets[s]["copies"]
     before = len(w.entries)
     w = S.cancel(w, "asker", m, as_seat=ASKER)
-    assert [brief(e) for e in w.entries[before:]] == [("cancel", m, s, "canceled"), ("end", t1, "canceled"),
-                                                      ("end", t2, "canceled")]
+    assert [(brief(e), e["author"]) for e in w.entries[before:]] == [
+        (("cancel", m, s, "canceled"), dict(principal="asker", seat=ASKER, capacity=None)),
+        (("end", t1, "canceled"), "plane"), (("end", t2, "canceled"), "plane")]
     assert S.read(w, {"set": s})["ending"] == "canceled"
     assert [(S.read(w, {"task": t})["ending"], S.read(w, {"task": t})["detail"]) for t in (t1, t2)] == \
         [("canceled", "at the close")] * 2

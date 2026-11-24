@@ -296,20 +296,23 @@ def test_a_selections_capacity_comes_before_what_it_is_about_then_its_seats_then
     """A send to a selection that breaks two neighbouring checks of what it states is refused by the first: its
     capacity, what it is about, its repeated seats, its size, then its copies.
 
-    Scenario: ana, bo and cy attend their agents' seats, and ana sends bo a task; then ana sends to `agent/bo` and
-    `agent/cy` in a capacity it does not hold and about that task; to `agent/bo` twice about that task; to `agent/bo`
-    twice stating two copies; and to no seats stating two copies (§8.1, "Which refusal": the lookups, a capacity among
-    them, before the act's shape; for a selection, what it is about, its repeated seats, its size, then any copies it
-    states).
+    Scenario: ana, bo and cy attend their agents' seats, under the owner's line of one seat on a selection, and ana
+    sends bo a task; then ana sends to `agent/bo` and `agent/cy` in a capacity it does not hold and about that task; to
+    `agent/bo` twice about that task; to `agent/bo` twice stating two copies; to no seats stating two copies; and to
+    `agent/bo` and `agent/cy` stating two copies (§6.7: `selections`, how many seats one selection may name; §8.1,
+    "Which refusal": the lookups, a capacity among them, before the act's shape; for a selection, what it is about, its
+    repeated seats, its size, then any copies other than one that it states).
 
     Expected behavior:
-    - the four are refused `capacity_ended`, `about_on_a_selection`, `selection_repeats` and `empty_selection`.
+    - the five are refused `capacity_ended`, `about_on_a_selection`, `selection_repeats`, `empty_selection` and
+      `selection_cap`.
     """
-    w, _ = space()
+    w, _ = space(selections=1)
     w, t = S.send(w, "ana", ANA, BO, "a task")
     assert [code(S.send, w, "ana", ANA, to, "x", **stated) for to, stated in (
         ([BO, CY], {"capacity": "b99", "about": t}), ([BO, BO], {"about": t}), ([BO, BO], {"copies": 2}),
-        ([], {"copies": 2}))] == ["capacity_ended", "about_on_a_selection", "selection_repeats", "empty_selection"]
+        ([], {"copies": 2}), ([BO, CY], {"copies": 2}))] == [
+        "capacity_ended", "about_on_a_selection", "selection_repeats", "empty_selection", "selection_cap"]
 
 
 def test_a_joined_messages_copies_come_before_a_sends_own_and_no_copies_before_its_line():
@@ -318,8 +321,8 @@ def test_a_joined_messages_copies_come_before_a_sends_own_and_no_copies_before_i
 
     Scenario: ana, bo and cy attend their agents' seats, and ana sends bo a task; then ana sends bo a message about
     that task stating no copies; and ana sends the review seat no copies under the line `k_of_n(3)` (§8.1, "Which
-    refusal": for a send to one seat, the copies or the line that a joined message states, else its copies, then its
-    line).
+    refusal": a joined message, which opens no task, checks the copies or the line it states after its lookups; a send
+    to one seat checks its copies, then its line).
 
     Expected behavior:
     - the two are refused `joined_takes_no_copies` and `no_copies`.
