@@ -114,6 +114,12 @@ def acts_as(w, principal, seat):
     return any(b["live"] and b["holder"] == principal and _covers_seat(w, b, seat) for b in w.bindings.values())
 
 
+def _acted_under_by(w, b, principal):
+    """Is hold `b` acted under by this principal: by its taker, where a principal holds it; where a seat holds it, by
+    any principal that attends that seat, and no longer by the one that took it (§3.1)?"""
+    return b["principal"] == principal if isinstance(b["holder"], str) else acts_as(w, principal, b["holder"])
+
+
 def attends(w, principal, seat):
     """Refuses `not_holder` an act made as a seat its principal does not attend (§2): §8.1's step 3, which comes before
     anything is brought up to date (step 4), so that such an act records nothing. The scope's owner alone acts with no
@@ -404,8 +410,7 @@ def amend_role(w, by, name, **changes):
 def release(w, principal, bid):
     w = w.clone()
     b = w.bindings[bid]
-    mine = b["principal"] == principal if isinstance(b["holder"], str) else acts_as(w, principal, b["holder"])
-    if not b["live"] or not mine:                     # §3.1: a binding is acted under by whoever attends its seat now
+    if not b["live"] or not _acted_under_by(w, b, principal):   # §3.1: by whoever attends its seat now
         w.refuse("not_holder")
     end_binding(w, b, "released", b["holder"])
     return w
@@ -423,17 +428,21 @@ def revoke(w, by, bid, ground):
 
 
 def heartbeat(w, principal, bid):
-    """A signal: it moves a time and takes no revision."""
+    """A signal: it moves a time and takes no revision. A hold that a principal holds takes it from that principal; one
+    that a seat holds, from any principal that attends that seat, as a release of it does (§3.1, §3.2)."""
     w = w.clone()
     b = w.bindings[bid]
-    if b["live"] and b["principal"] == principal and w.roles[b["role"]]["keepalive"]:
+    if b["live"] and _acted_under_by(w, b, principal) and w.roles[b["role"]]["keepalive"]:
         b["renewed"] = w.now
     return w
 
 
 def work(w, bid):
-    """Any admitted act made under a hold renews its lease."""
-    w.bindings[bid]["renewed"] = w.now
+    """Any admitted act made under a hold renews its lease, while the lease runs: one that has run out by the act's
+    time has ended then, whether or not its end is yet recorded (§3.2, §5)."""
+    b = w.bindings[bid]
+    if _ran_out(w, b, w.roles[b["role"]]) is None:
+        b["renewed"] = w.now
 
 
 def tick(w, n=1):

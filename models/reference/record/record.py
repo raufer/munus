@@ -61,7 +61,7 @@ WALKERS = frozenset("tests/test_walk.py::" + name for name in (
     "test_a_recorded_walk_is_what_its_seed_gives_today",
     "test_a_step_withdrawn_leaves_the_names_the_reads_and_the_state_as_they_were",
     "test_a_read_named_unread_is_never_stated_again",
-    "test_a_heartbeat_on_a_binding_from_one_that_attends_its_seat_and_did_not_take_it_is_known",
+    "test_a_heartbeat_on_a_binding_from_one_that_attends_its_seat_and_did_not_take_it_is_walked",
     "test_a_release_with_something_due_on_what_it_names_is_known",
     "test_an_act_on_a_task_made_as_another_seat_its_principal_attends_is_known",
     "test_a_take_that_ends_a_hold_whose_term_ran_out_before_its_lease_is_walked",
@@ -74,8 +74,8 @@ WALKERS = frozenset("tests/test_walk.py::" + name for name in (
     "test_an_act_the_model_brings_nothing_up_to_date_for_is_walked_where_only_a_hold_outside_its_own_chain_is_due",
     "test_an_act_on_a_task_that_ends_the_binding_it_is_made_under_is_walked_and_so_is_one_beside_another_seat_s_binding",
     "test_a_step_whose_answer_made_a_message_no_entry_names_is_walked_as_a_send_s_is",
-    "test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_known",
-    "test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_known_and_a_take_and_a_report_on_work_are_not",
+    "test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_walked",
+    "test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_walked_as_a_take_and_a_report_on_work_are",
 ))
 
 # Each test that is no scenario, with the reason the report gives for it.

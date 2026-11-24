@@ -764,6 +764,7 @@ def answer(w, principal, ref, kind="answer", as_seat=None):
         c["shown"] = True
     e = w.entry(t["to"], ("answer", ref, kind))
     _acted(w, t, principal)
+    work(w, c["binding"])
     c["outcome"] = "answered"
     t["attended"] = True
     said_as = e["author"]["seat"] or t["to"]           # §4.1: its author is the seat it was said as, as the entry's
@@ -815,6 +816,7 @@ def complete(w, principal, tid, as_seat=None):
     c["taken_on"] = True
     w.entry(t["to"], ("complete", tid, "report"))
     _acted(w, t, principal)
+    work(w, c["binding"])
     _end(w, t, "completed", "report", PLANE)
     return w
 
@@ -830,6 +832,7 @@ def release_task(w, principal, tid):
         c["outcome"] = "released"                      # the task is back at its seat, with the plane
         w.entry(t["to"], ("release", tid))
         _acted(w, t, principal)
+        work(w, c["binding"])
     return w
 
 
@@ -846,6 +849,8 @@ def refuse_task(w, principal, tid, reason="declined", via="act"):
         if not c and via == "act":                    # §4.5: the act lands the take first
             w.entry(t["to"], ("take", tid, principal))
             t["custody"].append(dict(principal=principal, binding=b["id"], shown=False, taken_on=False, outcome=None))
+        if via == "act":                              # §3.2: an act under the custody is work under its hold
+            work(w, (c or t["custody"][-1])["binding"])
         _end(w, t, "refused", reason, t["to"] if via == "act" else PLANE)   # §8.4: a door's reply is no act
     elif via == "act":                                # a door's reply is the plane's; an act that would do nothing is refused
         w.refuse("gated" if t["open"] and t.get("gated") else "not_custodian", task=tid)
@@ -1070,6 +1075,7 @@ def take_amend(w, principal, tid):
         w.refuse("no_offer")
     t["deadline"], t["gen"] = t.pop("offer"), t.get("gen", 1) + 1
     w.entry(t["to"], ("take", tid, "amend"))
+    work(w, c["binding"])
     return w
 
 

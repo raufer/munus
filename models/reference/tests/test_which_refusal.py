@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Which refusal an act gets when it breaks several checks (§8.1): the id first; then the seat acted as; the lookups;
 the act's own shape; its parent and turn (§10), the guard on hops last among them; the guards on messages, repeats,
-the rate, the burst and the limit for a pair, in that order; the caps; and the budget (§1.5). Admission stops at the
-first that refuses. The seat an act is made as is checked before anything is brought up to date, and a take checks it
-again first at its decision, where what fell due on its way may have ended its attending. Each test breaks two checks
-or more and is refused by the first; where something falls due on the act's way, it says what the refusal keeps."""
+the rate, the burst and the limit for a pair, in that order; the caps; and the budget (§1.5). An answer naming a set,
+made as a seat its author does not attend when the act is made or as none, checks what the set is, and whether its
+author attends a member seat it is made as, before the seat acted as; one whose author's registration ends on its way is
+refused the same way, with what fell due recorded. Admission stops at the first that refuses. The seat an act is made as
+is checked before anything is brought up to date, and a take checks it again first at its decision, where what fell due
+on its way may have ended its attending. Each test breaks two checks or more and is refused by the first; where
+something falls due on the act's way, it says what the refusal keeps."""
 import pytest
 
 from kernel import surface as S
@@ -453,3 +456,70 @@ def test_a_retry_of_a_send_with_a_budget_or_under_a_judged_clause_comes_before_t
     w, judged = S.send(w, "ana", ANA, BO, "work", id="j1")
     left = S.release(w, "ana", regs["ana"], as_seat=ANA)
     assert (again, S.send(left, "ana", ANA, BO, "work", id="j1")[1]) == (budgeted, judged)
+
+
+# ---- an answer naming a set, as a seat not attended or one that lapses on its way, is refused for the set (§8.1) ----
+def test_an_answer_naming_a_set_as_a_seat_its_author_does_not_attend_or_as_none_is_refused_for_the_set():
+    """An answer naming a set, made as a seat its author does not attend or as no seat, is refused for what the set
+    is, or for the member seat it names.
+
+    Scenario: ana, bo and cy attend their agents' seats, and bo's holds `review/space`, of two places. ana sends two
+    copies to `review/space` under the line `one`, which opens a set of copies, and asks `agent/bo`, expecting
+    `agent/bo` and `agent/cy`. cy answers the set of copies as `agent/bo`, a seat cy does not attend; answers the ask
+    as `agent/zed`, a seat cy does not attend and no member of its expected set; and answers the ask stating no seat
+    (§4.7, §8.1).
+
+    Expected behavior:
+    - the answer of the set of copies is refused `answer_a_copy`;
+    - the answer of the ask as `agent/zed` is refused `not_asked`;
+    - the answer of the ask that states no seat is refused `not_asked`.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=2, eligible="any")
+    for p in ("ana", "bo", "cy"):
+        w, _ = S.take(w, p, "agent", p)
+    w, _ = S.take(w, "bo", "review", "space", as_seat=BO)
+    w, copies = S.send(w, "ana", ANA, SEAT, "one of two", copies=2, line={"n": 1})
+    w, asked = S.ask(w, "ana", ANA, BO, "which?", expected=[BO, CY], line={"n": "all"})
+    assert code(S.answer, w, "cy", copies, as_seat=BO) == "answer_a_copy"
+    assert code(S.answer, w, "cy", asked, as_seat=("agent", "zed")) == "not_asked"
+    assert code(S.answer, w, "cy", asked) == "not_asked"
+
+
+def test_an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refused_for_the_set():
+    """An answer naming a set, made as a seat whose registration ends on its way, is refused for what the set is, or
+    for the member seat it names, with that end recorded.
+
+    Scenario: `runner` declared, whose seats are its keys, with a lease of 100 seconds that work or a heartbeat breaks;
+    ana and bo attend their agents' seats, bo's holds `review/space`, of two places, and cy registers `runner/cy`. ana
+    sends two copies to `review/space` under the line `one`, and asks `agent/bo`, expecting `agent/bo` alone. At 200
+    seconds, with no courier since, cy answers the set of copies as `runner/cy`, and the ask as `runner/cy`, no member
+    of its expected set (§4.7, §8.1).
+
+    Expected behavior:
+    - the answer of the set of copies is refused `answer_a_copy`;
+    - the space that refusal leaves holds cy's registration ended `lapsed` at 100 seconds;
+    - the answer of the ask is refused `not_asked`;
+    - the space that refusal leaves holds the same end.
+    """
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", places=2, eligible="any")
+    w = S.rule(w, "owner", "role", "runner", scope="key", eligible="any", lease=100)
+    for p in ("ana", "bo"):
+        w, _ = S.take(w, p, "agent", p)
+    w, _ = S.take(w, "bo", "review", "space", as_seat=BO)
+    w, runner = S.take(w, "cy", "runner", "cy")
+    w, copies = S.send(w, "ana", ANA, SEAT, "one of two", copies=2, line={"n": 1})
+    w, asked = S.ask(w, "ana", ANA, BO, "which?", expected=[BO], line={"n": "all"})
+    w = S.tick(w, 200)
+    lapsed = dict(seat=("runner", "cy"), holder="cy", live=False, ended="lapsed", ended_at=100, generation=1, units=1)
+    with pytest.raises(Refused) as of_copies:
+        S.answer(w, "cy", copies, as_seat=("runner", "cy"))
+    assert of_copies.value.code == "answer_a_copy"
+    assert S.read(of_copies.value.world, {"hold": runner}) == lapsed
+    with pytest.raises(Refused) as of_ask:
+        S.answer(w, "cy", asked, as_seat=("runner", "cy"))
+    assert of_ask.value.code == "not_asked"
+    assert S.read(of_ask.value.world, {"hold": runner}) == lapsed
