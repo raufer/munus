@@ -131,8 +131,6 @@ def draw(rng, w, n):
 
 # Where an implementation that keeps to the text gives another answer than this model, by a ruling on the text: each
 # such step is given to the replayer as known, with its clause, and never walked.
-HEARTBEAT = ("§3.1: a heartbeat on a binding from a principal that attends the seat that holds it, which the model "
-             "takes from the binding's taker alone")
 RELEASE = ("§8.1, step 4: a release, a refuse, a cancel, an amend, a report on work and a cost apply first what is "
            "due on the fact they name and on their author's own chain, which the model does not")
 OTHER_SEAT = ("§2: an act on a task at another agent's seat its principal attends, made as the seat it names, which "
@@ -147,12 +145,6 @@ REFUSED = ("§1.1: a refused act changes nothing, where the model answers it fro
            "standing")
 SEAT = ("§8.1, steps 3 and 4: an act made as a seat its principal does not attend is refused before anything is "
         "brought up to date, where the model first ends a hold the act names")
-ANSWER_SET = ("§8.1, step 3: an answer naming a set, made as a seat its author does not attend, is refused before "
-              "anything is brought up to date: of copies, or of an ask as no member of its expected set, `not_holder`, "
-              "where the model refuses it `answer_a_copy` or `not_asked`")
-WORK = ("§3.2: an answer, a completion report, a refuse, a release and a take of an amendment are work under the hold "
-        "of the task's seat they are made under, which starts the silence of a lease that work breaks again, where "
-        "the model renews no lease for them")
 
 
 def unapplied(w, raw):
@@ -201,48 +193,12 @@ def bound(w, raw):
             and H.covers(w.roles[role]["match"], b["region"], point)}
 
 
-def unworked(w, raw):
-    """Whether `raw` is an act on an open task that the text counts as work under the live hold of the task's seat its
-    author acts under, a registration or a binding, of a role whose lease does not say presence breaks it, and that
-    the model renews no lease for (§3.2): an answer, a completion report, a refuse, a release or a take of an
-    amendment. The model renews a lease for a take and a report on work alone."""
-    if raw.get("do") != "act":
-        return False
-    act = raw.get("act")
-    field = {"answer": "to", "refuse": "task", "release": "task"}.get(act)
-    if act == "report" and raw.get("kind") == "completion":
-        field = "task"
-    if act == "take" and "amend" in raw:
-        field = "amend"
-    t = w.tasks.get(raw.get(field)) if field is not None else None
-    if t is None or not t.get("open"):
-        return False
-    b = DM.T._binding(w, raw.get("by"), t["to"])
-    d = w.roles.get(b["role"], {}) if b is not None else {}
-    return d.get("lease") is not None and not d.get("by_presence")
-
-
 def seat_of(text):
     """The model's seat of a step's `<role>/<point>`, or none."""
     if not isinstance(text, str) or "/" not in text:
         return None
     role, point = text.split("/", 1)
     return role, point
-
-
-def not_attending(w, raw):
-    """Whether `raw`, an answer naming a set, is made as a seat its author does not attend where the text and this
-    model still part: a set of copies, or an ask as a seat that is no member of its expected set, which the text refuses
-    `not_holder` at §8.1's step 3 and this model `answer_a_copy` or `not_asked`. An answer of an ask as a member is
-    refused `not_asked` by both before anything is brought up to date, at the ask's deadline too, and walked. Attendance is read in the state before the
-    step, so an answer made as a seat whose registration ends on the way, of copies or as no member, which still parts
-    the two, is not named here; the walk's `agent` role states no lease, so it never reaches one. An answer that states
-    no seat is named here, though the walk never draws one."""
-    answering = seat_of(raw.get("as"))
-    if answering is not None and H.acts_as(w, raw.get("by"), answering):
-        return False
-    s = w.sets[raw["to"]]
-    return s["expected"] is None or answering not in s["expected"]
 
 
 def in_reach(w, raw, b):
@@ -274,20 +230,12 @@ def in_reach(w, raw, b):
 
 def known(w, raw):
     """The clause by which an implementation that keeps to the text answers `raw` otherwise than this model, or none."""
-    if raw.get("signal") == "heartbeat":
-        b = w.bindings.get(raw.get("hold"))
-        if b is not None and not isinstance(b["holder"], str) and b.get("principal") != raw["by"] and any(
-                r.get("live") and r["holder"] == raw["by"] and (r["role"], r["region"]) == b["holder"]
-                for r in w.bindings.values()):
-            return HEARTBEAT
     t = w.tasks.get(raw.get(ON_A_TASK.get(raw.get("act"), ""))) if raw.get("do") == "act" else None
     if t is not None and isinstance(raw.get("as"), str):
         to = t["to"]
         if (DM.seat_t(raw["as"]) != to and isinstance(to, tuple) and w.roles.get(to[0], {}).get("scope") == "key"
                 and DM.H.acts_as(w, raw["by"], to)):
             return OTHER_SEAT
-    if raw.get("act") == "answer" and raw.get("to") in w.sets and not_attending(w, raw):
-        return ANSWER_SET
     named = unapplied(w, raw)
     if named:
         try:
@@ -304,8 +252,6 @@ def known(w, raw):
         return None
     if observed.get("outcome") == "refused" and len(after.entries) < len(w.entries):
         return REFUSED
-    if observed.get("outcome") == "admitted" and unworked(w, raw):
-        return WORK
     acting = seat_of(raw.get("as"))
     named = [raw.get("hold"), raw.get("capacity")]
     place = seat_of(raw.get("seat")) if raw.get("act") == "take" else None
