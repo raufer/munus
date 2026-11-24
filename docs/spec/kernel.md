@@ -658,7 +658,9 @@ Where an act that opens no task makes several checks, it makes them in this orde
 | an approval | `closed`, `not_distinct`, `no_power` |
 | a record | `not_holder`, `no_power`, `not_distinct` |
 | an assign of a seat | `not_holder`, `undeclared`, `no_power` |
-| an addition to an ask | `not_holder`, `not_an_ask`, `not_owed`, `closed`, `undeclared`, `selection_repeats` | An act that would change nothing is refused, with a code, and never admitted in silence: a report on, a completion, a release or a refusal of a task whose seat its author does not hold (§8.4, rule 3 lands the take for one who does), or of a gated one; an approval of an act that no longer waits, or by a party that may not give it.
+| an addition to an ask | `not_holder`, `not_an_ask`, `not_owed`, `closed`, `undeclared`, `selection_repeats` |
+
+An act that would change nothing is refused, with a code, and never admitted in silence: a report on, a completion, a release or a refusal of a task whose seat its author does not hold (§8.4, rule 3 lands the take for one who does), or of a gated one; an approval of an act that no longer waits, or by a party that may not give it.
 
 ### 8.2 React
 
