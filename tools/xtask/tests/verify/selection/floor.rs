@@ -402,8 +402,8 @@ fn a_pass_that_ends_breaks_nothing_held_in_place_or_answered_by_a_trailer_that_n
 /// A change that touches no vector the floor named, and drops no name, reads no vector at the
 /// base.
 ///
-/// Scenario: in git, against a base whose floor named `a`, a change to a file of the kernel
-/// alone; the floor still names `a`.
+/// Scenario: in git, against a base whose floor named `a`, a change that records again `b`,
+/// which the floor does not name, and adds `c`; the floor still names `a`.
 ///
 /// Expected behavior:
 /// - `verify --base main` exits 0, with no finding;
@@ -411,11 +411,11 @@ fn a_pass_that_ends_breaks_nothing_held_in_place_or_answered_by_a_trailer_that_n
 #[test]
 fn a_change_that_touches_no_vector_the_floor_named_reads_no_vector_at_the_base() {
     let fake = fake(&Kit {
-        tracked: "M\0crates/contexts/plane/domain/kernel/src/lib.rs\0",
+        tracked: "M\0spec/vectors/b.jsonl\0A\0spec/vectors/c.jsonl\0",
         floor_then: &["a"],
-        then: &[],
+        then: &[("b", "take")],
         floor_now: &["a"],
-        now: &[("a", "rule")],
+        now: &[("a", "rule"), ("b", "send"), ("c", "ask")],
         trailers: "",
     });
 

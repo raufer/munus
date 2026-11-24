@@ -164,20 +164,23 @@ pub fn written(text: &str, vectors: &[Vector], kit: &Kit) -> Written {
 /// # Errors
 ///
 /// Returns the refusal, whole, where a vector is not a file of the kit's folder that the folder
-/// holds: a path is compared as written, with each `.` left out.
+/// holds. A path is compared as written, a relative one read from the folder `from`, each `.`
+/// left out and each `..` taking the folder before it; a link is not followed.
 pub fn write(
     path: &str,
     text: &str,
     vectors: &[Vector],
     kit: &Kit,
+    from: &Path,
 ) -> Result<(String, Vec<String>), String> {
-    let folder: Vec<Component<'_>> = plain(Path::new(&kit.folder));
+    let folder = plain(from, Path::new(&kit.folder));
     let outside: Vec<String> = vectors
         .iter()
         .filter(|vector| {
-            let parent = Path::new(&vector.path)
-                .parent()
-                .map_or_else(Vec::new, plain);
+            let parent = plain(
+                from,
+                Path::new(&vector.path).parent().unwrap_or(Path::new("")),
+            );
             parent != folder || !kit.names.contains(&vector.name)
         })
         .map(|vector| format!("`{}`", vector.path))
@@ -204,9 +207,25 @@ pub fn write(
     Ok((written.text, notes))
 }
 
-/// The components of `path`, each `.` left out.
-fn plain(path: &Path) -> Vec<Component<'_>> {
-    path.components()
-        .filter(|component| *component != Component::CurDir)
-        .collect()
+/// The components of `path`, read from `from` where it is relative, each `.` left out and each
+/// `..` taking the folder before it.
+fn plain<'a>(from: &'a Path, path: &'a Path) -> Vec<Component<'a>> {
+    let mut out: Vec<Component<'a>> = Vec::new();
+    let start = if path.is_absolute() {
+        None
+    } else {
+        Some(from.components())
+    };
+    for component in start.into_iter().flatten().chain(path.components()) {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(out.last(), Some(Component::Normal(_))) {
+                    out.pop();
+                }
+            }
+            Component::Normal(_) | Component::RootDir | Component::Prefix(_) => out.push(component),
+        }
+    }
+    out
 }

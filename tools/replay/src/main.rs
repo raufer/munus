@@ -223,7 +223,12 @@ fn run() -> Result<Ran, String> {
             let kit = kit(file)?;
             // A file not made yet names nothing, and is made.
             let text = std::fs::read_to_string(file).unwrap_or_default();
-            let (written, notes) = floor::write(file, &text, &vectors, &kit)?;
+            let from = std::env::current_dir().map_err(|error| {
+                format!(
+                    "the folder the run started in cannot be read: {error}. — fix: Run the replayer from a folder that exists."
+                )
+            })?;
+            let (written, notes) = floor::write(file, &text, &vectors, &kit, &from)?;
             std::fs::write(file, written).map_err(|error| {
                 format!(
                     "`{file}` cannot be written: {error}. — fix: Give a file in a folder that can be written."

@@ -3,6 +3,8 @@
 //! beside it, and that file written, over the tool's own vectors replayed through the stand-in
 //! driver.
 
+use std::path::Path;
+
 use replay::floor::{self, HEADER, Kit};
 use replay::report::{self, Vector};
 
@@ -261,7 +263,13 @@ fn the_file_written_over_some_of_the_kit_keeps_each_name_not_given_and_says_each
         "a-message-sent-and-read",
     ]);
 
-    let after = floor::write("spec/passed.txt", &file(&named), &one, &kit());
+    let after = floor::write(
+        "spec/passed.txt",
+        &file(&named),
+        &one,
+        &kit(),
+        Path::new("/r"),
+    );
 
     let mut wanted = PASSING.to_vec();
     wanted.push("out-of-scope-at-a-read-not-built");
@@ -339,16 +347,18 @@ fn the_kit_of_a_file_of_the_vectors_that_pass_is_the_folder_vectors_beside_it() 
 /// A vector to write from outside the kit is refused by its path, and one of the kit's folder
 /// is not, written with a `.` or without.
 ///
-/// Scenario: four of the tool's own vectors' texts, replayed through the stand-in driver from
-/// four paths: `spec/vectors/a-send-and-its-reads.jsonl` and
-/// `./spec/vectors/a-refusal-with-its-code-and-rule.jsonl`, files of the kit's folder;
-/// `tmp/a-send-and-its-reads.jsonl`, of another folder; and
+/// Scenario: six of the tool's own vectors' texts, replayed through the stand-in driver from six
+/// paths, in a run started in `/r`: `spec/vectors/a-send-and-its-reads.jsonl`,
+/// `./spec/vectors/a-refusal-with-its-code-and-rule.jsonl`,
+/// `/r/spec/vectors/a-change-that-no-answer-shows-for-three-steps.jsonl` and
+/// `spec/x/../vectors/a-name-bound-in-one-step-and-used-in-a-later-one.jsonl`, files of the
+/// kit's folder written four ways; `tmp/a-send-and-its-reads.jsonl`, of another folder; and
 /// `spec/vectors/a-message-sent-and-read.jsonl`, in the kit's folder but of no vector the kit
-/// holds; each written into an empty `spec/passed.txt`, first the two of the kit alone, then
-/// all four.
+/// holds; each written into an empty `spec/passed.txt`, first the four of the kit alone, then
+/// all six.
 ///
 /// Expected behavior:
-/// - the two of the kit are written, naming both, with no note;
+/// - the four of the kit are written, naming all four, with no note;
 /// - the four are refused, whole: the refusal names the last two by their paths, in their
 ///   order, and its fix gives the kit's folder.
 #[test]
@@ -361,6 +371,14 @@ fn a_vector_to_write_from_outside_the_kit_is_refused_by_its_path() {
             "./spec/vectors/a-refusal-with-its-code-and-rule.jsonl",
             crate::vector("a-refusal-with-its-code-and-rule"),
         ),
+        (
+            "/r/spec/vectors/a-change-that-no-answer-shows-for-three-steps.jsonl",
+            crate::vector("a-change-that-no-answer-shows-for-three-steps"),
+        ),
+        (
+            "spec/x/../vectors/a-name-bound-in-one-step-and-used-in-a-later-one.jsonl",
+            crate::vector("a-name-bound-in-one-step-and-used-in-a-later-one"),
+        ),
         ("tmp/a-send-and-its-reads.jsonl", send),
         ("spec/vectors/a-message-sent-and-read.jsonl", send),
     ]
@@ -368,18 +386,25 @@ fn a_vector_to_write_from_outside_the_kit_is_refused_by_its_path() {
     .map(|(path, text)| report::file(&mut driver, path, text))
     .collect();
 
+    let from = Path::new("/r");
     let inside = floor::write(
         "spec/passed.txt",
         "",
-        vectors.get(..2).unwrap_or(&[]),
+        vectors.get(..4).unwrap_or(&[]),
         &kit(),
+        from,
     );
-    let all = floor::write("spec/passed.txt", "", &vectors, &kit());
+    let all = floor::write("spec/passed.txt", "", &vectors, &kit(), from);
 
     assert_eq!(
         inside,
         Ok((
-            file(&["a-refusal-with-its-code-and-rule", "a-send-and-its-reads"]),
+            file(&[
+                "a-change-that-no-answer-shows-for-three-steps",
+                "a-name-bound-in-one-step-and-used-in-a-later-one",
+                "a-refusal-with-its-code-and-rule",
+                "a-send-and-its-reads",
+            ]),
             Vec::new()
         ))
     );
