@@ -1930,6 +1930,13 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_a_refused_act_on_a_task_renews_nothing",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_refused_act_on_a_task_renews_nothing": 13
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_a_resource_refuses_a_mark_of_a_generation_older_than_one_it_has_seen",
   "status": "recorded",
   "vectors": {
@@ -1976,6 +1983,47 @@
   "status": "recorded",
   "vectors": {
    "test_holds__test_an_act_brings_up_to_date_the_hold_by_which_its_author_attends_the_seat_it_acts_as": 5
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing[answer]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing_answer_": 11
+  },
+  "left_out": [
+   "path 1 of 1: cut before its step 12: step 12 (surface.tick) leaves another state through the surface (bindings, entries, outside, rev, tasks)"
+  ]
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing[completion report]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing_completion_report_": 11
+  },
+  "left_out": [
+   "path 1 of 1: cut before its step 12: step 12 (surface.tick) leaves another state through the surface (bindings, entries, outside, rev, tasks)"
+  ]
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing[refuse]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing_refuse_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing[release]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing_release_": 13
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing[take of the amendment]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing_take_of_the_amendment_": 13
   }
  },
  {
@@ -7010,7 +7058,7 @@
   "reason": "calls `wakes.serve_notice`: serves a subscription's notice the model has no subscription for"
  },
  {
-  "test": "tests/test_walk.py::test_a_heartbeat_on_a_binding_from_one_that_attends_its_seat_and_did_not_take_it_is_known",
+  "test": "tests/test_walk.py::test_a_heartbeat_on_a_binding_from_one_that_attends_its_seat_and_did_not_take_it_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -7095,12 +7143,12 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_known",
+  "test": "tests/test_walk.py::test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_known_and_a_take_and_a_report_on_work_are_not",
+  "test": "tests/test_walk.py::test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_walked_as_a_take_and_a_report_on_work_are",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
