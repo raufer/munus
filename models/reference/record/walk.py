@@ -143,8 +143,6 @@ CHAIN = ("§8.1, step 4, with §2: an act brings up to date its own chain and th
          "take, where the model ends a hold of its author's principal outside them")
 REFUSED = ("§1.1: a refused act changes nothing, where the model answers it from the world an earlier act left "
            "standing")
-SEAT = ("§8.1, steps 3 and 4: an act made as a seat its principal does not attend is refused before anything is "
-        "brought up to date, where the model first ends a hold the act names")
 
 
 def unapplied(w, raw):
@@ -252,16 +250,6 @@ def known(w, raw):
         return None
     if observed.get("outcome") == "refused" and len(after.entries) < len(w.entries):
         return REFUSED
-    acting = seat_of(raw.get("as"))
-    named = [raw.get("hold"), raw.get("capacity")]
-    place = seat_of(raw.get("seat")) if raw.get("act") == "take" else None
-    if place is not None and place[0] in w.roles:                 # a take names the holds that cover its place
-        named += [bid for bid, b in w.bindings.items()
-                  if b["role"] == place[0] and H.overlaps(w.roles[place[0]]["match"], b["region"], place[1])]
-    if acting is not None and not H.acts_as(w, raw["by"], acting) and (any(
-            w.bindings.get(bid, {}).get("live") and not after.bindings[bid]["live"] for bid in named)
-            or (observed.get("refusal") or {}).get("code") == "superseded"):   # step 5's, after step 3's
-        return SEAT
     for bid, b in w.bindings.items():
         d, ended = w.roles[b["role"]], after.bindings.get(bid)
         if (b["live"] and ended is not None and not ended["live"] and ended["how"] == "lapsed"

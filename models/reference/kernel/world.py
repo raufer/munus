@@ -136,10 +136,11 @@ class World:
         self.entries.append(e)
         return e
 
-    def refuse(self, code, rule=None, **details):
+    def refuse(self, code, rule=None, author=None, **details):
         rule = rule if rule is not None else RULE_OF.get(code)
         self.refusals[code] = self.refusals.get(code, 0) + 1   # counted; no entry, no revision
-        key = (code, rule, self.__dict__.get("_author"))      # §1.1: by code, by the rule, and by author
+        author = author if author is not None else self.__dict__.get("_author")
+        key = (code, rule, author)                    # §1.1: by code, by the rule, and by author
         self.refusals[key] = self.refusals.get(key, 0) + 1
         raise Refused(code, world=self.__dict__.get("after_due"), rule=rule, **details)
 

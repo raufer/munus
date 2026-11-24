@@ -86,7 +86,7 @@ fn held(term: Option<Time>) -> (World, Id) {
 }
 
 /// A take of `at`'s seat `point`.
-fn take(at: &str, point: &str) -> Stated {
+pub fn take(at: &str, point: &str) -> Stated {
     Stated::Take(Taking::Seat(Take {
         seat: seat(at, point),
         incarnation: None,

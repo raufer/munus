@@ -1444,6 +1444,13 @@
   }
  },
  {
+  "test": "tests/test_door.py::test_a_taken_from_a_door_whose_registration_ended_is_refused_for_its_seat_before_anything_is_due",
+  "status": "recorded",
+  "vectors": {
+   "test_door__test_a_taken_from_a_door_whose_registration_ended_is_refused_for_its_seat_before_anything_is_due": 10
+  }
+ },
+ {
   "test": "tests/test_door.py::test_an_unanswered_key_is_tried_again_after_a_minute_doubling_to_an_hour",
   "status": "recorded",
   "vectors": {
@@ -5054,6 +5061,13 @@
   }
  },
  {
+  "test": "tests/test_small_rules.py::test_a_take_refused_for_its_seat_is_counted_under_its_own_principal_however_it_lands",
+  "status": "recorded",
+  "vectors": {
+   "test_small_rules__test_a_take_refused_for_its_seat_is_counted_under_its_own_principal_however_it_lands": 18
+  }
+ },
+ {
   "test": "tests/test_small_rules.py::test_a_task_that_was_not_set_aside_cannot_be_redriven",
   "status": "recorded",
   "vectors": {
@@ -7124,6 +7138,11 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
+  "test": "tests/test_walk.py::test_a_send_or_a_take_refused_for_its_seat_is_walked_whatever_falls_due_on_its_way",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
   "test": "tests/test_walk.py::test_a_step_beside_a_hold_past_its_term_outside_its_chain_and_its_place_is_walked_and_so_is_one_inside",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
@@ -7160,11 +7179,6 @@
  },
  {
   "test": "tests/test_walk.py::test_an_act_on_a_task_that_ends_the_binding_it_is_made_under_is_walked_and_so_is_one_beside_another_seat_s_binding",
-  "status": "excluded",
-  "reason": "walks the model for the replayer: it is no scenario"
- },
- {
-  "test": "tests/test_walk.py::test_an_act_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_known",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -7989,6 +8003,13 @@
   }
  },
  {
+  "test": "tests/test_which_refusal.py::test_a_completion_report_that_would_land_its_take_is_refused_for_its_seat_where_its_registration_ends_on_its_way",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_a_completion_report_that_would_land_its_take_is_refused_for_its_seat_where_its_registration_ends_on_its_way": 9
+  }
+ },
+ {
   "test": "tests/test_which_refusal.py::test_a_lookup_that_missed_comes_before_the_acts_shape",
   "status": "recorded",
   "vectors": {
@@ -8032,6 +8053,41 @@
   }
  },
  {
+  "test": "tests/test_which_refusal.py::test_a_take_is_refused_for_the_seat_it_is_made_as_before_anything_is_due_and_before_its_incarnation",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_a_take_is_refused_for_the_seat_it_is_made_as_before_anything_is_due_and_before_its_incarnation": 9
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_a_take_is_refused_for_the_seat_it_is_made_as_before_its_role",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_a_take_is_refused_for_the_seat_it_is_made_as_before_its_role": 4
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_a_take_of_a_task_whose_registration_ends_on_its_way_is_refused_for_its_seat_before_the_tasks_close",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_a_take_of_a_task_whose_registration_ends_on_its_way_is_refused_for_its_seat_before_the_tasks_close": 9
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_a_take_whose_registration_ends_on_its_way_is_refused_for_its_seat_before_its_incarnation",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_a_take_whose_registration_ends_on_its_way_is_refused_for_its_seat_before_its_incarnation": 8
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_a_take_whose_registration_ends_on_its_way_is_refused_for_its_seat_before_its_role",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_a_take_whose_registration_ends_on_its_way_is_refused_for_its_seat_before_its_role": 8
+  }
+ },
+ {
   "test": "tests/test_which_refusal.py::test_an_answer_naming_a_set_as_a_seat_its_author_does_not_attend_or_as_none_is_refused_for_the_set",
   "status": "recorded",
   "vectors": {
@@ -8043,6 +8099,13 @@
   "status": "recorded",
   "vectors": {
    "test_which_refusal__test_an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refused_for_the_set": 12
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_an_answer_that_would_land_its_take_is_refused_for_its_seat_where_its_registration_ends_on_its_way",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_an_answer_that_would_land_its_take_is_refused_for_its_seat_where_its_registration_ends_on_its_way": 9
   }
  },
  {

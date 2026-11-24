@@ -68,7 +68,7 @@ WALKERS = frozenset("tests/test_walk.py::" + name for name in (
     "test_a_step_while_a_hold_whose_lease_presence_breaks_is_past_its_term_is_walked",
     "test_a_step_beside_a_hold_past_its_term_outside_its_chain_and_its_place_is_walked_and_so_is_one_inside",
     "test_a_step_the_model_refuses_right_after_an_act_that_ended_a_hold_is_walked",
-    "test_an_act_refused_for_its_seat_after_the_model_ends_a_hold_it_names_is_known",
+    "test_a_send_or_a_take_refused_for_its_seat_is_walked_whatever_falls_due_on_its_way",
     "test_an_act_that_names_a_task_past_its_deadline_is_known_where_the_model_applies_nothing",
     "test_an_act_whose_own_chain_holds_a_hold_past_its_term_is_known_where_the_model_applies_nothing",
     "test_an_act_the_model_brings_nothing_up_to_date_for_is_walked_where_only_a_hold_outside_its_own_chain_is_due",
