@@ -15,7 +15,7 @@ mod owing;
 mod parent;
 pub mod properties;
 mod reads;
-mod returned;
+pub mod returned;
 mod signals;
 mod walk;
 mod work;
