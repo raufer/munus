@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The floor under the replay: a file that names the vectors that pass, one name a line, from
-//! which a name leaves only with its vector. A run given the file holds every vector it replayed
-//! to it: a vector the file names that is now out of scope is a finding, so that a kernel cannot
-//! pass by answering not built; a vector that passes and that the file does not name is a
-//! finding too, so that the file is always what passes; and so is a name of no vector of the
-//! run, so that a name left by a vector renamed or retired, or a mistyped one, never stays. A
-//! vector the file names that fails already has its own finding, and gets no second. The file is
-//! written by the replayer itself ([`written`]): each name it held of a vector of the run,
-//! whatever that vector's result, with every vector that passed. That a name leaves only with
-//! its vector is held against the change's base, by the stage `replay` of `cargo xtask verify`.
+//! The floor under the replay: a file that names the vectors that pass, one name a line, beside
+//! the kit's folder `vectors/` ([`folder`]), from which a name leaves only when no vector holds
+//! the steps it passed. A run given the file holds every vector it replayed to it: a vector the
+//! file names that is now out of scope is a finding, so that a kernel cannot pass by answering
+//! not built; a vector that passes and that the file does not name is a finding too, so that the
+//! file is always what passes; and so is a name of no vector of the kit, so that a name left by a
+//! vector renamed or retired, or a mistyped one, never stays. A vector the file names that fails
+//! already has its own finding, and gets no second. A run over some of the kit judges the names
+//! of the rest by the kit alone. The file is written by the replayer itself ([`written`]): each
+//! name it held of a vector given, whatever that vector's result, every vector that passed, and
+//! each name it held of a vector not given that the kit still holds; it drops only a name of no
+//! vector of the kit, and says each. That a name leaves only when no vector holds its steps is
+//! held against the change's base, by the stage `replay` of `cargo xtask verify`.
 //!
 //! A line that opens with `#`, or holds nothing, is no name.
 
 use std::collections::BTreeSet;
+use std::path::{Component, Path};
 
 use crate::replay::Replayed;
 use crate::report::{self, LINT, Replay, Vector};
@@ -23,6 +27,37 @@ pub const HEADER: &str = "# SPDX-License-Identifier: Apache-2.0
 # of their names. `cargo run -q -p replay -- --write spec/passed.txt spec/vectors` writes it, and a
 # name leaves only with its vector. `cargo xtask verify` holds every vector it names to pass.
 ";
+
+/// The kit a file of the vectors that pass is held to: the folder beside it and the name of each
+/// vector the folder holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Kit {
+    /// The folder, as [`folder`] gives it.
+    pub folder: String,
+    /// The name of each `.jsonl` file of the folder, without its extension.
+    pub names: BTreeSet<String>,
+}
+
+/// What [`written`] gives: the file's text, and each name it dropped.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Written {
+    /// The file's text.
+    pub text: String,
+    /// Each name the file held that it no longer holds, in the order of the names.
+    pub dropped: Vec<String>,
+}
+
+/// Returns the kit's folder for the file at `path`: the folder `vectors` beside it, so
+/// `spec/vectors` for `spec/passed.txt`.
+#[must_use]
+pub fn folder(path: &str) -> String {
+    match Path::new(path).parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => {
+            parent.join("vectors").to_string_lossy().into_owned()
+        }
+        Some(_) | None => "vectors".to_owned(),
+    }
+}
 
 /// Each name the file's `text` holds, with its line, counted from 1.
 #[must_use]
@@ -35,10 +70,16 @@ pub fn names(text: &str) -> Vec<(usize, String)> {
         .collect()
 }
 
-/// The findings of a run of `vectors` against the file at `path`, which holds `text`; `replayed`
-/// is how the vectors were given on the command line, for the fix.
+/// The findings of a run of `vectors` against the file at `path`, which holds `text`, beside
+/// `kit`; `replayed` is how the vectors were given on the command line, for the fix.
 #[must_use]
-pub fn findings(path: &str, text: &str, vectors: &[Vector], replayed: &str) -> Vec<String> {
+pub fn findings(
+    path: &str,
+    text: &str,
+    vectors: &[Vector],
+    replayed: &str,
+    kit: &Kit,
+) -> Vec<String> {
     let named = names(text);
     let mut found = Vec::new();
     for vector in vectors {
@@ -67,13 +108,13 @@ pub fn findings(path: &str, text: &str, vectors: &[Vector], replayed: &str) -> V
             Replay::Replayed(Replayed::Failed { .. }) | Replay::Refused(_) => {}
         }
     }
-    let run = of_the_run(vectors);
     found.extend(
         named
             .iter()
-            .filter(|(_, name)| !run.contains(name.as_str()))
+            .filter(|(_, name)| !kit.names.contains(name))
             .map(|(line, name)| format!(
-                "[{LINT}] {path}:{line}: The file names `{name}`, and no vector of `{replayed}` is named so. — fix: Run `cargo run -q -p replay -- --write {path} {replayed}`, which drops each name of no vector, and commit what it writes."
+                "[{LINT}] {path}:{line}: The file names `{name}`, and no vector of `{}` is named so. — fix: Run `cargo run -q -p replay -- --write {path} {}`, which drops each name of no vector, and commit what it writes.",
+                kit.folder, kit.folder
             )),
     );
     found
@@ -86,17 +127,18 @@ pub fn failed(vectors: &[Vector], breaches: &[String]) -> bool {
     report::failed(vectors) || !breaches.is_empty()
 }
 
-/// The file's text once a run of `vectors` is written into the file that held `text`: the
-/// header, then each name it held of a vector of the run, whatever that vector's result, and
-/// every vector that passed, once each, in the order of their names. A name of no vector of the
-/// run is dropped.
+/// The file's text once a run of `vectors` is written into the file that held `text`, beside
+/// `kit`: the header, then each name it held of a vector of the run, whatever that vector's
+/// result, every vector that passed, and each name it held of a vector not given that the kit
+/// holds, once each, in the order of their names; with each name it held of no vector of the
+/// kit, which it drops.
 #[must_use]
-pub fn written(text: &str, vectors: &[Vector]) -> String {
-    let run = of_the_run(vectors);
-    let all: BTreeSet<String> = names(text)
+pub fn written(text: &str, vectors: &[Vector], kit: &Kit) -> Written {
+    let held: BTreeSet<String> = names(text).into_iter().map(|(_, name)| name).collect();
+    let (kept, dropped): (BTreeSet<String>, BTreeSet<String>) =
+        held.into_iter().partition(|name| kit.names.contains(name));
+    let all: BTreeSet<String> = kept
         .into_iter()
-        .map(|(_, name)| name)
-        .filter(|name| run.contains(name.as_str()))
         .chain(
             vectors
                 .iter()
@@ -109,10 +151,55 @@ pub fn written(text: &str, vectors: &[Vector]) -> String {
         out.push_str(&name);
         out.push('\n');
     }
-    out
+    Written {
+        text: out,
+        dropped: dropped.into_iter().collect(),
+    }
 }
 
-/// The name of each vector of a run, whatever its result.
-fn of_the_run(vectors: &[Vector]) -> BTreeSet<&str> {
-    vectors.iter().map(|vector| vector.name.as_str()).collect()
+/// The note that says the file at `path` no longer names `name`, which no vector of `kit` is
+/// named.
+#[must_use]
+pub fn dropped(path: &str, kit: &Kit, name: &str) -> String {
+    format!(
+        "`{path}` no longer names `{name}`: `{}` holds no vector of that name.",
+        kit.folder
+    )
+}
+
+/// The path of each vector of `vectors` that is not a file of `kit`'s folder that the folder
+/// holds, in their order; a path is compared as written, with each `.` left out.
+#[must_use]
+pub fn outside<'a>(vectors: &'a [Vector], kit: &Kit) -> Vec<&'a str> {
+    let folder: Vec<Component<'_>> = plain(Path::new(&kit.folder));
+    vectors
+        .iter()
+        .filter(|vector| {
+            let parent = Path::new(&vector.path)
+                .parent()
+                .map_or_else(Vec::new, plain);
+            parent != folder || !kit.names.contains(&vector.name)
+        })
+        .map(|vector| vector.path.as_str())
+        .collect()
+}
+
+/// The refusal of a write given `paths`, vectors from outside the kit's `folder`.
+#[must_use]
+pub fn refused(paths: &[&str], folder: &str) -> String {
+    format!(
+        "`--write` takes only vectors of the kit, the files of `{folder}`, and was given {}. — fix: Give `{folder}`, or files of it.",
+        paths
+            .iter()
+            .map(|path| format!("`{path}`"))
+            .collect::<Vec<String>>()
+            .join(", ")
+    )
+}
+
+/// The components of `path`, each `.` left out.
+fn plain(path: &Path) -> Vec<Component<'_>> {
+    path.components()
+        .filter(|component| *component != Component::CurDir)
+        .collect()
 }

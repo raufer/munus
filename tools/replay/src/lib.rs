@@ -11,7 +11,7 @@
 //! that the driver answers as not built. [`kernel`] is the kernel's driver and the place where
 //! each kind of read is mapped from the kernel's state; [`report`] says each result in the
 //! repository's one form of finding, or as one line of JSON; [`floor`] holds a run to the
-//! file of the vectors that pass, from which a name leaves only with its vector; and [`walk`]
+//! file of the vectors that pass and to the kit beside it; and [`walk`]
 //! walks the reference model and the kernel from a seed, step for step, to the first step on
 //! which they differ.
 

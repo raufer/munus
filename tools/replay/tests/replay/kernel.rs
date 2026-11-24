@@ -105,7 +105,8 @@ fn the_kit_s_first_vector_passes_against_the_kernel_s_driver() {
 ///
 /// Scenario: the kit's first vector, replayed through the kernel's driver twice: once with its
 /// decider of an act put aside, and once with its decider of a read put aside, each answering
-/// whatever it is asked as not built; each held to a floor that names the vector on its line 5.
+/// whatever it is asked as not built; each held to a floor that names the vector on its line 5,
+/// beside a kit that holds it.
 ///
 /// Expected behavior:
 /// - with the act's decider aside, the vector is out of scope at line 2, `step 1`, where `act
@@ -144,7 +145,16 @@ fn with_either_decider_put_aside_the_first_vector_is_out_of_scope_and_breaches_t
         ),
     ] {
         assert_eq!(
-            floor::findings("spec/passed.txt", &floor_text, &[run], "spec/vectors"),
+            floor::findings(
+                "spec/passed.txt",
+                &floor_text,
+                &[run],
+                "spec/vectors",
+                &floor::Kit {
+                    folder: "spec/vectors".to_owned(),
+                    names: [FIRST.0.to_owned()].into(),
+                },
+            ),
             [format!(
                 "[replay] spec/passed.txt:5: The vector `{}` passed, and is now out of scope at {at}, where `{what}` is not built. — fix: Mend the kernel so that the vector passes again; a vector that passed stays passed.",
                 FIRST.0

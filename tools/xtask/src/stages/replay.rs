@@ -3,7 +3,7 @@
 //! the kernel's driver by the tool `replay`, as `cargo run -p replay` starts
 //! it in the build that the tests made, held to the floor under it,
 //! `spec/passed.txt`: the vectors that pass, from which a name leaves only
-//! with its vector.
+//! when no vector holds the steps it passed, and a commit says why.
 //!
 //! The replayer prints each vector that failed as a finding in the
 //! repository's form, `[replay] path:line: what — fix: how`, and each breach
@@ -13,16 +13,22 @@
 //! finding. The stage reads those lines back, and its note gives the
 //! replayer's counts of what passed, failed and was out of scope.
 //!
-//! Against the change's base, the stage holds the floor itself: a name the
-//! base held that is gone while its vector is still under `spec/vectors/` is
-//! a finding, and no trailer admits it. A name gone with its vector, renamed
-//! or retired, is none. A vector is named here by its file, and by its head
-//! in the replayer, which refuses a vector whose two names differ.
+//! Against the change's base, the stage holds the floor itself, by each
+//! vector's steps and not its file's name ([`judged`]): a pass never moves to
+//! a name the floor does not hold, and one that ends is a finding unless the
+//! name stays held to its steps recorded again in place, or a `Test-Change`
+//! trailer names its test. Its note says where the steps of each name that
+//! left went. It reads more than the floor only when it judges a name: the
+//! kit now, and the vectors the change modifies or deletes at the base, in a
+//! few programs ([`branch::blobs_at_base`]).
 //!
 //! It runs for a change to the vectors, to the floor, to the replayer, to the
 //! kernel whose driver it is, or to the workspace's build.
 
-use std::collections::BTreeSet;
+pub mod judged;
+pub mod steps;
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::affected::WORKSPACE_FILES;
 use crate::context::Context;
@@ -92,11 +98,18 @@ impl Stage for Replay {
         };
         let findings: Vec<Finding> = output.stdout.lines().filter_map(finding).collect();
         let mut outcome = tool.judge(&invocation, &output, findings);
-        outcome.absorb(against_the_base(context, system));
+        let (base, notes) = against_the_base(context, system);
+        outcome.absorb(base);
+        let left = if notes.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", notes.join(" "))
+        };
         match counts(&output.stderr) {
             Some(counts) => outcome.noted(format!(
-                "It replayed {counts}, against the kernel's driver; a vector out of scope is no finding unless `{PASSED}` names it."
+                "It replayed {counts}, against the kernel's driver; a vector out of scope is no finding unless `{PASSED}` names it.{left}"
             )),
+            None if !left.is_empty() => outcome.noted(left.trim_start().to_owned()),
             None => outcome,
         }
     }
@@ -150,52 +163,73 @@ pub fn names(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// Returns what the floor breaks against the change's base; nothing where the
-/// change has no base, or the base holds no floor.
-fn against_the_base(context: &Context, system: &dyn System) -> Outcome {
-    let Some((_, from, _)) = context.judged() else {
-        return Outcome::default();
+/// Returns the name of the vector at `path`, from the root, where it is a
+/// vector of the kit: `spec/vectors/<name>.jsonl`.
+#[must_use]
+pub fn vector(path: &str) -> Option<&str> {
+    path.strip_prefix(VECTORS)?
+        .strip_prefix('/')?
+        .strip_suffix(".jsonl")
+        .filter(|name| !name.contains('/'))
+}
+
+/// Returns what the floor breaks against the change's base, and the notes on
+/// the names that left it; nothing where the change has no base, the base
+/// holds no floor, or no name is judged.
+fn against_the_base(context: &Context, system: &dyn System) -> (Outcome, Vec<String>) {
+    let Some((_, from, paths)) = context.judged() else {
+        return (Outcome::default(), Vec::new());
     };
-    let base = match branch::at_base(system, &context.root, from, &[PASSED]) {
+    let floor_then = match branch::at_base(system, &context.root, from, &[PASSED]) {
         Ok(texts) => texts
             .first()
             .map_or_else(BTreeSet::new, |(_, text)| names(text)),
-        Err(failed) => return Outcome::failed(failed),
+        Err(failed) => return (Outcome::failed(failed), Vec::new()),
     };
-    let now = system
+    let floor_now = system
         .read(&context.root.join(PASSED))
         .map_or_default(|text| names(&text));
-    let held: BTreeSet<String> = system
-        .list(&context.root.join(VECTORS))
+    let changed_paths: Vec<&str> = paths
         .iter()
-        .filter_map(|path| path.file_name()?.to_str()?.strip_suffix(".jsonl"))
+        .map(|changed| changed.path.as_str())
+        .filter(|path| vector(path).is_some())
+        .collect();
+    let changed: BTreeSet<String> = changed_paths
+        .iter()
+        .filter_map(|path| vector(path))
         .map(str::to_owned)
         .collect();
-    Outcome::found(shrunk(&base, &now, &held))
-}
-
-/// Returns the findings of a floor that names `now` against a base that
-/// named `base`, where `held` names the vectors under `spec/vectors/`: one
-/// for each name the base held that is gone while its vector is held. A name
-/// gone with its vector is none, however many go.
-#[must_use]
-pub fn shrunk(
-    base: &BTreeSet<String>,
-    now: &BTreeSet<String>,
-    held: &BTreeSet<String>,
-) -> Vec<Finding> {
-    base.iter()
-        .filter(|name| !now.contains(*name) && held.contains(*name))
-        .map(|name| {
-            Finding::new(
-                LINT,
-                PASSED,
-                1,
-                &format!(
-                    "The vector `{name}` was named at the base, and the file names it no longer, while `{VECTORS}/{name}.jsonl` still holds it"
-                ),
-                "Name it again: a vector that passed stays passed, and a name leaves the file only with its vector",
-            )
+    if judged::names(&floor_then, &floor_now, &changed).is_empty() {
+        return (Outcome::default(), Vec::new());
+    }
+    let then: BTreeMap<String, steps::Recorded> =
+        match branch::blobs_at_base(system, &context.root, from, &changed_paths) {
+            Ok(texts) => texts
+                .iter()
+                .filter_map(|(path, text)| Some((vector(path)?.to_owned(), steps::recorded(text))))
+                .collect(),
+            Err(failed) => return (Outcome::failed(failed), Vec::new()),
+        };
+    let now: BTreeMap<String, steps::Recorded> = system
+        .list(&context.root.join(VECTORS))
+        .iter()
+        .filter_map(|path| {
+            let name = path.file_name()?.to_str()?.strip_suffix(".jsonl")?;
+            let text = system.read(path).ok()?;
+            Some((name.to_owned(), steps::recorded(&text)))
         })
-        .collect()
+        .collect();
+    let trailers = match branch::trailers(system, &context.root, from) {
+        Ok(trailers) => trailers,
+        Err(failed) => return (Outcome::failed(failed), Vec::new()),
+    };
+    let sides = judged::Sides {
+        floor_then: &floor_then,
+        floor_now: &floor_now,
+        changed: &changed,
+        then: &then,
+        now: &now,
+    };
+    let found = judged::judge(&sides, &trailers);
+    (Outcome::found(found.findings), found.notes)
 }

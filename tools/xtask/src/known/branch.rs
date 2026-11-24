@@ -196,6 +196,66 @@ pub fn at_base(
     Ok(texts)
 }
 
+/// Returns the text at `from` of each of `wanted` that the commit holds, as `(path, text)`, as
+/// [`at_base`] does, in two programs a batch where it runs one a path: `git ls-tree -l` gives
+/// each blob's size, and one `git show` prints the blobs one after another, which the sizes
+/// split.
+///
+/// # Errors
+///
+/// Returns a failure of `git` when it cannot read the commit, or when what `git show` printed
+/// is not as long as the sizes say.
+pub fn blobs_at_base(
+    system: &dyn System,
+    root: &Path,
+    from: &str,
+    wanted: &[&str],
+) -> Result<Vec<(String, String)>, ToolFailure> {
+    let mut blobs = Vec::new();
+    for batch in batches(wanted, LINE / 2) {
+        let mut args = vec!["ls-tree", "-l", "-z", from, "--"];
+        args.extend_from_slice(batch);
+        let held = git(system, root, &args)?;
+        let sized: Vec<(&str, usize)> = held
+            .stdout
+            .split('\0')
+            .filter_map(|entry| {
+                let (meta, path) = entry.split_once('\t')?;
+                let mut fields = meta.split_whitespace();
+                let kind = fields.nth(1)?;
+                let size = fields.nth(1)?.parse().ok()?;
+                (kind == "blob").then_some((path, size))
+            })
+            .collect();
+        if sized.is_empty() {
+            continue;
+        }
+        let shown: Vec<String> = sized
+            .iter()
+            .map(|(path, _)| format!("{from}:./{path}"))
+            .collect();
+        let mut show = vec!["show"];
+        show.extend(shown.iter().map(String::as_str));
+        let printed = git(system, root, &show)?.stdout;
+        let mut at = 0;
+        for (path, size) in sized {
+            let Some(text) = printed.get(at..at + size) else {
+                return Err(ToolFailure::new(
+                    "git",
+                    &format!(
+                        "`git show` printed {} bytes of the blobs at `{from}`, and `git ls-tree -l` gives more, `{path}` among them",
+                        printed.len()
+                    ),
+                    "Run `git show` on the blob in the repository to read it, and correct what stops it",
+                ));
+            };
+            blobs.push((path.to_owned(), text.to_owned()));
+            at += size;
+        }
+    }
+    Ok(blobs)
+}
+
 /// Runs git at `root` and returns what it printed when it succeeded.
 fn git(system: &dyn System, root: &Path, args: &[&str]) -> Result<Output, ToolFailure> {
     let invocation = Invocation::new("git", args, root);
