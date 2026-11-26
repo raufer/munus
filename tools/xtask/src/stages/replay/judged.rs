@@ -13,11 +13,13 @@
 //! 3. no vector holds them: a pass has ended, and that is a finding unless the name's file was
 //!    recorded again in its place (its steps now are not those of another vector the change
 //!    modifies or deletes, so nothing moved in) and the floor still names it, so that the
-//!    replayer holds the name to its new steps, which a note says, since those steps may be
-//!    fewer; or a `Test-Change` trailer of the branch names the name's test at the base, with a
-//!    reason, which a note then says. A trailer names the test as `TEST-016` reads one
-//!    ([`named`]): by its parametrised id, which answers that case, or by its function, which
-//!    answers every case of it.
+//!    replayer holds the name to its new steps; or a `Test-Change` trailer of the branch names
+//!    the name's test at the base, with a reason, which a note then says. A trailer names the
+//!    test as `TEST-016` reads one ([`named`]): by its parametrised id, which answers that
+//!    case, or by its function, which answers every case of it.
+//!
+//! A name the floor still names whose file was recorded again in its place with other steps is
+//! held to those steps, which may be fewer: a note names each, under rule 1 as under rule 3.
 //!
 //! A name whose vector the base did not hold is not judged: the base's own replay found it.
 
@@ -51,7 +53,7 @@ pub struct Sides<'a> {
 pub struct Judged {
     /// The findings.
     pub findings: Vec<Finding>,
-    /// One sentence for each name that left, whose pass ended, or that rests on steps recorded
+    /// One sentence for each name that left, whose pass ended, or that is held to steps recorded
     /// again in its place, and holds.
     pub notes: Vec<String>,
 }
@@ -116,6 +118,8 @@ pub fn judge(sides: &Sides<'_>, trailers: &[Trailer]) -> Judged {
                     "`{name}` left `{PASSED}`, and {}, which it names, {verb} its steps.",
                     quoted(&named)
                 ));
+            } else if !held.contains(&name) && in_its_place(name, sides) {
+                judged.notes.push(recorded_again(name));
             }
         } else if !held.is_empty() {
             judged.findings.push(unnamed(name, held, sides));
@@ -134,19 +138,9 @@ fn ended(
     trailers: &[Trailer],
     judged: &mut Judged,
 ) {
-    let now = sides.now.get(name);
-    let moved_in =
-        now.and_then(|recorded| recorded.steps.as_deref())
-            .is_some_and(|steps| {
-                sides.then.iter().any(|(other, recorded)| {
-                    other != name && recorded.steps.as_deref() == Some(steps)
-                })
-            });
-    let in_place = now.is_some() && !moved_in;
+    let in_place = in_its_place(name, sides);
     if in_place && sides.floor_now.contains(name) {
-        judged.notes.push(format!(
-            "`{name}` was recorded again in its place with other steps, and `{PASSED}` names it, so it is held to those steps."
-        ));
+        judged.notes.push(recorded_again(name));
         return;
     }
     let named = then
@@ -162,7 +156,7 @@ fn ended(
     let why = if in_place {
         "it was recorded again in its place with other steps, and the file names it no longer"
             .to_owned()
-    } else if now.is_some() {
+    } else if sides.now.contains_key(name) {
         format!("`{VECTORS}/{name}.jsonl` holds steps that another vector held at the base")
     } else {
         "its file is gone".to_owned()
@@ -197,6 +191,30 @@ fn ended(
         ),
         &fix,
     ));
+}
+
+/// Returns whether the file of `name` was recorded again in its place: the kit holds it now, and
+/// its steps now are not those that another vector the change modifies or deletes held at the
+/// base, so nothing moved in.
+fn in_its_place(name: &str, sides: &Sides<'_>) -> bool {
+    let Some(now) = sides.now.get(name) else {
+        return false;
+    };
+    let moved_in = now.steps.as_deref().is_some_and(|steps| {
+        sides
+            .then
+            .iter()
+            .any(|(other, recorded)| other != name && recorded.steps.as_deref() == Some(steps))
+    });
+    !moved_in
+}
+
+/// Returns the note on `name`, which the floor still names and whose file was recorded again in
+/// its place with other steps.
+fn recorded_again(name: &str) -> String {
+    format!(
+        "`{name}` was recorded again in its place with other steps, and `{PASSED}` names it, so it is held to those steps."
+    )
 }
 
 /// The finding of `name`, whose steps at the base `held` hold now, none of them named.

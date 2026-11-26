@@ -186,3 +186,42 @@ fn a_vector_recorded_again_in_place_is_judged_moved_in_only_by_the_vectors_the_c
         ]
     );
 }
+
+/// A name recorded again in its place with other steps is noted where a named twin still holds
+/// the steps it had, and not where its own steps are the same.
+///
+/// Scenario: against a base whose floor named `u` and `x`, twins that both held a take then a
+/// send, a table of two changes to `x` alone, the floor still naming both: `x` cut short to the
+/// take; and `x` recorded again with the same steps. What varies is the change.
+///
+/// Expected behavior:
+/// - cut short, no finding, and the one note that `x`, recorded again in its place, is held to
+///   its new steps, though `u` still holds the steps it had;
+/// - with the same steps, no finding and no note.
+#[test]
+fn a_name_recorded_again_in_place_is_noted_where_a_named_twin_still_holds_the_steps_it_had() {
+    let judge = |act: &str| {
+        judged::judge(
+            &Sides {
+                floor_then: &set(&["u", "x"]),
+                floor_now: &set(&["u", "x"]),
+                changed: &set(&["x"]),
+                then: &kit(&[("x", "take+send")]),
+                now: &kit(&[("u", "take+send"), ("x", act)]),
+            },
+            &[],
+        )
+    };
+
+    let cut = judge("take");
+    let same = judge("take+send");
+
+    assert_eq!(cut.findings, []);
+    assert_eq!(
+        cut.notes,
+        [
+            "`x` was recorded again in its place with other steps, and `spec/passed.txt` names it, so it is held to those steps."
+        ]
+    );
+    assert_eq!(same, judged::Judged::default());
+}
