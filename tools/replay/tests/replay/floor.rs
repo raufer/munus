@@ -89,7 +89,7 @@ fn a_named_vector_now_out_of_scope_is_one_finding_and_a_failed_one_gets_no_secon
 ///
 /// Expected behavior:
 /// - the findings are one, whole: `a-send-and-its-reads` at the file's line 1, with the fix
-///   that writes the file over the vectors that were given.
+///   that writes the file over the kit's folder.
 #[test]
 fn a_vector_that_passes_unnamed_is_one_finding_and_a_named_one_that_passes_is_none() {
     let text = file(&PASSING[..4]);
