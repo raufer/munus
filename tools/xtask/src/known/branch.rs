@@ -198,22 +198,22 @@ pub fn at_base(
 
 /// Returns the text at `from` of each of `wanted` that the commit holds, as `(path, text)`, as
 /// [`at_base`] does, in two programs a batch where it runs one a path: `git ls-tree -l` gives
-/// each blob's size, and one `git show` prints the blobs one after another, which the sizes
-/// split. It stands beside [`at_base`], which reads a file or two for `KNOWN-001`, `TEST-016`
-/// and the floor, because the stage `replay` reads hundreds of vectors at once, where a program
-/// a path takes some 50 ms each.
+/// each file's size, and one `git show` prints the files one after another, which the sizes
+/// split. It stands beside [`at_base`] for a caller that reads hundreds of files at once, as
+/// the stage `replay` reads the vectors a change records again: a program a path takes some
+/// 50 ms each.
 ///
 /// # Errors
 ///
 /// Returns a failure of `git` when it cannot read the commit, or when what `git show` printed
 /// is not as long as the sizes say.
-pub fn blobs_at_base(
+pub fn at_base_together(
     system: &dyn System,
     root: &Path,
     from: &str,
     wanted: &[&str],
 ) -> Result<Vec<(String, String)>, ToolFailure> {
-    let mut blobs = Vec::new();
+    let mut texts = Vec::new();
     for batch in batches(wanted, LINE / 2) {
         let mut args = vec!["ls-tree", "-l", "-z", from, "--"];
         args.extend_from_slice(batch);
@@ -245,17 +245,19 @@ pub fn blobs_at_base(
                 return Err(ToolFailure::new(
                     "git",
                     &format!(
-                        "`git show` printed {} bytes of the blobs at `{from}`, and `git ls-tree -l` gives more, `{path}` among them",
+                        "`git show` printed {} bytes of the files at `{from}`, fewer than `git ls-tree -l` gives them, `{path}` among them",
                         printed.len()
                     ),
-                    "Run `git show` on the blob in the repository to read it, and correct what stops it",
+                    &format!(
+                        "Run `git show {from}:./{path}` in the repository to read the file, and correct what stops it"
+                    ),
                 ));
             };
-            blobs.push((path.to_owned(), text.to_owned()));
+            texts.push((path.to_owned(), text.to_owned()));
             at += size;
         }
     }
-    Ok(blobs)
+    Ok(texts)
 }
 
 /// Runs git at `root` and returns what it printed when it succeeded.

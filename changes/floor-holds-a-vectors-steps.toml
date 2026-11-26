@@ -2,4 +2,4 @@
 kind = "changed"
 breaks = false
 surfaces = ["kit"]
-text = "A pass leaves `spec/passed.txt` only when no vector of the kit holds its steps and a `Test-Change` line names its test, and `--write` keeps each name of the kit whose vector it was not given, says each name it drops, and takes only vectors of the kit."
+text = "A pass leaves `spec/passed.txt` only when no vector of the kit holds its steps and a `Test-Change` line names its test, or when its name is held to steps recorded again in place; `--write` keeps each name of the kit whose vector it was not given and says each name it drops, and `--passed` and `--write` take only vectors of the kit."

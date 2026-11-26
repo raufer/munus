@@ -309,18 +309,18 @@ fn a_name_of_no_vector_is_a_finding_of_the_stage_as_the_replayer_printed_it() {
 }
 
 /// A floor that drops a name the base held, while its vector is still recorded, is one
-/// finding, and a name dropped with its vector is none.
+/// finding, and a name whose vector the base did not hold is none.
 ///
-/// Scenario: in git, a change to `spec/passed.txt`: the base's floor named the
-/// vectors `kept` and `gone`, and the floor now names neither, while
-/// `spec/vectors/` still holds `kept` and no longer `gone`. The replayer finds
-/// nothing.
+/// Scenario: in git, a change to `spec/passed.txt` alone: the base's floor
+/// named `kept` and `gone`, and the floor now names neither, while
+/// `spec/vectors/` holds `kept`, unchanged, and no vector `gone`, which the
+/// change does not delete. The replayer finds nothing.
 ///
 /// Expected behavior:
 /// - `verify --base main` exits 1, with one finding, whole, at the floor's
 ///   line 1: `kept`, named at the base and no longer, while its vector holds
 ///   it;
-/// - `gone`, whose vector is no longer recorded, gives none.
+/// - `gone`, whose vector the base did not hold, gives none.
 #[test]
 fn a_floor_that_drops_a_name_while_its_vector_is_recorded_is_a_finding() {
     let fake = changed("M\0spec/passed.txt\0")

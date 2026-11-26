@@ -341,7 +341,7 @@ fn the_kit_of_a_file_of_the_vectors_that_pass_is_the_folder_vectors_beside_it() 
 ///
 /// Expected behavior:
 /// - the four of the kit are written, naming all four, with no note;
-/// - the four are refused, whole: the refusal names the last two by their paths, in their
+/// - the six are refused, whole: the refusal names the last two by their paths, in their
 ///   order, and its fix gives the kit's folder.
 #[test]
 fn a_vector_to_write_from_outside_the_kit_is_refused_by_its_path() {
@@ -394,6 +394,20 @@ fn a_vector_to_write_from_outside_the_kit_is_refused_by_its_path() {
         all,
         Err("`--write` takes only vectors of the kit, the files of `spec/vectors`, and was given `tmp/a-send-and-its-reads.jsonl`, `spec/vectors/a-message-sent-and-read.jsonl`. — fix: Give `spec/vectors`, or files of it.".to_owned())
     );
+}
+
+/// The repository's floor opens with the header the replayer writes.
+///
+/// Scenario: `spec/passed.txt` as the repository holds it, and the header that a write puts
+/// above the names.
+///
+/// Expected behavior:
+/// - the file's first lines are the header, whole.
+#[test]
+fn the_repository_s_floor_opens_with_the_header_the_replayer_writes() {
+    let held = include_str!("../../../../spec/passed.txt");
+
+    assert_eq!(held.get(..HEADER.len()), Some(HEADER));
 }
 
 /// A line that opens with `#`, or holds nothing, names no vector.

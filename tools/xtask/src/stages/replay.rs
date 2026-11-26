@@ -19,9 +19,10 @@
 //! a name the floor does not hold, and one that ends is a finding unless the
 //! name stays held to its steps recorded again in place, or a `Test-Change`
 //! trailer names its test. Its note says where the steps of each name that
-//! left went, and which names rest on steps recorded again in place. It reads more than the floor only when it judges a name: the
-//! kit now, and the vectors the change modifies or deletes at the base, in a
-//! few programs ([`branch::blobs_at_base`]).
+//! left went, and which names are held to steps recorded again in place. It
+//! reads more than the floor only when it judges a name: the kit now, and the
+//! vectors the change modifies or deletes at the base, in a few programs
+//! ([`branch::at_base_together`]).
 //!
 //! It runs for a change to the vectors, to the floor, to the replayer, to the
 //! kernel whose driver it is, or to the workspace's build.
@@ -204,7 +205,7 @@ fn against_the_base(context: &Context, system: &dyn System) -> (Outcome, Vec<Str
         return (Outcome::default(), Vec::new());
     }
     let then: BTreeMap<String, steps::Recorded> =
-        match branch::blobs_at_base(system, &context.root, from, &changed_paths) {
+        match branch::at_base_together(system, &context.root, from, &changed_paths) {
             Ok(texts) => texts
                 .iter()
                 .filter_map(|(path, text)| Some((vector(path)?.to_owned(), steps::recorded(text))))

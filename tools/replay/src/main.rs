@@ -9,10 +9,10 @@
 //! `vectors/`, and each breach of it is a finding too; with `--write`, that file is written with
 //! every vector that passed and each name it held of a vector of the kit, and each name of no
 //! vector of the kit that it drops is a note on standard error: `note: <what>` in text, one line
-//! `{"note": "<what>"}` as JSON. `--write` takes only vectors of the kit. The exit is 0 when
-//! no vector failed and nothing breached the file, 1 when one did, and 2 when a path cannot be
-//! read or written, the kit's folder cannot be read, a vector to write is not the kit's, or the
-//! command line is not one it takes. `--passed` too takes only vectors of the kit.
+//! `{"note": "<what>"}` as JSON. `--passed` and `--write` take only vectors of the kit. The
+//! exit is 0 when no vector failed and nothing breached the file, 1 when one did, and 2 when a
+//! path cannot be read or written, the kit's folder cannot be read, a vector given with either
+//! is not the kit's, or the command line is not one it takes.
 //!
 //! `replay --walk FIRST[-LAST] --steps N --record FOLDER`, from the repository's root, walks the
 //! reference model and the kernel from each seed ([`replay::walk`]), and writes each walk to the

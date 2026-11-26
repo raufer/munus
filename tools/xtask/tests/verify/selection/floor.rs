@@ -7,7 +7,7 @@
 
 use xtask::finding::Exit;
 
-use crate::fake::{Fake, exits, run};
+use crate::fake::{Fake, exits, run, tool_lines};
 
 /// The model's test the vectors here are recorded from, as a vector's head names it.
 pub const SCENARIO: &str = "tests/test_rows.py::test_every_row[edit]";
@@ -525,5 +525,39 @@ fn the_vectors_a_judged_change_modifies_or_deletes_are_read_at_the_base_in_one_l
     assert_eq!(
         fake.lines(":./spec/vectors/"),
         ["git show 0123456789ab:./spec/vectors/x.jsonl"]
+    );
+}
+
+/// A showing shorter than the sizes its listing gave is git's failure, and never a vector cut
+/// short.
+///
+/// Scenario: in git, the change of the first test here, `x` deleted and recorded again as `x2`
+/// with `a` alone on the floor, where `git show` prints 3 bytes for `x` at the base and
+/// `git ls-tree -l` gave it more.
+///
+/// Expected behavior:
+/// - `verify --base main` exits 2, with no finding;
+/// - its tool lines hold git's failure, whole: the bytes printed, the file the sizes run past,
+///   and the command that shows that file.
+#[test]
+fn a_showing_shorter_than_the_sizes_its_listing_gave_is_git_s_failure_and_never_a_vector_cut_short()
+{
+    let fake = fake(&Kit {
+        tracked: "M\0spec/passed.txt\0D\0spec/vectors/x.jsonl\0A\0spec/vectors/x2.jsonl\0",
+        floor_then: &["a", "x"],
+        then: &[("x", "take")],
+        floor_now: &["a"],
+        now: &[("a", "rule"), ("x2", "take")],
+        trailers: "",
+    })
+    .answering(":./spec/vectors/", exits(0, "cut"));
+
+    let run = run("verify --base main", &fake);
+
+    assert_eq!((run.exit, run.out.as_slice()), (Exit::ToolFailed, &[][..]));
+    assert!(
+        tool_lines(&run.err).contains(&"tool `git` failed: `git show` printed 3 bytes of the files at `0123456789ab`, fewer than `git ls-tree -l` gives them, `spec/vectors/x.jsonl` among them. — fix: Run `git show 0123456789ab:./spec/vectors/x.jsonl` in the repository to read the file, and correct what stops it."),
+        "{:?}",
+        run.err
     );
 }

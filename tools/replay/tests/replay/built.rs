@@ -86,7 +86,7 @@ fn path_of_a() -> String {
 /// Expected behavior:
 /// - it exits 0;
 /// - the floor still names `A` and `B`, under the header;
-/// - its standard error says that it no longer names nothing.
+/// - its standard error holds no note that the floor no longer names a name.
 #[test]
 fn a_write_over_one_vector_keeps_every_name_of_the_kit_and_drops_none() {
     let root = folder("keeps", &[A, B]);
