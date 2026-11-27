@@ -241,20 +241,51 @@ def test_a_plan_in_a_capacity_that_names_no_live_hold_of_its_seat_is_refused_whe
     assert planned == [("capacity_ended", True)] * 3
 
 
+def test_a_plan_made_in_a_capacity_whose_lease_has_run_out_records_the_lapse_and_is_refused_as_a_gated_send_is():
+    """A plan of a send to a selection made in a capacity whose hold's lease has run out, its end not yet recorded,
+    records that end first and is refused, as a send gated on approval made in that capacity is.
+
+    Scenario: under no line of §6.7, `lock` declared with a lease of 100 that work renews; eli and p1 to p3 attend
+    their own seats, and at 0 eli takes `lock/x` as `agent/eli`; at 300, with no pass of the courier since, two acts
+    are made from that one state, each by eli in the capacity of that hold: a plan of a send to `agent/k1` and
+    `agent/k2`, and a send to `agent/k1` gated on approval (§8.1, step 4: for every fact the act names, any end that
+    has passed is recorded first; §2: a capacity must be live; §1.1: ends recorded on the way to a refusal stay).
+
+    Expected behavior:
+    - the plan is refused `capacity_ended`, and the hold's lapse, due at 100, is recorded on its way;
+    - the gated send is refused `capacity_ended`, and the hold's lapse, due at 100, is recorded on its way.
+    """
+    k1, k2 = ("agent", "k1"), ("agent", "k2")
+    w = fleet(n=3)
+    w = S.rule(w, "owner", "role", "lock", eligible="any", lease=100, keepalive=False)
+    w, hold = S.take(w, "eli", "lock", "x", as_seat=ASKER)
+    late = S.tick(w, 300)
+    met = []
+    for to, how in (([k1, k2], {"plan": True}), (k1, {"gate": "approval"})):
+        r = refused(S.send, late, "eli", ASKER, to, "from the lock", capacity=hold, **how)
+        met.append((r.code, [(brief(e), e["due"]) for e in r.world.entries[len(late.entries):]]))
+    assert met == [("capacity_ended", [(("end", hold, "lapsed"), 100)])] * 2
+
+
 def test_a_plan_whose_capacity_has_ended_by_its_pass_ends_there_as_a_send_gated_on_approval_does():
     """A plan of a send to a selection in a capacity whose hold has ended by its pass ends there, the plane's end stating
-    `capacity_gone`, as a send gated on approval in that capacity does at its pass, and opens nothing.
+    `capacity_gone`, as a send gated on approval in that capacity does at its pass, and opens nothing; and the plan it
+    was is no more, whatever the seat holds afterwards.
 
     Scenario: under no line of §6.7, `lock` declared; eli and p1 to p3 attend their own seats, and eli holds `lock/x` as
     `agent/eli`. In the capacity of that hold, as `agent/eli`, eli plans a send to `agent/k1` and `agent/k2`, and sends
     `agent/k1` a message gated on approval; eli releases the hold; then eli applies the plan, and the scope's owner
-    approves the gated send (§5: at the pass the plane reads again the capacity the act was made in, and an act that
-    stops ends with no `pass` entry, its author told; §1.1: the plane's `end` of a gated act states `capacity_gone`).
+    approves the gated send; then eli applies the plan's digest again, and once more after taking `lock/x` anew as
+    `agent/eli` (§5: at the pass the plane reads again the capacity the act was made in, and an act that stops ends
+    with no `pass` entry, its author told; a check that fails at a plan's pass ends the plan and releases what it
+    held; §1.1: the plane's `end` of a gated act states `capacity_gone`).
 
     Expected behavior:
     - the apply opens nothing, and records one entry: the plane's end of the plan, stating `capacity_gone`;
     - the approval records the owner's `witness`, and then the plane's end of the gated send, stating `capacity_gone`;
     - both acts read `ended`, and eli's seat is served the ending of the plan, then that of the gated send;
+    - each later apply of the plan's digest is refused `plan_digest`, eli's seat holding the capacity anew or not, and
+      leaves no entry;
     - the space holds no task.
     """
     k1, k2 = ("agent", "k1"), ("agent", "k2")
@@ -273,7 +304,12 @@ def test_a_plan_whose_capacity_has_ended_by_its_pass_ends_there_as_a_send_gated_
         [("witness", gated, "approved"), ("end", gated, "capacity_gone")]
     assert [S.read(approved, {"gated": g})["state"] for g in (planned, gated)] == ["ended", "ended"]
     assert [it["fact"] for it in S.read(approved, {"head": ASKER}) if it["word"] == "ending"] == [planned, gated]
-    assert not approved.tasks
+    again = refused(S.apply, approved, "eli", ASKER, plan["plan"])
+    anew, _ = S.take(approved, "eli", "lock", "x", as_seat=ASKER)
+    once_more = refused(S.apply, anew, "eli", ASKER, plan["plan"])
+    assert [(r.code, (r.world or at).entries == at.entries) for r, at in ((again, approved), (once_more, anew))] == \
+        [("plan_digest", True), ("plan_digest", True)]
+    assert not anew.tasks
 
 
 def test_a_plan_in_a_live_capacity_opens_its_tasks_under_it():
@@ -282,12 +318,15 @@ def test_a_plan_in_a_live_capacity_opens_its_tasks_under_it():
 
     Scenario: under no line of §6.7, `lock` declared with a lease of 100 that work renews; eli and p1 to p3 attend
     their own seats, and at 0 eli takes `lock/x` as `agent/eli`; in the capacity of that hold eli plans a send to
-    `agent/k1` and `agent/k2`, and applies the plan at 60; the courier passes at 120 (§2: an act may name a capacity;
-    §3.2: work under a hold renews its lease; §5: at the pass the plane reads again the capacity the act was made in).
+    `agent/k1` and `agent/k2`, and applies the plan at 60; the courier passes at 120 (§1.1: an entry's author is the
+    principal, the seat it acted as and the capacity it named, and a plan's apply records the plan's taking effect;
+    §2: an act may name a capacity; §3.2: work under a hold renews its lease; §5: at the pass the plane reads again
+    the capacity the act was made in, and the tasks open in its author's `send`).
 
     Expected behavior:
     - the plan is admitted, its entry made by eli as `agent/eli` in the capacity of the hold;
-    - the apply opens a task at each address, each waiting there;
+    - the apply records one entry, the plan's `send`, made by eli as `agent/eli` in the capacity of the hold;
+    - it opens a task at each address, each waiting there;
     - at 120 the hold is still live, its lease renewed by the apply; where the plan is not applied, the hold has lapsed
       by then.
     """
@@ -298,6 +337,8 @@ def test_a_plan_in_a_live_capacity_opens_its_tasks_under_it():
     planned, plan = S.send(w, "eli", ASKER, [k1, k2], "from the lock", plan=True, capacity=hold)
     assert planned.entries[-1]["author"] == dict(principal="eli", seat=ASKER, capacity=hold)
     applied, tasks = S.apply(S.tick(planned, 60), "eli", ASKER, plan["plan"])
+    assert [(e["act"], e["author"]) for e in applied.entries[len(planned.entries):]] == \
+        [("send", dict(principal="eli", seat=ASKER, capacity=hold))]
     assert [(S.read(applied, {"task": t})["to"], S.read(applied, {"task": t})["position"]) for t in tasks] == \
         [(k1, "waiting"), (k2, "waiting")]
     assert [S.read(S.courier(S.tick(at, 60)), {"hold": hold})["live"] for at in (applied, S.tick(planned, 60))] == \

@@ -5008,6 +5008,13 @@
   "reason": "calls no input of the model"
  },
  {
+  "test": "tests/test_selections.py::test_a_plan_made_in_a_capacity_whose_lease_has_run_out_records_the_lapse_and_is_refused_as_a_gated_send_is",
+  "status": "recorded",
+  "vectors": {
+   "test_selections__test_a_plan_made_in_a_capacity_whose_lease_has_run_out_records_the_lapse_and_is_refused_as_a_gated_send_is": 10
+  }
+ },
+ {
   "test": "tests/test_selections.py::test_a_plan_of_a_selection_that_states_a_line_ends_at_its_pass_as_the_send_at_once_is_refused",
   "status": "recorded",
   "vectors": {
@@ -5028,7 +5035,7 @@
   "test": "tests/test_selections.py::test_a_plan_whose_capacity_has_ended_by_its_pass_ends_there_as_a_send_gated_on_approval_does",
   "status": "recorded",
   "vectors": {
-   "test_selections__test_a_plan_whose_capacity_has_ended_by_its_pass_ends_there_as_a_send_gated_on_approval_does": 12
+   "test_selections__test_a_plan_whose_capacity_has_ended_by_its_pass_ends_there_as_a_send_gated_on_approval_does": 15
   }
  },
  {

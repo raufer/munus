@@ -114,6 +114,14 @@ def _looked_up(w, seats):
             w.refuse("undeclared", name=seat[0], candidates=nearest(seat[0], w.roles))
 
 
+def _made_as(w, principal, as_seat, *named):
+    """§8.1, steps 3 and 4, as an act's making takes them: an act made as a seat its author does not attend records
+    nothing; then what has fallen due on its author's own chain, and on each fact the act names, its capacity among
+    them, is recorded first."""
+    attends(w, principal, as_seat)
+    apply_due(w, {("principal", principal)} | {x for x in named if x})
+
+
 def _in_capacity(w, capacity, as_seat):
     """§2, §8.1 step 5: a send in a capacity names a live hold of the seat it is made as; one under a hold that has
     ended is refused, a send to one seat or to a selection alike."""
@@ -400,9 +408,10 @@ def _new_task(w, v, to, message, parent=None, gated=None):
     return tid
 
 
-def _open(w, v, seats=None):
-    """At a gated act's pass, what it opens is its own author's act, whoever let it pass (§1.1, §2, §5)."""
-    if not v.get("id_"):
+def _open(w, v, seats=None, passing=False):
+    """At a gated act's pass, a plan's apply among them (`passing`), what it opens is its own author's act, whoever let
+    it pass: recorded as the seat the act was made as, in the capacity it named (§1.1, §2, §5)."""
+    if not (v.get("id_") or passing):
         return _open_now(w, v, seats)
     was = tuple(w.__dict__.get(k) for k in ("_author", "_seat", "_capacity", "_agent_seat"))
     w._author, w._seat, w._capacity, w._agent_seat = v["principal"], v["as_seat"], v.get("capacity") or v.get("grant"), None
@@ -512,8 +521,7 @@ def send(w, principal, as_seat, to, content, **kw):
     w = w.clone()
     if recorded_under(w, principal, as_seat, kw.get("id")):   # §8.1 step 2 before step 4: a retry is answered first
         return w, commit_send(w, judge_send(w, principal, as_seat, to, content, **kw))
-    attends(w, principal, as_seat)                    # §8.1 step 3 before step 4: an act as a seat not attended records nothing
-    apply_due(w, {("principal", principal)} | {x for x in (kw.get("about"), kw.get("capacity")) if x})
+    _made_as(w, principal, as_seat, kw.get("about"), kw.get("capacity"))   # §8.1 step 3, then step 4
     return w, commit_send(w, judge_send(w, principal, as_seat, to, content, **kw))
 
 
@@ -541,9 +549,9 @@ def send_each(w, principal, as_seat, seats, content, line=None, deadline=None, d
     At a plan's pass the capacity is the plan's: it was looked up when the plan was made, and the pass has read it
     again as a gated act's is (§5), so nothing due on it is applied here, and it is not looked up again."""
     w = w.clone()
-    named = capacity if fixed is _UNREAD else None    # the capacity this act itself names: none at a plan's pass
-    attends(w, principal, as_seat)                    # §8.1 step 3 before step 4
-    apply_due(w, {("principal", principal)} | ({named} if named else set()))
+    passing = fixed is not _UNREAD                    # a plan's pass, which fixed its parent and turn when it was made
+    named = None if passing else capacity             # the capacity this act itself names: none at a plan's pass
+    _made_as(w, principal, as_seat, named)            # §8.1 step 3, then step 4
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
     _looked_up(w, seats)                              # §8.1: the lookups, after the seat acted as
@@ -589,7 +597,7 @@ def send_each(w, principal, as_seat, seats, content, line=None, deadline=None, d
             hold(w, gid, budget, drawn, len(seats))
         after(gid)
         return w, gid
-    out = _open(w, v, seats=list(seats))
+    out = _open(w, v, seats=list(seats), passing=passing)
     if budget:
         from .meters import give
         give(w, out if isinstance(out, list) else (w.sets[out]["copies"] if out in w.sets else [out]), budget, drawn)
@@ -623,8 +631,7 @@ def ask(w, principal, as_seat, to, content, expected, line, deadline=None, defau
         escalation=None, turn=None, budget=None):
     """An ask: no copies. Each member is told, any member may answer, and a line closes it."""
     w = w.clone()
-    attends(w, principal, as_seat)                    # §8.1 step 3 before step 4
-    apply_due(w, {("principal", principal)})
+    _made_as(w, principal, as_seat)                   # §8.1 step 3, then step 4
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
     members = list(expected) + list(escalation or [])
@@ -1180,9 +1187,10 @@ def plan_send(w, principal, as_seat, seats, content, turn=None, parent=None, bud
     how many tasks it would open, the selection's digest and the epoch it was made against. Each address is
     decided when the plan passes, not when it is made, and so is its shape: the plan keeps the whole of what the
     selection states, which is part of what the plan is, and its pass checks it as a selection's is (§5, §8.1). Its
-    capacity is a gated act's: looked up when the plan is made, after its seat, and read again at its pass; and so is
-    its expiry (§5)."""
+    capacity is a gated act's: what has fallen due on it is recorded and it is looked up when the plan is made, after
+    its seat, and it is read again at its pass; and so is its expiry (§5)."""
     w = w.clone()
+    _made_as(w, principal, as_seat, shape.get("capacity"))   # §8.1 step 3, then step 4, as any send's making
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
     _in_capacity(w, shape.get("capacity"), as_seat)      # §8.1: a lookup, after the seat acted as
@@ -1217,8 +1225,7 @@ def apply_plan(w, principal, as_seat, digest):
     if p is None or p["principal"] != principal:
         w.refuse("plan_digest", digest=digest)
     w = w.clone()
-    attends(w, principal, as_seat)                    # §8.1 step 3 before step 4: an expiry due is not recorded for it
-    apply_due(w, {("principal", principal), p.get("gid")})
+    _made_as(w, principal, as_seat, p.get("gid"))     # §8.1 step 3 before step 4: an expiry due is not recorded for it
     g = w.gated.get(p.get("gid"))
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)          # the apply is its author's act, made as the seat (§8.1, step 3)

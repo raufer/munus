@@ -86,7 +86,7 @@ Every form of entry the model makes is in this table (generated from the referen
 | `rule` | a party | role, `amend` | none | a party at its agent's seat; the scope's owner |
 | `rule` | a party | role, `enforce` | none | the scope's owner |
 | `send` | a party | `about` | task | a party at its agent's seat; a party with a capacity: a seat that parties hold, or a grant |
-| `send` | a party | `plan`, [plan, …], [turn, …], [waits, …] | none | a party at its agent's seat |
+| `send` | a party | `plan`, [plan, …], [turn, …], [waits, …] | none | a party at its agent's seat; a party with a capacity: a seat that parties hold, or a grant |
 | `send` | a party | to, [selection, …], [turn, …] | message, task (each), set (under a line) | a party at its agent's seat; a party with a capacity: a seat that parties hold, or a grant |
 | `send` | a party | to, [turn, …], [waits, …] | gated act | a party at its agent's seat; a party with a capacity: a seat that parties hold, or a grant |
 | `set aside` | the plane | nothing | task | the plane |

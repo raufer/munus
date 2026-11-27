@@ -181,7 +181,7 @@ def structural():
                     continue
                 if author in TASK_SEATS or author == "author":
                     out.setdefault(form, set()).update(SHAPES[:2])
-                if form[0] in CAPACITY and "`plan`" not in form[2]:   # a plan names no capacity
+                if form[0] in CAPACITY:
                     out.setdefault(form, set()).add(SHAPES[1])
     return out
 
