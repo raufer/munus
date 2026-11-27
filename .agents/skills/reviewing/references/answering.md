@@ -42,11 +42,12 @@ gh pr comment <n> --body-file <file>
 ```
 
 The step says what it holds: the exact commit, and each finding with its
-answer. Here is one that also says who read the change and which faults
-were planted, as a record may:
+answer. `docs/review.md` gives its first line, which `cargo xtask land`
+reads, and says what that line shows. Here is one that also says who read
+the change and which faults were planted, as a record may:
 
 ```markdown
-Accepted at `<the exact commit>`, read by <who read it>.
+Accepted at `<the commit's full id>`, read by <who read it>.
 
 | Finding | Answer |
 |---|---|

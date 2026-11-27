@@ -26,6 +26,14 @@
 //! most of them name: a line that names another is a finding, so one line
 //! cannot hand a path to someone else. The owners are read from the file;
 //! the tool names no one.
+//!
+//! What `cargo xtask land` asks of one change is in the module `path`:
+//! whether a path of the tree is a held path ([`holds`]), and who the
+//! file's owners are ([`owners`]).
+
+mod path;
+
+pub use path::{holds, owners};
 
 use std::collections::BTreeSet;
 

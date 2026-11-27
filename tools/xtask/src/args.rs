@@ -10,11 +10,13 @@
 //! with its first letter, or with every command when none does.
 //!
 //! What `cargo xtask explain` answers from the registry of lints is
-//! [`explain`]'s, and the semantic tier, `cargo xtask semantic`, is
-//! [`semantic`].
+//! [`explain`]'s, the semantic tier, `cargo xtask semantic`, is
+//! [`semantic`], and the merge of a pull request, `cargo xtask land`, is
+//! [`land`].
 
 pub mod commands;
 pub mod explain;
+pub mod land;
 pub mod semantic;
 
 pub use commands::{COMMANDS, Listed};
@@ -55,7 +57,8 @@ pub enum Command {
         format: Format,
     },
     /// Check the pinned tools: those that `verify` runs, or, with
-    /// `--release`, those that the release alone runs.
+    /// `--release`, those that the release alone runs, or, with `--land`,
+    /// that the programs `land` runs start.
     Doctor {
         /// How to render the findings.
         format: Format,
@@ -81,6 +84,8 @@ pub enum Command {
         /// How to render the findings and the notes at a place.
         format: Format,
     },
+    /// Merge a pull request, or refuse and name the move.
+    Land(land::Asked),
 }
 
 /// Reads the arguments that follow `cargo xtask`.
@@ -359,6 +364,7 @@ mod tests {
             Command::Explain { .. } => Some("explain"),
             Command::Ci(_) => Some("ci"),
             Command::Semantic { .. } => Some("semantic"),
+            Command::Land(_) => Some("land"),
         }
     }
 
@@ -366,7 +372,7 @@ mod tests {
     ///
     /// Scenario: one command line for each kind of command the tool reads, as
     /// the hubs quote them: `verify`, `gen`, `doctor`, `explain`,
-    /// `ci shape` and `semantic`; each
+    /// `ci shape`, `semantic` and `land 7 --message m.txt`; each
     /// command read is named by its word through a match that names every
     /// kind, so that a kind added later is named here before the tests build.
     ///
@@ -375,11 +381,18 @@ mod tests {
     ///   one, in the table's order.
     #[test]
     fn each_command_the_tool_reads_is_a_row_of_the_table() {
-        let read: Vec<Option<&str>> =
-            ["verify", "gen", "doctor", "explain", "ci shape", "semantic"]
-                .iter()
-                .map(|line| word(&parse(&words(line)).expect("the tool reads it")))
-                .collect();
+        let read: Vec<Option<&str>> = [
+            "verify",
+            "gen",
+            "doctor",
+            "explain",
+            "ci shape",
+            "semantic",
+            "land 7 --message m.txt",
+        ]
+        .iter()
+        .map(|line| word(&parse(&words(line)).expect("the tool reads it")))
+        .collect();
 
         let listed: Vec<Option<&str>> = COMMANDS.iter().map(|listed| Some(listed.word)).collect();
         assert_eq!(read, listed);
@@ -425,12 +438,12 @@ mod tests {
     /// - `fmt` is refused with
     ///   `` `fmt` names no command of `cargo xtask`, and none begins with the same letter. ``,
     ///   and the fix that names every command:
-    ///   ``Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci` or `cargo xtask semantic`; `cargo xtask` lists every command with what it does.``;
+    ///   ``Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic` or `cargo xtask land`; `cargo xtask` lists every command with what it does.``;
     /// - `Verify`, `help`, `-h` and the empty word get the fix of `fmt`.
     #[test]
     fn a_word_that_names_no_command_is_answered_with_those_that_begin_with_its_letter() {
         let refused = |args: &[String]| parse(args).expect_err("it names no command");
-        let every = "Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci` or `cargo xtask semantic`; `cargo xtask` lists every command with what it does.";
+        let every = "Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic` or `cargo xtask land`; `cargo xtask` lists every command with what it does.";
 
         let verfy = refused(&words("verfy"));
         assert_eq!(

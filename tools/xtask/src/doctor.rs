@@ -13,6 +13,10 @@
 //! A tool that only the release runs, such as `cargo-cyclonedx`, is pinned in
 //! the same table and checked where the release runs: `doctor --release`
 //! checks those tools alone, and `doctor` all the others.
+//!
+//! A program that a command runs and no pin fixes is [`programs`]'s:
+//! `doctor --land` checks that `gh`, which `cargo xtask land` runs, starts
+//! and says a version, and checks no pin.
 
 use crate::context::Context;
 use crate::finding::lints::House;
@@ -22,6 +26,7 @@ use pins::ENGINES;
 
 mod fix;
 pub mod pins;
+pub mod programs;
 pub mod toolchain;
 mod version;
 
@@ -103,6 +108,9 @@ pub enum Tools {
     Verify,
     /// Every tool that the release alone runs: `doctor --release`.
     Release,
+    /// The programs that `cargo xtask land` runs and no pin fixes:
+    /// `doctor --land`.
+    Land,
 }
 
 /// Names the file that holds a tool's pin.
@@ -286,6 +294,11 @@ struct Pins {
 /// Checks each pinned tool of `tools` against the version in use.
 #[must_use]
 pub fn check(context: &Context, system: &dyn System, tools: Tools) -> Outcome {
+    let checked: &[Pinned] = match tools {
+        Tools::Verify => &Pinned::ALL,
+        Tools::Release => &Pinned::RELEASE,
+        Tools::Land => return programs::check(context, system),
+    };
     // A file that cannot be read costs the findings only their line, and each
     // falls on line 1; cargo read the manifest to find the pins, and a
     // toolchain file that cannot be read holds no pin, which is a finding.
@@ -297,10 +310,6 @@ pub fn check(context: &Context, system: &dyn System, tools: Tools) -> Outcome {
     let toolchain = read(TOOLCHAIN.to_owned());
     let site = read(pins::MANIFEST.to_owned());
     let mut outcome = Outcome::default();
-    let checked: &[Pinned] = match tools {
-        Tools::Verify => &Pinned::ALL,
-        Tools::Release => &Pinned::RELEASE,
-    };
     for &tool in checked {
         let (pins, pin) = match tool.pin_file() {
             PinFile::Manifest => (&manifest, context.pin(tool.name()).map(str::to_owned)),

@@ -29,6 +29,7 @@ Members outside the rows: `xtask` imports nothing of the workspace, `replay` onl
 - **`replay` follows the kit's page, and holds a run to `../spec/passed.txt`, which a pass leaves only when no vector holds its steps and a commit says why, or its name is held to steps recorded again in place, which the model's tests and the read of the change judge,** so that no pass ends unseen. Held by `replay/tests/` and the stage `replay`.
 - **`cargo xtask ci` makes every decision of `.github/workflows/ci.yml`,** so that each is code with tests. Held by `xtask/tests/ci/` and `ci`.
 - **`cargo xtask semantic` asks perch the rules of `../.perch/rules/` of a pull request's code, reports each break, and judges each rule over its labelled cases in `../.perch/cases/`,** so that no rule is trusted on the model's own confidence; none gates until its owner approves it. Held by `xtask/tests/semantic/`.
+- **`cargo xtask land` runs `main`'s own code and reads a pull request from GitHub alone, through `gh`,** so that no change lands itself; what it refuses is a `land` finding, whose fix is the move. Held by `xtask/tests/land/`.
 - **A message says what happened, and its fix what to do, each in full sentences with identifiers in backticks,** so that a finding needs nothing beside it. No "please", "sorry", "illegal", "bad", "soon", "new" or "currently".
 
 ## Map
