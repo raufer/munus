@@ -24,7 +24,7 @@ and keep what it printed:
 | a lint of `[workspace.lints]`, or a method of `clippy.toml` | a line of the planted crate, `tools/xtask/tests/verify/cases/planted.txt`, and its finding in `lints.rs`, which fails while a lint has none | `tools/xtask/tests/verify/lints.rs` |
 | an ast-grep rule, `rules/<id>.yml` | an entry under `invalid:` of `tests/<id>-test.yml`, beside entries under `valid:` | `tools/xtask/src/rules/ast-grep/tests/port-001-test.yml` |
 | a stage of `tools/xtask/src/rules/` | a test in `rules.rs` | `tools/xtask/tests/verify/rules.rs` |
-| the map, the known findings, the trailers, the site, the generated files, the hubs, the dependencies, the dry run of publishing, code written twice | a run replayed from `cases/<stage>/`, beside a control | `tools/xtask/tests/verify/guides.rs` and `tools/xtask/tests/verify/cases/guides/` |
+| the map, the known findings, the trailers, the site, the generated files, the guides, the dependencies, the dry run of publishing, code written twice | a run replayed from `cases/<stage>/`, beside a control | `tools/xtask/tests/verify/guides.rs` and `tools/xtask/tests/verify/cases/guides/` |
 | what holds the kernel alone | a run replayed from `tools/xtask/tests/verify/cases/kernel/`, beside a control | `tools/xtask/tests/verify/kernel.rs` |
 | a check of `cli`'s census | a leaf made wrong for it | `crates/cli/cli/tests/cli/planted.rs` |
 | a property of a model | a deliberate mistake that the model's checker must catch | `models/reference/tests/test_deliberate_mistakes.py` |

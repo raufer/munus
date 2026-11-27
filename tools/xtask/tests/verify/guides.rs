@@ -1,15 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The lints on the hubs, each with a case that must fail, replayed from a
-//! real run on a scratch repository's branch: the tree with one plant
-//! committed, measured against `main`. Each case under `cases/guides/` holds
-//! what git, cargo and the hubs' generator printed there, the hubs and the
-//! sources the stage read (a hub that no changed path is under cut to its
-//! first line, headings, markers and links; a source cut to the doc line,
-//! the items and the lint ids that the stage reads), and what the run
-//! printed.
+//! The lints on the guides, the hubs and the skills, each with a case that
+//! must fail, replayed from a real run on a scratch repository's branch: the
+//! tree with one plant committed, measured against `main`. Each case under
+//! `cases/guides/` holds what git, cargo and the hubs' generator printed
+//! there, the hubs and the sources the stage read (a hub that no changed
+//! path is under cut to its first line, headings, markers and links; a
+//! source cut to the doc line, the items and the lint ids that the stage
+//! reads), and what the run printed; a case of the skills holds each skill's
+//! index too, whole where a changed path is under the skill and cut to its
+//! front matter otherwise.
 
 use crate::fake::{Fake, exits, run};
 use crate::known::{NONE, replayed};
+
+/// The repository's settings of Claude Code, as committed.
+const SETTINGS: &str = include_str!("../../../../.claude/settings.json");
+
+/// The repository's settings turn off Claude Code's own commands of the
+/// names it keeps.
+///
+/// Scenario: `.claude/settings.json` as committed, which no stage reads: a
+/// change to it is a change to a file this binary reads, so that this test
+/// runs.
+///
+/// Expected behavior:
+/// - the file is JSON whose `env` sets `CLAUDE_CODE_DISABLE_SHIP` to the
+///   text `1`.
+#[test]
+fn the_repository_s_settings_turn_off_claude_code_s_own_commands_of_the_names_it_keeps() {
+    let settings: serde_json::Value = serde_json::from_str(SETTINGS).unwrap_or_default();
+
+    assert_eq!(
+        settings.pointer("/env/CLAUDE_CODE_DISABLE_SHIP"),
+        Some(&serde_json::Value::from("1"))
+    );
+}
 
 /// A hand edit within the allowance passes.
 ///
@@ -281,6 +306,57 @@ fn guide_003_a_crate_with_no_hub_that_the_base_holds_is_not_reported_for_a_chang
     assert_eq!(replayed(include_str!("cases/guides/elsewhere.txt")), NONE);
 }
 
+/// `GUIDE-004`: a skill under a name that Claude Code keeps fails.
+///
+/// Scenario: a recorded change adds a skill `ship`, well formed, whose index
+/// states its folder's name, a name that Claude Code keeps for a command of
+/// its own.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with one
+///   `GUIDE-004` finding at `.agents/skills/ship/SKILL.md:2`, the line of its
+///   `name`.
+#[test]
+fn guide_004_a_skill_under_a_name_that_claude_code_keeps_fails() {
+    assert_eq!(
+        replayed(include_str!("cases/guides/skill-name.txt")),
+        ["[GUIDE-004] .agents/skills/ship/SKILL.md:2"]
+    );
+}
+
+/// `GUIDE-002`: a skill's index past its lines fails.
+///
+/// Scenario: a recorded change grows the index of the skill `guides` to 301
+/// lines, one past its allowance of 300, and within its tokens.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1, with one
+///   `GUIDE-002` finding at `.agents/skills/guides/SKILL.md:301`, the first
+///   line past its allowance.
+#[test]
+fn guide_002_a_skill_s_index_past_its_lines_fails() {
+    assert_eq!(
+        replayed(include_str!("cases/guides/skill-allowance.txt")),
+        ["[GUIDE-002] .agents/skills/guides/SKILL.md:301"]
+    );
+}
+
+/// A hand edit of a skill's index, under its one name and within its
+/// allowance, passes.
+///
+/// Scenario: a recorded change edits the index of the skill `guides` by hand:
+/// its name stays its folder's, and it stays within its allowance.
+///
+/// Expected behavior:
+/// - the replay prints nothing, as the real run did, and exits 0.
+#[test]
+fn a_hand_edit_of_a_skill_s_index_under_its_name_and_within_its_allowance_passes() {
+    assert_eq!(
+        replayed(include_str!("cases/guides/skill-control.txt")),
+        NONE
+    );
+}
+
 /// The note of the stage `guides`, as `verify` printed it.
 fn note(err: &[String]) -> Option<&str> {
     err.iter()
@@ -295,9 +371,9 @@ fn note(err: &[String]) -> Option<&str> {
 ///
 /// Expected behavior:
 /// - outside git, the note of `guides` ends by saying that the changed set is
-///   unknown, so it judged every hub;
+///   unknown, so it judged every hub and every skill;
 /// - with no commit, the note of `guides` ends by saying that the repository
-///   holds no commit, so it judged every hub.
+///   holds no commit, so it judged every hub and every skill.
 #[test]
 fn outside_git_and_with_no_commit_every_hub_is_judged_and_the_note_says_so() {
     let outside = run("verify --fast", &Fake::clean());
@@ -309,16 +385,14 @@ fn outside_git_and_with_no_commit_every_hub_is_judged_and_the_note_says_so() {
     let none = run("verify --fast", &first);
 
     assert!(
-        note(&outside.err).is_some_and(
-            |line| line.ends_with("The changed set is unknown, so it judged every hub.")
-        ),
+        note(&outside.err).is_some_and(|line| line
+            .ends_with("The changed set is unknown, so it judged every hub and every skill.")),
         "{:?}",
         outside.err
     );
     assert!(
-        note(&none.err).is_some_and(
-            |line| line.ends_with("The repository holds no commit, so it judged every hub.")
-        ),
+        note(&none.err).is_some_and(|line| line
+            .ends_with("The repository holds no commit, so it judged every hub and every skill.")),
         "{:?}",
         none.err
     );
@@ -331,7 +405,8 @@ fn outside_git_and_with_no_commit_every_hub_is_judged_and_the_note_says_so() {
 ///
 /// Expected behavior:
 /// - the note of `guides` ends by saying that it judged the hubs above each
-///   changed path, and the hubs required there.
+///   changed path, the hubs required there, and each skill that holds a
+///   changed path.
 #[test]
 fn a_deleted_file_wakes_the_stage_for_the_hubs_above_it() {
     let fake = Fake::clean().in_git("D\0tools/xtask/old.md\0", "");
@@ -339,9 +414,69 @@ fn a_deleted_file_wakes_the_stage_for_the_hubs_above_it() {
     let changed = run("verify --fast", &fake);
 
     assert!(
-        note(&changed.err).is_some_and(|line| line
-            .ends_with("It judged the hubs above each changed path, and the hubs required there.")),
+        note(&changed.err).is_some_and(|line| line.ends_with(
+            "It judged the hubs above each changed path, the hubs required there, and each skill that holds a changed path."
+        )),
         "{:?}",
         changed.err
+    );
+}
+
+/// A change that touches no guide leaves the stage asleep, and its note says
+/// what the change does not touch.
+///
+/// Scenario: in git, the change against `main` edits a page of `docs/`, and
+/// nothing else.
+///
+/// Expected behavior:
+/// - the note of `guides` is, whole, that it did not run: the change touches
+///   no hub, no skill, not `crates/map.toml`, no manifest and not the lints,
+///   and deletes nothing.
+#[test]
+fn a_change_that_touches_no_guide_leaves_the_stage_asleep_and_its_note_says_so() {
+    let fake = Fake::clean().in_git("M\0docs/kit.md\0", "");
+
+    let changed = run("verify --fast", &fake);
+
+    assert_eq!(
+        note(&changed.err),
+        Some(
+            "note: `guides` did not run. The change touches no hub, no skill, not `crates/map.toml`, no manifest and not the lints, and deletes nothing."
+        )
+    );
+}
+
+/// `GUIDE-004`: of the folders under the skills' folder, one with no index
+/// fails, one named as its folder passes, and a file beside them is no skill.
+///
+/// Scenario: outside a git repository, where every hub and every skill is
+/// judged, the tree holds three files under the skills' folder: the index of
+/// a skill `guides`, whose front matter states that name; a reference in a
+/// folder `drafts`, which holds no index; and a file `notes.md` that lies in
+/// no folder.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1;
+/// - it prints one finding, whole: `GUIDE-004` at line 1 of the index that
+///   `drafts` lacks;
+/// - it prints none for `guides`, and none for the file.
+#[test]
+fn guide_004_a_folder_of_the_skills_with_no_index_fails_and_a_file_beside_them_is_no_skill() {
+    let fake = Fake::clean()
+        .with_file("/r/.agents/skills/drafts/references/notes.md", "# Notes\n")
+        .with_file(
+            "/r/.agents/skills/guides/SKILL.md",
+            "---\nname: guides\ndescription: How the guides are written.\n---\n\n# Guides\n",
+        )
+        .with_file("/r/.agents/skills/notes.md", "# Notes\n");
+
+    let judged = run("verify --fast", &fake);
+
+    assert_eq!(judged.exit, xtask::finding::Exit::Findings);
+    assert_eq!(
+        judged.out,
+        [
+            "[GUIDE-004] .agents/skills/drafts/SKILL.md:1: The folder `.agents/skills/drafts` holds no `SKILL.md`, and every folder under `.agents/skills/` is a skill, which an agent loads by its index. — fix: Write `.agents/skills/drafts/SKILL.md`, opening with a front matter that states `name: drafts`, or remove the folder."
+        ]
     );
 }

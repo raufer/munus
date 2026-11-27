@@ -5,7 +5,7 @@ description: >-
   form, classes, allowances and generated lines, and the skills under
   .agents/skills. Use when editing any AGENTS.md or SKILL.md, when a change
   makes a hub untrue, when a crate, folder or member is added, or when
-  verify reports GUIDE-001, GUIDE-002, GUIDE-003 or [gen] on a hub.
+  verify reports GUIDE-001 to GUIDE-004, or [gen] on a hub.
 metadata:
   globs: "**/AGENTS.md .agents/skills/** crates/map.toml tools/xtask/src/stages/guides/**"
 ---
@@ -29,8 +29,8 @@ says what holds them; this skill says how to write a guide that passes.
 | how to meet a rule, with a worked example | a skill, in a reference |
 | why a rule exists, at length | the code or document that holds it |
 
-One home for each fact. A skill points at a hub's rule and never restates
-it; a hub never explains at length.
+One home for each fact. A skill points at a rule's one home, a hub or the
+page that states it, and never restates it; a hub never explains at length.
 
 ## When to change a guide
 
@@ -45,18 +45,20 @@ it; a hub never explains at length.
 
 | You are | Load |
 |---|---|
-| writing or changing a hub; a finding of `GUIDE-001`, `GUIDE-002`, `GUIDE-003` or `[gen]` | [`hubs.md`](references/hubs.md) |
-| writing or changing a skill or one of its references | [`skills.md`](references/skills.md) |
+| writing or changing a hub; a finding of `GUIDE-001`, `GUIDE-003` or `[gen]`, or of `GUIDE-002` on a hub | [`hubs.md`](references/hubs.md) |
+| writing or changing a skill or one of its references; a finding of `GUIDE-004`, or of `GUIDE-002` on a skill's index | [`skills.md`](references/skills.md) |
 
 ## Judging a change to a guide
 
 ```sh
 cargo xtask gen                  # writes each hub's generated first line and map
-cargo xtask verify --fast        # among the lints, `guides`: every hub above a changed path
+cargo xtask verify --fast        # among the lints, `guides`: every hub above a changed path, each skill that holds one
 ```
 
-The stage `guides` judges the hubs. No stage reads a skill:
-`skills.md` says how to hold one true by hand.
+The stage `guides` judges the hubs, and of a skill its index's name and
+allowance. No stage reads the rest of a skill: `skills.md` says how to hold
+it true by hand. A laptop's run judges the hubs above a changed path and
+each skill that holds one; CI judges every hub and every skill.
 
 ## Never
 

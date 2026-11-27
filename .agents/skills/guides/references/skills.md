@@ -1,9 +1,10 @@
 # Skills
 
 How a skill is written. A skill tells an agent how to work by the rules of
-the hubs: what to load first, what to do, what never to do, and a worked
-example on `main` for each pattern. It never states a rule of its own that a
-hub does not hold, and it never restates one that a hub does: it points.
+the tree: what to load first, what to do, what never to do, and a worked
+example on `main` for each pattern. It states no rule of its own and
+restates none: it points at the rule's one home, a hub or the page that
+states it.
 
 ## Where it lives
 
@@ -14,7 +15,14 @@ hub does not hold, and it never restates one that a hub does: it points.
 
 Read `.agents/skills/writing-tests/` as the example of the whole form.
 `.claude/skills` is a symbolic link to `.agents/skills`, for a tool that looks
-for skills there, and a skill is never written under `.claude/`.
+for skills there, and a skill is never written under `.claude/`:
+`GUIDE-004` reads the folders directly under `.agents/skills/` and nothing
+else, so it sees no skill under `.claude/` in place of the link, and none
+inside a skill's folder.
+
+A skill is a held path, in `HELD` of `tools/xtask/src/ci/held.rs`: a change
+to one waits for its owner's review, and is read as the sixth step of "How
+a change is made", in `CONTRIBUTING.md`, says.
 
 ## The front matter
 
@@ -28,7 +36,9 @@ metadata:
 ---
 ```
 
-- **`name`** is the folder's name.
+- **`name`** is the folder's name, written plain and once, and none of the
+  names that Claude Code keeps, in any case (below). `GUIDE-004` holds
+  each.
 - **`description`** says what the skill covers, then, after "Use when", the
   moments an agent must load it: a kind of task, a kind of file, a finding
   by its id. An agent reads every skill's description before it opens a
@@ -38,9 +48,25 @@ metadata:
 - **`metadata.globs`** names, as globs separated by spaces, the files the
   skill governs. Each glob matches at least one file on `main`.
 
+## The names Claude Code keeps
+
+Claude Code keeps the names `ship`, `ship-local` and `steward` for commands
+of its own, and can load its own command in place of a skill of that name.
+`COMMAND_NAMES` in `tools/xtask/src/stages/guides/skills.rs` is the list, and
+`GUIDE-004` refuses a skill under a name it holds. The list knows only the
+names it holds: when Claude Code keeps another, add it there.
+
+`.claude/settings.json` sets `CLAUDE_CODE_DISABLE_SHIP` to `1`. The entry is
+there to turn those commands off for a session started in the repository,
+so that a change lands by `cargo xtask verify` and the read that
+`CONTRIBUTING.md` asks for, and by nothing else. No stage reads the file:
+a test of `tools/xtask/tests/verify/guides.rs` holds the entry, and a
+change to the file runs that test.
+
 ## The index, `SKILL.md`
 
-At most 300 lines and 5,000 tokens; aim well under. In this order:
+At most 300 lines and 5,000 tokens, which `GUIDE-002` holds; aim well
+under. In this order:
 
 1. what the skill is for, in a few sentences, and where its rules are
    stated;
@@ -54,17 +80,18 @@ At most 300 lines and 5,000 tokens; aim well under. In this order:
 ## A reference
 
 At most 500 lines and 8,000 tokens; aim well under. It opens with a sentence
-that says what it covers and which hub states the rules. Each pattern then
+that says what it covers and where the rules are stated. Each pattern then
 has a heading, the how in a few sentences, and a file on `main` to read, with
 what to read in it: a type, a function, a test by its name. A short excerpt
 of that file is quoted only where its exact text is the point.
 
 ## What makes a skill true
 
-No stage reads a skill. The stage `guides` reads the hubs alone:
-its walk of the tree leaves out every folder whose name starts with `.`
-(`tools/xtask/src/stages/guides/tree.rs`). So the author holds each of these,
-and runs the commands below before the change is pushed.
+The stage `guides` reads of a skill its index alone, for its `name`
+(`GUIDE-004`) and its allowance (`GUIDE-002`); the cases of both are in
+`tools/xtask/tests/verify/cases/guides/`. It reads no reference, and no
+path, command or lint id that a skill names. So the author holds each of
+these, and runs the commands below before the change is pushed.
 
 - **Every path exists on `main`.** Name a path from the root in a code span,
   and a link relative to the file.
@@ -74,7 +101,8 @@ and runs the commands below before the change is pushed.
   answers, as `GUIDE-001` resolves ids in a hub.
 - **No rule is restated from a hub.** Search the hubs for each rule the
   skill states; where a hub holds it, replace the sentence with a pointer.
-- **Within the allowance.** A token is four characters.
+- **Within the allowance,** where no stage holds it: a reference's, and a
+  description's. A token is four characters.
 
 ```sh
 wc -lm .agents/skills/*/SKILL.md .agents/skills/*/references/*.md

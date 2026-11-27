@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # The held paths: a change to any of them waits for its owner's review, which
-# the rule for `main` requires. Everything else merges on `ci-ok`. The last
-# matching line wins.
+# the rule for `main` requires. Everything else needs no owner's approval; when
+# a change is accepted is `CONTRIBUTING.md`'s to say. The last matching line
+# wins.
 
 # The specification, the models, its oracle, and the vectors recorded from them.
 /docs/spec/ @raufer
@@ -38,6 +39,15 @@
 
 # The semantic tier's rules, their labelled cases, and perch's pin.
 /.perch/ @raufer
+
+# The pages and guides that say how a change is read and merged: how a change
+# is made, who merges, the review standard, the skills, and Claude Code's
+# settings and its link to the skills.
+/CONTRIBUTING.md @raufer
+/GOVERNANCE.md @raufer
+/docs/review.md @raufer
+/.agents/skills/ @raufer
+/.claude/ @raufer
 
 # What configures the lints, the format and the tests' runs, wherever it sits:
 # a nested file replaces the root's.

@@ -3,7 +3,7 @@
 //! doctor`, end to end, over a fake machine: no program starts, no file is
 //! touched, no clock runs. It holds each lint of the workspace, each stage of
 //! `xtask/src/rules`, each rule of the map lint, the known findings and the
-//! weakened tests, the portal's build, the generated files, the hubs, the
+//! weakened tests, the portal's build, the generated files, the guides, the
 //! dependency policy, code written twice and what holds the kernel, with a
 //! case that must fail.
 //!
@@ -16,7 +16,7 @@
 //!   `tests/<id>-test.yml`, which the `ast-grep` stage demands;
 //! - a stage of `xtask/src/rules/`: `rules.rs`;
 //! - the map, the list, the trailers, the site, the generated files, the
-//!   hubs, the dependency policy, the dry run of publishing and code written
+//!   guides, the dependency policy, the dry run of publishing and code written
 //!   twice: a planted workspace or a scratch repository's branch, in
 //!   `cases/<stage>/`, beside a control;
 //! - what holds the kernel alone, its build with no `std`, its own lint and

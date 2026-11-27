@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `GUIDE-002`: each hub within its class's allowance in lines and tokens,
 //! a hub that the change grew 2% under it, the allowances along every chain
-//! within 7,800 tokens, and the hubs of a chain within 32 KiB.
+//! within 7,800 tokens, the hubs of a chain within 32 KiB, and each skill's
+//! index within 300 lines and 5,000 tokens.
 //!
 //! A token is four characters, rounded up. A chain is what one session
 //! reads: the root, each hub above, and the hub itself; its allowance is
-//! the sum of theirs, for each place on it that holds a hub or must.
+//! the sum of theirs, for each place on it that holds a hub or must. A
+//! skill's index is read when its skill is loaded, on no chain, so it has an
+//! allowance of its own, which it may fill.
 
 use std::collections::BTreeSet;
 
@@ -13,13 +16,23 @@ use crate::finding::Finding;
 use crate::finding::lints::House;
 use crate::stages::guides::Scope;
 use crate::stages::guides::class::{CHAIN_BYTES, CHAIN_TOKENS};
-use crate::stages::guides::tree::{Tree, hub_path};
+use crate::stages::guides::tree::{Tree, hub_path, index_path};
 
 /// The lint's id.
 pub const ID: House = House::Guide002;
 
 /// How far under its allowance a hub that the change grew ends, in percent.
 pub const HEADROOM: usize = 2;
+
+/// The most lines a skill's index holds.
+pub const INDEX_LINES: usize = 300;
+
+/// The most tokens a skill's index holds.
+pub const INDEX_TOKENS: usize = 5_000;
+
+/// What a skill's index over its allowance does instead of dropping what
+/// is true and needed.
+const INDEX_FIX: &str = "Bring the index within its allowance without dropping what is true and needed: move its depth to a reference under the skill's `references/`, or say it in fewer words";
 
 /// What a hub over its allowance does instead of dropping a rule.
 const FIX: &str = "Bring the hub within its allowance without dropping a rule: move each rule to the hub that owns it, or make it a line that points at the rule's one home";
@@ -49,8 +62,9 @@ pub const fn ceiling(allowance: usize, growth: Growth) -> usize {
     }
 }
 
-/// Returns `GUIDE-002`'s findings over the hubs with a class that `scope`
-/// judges; `grown` names the folders of the hubs that the change grew.
+/// Returns `GUIDE-002`'s findings over the hubs with a class and the
+/// skills' indexes that `scope` judges; `grown` names the folders of the
+/// hubs that the change grew.
 #[must_use]
 pub fn findings(tree: &Tree, scope: &Scope, grown: &BTreeSet<String>) -> Vec<Finding> {
     let mut found = Vec::new();
@@ -99,6 +113,50 @@ pub fn findings(tree: &Tree, scope: &Scope, grown: &BTreeSet<String>) -> Vec<Fin
             found.push(Finding::new(ID, &path, 1, &message, FIX));
         }
         found.extend(chain(tree, folder));
+    }
+    found.extend(indexes(tree, scope));
+    found
+}
+
+/// The findings of the skills' indexes that `scope` judges: each within
+/// [`INDEX_LINES`] and [`INDEX_TOKENS`].
+fn indexes(tree: &Tree, scope: &Scope) -> Vec<Finding> {
+    let mut found = Vec::new();
+    for (folder, index) in tree
+        .skills
+        .iter()
+        .filter(|(folder, _)| scope.covers(folder))
+    {
+        let Some(index) = index else {
+            continue;
+        };
+        let path = index_path(folder);
+        let lines = index.lines().count();
+        if lines > INDEX_LINES {
+            found.push(Finding::new(
+                ID,
+                &path,
+                u32::try_from(INDEX_LINES + 1).unwrap_or(u32::MAX),
+                &format!(
+                    "The index holds {lines} lines, and a skill's index holds {INDEX_LINES} at most"
+                ),
+                INDEX_FIX,
+            ));
+        }
+        let held = tokens(index);
+        if held > INDEX_TOKENS {
+            found.push(Finding::new(
+                ID,
+                &path,
+                1,
+                &format!(
+                    "The index holds {} tokens, four characters each, and a skill's index holds {} at most",
+                    thousands(held),
+                    thousands(INDEX_TOKENS)
+                ),
+                INDEX_FIX,
+            ));
+        }
     }
     found
 }
@@ -174,6 +232,7 @@ fn thousands(number: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::{Growth, ceiling, findings, thousands, tokens};
+    use crate::context::{Change, Changed};
     use crate::stages::guides::Scope;
     use crate::stages::guides::tree::Tree;
     use std::collections::BTreeSet;
@@ -210,6 +269,115 @@ mod tests {
         assert!(found[0].starts_with("[GUIDE-002] crates/cli/AGENTS.md:1: The hubs read on the way to this hub hold 50,400 bytes together, over the 32,768"));
         tree.hubs.remove("crates/cli");
         assert_eq!(findings(&tree, &Scope::All, &BTreeSet::new()), Vec::new());
+    }
+
+    /// Returns the findings of a tree whose one skill, `guides`, has an
+    /// index of the lines that `groups` gives, each a count of lines and
+    /// their width in characters, the line's end among them, written in the
+    /// character `fill`; each finding as the line it prints.
+    fn index_of(fill: char, groups: &[(usize, usize)]) -> Vec<String> {
+        let mut tree = Tree::default();
+        let index: String = groups
+            .iter()
+            .map(|(lines, width)| {
+                format!("{}\n", fill.to_string().repeat(width - 1)).repeat(*lines)
+            })
+            .collect();
+        tree.skills
+            .insert(".agents/skills/guides".to_owned(), Some(index));
+        findings(&tree, &Scope::All, &BTreeSet::new())
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
+    /// A skill's index may fill its allowance of 300 lines and 5,000 tokens,
+    /// and one line or one token more is a finding.
+    ///
+    /// Scenario: four indexes of the skill `guides`: one of 300 lines and
+    /// 20,000 characters, which are 5,000 tokens; the same written in a
+    /// character of three bytes, which is 60,000 bytes and still 5,000
+    /// tokens; one of 301 lines and 3,010 characters; and one of 300 lines and
+    /// 20,001 characters, which are 5,001 tokens.
+    ///
+    /// Expected behavior:
+    /// - the first gives no finding;
+    /// - the one written in a character of three bytes gives none either: a
+    ///   token is four characters, and not four bytes;
+    /// - the second gives the one finding of its lines, whole: `GUIDE-002` at
+    ///   line 301 of the index, the first past its allowance;
+    /// - the third gives the one finding of its tokens, whole: `GUIDE-002` at
+    ///   line 1 of the index.
+    #[test]
+    fn a_skill_s_index_may_fill_its_allowance_and_one_line_or_token_more_fails() {
+        assert_eq!(index_of('a', &[(100, 68), (200, 66)]), Vec::<String>::new());
+        assert_eq!(index_of('—', &[(100, 68), (200, 66)]), Vec::<String>::new());
+        assert_eq!(
+            index_of('a', &[(301, 10)]),
+            [
+                "[GUIDE-002] .agents/skills/guides/SKILL.md:301: The index holds 301 lines, and a skill's index holds 300 at most. — fix: Bring the index within its allowance without dropping what is true and needed: move its depth to a reference under the skill's `references/`, or say it in fewer words."
+            ]
+        );
+        assert_eq!(
+            index_of('a', &[(99, 68), (1, 69), (200, 66)]),
+            [
+                "[GUIDE-002] .agents/skills/guides/SKILL.md:1: The index holds 5,001 tokens, four characters each, and a skill's index holds 5,000 at most. — fix: Bring the index within its allowance without dropping what is true and needed: move its depth to a reference under the skill's `references/`, or say it in fewer words."
+            ]
+        );
+    }
+
+    /// A skill's index is judged when its skill holds a changed path, and a
+    /// folder with no index has no allowance to pass.
+    ///
+    /// Scenario: the skill `guides` with an index of 301 lines, and a folder
+    /// `drafts` of the skills that holds no index; a change against `main` of
+    /// a hub alone, then a change of a reference of `guides`, then a change
+    /// of a file of `drafts`.
+    ///
+    /// Expected behavior:
+    /// - the change of the hub gives no finding;
+    /// - the change of the file of `drafts` gives none: a folder with no
+    ///   index has no allowance to pass;
+    /// - the change of the reference gives one, at line 301 of the index of
+    ///   `guides`.
+    #[test]
+    fn a_skill_s_index_is_judged_when_its_skill_holds_a_changed_path() {
+        let mut tree = Tree::default();
+        tree.skills
+            .insert(".agents/skills/guides".to_owned(), Some("a\n".repeat(301)));
+        tree.skills.insert(".agents/skills/drafts".to_owned(), None);
+        let change = |path: &str| {
+            Scope::of(&Change::Known {
+                base: "main".to_owned(),
+                from: "0123".to_owned(),
+                paths: vec![Changed {
+                    path: path.to_owned(),
+                    deleted: false,
+                }],
+            })
+        };
+
+        let hub = findings(&tree, &change("docs/AGENTS.md"), &BTreeSet::new());
+        let reference: Vec<String> = findings(
+            &tree,
+            &change(".agents/skills/guides/references/hubs.md"),
+            &BTreeSet::new(),
+        )
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+
+        assert_eq!(hub, Vec::new());
+        assert_eq!(
+            findings(
+                &tree,
+                &change(".agents/skills/drafts/notes.md"),
+                &BTreeSet::new()
+            ),
+            Vec::new()
+        );
+        assert_eq!(reference.len(), 1, "{reference:?}");
+        assert!(reference[0].starts_with("[GUIDE-002] .agents/skills/guides/SKILL.md:301: "));
     }
 
     /// A token is four characters, rounded up, and not four bytes.

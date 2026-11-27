@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The tree as the lints and the generator read it: every hub on disk, every
-//! path, the workspace's crates, where a hub is required, and the source of
-//! each unit's own line.
+//! path, the workspace's crates, where a hub is required, the source of
+//! each unit's own line, and each skill's index.
 //!
 //! The hubs are found by one walk from the root, which leaves out a folder
 //! whose name starts with `.`, `target`, `node_modules`, `__pycache__` and
@@ -9,6 +9,10 @@
 //! `src/lib.rs` or else `src/main.rs`; a folder inside a crate's, from its
 //! `mod.rs` or else the file beside it of its name; and a row's, a
 //! context's or a layer's `says` line in `crates/map.toml`.
+//!
+//! The skills are read by name, from the one folder [`SKILLS`]: the walk
+//! enters no folder whose name starts with `.`, and one that did would meet
+//! each skill a second time through the link `.claude/skills`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -21,6 +25,12 @@ use crate::system::System;
 
 /// A hub's file name.
 pub const HUB: &str = "AGENTS.md";
+
+/// The folder of the skills, from the root: each folder in it is a skill.
+pub const SKILLS: &str = ".agents/skills";
+
+/// The file name of a skill's index.
+pub const INDEX: &str = "SKILL.md";
 
 /// The folders the walk never enters, beside those whose name starts with `.`.
 const SKIPPED: [&str; 3] = ["target", "node_modules", "__pycache__"];
@@ -66,6 +76,9 @@ pub struct Tree {
     pub sources: BTreeMap<String, Source>,
     /// The place of each row, context and layer in the map's lists.
     pub rank: BTreeMap<String, usize>,
+    /// Each skill's index, by the skill's folder from the root; `None` for
+    /// a folder that holds no index.
+    pub skills: BTreeMap<String, Option<String>>,
 }
 
 impl Tree {
@@ -102,6 +115,7 @@ impl Tree {
         tree.required = class::required(&tree.crates, &folders);
         tree.read_map(context, system)?;
         tree.read_docs(context, system);
+        tree.read_skills(context, system);
         Ok(tree)
     }
 
@@ -263,6 +277,24 @@ impl Tree {
             self.sources.insert(folder, source);
         }
     }
+
+    /// Reads the index of each folder under [`SKILLS`].
+    fn read_skills(&mut self, context: &Context, system: &dyn System) {
+        for folder in system.list(&context.root.join(SKILLS)) {
+            // Only a folder lists anything, so a file beside the skills is
+            // no skill.
+            if system.list(&folder).is_empty() {
+                continue;
+            }
+            let Some(name) = folder.file_name() else {
+                continue;
+            };
+            self.skills.insert(
+                format!("{SKILLS}/{}", name.to_string_lossy()),
+                system.read(&folder.join(INDEX)).ok(),
+            );
+        }
+    }
 }
 
 /// Returns the first `//!` line of a Rust file, without its marker; `None`
@@ -285,6 +317,12 @@ pub fn hub_path(folder: &str) -> String {
     } else {
         format!("{folder}/{HUB}")
     }
+}
+
+/// Returns the path of the index of the skill in `folder`, from the root.
+#[must_use]
+pub fn index_path(folder: &str) -> String {
+    format!("{folder}/{INDEX}")
 }
 
 /// Returns the folder of `path` when it is a hub.

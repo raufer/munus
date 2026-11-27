@@ -39,7 +39,7 @@ use crate::system::{Invocation, System};
 /// lints, the kernel's build with no `std`, the dependency policy and the
 /// unused dependencies of [`dependencies`], the portal's build of [`site`], the checks of
 /// [`crate::rules`], the map lint of [`crate::map`], code written twice of
-/// [`jscpd`], the lints on the hubs of [`guides`],
+/// [`jscpd`], the lints on the guides of [`guides`],
 /// the known findings and the trailers of [`crate::known`], the generated
 /// files of `gen::Gen`, then the tests, the kit's vectors replayed against
 /// the kernel by [`replay`], then

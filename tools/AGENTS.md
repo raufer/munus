@@ -20,7 +20,7 @@ Members outside the rows: `xtask` imports nothing of the workspace, `replay` onl
 - **The dependencies meet `deny.toml`,** so that no licence, source or second way to a supplier enters unseen. Held by `deny` and `MAP-006`.
 - **A member outside `crates/` states `publish = false`,** so that a tool is never published. Held by `package`.
 - **A new exact copy of code fails, and one the base holds does not,** so that pasted code never enters in silence. Held by `jscpd`.
-- **Every hub holds its class's allowance, its fixed form and its generated lines, and what it names resolves,** so that what agents read stays short and true. Held by GUIDE-001 to GUIDE-003.
+- **Every hub holds its class's allowance, its fixed form and its generated lines, and what it names resolves; a skill's index holds its allowance, and its name is its folder's and none Claude Code keeps,** so that what agents read stays short, true and loaded. Held by GUIDE-001 to GUIDE-004.
 - **Rust code is held by the compiler and Clippy first, by an ast-grep rule where a syntax pattern holds it, and by a stage of `xtask/src/rules/` only where neither can,** so that each rule has the cheapest holder that bites.
 - **A test may run 4 seconds,** so that a slow test is found when it lands. Held by `TEST-027`.
 - **Each tool that `verify` runs has one pin, in one home,** so that a laptop and CI run one version. Held by `PIN-001`.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The rules of the house, each by its lint id: the ten rules held from the
-//! first commit, the map's, and the hubs'.
+//! first commit, the map's, and the guides'.
 
 use super::{Entry, Fix};
 
@@ -20,9 +20,9 @@ registered! {
         /// `GUIDE-002`.
         Guide002 => Entry {
             id: "GUIDE-002",
-            rule: "Each hub holds its class's allowance in lines and tokens of four characters, a hub the change grew ends 2% under it, the allowances along a chain add up to 7,800 tokens at most, and the hubs of a chain hold 32 KiB at most.",
-            reason: "so that every hub on the way to the file an agent works on is read whole",
-            fix: Fix::Said("Bring the hub within its allowance without dropping a rule: move each fact to its one home, or say it in fewer words."),
+            rule: "Each hub holds its class's allowance in lines and tokens of four characters, a hub the change grew ends 2% under it, the allowances along a chain add up to 7,800 tokens at most, the hubs of a chain hold 32 KiB at most, and a skill's index holds 300 lines and 5,000 tokens at most.",
+            reason: "so that every hub on the way to the file an agent works on, and the index of each skill it loads, is read whole",
+            fix: Fix::Said("Bring the guide within its allowance without dropping what is true and needed: move each fact to its one home, or say it in fewer words."),
             held: &["tools/xtask/src/stages/guides/budget.rs", "tools/xtask/src/stages/guides/class.rs"],
             case: case!("guides/over-allowance.txt"),
             shown: None,
@@ -35,6 +35,16 @@ registered! {
             fix: Fix::Said("Write the missing hub, or put its sections in the fixed order, and run `cargo xtask gen` for its generated lines."),
             held: &["tools/xtask/src/stages/guides/shape.rs", "tools/xtask/src/stages/guides/tree.rs", "tools/xtask/src/stages/guides/class.rs"],
             case: case!("guides/sections.txt"),
+            shown: None,
+        },
+        /// `GUIDE-004`.
+        Guide004 => Entry {
+            id: "GUIDE-004",
+            rule: "Every folder under `.agents/skills/` holds an index, `SKILL.md`, whose front matter states the folder's name as its one `name`, and that name is none of `COMMAND_NAMES`, the names Claude Code keeps for commands of its own, whatever its case.",
+            reason: "because an agent loads a skill by its name, and Claude Code can load its own command in place of a skill under a name it keeps",
+            fix: Fix::Said("Give the skill one name that says what it is for, as its folder's name and as its `name`; when Claude Code keeps a name that `COMMAND_NAMES` lacks, add it there."),
+            held: &["tools/xtask/src/stages/guides/skills.rs", "tools/xtask/src/stages/guides/tree.rs"],
+            case: case!("guides/skill-name.txt"),
             shown: None,
         },
         /// `KNOWN-001`.
