@@ -5,6 +5,7 @@ import pytest
 
 from kernel import surface as S
 from kernel.world import Refused
+from record.walk import NO_LINES
 
 import spec
 
@@ -38,6 +39,30 @@ def judged(w):
 # §4.7: an ask adds an expected set of seats, and an answer is made under the member's seat
 def test_an_ask_whose_expected_set_names_a_principal_is_refused():
     assert code(S.ask, base(), "ana", ANA, BO, "q", expected=["bo"], line={"n": 1}) == "undeclared"
+
+
+def test_a_send_a_selection_and_an_ask_whose_address_is_a_bare_name_are_refused_by_the_whole_name():
+    """A send, a send to a selection and an ask whose address is a bare name, which is no seat, are each refused as a
+    lookup that missed, by the whole name.
+
+    Scenario: under no line of §6.7, ana, bo, cy and di attend their agents' seats; as `agent/ana`, ana sends to `bo`,
+    a principal's name and no seat; sends to the selection of `agent/bo` and `cy`; and asks `bo`, expecting
+    `agent/bo` and `agent/cy` under the line of one (§3.1: every address is a seat; §8.1: an address that does not
+    exist is a lookup that missed).
+
+    Expected behavior:
+    - the three are refused `undeclared`, each by the whole name it gave, `bo`, `cy` and `bo`, with no nearest name;
+    - no refusal leaves an entry.
+    """
+    w = base(**NO_LINES)
+    met = []
+    for act, address, more in ((S.send, "bo", {}), (S.send, [BO, "cy"], {}),
+                               (S.ask, "bo", {"expected": [BO, CY], "line": {"n": 1}})):
+        with pytest.raises(Refused) as r:
+            act(w, "ana", ANA, address, "to a name", **more)
+        met.append((r.value.code, r.value.details["name"], r.value.details["candidates"],
+                    (r.value.world or w).entries == w.entries))
+    assert met == [("undeclared", "bo", [], True), ("undeclared", "cy", [], True), ("undeclared", "bo", [], True)]
 
 
 def test_an_ask_that_names_a_member_twice_is_refused():
@@ -761,3 +786,39 @@ def test_a_record_over_a_task_is_named_by_its_entry_and_read():
     effects = w.entries[-1]["effects"]
     assert [f["kind"] for f in effects] == ["task", "record"] and effects[0]["id"] == t
     assert S.read(w, {"record": effects[1]["id"]}) == {"task": t, "witness": "di", "counts": True}
+
+
+def test_a_message_about_a_fact_that_is_no_task_set_or_message_is_refused():
+    """A send about a fact of a kind that is no task, set or message is refused under a code of its own, and one whose
+    `about` is the id of no fact is refused as a lookup that missed, a seat's address or a declared name included.
+
+    Scenario: under no line of §6.7, `agent` declared with the power to witness, and `review` with one place; ana, bo
+    and cy attend their own seats, and bo holds `review/space` as `agent/bo`; ana sends bo a task, which cy witnesses,
+    sends bo a message that waits for an approval, and grants bo `send`; then ana sends bo a message about each of the
+    hold, the waiting act, the grant and cy's record, and one about each of `t99`, an id that names nothing,
+    `agent/bo`, a seat's address, and `review`, a declared name (§4.3: a message is about a task, a set or a message
+    alone, which `about` names by its id; one about a fact of any other kind is refused, and one whose `about` is the
+    id of no fact, as a lookup that missed).
+
+    Expected behavior:
+    - each send about the hold, the waiting act, the grant and the record is refused `not_a_thread`;
+    - each send about the id that names nothing, the seat's address and the declared name is refused `no_such_fact`.
+    """
+    ana, bo, cy = ("agent", "ana"), ("agent", "bo"), ("agent", "cy")
+    w = S.space(**NO_LINES)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", carries=("witness",))
+    w = S.rule(w, "owner", "role", "review", eligible="any")
+    for p in ("ana", "bo", "cy"):
+        w, _ = S.take(w, p, "agent", p)
+    w, hold = S.take(w, "bo", "review", "space", as_seat=bo)
+    w, t = S.send(w, "ana", ana, bo, "a task")
+    w = S.witness(w, "cy", cy, t)
+    record = w.evidence[-1]["id"]
+    w, waiting = S.send(w, "ana", ana, bo, "needs approval", gate="approval")
+    w, grant = S.grant(w, "ana", "bo", {"send"}, as_seat=ana)
+    codes = []
+    for about in (hold, waiting, grant, record, "t99", "agent/bo", "review"):
+        with pytest.raises(Refused) as r:
+            S.send(w, "ana", ana, bo, "about it", about=about)
+        codes.append(r.value.code)
+    assert codes == ["not_a_thread"] * 4 + ["no_such_fact"] * 3

@@ -244,6 +244,24 @@ def scenarios():
         w = judged_space()
         S.witness(w, "ana", ANA, kind="safe", digest="d1", settles=True, reason="")
     s["reason_needed"] = reason_needed
+    s.update(misstated())
+    return s
+
+
+def misstated():
+    """The codes of a send or an addition that states what it may not: no seats of a selection, copies on one or
+    what it is about, no copies at a seat, a fact with no thread, copies on a joined message, and an addition to
+    copies (§4.3, §4.7)."""
+    s = {}
+    s["empty_selection"] = lambda: S.send(space(), "ana", ANA, [], "x")
+    s["copies_on_a_selection"] = lambda: S.send(space(), "ana", ANA, [BO, CY], "x", copies=2)
+    s["about_on_a_selection"] = lambda: S.send(space(), "ana", ANA, [BO, CY], "x", about="b1")
+    s["no_copies"] = lambda: S.send(space(), "ana", ANA, REVIEW, "x", copies=0)
+    s["not_a_thread"] = lambda: S.send(space(), "ana", ANA, BO, "x", about="b1")
+    s["joined_takes_no_copies"] = lambda: S.send(S.send(space(), "ana", ANA, BO, "a")[0], "ana", ANA, BO, "x",
+                                                  about="t1", copies=2)
+    s["not_an_ask"] = lambda: S.ask(S.send(space(), "ana", ANA, REVIEW, "x", copies=2, line={"n": 1})[0], "ana",
+                                    ANA, add_to="s1", members=[BO])
     return s
 
 

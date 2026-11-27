@@ -122,8 +122,10 @@ def send(w, principal, as_seat, to, content, wake=False, budget=None, plan=False
     g = GR.check(w, principal, as_seat, grant) if grant is not None else None
     if plan:
         seats = [to] if isinstance(to, tuple) and len(to) == 2 and isinstance(to[0], str) else list(to)
-        return T.plan_send(w, principal, as_seat, seats, content, budget=budget, turn=kw.get("turn"),
-                           parent=kw.get("parent"), expires=kw.get("expires"))
+        own = {k: kw[k] for k in ("turn", "parent", "expires") if k in kw}   # the plan's own, read when it is made
+        # §5: a plan of a selection keeps the whole of what the selection states; `asserted` is the identity seam's
+        stated = {k: v for k, v in kw.items() if k not in own and k != "asserted"} if isinstance(to, list) else {}
+        return T.plan_send(w, principal, as_seat, seats, content, budget=budget, **own, **stated)
     if isinstance(to, list):                           # §6.4: a selection says something; §10: for whom, as any send
         w, ref = T.send_each(w, principal, as_seat, to, content, budget=budget,
                              clause=_judged_clause(w) if grant is None else None, **kw)
