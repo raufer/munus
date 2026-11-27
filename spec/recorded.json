@@ -4981,19 +4981,38 @@
   ]
  },
  {
-  "test": "tests/test_selections.py::test_a_plan_in_a_capacity_whose_hold_has_lapsed_by_its_pass_ends_there_with_the_lapse_recorded_first",
+  "test": "tests/test_selections.py::test_a_plan_expires_as_a_gated_act_does_and_an_apply_after_that_finds_it_ended",
   "status": "recorded",
   "vectors": {
-   "test_selections__test_a_plan_in_a_capacity_whose_hold_has_lapsed_by_its_pass_ends_there_with_the_lapse_recorded_first": 10
+   "test_selections__test_a_plan_expires_as_a_gated_act_does_and_an_apply_after_that_finds_it_ended": 10
   }
  },
  {
-  "test": "tests/test_selections.py::test_a_plan_of_a_selection_that_states_a_line_or_a_capacity_ends_at_its_pass_as_the_send_at_once_is_refused",
+  "test": "tests/test_selections.py::test_a_plan_in_a_capacity_that_names_no_live_hold_of_its_seat_is_refused_when_it_is_made",
   "status": "recorded",
   "vectors": {
-   "test_selections__test_a_plan_of_a_selection_that_states_a_line_or_a_capacity_ends_at_its_pass_as_the_send_at_once_is_refused.1": 10,
-   "test_selections__test_a_plan_of_a_selection_that_states_a_line_or_a_capacity_ends_at_its_pass_as_the_send_at_once_is_refused.2": 7,
-   "test_selections__test_a_plan_of_a_selection_that_states_a_line_or_a_capacity_ends_at_its_pass_as_the_send_at_once_is_refused.3": 7
+   "test_selections__test_a_plan_in_a_capacity_that_names_no_live_hold_of_its_seat_is_refused_when_it_is_made": 15
+  }
+ },
+ {
+  "test": "tests/test_selections.py::test_a_plan_in_a_live_capacity_opens_its_tasks_under_it",
+  "status": "recorded",
+  "vectors": {
+   "test_selections__test_a_plan_in_a_live_capacity_opens_its_tasks_under_it.1": 12,
+   "test_selections__test_a_plan_in_a_live_capacity_opens_its_tasks_under_it.2": 11
+  }
+ },
+ {
+  "test": "tests/test_selections.py::test_a_plan_keeps_each_word_a_selection_takes_and_no_other",
+  "status": "unrecordable",
+  "reason": "calls no input of the model"
+ },
+ {
+  "test": "tests/test_selections.py::test_a_plan_of_a_selection_that_states_a_line_ends_at_its_pass_as_the_send_at_once_is_refused",
+  "status": "recorded",
+  "vectors": {
+   "test_selections__test_a_plan_of_a_selection_that_states_a_line_ends_at_its_pass_as_the_send_at_once_is_refused.1": 9,
+   "test_selections__test_a_plan_of_a_selection_that_states_a_line_ends_at_its_pass_as_the_send_at_once_is_refused.2": 7
   }
  },
  {
@@ -5003,6 +5022,13 @@
    "test_selections__test_a_plan_of_a_selection_that_states_copies_or_what_it_is_about_ends_at_its_pass_for_its_shape.1": 8,
    "test_selections__test_a_plan_of_a_selection_that_states_copies_or_what_it_is_about_ends_at_its_pass_for_its_shape.2": 8,
    "test_selections__test_a_plan_of_a_selection_that_states_copies_or_what_it_is_about_ends_at_its_pass_for_its_shape.3": 8
+  }
+ },
+ {
+  "test": "tests/test_selections.py::test_a_plan_whose_capacity_has_ended_by_its_pass_ends_there_as_a_send_gated_on_approval_does",
+  "status": "recorded",
+  "vectors": {
+   "test_selections__test_a_plan_whose_capacity_has_ended_by_its_pass_ends_there_as_a_send_gated_on_approval_does": 12
   }
  },
  {
@@ -7816,6 +7842,13 @@
   }
  },
  {
+  "test": "tests/test_what_the_text_states.py::test_a_send_a_selection_and_an_ask_whose_address_is_a_bare_name_are_refused_by_the_whole_name",
+  "status": "recorded",
+  "vectors": {
+   "test_what_the_text_states__test_a_send_a_selection_and_an_ask_whose_address_is_a_bare_name_are_refused_by_the_whole_name": 8
+  }
+ },
+ {
   "test": "tests/test_what_the_text_states.py::test_a_send_under_a_grant_names_the_grant_as_its_capacity",
   "status": "recorded",
   "vectors": {
@@ -8250,6 +8283,13 @@
   "status": "recorded",
   "vectors": {
    "test_which_refusal__test_a_plan_is_refused_by_hops_when_it_is_made": 12
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_a_plans_capacity_comes_after_its_seat_and_before_its_turn",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_a_plans_capacity_comes_after_its_seat_and_before_its_turn": 9
   }
  },
  {

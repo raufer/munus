@@ -41,6 +41,30 @@ def test_an_ask_whose_expected_set_names_a_principal_is_refused():
     assert code(S.ask, base(), "ana", ANA, BO, "q", expected=["bo"], line={"n": 1}) == "undeclared"
 
 
+def test_a_send_a_selection_and_an_ask_whose_address_is_a_bare_name_are_refused_by_the_whole_name():
+    """A send, a send to a selection and an ask whose address is a bare name, which is no seat, are each refused as a
+    lookup that missed, by the whole name.
+
+    Scenario: under no line of §6.7, ana, bo, cy and di attend their agents' seats; as `agent/ana`, ana sends to `bo`,
+    a principal's name and no seat; sends to the selection of `agent/bo` and `cy`; and asks `bo`, expecting
+    `agent/bo` and `agent/cy` under the line of one (§3.1: every address is a seat; §8.1: an address that does not
+    exist is a lookup that missed).
+
+    Expected behavior:
+    - the three are refused `undeclared`, each by the whole name it gave, `bo`, `cy` and `bo`, with no nearest name;
+    - no refusal leaves an entry.
+    """
+    w = base(**NO_LINES)
+    met = []
+    for act, address, more in ((S.send, "bo", {}), (S.send, [BO, "cy"], {}),
+                               (S.ask, "bo", {"expected": [BO, CY], "line": {"n": 1}})):
+        with pytest.raises(Refused) as r:
+            act(w, "ana", ANA, address, "to a name", **more)
+        met.append((r.value.code, r.value.details["name"], r.value.details["candidates"],
+                    (r.value.world or w).entries == w.entries))
+    assert met == [("undeclared", "bo", [], True), ("undeclared", "cy", [], True), ("undeclared", "bo", [], True)]
+
+
 def test_an_ask_that_names_a_member_twice_is_refused():
     assert code(S.ask, base(), "ana", ANA, BO, "q", expected=[BO, BO], line={"n": 1}) == "selection_repeats"
 

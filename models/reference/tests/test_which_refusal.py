@@ -615,3 +615,21 @@ def test_an_addition_looks_up_what_it_names_and_each_member_before_whose_ask_it_
     closed = S.cancel(w, "ana", s, as_seat=ANA)
     assert missed(closed, "ana", ANA) == lookups
     assert S.read(closed, {"set": s})["expected"] == [BO, CY]
+
+
+def test_a_plans_capacity_comes_after_its_seat_and_before_its_turn():
+    """A plan of a send to a selection that breaks two neighbouring checks made when it is made is refused by the first:
+    the seat it is made as, its capacity, then its turn.
+
+    Scenario: ana, bo and cy attend their agents' seats; ana plans a send to the selection of `agent/cy` in the
+    capacity `b99`, an id that names nothing: once as `agent/bo`, a seat ana does not attend; and once as its own seat,
+    naming a turn it has not pulled (§8.1, "Which refusal": a plan of a send is refused at its first refusal among the
+    checks made when it is made: its seat, its capacity, its parent and turn).
+
+    Expected behavior:
+    - the plan made as `agent/bo` is refused `not_holder`, not `capacity_ended`;
+    - the plan made as `agent/ana` is refused `capacity_ended`, not `no_such_turn`.
+    """
+    w, _ = space()
+    assert [code(S.send, w, "ana", seat, [CY], "planned", plan=True, capacity="b99", **more)
+            for seat, more in ((BO, {}), (ANA, {"turn": "none-such"}))] == ["not_holder", "capacity_ended"]

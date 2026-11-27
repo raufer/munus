@@ -298,14 +298,15 @@ def _repeats(w, as_seat, tos, digest, retry=False):
             w.refuse("repeat", gated=gid)
 
 
-def read_again(w, g, gid):
+def read_again(w, g, gid, repeats=True):
     """§5: at every pass, before the pass is recorded, the capacity the act named and then the repeats guard, the act
-    itself left out. What either stops ends the act, and its author is told. Says whether the act may pass."""
+    itself left out. What either stops ends the act, and its author is told. Says whether the act may pass. A plan's
+    pass reads the repeats guard among its selection's own checks (§8.1), and so not here."""
     cap = g.get("capacity")
     why = None
     if w.sw["recheck_at_pass"] and cap in w.bindings and not w.bindings[cap]["live"]:
         why = "capacity_gone"
-    else:
+    elif repeats:
         was, g["state"] = g["state"], "passing"
         tos = list(g["to"]) if isinstance(g["to"], tuple) and g["to"] and isinstance(g["to"][0], tuple) else [g["to"]]
         try:
@@ -320,6 +321,12 @@ def read_again(w, g, gid):
     return why is None
 
 
+def _expiry(w, expires, deadline):
+    """§5: when a gated act expires: at the time its author stated as its expiry, or else at the deadline it stated
+    for what it would open, or else after 24 hours."""
+    return expires if expires is not None else deadline if deadline is not None else w.now + 86400
+
+
 def commit_send(w, v):
     if "known" in v:
         return v["known"][2]
@@ -327,9 +334,7 @@ def commit_send(w, v):
     if v["gate"]:                                     # gated: recorded, and not in effect
         gid = _made(w, "g")
         gated_entry = w.entry(v["as_seat"], ("send", v["to"]), outcome="gated", waits=v["gate"], **_said(v.get("turn")))
-        # §5: at the time its author stated, or else at the deadline it carries, or else after 24 hours
-        w.gated[gid] = dict(v, id_=gid, state="waiting", expires=v["expires"] if v.get("expires") is not None
-                            else v["deadline"] if v["deadline"] is not None else w.now + 86400,
+        w.gated[gid] = dict(v, id_=gid, state="waiting", expires=_expiry(w, v.get("expires"), v["deadline"]),
                             admitted_at=w.now, task_deadline=_deadline(w, v["deadline"]))   # §4.2: from admission
         if v["id"]:                                   # §9 clause 3: a gated act is remembered from its admission
             w.ids[(v["principal"], v["as_seat"], v["id"])] = (v.get("act_digest", v["digest"]), "gated", gid)
@@ -532,14 +537,17 @@ def send_each(w, principal, as_seat, seats, content, line=None, deadline=None, d
               counted=False, turn=None, parent=None, fixed=_UNREAD, budget=None, clause=None, copies=1, about=None,
               capacity=None):
     """One message, and a task at each address of a selection: an explicit list, frozen by digest, applied as exactly that.
-    It may name a capacity, as a send to one seat may (§2); it states no copies but one, and is about no fact (§4.7)."""
+    It may name a capacity, as a send to one seat may (§2); it states no copies but one, and is about no fact (§4.7).
+    At a plan's pass the capacity is the plan's: it was looked up when the plan was made, and the pass has read it
+    again as a gated act's is (§5), so nothing due on it is applied here, and it is not looked up again."""
     w = w.clone()
+    named = capacity if fixed is _UNREAD else None    # the capacity this act itself names: none at a plan's pass
     attends(w, principal, as_seat)                    # §8.1 step 3 before step 4
-    apply_due(w, {("principal", principal)} | ({capacity} if capacity else set()))
+    apply_due(w, {("principal", principal)} | ({named} if named else set()))
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
     _looked_up(w, seats)                              # §8.1: the lookups, after the seat acted as
-    _in_capacity(w, capacity, as_seat)
+    _in_capacity(w, named, as_seat)
     if about is not None:                                # a joined message joins one task, and a selection opens many
         w.refuse("about_on_a_selection")
     _each_once(w, seats)                              # a selection is a set of seats
@@ -1160,21 +1168,24 @@ def add_to_ask(w, principal, sid, members, asserted=None):
 
 
 def _stated(shape):
-    """What a selection states beside its seats and its content (§4.7): each word of its shape, a line, copies, a
-    capacity or what it is about among them, whose value is not the one a selection has where it says nothing. A
-    default stated is nothing stated."""
+    """What a selection states beside its seats and its content (§4.7): each word a selection takes, a line, copies,
+    a capacity or what it is about among them, whose value is not the one a selection has where it says nothing. A
+    default stated is nothing stated, and a word a selection does not take is not kept."""
     silent = inspect.signature(send_each).parameters
-    return {k: v for k, v in shape.items() if v != silent[k].default}
+    return {k: v for k, v in shape.items() if k in silent and v != silent[k].default}
 
 
 def plan_send(w, principal, as_seat, seats, content, turn=None, parent=None, budget=None, expires=None, **shape):
     """A send to a selection, recorded as a plan: an entry that is not in effect. Its answer holds the plan's digest,
     how many tasks it would open, the selection's digest and the epoch it was made against. Each address is
     decided when the plan passes, not when it is made, and so is its shape: the plan keeps the whole of what the
-    selection states, which is part of what the plan is, and its pass checks it as a selection's is (§5, §8.1)."""
+    selection states, which is part of what the plan is, and its pass checks it as a selection's is (§5, §8.1). Its
+    capacity is a gated act's: looked up when the plan is made, after its seat, and read again at its pass; and so is
+    its expiry (§5)."""
     w = w.clone()
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
+    _in_capacity(w, shape.get("capacity"), as_seat)      # §8.1: a lookup, after the seat acted as
     cause = _parent(w, principal, as_seat, parent, turn, budget=bool(budget))   # §5, §10: read when made, not at its pass
     _repeats(w, as_seat, list(seats), (content, None))      # §8.1: the guards on messages, repeats first
     epoch = getattr(w, "names", {}).get("epoch", 1)
@@ -1188,8 +1199,8 @@ def plan_send(w, principal, as_seat, seats, content, turn=None, parent=None, bud
     w.entry(as_seat, ("send", "plan"), outcome="gated", waits="apply", plan=digest, **_said(turn))
     gid = _made(w, "g")                  # a plan is a gated act: it waits, and may expire (§5)
     w.gated[gid] = dict(id_=gid, state="waiting", kind="plan", as_seat=as_seat, principal=principal, to=tuple(seats),
-                        content=content, about=None, admitted_at=w.now, capacity=None,
-                        expires=expires if expires is not None else w.now + 86400)
+                        content=content, about=None, admitted_at=w.now, capacity=stated.get("capacity"),
+                        expires=_expiry(w, expires, stated.get("deadline")))
     if budget:
         from .meters import hold
         hold(w, gid, budget, drawn, len(seats))
@@ -1213,16 +1224,17 @@ def apply_plan(w, principal, as_seat, digest):
         w.refuse("not_holder", seat=as_seat)          # the apply is its author's act, made as the seat (§8.1, step 3)
     if g is not None and g["state"] != "waiting":
         w.refuse("plan_ended", state=g["state"])     # expired or ended: what it held was released
+    if g is not None and not read_again(w, g, p["gid"], repeats=False):   # §5: its capacity, as at any gated act's pass
+        w.plans.pop((as_seat, digest))
+        return admitted(w), None
     if g is not None:
         g["state"] = "passing"                        # its own pass is no repeat of it
     try:
         # §4.2: its tasks' deadlines count from the plan's admission; §8.1: its shape is checked at its pass, the whole
         # of what it states by the selection's own checks
-        w2, tids = send_each(w, principal, as_seat, p["seats"], p["content"], counted=True, fixed=(p["cause"], p["turn"]),
-                             **dict(p["stated"], deadline=p["task_deadline"]))
+        w2, tids = send_each(w, principal, as_seat, p["seats"], p["content"],
+                             **dict(p["stated"], deadline=p["task_deadline"], counted=True, fixed=(p["cause"], p["turn"])))
     except Refused as r:                              # §5: a check that fails at the pass ends the act, and tells its author
-        if r.world is not None:                       # §1.1: what fell due on the pass's way, on a capacity it names, stays
-            w, g = r.world, r.world.gated.get(p.get("gid"))
         if g is not None:
             g["state"] = "ended"
             w.entry(PLANE, ("end", p["gid"], r.code))
