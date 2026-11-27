@@ -7,11 +7,14 @@
 //! kernel as it stands every other vector is out of scope at its first step,
 //! and the replayer prints nothing on standard output for it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use xtask::finding::Exit;
 use xtask::stages::replay;
+use xtask::stages::replay::judged;
+use xtask::stages::replay::steps::{self, Recorded};
 
+use super::floor::{TEST, vector};
 use crate::fake::{Answer, Fake, exits, run, tool_lines};
 
 /// The replay of the whole kit, as the stage starts it.
@@ -306,18 +309,18 @@ fn a_name_of_no_vector_is_a_finding_of_the_stage_as_the_replayer_printed_it() {
 }
 
 /// A floor that drops a name the base held, while its vector is still recorded, is one
-/// finding, and a name dropped with its vector is none.
+/// finding, and a name whose vector the base did not hold is none.
 ///
-/// Scenario: in git, a change to `spec/passed.txt`: the base's floor named the
-/// vectors `kept` and `gone`, and the floor now names neither, while
-/// `spec/vectors/` still holds `kept` and no longer `gone`. The replayer finds
-/// nothing.
+/// Scenario: in git, a change to `spec/passed.txt` alone: the base's floor
+/// named `kept` and `gone`, and the floor now names neither, while
+/// `spec/vectors/` holds `kept`, unchanged, and no vector `gone`, which the
+/// change does not delete. The replayer finds nothing.
 ///
 /// Expected behavior:
 /// - `verify --base main` exits 1, with one finding, whole, at the floor's
 ///   line 1: `kept`, named at the base and no longer, while its vector holds
 ///   it;
-/// - `gone`, whose vector is no longer recorded, gives none.
+/// - `gone`, whose vector the base did not hold, gives none.
 #[test]
 fn a_floor_that_drops_a_name_while_its_vector_is_recorded_is_a_finding() {
     let fake = changed("M\0spec/passed.txt\0")
@@ -332,37 +335,59 @@ fn a_floor_that_drops_a_name_while_its_vector_is_recorded_is_a_finding() {
     assert_eq!(
         run.out,
         [
-            "[replay] spec/passed.txt:1: The vector `kept` was named at the base, and the file names it no longer, while `spec/vectors/kept.jsonl` still holds it. — fix: Name it again: a vector that passed stays passed, and a name leaves the file only with its vector.",
+            "[replay] spec/passed.txt:1: The vector `kept` was named at the base, and the file names it no longer, while `spec/vectors/kept.jsonl` still holds it. — fix: Name it again: a vector that passed stays passed, and its pass leaves the file only when no vector holds its steps.",
         ]
     );
 }
 
-/// A floor that drops a name with its vector, retired or renamed in the change, breaks
-/// nothing.
+/// A floor that drops a name with its vector, retired with a trailer that names its test or
+/// renamed in the change, breaks nothing.
 ///
 /// Scenario: in git, against a base whose floor named `a` and `b`, a table of
 /// two changes to `spec/vectors/` and `spec/passed.txt`: `b` retired, its
-/// vector removed and the floor naming `a` alone; and `b` recorded again as
-/// `b2`, the floor naming `a` and `b2`. What varies is the change; the
-/// replayer finds nothing.
+/// vector removed and the floor naming `a` alone, in a branch whose commit
+/// carries a `Test-Change` trailer that names the test of `b` with a reason;
+/// and `b` recorded again as `b2`, the floor naming `a` and `b2`. What varies
+/// is the change; the replayer finds nothing.
 ///
 /// Expected behavior:
 /// - each change exits 0 under `verify --base main`, with no finding.
 #[test]
 fn a_floor_that_drops_a_name_with_its_vector_retired_or_renamed_breaks_nothing() {
-    let retired: (&str, &[&str]) = ("D\0spec/vectors/b.jsonl\0M\0spec/passed.txt\0", &["a"]);
-    let renamed: (&str, &[&str]) = (
+    let text = vector("b", "take");
+    let retired: (&str, &[(&str, &str)], String) = (
+        "D\0spec/vectors/b.jsonl\0M\0spec/passed.txt\0",
+        &[("a", "rule")],
+        format!("Test-Change: {TEST} the scenario is gone from the model\n"),
+    );
+    let renamed: (&str, &[(&str, &str)], String) = (
         "D\0spec/vectors/b.jsonl\0A\0spec/vectors/b2.jsonl\0M\0spec/passed.txt\0",
-        &["a", "b2"],
+        &[("a", "rule"), ("b2", "take")],
+        String::new(),
     );
 
-    for (tracked, now) in [retired, renamed] {
+    for (tracked, now, trailers) in [retired, renamed] {
+        let names: Vec<&str> = now.iter().map(|(name, _)| *name).collect();
         let fake = now.iter().fold(
             changed(tracked)
                 .answering("-- spec/passed.txt", exits(0, "spec/passed.txt\0"))
                 .answering(":./spec/passed.txt", exits(0, &floor(&["a", "b"])))
-                .with_file("/r/spec/passed.txt", &floor(now)),
-            |fake, name| fake.with_file(&format!("/r/spec/vectors/{name}.jsonl"), ""),
+                .answering(
+                    "ls-tree -l",
+                    exits(
+                        0,
+                        &format!(
+                            "100644 blob 0000000000000000000000000000000000000000 {}\tspec/vectors/b.jsonl\0",
+                            text.len()
+                        ),
+                    ),
+                )
+                .answering(":./spec/vectors/", exits(0, &text))
+                .answering("trailers:key=", exits(0, &trailers))
+                .with_file("/r/spec/passed.txt", &floor(&names)),
+            |fake, (name, act)| {
+                fake.with_file(&format!("/r/spec/vectors/{name}.jsonl"), &vector(name, act))
+            },
         );
 
         let run = run("verify --base main", &fake);
@@ -372,26 +397,41 @@ fn a_floor_that_drops_a_name_with_its_vector_retired_or_renamed_breaks_nothing()
     }
 }
 
-/// A floor that keeps every name the base held, or renames a vector that is no longer
-/// recorded, breaks nothing.
+/// A floor that follows a vector recorded again under another name, or names more, breaks
+/// nothing.
 ///
-/// Scenario: against a base whose floor named `a` and `b`, with `spec/vectors/`
-/// holding `a`, `b2` and `c`, a table of floors: one that names `a`, `b` and
-/// `c`; and one that names `a` and `b2`, `b` having been recorded again as
-/// `b2`. What varies is the floor.
+/// Scenario: against a base whose floor named `a` and `b`, a change that records `b` again as
+/// `b2`, after which `spec/vectors/` holds `a`, `b2` and `c`; a table of floors: one that names
+/// `a` and `b2`; and one that names `a`, `b2` and `c`. What varies is the floor.
 ///
 /// Expected behavior:
 /// - neither gives a finding.
 #[test]
-fn a_floor_that_keeps_every_name_or_renames_one_no_longer_recorded_breaks_nothing() {
+fn a_floor_that_follows_a_vector_recorded_again_under_another_name_or_names_more_breaks_nothing() {
     let set = |names: &[&str]| -> BTreeSet<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
     };
-    let base = set(&["a", "b"]);
-    let held = set(&["a", "b2", "c"]);
+    let recorded = |vectors: &[(&str, &str)]| -> BTreeMap<String, Recorded> {
+        vectors
+            .iter()
+            .map(|(name, act)| ((*name).to_owned(), steps::recorded(&vector(name, act))))
+            .collect()
+    };
+    let floor_then = set(&["a", "b"]);
+    let changed = set(&["b", "b2"]);
+    let then = recorded(&[("b", "take")]);
+    let now = recorded(&[("a", "rule"), ("b2", "take"), ("c", "send")]);
 
-    for now in [set(&["a", "b", "c"]), set(&["a", "b2"])] {
-        assert_eq!(replay::shrunk(&base, &now, &held), [], "{now:?}");
+    for floor_now in [set(&["a", "b2"]), set(&["a", "b2", "c"])] {
+        let sides = judged::Sides {
+            floor_then: &floor_then,
+            floor_now: &floor_now,
+            changed: &changed,
+            then: &then,
+            now: &now,
+        };
+
+        assert_eq!(judged::judge(&sides, &[]).findings, [], "{floor_now:?}");
     }
 }
 

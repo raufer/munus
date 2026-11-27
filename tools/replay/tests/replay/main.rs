@@ -13,6 +13,8 @@ extern crate kernel as munus_kernel;
 #[cfg(test)]
 mod budget;
 #[cfg(test)]
+mod built;
+#[cfg(test)]
 mod floor;
 #[cfg(test)]
 mod form;

@@ -34,7 +34,8 @@
 //! 2. write the one method of [`Abstraction`] for that kind, through the kernel's decider of a
 //!    read, in the kit's words in [`observe`], and leave every other method as it is;
 //! 3. see the vectors move from out of scope to passed, or to failed at their first
-//!    difference, which is the kernel's to mend, and run `--write spec/passed.txt`.
+//!    difference, which is the kernel's to mend, and run
+//!    `cargo run -q -p replay -- --write spec/passed.txt spec/vectors`.
 
 pub mod abstraction;
 pub mod answer;

@@ -180,11 +180,11 @@ registered! {
         /// `replay`.
         Replay => Entry {
             id: "replay",
-            rule: "Every vector of the kit is in its form and replays against the kernel's driver, and every vector `spec/passed.txt` names passes.",
-            reason: "so that a vector that passed never stops passing in silence",
-            fix: Fix::Said("Mend the kernel so that the vector passes again, or record the vector again from the model."),
-            held: &["tools/xtask/src/stages/replay.rs"],
-            case: "tools/xtask/tests/verify/selection/kit.rs::a_floor_that_drops_a_name_while_its_vector_is_recorded_is_a_finding",
+            rule: "Every vector of the kit is in its form and replays against the kernel's driver, every vector `spec/passed.txt` names passes, and a pass leaves it only when no vector holds its steps and a `Test-Change` trailer names its test; a name recorded again in place is held to its new steps, which the model's tests and the read of the change judge.",
+            reason: "so that no pass ends unseen",
+            fix: Fix::Said("Mend the kernel so that the vector passes again, name the vector that holds its steps, or record the vector again from the model."),
+            held: &["tools/xtask/src/stages/replay.rs", "tools/xtask/src/stages/replay/judged.rs"],
+            case: "tools/xtask/tests/verify/selection/floor.rs::a_pass_recorded_again_under_a_name_the_floor_does_not_name_is_a_finding_that_names_both",
             shown: None,
         },
         /// `reuse`.

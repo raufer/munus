@@ -5,11 +5,14 @@
 //!
 //! In text, each failed vector is a finding on standard output and the summary is notes on
 //! standard error; as JSON, one line on standard output. With `--passed`, the run is held to
-//! the file of the vectors that pass ([`replay::floor`]), and each breach of it is a finding
-//! too; with `--write`, that file is written with every vector that passed and each name it
-//! held of a vector given, and a name of no vector given is dropped. The exit is 0 when
-//! no vector failed and nothing breached the file, 1 when one did, and 2 when a path cannot be
-//! read or written or the command line is not one it takes.
+//! the file of the vectors that pass ([`replay::floor`]) and to the kit beside it, the folder
+//! `vectors/`, and each breach of it is a finding too; with `--write`, that file is written with
+//! every vector that passed and each name it held of a vector of the kit, and each name of no
+//! vector of the kit that it drops is a note on standard error: `note: <what>` in text, one line
+//! `{"note": "<what>"}` as JSON. `--passed` and `--write` take only vectors of the kit. The
+//! exit is 0 when no vector failed and nothing breached the file, 1 when one did, and 2 when a
+//! path cannot be read or written, the kit's folder cannot be read, a vector given with either
+//! is not the kit's, or the command line is not one it takes.
 //!
 //! `replay --walk FIRST[-LAST] --steps N --record FOLDER`, from the repository's root, walks the
 //! reference model and the kernel from each seed ([`replay::walk`]), and writes each walk to the
@@ -24,7 +27,7 @@ use std::process::ExitCode;
 use replay::floor;
 use replay::kernel::KernelDriver;
 use replay::report::{self, Vector};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// How the run is said.
 enum Format {
@@ -49,11 +52,12 @@ struct Command {
     paths: Vec<String>,
 }
 
-/// What a run gives: its format, its vectors and the breaches of the file.
+/// What a run gives: its format, its vectors, the breaches of the file and its notes.
 struct Ran {
     format: Format,
     vectors: Vec<Vector>,
     breaches: Vec<String>,
+    notes: Vec<String>,
 }
 
 #[expect(
@@ -83,11 +87,16 @@ fn main() -> ExitCode {
                     .and_then(|()| {
                         report::summary(&ran.vectors)
                             .iter()
+                            .chain(ran.notes.iter())
                             .try_for_each(|line| writeln!(err, "note: {line}"))
                     }),
                 Format::Json => {
                     let all: Vec<Value> = ran.vectors.iter().map(Vector::json).collect();
-                    writeln!(out, "{}", Value::Array(all))
+                    writeln!(out, "{}", Value::Array(all)).and_then(|()| {
+                        ran.notes
+                            .iter()
+                            .try_for_each(|line| writeln!(err, "{}", json!({ "note": line })))
+                    })
                 }
             };
             printed.map(|()| code)
@@ -198,32 +207,62 @@ fn run() -> Result<Ran, String> {
             Ok(report::file(&mut driver, &path.to_string_lossy(), &text))
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let breaches = match &command.floor {
-        Floor::None => Vec::new(),
+    let (breaches, notes) = match &command.floor {
+        Floor::None => (Vec::new(), Vec::new()),
         Floor::Passed(file) => {
+            let kit = kit(file)?;
             let text = std::fs::read_to_string(file).map_err(|error| {
                 format!(
                     "`{file}` cannot be read: {error}. — fix: Give the file of the vectors that pass, which `--write` makes."
                 )
             })?;
-            floor::findings(file, &text, &vectors, &command.paths.join(" "))
+            floor::outside("--passed", &vectors, &kit, &started()?)?;
+            (floor::findings(file, &text, &vectors, &kit), Vec::new())
         }
         Floor::Write(file) => {
+            let kit = kit(file)?;
             // A file not made yet names nothing, and is made.
             let text = std::fs::read_to_string(file).unwrap_or_default();
-            std::fs::write(file, floor::written(&text, &vectors)).map_err(|error| {
+            let (written, notes) = floor::write(file, &text, &vectors, &kit, &started()?)?;
+            std::fs::write(file, written).map_err(|error| {
                 format!(
                     "`{file}` cannot be written: {error}. — fix: Give a file in a folder that can be written."
                 )
             })?;
-            Vec::new()
+            (Vec::new(), notes)
         }
     };
     Ok(Ran {
         format: command.format,
         vectors,
         breaches,
+        notes,
     })
+}
+
+/// The folder the run started in, which a relative path is read from.
+fn started() -> Result<PathBuf, String> {
+    std::env::current_dir().map_err(|error| {
+        format!(
+            "the folder the run started in cannot be read: {error}. — fix: Run the replayer from a folder that exists."
+        )
+    })
+}
+
+/// The kit beside the file of the vectors that pass at `file`: the folder `vectors/` and the name
+/// of each of its vectors.
+fn kit(file: &str) -> Result<floor::Kit, String> {
+    let folder = floor::folder(file);
+    if !Path::new(&folder).is_dir() {
+        return Err(format!(
+            "the kit's folder `{folder}`, beside `{file}`, is no folder. — fix: Give the file of the vectors that pass that sits beside the kit's folder `vectors/`, as `spec/passed.txt` sits beside `spec/vectors/`."
+        ));
+    }
+    let names = listed(Path::new(&folder))?
+        .iter()
+        .filter_map(|path| Some(path.file_stem()?.to_str()?.to_owned()))
+        .collect();
+    Ok(floor::Kit { folder, names })
 }
 
 /// The vector files a path gives: the file itself, or each `.jsonl` file of a folder, by name.
