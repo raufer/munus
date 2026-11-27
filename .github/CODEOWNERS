@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # The held paths: a change to any of them waits for its owner's review, which
-# the rule for `main` requires. Everything else merges on `ci-ok`. The last
-# matching line wins.
+# the rule for `main` requires. Everything else needs no owner's approval; when
+# a change is accepted is `CONTRIBUTING.md`'s to say. The last matching line
+# wins.
 
 # The specification, the models, its oracle, and the vectors recorded from them.
 /docs/spec/ @raufer

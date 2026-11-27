@@ -247,10 +247,10 @@ mod tests {
     /// A front matter that states a second name is one finding, at the
     /// second name's line.
     ///
-    /// Scenario: two indexes of a skill in the folder `landing`, each with
+    /// Scenario: three indexes of a skill in the folder `landing`, each with
     /// two names on its lines 2 and 3: the folder's name and then `ship`,
-    /// which Claude Code keeps; and `ship` and then the folder's name. What
-    /// varies is the order of the two names.
+    /// which Claude Code keeps; `ship` and then the folder's name; and the
+    /// folder's name twice. What varies is the two names.
     ///
     /// Expected behavior:
     /// - each gives the one finding, whole: `GUIDE-004` at line 3 of the
@@ -263,6 +263,7 @@ mod tests {
         for text in [
             "---\nname: landing\nname: ship\n---\n",
             "---\nname: ship\nname: landing\n---\n",
+            "---\nname: landing\nname: landing\n---\n",
         ] {
             let tree = tree(&[("landing", Some(text))]);
 

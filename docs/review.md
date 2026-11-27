@@ -78,7 +78,7 @@ It is written in plain words and full sentences, and it praises nothing.
 
 ## The answers, and the record
 
-The step gives a finding its three answers, and says what the record is. This page says when each answer fits and what it names, and what the record speaks for.
+The step gives a finding its three answers, which the change's author gives, and says what the record is. This page says when each answer fits and what it names, and what the record speaks for.
 
 - **Fixed** fits a finding that is true of the change. It names the commit that fixes it.
 - **Declined** fits a finding that is wrong about the change, that repeats what a stage holds, or that is taste. It gives the reason in a sentence or two, with the line or the rule that shows it.
