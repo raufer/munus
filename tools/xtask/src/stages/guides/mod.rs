@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The lints on the hubs, the `AGENTS.md` files that an agent reads from the
-//! root down to where it works: the stage `guides` of `verify` ([`Guides`]).
+//! The lints on the guides: the hubs, the `AGENTS.md` files that an agent
+//! reads from the root down to where it works, and the skills, each by its
+//! index, which an agent loads by its name. The stage `guides` of `verify`
+//! ([`Guides`]).
 //!
-//! The hubs, the crates and where a hub is required are read once
-//! ([`tree`]); the classes and their allowances are [`class`]'s list. A hub's
+//! The hubs, the crates, where a hub is required and the skills' indexes
+//! are read once ([`tree`]); the classes and their allowances are [`class`]'s list. A hub's
 //! generated first line and map are written by [`generated`], which the
 //! example `hubs` runs for `cargo xtask gen`, so that a stale one is the
 //! stage `gen`'s `[gen]`.
@@ -11,18 +13,19 @@
 //! | Id | Rule |
 //! |---|---|
 //! | `GUIDE-001` | every link, path and code name a hub names resolves, every lint id names an entry of the registry, and every hub is reached from the root hub by links ([`claims`]) |
-//! | `GUIDE-002` | each hub within its class's lines and tokens, 2% under them when the change grew it; the allowances along every chain within 7,800 tokens; a chain's hubs within 32 KiB ([`budget`]) |
+//! | `GUIDE-002` | each hub within its class's lines and tokens, 2% under them when the change grew it; the allowances along every chain within 7,800 tokens; a chain's hubs within 32 KiB; each skill's index within 300 lines and 5,000 tokens ([`budget`]) |
 //! | `GUIDE-003` | every required hub exists and every hub has a class; the header, and the fixed sections in their order; `## Language` where the class requires it alone; the generated first line and map present, placed and closed, each line with its source ([`shape`]) |
+//! | `GUIDE-004` | every folder under `.agents/skills/` holds an index, `SKILL.md`, whose front matter states the folder's name as its `name`, and that name is none that Claude Code keeps for a command of its own ([`skills`]) |
 //!
-//! The stage runs for a change that touches a hub, `crates/map.toml`, a
+//! The stage runs for a change that touches a hub, a file of a skill, `crates/map.toml`, a
 //! manifest, which adds or moves a crate, or the tool's sources, which hold
 //! the lints and their registry, and for a change that deletes a file, which
 //! a hub may name. A crate's first doc line, the other source of a hub's generated
 //! lines, wakes the stage `gen`, which finds the hub stale, and its absence
 //! is the compiler's `missing_docs`. It judges the hubs that
-//! own a changed path, those of its folder and of each folder above it, and
-//! the hubs required there ([`Scope`]); every hub when the changed set is
-//! unknown.
+//! own a changed path, those of its folder and of each folder above it, the
+//! hubs required there, and each skill that holds a changed path
+//! ([`Scope`]); every hub and every skill when the changed set is unknown.
 
 pub mod budget;
 pub mod claims;
@@ -30,6 +33,7 @@ pub mod class;
 pub mod generated;
 pub mod markdown;
 pub mod shape;
+pub mod skills;
 pub mod tree;
 
 use std::collections::BTreeSet;
@@ -39,10 +43,11 @@ use crate::finding::{Outcome, ToolFailure};
 use crate::known::branch;
 use crate::map::table;
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::guides::tree::{HUB, Tree, hub_path};
+use crate::stages::guides::tree::{HUB, SKILLS, Tree, hub_path};
 use crate::system::System;
 
-/// The stage that holds every hub true and within its allowance.
+/// The stage that holds every hub true and within its allowance, and every
+/// skill's index under its one name and within its own.
 #[derive(Clone, Copy, Debug)]
 pub struct Guides;
 
@@ -64,7 +69,7 @@ impl Stage for Guides {
                 Decision::Run
             }
             Change::Known { .. } => Decision::Skip(context.change.untouched(
-                "no hub, not `crates/map.toml`, no manifest and not the lints, and deletes nothing",
+                "no hub, no skill, not `crates/map.toml`, no manifest and not the lints, and deletes nothing",
             )),
         }
     }
@@ -87,37 +92,41 @@ impl Stage for Guides {
             .findings
             .extend(budget::findings(&tree, &scope, &grown));
         outcome.findings.extend(shape::findings(&tree, &scope));
+        outcome.findings.extend(skills::findings(&tree, &scope));
         outcome
     }
 
     fn detail(&self, context: &Context) -> Option<String> {
         Some(match &context.change {
-            Change::Unknown(_) => "The changed set is unknown, so it judged every hub.".to_owned(),
+            Change::Unknown(_) => {
+                "The changed set is unknown, so it judged every hub and every skill.".to_owned()
+            }
             Change::Known { from, .. } if from == NO_COMMIT => {
-                "The repository holds no commit, so it judged every hub.".to_owned()
+                "The repository holds no commit, so it judged every hub and every skill.".to_owned()
             }
             Change::Known { .. } => {
-                "It judged the hubs above each changed path, and the hubs required there."
+                "It judged the hubs above each changed path, the hubs required there, and each skill that holds a changed path."
                     .to_owned()
             }
         })
     }
 }
 
-/// Names the hubs that a run judges.
+/// Names the hubs and the skills that a run judges.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Scope {
-    /// Every hub: the changed set is unknown, or the repository holds no
-    /// commit.
+    /// Every hub and every skill: the changed set is unknown, or the
+    /// repository holds no commit.
     All,
-    /// The hubs of these folders, from the root: each changed path's folder
-    /// and every folder above it.
+    /// The hubs and the skills of these folders, from the root: each changed
+    /// path's folder and every folder above it, a skill's own folder among
+    /// them when the path lies in it.
     Owners(BTreeSet<String>),
 }
 
 impl Scope {
     /// Returns the scope of a change. A deleted path counts as a change to
-    /// the hubs above it.
+    /// the hubs above it, and to the skill that held it.
     #[must_use]
     pub fn of(change: &Change) -> Self {
         let Change::Known { paths, from, .. } = change else {
@@ -140,7 +149,7 @@ impl Scope {
         Self::Owners(owners)
     }
 
-    /// Returns whether the run judges the hub in `folder`.
+    /// Returns whether the run judges the hub, or the skill, in `folder`.
     #[must_use]
     pub fn covers(&self, folder: &str) -> bool {
         match self {
@@ -158,6 +167,7 @@ pub fn watched(changed: &Changed, home: &str) -> bool {
     changed.deleted
         || path == HUB
         || path.ends_with(&format!("/{HUB}"))
+        || path.starts_with(&format!("{SKILLS}/"))
         || path == "Cargo.toml"
         || path.ends_with("/Cargo.toml")
         || path == table::PATH
@@ -291,6 +301,31 @@ mod tests {
             ("docs/spec/old.md", true),
         ] {
             assert!(wakes((path, deleted)), "{path}");
+        }
+    }
+
+    /// A file under the skills' folder wakes the stage `guides`, and a file
+    /// beside that folder does not.
+    ///
+    /// Scenario: five changed paths, none deleted: a skill's index, a
+    /// reference of a skill, and a file of the skills' folder that lies in no
+    /// skill; then the settings under `.claude/`, and a file of another
+    /// folder under `.agents/`.
+    ///
+    /// Expected behavior:
+    /// - each of the first three wakes the stage;
+    /// - neither of the last two does.
+    #[test]
+    fn a_file_under_the_skills_folder_wakes_the_stage_and_a_file_beside_it_does_not() {
+        for path in [
+            ".agents/skills/guides/SKILL.md",
+            ".agents/skills/guides/references/hubs.md",
+            ".agents/skills/notes.md",
+        ] {
+            assert!(wakes((path, false)), "{path}");
+        }
+        for path in [".claude/settings.json", ".agents/notes/skills.md"] {
+            assert!(!wakes((path, false)), "{path}");
         }
     }
 

@@ -30,9 +30,9 @@ from). So write it as the one sentence that says what the crate is. Read
 A module holds one thing that its `//!` block can name in a sentence. When a
 stage holds several lints, each lint is a module of its own, and the
 module above lists them. Read `tools/xtask/src/stages/guides/mod.rs`: its
-table names `GUIDE-001` in `claims.rs`, `GUIDE-002` in `budget.rs` and
-`GUIDE-003` in `shape.rs`, and the shared reading of the tree is
-`tree.rs`.
+table names `GUIDE-001` in `claims.rs`, `GUIDE-002` in `budget.rs`,
+`GUIDE-003` in `shape.rs` and `GUIDE-004` in `skills.rs`, and the shared
+reading of the tree is `tree.rs`.
 
 A module's unit tests sit at its end, in `mod tests`. `writing-tests` says
 where each kind of test goes.

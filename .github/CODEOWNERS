@@ -39,6 +39,12 @@
 # The semantic tier's rules, their labelled cases, and perch's pin.
 /.perch/ @raufer
 
+# How a change is read, and what an agent's session loads: the review
+# standard, the skills, and Claude Code's settings and its link to the skills.
+/docs/review.md @raufer
+/.agents/skills/ @raufer
+/.claude/ @raufer
+
 # What configures the lints, the format and the tests' runs, wherever it sits:
 # a nested file replaces the root's.
 /.config/ @raufer

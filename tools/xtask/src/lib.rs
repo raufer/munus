@@ -32,8 +32,8 @@
 //! entry or answer for a weakened test, are [`known`]. The portal's build,
 //! for a change under `docs/` or `site/`, is [`stages::site`]. The generated
 //! files, their generators, `gen` and the stage that holds them, are the
-//! module `gen`, whose stage is `gen::Gen`. The lints on the hubs, the
-//! `AGENTS.md` files, are [`stages::guides`]. The dependency policy of
+//! module `gen`, whose stage is `gen::Gen`. The lints on the guides, the
+//! `AGENTS.md` files and the skills' indexes, are [`stages::guides`]. The dependency policy of
 //! `deny.toml`, a dependency that nothing uses and a feature that only the
 //! tests turn on are [`stages::dependencies`]; code written twice is
 //! [`stages::jscpd`]. What the workflow asks of the tool, its plan and the

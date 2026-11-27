@@ -1,0 +1,978 @@
+=== case skill-control: `cargo xtask verify --fast` exited 0
+
+=== verify
+
+=== $ cargo metadata --format-version 1 --no-deps
+exit 0
+{"packages":[{"name":"munus","version":"0.1.0","id":"path+file:///r/crates/hosts/munus#0.1.0","license":"Apache-2.0","license_file":null,"description":"The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.","source":null,"dependencies":[{"name":"munus-cli","source":null,"req":"^0.0.1","kind":null,"rename":"cli","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/cli/cli"},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":"dev","rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"munus","src_path":"/r/crates/hosts/munus/tests/munus/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/hosts/munus/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-cli","version":"0.0.1","id":"path+file:///r/crates/cli/cli#munus-cli@0.0.1","license":"Apache-2.0","license_file":null,"description":"The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.","source":null,"dependencies":[{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std"],"target":null,"registry":null},{"name":"munus-wire","source":null,"req":"^0.1.0","kind":null,"rename":"wire","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/wire"},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_cli","src_path":"/r/crates/cli/cli/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"words","src_path":"/r/crates/cli/cli/examples/words.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"cli","src_path":"/r/crates/cli/cli/tests/cli/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/cli/cli/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-wire","version":"0.1.0","id":"path+file:///r/crates/wire#munus-wire@0.1.0","license":"Apache-2.0","license_file":null,"description":"The published language: the shapes that the command line speaks, with their schemas.","source":null,"dependencies":[{"name":"hmac-sha256","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.1.15","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null},{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","preserve_order","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_jcs","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.3.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["float_roundtrip","preserve_order","std"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_wire","src_path":"/r/crates/wire/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schemas","src_path":"/r/crates/wire/examples/schemas.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"wire","src_path":"/r/crates/wire/tests/wire/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/wire/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-anchor-file","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/infrastructure/anchor-file#munus-anchor-file@0.0.1","license":"Apache-2.0","license_file":null,"description":"The anchor as a file: the store port's anchor kept in one file outside what a backup of the store restores, written whole and never in place.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"},{"name":"munus-store","source":null,"req":"^0.0.1","kind":null,"rename":"store","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/ports/store"},{"name":"munus-store-suite","source":null,"req":"^0.0.1","kind":"dev","rename":"store-suite","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/ports/store-suite"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_anchor_file","src_path":"/r/crates/contexts/plane/infrastructure/anchor-file/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"anchor-file","src_path":"/r/crates/contexts/plane/infrastructure/anchor-file/tests/anchor-file/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/infrastructure/anchor-file/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-kernel","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","license":"Apache-2.0","license_file":null,"description":"The kernel: the specification's nouns, and how the kernel is asked and what it asks back.","source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_kernel","src_path":"/r/crates/contexts/plane/domain/kernel/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"kernel","src_path":"/r/crates/contexts/plane/domain/kernel/tests/kernel/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/domain/kernel/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-store","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","license":"Apache-2.0","license_file":null,"description":"The store's port: what the plane asks of a store, call by call in its groups, and the anchor kept outside what a backup restores.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_store","src_path":"/r/crates/contexts/plane/ports/store/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"store","src_path":"/r/crates/contexts/plane/ports/store/tests/store/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/ports/store/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-store-suite","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/ports/store-suite#munus-store-suite@0.0.1","license":"Apache-2.0","license_file":null,"description":"The storage suite: a function for each clause of what a store must give, which each store's tests run, and the wrapper that injects faults at the port's edge.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"},{"name":"munus-store","source":null,"req":"^0.0.1","kind":null,"rename":"store","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/ports/store"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_store_suite","src_path":"/r/crates/contexts/plane/ports/store-suite/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"store-suite","src_path":"/r/crates/contexts/plane/ports/store-suite/tests/store-suite/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/ports/store-suite/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-anchor-object","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/infrastructure/anchor-object#munus-anchor-object@0.0.1","license":"Apache-2.0","license_file":null,"description":"The anchor as an object: the store port's anchor kept in one object of an object store, written whole by a conditional write.","source":null,"dependencies":[{"name":"object_store","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.14.2","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["aws"],"target":null,"registry":null},{"name":"munus-store","source":null,"req":"^0.0.1","kind":null,"rename":"store","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/ports/store"},{"name":"tokio","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.54.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["rt"],"target":null,"registry":null},{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":"dev","rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"},{"name":"munus-store-suite","source":null,"req":"^0.0.1","kind":"dev","rename":"store-suite","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/ports/store-suite"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_anchor_object","src_path":"/r/crates/contexts/plane/infrastructure/anchor-object/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"anchor-object","src_path":"/r/crates/contexts/plane/infrastructure/anchor-object/tests/anchor-object/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/infrastructure/anchor-object/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-store-embedded","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/infrastructure/store-embedded#munus-store-embedded@0.0.1","license":"Apache-2.0","license_file":null,"description":"The embedded store: the store's port kept in SQLite, the one crate that reaches it.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"},{"name":"rusqlite","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.43.0","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["bundled","serialize"],"target":null,"registry":null},{"name":"munus-store","source":null,"req":"^0.0.1","kind":null,"rename":"store","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/ports/store"},{"name":"munus-store-suite","source":null,"req":"^0.0.1","kind":"dev","rename":"store-suite","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/ports/store-suite"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_store_embedded","src_path":"/r/crates/contexts/plane/infrastructure/store-embedded/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"store-embedded","src_path":"/r/crates/contexts/plane/infrastructure/store-embedded/tests/store-embedded/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/infrastructure/store-embedded/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"munus-store-postgres","version":"0.0.1","id":"path+file:///r/crates/contexts/plane/infrastructure/store-postgres#munus-store-postgres@0.0.1","license":"Apache-2.0","license_file":null,"description":"The store on Postgres: the store's port kept in a schema of a database it is given, the one crate that reaches Postgres.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"},{"name":"munus-store","source":null,"req":"^0.0.1","kind":null,"rename":"store","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/ports/store"},{"name":"tokio","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.54.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["rt","sync"],"target":null,"registry":null},{"name":"tokio-postgres","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.7.18","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["runtime"],"target":null,"registry":null},{"name":"munus-store-suite","source":null,"req":"^0.0.1","kind":"dev","rename":"store-suite","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/ports/store-suite"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"munus_store_postgres","src_path":"/r/crates/contexts/plane/infrastructure/store-postgres/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"store-postgres","src_path":"/r/crates/contexts/plane/infrastructure/store-postgres/tests/store-postgres/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/crates/contexts/plane/infrastructure/store-postgres/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":"README.md","repository":"https://github.com/reveal-hub/munus","homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"replay","version":"0.1.0","id":"path+file:///r/tools/replay#0.1.0","license":"Apache-2.0","license_file":null,"description":"Replays the conformance kit's vectors against a driver of three calls.","source":null,"dependencies":[{"name":"munus-kernel","source":null,"req":"^0.0.1","kind":null,"rename":"kernel","optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/r/crates/contexts/plane/domain/kernel"},{"name":"schemars","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.3","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.229","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["derive","std"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["preserve_order","std"],"target":null,"registry":null},{"name":"jsonschema","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.60.2","kind":"dev","rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"replay","src_path":"/r/tools/replay/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"schema","src_path":"/r/tools/replay/examples/schema.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"replay","src_path":"/r/tools/replay/tests/replay/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/replay/Cargo.toml","metadata":null,"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"},{"name":"xtask","version":"0.1.0","id":"path+file:///r/tools/xtask#0.1.0","license":"Apache-2.0","license_file":null,"description":"The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools.","source":null,"dependencies":[{"name":"pulldown-cmark","source":"registry+https://github.com/rust-lang/crates.io-index","req":"=0.13.6","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null},{"name":"quick-xml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.42.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"serde-saphyr","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^2.1.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["deserialize"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0.154","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["preserve_order","std"],"target":null,"registry":null},{"name":"toml","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.2.1","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["std","parse"],"target":null,"registry":null}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"xtask","src_path":"/r/tools/xtask/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},{"kind":["bin"],"crate_types":["bin"],"name":"xtask","src_path":"/r/tools/xtask/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["example"],"crate_types":["bin"],"name":"copies","src_path":"/r/tools/xtask/examples/copies.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["example"],"crate_types":["bin"],"name":"hubs","src_path":"/r/tools/xtask/examples/hubs.rs","edition":"2024","doc":false,"doctest":false,"test":false},{"kind":["test"],"crate_types":["bin"],"name":"ci","src_path":"/r/tools/xtask/tests/ci/main.rs","edition":"2024","doc":false,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"explain","src_path":"/r/tools/xtask/tests/explain/main.rs","edition":"2024","doc":false,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"lints","src_path":"/r/tools/xtask/tests/lints/main.rs","edition":"2024","doc":false,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"release","src_path":"/r/tools/xtask/tests/release/main.rs","edition":"2024","doc":false,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"semantic","src_path":"/r/tools/xtask/tests/semantic/main.rs","edition":"2024","doc":false,"doctest":false,"test":true},{"kind":["test"],"crate_types":["bin"],"name":"verify","src_path":"/r/tools/xtask/tests/verify/main.rs","edition":"2024","doc":false,"doctest":false,"test":true}],"features":{},"manifest_path":"/r/tools/xtask/Cargo.toml","metadata":{"pins":{"ast-grep":"0.51.3","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0","zizmor":"1.32.0","betterleaks":"1.10.0","cargo-cyclonedx":"0.5.10","cargo-about":"0.9.3","twine":"7.0.0","check-wheel-contents":"0.6.3","wheel":"0.48.0","pypi-attestations":"0.0.31"},"checksums":{"cargo-nextest":"sha256:d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a","cargo-deny":"sha256:a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903","cargo-shear":"sha256:1d7d860fdbd0d95857ff1f2643cc70d20c5d31236159ad51be7ce436eb3e5bf4","ast-grep":"sha256:22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47","zizmor":"sha256:bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b","jscpd":"sha256:a19d719331b21a047a7537f982566dabcf6d6e5f51581c3b80d9c420979cc92c","pnpm":"sha256:d4ac2a22e45b50da881855ea6a3734cf83f984eb5fba7163c3f07492fa43c2b0","uv":"sha256:f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645","betterleaks":"sha256:9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"},"images":{"postgres":"16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d","versitygw":"v1.11.0@sha256:8319a530d08d537426e2f855bae5280709795dc73a3f0c347973ef915d6343c5"}},"publish":[],"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":"1.100"}],"workspace_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.0.1","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/infrastructure/anchor-file#munus-anchor-file@0.0.1","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","path+file:///r/crates/contexts/plane/ports/store-suite#munus-store-suite@0.0.1","path+file:///r/crates/contexts/plane/infrastructure/anchor-object#munus-anchor-object@0.0.1","path+file:///r/crates/contexts/plane/infrastructure/store-embedded#munus-store-embedded@0.0.1","path+file:///r/crates/contexts/plane/infrastructure/store-postgres#munus-store-postgres@0.0.1","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"workspace_default_members":["path+file:///r/crates/hosts/munus#0.1.0","path+file:///r/crates/cli/cli#munus-cli@0.0.1","path+file:///r/crates/wire#munus-wire@0.1.0","path+file:///r/crates/contexts/plane/infrastructure/anchor-file#munus-anchor-file@0.0.1","path+file:///r/crates/contexts/plane/domain/kernel#munus-kernel@0.0.1","path+file:///r/crates/contexts/plane/ports/store#munus-store@0.0.1","path+file:///r/crates/contexts/plane/ports/store-suite#munus-store-suite@0.0.1","path+file:///r/crates/contexts/plane/infrastructure/anchor-object#munus-anchor-object@0.0.1","path+file:///r/crates/contexts/plane/infrastructure/store-embedded#munus-store-embedded@0.0.1","path+file:///r/crates/contexts/plane/infrastructure/store-postgres#munus-store-postgres@0.0.1","path+file:///r/tools/replay#0.1.0","path+file:///r/tools/xtask#0.1.0"],"resolve":null,"target_directory":"/r/target","build_directory":"/r/target","version":1,"workspace_root":"/r","metadata":null}
+
+=== $ git rev-parse --show-toplevel
+exit 0
+/r
+
+=== $ git rev-parse --verify --quiet origin/main^{commit}
+exit 1
+
+=== $ git rev-parse --verify --quiet main^{commit}
+exit 0
+49aaa947217a0409b1cffe9524d0f45c09658687
+
+=== $ git merge-base 49aaa947217a0409b1cffe9524d0f45c09658687 HEAD
+exit 0
+49aaa947217a0409b1cffe9524d0f45c09658687
+
+=== $ git diff --name-status -z --no-renames --relative 49aaa947217a0409b1cffe9524d0f45c09658687
+exit 0
+M .agents/skills/guides/SKILL.md 
+=== $ git ls-files -z --others --exclude-standard
+exit 0
+
+=== $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --inline-rules id: reads-include\nlanguage: Rust\nrule:\n  kind: macro_invocation\n  all:\n    - has: { field: macro, regex: ^(include_str|include_bytes|include)$ }\n    - has: { kind: token_tree, has: { kind: string_literal, pattern: $PATH } }\n---\nid: reads-folder\nlanguage: Rust\nrule:\n  kind: call_expression\n  all:\n    - has:\n        field: function\n        kind: field_expression\n        all:\n          - has: { field: field, regex: ^join$ }\n          - has: { field: value, stopBy: end, kind: macro_invocation, regex: CARGO_MANIFEST_DIR }\n    - has: { field: arguments, has: { kind: string_literal, pattern: $PATH } }\n --json=stream -- crates/cli/cli crates/contexts/plane/domain/kernel crates/contexts/plane/infrastructure/anchor-file crates/contexts/plane/infrastructure/anchor-object crates/contexts/plane/infrastructure/store-embedded crates/contexts/plane/infrastructure/store-postgres crates/contexts/plane/ports/store crates/contexts/plane/ports/store-suite crates/hosts/munus crates/wire tools/replay tools/xtask
+exit 0
+{"ruleId":"reads-folder","file":"crates/hosts/munus/tests/munus/main.rs","range":{"byteOffset":{"start":4872,"end":4943},"start":{"line":118}}}
+{"ruleId":"reads-include","file":"crates/wire/src/lib.rs","range":{"byteOffset":{"start":3573,"end":3614},"start":{"line":85}}}
+{"ruleId":"reads-include","file":"crates/wire/src/lib.rs","range":{"byteOffset":{"start":4026,"end":4072},"start":{"line":98}}}
+{"ruleId":"reads-include","file":"crates/wire/src/lib.rs","range":{"byteOffset":{"start":4378,"end":4416},"start":{"line":109}}}
+{"ruleId":"reads-include","file":"crates/wire/src/lib.rs","range":{"byteOffset":{"start":4744,"end":4784},"start":{"line":120}}}
+{"ruleId":"reads-include","file":"crates/wire/src/lib.rs","range":{"byteOffset":{"start":5105,"end":5147},"start":{"line":131}}}
+{"ruleId":"reads-include","file":"crates/wire/src/lib.rs","range":{"byteOffset":{"start":5485,"end":5525},"start":{"line":142}}}
+{"ruleId":"reads-include","file":"crates/cli/cli/tests/cli/words.rs","range":{"byteOffset":{"start":601,"end":635},"start":{"line":14}}}
+{"ruleId":"reads-folder","file":"crates/cli/cli/tests/cli/spec.rs","range":{"byteOffset":{"start":501,"end":579},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":770,"end":814},"start":{"line":17}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":854,"end":903},"start":{"line":20}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":924,"end":965},"start":{"line":22}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":982,"end":1025},"start":{"line":23}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":1044,"end":1089},"start":{"line":24}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":1106,"end":1149},"start":{"line":25}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":1218,"end":1256},"start":{"line":29}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/digests.rs","range":{"byteOffset":{"start":417,"end":460},"start":{"line":10}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1057,"end":1107},"start":{"line":18}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1203,"end":1253},"start":{"line":21}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1282,"end":1330},"start":{"line":22}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1361,"end":1411},"start":{"line":23}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1445,"end":1500},"start":{"line":24}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1534,"end":1587},"start":{"line":25}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1623,"end":1678},"start":{"line":26}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/map/table.rs","range":{"byteOffset":{"start":7101,"end":7144},"start":{"line":212}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/rules/commonmark.rs","range":{"byteOffset":{"start":9166,"end":9198},"start":{"line":228}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":540,"end":587},"start":{"line":13}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":613,"end":658},"start":{"line":14}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":686,"end":733},"start":{"line":15}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":761,"end":810},"start":{"line":16}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":838,"end":885},"start":{"line":17}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":915,"end":964},"start":{"line":18}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":994,"end":1045},"start":{"line":19}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":1075,"end":1124},"start":{"line":20}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":1156,"end":1207},"start":{"line":21}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":1235,"end":1284},"start":{"line":22}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":1312,"end":1359},"start":{"line":23}}}
+{"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":1389,"end":1438},"start":{"line":24}}}
+{"ruleId":"reads-include","file":"crates/contexts/plane/infrastructure/store-postgres/tests/store-postgres/clauses.rs","range":{"byteOffset":{"start":1922,"end":1956},"start":{"line":38}}}
+{"ruleId":"reads-include","file":"crates/contexts/plane/infrastructure/store-postgres/tests/store-postgres/clauses/beside.rs","range":{"byteOffset":{"start":615,"end":640},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"crates/contexts/plane/infrastructure/store-postgres/tests/store-postgres/clauses/followers.rs","range":{"byteOffset":{"start":608,"end":636},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"crates/contexts/plane/infrastructure/store-postgres/tests/store-postgres/clauses/courier.rs","range":{"byteOffset":{"start":606,"end":632},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/map/check.rs","range":{"byteOffset":{"start":9089,"end":9132},"start":{"line":236}}}
+{"ruleId":"reads-include","file":"crates/contexts/plane/infrastructure/store-postgres/tests/store-postgres/clauses/ledger.rs","range":{"byteOffset":{"start":599,"end":624},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"crates/contexts/plane/infrastructure/store-postgres/tests/store-postgres/clauses/operator.rs","range":{"byteOffset":{"start":609,"end":636},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walk.rs","range":{"byteOffset":{"start":1229,"end":1265},"start":{"line":31}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walk.rs","range":{"byteOffset":{"start":1277,"end":1314},"start":{"line":32}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walk.rs","range":{"byteOffset":{"start":1326,"end":1363},"start":{"line":33}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walk.rs","range":{"byteOffset":{"start":1375,"end":1412},"start":{"line":34}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walk.rs","range":{"byteOffset":{"start":1424,"end":1461},"start":{"line":35}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walk.rs","range":{"byteOffset":{"start":1473,"end":1510},"start":{"line":36}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/form.rs","range":{"byteOffset":{"start":437,"end":479},"start":{"line":9}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/form.rs","range":{"byteOffset":{"start":502,"end":546},"start":{"line":10}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/parsed.rs","range":{"byteOffset":{"start":8020,"end":8052},"start":{"line":231}}}
+{"ruleId":"reads-include","file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","range":{"byteOffset":{"start":909,"end":965},"start":{"line":20}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/built.rs","range":{"byteOffset":{"start":896,"end":1007},"start":{"line":20}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/built.rs","range":{"byteOffset":{"start":1054,"end":1195},"start":{"line":25}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":1215,"end":1265},"start":{"line":38}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":1332,"end":1394},"start":{"line":42}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":1477,"end":1555},"start":{"line":46}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":1639,"end":1718},"start":{"line":50}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":1777,"end":1831},"start":{"line":54}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":1894,"end":1952},"start":{"line":58}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":2002,"end":2047},"start":{"line":62}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":2112,"end":2172},"start":{"line":66}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":2241,"end":2305},"start":{"line":70}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":2372,"end":2434},"start":{"line":74}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":2505,"end":2571},"start":{"line":78}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":2651,"end":2726},"start":{"line":82}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walked.rs","range":{"byteOffset":{"start":626,"end":711},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walked.rs","range":{"byteOffset":{"start":874,"end":939},"start":{"line":18}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/kernel.rs","range":{"byteOffset":{"start":1542,"end":1701},"start":{"line":31}}}
+{"ruleId":"reads-folder","file":"tools/xtask/tests/lints/main.rs","range":{"byteOffset":{"start":1203,"end":1254},"start":{"line":26}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"start":1033,"end":1057},"start":{"line":21}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"start":14784,"end":14837},"start":{"line":348}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"start":14921,"end":14970},"start":{"line":352}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"start":15047,"end":15104},"start":{"line":357}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/guarded/stated.rs","range":{"byteOffset":{"start":1442,"end":1468},"start":{"line":25}}}
+{"ruleId":"reads-folder","file":"tools/xtask/tests/semantic/tree.rs","range":{"byteOffset":{"start":1371,"end":1422},"start":{"line":35}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/floor.rs","range":{"byteOffset":{"start":16533,"end":16576},"start":{"line":407}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walk/bound.rs","range":{"byteOffset":{"start":3513,"end":3606},"start":{"line":94}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walk/bound.rs","range":{"byteOffset":{"start":5457,"end":5544},"start":{"line":132}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walk/bound.rs","range":{"byteOffset":{"start":7588,"end":7675},"start":{"line":180}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walk/bound.rs","range":{"byteOffset":{"start":10056,"end":10148},"start":{"line":242}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walk/bound.rs","range":{"byteOffset":{"start":12168,"end":12260},"start":{"line":298}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walk/bound.rs","range":{"byteOffset":{"start":13749,"end":13836},"start":{"line":343}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1042,"end":1099},"start":{"line":34}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1172,"end":1220},"start":{"line":38}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1296,"end":1346},"start":{"line":42}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1421,"end":1471},"start":{"line":46}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1634,"end":1687},"start":{"line":52}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1746,"end":1795},"start":{"line":56}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/numbers.rs","range":{"byteOffset":{"start":14596,"end":14634},"start":{"line":341}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/swallowed.rs","range":{"byteOffset":{"start":451,"end":503},"start":{"line":10}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"start":552,"end":598},"start":{"line":14}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"start":617,"end":669},"start":{"line":15}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"start":698,"end":765},"start":{"line":16}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/semantic.rs","range":{"byteOffset":{"start":548,"end":606},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/main.rs","range":{"byteOffset":{"start":12236,"end":12288},"start":{"line":353}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/required.rs","range":{"byteOffset":{"start":476,"end":528},"start":{"line":10}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":1122,"end":1160},"start":{"line":22}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":1263,"end":1298},"start":{"line":25}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":4589,"end":4631},"start":{"line":103}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":7333,"end":7375},"start":{"line":176}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":7385,"end":7433},"start":{"line":177}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":7443,"end":7484},"start":{"line":178}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/shape.rs","range":{"byteOffset":{"start":447,"end":499},"start":{"line":9}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/shape.rs","range":{"byteOffset":{"start":528,"end":595},"start":{"line":10}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/scanned.rs","range":{"byteOffset":{"start":402,"end":454},"start":{"line":9}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/modules.rs","range":{"byteOffset":{"start":573,"end":613},"start":{"line":14}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"start":17522,"end":17562},"start":{"line":478}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"start":17572,"end":17614},"start":{"line":479}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"start":17624,"end":17668},"start":{"line":480}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"start":18343,"end":18380},"start":{"line":500}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"start":1131,"end":1179},"start":{"line":22}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"start":2072,"end":2120},"start":{"line":44}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"start":3049,"end":3097},"start":{"line":69}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"start":3889,"end":3937},"start":{"line":89}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/order.rs","range":{"byteOffset":{"start":496,"end":531},"start":{"line":14}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map.rs","range":{"byteOffset":{"start":13124,"end":13161},"start":{"line":328}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map.rs","range":{"byteOffset":{"start":15021,"end":15058},"start":{"line":381}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/parser.rs","range":{"byteOffset":{"start":4844,"end":4894},"start":{"line":118}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/parser.rs","range":{"byteOffset":{"start":5897,"end":5942},"start":{"line":150}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"start":2498,"end":2536},"start":{"line":58}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"start":2601,"end":2644},"start":{"line":61}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"start":2799,"end":2844},"start":{"line":67}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"start":3912,"end":3962},"start":{"line":93}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/changes.rs","range":{"byteOffset":{"start":12409,"end":12450},"start":{"line":347}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":1005,"end":1059},"start":{"line":23}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":2035,"end":2082},"start":{"line":47}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":2110,"end":2163},"start":{"line":48}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":2311,"end":2358},"start":{"line":54}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":3292,"end":3345},"start":{"line":76}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":3148,"end":3196},"start":{"line":71}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":4168,"end":4213},"start":{"line":94}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":4223,"end":4275},"start":{"line":95}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":5153,"end":5200},"start":{"line":116}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":6243,"end":6296},"start":{"line":142}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":7636,"end":7695},"start":{"line":173}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":9439,"end":9491},"start":{"line":215}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":10531,"end":10577},"start":{"line":241}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":11675,"end":11721},"start":{"line":269}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":11758,"end":11803},"start":{"line":271}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":11857,"end":11904},"start":{"line":274}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":11976,"end":12031},"start":{"line":278}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":12101,"end":12154},"start":{"line":282}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":12230,"end":12289},"start":{"line":286}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":12358,"end":12410},"start":{"line":290}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":12473,"end":12519},"start":{"line":294}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":12583,"end":12630},"start":{"line":298}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":13758,"end":13804},"start":{"line":330}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/guides.rs","range":{"byteOffset":{"start":9419,"end":9467},"start":{"line":236}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/replay.rs","range":{"byteOffset":{"start":5113,"end":5172},"start":{"line":107}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/replay.rs","range":{"byteOffset":{"start":8694,"end":8747},"start":{"line":181}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":580,"end":612},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":683,"end":714},"start":{"line":14}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":799,"end":832},"start":{"line":16}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":915,"end":948},"start":{"line":18}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":1036,"end":1070},"start":{"line":20}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":1154,"end":1192},"start":{"line":22}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":1255,"end":1294},"start":{"line":24}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":2756,"end":2802},"start":{"line":60}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":3278,"end":3324},"start":{"line":77}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":4515,"end":4560},"start":{"line":101}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":6342,"end":6389},"start":{"line":146}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":8357,"end":8403},"start":{"line":184}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":10331,"end":10379},"start":{"line":232}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":11923,"end":11969},"start":{"line":265}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":14998,"end":15045},"start":{"line":326}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":16150,"end":16219},"start":{"line":356}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":16288,"end":16356},"start":{"line":360}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":17354,"end":17400},"start":{"line":388}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":18202,"end":18248},"start":{"line":409}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":18265,"end":18310},"start":{"line":410}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":18329,"end":18376},"start":{"line":411}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":18394,"end":18440},"start":{"line":412}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":18481,"end":18533},"start":{"line":415}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":18559,"end":18607},"start":{"line":417}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":18625,"end":18671},"start":{"line":418}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":19142,"end":19190},"start":{"line":431}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":20169,"end":20217},"start":{"line":456}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":8545,"end":8590},"start":{"line":206}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":9269,"end":9325},"start":{"line":224}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":9425,"end":9481},"start":{"line":227}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":10455,"end":10508},"start":{"line":247}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":11889,"end":11927},"start":{"line":288}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":12926,"end":12977},"start":{"line":313}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":13504,"end":13557},"start":{"line":324}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"start":8167,"end":8219},"start":{"line":211}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"start":13899,"end":13950},"start":{"line":359}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"start":15316,"end":15357},"start":{"line":397}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"start":17706,"end":17743},"start":{"line":455}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"start":7866,"end":7903},"start":{"line":218}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"start":16351,"end":16388},"start":{"line":410}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"start":19894,"end":19939},"start":{"line":509}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"start":19988,"end":20047},"start":{"line":512}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":958,"end":1032},"start":{"line":18}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":1111,"end":1158},"start":{"line":20}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":13092,"end":13150},"start":{"line":319}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":13160,"end":13229},"start":{"line":320}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":13239,"end":13306},"start":{"line":321}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":13316,"end":13379},"start":{"line":322}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15270,"end":15324},"start":{"line":359}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15391,"end":15442},"start":{"line":363}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15509,"end":15566},"start":{"line":367}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15632,"end":15686},"start":{"line":371}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15754,"end":15808},"start":{"line":375}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15875,"end":15929},"start":{"line":379}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15996,"end":16049},"start":{"line":383}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/reader.rs","range":{"byteOffset":{"start":4287,"end":4338},"start":{"line":103}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/reads.rs","range":{"byteOffset":{"start":558,"end":607},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":2152,"end":2203},"start":{"line":50}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":2979,"end":3030},"start":{"line":70}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":4012,"end":4063},"start":{"line":92}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":5183,"end":5234},"start":{"line":118}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":7831,"end":7887},"start":{"line":198}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":8808,"end":8865},"start":{"line":225}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":2883,"end":2920},"start":{"line":67}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":4019,"end":4065},"start":{"line":92}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":6063,"end":6100},"start":{"line":146}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":7162,"end":7205},"start":{"line":175}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":8758,"end":8796},"start":{"line":220}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":9795,"end":9834},"start":{"line":246}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":11006,"end":11045},"start":{"line":273}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":12152,"end":12192},"start":{"line":303}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":20408,"end":20448},"start":{"line":506}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":21386,"end":21425},"start":{"line":530}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":22907,"end":22948},"start":{"line":574}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":23830,"end":23877},"start":{"line":600}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":24482,"end":24528},"start":{"line":619}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":26694,"end":26735},"start":{"line":674}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":28453,"end":28494},"start":{"line":719}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":6193,"end":6242},"start":{"line":141}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":11024,"end":11079},"start":{"line":258}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":11146,"end":11195},"start":{"line":262}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":19235,"end":19284},"start":{"line":460}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":19351,"end":19400},"start":{"line":464}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":19813,"end":19861},"start":{"line":477}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"start":867,"end":916},"start":{"line":17}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"start":1016,"end":1059},"start":{"line":19}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"start":1141,"end":1185},"start":{"line":21}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":659,"end":693},"start":{"line":16}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":777,"end":810},"start":{"line":18}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":911,"end":948},"start":{"line":20}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":2425,"end":2484},"start":{"line":58}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":7923,"end":7961},"start":{"line":195}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":8212,"end":8254},"start":{"line":199}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":17019,"end":17055},"start":{"line":403}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":17160,"end":17201},"start":{"line":405}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":17277,"end":17311},"start":{"line":407}}}
+
+=== /r/.agents/skills/architecture/SKILL.md
+---
+name: architecture
+description: >-
+  Where code goes: which row, context and layer, a crate or a module, and
+  what may import what; how a crate is added, how a dependency enters, how a
+  port turns a dependency around. Use when planning a change that adds a
+  crate, a module or a dependency, moves code, crosses a row or a context,
+  or when verify reports MAP-001 to MAP-007, MAP-012 or LINTS-001.
+metadata:
+  globs: "crates/map.toml Cargo.toml crates/**/Cargo.toml tools/*/Cargo.toml deny.toml"
+---
+
+=== /r/.agents/skills/coding-style/SKILL.md
+---
+name: coding-style
+description: >-
+  How Rust and Python are written here: modules and sizes, closed sums,
+  failure as a value, suppressions, ports as one value, the one output,
+  doc comments, names and messages. Use when planning, writing or
+  reviewing code under crates/, tools/ or models/, before the first edit
+  of a .rs or .py file, or when verify reports a finding of Clippy,
+  rustdoc, STRUCT-001, STRUCT-006, LINTS-002, PORT-001, SUM-001 or OUT-001.
+metadata:
+  globs: "crates/**/*.rs tools/**/*.rs models/**/*.py"
+---
+
+=== /r/.agents/skills/guides/SKILL.md
+---
+name: guides
+description: >-
+  How the guides are written and kept true: the hubs (AGENTS.md), their
+  form, classes, allowances and generated lines, and the skills under
+  .agents/skills. Use when editing any AGENTS.md or SKILL.md, when a change
+  makes a hub untrue, when a crate, folder or member is added, or when
+  verify reports GUIDE-001 to GUIDE-004, or [gen] on a hub.
+metadata:
+  globs: "**/AGENTS.md .agents/skills/** crates/map.toml tools/xtask/src/stages/guides/**"
+---
+
+# Guides
+
+A guide is what an agent reads before it works here: the hubs, each an
+`AGENTS.md`, and the skills under `.agents/skills/`. A hub holds the rules of
+its folder, its words and its commands. A skill says how to work by them,
+with examples. The root hub states the rules on hubs, and `tools/AGENTS.md`
+says what holds them; this skill says how to write a guide that passes.
+
+## The two kinds, and what goes where
+
+| The fact | Its home |
+|---|---|
+| a rule that holds in a folder, its reason and what holds it | that folder's hub, `## Rules` |
+| a word of a folder and its one meaning | that folder's hub, `## Language` |
+| a command that runs there | that folder's hub, `## Commands` |
+| what a thing under the folder is | its own first doc line, which `cargo xtask gen` copies into the hub's map |
+| how to meet a rule, with a worked example | a skill, in a reference |
+| why a rule exists, at length | the code or document that holds it |
+
+One home for each fact, and one only. A skill points at a hub's rule and never restates
+it; a hub never explains at length.
+
+## When to change a guide
+
+- **In the change that makes it untrue.** A rule, a word, a command or a path
+  that the change moves is corrected in the same change.
+- **In the change that adds a folder that must have a hub.** The root hub
+  says where one is required, and `GUIDE-003` finds a missing one.
+- **Not otherwise.** A guide that is true and within its allowance is left
+  alone.
+
+## Which reference
+
+| You are | Load |
+|---|---|
+| writing or changing a hub; a finding of `GUIDE-001`, `GUIDE-003` or `[gen]`, or of `GUIDE-002` on a hub | [`hubs.md`](references/hubs.md) |
+| writing or changing a skill or one of its references; a finding of `GUIDE-004`, or of `GUIDE-002` on a skill's index | [`skills.md`](references/skills.md) |
+
+## Judging a change to a guide
+
+```sh
+cargo xtask gen                  # writes each hub's generated first line and map
+cargo xtask verify --fast        # among the lints, `guides`: every hub above a changed path, each skill that holds one
+```
+
+The stage `guides` judges the hubs, and of a skill its index's name and
+allowance. No stage reads the rest of a skill: `skills.md` says how to hold
+it true by hand.
+
+## Never
+
+- Never edit a line between `<!-- begin generated … -->` and
+  `<!-- end generated … -->`. Change its source, and run `cargo xtask gen`.
+- Never cut a guide to fit its allowance by removing what is true and
+  needed. Move a fact to its one home, or say it in fewer words.
+- Never write in a guide what the code does not do, a date, a to-do mark,
+  or the history of a change.
+
+=== /r/.agents/skills/reviewing/SKILL.md
+---
+name: reviewing
+description: >-
+  How a change is read before it is accepted, and how its author answers:
+  the read by someone who wrote none of it, from main, with the change in a
+  clone of its own, the probes, the planted faults, the report, and an
+  answer for every finding. Use when asked to read or review a pull
+  request, before a change is accepted or merged, when planting a fault to
+  see a test fail, or when answering the findings of a read of your change.
+metadata:
+  globs: "docs/review.md CONTRIBUTING.md"
+---
+
+=== /r/.agents/skills/writing-tests/SKILL.md
+---
+name: writing-tests
+description: >-
+  How tests are written here: the docstring that says each test's scenario
+  and its expected behavior, where each kind lives, how it is named, what
+  it may touch, the fake machine of xtask, the case that must fail for each
+  lint, snapshots, and what changing a test costs. Use when planning or
+  writing a test, adding a lint, changing or removing a test, or when verify
+  reports TEST-002, TEST-005, TEST-016, TEST-017, TEST-027, [rewrite] or a
+  failing test.
+metadata:
+  globs: "crates/**/tests/** crates/**/src/**/tests.rs tools/**/tests/** tools/xtask/src/rules/ast-grep/tests/** models/**/tests/**"
+---
+
+=== /r/AGENTS.md
+munus is built from one text, the kernel specification of an agent network, and checked against its models.
+The root hub: read it first; the hub nearest the file you change adds to it.
+
+## Rules
+
+- **The specification is the source.** `docs/spec/kernel.md` and `models/` change in one pull request, because the code is tested against both.
+- **Every file states its licence, and every published crate's package holds `LICENSE` and `NOTICE`,** so that the licence travels with each. Held by `reuse` and `package`.
+- **Cite only what is in this repository,** so that every citation resolves. Held in the hubs by GUIDE-001.
+- **Dependencies run in one direction,** as `crates/map.toml` allows each row and layer, so that what may import what is a fact. Held by MAP-001 to MAP-005, MAP-007 and MAP-012.
+- **A suppression names its lint and its reason, in place,** so that it is judged where it sits; the list of known findings only shrinks. Held by `allow_attributes`, `allow_attributes_without_reason`, LINTS-002, KNOWN-001 and `known`.
+- **A closed sum is matched in full, with no wildcard arm,** so that a new case fails where it is not handled. Held by `wildcard_enum_match_arm`, `match_wildcard_for_single_variants` and SUM-001.
+- **No panic and no `unsafe`,** so that a failure is a value its caller sees. Held by `unsafe_code`, `unwrap_used`, `expect_used` and `panic`.
+- **A file holds at most 500 lines besides its tests' docstrings, a function 80, a folder 15 modules,** so each is read in one sitting. Held by STRUCT-001, `too_many_lines` and STRUCT-006.
+- **A unit test does no input or output and is deterministic,** so that a failure repeats. Held by TEST-002.
+- **Each test has a time allowance,** so that a slow test is found when it lands. Held by TEST-027.
+- **Ports arrive as one value, and there is no global slot,** so that a test sees every port it uses. Held by PORT-001. A port's fake passes its port's suite; the store has no fake: a test that needs one runs on the embedded store in memory, behind a wrapper that injects faults.
+- **No test is removed, skipped or loosened without a trailer, and every test asserts something and says its scenario,** so that coverage never falls in silence. Held by TEST-016, TEST-017 and TEST-005.
+- **Nothing prints but the one output,** so that output parses and a log carries no content. Held by OUT-001. An event's name is fixed, and what varies is a field. A log holds ids, counts and states only.
+- **Hubs are `AGENTS.md` files, and no `CLAUDE.md` sits beside one,** because Claude Code then skips the hub beside it.
+- **Every crate, every folder between a crate and the root, and every member has a hub,** written in the change that first puts a file under it. Held by GUIDE-003.
+- **A hub keeps its order and its allowance, and for a rule a clause, its reason and what holds it,** so that it stays short. No notes, no history, no dates. Held by GUIDE-002 and GUIDE-003.
+- **Change this file in the change that adds or drops a member or a rule.**
+
+## Map
+
+<!-- begin generated map -->
+- [`crates/`](crates/AGENTS.md): the Rust workspace: every crate of the product, in the folder of its row, its context and its layer.
+- [`docs/`](docs/AGENTS.md): the one copy of the public prose. It holds the kernel specification, version 6.
+- [`models/`](models/AGENTS.md): the three executable models of the kernel, in Python: the oracle that the code is tested against.
+- [`site/`](site/AGENTS.md): the portal: it publishes `docs/` as a website, with each page's Markdown at its own address.
+- [`tools/`](tools/AGENTS.md): the repository's own tools: `xtask` judges a change, writes the generated files and checks the pinned tools; `replay` replays the kit's vectors.
+<!-- end generated map -->
+
+## Commands
+
+```sh
+cargo xtask  # every command
+cargo xtask verify  # judges a change: exit 0 clean, 1 findings, 2 a tool failed
+cargo xtask explain ID  # a lint's rule, reason, fix, holder and case that must fail
+cargo xtask gen  # writes every generated file; `--check` names a stale one
+cargo xtask doctor  # every pinned tool against the version in use
+gh pr checks <n> --watch  # until `ci-ok`, the one required check, answers
+gh run view <id> --log-failed  # a red run's failed steps; each job's summary says what to read
+```
+
+=== /r/crates/AGENTS.md
+The Rust workspace: every crate of the product, in the folder of its row, its context and its layer.
+## Rules
+## Map
+<!-- begin generated map -->
+- [`hosts/`](hosts/AGENTS.md): programs. They compose, and hold no logic.
+- [`cli/`](cli/AGENTS.md): what speaks only the wire.
+- [`contexts/`](contexts/AGENTS.md): the bounded contexts.
+- [`wire/`](wire/AGENTS.md): the published language: the shapes that the command line speaks, with their schemas.
+<!-- end generated map -->
+## Language
+## Commands
+## Pointers
+- [`map.toml`](map.toml)
+
+=== /r/crates/cli/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Map
+<!-- begin generated map -->
+- [`cli/`](cli/AGENTS.md): the command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.
+<!-- end generated map -->
+## Language
+### cli
+## Commands
+## Pointers
+- [The specification](../../docs/spec/kernel.md): §8.1 for the near names, §12 for the words
+- [`../wire/AGENTS.md`](../wire/AGENTS.md), the shapes every output is made of
+
+=== /r/crates/cli/cli/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Commands
+## Pointers
+- [`../AGENTS.md`](../AGENTS.md), the contract and the census
+- [`tests/cli/census/checks.rs`](tests/cli/census/checks.rs), each check of the census
+
+=== /r/crates/cli/cli/src/lib.rs
+//! The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.
+
+=== /r/crates/contexts/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Map
+<!-- begin generated map -->
+- [`plane/`](plane/AGENTS.md): the core context.
+<!-- end generated map -->
+
+=== /r/crates/contexts/plane/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Map
+<!-- begin generated map -->
+- [`infrastructure/`](infrastructure/AGENTS.md): the driven side: one adapter for each supplier.
+- [`ports/`](ports/AGENTS.md): traits that application calls and infrastructure implements.
+- [`domain/`](domain/AGENTS.md): the pure core.
+<!-- end generated map -->
+## Language
+## Pointers
+- [The kernel specification](../../../docs/spec/kernel.md)
+
+=== /r/crates/contexts/plane/domain/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Map
+<!-- begin generated map -->
+- [`kernel/`](kernel/AGENTS.md): the kernel: the specification's nouns, and how the kernel is asked and what it asks back.
+<!-- end generated map -->
+
+=== /r/crates/contexts/plane/domain/kernel/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Map
+<!-- begin generated map -->
+- [`src/acts/`](src/acts/AGENTS.md): the acts as their authors make them (§7): who acts, as which seat, and what each states.
+- [`src/admit/`](src/admit/AGENTS.md): admission (§8.1): an act's checks in the specification's order, and its verdict.
+- [`src/ledger/`](src/ledger/AGENTS.md): state (§1): the fold of a space's verdicts and signals, and how a measure and a budget move.
+- [`src/parties/`](src/parties/AGENTS.md): who acts (§2): the seat an act is made as, the capacity it names, and the chain of holds.
+- [`src/project/`](src/project/AGENTS.md): projection (§8.3): what a reader sees of a thing, as of one revision.
+- [`src/rules/`](src/rules/AGENTS.md): rules (§6): the default guards a send meets (§6.7), and a rule that gates one (§5).
+- [`src/saying/`](src/saying/AGENTS.md): saying and owing (§4): what a send opens, custody, the endings, and what a task reads as.
+- [`src/seats/`](src/seats/AGENTS.md): seats and holds (§3): a role, the regions of seats, a take, an offer of a seat, a hold's end.
+- [`src/shape/`](src/shape/AGENTS.md): the nouns: one type for each word of the specification, and the form the kernel is asked in.
+- [`src/time/`](src/time/AGENTS.md): waiting, and time (§5): a gated act, its pass and its expiry, and how a fact ends by the clock.
+<!-- end generated map -->
+## Language
+## Commands
+## Pointers
+- [The kernel specification](../../../../../docs/spec/kernel.md), §12 for the words
+
+=== /r/crates/contexts/plane/domain/kernel/src/acts/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+
+=== /r/crates/contexts/plane/domain/kernel/src/acts/mod.rs
+//! The acts as their authors make them (§7): who acts, as which seat, and what each states.
+
+=== /r/crates/contexts/plane/domain/kernel/src/admit/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+
+=== /r/crates/contexts/plane/domain/kernel/src/admit/mod.rs
+//! Admission (§8.1): an act's checks in the specification's order, and its verdict.
+
+=== /r/crates/contexts/plane/domain/kernel/src/ledger/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+
+=== /r/crates/contexts/plane/domain/kernel/src/ledger/mod.rs
+//! State (§1): the fold of a space's verdicts and signals, and how a measure and a budget move.
+
+=== /r/crates/contexts/plane/domain/kernel/src/lib.rs
+//! The kernel: the specification's nouns, and how the kernel is asked and what it asks back.
+
+=== /r/crates/contexts/plane/domain/kernel/src/parties/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+
+=== /r/crates/contexts/plane/domain/kernel/src/parties/mod.rs
+//! Who acts (§2): the seat an act is made as, the capacity it names, and the chain of holds.
+
+=== /r/crates/contexts/plane/domain/kernel/src/project/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+
+=== /r/crates/contexts/plane/domain/kernel/src/project/mod.rs
+//! Projection (§8.3): what a reader sees of a thing, as of one revision.
+
+=== /r/crates/contexts/plane/domain/kernel/src/rules/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+
+=== /r/crates/contexts/plane/domain/kernel/src/rules/mod.rs
+//! Rules (§6): the default guards a send meets (§6.7), and a rule that gates one (§5).
+
+=== /r/crates/contexts/plane/domain/kernel/src/saying/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+
+=== /r/crates/contexts/plane/domain/kernel/src/saying/mod.rs
+//! Saying and owing (§4): what a send opens, custody, the endings, and what a task reads as.
+
+=== /r/crates/contexts/plane/domain/kernel/src/seats/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+
+=== /r/crates/contexts/plane/domain/kernel/src/seats/mod.rs
+//! Seats and holds (§3): a role, the regions of seats, a take, an offer of a seat, a hold's end.
+
+=== /r/crates/contexts/plane/domain/kernel/src/shape/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+
+=== /r/crates/contexts/plane/domain/kernel/src/shape/mod.rs
+//! The nouns: one type for each word of the specification, and the form the kernel is asked in.
+
+=== /r/crates/contexts/plane/domain/kernel/src/time/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+
+=== /r/crates/contexts/plane/domain/kernel/src/time/mod.rs
+//! Waiting, and time (§5): a gated act, its pass and its expiry, and how a fact ends by the clock.
+
+=== /r/crates/contexts/plane/infrastructure/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Map
+<!-- begin generated map -->
+- [`anchor-file/`](anchor-file/AGENTS.md): the anchor as a file: the store port's anchor kept in one file outside what a backup of the store restores, written whole and never in place.
+- [`anchor-object/`](anchor-object/AGENTS.md): the anchor as an object: the store port's anchor kept in one object of an object store, written whole by a conditional write.
+- [`store-embedded/`](store-embedded/AGENTS.md): the embedded store: the store's port kept in SQLite, the one crate that reaches it.
+- [`store-postgres/`](store-postgres/AGENTS.md): the store on Postgres: the store's port kept in a schema of a database it is given, the one crate that reaches Postgres.
+<!-- end generated map -->
+
+=== /r/crates/contexts/plane/infrastructure/anchor-file/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Commands
+## Pointers
+- [The store's port](../../ports/store/AGENTS.md) and [the storage suite](../../ports/store-suite/AGENTS.md)
+- [What a store must give](../../../../../docs/store.md), its anchor
+
+=== /r/crates/contexts/plane/infrastructure/anchor-file/src/lib.rs
+//! The anchor as a file: the store port's anchor kept in one file outside what a backup of the store restores, written whole and never in place.
+
+=== /r/crates/contexts/plane/infrastructure/anchor-object/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Commands
+## Pointers
+- [The store's port](../../ports/store/AGENTS.md) and [the storage suite](../../ports/store-suite/AGENTS.md)
+- [What a store must give](../../../../../docs/store.md), its anchor
+
+=== /r/crates/contexts/plane/infrastructure/anchor-object/src/lib.rs
+//! The anchor as an object: the store port's anchor kept in one object of an object store, written whole by a conditional write.
+
+=== /r/crates/contexts/plane/infrastructure/store-embedded/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Commands
+## Pointers
+- [The store's port](../../ports/store/AGENTS.md) and [the storage suite](../../ports/store-suite/AGENTS.md)
+
+=== /r/crates/contexts/plane/infrastructure/store-embedded/src/lib.rs
+//! The embedded store: the store's port kept in SQLite, the one crate that reaches it.
+
+=== /r/crates/contexts/plane/infrastructure/store-postgres/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Commands
+## Pointers
+- [The store's port](../../ports/store/AGENTS.md) and [the storage suite](../../ports/store-suite/AGENTS.md)
+
+=== /r/crates/contexts/plane/infrastructure/store-postgres/src/lib.rs
+//! The store on Postgres: the store's port kept in a schema of a database it is given, the one crate that reaches Postgres.
+
+=== /r/crates/contexts/plane/ports/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Map
+<!-- begin generated map -->
+- [`store/`](store/AGENTS.md): the store's port: what the plane asks of a store, call by call in its groups, and the anchor kept outside what a backup restores.
+- [`store-suite/`](store-suite/AGENTS.md): the storage suite: a function for each clause of what a store must give, which each store's tests run, and the wrapper that injects faults at the port's edge.
+<!-- end generated map -->
+
+=== /r/crates/contexts/plane/ports/store-suite/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Commands
+## Pointers
+- [What a store must give](../../../../../docs/store.md), the contract the suite holds
+- [The store's port](../store/AGENTS.md), its groups and words
+- [The kernel specification](../../../../../docs/spec/kernel.md), §1.1, §1.3 and §9
+
+=== /r/crates/contexts/plane/ports/store-suite/src/lib.rs
+//! The storage suite: a function for each clause of what a store must give, which each store's tests run, and the wrapper that injects faults at the port's edge.
+
+=== /r/crates/contexts/plane/ports/store/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Language
+## Commands
+## Pointers
+- [What a store must give](../../../../../docs/store.md), the contract as a reference page
+- [The kernel specification](../../../../../docs/spec/kernel.md), §1.1 and §9
+
+=== /r/crates/contexts/plane/ports/store/src/lib.rs
+//! The store's port: what the plane asks of a store, call by call in its groups, and the anchor kept outside what a backup restores.
+
+=== /r/crates/hosts/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Map
+<!-- begin generated map -->
+- [`munus/`](munus/AGENTS.md): the program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.
+<!-- end generated map -->
+## Commands
+## Pointers
+- [`../cli/AGENTS.md`](../cli/AGENTS.md), the contract the program speaks
+
+=== /r/crates/hosts/munus/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Commands
+## Pointers
+- [`../../cli/AGENTS.md`](../../cli/AGENTS.md), the contract and its census
+
+=== /r/crates/hosts/munus/src/main.rs
+//! The program `munus`: it composes the command tree with the process's line, variables and clock, and holds no logic.
+
+=== /r/crates/wire/AGENTS.md
+<!-- begin generated line -->
+<!-- end generated line -->
+## Rules
+## Language
+## Commands
+## Pointers
+- [`src/reason.rs`](src/reason.rs), the registry of reasons; [`src/text.rs`](src/text.rs), the spelling of each text; [`src/ledger/`](src/ledger/mod.rs), the kernel's words
+- [`schemas/`](schemas/output.v1.json), the committed schemas; [`registry.v1.json`](registry.v1.json), the registry as data
+- [`fixtures/`](fixtures/output/valid.ndjson), the examples that every language reads
+- [`tests/wire/compat.rs`](tests/wire/compat.rs), the rules of the compatibility tests
+
+=== /r/crates/wire/src/lib.rs
+//! The published language: the shapes that the command line speaks, with their schemas.
+
+=== /r/docs/AGENTS.md
+The one copy of the public prose. It holds the kernel specification, version 6.
+## Rules
+## Map
+## Language
+## Pointers
+- [The kernel specification](spec/kernel.md), §12 for its words
+- [The portal, which publishes these pages](../site/AGENTS.md)
+
+=== /r/models/AGENTS.md
+The three executable models of the kernel, in Python: the oracle that the code is tested against.
+## Rules
+## Map
+## Language
+## Commands
+## Pointers
+- [The kernel specification](../docs/spec/kernel.md), §11 for the properties
+
+=== /r/site/AGENTS.md
+The portal: it publishes `docs/` as a website, with each page's Markdown at its own address.
+## Rules
+## Commands
+## Pointers
+- [The documents it publishes](../docs/AGENTS.md)
+
+=== /r/tools/AGENTS.md
+The repository's own tools: `xtask` judges a change, writes the generated files and checks the pinned tools; `replay` replays the kit's vectors.
+## Rules
+## Map
+<!-- begin generated map -->
+<!-- end generated map -->
+## Language
+## Commands
+## Pointers
+- [`xtask/src/lib.rs`](xtask/src/lib.rs), the contract
+
+=== /r/tools/replay/src/lib.rs
+//! Replays the conformance kit's vectors against a driver of three calls.
+
+=== /r/tools/xtask/src/lib.rs
+//! Judges a change to the repository with `cargo xtask verify`, writes every generated file with `cargo xtask gen`, and checks the pinned tools with `cargo xtask doctor`.
+//! composes them all. `MAP-011` refuses a use that closes a circle; the test
+
+=== /r/LICENSE
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/NOTICE
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/crates/map.toml
+# SPDX-License-Identifier: Apache-2.0
+# What each row, context and layer of the workspace holds, and what it may
+# import from the workspace. The stage `map` of `cargo xtask verify` holds
+# every crate to it. A crate's folder is its place: `crates/<row>/<crate>`,
+# `crates/<row>` for a row that is one crate, and
+# `crates/contexts/<context>/<layer>/<crate>`; a tool is `tools/<name>`.
+# Rows and layers are listed top to bottom, and imports run downward.
+# Third-party crates are not listed here.
+
+rows = ["hosts", "connectors", "cli", "contexts", "mechanisms", "wire", "utils"]
+contexts = ["plane", "search"]
+layers = ["api", "application", "infrastructure", "ports", "domain"]
+
+# `holds` is what the row's folder holds: `crates`, a folder each; `itself`,
+# the row's one crate; or `contexts`, a folder each, holding the layers.
+# `may_import` names rows at or below; a row names itself where its crates
+# may import one another. `never_imports` names a row that it is never
+# given (MAP-003).
+
+[row.hosts]
+says = "Programs. They compose, and hold no logic."
+holds = "crates"
+may_import = ["connectors", "cli", "contexts", "mechanisms", "wire", "utils"]
+
+[row.connectors]
+says = "The wire joined to one foreign system each, outside the server."
+holds = "crates"
+may_import = ["cli", "wire", "utils"]
+never_imports = ["contexts"]
+
+[row.cli]
+says = "What speaks only the wire."
+holds = "crates"
+may_import = ["cli", "wire", "utils"]
+never_imports = ["contexts"]
+
+[row.contexts]
+says = "The bounded contexts."
+holds = "contexts"
+may_import = ["mechanisms", "wire", "utils"]
+
+[row.mechanisms]
+says = "A closed formal language and its interpreter, which knows no word of the plane."
+holds = "crates"
+may_import = ["utils"]
+
+[row.wire]
+says = "The published language: one crate, and its folder is its row."
+holds = "itself"
+may_import = []
+
+[row.utils]
+says = "Plumbing that carries no policy, each crate named for its one job."
+holds = "crates"
+may_import = []
+
+# A context's `may_import` names layers of another context. A crate reaches
+# one of them where its own layer may import that layer too.
+
+[context.plane]
+says = "The core context."
+may_import = []
+
+[context.search]
+says = "The supporting context."
+may_import = ["plane.ports", "plane.domain"]
+
+# A layer's `may_import` names layers below it, of its own context, and rows.
+
+[layer.api]
+says = "Driving adapters. Each adapts a transport, and never decides."
+may_import = ["application", "wire", "utils"]
+
+[layer.application]
+says = "What applies the domain's decisions and talks to ports."
+may_import = ["ports", "domain", "mechanisms", "wire", "utils"]
+
+[layer.infrastructure]
+says = "The driven side: one adapter for each supplier."
+may_import = ["ports", "domain", "utils"]
+# Only a host imports infrastructure (MAP-007).
+only_imported_by = ["hosts"]
+
+[layer.ports]
+says = "Traits that application calls and infrastructure implements."
+may_import = ["domain", "utils"]
+# `<port>-memory` and `<port>-suite` are a port's fake and its suite. Each may
+# import its port; any crate of its context may depend on it in its tests
+# (MAP-001), and only tests depend on it (MAP-012).
+test_suffixes = ["-memory", "-suite"]
+
+[layer.domain]
+says = "The pure core."
+may_import = []
+
+# Crates whose rule is stricter than their place's, or that have an exception.
+
+[crate.kernel]
+# No dependency at all, third-party crates included, in its tests either (MAP-004).
+imports = "nothing"
+
+[crate.wire]
+# Nothing of the workspace, `utils` included, in its tests either (MAP-005).
+imports = "nothing of the workspace"
+
+[crate.cel]
+imports = "nothing of the workspace"
+
+[crate.store-embedded]
+# The one exception to MAP-007: the tests of these may depend on it, and
+# never a bench or an example.
+tests_of = ["plane.application", "plane.api", "search"]
+
+# The members outside the rows, in `tools/<name>`. Nothing imports either.
+
+[tool.xtask]
+may_import = []
+
+[tool.replay]
+may_import = ["kernel", "cel", "wire"]
+
+=== /r/docs/spec/kernel.md
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/spec
+(cut by the recorder: a path the walk listed and nothing read)
+
+=== /r/crates/cli/cli/src/lib.rs
+// SPDX-License-Identifier: Apache-2.0
+//! The command tree that speaks the wire: its leaves, the reading of a line, the one renderer and the one writer.
+//!
+//! A line is read against the [`Tree`] ([`read`]): its path names a
+//! [`Command`], the leaf that its [`wire::Leaf`] declares, and the words after
+//! it become the leaf's arguments. The leaf runs within its time limit, kept
+//! by a [`Clock`] ([`answer`]), and gives one [`wire::Output`], which
+//! [`print()`] writes as one line of JSON, or renders for a person when the line
+//! says `--human` or the variable `MUNUS_OUTPUT` says `human` ([`Form`]).
+//! [`run`] is the outermost writer and [`main`] the program: nothing else
+//! writes to standard output, and the exit status is the output's exit class,
+//! or `1` when the program met a fault of its own. Every refusal is made by
+//! the wire's own constructors, and the bounds on what a line gives and a
+//! refusal echoes are [`bound`]'s.
+//!
+//! # Examples
+//!
+//! ```
+//! let tree = munus_cli::tree()?;
+//! let words = ["describe".to_owned(), "unknown_name".to_owned()];
+//! let answered = munus_cli::answer(&tree, &words, &munus_cli::Settings::default(), &munus_cli::SystemClock)?;
+//! let line = answered.output().line()?;
+//! assert!(line.starts_with(r#"{"ok":true,"command":"describe","args":{"name":"unknown_name"},"result":{"reason":"#));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+
+mod answer;
+pub mod bound;
+mod command;
+mod describe;
+mod error;
+mod form;
+mod line;
+mod nearest;
+mod render;
+mod shell;
+mod words;
+mod write;
+
+pub use answer::{Answered, Clock, SystemClock, answer};
+pub use command::{Command, Ran, Resolve, Run, SHARED_REASONS, Tree, tree};
+pub use error::Error;
+pub use form::{Colour, Form, NO_COLOR, OUTPUT, Settings, Stream};
+pub use line::{HELP, HUMAN, Read, read};
+pub use write::{Streams, main, print, run};
+
+=== end
+
