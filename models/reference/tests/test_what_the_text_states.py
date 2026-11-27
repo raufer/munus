@@ -765,18 +765,20 @@ def test_a_record_over_a_task_is_named_by_its_entry_and_read():
 
 
 def test_a_message_about_a_fact_that_is_no_task_set_or_message_is_refused():
-    """A send about a fact that is no task, set or message is refused under a code of its own, and one about an id that
-    names no fact is refused as a lookup that missed.
+    """A send about a fact of a kind that is no task, set or message is refused under a code of its own, and one whose
+    `about` is the id of no fact is refused as a lookup that missed, a seat's address or a declared name included.
 
     Scenario: under no line of §6.7, `agent` declared with the power to witness, and `review` with one place; ana, bo
     and cy attend their own seats, and bo holds `review/space` as `agent/bo`; ana sends bo a task, which cy witnesses,
     sends bo a message that waits for an approval, and grants bo `send`; then ana sends bo a message about each of the
-    hold, the waiting act, the grant and cy's record, and one about an id that names nothing (§4.3: a message is about a
-    task, a set or a message alone, and a message about a fact that does not exist is refused, as a lookup that missed).
+    hold, the waiting act, the grant and cy's record, and one about each of `t99`, an id that names nothing,
+    `agent/bo`, a seat's address, and `review`, a declared name (§4.3: a message is about a task, a set or a message
+    alone, which `about` names by its id; one about a fact of any other kind is refused, and one whose `about` is the
+    id of no fact, as a lookup that missed).
 
     Expected behavior:
     - each send about the hold, the waiting act, the grant and the record is refused `not_a_thread`;
-    - the send about the id that names nothing is refused `no_such_fact`.
+    - each send about the id that names nothing, the seat's address and the declared name is refused `no_such_fact`.
     """
     ana, bo, cy = ("agent", "ana"), ("agent", "bo"), ("agent", "cy")
     w = S.space(**NO_LINES)
@@ -791,8 +793,8 @@ def test_a_message_about_a_fact_that_is_no_task_set_or_message_is_refused():
     w, waiting = S.send(w, "ana", ana, bo, "needs approval", gate="approval")
     w, grant = S.grant(w, "ana", "bo", {"send"}, as_seat=ana)
     codes = []
-    for about in (hold, waiting, grant, record, "t99"):
+    for about in (hold, waiting, grant, record, "t99", "agent/bo", "review"):
         with pytest.raises(Refused) as r:
             S.send(w, "ana", ana, bo, "about it", about=about)
         codes.append(r.value.code)
-    assert codes == ["not_a_thread"] * 4 + ["no_such_fact"]
+    assert codes == ["not_a_thread"] * 4 + ["no_such_fact"] * 3

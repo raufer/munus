@@ -412,7 +412,7 @@
   "test": "tests/test_copies.py::test_an_amend_of_a_copy_under_a_line_is_refused_as_a_cancel_of_it_is",
   "status": "recorded",
   "vectors": {
-   "test_copies__test_an_amend_of_a_copy_under_a_line_is_refused_as_a_cancel_of_it_is": 12
+   "test_copies__test_an_amend_of_a_copy_under_a_line_is_refused_as_a_cancel_of_it_is": 15
   }
  },
  {
@@ -4981,6 +4981,22 @@
   ]
  },
  {
+  "test": "tests/test_selections.py::test_a_plan_in_a_capacity_whose_hold_has_lapsed_by_its_pass_ends_there_with_the_lapse_recorded_first",
+  "status": "recorded",
+  "vectors": {
+   "test_selections__test_a_plan_in_a_capacity_whose_hold_has_lapsed_by_its_pass_ends_there_with_the_lapse_recorded_first": 10
+  }
+ },
+ {
+  "test": "tests/test_selections.py::test_a_plan_of_a_selection_that_states_a_line_or_a_capacity_ends_at_its_pass_as_the_send_at_once_is_refused",
+  "status": "recorded",
+  "vectors": {
+   "test_selections__test_a_plan_of_a_selection_that_states_a_line_or_a_capacity_ends_at_its_pass_as_the_send_at_once_is_refused.1": 10,
+   "test_selections__test_a_plan_of_a_selection_that_states_a_line_or_a_capacity_ends_at_its_pass_as_the_send_at_once_is_refused.2": 7,
+   "test_selections__test_a_plan_of_a_selection_that_states_a_line_or_a_capacity_ends_at_its_pass_as_the_send_at_once_is_refused.3": 7
+  }
+ },
+ {
   "test": "tests/test_selections.py::test_a_plan_of_a_selection_that_states_copies_or_what_it_is_about_ends_at_its_pass_for_its_shape",
   "status": "recorded",
   "vectors": {
@@ -5043,6 +5059,16 @@
   "status": "recorded",
   "vectors": {
    "test_selections__test_a_send_to_a_selection_of_no_seats_is_refused": 6
+  }
+ },
+ {
+  "test": "tests/test_selections.py::test_two_plans_that_differ_only_in_what_else_they_state_are_two_plans",
+  "status": "recorded",
+  "vectors": {
+   "test_selections__test_two_plans_that_differ_only_in_what_else_they_state_are_two_plans.1": 7,
+   "test_selections__test_two_plans_that_differ_only_in_what_else_they_state_are_two_plans.2": 7,
+   "test_selections__test_two_plans_that_differ_only_in_what_else_they_state_are_two_plans.3": 7,
+   "test_selections__test_two_plans_that_differ_only_in_what_else_they_state_are_two_plans.4": 7
   }
  },
  {
@@ -7622,7 +7648,7 @@
   "test": "tests/test_what_the_text_states.py::test_a_message_about_a_fact_that_is_no_task_set_or_message_is_refused",
   "status": "recorded",
   "vectors": {
-   "test_what_the_text_states__test_a_message_about_a_fact_that_is_no_task_set_or_message_is_refused": 15
+   "test_what_the_text_states__test_a_message_about_a_fact_that_is_no_task_set_or_message_is_refused": 17
   }
  },
  {
@@ -8302,6 +8328,13 @@
   "status": "recorded",
   "vectors": {
    "test_which_refusal__test_an_addition_is_refused_for_what_it_names_before_whose_it_is": 9
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_an_addition_looks_up_what_it_names_and_each_member_before_whose_ask_it_is_and_before_its_close",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_an_addition_looks_up_what_it_names_and_each_member_before_whose_ask_it_is_and_before_its_close": 16
   }
  },
  {

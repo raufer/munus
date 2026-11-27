@@ -364,29 +364,35 @@ def test_a_cancel_naming_the_message_of_copies_under_a_line_cancels_their_set():
 
 def test_an_amend_of_a_copy_under_a_line_is_refused_as_a_cancel_of_it_is():
     """A sender's amend of one copy under a line is refused, as a cancel of that copy is, whether the copy is open or
-    has closed, and the copy keeps the set's deadline.
+    has closed: after the check of whose the copy is, and before that of its close. The copy keeps the set's deadline.
 
     Scenario: under no line of §6.7, `review/space` of two places, held by p1 and p2; the asker sends two copies there
-    under the line `all`, due at 100, and amends the first copy's deadline to 200; then the courier passes at 100, the
-    set's deadline, and the asker amends the first copy's deadline to 300 (§4.7: the set's deadline is the deadline of
-    every copy, a copy under a line is owed to the plane, which holds the set, and a copy is neither canceled nor
-    amended alone; §8.1: an act on a thing that has closed is refused).
+    under the line `all`, due at 100, and amends the first copy's deadline to 200; p1, who did not send it, amends that
+    copy and cancels it; then the courier passes at 100, the set's deadline, and the asker amends the first copy's
+    deadline to 300 and cancels the copy (§4.7: the set's deadline is the deadline of every copy, a copy under a line
+    is owed to the plane, which holds the set, and a cancel or an amend of one copy by its sender is refused, the copy
+    open or closed; §7: a cancel and an amend are the sender's; §8.1: an act on a thing that has closed is refused).
 
     Expected behavior:
     - the first amend is refused `cancel_the_root`;
     - the copy still reads the deadline 100, at generation 1;
-    - the amend of the copy, now closed, is refused `cancel_the_root`, and the copy reads `canceled`, due at 100.
+    - p1's amend of the copy and p1's cancel of it are each refused `not_owed`;
+    - the asker's amend of the copy, now closed, is refused `cancel_the_root`, and so is the asker's cancel of it;
+    - the copy reads `canceled`, due at 100.
     """
+    k1 = ("agent", "k1")
     w = team_of_three(n=2)
     w, s = S.send(w, "asker", ASKER, SEAT, "two looks", copies=2, line={"n": "all"}, deadline=100)
     t1, _ = w.sets[s]["copies"]
     assert code(S.amend, w, "asker", t1, 200, as_seat=ASKER) == "cancel_the_root"
     first = S.read(w, {"task": t1})
     assert (first["deadline"], first["generation"]) == (100, 1)
+    assert [code(S.amend, w, "p1", t1, 200, as_seat=k1), code(S.cancel, w, "p1", t1, as_seat=k1)] == ["not_owed"] * 2
     w = S.courier(S.tick(w, 100))
+    assert [code(S.amend, w, "asker", t1, 300, as_seat=ASKER), code(S.cancel, w, "asker", t1, as_seat=ASKER)] == \
+        ["cancel_the_root"] * 2
     closed = S.read(w, {"task": t1})
-    assert (code(S.amend, w, "asker", t1, 300, as_seat=ASKER), closed["ending"], closed["deadline"]) == \
-        ("cancel_the_root", "canceled", 100)
+    assert (closed["ending"], closed["deadline"]) == ("canceled", 100)
 
 
 def test_a_joined_message_that_states_copies_or_a_line_is_refused():

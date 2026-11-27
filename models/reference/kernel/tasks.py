@@ -5,6 +5,8 @@ A message is what was said. A task is one address's copy of it: what is owed, wi
 A message about an open task, by one of its two parties, joins that task and opens none.
 A send may ask for several copies at a seat, and may carry a line that closes them as one set.
 """
+import inspect
+
 from . import guards as G
 from .entry import _kind
 from .holds import acts_as, admitted, apply_due, attends, work
@@ -101,6 +103,17 @@ def recorded_under(w, principal, as_seat, id):
     return w.ids.get((principal, as_seat, id)) if id else None
 
 
+def _looked_up(w, seats):
+    """§6.6, §8.1: the lookup of each address an act names, once and in the act's order. What is no seat names none
+    (§4.7), and a seat of a role that is not declared is a lookup that missed, refused with the nearest declared
+    names."""
+    from .names import nearest
+    for seat in seats:
+        _seats_only(w, [seat])
+        if seat[0] not in w.roles:
+            w.refuse("undeclared", name=seat[0], candidates=nearest(seat[0], w.roles))
+
+
 def _in_capacity(w, capacity, as_seat):
     """§2, §8.1 step 5: a send in a capacity names a live hold of the seat it is made as; one under a hold that has
     ended is refused, a send to one seat or to a selection alike."""
@@ -126,9 +139,7 @@ def judge_send(w, principal, as_seat, to, content, id=None, copies=1, line=None,
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
     sender_key = counted_as(w, principal, asserted)   # a task counts, until it ends, as the act that opened it was counted
-    if to[0] not in w.roles:                              # an exact lookup that missed answers with candidates
-        from .names import nearest
-        w.refuse("undeclared", name=to[0], candidates=nearest(to[0], w.roles))
+    _looked_up(w, [to])                               # an exact lookup that missed answers with candidates
     if about is not None and about not in w.tasks and about not in w.sets and about not in w.messages:
         # §4.3: a message is about a task, a set or a message; about any other fact, or one that does not exist, refused
         w.refuse("no_such_fact" if _kind(w, about) is None else "not_a_thread", about=about)
@@ -527,15 +538,11 @@ def send_each(w, principal, as_seat, seats, content, line=None, deadline=None, d
     apply_due(w, {("principal", principal)} | ({capacity} if capacity else set()))
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
-    for seat in seats:                                   # §8.1: the lookups, after the seat acted as
-        if seat[0] not in w.roles:
-            from .names import nearest
-            w.refuse("undeclared", name=seat[0], candidates=nearest(seat[0], w.roles))
+    _looked_up(w, seats)                              # §8.1: the lookups, after the seat acted as
     _in_capacity(w, capacity, as_seat)
     if about is not None:                                # a joined message joins one task, and a selection opens many
         w.refuse("about_on_a_selection")
-    if len(set(seats)) != len(seats):
-        w.refuse("selection_repeats")                    # a selection is a set of seats
+    _each_once(w, seats)                              # a selection is a set of seats
     if not seats:
         w.refuse("empty_selection")                      # §4.7: a selection of no seats is refused
     cap = w.counts.get("selection_cap", SELECTION_CAP)
@@ -595,8 +602,13 @@ def _seats_only(w, members):
     for m in members:
         if not (isinstance(m, tuple) and len(m) == 2):
             w.refuse("undeclared", name=m, candidates=[])
-    if len(set(members)) != len(members):
-        w.refuse("selection_repeats")                  # a set of seats, as a selection is
+
+
+def _each_once(w, seats):
+    """§4.7: a selection, an expected set with its escalation, and what is added to one are sets of seats: none names
+    a seat twice."""
+    if len(set(seats)) != len(seats):
+        w.refuse("selection_repeats")
 
 
 def ask(w, principal, as_seat, to, content, expected, line, deadline=None, default="stop", asserted=None,
@@ -607,11 +619,10 @@ def ask(w, principal, as_seat, to, content, expected, line, deadline=None, defau
     apply_due(w, {("principal", principal)})
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
-    from .names import nearest
-    _seats_only(w, list(expected) + list(escalation or []))   # §4.7: an expected set of seats
-    for seat in [to] + list(expected):
-        if seat[0] not in w.roles:
-            w.refuse("undeclared", name=seat[0], candidates=nearest(seat[0], w.roles))   # §6.6, §8.1
+    members = list(expected) + list(escalation or [])
+    _seats_only(w, members)                           # §4.7: an expected set of seats, each once
+    _each_once(w, members)
+    _looked_up(w, [to] + list(expected))              # §6.6, §8.1
     _line_within(w, line, len(expected))
     cause = _parent(w, principal, as_seat, None, turn)   # §10: any act that opens a task takes its parent so
     sent = G.message(w, counted_as(w, principal, asserted), principal, as_seat, [to], reach=len(expected))   # each member
@@ -1127,44 +1138,48 @@ def retire(w, tid):
 
 # ---- a plan and its apply (specification §5) ----
 def add_to_ask(w, principal, sid, members, asserted=None):
-    """§4.7: the asker adds to the expected set until the close; each member added counts against the rate then. What it
-    names is checked first, and each seat it adds is looked up: a set of copies has no expected set (§8.1, the lookups
-    before the rest)."""
+    """§4.7: the asker adds to the expected set until the close; each member added counts against the rate then. Its
+    lookups come first (§8.1): the id it names, which finds an ask, a set of copies having no expected set, and then
+    each member it adds, once; whose ask it is, its close and its shape follow."""
     w = w.clone()
     if _kind(w, sid) is None:
         w.refuse("no_such_fact", about=sid)            # §8.1: a lookup that missed
     s = w.sets[sid]
     if s["expected"] is None:
         w.refuse("not_an_ask")                         # §4.7: a set of copies has no expected set to add to
-    for seat in members:                               # §6.6, §8.1: a seat's role, as the expected set's are looked up
-        if isinstance(seat, tuple) and len(seat) == 2 and seat[0] not in w.roles:
-            from .names import nearest
-            w.refuse("undeclared", name=seat[0], candidates=nearest(seat[0], w.roles))
+    _looked_up(w, members)                             # §6.6, §8.1: each member, as the expected set's are looked up
     if principal != s["sender_principal"]:
         w.refuse("not_owed")
     if not s["open"]:
         w.refuse("closed", state=s["ending"])          # §8.1: an act on a thing that has closed
-    _seats_only(w, members)
+    _each_once(w, members)                             # its shape: a set of seats, as a selection is
     G.count(w, G.message(w, counted_as(w, principal, asserted), principal, s["sender"], [s["sender"]], reach=len(members)))
     s["expected"] += list(members)
     w.entry(s["sender"], ("ask", "add", sid))
     return w
 
 
-def plan_send(w, principal, as_seat, seats, content, turn=None, parent=None, budget=None, expires=None, copies=1,
-              about=None):
+def _stated(shape):
+    """What a selection states beside its seats and its content (§4.7): each word of its shape, a line, copies, a
+    capacity or what it is about among them, whose value is not the one a selection has where it says nothing. A
+    default stated is nothing stated."""
+    silent = inspect.signature(send_each).parameters
+    return {k: v for k, v in shape.items() if v != silent[k].default}
+
+
+def plan_send(w, principal, as_seat, seats, content, turn=None, parent=None, budget=None, expires=None, **shape):
     """A send to a selection, recorded as a plan: an entry that is not in effect. Its answer holds the plan's digest,
     how many tasks it would open, the selection's digest and the epoch it was made against. Each address is
-    decided when the plan passes, not when it is made, and so is its shape: the copies and the `about` it states are
-    checked at its pass as a selection's are (§8.1)."""
+    decided when the plan passes, not when it is made, and so is its shape: the plan keeps the whole of what the
+    selection states, which is part of what the plan is, and its pass checks it as a selection's is (§5, §8.1)."""
     w = w.clone()
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
     cause = _parent(w, principal, as_seat, parent, turn, budget=bool(budget))   # §5, §10: read when made, not at its pass
     _repeats(w, as_seat, list(seats), (content, None))      # §8.1: the guards on messages, repeats first
     epoch = getattr(w, "names", {}).get("epoch", 1)
-    stated = () if (copies, about) == (1, None) else (copies, about)   # what else it states is part of what it is
-    digest = "sha:%d" % hash((as_seat, tuple(seats), content, epoch) + stated)
+    stated = _stated(shape)                           # what else it states is part of what it is
+    digest = "sha:%d" % hash((as_seat, tuple(seats), content, epoch) + ((_digest(*sorted(stated.items())),) if stated else ()))
     G.count(w, G.message(w, counted_as(w, principal, None), principal, as_seat, list(seats)))   # counted when made
     drawn = None
     if budget:                                        # §1.5: a plan draws when it is made, as it is counted then
@@ -1179,8 +1194,9 @@ def plan_send(w, principal, as_seat, seats, content, turn=None, parent=None, bud
         from .meters import hold
         hold(w, gid, budget, drawn, len(seats))
     w.__dict__.setdefault("plans", {})[(as_seat, digest)] = dict(principal=principal, seats=list(seats), content=content,
-                                                                cause=cause, turn=turn, task_deadline=_deadline(w, None),
-                                                                gid=gid, budget=budget, copies=copies, about=about)
+                                                                cause=cause, turn=turn, gid=gid, budget=budget,
+                                                                task_deadline=_deadline(w, stated.get("deadline")),
+                                                                stated=stated)
     return w, dict(plan=digest, count=len(seats), epoch=epoch, selection=selection_digest(seats))
 
 
@@ -1200,10 +1216,13 @@ def apply_plan(w, principal, as_seat, digest):
     if g is not None:
         g["state"] = "passing"                        # its own pass is no repeat of it
     try:
-        # §4.2: its tasks' deadlines count from the plan's admission; §8.1: its shape is checked at its pass
+        # §4.2: its tasks' deadlines count from the plan's admission; §8.1: its shape is checked at its pass, the whole
+        # of what it states by the selection's own checks
         w2, tids = send_each(w, principal, as_seat, p["seats"], p["content"], counted=True, fixed=(p["cause"], p["turn"]),
-                             deadline=p["task_deadline"], copies=p["copies"], about=p["about"])
+                             **dict(p["stated"], deadline=p["task_deadline"]))
     except Refused as r:                              # §5: a check that fails at the pass ends the act, and tells its author
+        if r.world is not None:                       # §1.1: what fell due on the pass's way, on a capacity it names, stays
+            w, g = r.world, r.world.gated.get(p.get("gid"))
         if g is not None:
             g["state"] = "ended"
             w.entry(PLANE, ("end", p["gid"], r.code))

@@ -14,3 +14,5 @@
 {"step":13,"do":"act","act":"send","by":"ana","as":"agent/ana","to":"agent/bo","content":"about it","about":"@grant1","expect":{"outcome":"refused","refusal":{"code":"not_a_thread"},"entries":[],"reads":[]}}
 {"step":14,"do":"act","act":"send","by":"ana","as":"agent/ana","to":"agent/bo","content":"about it","about":"@record1","expect":{"outcome":"refused","refusal":{"code":"not_a_thread"},"entries":[],"reads":[]}}
 {"step":15,"do":"act","act":"send","by":"ana","as":"agent/ana","to":"agent/bo","content":"about it","about":"t99","expect":{"outcome":"refused","refusal":{"code":"no_such_fact"},"entries":[],"reads":[]}}
+{"step":16,"do":"act","act":"send","by":"ana","as":"agent/ana","to":"agent/bo","content":"about it","about":"agent/bo","expect":{"outcome":"refused","refusal":{"code":"no_such_fact"},"entries":[],"reads":[]}}
+{"step":17,"do":"act","act":"send","by":"ana","as":"agent/ana","to":"agent/bo","content":"about it","about":"review","expect":{"outcome":"refused","refusal":{"code":"no_such_fact"},"entries":[],"reads":[]}}

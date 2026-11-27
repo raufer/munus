@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The table of refusal codes in §8.1, generated from the model: every code the model can refuse with, the section whose
 rule it refuses under, and, for each act that makes several, the order in which it checks them (the order of the
-`refuse` calls in its own code). `tables/write.py` puts the tables into the text;
+`refuse` calls in its own code, those of a function of its module where it calls it). `tables/write.py` puts the
+tables into the text;
 `tests/test_refusals_in_text.py` fails when a code has no section, or when the text differs. Run from
 `models/reference`: `uv run python tables/refusals.py`"""
 import ast
@@ -36,29 +37,49 @@ DYNAMIC = {"rate": "guards.message", "burst": "guards.message", "cap": "guards.p
 ORDERED = {"a take of a seat": ("holds.attends", "holds.judge_take"), "a pull": "door.pull",
            "a cost": "meters.record_cost", "an approval": "rules.approve", "a record": "rules.witness",
            "an assign of a seat": ("holds.attends", "surface.assign", "holds.assign"),
-           "an addition to an ask": ("holds.attends", "tasks.add_to_ask", "tasks._seats_only")}
+           "an addition to an ask": ("holds.attends", "tasks.add_to_ask")}
 # each act that opens no task, and the functions whose checks it makes, in turn: §8.1's order
 
 
+def _in_turn(steps, name, within=()):
+    """A function's codes in the order it checks them: its own, and, where it calls a function of its module, that
+    function's. A function already under way adds nothing where it is called again."""
+    codes = []
+    for step in steps[name]:
+        if not isinstance(step, tuple):
+            found = [step]
+        elif step[0] in within + (name,):
+            found = []
+        else:
+            found = _in_turn(steps, step[0], within + (name,))
+        for code in found:
+            if not codes or codes[-1] != code:
+                codes.append(code)
+    return codes
+
+
 def scan():
-    made, order = {}, {}
+    made, steps = {}, {}
     for p in sorted(KERNEL.glob("*.py")):
         tree = ast.parse(p.read_text())
+        own = {fn.name for fn in tree.body if isinstance(fn, ast.FunctionDef)}
         for fn in ast.walk(tree):
             if not isinstance(fn, ast.FunctionDef):
                 continue
             name = "%s.%s" % (p.stem, fn.name)
             seq = []
             for node in sorted((n for n in ast.walk(fn) if isinstance(n, ast.Call)), key=lambda n: (n.lineno, n.col_offset)):
+                if isinstance(node.func, ast.Name) and node.func.id in own:
+                    seq.append(("%s.%s" % (p.stem, node.func.id),))   # a call into its module: that function's checks, here
                 if getattr(node.func, "attr", None) != "refuse" or not node.args:
                     continue
                 a = node.args[0]
                 vals = [a.value] if isinstance(a, ast.Constant) else [v.value for v in (getattr(a, "body", None), getattr(a, "orelse", None)) if isinstance(v, ast.Constant)]
                 for v in vals:
                     made.setdefault(v, set()).add(name)
-                    if not seq or seq[-1] != v:
-                        seq.append(v)
-            order[name] = seq
+                    seq.append(v)
+            steps[name] = seq
+    order = {name: _in_turn(steps, name) for name in steps}
     for code, fn in DYNAMIC.items():
         made.setdefault(code, set()).add(fn)
     return made, order

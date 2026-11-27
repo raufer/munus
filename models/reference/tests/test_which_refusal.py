@@ -578,3 +578,40 @@ def test_an_addition_is_refused_for_what_it_names_before_whose_it_is():
     w, _ = space()
     w, s = S.send(w, "ana", ANA, SEAT, "two looks", copies=2, line={"n": "all"})
     assert code(S.ask, w, "cy", CY, add_to=s, members=[BO]) == "not_an_ask"
+
+
+def test_an_addition_looks_up_what_it_names_and_each_member_before_whose_ask_it_is_and_before_its_close():
+    """An addition is refused for a lookup that missed, the id it names or a member it adds, before it is refused for
+    whose ask it is or for the ask's close.
+
+    Scenario: ana, bo and cy attend their agents' seats; ana asks bo, expecting bo and cy under `all`. cy, who did not
+    ask, adds `agent/bo` to `s99`, an id that names nothing. Then `di`, a principal's name and no seat, and `agnet/di`,
+    a seat of a role not declared, are each added to ana's ask three times: by ana; by cy; and by ana again, once ana
+    has canceled the ask (§4.7: what is added to an ask is a seat; §6.6; §8.1, "Which refusal": after the seat, any
+    lookup the act needs, an address or a name among them, then the rest of step 5; the table of the checks of an
+    addition to an ask).
+
+    Expected behavior:
+    - cy's addition to `s99` is refused `no_such_fact`, not `not_owed`;
+    - ana's two additions to its open ask are refused `undeclared`: `di` by its name, with no nearest name, and
+      `agnet/di` by its role, with the nearest name `agent`;
+    - cy's two are refused the same way, not `not_owed`;
+    - ana's two to the ask it has canceled are refused the same way, not `closed`;
+    - the canceled ask still expects bo and cy.
+    """
+    def missed(world, principal, seat):
+        met = []
+        for member in ("di", ("agnet", "di")):
+            with pytest.raises(Refused) as r:
+                S.ask(world, principal, seat, add_to=s, members=[member])
+            met.append((r.value.code, r.value.details["name"], r.value.details["candidates"]))
+        return met
+    w, _ = space()
+    w, s = S.ask(w, "ana", ANA, BO, "agree?", expected=[BO, CY], line={"n": "all"})
+    assert code(S.ask, w, "cy", CY, add_to="s99", members=[BO]) == "no_such_fact"
+    lookups = [("undeclared", "di", []), ("undeclared", "agnet", ["agent"])]
+    assert missed(w, "ana", ANA) == lookups
+    assert missed(w, "cy", CY) == lookups
+    closed = S.cancel(w, "ana", s, as_seat=ANA)
+    assert missed(closed, "ana", ANA) == lookups
+    assert S.read(closed, {"set": s})["expected"] == [BO, CY]
