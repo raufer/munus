@@ -15,8 +15,10 @@
 //!    modifies or deletes, so nothing moved in) and the floor still names it, so that the
 //!    replayer holds the name to its new steps; or a `Test-Change` trailer of the branch names
 //!    the name's test at the base, with a reason, which a note then says. A trailer names the
-//!    test as `TEST-016` reads one ([`named`]): by its parametrised id, which answers that
-//!    case, or by its function, which answers every case of it.
+//!    test as the job `kept` reads a lost test's ([`named`]): by its parametrised id, which
+//!    answers that case, or by its function, which answers every case of it. `TEST-016` reads
+//!    a test at its source, by its function alone, so the line that names the function is the
+//!    one that answers both.
 //!
 //! A name the floor still names whose file was recorded again in its place with other steps is
 //! held to those steps, which may be fewer: a note names each, under rule 1 as under rule 3.

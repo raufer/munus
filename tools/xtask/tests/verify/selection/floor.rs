@@ -7,7 +7,7 @@
 
 use xtask::finding::Exit;
 
-use crate::fake::{Fake, exits, run, tool_lines};
+use crate::fake::{Answer, Fake, exits, run, tool_lines};
 
 /// The model's test the vectors here are recorded from, as a vector's head names it.
 pub const SCENARIO: &str = "tests/test_rows.py::test_every_row[edit]";
@@ -17,6 +17,10 @@ pub const TEST: &str = "models/reference/tests/test_rows.py::test_every_row";
 
 /// That test's case as a `Test-Change` trailer names it, which answers that case alone.
 pub const CASE: &str = "models/reference/tests/test_rows.py::test_every_row[edit]";
+
+/// What the replayer printed on standard error in a real run over the kit, held to the floor: its
+/// summary, and the first line of what was out of scope.
+const SUMMARY: &str = "note: 2224 vectors, 6956 steps: 463 passed, 0 failed, 1761 out of scope\nnote: out of scope: 708 vectors at the first input or read not built: act rule: the field `statement`\n";
 
 /// The text of a vector named `name`, recorded from [`SCENARIO`], whose steps are the acts of
 /// `acts`, joined by `+`.
@@ -557,6 +561,52 @@ fn a_showing_shorter_than_the_sizes_its_listing_gave_is_git_s_failure_and_never_
     assert_eq!((run.exit, run.out.as_slice()), (Exit::ToolFailed, &[][..]));
     assert!(
         tool_lines(&run.err).contains(&"tool `git` failed: `git show` printed 3 bytes of the files at `0123456789ab`, fewer than `git ls-tree -l` gives them, `spec/vectors/x.jsonl` among them. — fix: Run `git show 0123456789ab:./spec/vectors/x.jsonl` in the repository to read the file, and correct what stops it."),
+        "{:?}",
+        run.err
+    );
+}
+
+/// The stage's note gives the replayer's counts and then each note on the floor, in one line.
+///
+/// Scenario: in git, against a base whose floor named `a`, `t`, `u` and `x`, where `t` and `u`
+/// both held a take then a send, a change that cuts `t` short to the take in its place, deletes
+/// `x` and records its steps again as `x2`; the floor names `a`, `t`, `u` and `x2`. The replayer
+/// finds nothing, and prints its summary as it did in a real run over the kit.
+///
+/// Expected behavior:
+/// - `verify --base main` exits 0, with no finding;
+/// - the stage's note is one line, whole: the replayer's counts; then that `t` was recorded
+///   again in its place and is held to those steps, though `u`, which the floor names, still
+///   holds the steps it had; then that `x` left the floor and that `x2` holds its steps.
+#[test]
+fn the_stage_s_note_gives_the_replayer_s_counts_and_then_each_note_on_the_floor() {
+    let fake = fake(&Kit {
+        tracked: "M\0spec/passed.txt\0M\0spec/vectors/t.jsonl\0D\0spec/vectors/x.jsonl\0A\0spec/vectors/x2.jsonl\0",
+        floor_then: &["a", "t", "u", "x"],
+        then: &[("t", "take+send"), ("x", "ask")],
+        floor_now: &["a", "t", "u", "x2"],
+        now: &[
+            ("a", "rule"),
+            ("t", "take"),
+            ("u", "take+send"),
+            ("x2", "ask"),
+        ],
+        trailers: "",
+    })
+    .answering(
+        "cargo run --quiet -p replay",
+        Answer::Exits(0, String::new(), SUMMARY.to_owned()),
+    );
+
+    let run = run("verify --base main", &fake);
+
+    assert_eq!(run.exit, Exit::Clean);
+    assert_eq!(run.out, Vec::<String>::new());
+    assert!(
+        run.err.contains(&note(
+            0,
+            "It replayed 2224 vectors: 463 passed, 0 failed and 1761 out of scope, against the kernel's driver; a vector out of scope is no finding unless `spec/passed.txt` names it. `t` was recorded again in its place with other steps, and `spec/passed.txt` names it, so it is held to those steps. `x` left `spec/passed.txt`, and `x2`, which it names, holds its steps."
+        )),
         "{:?}",
         run.err
     );

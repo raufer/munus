@@ -23,9 +23,9 @@ pub const MODEL: &str = "models/reference/";
 pub struct Recorded {
     /// Its steps, in one canonical text; `None` for a file that holds none.
     pub steps: Option<String>,
-    /// The model's test it was recorded from, as `TEST-016` names a test,
-    /// `models/reference/tests/<file>.py::<test>`, with its parameters where it has them; `None`
-    /// where its head names none.
+    /// The model's test it was recorded from, as the job `kept` names a model's test:
+    /// `models/reference/tests/<file>.py::<test>`, with its parameters where it has them, which
+    /// `TEST-016`, reading a test at its source, never has; `None` where its head names none.
     pub test: Option<String>,
 }
 

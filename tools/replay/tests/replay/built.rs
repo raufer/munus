@@ -2,7 +2,8 @@
 //! The built replayer held to a floor: the program cargo built for these tests, run in a folder
 //! of its own under the system's temporary folder, on a kit of two vectors of the kit that pass
 //! against the kernel's driver, with the floor `spec/passed.txt` beside its `spec/vectors/`. What
-//! is held here is the wiring of `main.rs`: the kit it lists and passes to the floor.
+//! is held here is the wiring of `main.rs`: the kit it lists and passes to the floor, and the
+//! floor's findings it prints.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -163,6 +164,33 @@ fn a_run_held_to_the_floor_over_one_vector_finds_no_other_name_of_no_vector() {
 
     assert_eq!(ran.status.code(), Some(0), "{}", text(&ran.stdout));
     assert_eq!(text(&ran.stdout), "");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A run held to the floor over the kit's folder prints the finding of a vector that passes
+/// unnamed, and exits 1.
+///
+/// Scenario: the built replayer, in a folder whose kit holds `A` and `B`, both of which pass, and
+/// whose floor names `A` alone, holds a run of the folder `spec/vectors` to the floor, in text.
+///
+/// Expected behavior:
+/// - it exits 1;
+/// - its standard output is one line, whole: the finding at the floor's line 1 that `B` passes
+///   and that the file does not name it, whose fix writes the file over the kit's folder.
+#[test]
+fn a_run_held_to_the_floor_over_the_kit_s_folder_prints_the_finding_of_a_vector_that_passes_unnamed()
+ {
+    let root = folder("unnamed", &[A]);
+
+    let ran = replay(&root, &["--passed", "spec/passed.txt", "spec/vectors"]);
+
+    assert_eq!(ran.status.code(), Some(1), "{}", text(&ran.stderr));
+    assert_eq!(
+        text(&ran.stdout),
+        format!(
+            "[replay] spec/passed.txt:1: The vector `{B}` passes, and the file does not name it. — fix: Run `cargo run -q -p replay -- --write spec/passed.txt spec/vectors`, and commit what it writes.\n"
+        )
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
