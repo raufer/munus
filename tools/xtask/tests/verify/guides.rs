@@ -13,6 +13,29 @@
 use crate::fake::{Fake, exits, run};
 use crate::known::{NONE, replayed};
 
+/// The repository's settings of Claude Code, as committed.
+const SETTINGS: &str = include_str!("../../../../.claude/settings.json");
+
+/// The repository's settings turn off Claude Code's own commands of the
+/// names it keeps.
+///
+/// Scenario: `.claude/settings.json` as committed, which no stage reads: a
+/// change to it is a change to a file this binary reads, so that this test
+/// runs.
+///
+/// Expected behavior:
+/// - the file is JSON whose `env` sets `CLAUDE_CODE_DISABLE_SHIP` to the
+///   text `1`.
+#[test]
+fn the_repository_s_settings_turn_off_claude_code_s_own_commands_of_the_names_it_keeps() {
+    let settings: serde_json::Value = serde_json::from_str(SETTINGS).unwrap_or_default();
+
+    assert_eq!(
+        settings.pointer("/env/CLAUDE_CODE_DISABLE_SHIP"),
+        Some(&serde_json::Value::from("1"))
+    );
+}
+
 /// A hand edit within the allowance passes.
 ///
 /// Scenario: a recorded change edits the hub of `munus` by hand, and the hub

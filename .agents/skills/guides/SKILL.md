@@ -29,8 +29,8 @@ says what holds them; this skill says how to write a guide that passes.
 | how to meet a rule, with a worked example | a skill, in a reference |
 | why a rule exists, at length | the code or document that holds it |
 
-One home for each fact. A skill points at a hub's rule and never restates
-it; a hub never explains at length.
+One home for each fact. A skill points at a rule's one home, a hub or the
+page that states it, and never restates it; a hub never explains at length.
 
 ## When to change a guide
 
@@ -57,7 +57,8 @@ cargo xtask verify --fast        # among the lints, `guides`: every hub above a 
 
 The stage `guides` judges the hubs, and of a skill its index's name and
 allowance. No stage reads the rest of a skill: `skills.md` says how to hold
-it true by hand.
+it true by hand. A laptop's run judges the hubs above a changed path and
+each skill that holds one; CI judges every hub and every skill.
 
 ## Never
 

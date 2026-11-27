@@ -15,7 +15,7 @@
 //! | `GUIDE-001` | every link, path and code name a hub names resolves, every lint id names an entry of the registry, and every hub is reached from the root hub by links ([`claims`]) |
 //! | `GUIDE-002` | each hub within its class's lines and tokens, 2% under them when the change grew it; the allowances along every chain within 7,800 tokens; a chain's hubs within 32 KiB; each skill's index within 300 lines and 5,000 tokens ([`budget`]) |
 //! | `GUIDE-003` | every required hub exists and every hub has a class; the header, and the fixed sections in their order; `## Language` where the class requires it alone; the generated first line and map present, placed and closed, each line with its source ([`shape`]) |
-//! | `GUIDE-004` | every folder under `.agents/skills/` holds an index, `SKILL.md`, whose front matter states the folder's name as its `name`, and that name is none that Claude Code keeps for a command of its own ([`skills`]) |
+//! | `GUIDE-004` | every folder under `.agents/skills/` holds an index, `SKILL.md`, whose front matter states the folder's name as its one `name`, and that name is none that Claude Code keeps for a command of its own, whatever its case ([`skills`]) |
 //!
 //! The stage runs for a change that touches a hub, a file of a skill, `crates/map.toml`, a
 //! manifest, which adds or moves a crate, or the tool's sources, which hold

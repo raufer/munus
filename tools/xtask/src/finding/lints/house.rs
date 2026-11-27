@@ -40,9 +40,9 @@ registered! {
         /// `GUIDE-004`.
         Guide004 => Entry {
             id: "GUIDE-004",
-            rule: "Every folder under `.agents/skills/` holds an index, `SKILL.md`, whose front matter states the folder's name as its `name`, and that name is none that `KEPT` lists, the names Claude Code keeps for commands of its own.",
+            rule: "Every folder under `.agents/skills/` holds an index, `SKILL.md`, whose front matter states the folder's name as its one `name`, and that name is none of `COMMAND_NAMES`, the names Claude Code keeps for commands of its own, whatever its case.",
             reason: "because an agent loads a skill by its name, and Claude Code can load its own command in place of a skill under a name it keeps",
-            fix: Fix::Said("Give the skill one name that says what it is for, as its folder's name and as its `name`; when Claude Code keeps a name that `KEPT` lacks, add it there."),
+            fix: Fix::Said("Give the skill one name that says what it is for, as its folder's name and as its `name`; when Claude Code keeps a name that `COMMAND_NAMES` lacks, add it there."),
             held: &["tools/xtask/src/stages/guides/skills.rs", "tools/xtask/src/stages/guides/tree.rs"],
             case: case!("guides/skill-name.txt"),
             shown: None,

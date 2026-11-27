@@ -15,7 +15,14 @@ states it.
 
 Read `.agents/skills/writing-tests/` as the example of the whole form.
 `.claude/skills` is a symbolic link to `.agents/skills`, for a tool that looks
-for skills there, and a skill is never written under `.claude/`.
+for skills there, and a skill is never written under `.claude/`:
+`GUIDE-004` reads the folders directly under `.agents/skills/` and nothing
+else, so it sees no skill under `.claude/` in place of the link, and none
+inside a skill's folder.
+
+A skill is a held path, in `HELD` of `tools/xtask/src/ci/held.rs`: a change
+to one waits for its owner's review, and is read as the sixth step of "How
+a change is made", in `CONTRIBUTING.md`, says.
 
 ## The front matter
 
@@ -29,8 +36,9 @@ metadata:
 ---
 ```
 
-- **`name`** is the folder's name, written plain, and none of the names
-  that Claude Code keeps (below). `GUIDE-004` holds both.
+- **`name`** is the folder's name, written plain and once, and none of the
+  names that Claude Code keeps, in any case (below). `GUIDE-004` holds
+  each.
 - **`description`** says what the skill covers, then, after "Use when", the
   moments an agent must load it: a kind of task, a kind of file, a finding
   by its id. An agent reads every skill's description before it opens a
@@ -44,14 +52,16 @@ metadata:
 
 Claude Code keeps the names `ship`, `ship-local` and `steward` for commands
 of its own, and can load its own command in place of a skill of that name.
-`KEPT` in `tools/xtask/src/stages/guides/skills.rs` is the list, and
+`COMMAND_NAMES` in `tools/xtask/src/stages/guides/skills.rs` is the list, and
 `GUIDE-004` refuses a skill under a name it holds. The list knows only the
 names it holds: when Claude Code keeps another, add it there.
 
-`.claude/settings.json` sets `CLAUDE_CODE_DISABLE_SHIP`, to turn those
-commands off for a session started in the repository: one of them would
-land a change round `cargo xtask verify` and round the read that
-`CONTRIBUTING.md` asks for.
+`.claude/settings.json` sets `CLAUDE_CODE_DISABLE_SHIP` to `1`. The entry is
+there to turn those commands off for a session started in the repository,
+so that a change lands by `cargo xtask verify` and the read that
+`CONTRIBUTING.md` asks for, and by nothing else. No stage reads the file:
+a test of `tools/xtask/tests/verify/guides.rs` holds the entry, and a
+change to the file runs that test.
 
 ## The index, `SKILL.md`
 

@@ -29,9 +29,11 @@ commands.
 2. Start your session in a checkout of `main`, never in the change's. A
    session loads the hubs, the skills and the settings of the folder it
    starts in, and the standard has a reader load those of `main`.
-3. Put the change in a clone of its own, at the exact commit, and write that
-   commit down, since the report names it
-   ([`reading.md`](references/reading.md)).
+3. Put the change in a clone of its own, outside your checkout, at the
+   exact commit, and write that commit down, since the report names it
+   ([`reading.md`](references/reading.md)). For a change from a person
+   outside, read the last sentence of the sixth step of
+   `CONTRIBUTING.md` before you run anything of it.
 4. Read the difference whole, then the description, then what the two cite.
 
 ## Which reference
@@ -45,8 +47,9 @@ commands.
 
 No lint holds a read, since a stage cannot tell who read a change. What the
 stages do hold, a read leaves to them: `cargo xtask explain` lists each lint
-with its rule. The standard, the skills and the settings under `.claude/`
-are held paths, in `HELD` of `tools/xtask/src/ci/held.rs`.
+with its rule. `CONTRIBUTING.md`, `GOVERNANCE.md`, the standard, the skills
+and what lies under `.claude/` are held paths, in `HELD` of
+`tools/xtask/src/ci/held.rs`.
 
 ## Commands
 

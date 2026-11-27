@@ -16,13 +16,13 @@ exit 1
 
 === $ git rev-parse --verify --quiet main^{commit}
 exit 0
-49aaa947217a0409b1cffe9524d0f45c09658687
+22abb85a3203f4b5838834b2577618a36f762fba
 
-=== $ git merge-base 49aaa947217a0409b1cffe9524d0f45c09658687 HEAD
+=== $ git merge-base 22abb85a3203f4b5838834b2577618a36f762fba HEAD
 exit 0
-49aaa947217a0409b1cffe9524d0f45c09658687
+22abb85a3203f4b5838834b2577618a36f762fba
 
-=== $ git diff --name-status -z --no-renames --relative 49aaa947217a0409b1cffe9524d0f45c09658687
+=== $ git diff --name-status -z --no-renames --relative 22abb85a3203f4b5838834b2577618a36f762fba
 exit 0
 M .agents/skills/guides/SKILL.md 
 === $ git ls-files -z --others --exclude-standard
@@ -37,9 +37,6 @@ exit 0
 {"ruleId":"reads-include","file":"crates/wire/src/lib.rs","range":{"byteOffset":{"start":4744,"end":4784},"start":{"line":120}}}
 {"ruleId":"reads-include","file":"crates/wire/src/lib.rs","range":{"byteOffset":{"start":5105,"end":5147},"start":{"line":131}}}
 {"ruleId":"reads-include","file":"crates/wire/src/lib.rs","range":{"byteOffset":{"start":5485,"end":5525},"start":{"line":142}}}
-{"ruleId":"reads-include","file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","range":{"byteOffset":{"start":909,"end":965},"start":{"line":20}}}
-{"ruleId":"reads-include","file":"crates/cli/cli/tests/cli/words.rs","range":{"byteOffset":{"start":601,"end":635},"start":{"line":14}}}
-{"ruleId":"reads-folder","file":"crates/cli/cli/tests/cli/spec.rs","range":{"byteOffset":{"start":501,"end":579},"start":{"line":12}}}
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":770,"end":814},"start":{"line":17}}}
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":854,"end":903},"start":{"line":20}}}
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":924,"end":965},"start":{"line":22}}}
@@ -47,7 +44,6 @@ exit 0
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":1044,"end":1089},"start":{"line":24}}}
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":1106,"end":1149},"start":{"line":25}}}
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/schemas.rs","range":{"byteOffset":{"start":1218,"end":1256},"start":{"line":29}}}
-{"ruleId":"reads-include","file":"tools/xtask/src/release/parsed.rs","range":{"byteOffset":{"start":8020,"end":8052},"start":{"line":231}}}
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/digests.rs","range":{"byteOffset":{"start":417,"end":460},"start":{"line":10}}}
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1057,"end":1107},"start":{"line":18}}}
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1203,"end":1253},"start":{"line":21}}}
@@ -56,11 +52,6 @@ exit 0
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1445,"end":1500},"start":{"line":24}}}
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1534,"end":1587},"start":{"line":25}}}
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/fixtures.rs","range":{"byteOffset":{"start":1623,"end":1678},"start":{"line":26}}}
-{"ruleId":"reads-include","file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"start":1033,"end":1057},"start":{"line":21}}}
-{"ruleId":"reads-include","file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"start":14784,"end":14837},"start":{"line":348}}}
-{"ruleId":"reads-include","file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"start":14921,"end":14970},"start":{"line":352}}}
-{"ruleId":"reads-include","file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"start":15047,"end":15104},"start":{"line":357}}}
-{"ruleId":"reads-include","file":"tools/xtask/src/release/guarded/stated.rs","range":{"byteOffset":{"start":1442,"end":1468},"start":{"line":25}}}
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":540,"end":587},"start":{"line":13}}}
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":613,"end":658},"start":{"line":14}}}
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":686,"end":733},"start":{"line":15}}}
@@ -73,15 +64,13 @@ exit 0
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":1235,"end":1284},"start":{"line":22}}}
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":1312,"end":1359},"start":{"line":23}}}
 {"ruleId":"reads-include","file":"crates/wire/tests/wire/shapes.rs","range":{"byteOffset":{"start":1389,"end":1438},"start":{"line":24}}}
+{"ruleId":"reads-include","file":"crates/cli/cli/tests/cli/words.rs","range":{"byteOffset":{"start":601,"end":635},"start":{"line":14}}}
 {"ruleId":"reads-include","file":"crates/contexts/plane/infrastructure/store-postgres/tests/store-postgres/clauses.rs","range":{"byteOffset":{"start":1922,"end":1956},"start":{"line":38}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/rules/commonmark.rs","range":{"byteOffset":{"start":9166,"end":9198},"start":{"line":228}}}
 {"ruleId":"reads-include","file":"crates/contexts/plane/infrastructure/store-postgres/tests/store-postgres/clauses/beside.rs","range":{"byteOffset":{"start":615,"end":640},"start":{"line":12}}}
 {"ruleId":"reads-include","file":"crates/contexts/plane/infrastructure/store-postgres/tests/store-postgres/clauses/followers.rs","range":{"byteOffset":{"start":608,"end":636},"start":{"line":12}}}
 {"ruleId":"reads-include","file":"crates/contexts/plane/infrastructure/store-postgres/tests/store-postgres/clauses/courier.rs","range":{"byteOffset":{"start":606,"end":632},"start":{"line":12}}}
 {"ruleId":"reads-include","file":"crates/contexts/plane/infrastructure/store-postgres/tests/store-postgres/clauses/ledger.rs","range":{"byteOffset":{"start":599,"end":624},"start":{"line":12}}}
-{"ruleId":"reads-include","file":"crates/contexts/plane/infrastructure/store-postgres/tests/store-postgres/clauses/operator.rs","range":{"byteOffset":{"start":609,"end":636},"start":{"line":12}}}
-{"ruleId":"reads-include","file":"tools/xtask/src/rules/commonmark.rs","range":{"byteOffset":{"start":9166,"end":9198},"start":{"line":228}}}
-{"ruleId":"reads-include","file":"tools/xtask/src/map/table.rs","range":{"byteOffset":{"start":7101,"end":7144},"start":{"line":212}}}
-{"ruleId":"reads-include","file":"tools/xtask/src/map/check.rs","range":{"byteOffset":{"start":9089,"end":9132},"start":{"line":236}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/walk.rs","range":{"byteOffset":{"start":1229,"end":1265},"start":{"line":31}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/walk.rs","range":{"byteOffset":{"start":1277,"end":1314},"start":{"line":32}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/walk.rs","range":{"byteOffset":{"start":1326,"end":1363},"start":{"line":33}}}
@@ -90,8 +79,7 @@ exit 0
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/walk.rs","range":{"byteOffset":{"start":1473,"end":1510},"start":{"line":36}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/form.rs","range":{"byteOffset":{"start":437,"end":479},"start":{"line":9}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/form.rs","range":{"byteOffset":{"start":502,"end":546},"start":{"line":10}}}
-{"ruleId":"reads-include","file":"tools/replay/tests/replay/walked.rs","range":{"byteOffset":{"start":626,"end":711},"start":{"line":12}}}
-{"ruleId":"reads-include","file":"tools/replay/tests/replay/walked.rs","range":{"byteOffset":{"start":874,"end":939},"start":{"line":18}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/parsed.rs","range":{"byteOffset":{"start":8020,"end":8052},"start":{"line":231}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/built.rs","range":{"byteOffset":{"start":896,"end":1007},"start":{"line":20}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/built.rs","range":{"byteOffset":{"start":1054,"end":1195},"start":{"line":25}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":1215,"end":1265},"start":{"line":38}}}
@@ -106,58 +94,34 @@ exit 0
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":2372,"end":2434},"start":{"line":74}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":2505,"end":2571},"start":{"line":78}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/main.rs","range":{"byteOffset":{"start":2651,"end":2726},"start":{"line":82}}}
+{"ruleId":"reads-include","file":"crates/contexts/plane/infrastructure/store-postgres/tests/store-postgres/clauses/operator.rs","range":{"byteOffset":{"start":609,"end":636},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walked.rs","range":{"byteOffset":{"start":626,"end":711},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/walked.rs","range":{"byteOffset":{"start":874,"end":939},"start":{"line":18}}}
+{"ruleId":"reads-include","file":"crates/contexts/plane/domain/kernel/src/shape/tests.rs","range":{"byteOffset":{"start":909,"end":965},"start":{"line":20}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/kernel.rs","range":{"byteOffset":{"start":1542,"end":1701},"start":{"line":31}}}
-{"ruleId":"reads-include","file":"tools/replay/tests/replay/floor.rs","range":{"byteOffset":{"start":16533,"end":16576},"start":{"line":407}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/ci/swallowed.rs","range":{"byteOffset":{"start":451,"end":503},"start":{"line":10}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"start":552,"end":598},"start":{"line":14}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"start":617,"end":669},"start":{"line":15}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"start":698,"end":765},"start":{"line":16}}}
+{"ruleId":"reads-folder","file":"crates/cli/cli/tests/cli/spec.rs","range":{"byteOffset":{"start":501,"end":579},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/map/table.rs","range":{"byteOffset":{"start":7101,"end":7144},"start":{"line":212}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"start":1033,"end":1057},"start":{"line":21}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"start":14784,"end":14837},"start":{"line":348}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"start":14921,"end":14970},"start":{"line":352}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/held.rs","range":{"byteOffset":{"start":15047,"end":15104},"start":{"line":357}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/release/guarded/stated.rs","range":{"byteOffset":{"start":1442,"end":1468},"start":{"line":25}}}
 {"ruleId":"reads-folder","file":"tools/xtask/tests/lints/main.rs","range":{"byteOffset":{"start":1203,"end":1254},"start":{"line":26}}}
+{"ruleId":"reads-include","file":"tools/xtask/src/map/check.rs","range":{"byteOffset":{"start":9089,"end":9132},"start":{"line":236}}}
+{"ruleId":"reads-folder","file":"tools/xtask/tests/semantic/tree.rs","range":{"byteOffset":{"start":1371,"end":1422},"start":{"line":35}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/walk/bound.rs","range":{"byteOffset":{"start":3513,"end":3606},"start":{"line":94}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/walk/bound.rs","range":{"byteOffset":{"start":5457,"end":5544},"start":{"line":132}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/walk/bound.rs","range":{"byteOffset":{"start":7588,"end":7675},"start":{"line":180}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/walk/bound.rs","range":{"byteOffset":{"start":10056,"end":10148},"start":{"line":242}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/walk/bound.rs","range":{"byteOffset":{"start":12168,"end":12260},"start":{"line":298}}}
 {"ruleId":"reads-include","file":"tools/replay/tests/replay/walk/bound.rs","range":{"byteOffset":{"start":13749,"end":13836},"start":{"line":343}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/ci/required.rs","range":{"byteOffset":{"start":476,"end":528},"start":{"line":10}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":1122,"end":1160},"start":{"line":22}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":1263,"end":1298},"start":{"line":25}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":4589,"end":4631},"start":{"line":103}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":7333,"end":7375},"start":{"line":176}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":7385,"end":7433},"start":{"line":177}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":7443,"end":7484},"start":{"line":178}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"start":8167,"end":8219},"start":{"line":211}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"start":13899,"end":13950},"start":{"line":359}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"start":15316,"end":15357},"start":{"line":397}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"start":17706,"end":17743},"start":{"line":455}}}
+{"ruleId":"reads-include","file":"tools/replay/tests/replay/floor.rs","range":{"byteOffset":{"start":16533,"end":16576},"start":{"line":407}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/parser.rs","range":{"byteOffset":{"start":4844,"end":4894},"start":{"line":118}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/parser.rs","range":{"byteOffset":{"start":5897,"end":5942},"start":{"line":150}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"start":17522,"end":17562},"start":{"line":478}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"start":17572,"end":17614},"start":{"line":479}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"start":17624,"end":17668},"start":{"line":480}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/site.rs","range":{"byteOffset":{"start":18343,"end":18380},"start":{"line":500}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/ci/main.rs","range":{"byteOffset":{"start":12236,"end":12288},"start":{"line":353}}}
-{"ruleId":"reads-folder","file":"tools/xtask/tests/semantic/tree.rs","range":{"byteOffset":{"start":1371,"end":1422},"start":{"line":35}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map.rs","range":{"byteOffset":{"start":13124,"end":13161},"start":{"line":328}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map.rs","range":{"byteOffset":{"start":15021,"end":15058},"start":{"line":381}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/changes.rs","range":{"byteOffset":{"start":12409,"end":12450},"start":{"line":347}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/ci/scanned.rs","range":{"byteOffset":{"start":402,"end":454},"start":{"line":9}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/reader.rs","range":{"byteOffset":{"start":4287,"end":4338},"start":{"line":103}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":1005,"end":1059},"start":{"line":23}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":2035,"end":2082},"start":{"line":47}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":2110,"end":2163},"start":{"line":48}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":2311,"end":2358},"start":{"line":54}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":3292,"end":3345},"start":{"line":76}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/guides.rs","range":{"byteOffset":{"start":9419,"end":9467},"start":{"line":236}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":2152,"end":2203},"start":{"line":50}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":2979,"end":3030},"start":{"line":70}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":4012,"end":4063},"start":{"line":92}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":5183,"end":5234},"start":{"line":118}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":7831,"end":7887},"start":{"line":198}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":8808,"end":8865},"start":{"line":225}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/ci/semantic.rs","range":{"byteOffset":{"start":548,"end":606},"start":{"line":12}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/parser.rs","range":{"byteOffset":{"start":4844,"end":4894},"start":{"line":118}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/parser.rs","range":{"byteOffset":{"start":5897,"end":5942},"start":{"line":150}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/ci/shape.rs","range":{"byteOffset":{"start":447,"end":499},"start":{"line":9}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/ci/shape.rs","range":{"byteOffset":{"start":528,"end":595},"start":{"line":10}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":3148,"end":3196},"start":{"line":71}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":4168,"end":4213},"start":{"line":94}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":4223,"end":4275},"start":{"line":95}}}
@@ -176,13 +140,56 @@ exit 0
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":12473,"end":12519},"start":{"line":294}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":12583,"end":12630},"start":{"line":298}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies/policy.rs","range":{"byteOffset":{"start":13758,"end":13804},"start":{"line":330}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":580,"end":612},"start":{"line":12}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":683,"end":714},"start":{"line":14}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":799,"end":832},"start":{"line":16}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":915,"end":948},"start":{"line":18}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":1036,"end":1070},"start":{"line":20}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":1154,"end":1192},"start":{"line":22}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":1255,"end":1294},"start":{"line":24}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"start":8167,"end":8219},"start":{"line":211}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"start":13899,"end":13950},"start":{"line":359}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"start":15316,"end":15357},"start":{"line":397}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known.rs","range":{"byteOffset":{"start":17706,"end":17743},"start":{"line":455}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map.rs","range":{"byteOffset":{"start":13124,"end":13161},"start":{"line":328}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map.rs","range":{"byteOffset":{"start":15021,"end":15058},"start":{"line":381}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":2883,"end":2920},"start":{"line":67}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":4019,"end":4065},"start":{"line":92}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":6063,"end":6100},"start":{"line":146}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":7162,"end":7205},"start":{"line":175}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":8758,"end":8796},"start":{"line":220}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":9795,"end":9834},"start":{"line":246}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":11006,"end":11045},"start":{"line":273}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":12152,"end":12192},"start":{"line":303}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":20408,"end":20448},"start":{"line":506}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":21386,"end":21425},"start":{"line":530}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":22907,"end":22948},"start":{"line":574}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":23830,"end":23877},"start":{"line":600}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":24482,"end":24528},"start":{"line":619}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":26694,"end":26735},"start":{"line":674}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":28453,"end":28494},"start":{"line":719}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/changes.rs","range":{"byteOffset":{"start":12409,"end":12450},"start":{"line":347}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":659,"end":693},"start":{"line":16}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":777,"end":810},"start":{"line":18}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":911,"end":948},"start":{"line":20}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":2425,"end":2484},"start":{"line":58}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":7923,"end":7961},"start":{"line":195}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":8212,"end":8254},"start":{"line":199}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":17019,"end":17055},"start":{"line":403}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":17160,"end":17201},"start":{"line":405}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":17277,"end":17311},"start":{"line":407}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":1005,"end":1059},"start":{"line":23}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":2035,"end":2082},"start":{"line":47}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":2110,"end":2163},"start":{"line":48}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":2311,"end":2358},"start":{"line":54}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/known/entries.rs","range":{"byteOffset":{"start":3292,"end":3345},"start":{"line":76}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":8545,"end":8590},"start":{"line":206}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":9269,"end":9325},"start":{"line":224}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":9425,"end":9481},"start":{"line":227}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":10455,"end":10508},"start":{"line":247}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":11889,"end":11927},"start":{"line":288}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":12926,"end":12977},"start":{"line":313}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":13504,"end":13557},"start":{"line":324}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/modules.rs","range":{"byteOffset":{"start":573,"end":613},"start":{"line":14}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/guides.rs","range":{"byteOffset":{"start":903,"end":952},"start":{"line":16}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/guides.rs","range":{"byteOffset":{"start":10331,"end":10379},"start":{"line":260}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"start":2498,"end":2536},"start":{"line":58}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"start":2601,"end":2644},"start":{"line":61}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"start":2799,"end":2844},"start":{"line":67}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"start":3912,"end":3962},"start":{"line":93}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":958,"end":1032},"start":{"line":18}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":1111,"end":1158},"start":{"line":20}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":13092,"end":13150},"start":{"line":319}}}
@@ -196,40 +203,53 @@ exit 0
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15754,"end":15808},"start":{"line":375}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15875,"end":15929},"start":{"line":379}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/kernel.rs","range":{"byteOffset":{"start":15996,"end":16049},"start":{"line":383}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"start":2498,"end":2536},"start":{"line":58}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"start":2601,"end":2644},"start":{"line":61}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"start":2799,"end":2844},"start":{"line":67}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/fake.rs","range":{"byteOffset":{"start":3912,"end":3962},"start":{"line":93}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/replay.rs","range":{"byteOffset":{"start":5113,"end":5172},"start":{"line":107}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/replay.rs","range":{"byteOffset":{"start":8694,"end":8747},"start":{"line":181}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/modules.rs","range":{"byteOffset":{"start":573,"end":613},"start":{"line":14}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":659,"end":693},"start":{"line":16}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":777,"end":810},"start":{"line":18}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":911,"end":948},"start":{"line":20}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":2425,"end":2484},"start":{"line":58}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":7923,"end":7961},"start":{"line":195}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":8212,"end":8254},"start":{"line":199}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":17019,"end":17055},"start":{"line":403}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":17160,"end":17201},"start":{"line":405}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules.rs","range":{"byteOffset":{"start":17277,"end":17311},"start":{"line":407}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/order.rs","range":{"byteOffset":{"start":496,"end":531},"start":{"line":14}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"start":1131,"end":1179},"start":{"line":22}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"start":2072,"end":2120},"start":{"line":44}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"start":3049,"end":3097},"start":{"line":69}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/declared.rs","range":{"byteOffset":{"start":3889,"end":3937},"start":{"line":89}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/map/order.rs","range":{"byteOffset":{"start":496,"end":531},"start":{"line":14}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":580,"end":612},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":683,"end":714},"start":{"line":14}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":799,"end":832},"start":{"line":16}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":915,"end":948},"start":{"line":18}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":1036,"end":1070},"start":{"line":20}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":1154,"end":1192},"start":{"line":22}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/lints.rs","range":{"byteOffset":{"start":1255,"end":1294},"start":{"line":24}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":2152,"end":2203},"start":{"line":50}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":2979,"end":3030},"start":{"line":70}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":4012,"end":4063},"start":{"line":92}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":5183,"end":5234},"start":{"line":118}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":7831,"end":7887},"start":{"line":198}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/modules.rs","range":{"byteOffset":{"start":8808,"end":8865},"start":{"line":225}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/replay.rs","range":{"byteOffset":{"start":5113,"end":5172},"start":{"line":107}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/replay.rs","range":{"byteOffset":{"start":8694,"end":8747},"start":{"line":181}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1042,"end":1099},"start":{"line":34}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1172,"end":1220},"start":{"line":38}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1296,"end":1346},"start":{"line":42}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1421,"end":1471},"start":{"line":46}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1634,"end":1687},"start":{"line":52}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1746,"end":1795},"start":{"line":56}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/reads.rs","range":{"byteOffset":{"start":558,"end":607},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened/reader.rs","range":{"byteOffset":{"start":4287,"end":4338},"start":{"line":103}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":6193,"end":6242},"start":{"line":141}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":11024,"end":11079},"start":{"line":258}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":11146,"end":11195},"start":{"line":262}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":19235,"end":19284},"start":{"line":460}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":19351,"end":19400},"start":{"line":464}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/pytest.rs","range":{"byteOffset":{"start":19813,"end":19861},"start":{"line":477}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":8545,"end":8590},"start":{"line":206}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":9269,"end":9325},"start":{"line":224}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":9425,"end":9481},"start":{"line":227}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":10455,"end":10508},"start":{"line":247}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":11889,"end":11927},"start":{"line":288}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":12926,"end":12977},"start":{"line":313}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/dependencies.rs","range":{"byteOffset":{"start":13504,"end":13557},"start":{"line":324}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/release/numbers.rs","range":{"byteOffset":{"start":14596,"end":14634},"start":{"line":341}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"start":7866,"end":7903},"start":{"line":218}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"start":16351,"end":16388},"start":{"line":410}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"start":19894,"end":19939},"start":{"line":509}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"start":19988,"end":20047},"start":{"line":512}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/swallowed.rs","range":{"byteOffset":{"start":451,"end":503},"start":{"line":10}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/semantic.rs","range":{"byteOffset":{"start":548,"end":606},"start":{"line":12}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"start":552,"end":598},"start":{"line":14}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"start":617,"end":669},"start":{"line":15}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/held.rs","range":{"byteOffset":{"start":698,"end":765},"start":{"line":16}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"start":867,"end":916},"start":{"line":17}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"start":1016,"end":1059},"start":{"line":19}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"start":1141,"end":1185},"start":{"line":21}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":2756,"end":2802},"start":{"line":60}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":3278,"end":3324},"start":{"line":77}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":4515,"end":4560},"start":{"line":101}}}
@@ -250,36 +270,17 @@ exit 0
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":18625,"end":18671},"start":{"line":418}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":19142,"end":19190},"start":{"line":431}}}
 {"ruleId":"reads-include","file":"tools/xtask/tests/verify/rules/docstring.rs","range":{"byteOffset":{"start":20169,"end":20217},"start":{"line":456}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"start":867,"end":916},"start":{"line":17}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"start":1016,"end":1059},"start":{"line":19}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/rewrite.rs","range":{"byteOffset":{"start":1141,"end":1185},"start":{"line":21}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/selection/reads.rs","range":{"byteOffset":{"start":558,"end":607},"start":{"line":12}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"start":7866,"end":7903},"start":{"line":218}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"start":16351,"end":16388},"start":{"line":410}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"start":19894,"end":19939},"start":{"line":509}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/weakened.rs","range":{"byteOffset":{"start":19988,"end":20047},"start":{"line":512}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":2883,"end":2920},"start":{"line":67}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":4019,"end":4065},"start":{"line":92}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":6063,"end":6100},"start":{"line":146}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":7162,"end":7205},"start":{"line":175}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":8758,"end":8796},"start":{"line":220}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":9795,"end":9834},"start":{"line":246}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":11006,"end":11045},"start":{"line":273}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":12152,"end":12192},"start":{"line":303}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":20408,"end":20448},"start":{"line":506}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":21386,"end":21425},"start":{"line":530}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":22907,"end":22948},"start":{"line":574}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":23830,"end":23877},"start":{"line":600}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":24482,"end":24528},"start":{"line":619}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":26694,"end":26735},"start":{"line":674}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/verify/gen.rs","range":{"byteOffset":{"start":28453,"end":28494},"start":{"line":719}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/release/numbers.rs","range":{"byteOffset":{"start":14596,"end":14634},"start":{"line":341}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1042,"end":1099},"start":{"line":34}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1172,"end":1220},"start":{"line":38}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1296,"end":1346},"start":{"line":42}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1421,"end":1471},"start":{"line":46}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1634,"end":1687},"start":{"line":52}}}
-{"ruleId":"reads-include","file":"tools/xtask/tests/release/main.rs","range":{"byteOffset":{"start":1746,"end":1795},"start":{"line":56}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/scanned.rs","range":{"byteOffset":{"start":402,"end":454},"start":{"line":9}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":1122,"end":1160},"start":{"line":22}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":1263,"end":1298},"start":{"line":25}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":4589,"end":4631},"start":{"line":103}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":7333,"end":7375},"start":{"line":176}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":7385,"end":7433},"start":{"line":177}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/kept/cases.rs","range":{"byteOffset":{"start":7443,"end":7484},"start":{"line":178}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/shape.rs","range":{"byteOffset":{"start":447,"end":499},"start":{"line":9}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/shape.rs","range":{"byteOffset":{"start":528,"end":595},"start":{"line":10}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/main.rs","range":{"byteOffset":{"start":12236,"end":12288},"start":{"line":353}}}
+{"ruleId":"reads-include","file":"tools/xtask/tests/ci/required.rs","range":{"byteOffset":{"start":476,"end":528},"start":{"line":10}}}
 
 === /r/.agents/skills/architecture/SKILL.md
 ---
@@ -340,8 +341,8 @@ says what holds them; this skill says how to write a guide that passes.
 | how to meet a rule, with a worked example | a skill, in a reference |
 | why a rule exists, at length | the code or document that holds it |
 
-One home for each fact. A skill points at a hub's rule and never restates
-it; a hub never explains at length.
+One home for each fact. A skill points at a rule's one home, a hub or the
+page that states it, and never restates it; a hub never explains at length.
 
 ## When to change a guide
 
@@ -368,7 +369,8 @@ cargo xtask verify --fast        # among the lints, `guides`: every hub above a 
 
 The stage `guides` judges the hubs, and of a skill its index's name and
 allowance. No stage reads the rest of a skill: `skills.md` says how to hold
-it true by hand.
+it true by hand. A laptop's run judges the hubs above a changed path and
+each skill that holds one; CI judges every hub and every skill.
 
 ## Never
 
@@ -381,7 +383,6 @@ it true by hand.
 
 ## More
 
-- A line that the index does not need.
 - A line that the index does not need.
 - A line that the index does not need.
 - A line that the index does not need.

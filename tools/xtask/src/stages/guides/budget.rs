@@ -273,13 +273,15 @@ mod tests {
 
     /// Returns the findings of a tree whose one skill, `guides`, has an
     /// index of the lines that `groups` gives, each a count of lines and
-    /// their width in characters, the line's end among them; each finding as
-    /// the line it prints.
-    fn index_of(groups: &[(usize, usize)]) -> Vec<String> {
+    /// their width in characters, the line's end among them, written in the
+    /// character `fill`; each finding as the line it prints.
+    fn index_of(fill: char, groups: &[(usize, usize)]) -> Vec<String> {
         let mut tree = Tree::default();
         let index: String = groups
             .iter()
-            .map(|(lines, width)| format!("{}\n", "a".repeat(width - 1)).repeat(*lines))
+            .map(|(lines, width)| {
+                format!("{}\n", fill.to_string().repeat(width - 1)).repeat(*lines)
+            })
             .collect();
         tree.skills
             .insert(".agents/skills/guides".to_owned(), Some(index));
@@ -292,28 +294,32 @@ mod tests {
     /// A skill's index may fill its allowance of 300 lines and 5,000 tokens,
     /// and one line or one token more is a finding.
     ///
-    /// Scenario: three indexes of the skill `guides`: one of 300 lines and
-    /// 20,000 characters, which are 5,000 tokens; one of 301 lines and 3,010
-    /// characters; and one of 300 lines and 20,001 characters, which are 5,001
-    /// tokens.
+    /// Scenario: four indexes of the skill `guides`: one of 300 lines and
+    /// 20,000 characters, which are 5,000 tokens; the same written in a
+    /// character of three bytes, which is 60,000 bytes and still 5,000
+    /// tokens; one of 301 lines and 3,010 characters; and one of 300 lines and
+    /// 20,001 characters, which are 5,001 tokens.
     ///
     /// Expected behavior:
     /// - the first gives no finding;
+    /// - the one written in a character of three bytes gives none either: a
+    ///   token is four characters, and not four bytes;
     /// - the second gives the one finding of its lines, whole: `GUIDE-002` at
     ///   line 301 of the index, the first past its allowance;
     /// - the third gives the one finding of its tokens, whole: `GUIDE-002` at
     ///   line 1 of the index.
     #[test]
     fn a_skill_s_index_may_fill_its_allowance_and_one_line_or_token_more_fails() {
-        assert_eq!(index_of(&[(100, 68), (200, 66)]), Vec::<String>::new());
+        assert_eq!(index_of('a', &[(100, 68), (200, 66)]), Vec::<String>::new());
+        assert_eq!(index_of('—', &[(100, 68), (200, 66)]), Vec::<String>::new());
         assert_eq!(
-            index_of(&[(301, 10)]),
+            index_of('a', &[(301, 10)]),
             [
                 "[GUIDE-002] .agents/skills/guides/SKILL.md:301: The index holds 301 lines, and a skill's index holds 300 at most. — fix: Bring the index within its allowance without dropping what is true and needed: move its depth to a reference under the skill's `references/`, or say it in fewer words."
             ]
         );
         assert_eq!(
-            index_of(&[(99, 68), (1, 69), (200, 66)]),
+            index_of('a', &[(99, 68), (1, 69), (200, 66)]),
             [
                 "[GUIDE-002] .agents/skills/guides/SKILL.md:1: The index holds 5,001 tokens, four characters each, and a skill's index holds 5,000 at most. — fix: Bring the index within its allowance without dropping what is true and needed: move its depth to a reference under the skill's `references/`, or say it in fewer words."
             ]
@@ -325,10 +331,13 @@ mod tests {
     ///
     /// Scenario: the skill `guides` with an index of 301 lines, and a folder
     /// `drafts` of the skills that holds no index; a change against `main` of
-    /// a hub alone, then a change of a reference of `guides`.
+    /// a hub alone, then a change of a reference of `guides`, then a change
+    /// of a file of `drafts`.
     ///
     /// Expected behavior:
     /// - the change of the hub gives no finding;
+    /// - the change of the file of `drafts` gives none: a folder with no
+    ///   index has no allowance to pass;
     /// - the change of the reference gives one, at line 301 of the index of
     ///   `guides`.
     #[test]
@@ -359,6 +368,14 @@ mod tests {
         .collect();
 
         assert_eq!(hub, Vec::new());
+        assert_eq!(
+            findings(
+                &tree,
+                &change(".agents/skills/drafts/notes.md"),
+                &BTreeSet::new()
+            ),
+            Vec::new()
+        );
         assert_eq!(reference.len(), 1, "{reference:?}");
         assert!(reference[0].starts_with("[GUIDE-002] .agents/skills/guides/SKILL.md:301: "));
     }

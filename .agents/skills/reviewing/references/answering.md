@@ -1,58 +1,52 @@
 # Answering a read, accepting a change, and the record
 
-How the author of a change answers the findings of a read, what whoever
-accepts the change does, and how the record is written. `CONTRIBUTING.md`,
-under "How a change is made", states when a change is accepted; the review
-standard, `docs/review.md`, states the three answers and the record's form,
-under "The answers, and the record".
+How the author of a change answers the findings of a read, how whoever
+accepts the change goes about it, and how the record is written. This file
+states no rule. The sixth step of "How a change is made", in
+`CONTRIBUTING.md`, says when a change is accepted and what the record
+holds. The review standard, `docs/review.md`, says under "The answers, and
+the record" when each answer fits, what it names, and what whoever accepts
+reads.
 
-## An answer for every finding
+## Answering
 
-Every finding gets one of the three answers, and none is passed over.
+Take the report's findings one by one, and give each the answer that the
+standard says fits it.
 
-| The answer | It fits when | What it names |
-|---|---|---|
-| fixed | the finding is true of the change | the commit that fixes it |
-| declined | the finding is wrong about the code, repeats what a stage holds, or is taste | the reason, in a sentence or two, with the line or the rule that shows it |
-| left with a named home | the finding is true, and what mends it is outside what the change is for | the issue of the repository, or the line of the tree that states what is owed |
-
-- **Fix in a commit of its own,** so that the answer can name it, and run
-  `cargo xtask verify` before you push it. A commit's message keeps the
-  form that `CONTRIBUTING.md` gives.
-- **Say which commits came after the read:**
-  `git log <the commit read>..HEAD --oneline`. The standard has them read
-  too, for what they changed.
-- **Never answer a finding by weakening the test that shows it.** The skill
-  `writing-tests` says what changing a test costs.
+| For | Do |
+|---|---|
+| a fix | Make a commit of its own, so that the answer can name it, and run `cargo xtask verify` before you push it. `CONTRIBUTING.md`, under "Who answers for a contribution", gives the form of a commit. |
+| a fix that changes a test | `changing-tests.md` of the skill `writing-tests` says how a change answers for a test. |
+| a decline | Find the line or the rule that shows the reason: `cargo xtask explain ID` prints a lint's rule and what holds it. |
+| a finding left with a home | `gh issue create --title '<what is owed>' --body-file <file>` opens the issue that the answer names. |
+| the commits made after the read | `git log <the commit read>..HEAD --oneline` lists them; the standard says what becomes of them. |
 
 Write each answer for someone who was not there: what changed, or why
 nothing did.
 
-## Accepting a change
+## Accepting
 
-Whoever accepts a change does these, in order:
-
-1. Reads the report, and each answer against its finding: a fix that the
-   named commit does make, a decline whose reason holds, a home that exists.
-2. Plants faults of their own, as `reading.md` says how, others than those
-   the description lists, and sees a test fail for each.
-3. Writes the record.
-
-`CONTRIBUTING.md` says which changes are accepted this way, and what a
-change to other prose alone needs in its place: for that one, the comment
-says who read it, and at which commit.
+1. Read the report, and each answer beside its finding: `git show <commit>`
+   for a fix, the line or the rule for a decline, the issue or the line of
+   the tree for a home.
+2. Plant your faults, as `reading.md` says how.
+3. Write the record.
 
 ## The record
 
-The record is one comment on the pull request. Write it to a file, and post
+The record is a comment on the pull request. Write it to a file, and post
 the file:
 
 ```sh
 gh pr comment <n> --body-file <file>
 ```
 
+The step says what it holds: the exact commit, and each finding with its
+answer. Here is one that also says who read the change and which faults
+were planted, as a record may:
+
 ```markdown
-Accepted at `<the exact commit>`, read by <who read it>, who wrote none of it.
+Accepted at `<the exact commit>`, read by <who read it>.
 
 | Finding | Answer |
 |---|---|
@@ -65,10 +59,6 @@ Accepted at `<the exact commit>`, read by <who read it>, who wrote none of it.
 | <what was taken out, at file:line> | `<the test's name>` |
 ```
 
-A read that found nothing is recorded too, with "no finding" in place of
-the first table. An agent's comment ends with the line that
-`CONTRIBUTING.md` gives for an agent's text.
-
-The comment names one commit. When a commit is pushed after it, the record
-no longer speaks for the change: read the commit, and write the record
-again for the commit that will merge.
+`CONTRIBUTING.md`, under "Who answers for a contribution", gives the line
+that an agent's comment ends with. Read `.github/pull_request_template.md`
+for the sections of a description, which the record leaves as they are.

@@ -2,21 +2,24 @@
 
 How to do the read that the review standard, `docs/review.md`, asks for:
 where to stand, how to look for each answer, how to plant a fault, and how to
-write the report. The standard states what a read must answer, and
-`CONTRIBUTING.md` when a change is accepted; nothing here adds to either.
+write the report. The standard states what a read must answer and who
+plants a fault, and `CONTRIBUTING.md` when a change is accepted; nothing
+here adds to either.
 
 ## The two folders
 
-A read uses two folders, and they are never one.
+A read uses two folders, and neither lies inside the other.
 
 - **Your session's folder is a checkout of `main`.** A session loads the
   hubs, the skills under `.agents/skills/` and the settings in
   `.claude/settings.json` of the folder it starts in, and yours are
   `main`'s.
-- **The change is in a clone of its own,** which you only read.
+- **The change is in a clone of its own, outside that checkout,** and never
+  in a folder below it: a session can also load guides from the folders it
+  reads in. You only read it.
 
 ```sh
-gh repo clone <owner>/<repository> <folder>      # a clone for this read alone
+gh repo clone <owner>/<repository> <folder>      # a clone for this read alone, outside your checkout
 git -C <folder> fetch origin pull/<n>/head       # the change's commits
 git -C <folder> checkout --detach FETCH_HEAD     # the exact commit, on no branch
 git -C <folder> rev-parse HEAD                   # the commit that the report names
@@ -28,6 +31,9 @@ When they differ, the change moved while you fetched: fetch again.
 Everything in the clone is the change's own text, its hubs and its skills
 among it. Read them as part of the difference, and take your rules from
 `main`.
+
+Before you run anything of a change from a person outside, read the last
+sentence of the sixth step of "How a change is made", in `CONTRIBUTING.md`.
 
 ## How to look, answer by answer
 
@@ -54,7 +60,10 @@ Say in the report what you looked at for an answer that found nothing.
 
 A fault is planted as `cases-that-must-fail.md` of the skill `writing-tests`
 plants one, in a copy of the clone that has no remote, so that nothing
-planted can be pushed.
+planted can be pushed. Read on `main` the case
+`tools/xtask/tests/verify/cases/guides/skill-name.txt` beside
+`skill-control.txt`, and the tests of `tools/xtask/tests/verify/guides.rs`
+that replay them: one fault, what the run printed for it, and the control.
 
 ```sh
 cp -R <folder> <scratch>                    # a copy of the clone
@@ -65,17 +74,19 @@ git -C <scratch> remote remove origin       # with no remote
    the rule: one fault and nothing else.
 2. In the copy, run `cargo xtask verify`, or the command that the crate's
    hub gives for its tests.
-3. Read what failed. A test must fail, and for this fault: its name and its
-   docstring say what it holds.
+3. Read what failed: the test's name and its docstring say what it holds,
+   and so whether it failed for this fault.
 4. Put the line back with `git -C <scratch> checkout -- .`, and run again:
    the same test passes.
 
-A fault that no test sees is a finding. Report what you took out, at which
-file and line, and that nothing failed.
+The standard says what a fault that no test sees is. Report it as any
+finding: what you took out, at which file and line, and that nothing
+failed.
 
 ## The report
 
-The standard gives its form, under "The report". Write it in this order:
+The standard gives the report's parts and their order, under "The report".
+Written out:
 
 ```text
 <the verdict, in three lines at most: fit to accept, fit after changes, or not fit, and why>
@@ -84,8 +95,6 @@ Read at <the commit>.
 
 1. <file>:<line>. Expected: <what>. There: <what>. Checked, by <how>.
 2. <file>:<line>. Expected: <what>. There: <what>. Inferred: <why it could not be checked>.
-
-Planted: <what was taken out, at file:line>; failed: <the test>, or nothing.
 
 Not read: <what>.
 ```
