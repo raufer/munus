@@ -19,7 +19,7 @@ use serde_json::{Map, Number, Value};
 /// The head of a vector: its first line.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 pub struct Head {
-    /// The vector's name.
+    /// The vector's name, which is its file's name without `.jsonl`.
     pub vector: String,
     /// The model's test it was recorded from.
     #[serde(default)]

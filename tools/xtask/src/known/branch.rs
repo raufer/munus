@@ -196,6 +196,70 @@ pub fn at_base(
     Ok(texts)
 }
 
+/// Returns the text at `from` of each of `wanted` that the commit holds, as `(path, text)`, as
+/// [`at_base`] does, in two programs a batch where it runs one a path: `git ls-tree -l` gives
+/// each file's size, and one `git show` prints the files one after another, which the sizes
+/// split. It stands beside [`at_base`] for a caller that reads hundreds of files at once, as
+/// the stage `replay` reads the vectors a change records again: a program a path takes some
+/// 50 ms each.
+///
+/// # Errors
+///
+/// Returns a failure of `git` when it cannot read the commit, or when what `git show` printed
+/// is not as long as the sizes say.
+pub fn at_base_together(
+    system: &dyn System,
+    root: &Path,
+    from: &str,
+    wanted: &[&str],
+) -> Result<Vec<(String, String)>, ToolFailure> {
+    let mut texts = Vec::new();
+    for batch in batches(wanted, LINE / 2) {
+        let mut args = vec!["ls-tree", "-l", "-z", from, "--"];
+        args.extend_from_slice(batch);
+        let held = git(system, root, &args)?;
+        let sized: Vec<(&str, usize)> = held
+            .stdout
+            .split('\0')
+            .filter_map(|entry| {
+                let (meta, path) = entry.split_once('\t')?;
+                let mut fields = meta.split_whitespace();
+                let kind = fields.nth(1)?;
+                let size = fields.nth(1)?.parse().ok()?;
+                (kind == "blob").then_some((path, size))
+            })
+            .collect();
+        if sized.is_empty() {
+            continue;
+        }
+        let shown: Vec<String> = sized
+            .iter()
+            .map(|(path, _)| format!("{from}:./{path}"))
+            .collect();
+        let mut show = vec!["show"];
+        show.extend(shown.iter().map(String::as_str));
+        let printed = git(system, root, &show)?.stdout;
+        let mut at = 0;
+        for (path, size) in sized {
+            let Some(text) = printed.get(at..at + size) else {
+                return Err(ToolFailure::new(
+                    "git",
+                    &format!(
+                        "`git show` printed {} bytes of the files at `{from}`, fewer than `git ls-tree -l` gives them, `{path}` among them",
+                        printed.len()
+                    ),
+                    &format!(
+                        "Run `git show {from}:./{path}` in the repository to read the file, and correct what stops it"
+                    ),
+                ));
+            };
+            texts.push((path.to_owned(), text.to_owned()));
+            at += size;
+        }
+    }
+    Ok(texts)
+}
+
 /// Runs git at `root` and returns what it printed when it succeeded.
 fn git(system: &dyn System, root: &Path, args: &[&str]) -> Result<Output, ToolFailure> {
     let invocation = Invocation::new("git", args, root);

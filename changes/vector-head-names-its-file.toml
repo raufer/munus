@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["kit"]
+text = "A vector's head names it as its file does, and the replayer refuses a vector whose head names it otherwise."

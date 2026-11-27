@@ -16,6 +16,7 @@ use xtask::stages::graph::Graph;
 
 use crate::fake::{Answer, Fake, MANIFEST, Run, exits, run};
 
+mod floor;
 mod kit;
 mod objects;
 mod postgres;
@@ -23,6 +24,7 @@ mod pytest;
 mod reads;
 mod replay;
 mod rewrite;
+mod steps;
 mod switched;
 
 /// The tree's tool and the four stand-ins: `kernel`, `store` on it,

@@ -16,7 +16,7 @@
       "properties": {
         "vector": {
           "type": "string",
-          "description": "The vector's name."
+          "description": "The vector's name, which is its file's name without `.jsonl`."
         },
         "scenario": {
           "type": [
