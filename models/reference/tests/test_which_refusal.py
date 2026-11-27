@@ -523,3 +523,113 @@ def test_an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_
         S.answer(w, "cy", asked, as_seat=("runner", "cy"))
     assert of_ask.value.code == "not_asked"
     assert S.read(of_ask.value.world, {"hold": runner}) == lapsed
+
+
+def test_a_selections_capacity_comes_before_what_it_is_about_then_its_seats_then_its_copies():
+    """A send to a selection that breaks two neighbouring checks of what it states is refused by the first: its
+    capacity, what it is about, its repeated seats, its size against the line on selections, then its copies.
+
+    Scenario: ana, bo and cy attend their agents' seats, under the owner's line of one seat on a selection, and ana
+    sends bo a task; then ana sends to `agent/bo` and `agent/cy` in a capacity it does not hold and about that task; to
+    `agent/bo` twice about that task; to `agent/bo` twice stating two copies; and to `agent/bo` and `agent/cy` stating
+    two copies (§6.7: `selections`, how many seats one selection may name; §8.1, "Which refusal": the lookups, a
+    capacity among them, before the act's shape; for a selection, what it is about, its repeated seats, its size, then
+    any copies other than one that it states).
+
+    Expected behavior:
+    - the four are refused `capacity_ended`, `about_on_a_selection`, `selection_repeats` and `selection_cap`.
+    """
+    w, _ = space(selections=1)
+    w, t = S.send(w, "ana", ANA, BO, "a task")
+    assert [code(S.send, w, "ana", ANA, to, "x", **stated) for to, stated in (
+        ([BO, CY], {"capacity": "b99", "about": t}), ([BO, BO], {"about": t}), ([BO, BO], {"copies": 2}),
+        ([BO, CY], {"copies": 2}))] == ["capacity_ended", "about_on_a_selection", "selection_repeats", "selection_cap"]
+
+
+def test_a_joined_messages_copies_come_before_a_sends_own_and_no_copies_before_its_line():
+    """A message that joins a task and states no copies is refused for joining with copies, and a send of no copies
+    under a line for its copies, before its line.
+
+    Scenario: ana, bo and cy attend their agents' seats, and ana sends bo a task; then ana sends bo a message about
+    that task stating no copies; and ana sends the review seat no copies under the line `k_of_n(3)` (§8.1, "Which
+    refusal": a joined message, which opens no task, checks the copies or the line it states after its lookups; a send
+    to one seat checks its copies, then its line).
+
+    Expected behavior:
+    - the two are refused `joined_takes_no_copies` and `no_copies`.
+    """
+    w, _ = space()
+    w, t = S.send(w, "ana", ANA, BO, "a task")
+    assert [code(S.send, w, "ana", ANA, BO, "x", about=t, copies=0),
+            code(S.send, w, "ana", ANA, SEAT, "x", copies=0, line={"n": 3})] == ["joined_takes_no_copies", "no_copies"]
+
+
+def test_an_addition_is_refused_for_what_it_names_before_whose_it_is():
+    """An addition to a set of copies by another principal than its sender is refused for the set, before its author.
+
+    Scenario: ana, bo and cy attend their agents' seats, and bo's and cy's seats hold the review seat; ana sends two
+    copies there under the line `all`; cy adds `agent/bo` to their set by an `ask` naming it (§8.1, "Which refusal":
+    after the seat, the lookups, what the act names among them, then the rest of step 5; the table of the checks of an
+    addition to an ask).
+
+    Expected behavior:
+    - the addition is refused `not_an_ask`, not `not_owed`.
+    """
+    w, _ = space()
+    w, s = S.send(w, "ana", ANA, SEAT, "two looks", copies=2, line={"n": "all"})
+    assert code(S.ask, w, "cy", CY, add_to=s, members=[BO]) == "not_an_ask"
+
+
+def test_an_addition_looks_up_what_it_names_and_each_member_before_whose_ask_it_is_and_before_its_close():
+    """An addition is refused for a lookup that missed, the id it names or a member it adds, before it is refused for
+    whose ask it is or for the ask's close.
+
+    Scenario: ana, bo and cy attend their agents' seats; ana asks bo, expecting bo and cy under `all`. cy, who did not
+    ask, adds `agent/bo` to `s99`, an id that names nothing. Then `di`, a principal's name and no seat, and `agnet/di`,
+    a seat of a role not declared, are each added to ana's ask three times: by ana; by cy; and by ana again, once ana
+    has canceled the ask (§4.7: what is added to an ask is a seat; §6.6; §8.1, "Which refusal": after the seat, any
+    lookup the act needs, an address or a name among them, then the rest of step 5; the table of the checks of an
+    addition to an ask).
+
+    Expected behavior:
+    - cy's addition to `s99` is refused `no_such_fact`, not `not_owed`;
+    - ana's two additions to its open ask are refused `undeclared`: `di` by its name, with no nearest name, and
+      `agnet/di` by its role, with the nearest name `agent`;
+    - cy's two are refused the same way, not `not_owed`;
+    - ana's two to the ask it has canceled are refused the same way, not `closed`;
+    - the canceled ask still expects bo and cy.
+    """
+    def missed(world, principal, seat):
+        met = []
+        for member in ("di", ("agnet", "di")):
+            with pytest.raises(Refused) as r:
+                S.ask(world, principal, seat, add_to=s, members=[member])
+            met.append((r.value.code, r.value.details["name"], r.value.details["candidates"]))
+        return met
+    w, _ = space()
+    w, s = S.ask(w, "ana", ANA, BO, "agree?", expected=[BO, CY], line={"n": "all"})
+    assert code(S.ask, w, "cy", CY, add_to="s99", members=[BO]) == "no_such_fact"
+    lookups = [("undeclared", "di", []), ("undeclared", "agnet", ["agent"])]
+    assert missed(w, "ana", ANA) == lookups
+    assert missed(w, "cy", CY) == lookups
+    closed = S.cancel(w, "ana", s, as_seat=ANA)
+    assert missed(closed, "ana", ANA) == lookups
+    assert S.read(closed, {"set": s})["expected"] == [BO, CY]
+
+
+def test_a_plans_capacity_comes_after_its_seat_and_before_its_turn():
+    """A plan of a send to a selection that breaks two neighbouring checks made when it is made is refused by the first:
+    the seat it is made as, its capacity, then its turn.
+
+    Scenario: ana, bo and cy attend their agents' seats; ana plans a send to the selection of `agent/cy` in the
+    capacity `b99`, an id that names nothing: once as `agent/bo`, a seat ana does not attend; and once as its own seat,
+    naming a turn it has not pulled (§8.1, "Which refusal": a plan of a send is refused at its first refusal among the
+    checks made when it is made: its seat, its capacity, its parent and turn).
+
+    Expected behavior:
+    - the plan made as `agent/bo` is refused `not_holder`, not `capacity_ended`;
+    - the plan made as `agent/ana` is refused `capacity_ended`, not `no_such_turn`.
+    """
+    w, _ = space()
+    assert [code(S.send, w, "ana", seat, [CY], "planned", plan=True, capacity="b99", **more)
+            for seat, more in ((BO, {}), (ANA, {"turn": "none-such"}))] == ["not_holder", "capacity_ended"]

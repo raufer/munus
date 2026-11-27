@@ -160,7 +160,8 @@ def _():
         outcome(lambda: S.send(w, "bo", BO, CY, "z"))
 
 
-@case("each act on a task that has closed, by its former custodian or its sender", "§4.5, §8.1")
+@case("each act on a task that has closed and is no copy under a line, by its former custodian or its sender",
+      "§4.5, §8.1")
 def _():
     w, t = S.send(space(), "ana", ANA, BO, "x")
     w, _ = S.take(w, "bo", t, as_seat=BO)

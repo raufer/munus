@@ -8,6 +8,7 @@ from kernel import door as D, holds as H, meters as M, surface as S, tasks as T
 from kernel.entry import brief
 from kernel.props import check
 from kernel.world import Refused, World
+from record.walk import NO_LINES
 from seats import seat_of, set_lines
 
 K1, K2, K3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")
@@ -545,3 +546,43 @@ def test_a_sends_declared_holds_no_budget_which_is_its_tasks():
     assert [e for e in w.entries if e["act"] == "send"][-1]["declared"] == [BO]
     assert S.read(w, {"budget": t, "meter": "money"}) == dict(amount=5, drawn_on=None, allotted=0, used=0, left=5,
                                                               overrun=False)
+
+
+def test_at_a_sets_close_each_copys_overrun_follows_its_own_end():
+    """Where a set's close ends two copies whose endings each pass a budget, each overrun is recorded right after the
+    end of the copy that passed it: the first before the close, the second after the end the close makes.
+
+    Scenario: under no line of §6.7, `review/space` of two places, held by p1 and p2; ana sends bo R with a budget of 10
+    in money and 10 in tokens; bo takes R and pulls it in turn `work`, and in that turn sends two copies to
+    `review/space` under the line `one`, 5 of each for each; p1 takes the first copy and records a cost of 7 in money
+    against it, p2 takes the second and records 11 in tokens against it; then p1 answers the first (§1.5: where the
+    ending of a task passes budgets, an overrun is recorded at each, right after the entry that records the ending, and
+    once for each budget and meter; §4.7: the line met, the set closes and its other copy is canceled).
+
+    Expected behavior:
+    - the answer's step records, in order, the answer, the first copy's end, the overrun at R in money, the set's
+      close, the second copy's end, and the overrun at R in tokens.
+    """
+    review, k1, k2 = ("review", "space"), ("agent", "k1"), ("agent", "k2")
+    w = S.space(**NO_LINES)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", eligible="any", places=2)
+    for p, k in (("ana", "ana"), ("bo", "bo"), ("p1", "k1"), ("p2", "k2")):
+        w, _ = S.take(w, p, "agent", k)
+    for p, k in (("p1", "k1"), ("p2", "k2")):
+        w, _ = S.take(w, p, "review", "space", as_seat=("agent", k))
+    w, r = S.send(w, "ana", ANA, BO, "a task with 10 of each", budget={"money": 10, "tokens": 10})
+    w, _ = S.take(w, "bo", r, as_seat=BO)
+    w = S.pull(w, "bo", BO, "work", fetch=[r])
+    w, s = S.send(w, "bo", BO, review, "two parts of 5 of each", copies=2, line={"n": 1}, turn="work",
+                  budget={"money": 5, "tokens": 5})
+    c1, c2 = w.sets[s]["copies"]
+    w, _ = S.take(w, "p1", c1, as_seat=k1)
+    w, _ = S.take(w, "p2", c2, as_seat=k2)
+    w = S.witness(w, "p1", k1, c1, meter="money", amount=7)
+    w = S.witness(w, "p2", k2, c2, meter="tokens", amount=11)
+    before = len(w.entries)
+    w = S.answer(w, "p1", c1, as_seat=k1)
+    assert [brief(e) for e in w.entries[before:]] == [
+        ("answer", c1, "answer"), ("end", c1, "completed"), ("overrun", r, "money"), ("close", s, "completed"),
+        ("end", c2, "canceled"), ("overrun", r, "tokens")]

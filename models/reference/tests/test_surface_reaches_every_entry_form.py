@@ -75,7 +75,7 @@ def judged(on_silence="stop", wait=60, aim="send"):
 
 
 def runs():
-    r = dict(CODES.scenarios())
+    r = {code: run for code, run in CODES.scenarios().items() if code not in CODES.misstated()}
 
     def life_of_a_task():
         w, t = held(space())
@@ -312,6 +312,13 @@ def runs():
         d = [x["digest"] for k, x in w.judged["waits"].items() if k[0] == "log"][0]
         return S.witness(w, "cy", CY, kind="safe", digest=d, belief=0.1, by="m1")
     r["a_judged_clause_in_log"] = a_judged_clause_in_log
+
+    def a_cancel_naming_the_message_of_a_set():
+        w = space()
+        w, s = S.send(w, "ana", ANA, REVIEW, "two", copies=2, line={"n": 2})
+        return S.cancel(w, "ana", w.sets[s]["message"], as_seat=ANA)
+    r["a_cancel_naming_the_message_of_a_set"] = a_cancel_naming_the_message_of_a_set
+    r.update(CODES.misstated())                    # last, so that each run above keeps its place in the kit
     return r
 
 
