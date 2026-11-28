@@ -10,7 +10,7 @@ use crate::context::Context;
 use crate::finding::{Code, Finding, Outcome, ToolFailure};
 use crate::stage::Decision;
 use crate::stage::junit::{self, Failed};
-use crate::system::{Invocation, Output, RunError, System};
+use crate::system::{Invocation, Output, System};
 
 /// How to install cargo, which every cargo command needs.
 pub const CARGO_INSTALL: &str =
@@ -45,10 +45,7 @@ impl Tool {
     pub fn launch(&self, system: &dyn System, invocation: &Invocation) -> Result<Output, Outcome> {
         system.run(invocation).map_err(|error| {
             let program = invocation.name();
-            let message = match error {
-                RunError::NotFound => format!("The program `{program}` was not found on `PATH`."),
-                RunError::Refused(why) => format!("The program `{program}` could not start: {why}"),
-            };
+            let message = error.sentence(&program);
             let install = if program == "cargo" && self.name != "cargo" {
                 CARGO_INSTALL
             } else {

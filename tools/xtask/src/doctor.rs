@@ -21,7 +21,7 @@
 use crate::context::Context;
 use crate::finding::lints::House;
 use crate::finding::{Finding, Outcome, ToolFailure};
-use crate::system::{Invocation, RunError, System};
+use crate::system::{Invocation, System};
 use pins::ENGINES;
 
 mod fix;
@@ -370,18 +370,8 @@ fn compare(
     let invocation = tool.asks(context, system, pin);
     let output = match system.run(&invocation) {
         Ok(output) => output,
-        Err(RunError::NotFound) => {
-            let message = format!(
-                "The program `{}` was not found on `PATH`.",
-                invocation.program
-            );
-            return Outcome::failed(ToolFailure::new(name, &message, &tool.install(pin)));
-        }
-        Err(RunError::Refused(why)) => {
-            let message = format!(
-                "The program `{}` could not start: {why}",
-                invocation.program
-            );
+        Err(error) => {
+            let message = error.sentence(&invocation.program);
             return Outcome::failed(ToolFailure::new(name, &message, &tool.install(pin)));
         }
     };

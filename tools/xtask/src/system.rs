@@ -7,18 +7,22 @@
 //! [`OsSystem`] is the machine itself. The crate's tests pass a fake, so that
 //! no test starts a program, touches a file or reads the time.
 //!
-//! A program run to a deadline is started in a process group of its own,
-//! which Unix alone has: the tool runs on Unix and nowhere else.
+//! A program run to a deadline is killed at it with every program it
+//! started where the system gives a process group, which is on Unix;
+//! elsewhere the one program is ended (`system/deadline.rs`).
 //!
 //! The tool starts ast-grep, the parser of its structural scans, one way
 //! alone: [`Invocation::parser`]. The stage `ast-grep` finds what could
 //! still change what it reads (`rules/parser.rs`), and the structural rules
 //! `parser-start`, `parser-name` and `parser-program` a start of it that goes
-//! another way.
+//! another way. The hooks and the reader of the changed set start git one
+//! way alone too, [`Invocation::git`], which only asks (`system/git.rs`).
 
 mod deadline;
+mod git;
 mod lock;
 
+pub use git::OPTIONAL_LOCKS;
 pub use lock::Lock;
 
 use std::io;
@@ -198,13 +202,25 @@ pub enum RunError {
     Refused(String),
 }
 
+impl RunError {
+    /// Returns the sentence that says `program` did not start, and why: the
+    /// tool's one wording of it.
+    #[must_use]
+    pub fn sentence(&self, program: &str) -> String {
+        match self {
+            Self::NotFound => format!("The program `{program}` was not found on `PATH`."),
+            Self::Refused(why) => format!("The program `{program}` could not start: {why}"),
+        }
+    }
+}
+
 /// Names how a program run to a deadline ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ended {
     /// It ended by itself: what it left behind.
     Exited(Output),
-    /// The deadline came first, and it was killed with every program it
-    /// started: what it had printed until then.
+    /// The deadline came first, and it was killed: what it had printed
+    /// until then.
     Cut(Output),
 }
 
@@ -263,9 +279,9 @@ pub trait System: Sync {
     }
 
     /// Runs a program until it ends or the clock reaches `deadline`. At the
-    /// deadline it kills the program with every program it started, and
-    /// returns what was printed until then. By default the program runs to
-    /// its end.
+    /// deadline it kills the program, with every program it started where
+    /// the system gives a process group, and returns what was printed until
+    /// then. By default the program runs to its end.
     ///
     /// # Errors
     ///

@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A program run to a deadline, and killed at it with every program it
-//! started.
+//! A program run to a deadline, and killed at it.
 //!
-//! The program is started in a process group of its own, so that one signal
-//! to the group ends it with its children: a build that outlived the hook
-//! that started it would keep the build folder's lock against the next
-//! command. The group is killed by the program `kill`, since the standard
-//! library signals one process and never a group.
+//! On Unix the program is started in a process group of its own, so that
+//! one signal to the group ends it with every program it started: a build
+//! that outlived the hook that started it would keep the build folder's
+//! lock against the next command. The group is killed by the program
+//! `kill`, since the standard library signals one process and never a
+//! group.
+//!
+//! Elsewhere the standard library gives no group, so the program is started
+//! as any other is, and at the deadline it alone is ended, by Windows's own
+//! `taskkill`: what it started may live on. The tool builds wherever it
+//! built before; only the reach of the kill differs.
 //!
 //! The wait and the kill are written over [`Started`], which a test gives
-//! without a process: the test holds that the group is killed when the wait
-//! runs out, and not when the program ends in time.
+//! without a process: the test holds that the kill comes when the wait runs
+//! out, and not when the program ends in time.
 
 use std::io::Read;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
@@ -43,7 +49,7 @@ pub(super) trait Started {
     /// Waits at most `left` for the program's end.
     fn ended_within(&mut self, left: Duration) -> Waited;
 
-    /// Kills the program with every program of its group.
+    /// Kills the program, with every program of its group where it has one.
     fn kill(&mut self);
 
     /// Returns what it has printed so far: standard output, then standard
@@ -51,8 +57,8 @@ pub(super) trait Started {
     fn printed(&self) -> (String, String);
 }
 
-/// Waits at most `left` for `started` to end, and kills its group when it
-/// has not.
+/// Waits at most `left` for `started` to end, and kills it when it has
+/// not.
 pub(super) fn wait(started: &mut dyn Started, left: Duration) -> Ended {
     match started.ended_within(left) {
         Waited::Ended(code) => {
@@ -65,8 +71,8 @@ pub(super) fn wait(started: &mut dyn Started, left: Duration) -> Ended {
         }
         Waited::Running => started.kill(),
     }
-    // The group's end is waited for, so that none of it still holds the
-    // build folder's lock when the caller goes on.
+    // The end of what was killed is waited for, so that none of it still
+    // holds the build folder's lock when the caller goes on.
     let _ = started.ended_within(GRACE);
     let (stdout, stderr) = started.printed();
     Ended::Cut(Output {
@@ -76,15 +82,33 @@ pub(super) fn wait(started: &mut dyn Started, left: Duration) -> Ended {
     })
 }
 
-/// Returns the arguments of `kill` that end every program of `group`.
-fn killer(group: u32) -> [String; 3] {
-    ["-KILL".to_owned(), "--".to_owned(), format!("-{group}")]
+/// The program that ends what was started: `kill` on Unix, which reaches a
+/// group.
+#[cfg(unix)]
+const KILL: &str = "kill";
+
+/// The program that ends what was started: elsewhere, Windows's own, which
+/// is given the one program.
+#[cfg(not(unix))]
+const KILL: &str = "taskkill";
+
+/// Returns the arguments of `kill` that end every program of the group
+/// `id`.
+#[cfg(unix)]
+fn killer(id: u32) -> [String; 3] {
+    ["-KILL".to_owned(), "--".to_owned(), format!("-{id}")]
 }
 
-/// A program of the machine, in a process group of its own.
+/// Returns the arguments of `taskkill` that end the program `id`.
+#[cfg(not(unix))]
+fn killer(id: u32) -> [String; 3] {
+    ["/F".to_owned(), "/PID".to_owned(), id.to_string()]
+}
+
+/// A program of the machine: on Unix, in a process group of its own.
 pub(super) struct Process {
-    /// The group's id, which is the program's own.
-    group: u32,
+    /// The program's id, which on Unix is its group's too.
+    id: u32,
     /// Gives the program's exit code once it has ended.
     ended: mpsc::Receiver<Option<i32>>,
     /// Gives one value for each of the two streams once it is closed.
@@ -96,15 +120,16 @@ pub(super) struct Process {
 }
 
 impl Process {
-    /// Starts `command` in a group of its own, with no standard input, and
-    /// reads what it prints as it prints it.
+    /// Starts `command`, on Unix in a group of its own, with no standard
+    /// input, and reads what it prints as it prints it.
     ///
     /// # Errors
     ///
     /// Returns the system's reason when the program could not start.
     pub(super) fn start(mut command: Command) -> std::io::Result<Self> {
+        #[cfg(unix)]
+        command.process_group(0);
         command
-            .process_group(0)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -117,7 +142,7 @@ impl Process {
         if let Some(pipe) = child.stderr.take() {
             drain(pipe, Arc::clone(&err), done);
         }
-        let group = child.id();
+        let id = child.id();
         let (sent, ended) = mpsc::channel();
         thread::spawn(move || {
             let code = child.wait().ok().and_then(|status| status.code());
@@ -125,7 +150,7 @@ impl Process {
             let _ = sent.send(code);
         });
         Ok(Self {
-            group,
+            id,
             ended,
             drained,
             out,
@@ -171,10 +196,10 @@ impl Started for Process {
     }
 
     fn kill(&mut self) {
-        // A `kill` that cannot start leaves the group running; the wait
+        // A kill that cannot start leaves the program running; the wait
         // that follows then runs out, and the caller is told of a cut run.
-        let _ = Command::new("kill")
-            .args(killer(self.group))
+        let _ = Command::new(KILL)
+            .args(killer(self.id))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -188,7 +213,9 @@ impl Started for Process {
 
 #[cfg(test)]
 mod tests {
-    use super::{Ended, GRACE, Output, Started, Waited, killer, wait};
+    #[cfg(unix)]
+    use super::killer;
+    use super::{Ended, GRACE, Output, Started, Waited, wait};
     use std::time::Duration;
 
     /// A program made for a test: it ends in time or never by itself, and
@@ -252,15 +279,15 @@ mod tests {
     /// what it printed is returned as cut.
     ///
     /// Scenario: a made program that never ends by itself, given 90 seconds,
-    /// having printed a line on each stream; and the arguments of `kill` for
-    /// the group 4242.
+    /// having printed a line on each stream; and, on Unix, the arguments of
+    /// `kill` for the group 4242.
     ///
     /// Expected behavior:
     /// - the wait returns it as cut, with no exit code and both lines;
     /// - it is killed once, and waited for twice: the 90 seconds, then the
     ///   time a killed group is given to end;
-    /// - `kill` is given `-KILL`, `--` and `-4242`, the group and not the
-    ///   one program.
+    /// - on Unix, `kill` is given `-KILL`, `--` and `-4242`, the group and
+    ///   not the one program.
     #[test]
     fn a_program_still_running_at_its_deadline_is_killed_with_its_group() {
         let mut made = Made {
@@ -281,6 +308,7 @@ mod tests {
         );
         assert_eq!(made.killed, 1);
         assert_eq!(made.waits, [Duration::from_secs(90), GRACE]);
+        #[cfg(unix)]
         assert_eq!(killer(4242), ["-KILL", "--", "-4242"]);
     }
 }
