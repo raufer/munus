@@ -258,9 +258,10 @@ fn a_push_that_names_no_branch_is_refused_while_main_is_checked_out() {
 
 /// A command aimed at another repository passes.
 ///
-/// Scenario: on the branch `wt/x`, refused commands aimed elsewhere: typed
-/// in a folder outside the checkout; after a `cd` that leaves it, and after
-/// one to a folder that a variable names; with `git -C` and `--git-dir` to
+/// Scenario: on the branch `wt/x`, refused commands aimed elsewhere: a push,
+/// a merge and an approval typed in a folder outside the checkout; the same
+/// after a `cd` that leaves it, and after one to a folder that a variable
+/// names; with `git -C` and `--git-dir` to
 /// another place; a merge and an approval with `--repo`, `GH_REPO` and an
 /// endpoint of another repository; and a push to `main` of a remote whose
 /// address is a fork's, by its name and as `origin`.
@@ -278,12 +279,20 @@ fn a_command_aimed_at_another_repository_passes() {
             exits(0, "https://github.com/someone/munus.git\n"),
         )
     };
-    let outside = Machine::on_branch("").given(&typed_in("git push --force", "/elsewhere/clone"));
-    assert_eq!(hook("shell", &outside), Vec::<String>::new());
+    for command in [
+        "git push --force",
+        "gh pr merge 12",
+        "gh pr review 12 --approve",
+    ] {
+        let outside = Machine::on_branch("").given(&typed_in(command, "/elsewhere/clone"));
+        assert_eq!(hook("shell", &outside), Vec::<String>::new(), "{command}");
+    }
     let elsewhere = [
         "cd /elsewhere/clone && git push --force",
         "cd \"$CLONE\" && git push --force",
         "cd .. && git push --force",
+        "cd /elsewhere/clone && gh pr merge 12",
+        "cd \"$CLONE\"; gh pr review 12 --approve",
         "git -C /elsewhere/clone push --force",
         "git -C ../other push origin main",
         "git --git-dir=/elsewhere/clone/.git push --force",
