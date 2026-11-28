@@ -423,3 +423,57 @@ fn a_green_ci_ok_of_another_workflow_or_of_a_run_by_hand_does_not_stand_in() {
         assert!(!fake.ran(key::MERGE), "{runs}");
     }
 }
+
+/// A run that no pull request started never answers for the head, whatever its event and whichever started last.
+///
+/// Scenario: the machine on which the pull request merges, whose head holds
+/// four completed runs of `ci.yml`, each with a `ci-ok` that passed, and no
+/// run that a pull request started: one of a push, one of the schedule, one
+/// started by hand, and one whose event, `merge_group`, the tool does not
+/// know. What varies is which of the four started last.
+///
+/// Expected behavior:
+/// - each exits 1 with one finding at the workflow that says `ci-ok` has not
+///   run on the head, with the command that watches the pull request's
+///   checks;
+/// - no run's jobs are read;
+/// - none is merged.
+#[test]
+fn a_run_that_no_pull_request_started_never_answers_whatever_its_event() {
+    let events = ["push", "schedule", "workflow_dispatch", "merge_group"];
+    for last in events {
+        let mut fake = landable();
+        let mut runs = String::new();
+        for (id, event) in (201_u64..).zip(events) {
+            let started = if event == last {
+                "13:00:00"
+            } else {
+                "12:00:00"
+            };
+            runs.push_str(&a_run(
+                id,
+                "ci",
+                event,
+                started,
+                "completed",
+                Some("success"),
+            ));
+            fake = fake.answering(&format!("actions/runs/{id}/jobs"), exits(0, JOBS_GREEN));
+        }
+        let fake = fake.answering(key::RUNS, exits(0, &runs));
+
+        let run = run(LAND, &fake);
+
+        assert_eq!(run.exit, Exit::Findings, "{last}");
+        assert_eq!(
+            run.out,
+            [refusal(
+                PLACE,
+                &format!("`ci-ok` has not run on the head `{HEAD}` of the pull request #12."),
+                "Wait for the pull request's run to start: `gh pr checks 12 --watch`."
+            )]
+        );
+        assert!(!fake.ran("/jobs?filter=latest"), "{last}");
+        assert!(!fake.ran(key::MERGE), "{last}");
+    }
+}

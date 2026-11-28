@@ -71,9 +71,11 @@ cargo xtask land <n> --message <file>             # merges, or refuses with the 
   request, and GitHub refuses the rest.
 - Never rebase or force-push a branch that has been pushed: a read names
   commits, and a rebase leaves it naming none.
-- Never edit the title or the description while `ci-ok` runs, or after it
-  passed, and never write the record there: the edit cancels the run in
-  flight and starts another, and the head is then not green.
+- Never edit the title or the description while a run of `ci-ok` is going,
+  and never write the record there: an edit cancels the run in flight and
+  starts another. Where the title must be corrected, do it before the
+  record and the last wait, and wait for the run it starts, as `landing.md`
+  says.
 - Never merge by hand what `land` refuses. Its refusal names the move; a
   merge by hand skips every check that was left.
 - Never run `land` from the change's own branch: it would be the change's
