@@ -209,7 +209,8 @@ fn each_refusal_is_read_as_git_and_gh_read_the_command_whatever_its_form() {
 /// every way of skipping git's hooks.
 ///
 /// Scenario: on the branch `wt/x`, commands that hold a refused word and
-/// are no refused command: a dry run, a deletion of another branch, a
+/// are no refused command: a dry run, a forced fetch of `main`, which is no
+/// push, a deletion of another branch, a
 /// message that names a forced push to `main`, a branch whose name opens
 /// with `main`, the workflow started on `main`, the landing command, a
 /// merge of `main` into the branch, a comment and a request for changes, a
@@ -241,6 +242,7 @@ fn beside_each_refusal_the_lines_that_differ_by_a_word_pass() {
         "gh workflow run ci.yml --ref main",
         "cargo xtask land 12 --message /m/message.txt",
         "git merge origin/main",
+        "git fetch --force origin main",
         "git switch main && git pull --ff-only",
         "gh pr ready 12",
         "gh pr comment 12 --body-file /m/record.md",

@@ -250,3 +250,34 @@ fn the_line_of_a_tool_older_than_its_sources_counts_in_the_6_000_characters() {
     );
     assert!(old.join("\n").chars().count() <= 6_000);
 }
+
+/// A list of hubs too long to name is cut at the 6,000 characters.
+///
+/// Scenario: a branch that changes one file in each of 400 folders, each
+/// with a hub whose one rule holds 6,000 characters, so that every hub is
+/// left out and the line that names them all would alone pass the bound.
+///
+/// Expected behavior:
+/// - the text holds 6,000 characters exactly: it is cut at the bound;
+/// - it opens with the opening line and the line that names the first hubs.
+#[test]
+fn a_list_of_hubs_too_long_to_name_is_cut_at_the_6_000_characters() {
+    let long = hub(&[&"a".repeat(6_000)]);
+    let tracked = (100..500)
+        .map(|at| format!("M\0d{at}/x.rs\0"))
+        .collect::<Vec<_>>()
+        .concat();
+    let machine = (100..500).fold(Machine::on_branch(&tracked), |machine, at| {
+        machine.with_file(&format!("d{at}/AGENTS.md"), &long)
+    });
+
+    let printed = hook("start", &machine);
+
+    assert_eq!(printed.join("\n").chars().count(), 6_000);
+    assert_eq!(printed.first().map(String::as_str), Some(OPENING));
+    assert_eq!(
+        printed.get(2).map(|line| line
+            .starts_with("Not shown, past 6000 characters: `d100/AGENTS.md`, `d101/AGENTS.md`, ")),
+        Some(true)
+    );
+}
