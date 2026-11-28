@@ -26,6 +26,20 @@ pub enum Base {
     Given(String),
 }
 
+/// Returns whether `text` is a commit's full id as git and GitHub write
+/// one: forty hexadecimal characters, in lower case. It is the one test of
+/// a full id: the workflows' shape asks it of the commit an action is pinned
+/// by, and `cargo xtask land` of every id that GitHub gives and of the id a
+/// record names, and each needs this rule and no wider one, since an id is
+/// compared with what git prints.
+#[must_use]
+pub fn full_id(text: &str) -> bool {
+    text.len() == 40
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
 /// Reads the changed set of the repository at `root` against `base`.
 ///
 /// # Errors

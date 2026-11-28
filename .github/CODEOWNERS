@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-# The held paths: a change to any of them waits for its owner's review, which
-# the rule for `main` requires. Everything else needs no owner's approval; when
-# a change is accepted is `CONTRIBUTING.md`'s to say. The last matching line
+# The held paths: a change to any of them that someone other than its owner
+# opens waits for that owner's approval, which the rule for `main` requires; a
+# change that the owner's own account opens is asked for none, as
+# `GOVERNANCE.md` says. Everything else needs no owner's approval; when a
+# change is accepted is `CONTRIBUTING.md`'s to say. The last matching line
 # wins.
 
 # The specification, the models, its oracle, and the vectors recorded from them.

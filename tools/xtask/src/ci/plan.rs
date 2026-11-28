@@ -8,7 +8,7 @@
 //! | `verify` | on a pull request and on a push to `main` |
 //! | `advisories` | on the schedule, and on a change to a manifest, the lockfile or `deny.toml`, or to the site's manifest or lockfile |
 //! | `rules` | on the schedule: it holds the rules of `main`, which no change moves |
-//! | `walk` | on a run started by hand on `main` alone: it walks the reference model and the kernel from seeds no run used before, and is started when the kernel has changed |
+//! | `walk` | on a run started by hand on `main` alone: it walks the reference model and the kernel from seeds no run used before, and `cargo xtask land` starts it once it has merged a change to what is walked |
 //! | `kept` | on a pull request, whatever it changes: it holds that every test the base's runners run, the change's run ([`super::kept`]) |
 //!
 //! A run started by hand (`workflow_dispatch`) is planned as the schedule's,

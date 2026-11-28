@@ -6,9 +6,11 @@
 //!
 //! - the check `ci-ok` is required, from GitHub Actions' own app alone, and a
 //!   branch is up to date with `main` before it merges;
-//! - a pull request is reviewed by the code owners of what it touches, which
-//!   holds `.github/` and the tool: on a pull request GitHub runs the pull
-//!   request's own workflow, and a change to the gate waits for its owner;
+//! - a pull request that someone other than a code owner of what it touches
+//!   opens needs that owner's approval, which holds `.github/` and the tool:
+//!   on a pull request GitHub runs the pull request's own workflow, and such
+//!   a change to the gate waits for its owner; a change that the owner's own
+//!   account opens is asked for no approval, as `GOVERNANCE.md` says;
 //! - the history of `main` stays linear, and `main` is neither forced nor
 //!   deleted.
 //!

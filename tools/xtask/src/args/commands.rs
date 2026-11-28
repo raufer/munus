@@ -11,7 +11,7 @@
 
 // Taken from the parent, which imports them for `Command`, so that the two
 // modules hold one list of them.
-use super::{Base, Command, Format, Mode, Scope, ToolFailure, Tools, ci};
+use super::{Base, Command, Format, Mode, Scope, ToolFailure, Tools, ci, land};
 
 /// Holds one command as `cargo xtask` reads it and lists it: its word, what
 /// it takes, what it does, and its reader.
@@ -49,9 +49,9 @@ pub const COMMANDS: &[Listed] = &[
     },
     Listed {
         word: "doctor",
-        takes: "[--release] [--format text|json|github]",
-        options: &["--release", "--format"],
-        does: "Checks each pinned tool against the version in use, or with `--release` the tools that the release alone runs.",
+        takes: "[--release | --land] [--format text|json|github]",
+        options: &["--release", "--land", "--format"],
+        does: "Checks each pinned tool against the version in use, or with `--release` the tools that the release alone runs, or with `--land` that the programs `land` runs start.",
         read: doctor_options,
     },
     Listed {
@@ -74,6 +74,13 @@ pub const COMMANDS: &[Listed] = &[
         options: &["--base", "--format"],
         does: "Judges each rule of the semantic tier over its labelled cases, or with `--base` asks perch every rule of the change's code, with perch's key, which only CI holds.",
         read: semantic_options,
+    },
+    Listed {
+        word: "land",
+        takes: "N --message FILE [--check] [--format text|json|github]",
+        options: &["--message", "--check", "--format"],
+        does: "Merges the pull request N by squash once its record names its head, `ci-ok` passed on that commit and it is up to date with `main`, or refuses with the move that clears it; `--check` merges nothing.",
+        read: land_options,
     },
 ];
 
@@ -111,6 +118,7 @@ impl Listed {
             all: false,
             mode: Mode::Write,
             tools: Tools::Verify,
+            message: None,
         };
         let mut words = rest.iter();
         while let Some(word) = words.next() {
@@ -136,7 +144,25 @@ impl Listed {
                     };
                 }
                 "--check" => given.mode = Mode::Check,
-                "--release" => given.tools = Tools::Release,
+                "--release" | "--land" => {
+                    let asked = if word == "--release" {
+                        Tools::Release
+                    } else {
+                        Tools::Land
+                    };
+                    if given.tools != Tools::Verify && given.tools != asked {
+                        return Err(self.refused("`--release` and `--land` exclude each other."));
+                    }
+                    given.tools = asked;
+                }
+                "--message" => {
+                    given.message = match words.next() {
+                        Some(file) if !file.is_empty() && !file.starts_with("--") => {
+                            Some(file.clone())
+                        }
+                        Some(_) | None => return Err(self.refused("`--message` is given no file.")),
+                    };
+                }
                 "--format" => {
                     given.format = match words.next().map(String::as_str) {
                         Some("text") => Format::Text,
@@ -171,6 +197,8 @@ struct Given {
     mode: Mode,
     /// Which tools to check.
     tools: Tools,
+    /// The file that holds a merge's message, when `--message` names one.
+    message: Option<String>,
 }
 
 /// Reads the options of `verify`.
@@ -234,8 +262,38 @@ fn semantic_options(listed: &Listed, rest: &[String]) -> Result<Command, ToolFai
     })
 }
 
+/// Reads the pull request's number and the options of `land`: one number,
+/// digits alone, before or after its options, and the message's file.
+fn land_options(listed: &Listed, rest: &[String]) -> Result<Command, ToolFailure> {
+    let (options, numbers) = apart(rest);
+    let given = listed.given(&options)?;
+    let number = match numbers.as_slice() {
+        [] => return Err(listed.refused("`land` is given no pull request's number.")),
+        [one] => one
+            .parse::<u64>()
+            .ok()
+            .filter(|_| one.chars().all(|c| c.is_ascii_digit()))
+            .ok_or_else(|| listed.refused(&format!("`{one}` is no pull request's number.")))?,
+        [_, second, ..] => return Err(listed.takes_no(second)),
+    };
+    let Some(message) = given.message else {
+        return Err(
+            listed.refused("`land` is given no `--message`, the file of the merge's message.")
+        );
+    };
+    Ok(Command::Land(land::Asked {
+        number,
+        message: message.into(),
+        act: match given.mode {
+            Mode::Write => land::Act::Merge,
+            Mode::Check => land::Act::Check,
+        },
+        format: given.format,
+    }))
+}
+
 /// Splits a command's words into its options, each with the word after
-/// `--format` or `--base`, and the other words.
+/// `--format`, `--base` or `--message`, and the other words.
 fn apart(rest: &[String]) -> (Vec<String>, Vec<&String>) {
     let mut options = Vec::new();
     let mut others = Vec::new();
@@ -246,7 +304,7 @@ fn apart(rest: &[String]) -> (Vec<String>, Vec<&String>) {
             continue;
         }
         options.push(word.clone());
-        if word == "--format" || word == "--base" {
+        if word == "--format" || word == "--base" || word == "--message" {
             options.extend(words.next().cloned());
         }
     }

@@ -27,6 +27,7 @@
 
 use serde_json::{Map, Value};
 
+use crate::changed::full_id;
 use crate::finding::Finding;
 use crate::finding::lints::Staged;
 
@@ -414,12 +415,9 @@ fn step(found: &mut Found<'_>, step: &Value, holder: Holder) {
 fn pinned(value: &str) -> bool {
     let value = value.split_whitespace().next().unwrap_or_default();
     value.starts_with("$/")
-        || value.rsplit_once('@').is_some_and(|(_, commit)| {
-            commit.len() == 40
-                && commit
-                    .chars()
-                    .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
-        })
+        || value
+            .rsplit_once('@')
+            .is_some_and(|(_, commit)| full_id(commit))
 }
 
 #[cfg(test)]

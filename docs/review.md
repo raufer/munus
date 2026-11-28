@@ -86,6 +86,10 @@ The step gives a finding its three answers, which the change's author gives, and
 
 Whoever accepts a change reads each answer against its finding: that the named commit does fix it, that a decline's reason holds, that a home is there.
 
+A review thread is a finding in its place: the change's author answers it there, and whoever accepts the change resolves it, having read the answer against it.
+
 The record names one commit, and speaks for that commit alone. So a commit added to the change after a read is read too, for what it changed, before a record names it.
+
+A record's first line is `Accepted at`, then the commit's full id as git prints it, forty hexadecimal characters in lower case, alone or in a code span; the rest of the line is free. A change to other prose alone has such a record too, which says that whoever merges it read it. `cargo xtask land` reads that line and nothing else of a record: it merges only where a comment that was never edited, posted by a member or an owner of the repository, names the head so. The line shows that the head has not moved since an account of the project posted the record; it does not show which agent wrote the record, that the read was done, nor that whoever merges the change did not write it.
 
 The record is a comment, as the step says, and never an edit of the description: an edit of the description starts a run of `ci-ok` again on the same commit and cancels the run in flight, as `.github/workflows/ci.yml` states.

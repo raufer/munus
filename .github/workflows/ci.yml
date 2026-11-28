@@ -28,7 +28,8 @@ on:
   schedule:
     - cron: "17 5 * * *"
   # By hand on `main`: the schedule's jobs, and the walk of the model and the
-  # kernel from fresh seeds, started when the kernel has changed.
+  # kernel from fresh seeds, which `cargo xtask land` starts once it has merged
+  # a change to what is walked.
   workflow_dispatch:
 
 # A newer push to a pull request cancels the run it supersedes. A run on

@@ -11,7 +11,9 @@
 //! | `3` | the semantic tier's alone: its far side did not answer, and nothing was found |
 //!
 //! A finding outranks a tool's failure: a run with both exits `1`, and prints
-//! both. `cargo xtask semantic` is [`args::semantic`]. Notes go to standard error and move no exit code. The stages only
+//! both. `cargo xtask semantic` is [`args::semantic`], and `cargo xtask land`,
+//! which merges a pull request or gives its refusal as a finding, is
+//! [`args::land`]. Notes go to standard error and move no exit code. The stages only
 //! decide; [`run`] alone prints and exits. `cargo xtask` alone, or
 //! `--help`, prints every command with its line, from [`args::COMMANDS`].
 //! `cargo xtask explain` answers from the registry of lints before the
@@ -166,6 +168,35 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             let judged = args::semantic::judge(&context, system, &rules, &base, &gating);
             semantic(&judged, format, out, err)
         }
+        Command::Land(asked) => {
+            let landed = args::land::run(&asked, &context, system);
+            land(&landed, asked.format, out, err)
+        }
+    }
+}
+
+/// Prints what `cargo xtask land` gave: its lines on standard output, its
+/// notes on standard error, then its refusal or the tool that failed; and
+/// returns its exit.
+fn land(
+    landed: &args::land::Landed,
+    format: Format,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Exit {
+    let printed = landed
+        .lines
+        .iter()
+        .try_for_each(|line| writeln!(out, "{line}"))
+        .and_then(|()| {
+            landed
+                .notes
+                .iter()
+                .try_for_each(|note| writeln!(err, "note: {note}"))
+        });
+    match printed {
+        Ok(()) => finish(&landed.outcome, format, out, err),
+        Err(_) => Exit::ToolFailed,
     }
 }
 
