@@ -52,6 +52,13 @@ finding under the id `land`, whose fix is the move that clears it.
 and an up-to-date branch itself, as `GOVERNANCE.md` says. `tools/AGENTS.md`
 says, in its rule on `land`, what nothing holds.
 
+A session of Claude Code started in a checkout also runs hooks, which hold
+nothing: each brings a rule of a landing forward to the moment it binds.
+Where one refuses a shell command, it names the page that states the rule
+and the move: make the move, and never another spelling of the command.
+Where one hands back findings at a stop, mend them. The text of
+`tools/xtask/src/args/hook.rs` says what each hook does.
+
 ## Commands
 
 ```sh
@@ -64,24 +71,6 @@ cargo xtask doctor --land                         # `gh` starts, before the firs
 cargo xtask land <n> --message <file> --check     # every check, and no merge
 cargo xtask land <n> --message <file>             # merges, or refuses with the move
 ```
-
-## What a session's hooks say
-
-A session of Claude Code started in a checkout runs the hooks of
-`.claude/settings.json`; `skills.md` of the skill `guides` says what they
-are. A hook holds nothing: it brings a step of this skill forward.
-
-- **At a stop, on a branch,** the lints run once for each state of the
-  tree. Findings come back as one more round: mend them and run
-  `cargo xtask verify --fast` yourself, since the next stop of the turn
-  judges nothing. A green tree that holds work not committed, or commits
-  not pushed, is told so once: go on by `to-a-pull-request.md` when the
-  change is finished.
-- **Before a shell command,** one of four refusals names the page that
-  states its rule, and the move. Make the move, and never another spelling
-  of the command.
-- **At a start, and after a compaction,** the rules of the hubs above what
-  the branch changes are restated. They are the hubs' own: read the hub.
 
 ## Never
 

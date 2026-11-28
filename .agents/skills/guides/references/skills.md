@@ -56,22 +56,14 @@ of its own, and can load its own command in place of a skill of that name.
 `GUIDE-004` refuses a skill under a name it holds. The list knows only the
 names it holds: when Claude Code keeps another, add it there.
 
-## The settings, `.claude/settings.json`
-
-The file holds two things for a session of Claude Code started in the
-repository. Its `env` sets `CLAUDE_CODE_DISABLE_SHIP` to `1`, which turns
-those commands off, so that a change lands by `cargo xtask verify`, the read
-that `CONTRIBUTING.md` asks for and `cargo xtask land`, and by nothing else.
-Its `hooks` wire three events, `SessionStart`, `PreToolUse` of `Bash` and
-`Stop`, each to one line that runs `cargo xtask hook` from the tool already
-built under the build folder, `CARGO_TARGET_DIR` or else `target/`, and
-that passes where there is none. The text of `tools/xtask/src/args/hook.rs`
-says what each hook does and what is left out; Claude Code's published
-reference for hooks gives the events and the replies.
-
-No stage reads the file. The tests of `tools/xtask/tests/hook/wiring.rs`
-hold it whole to what the tool's own table gives, `.github/hook-lines.sh`
-runs each line in CI, and a change to the file runs those tests.
+`.claude/settings.json` sets `CLAUDE_CODE_DISABLE_SHIP` to `1`. The entry is
+there to turn those commands off for a session started in the repository,
+so that a change lands by `cargo xtask verify`, the read that
+`CONTRIBUTING.md` asks for and `cargo xtask land`, and by nothing else. No
+stage reads the file: the tests of `tools/xtask/tests/hook/wiring.rs` hold
+it whole, a test of `tools/xtask/tests/verify/guides.rs` that entry alone,
+and a change to the file runs both. The file's `hooks` are the tool's own:
+the text of `tools/xtask/src/args/hook.rs` says what they are.
 
 ## The index, `SKILL.md`
 
