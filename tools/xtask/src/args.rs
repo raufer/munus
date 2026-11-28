@@ -11,11 +11,13 @@
 //!
 //! What `cargo xtask explain` answers from the registry of lints is
 //! [`explain`]'s, the semantic tier, `cargo xtask semantic`, is
-//! [`semantic`], and the merge of a pull request, `cargo xtask land`, is
-//! [`land`].
+//! [`semantic`], the merge of a pull request, `cargo xtask land`, is
+//! [`land`], and what answers an agent's session, `cargo xtask hook`, is
+//! [`hook`].
 
 pub mod commands;
 pub mod explain;
+pub mod hook;
 pub mod land;
 pub mod semantic;
 
@@ -86,6 +88,8 @@ pub enum Command {
     },
     /// Merge a pull request, or refuse and name the move.
     Land(land::Asked),
+    /// Answer an agent's session at one of its moments.
+    Hook(hook::Asked),
 }
 
 /// Reads the arguments that follow `cargo xtask`.
@@ -365,6 +369,7 @@ mod tests {
             Command::Ci(_) => Some("ci"),
             Command::Semantic { .. } => Some("semantic"),
             Command::Land(_) => Some("land"),
+            Command::Hook(_) => Some("hook"),
         }
     }
 
@@ -372,8 +377,8 @@ mod tests {
     ///
     /// Scenario: one command line for each kind of command the tool reads, as
     /// the hubs quote them: `verify`, `gen`, `doctor`, `explain`,
-    /// `ci shape`, `semantic` and `land 7 --message m.txt`; each
-    /// command read is named by its word through a match that names every
+    /// `ci shape`, `semantic`, `land 7 --message m.txt` and
+    /// `hook stop --host claude`; each command read is named by its word through a match that names every
     /// kind, so that a kind added later is named here before the tests build.
     ///
     /// Expected behavior:
@@ -389,6 +394,7 @@ mod tests {
             "ci shape",
             "semantic",
             "land 7 --message m.txt",
+            "hook stop --host claude",
         ]
         .iter()
         .map(|line| word(&parse(&words(line)).expect("the tool reads it")))
@@ -424,9 +430,9 @@ mod tests {
     /// A word that names no command is answered with the commands that begin with its letter, or every one.
     ///
     /// Scenario: command lines whose first word names no command: `verfy`, `g`
-    /// and `d --fast`, whose first letters begin a command; `fmt`, `Verify`,
-    /// `help`, `-h` and the empty word, whose first letters begin none. What
-    /// varies is the word.
+    /// `d --fast` and `help`, whose first letters begin a command; `fmt`,
+    /// `Verify`, `-h` and the empty word, whose first letters begin none.
+    /// What varies is the word.
     ///
     /// Expected behavior:
     /// - `verfy` is refused with
@@ -438,12 +444,14 @@ mod tests {
     /// - `fmt` is refused with
     ///   `` `fmt` names no command of `cargo xtask`, and none begins with the same letter. ``,
     ///   and the fix that names every command:
-    ///   ``Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic` or `cargo xtask land`; `cargo xtask` lists every command with what it does.``;
-    /// - `Verify`, `help`, `-h` and the empty word get the fix of `fmt`.
+    ///   ``Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic`, `cargo xtask land` or `cargo xtask hook`; `cargo xtask` lists every command with what it does.``;
+    /// - `Verify`, `-h` and the empty word get the fix of `fmt`;
+    /// - `help` begins as `hook` does, and its fix names `hook` and still
+    ///   says that `cargo xtask` lists every command.
     #[test]
     fn a_word_that_names_no_command_is_answered_with_those_that_begin_with_its_letter() {
         let refused = |args: &[String]| parse(args).expect_err("it names no command");
-        let every = "Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic` or `cargo xtask land`; `cargo xtask` lists every command with what it does.";
+        let every = "Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic`, `cargo xtask land` or `cargo xtask hook`; `cargo xtask` lists every command with what it does.";
 
         let verfy = refused(&words("verfy"));
         assert_eq!(
@@ -468,9 +476,13 @@ mod tests {
             "`fmt` names no command of `cargo xtask`, and none begins with the same letter."
         );
         assert_eq!(fmt.fix, every);
-        for word in ["Verify", "help", "-h", ""] {
+        for word in ["Verify", "-h", ""] {
             assert_eq!(refused(&[word.to_owned()]).fix, every, "{word}");
         }
+        assert_eq!(
+            refused(&words("help")).fix,
+            "Run `cargo xtask hook`; `cargo xtask` lists every command with what it does."
+        );
     }
 
     /// Two commands that begin with the same letter are both named for a word that begins with it.

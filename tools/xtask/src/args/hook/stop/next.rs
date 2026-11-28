@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The next step of a branch whose lints pass, read from git alone: work
+//! that no commit holds, then commits that the branch's upstream does not
+//! hold. Nothing asks GitHub.
+//!
+//! Each is said to the agent once, as one more round, and orders nothing:
+//! no page of the tree has an agent commit or land what it was not asked
+//! to, so the words state what git shows, name the skill, and leave the
+//! turn to end.
+
+use std::path::Path;
+
+use crate::system::System;
+
+use super::super::git;
+use super::COMMAND;
+
+/// Returns what is remembered and what is said of the next step of
+/// `branch`; `None` where the branch is pushed, and there is none.
+#[must_use]
+pub fn step(system: &dyn System, root: &Path, branch: &str) -> Option<(&'static str, String)> {
+    if git(
+        system,
+        root,
+        &["status", "--porcelain", "--untracked-files=all"],
+    )
+    .is_some()
+    {
+        return Some((
+            "commit",
+            format!(
+                "The lints of `{COMMAND}` pass, and this tree holds work that no commit holds. If the change is finished, commit it as `to-a-pull-request.md` of the skill `shipping` says; if it is not, end the turn. This is said once for this tree."
+            ),
+        ));
+    }
+    let upstream = [
+        "rev-parse",
+        "--abbrev-ref",
+        "--symbolic-full-name",
+        "@{upstream}",
+    ];
+    let ahead = if git(system, root, &upstream).is_some() {
+        let count = git(system, root, &["rev-list", "--count", "@{upstream}..HEAD"])?;
+        if count == "0" {
+            return None;
+        }
+        format!("holds {count} commit(s) that its upstream does not hold")
+    } else {
+        "has no upstream".to_owned()
+    };
+    Some((
+        "land",
+        format!(
+            "The lints of `{COMMAND}` pass, and the branch `{branch}` {ahead}. If the change is finished, load the skill `shipping`, which says how it is pushed, read and landed; if it is not, end the turn. This is said once for this head."
+        ),
+    ))
+}
