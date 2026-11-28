@@ -17,8 +17,10 @@
 //! another way.
 
 mod deadline;
+mod lock;
 
-use std::fs::{File, OpenOptions, TryLockError};
+pub use lock::Lock;
+
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -206,15 +208,6 @@ pub enum Ended {
     Cut(Output),
 }
 
-/// Holds a lock for as long as it lives. The machine's own holds the file
-/// that the system locks, and the system releases it when the program ends,
-/// however it ends, so that no lock outlives its holder.
-#[derive(Debug, Default)]
-pub struct Lock {
-    /// The locked file; none for a lock that a test's machine gives.
-    _held: Option<File>,
-}
-
 /// What a stage may ask of the machine. The one value that every stage gets.
 ///
 /// The last four methods, which only a hook asks, each have a default body:
@@ -384,20 +377,7 @@ impl System for OsSystem {
     }
 
     fn lock(&self, path: &Path) -> Result<Option<Lock>, String> {
-        if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
-        }
-        let file = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(path)
-            .map_err(|error| error.to_string())?;
-        match file.try_lock() {
-            Ok(()) => Ok(Some(Lock { _held: Some(file) })),
-            Err(TryLockError::WouldBlock) => Ok(None),
-            Err(TryLockError::Error(error)) => Err(error.to_string()),
-        }
+        Lock::take(path)
     }
 }
 

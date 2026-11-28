@@ -17,8 +17,6 @@
 
 use serde_json::{Value, json};
 
-use super::stop::LIMIT;
-
 /// Names a host of an agent's session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Host {
@@ -63,9 +61,10 @@ pub struct Wired {
     pub timeout: u64,
 }
 
-/// The seconds that Claude Code gives the stop: the tool's own limit, and
-/// half a minute for the calls of git before it, the kill and the reply.
-pub const STOP_TIMEOUT: u64 = LIMIT.as_secs() + 30;
+/// The seconds that Claude Code gives the stop: the stop's own limit of 90,
+/// and half a minute for the calls of git before it, the kill and the
+/// reply. A test holds it above that limit.
+pub const STOP_TIMEOUT: u64 = 120;
 
 /// What Claude Code wires, an event a row.
 pub const CLAUDE: [Wired; 3] = [

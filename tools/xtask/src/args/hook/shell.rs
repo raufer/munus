@@ -10,7 +10,7 @@
 //! | a merge of a pull request other than by `cargo xtask land` | the root hub |
 //! | an approving review | `GOVERNANCE.md`, "Who merges" |
 //!
-//! Each is a row of [`ROWS`]: what it reads of a command, what the command
+//! Each is a row of `ROWS`: what it reads of a command, what the command
 //! does, the rule and the move. The typed command is read by the grammar
 //! of [`words`]; in each of its commands, leading assignments are skipped,
 //! the program is the next word, and only `git` and `gh` are judged, each
