@@ -442,6 +442,46 @@ fn a_dry_run_of_publishing_packages_each_published_crate_offline_and_holds_what_
     assert!(run.out[0].contains("states no `readme`"));
 }
 
+/// A crate of the lockfile that is not on the machine fails the dry run as a tool, and is no finding.
+///
+/// Scenario: in git, a change to a source file of `wire`; the workspace holds
+/// `munus-wire`, which may be published and states everything a registry
+/// shows, with its manifest; `cargo package` exits 101 with what Cargo printed in a run of the
+/// tree with its home empty: no crate `serde_json` on the machine, offline.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 2, a failed tool, and prints no finding;
+/// - its one failed tool is `cargo`, whose line says that a crate of
+///   `Cargo.lock` is not on this machine and gives `cargo fetch --locked` as
+///   the fix.
+#[test]
+fn a_crate_of_the_lockfile_that_is_not_on_the_machine_fails_the_dry_run_as_a_tool() {
+    let absent = "error: no matching package named `serde_json` found\nlocation searched: crates.io index\nrequired by package `munus v0.1.0 (/r/crates/hosts/munus)`\nnote: offline mode (via `--offline`) can sometimes cause surprising resolution failures\nhelp: if this error is too confusing you may wish to retry without `--offline`\n";
+    let stated = with_a_published_crate().replace(r#""readme":null"#, r#""readme":"README.md""#);
+    let fake = Fake::clean()
+        .answering("cargo metadata", exits(0, &stated))
+        .answering(
+            "cargo package",
+            crate::fake::Answer::Exits(101, String::new(), absent.to_owned()),
+        )
+        .with_file(
+            "/r/crates/wire/Cargo.toml",
+            "[package]\nname = \"munus-wire\"\n\n[lints]\nworkspace = true\n",
+        )
+        .in_git("M\0crates/wire/src/lib.rs\0", "");
+
+    let run = crate::fake::run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::ToolFailed);
+    assert_eq!(run.out, Vec::<String>::new());
+    assert_eq!(
+        crate::fake::tool_lines(&run.err),
+        [
+            "tool `cargo` failed: `cargo package` could not resolve the workspace's dependencies offline, so a crate that `Cargo.lock` names is not on this machine. It printed: error: no matching package named `serde_json` found. — fix: Run `cargo fetch --locked` with the network, then `cargo package -p munus-wire --offline --allow-dirty` again."
+        ]
+    );
+}
+
 /// What `cargo package --list` prints for a crate whose package holds the
 /// licence and the notice.
 const LISTED: &str = "Cargo.toml\nCargo.toml.orig\nLICENSE\nNOTICE\nREADME.md\nsrc/lib.rs\n";
