@@ -2,67 +2,158 @@
 //! A git command as git itself reads it: its own options before its
 //! command, and of a push its options, its remote and its refspecs.
 //!
-//! An option's value is never read as an option: `-C x`, `-c k=v`, `-o v`.
-//! Nothing after `--` is one. The tables are those of git's own pages for
-//! `git` and `git push`.
+//! git's own options take no abbreviation, and the value of one is the next
+//! word or, for a long one, joined to it by `=` (`VALUED`).
+//!
+//! The options of `git push` are read as git's reader of options reads
+//! them, from the table that `git push -h` prints (`PUSH`). A long option
+//! may be cut short to any opening that names one option alone; an opening
+//! that could be two names none, and git then pushes nothing. `--no-` before
+//! a name undoes it, and of an option given twice the last wins. Short
+//! options cluster, and the value of `-o` is the rest of its word or the
+//! next word. Nothing after `--` is an option.
+//!
+//! A refspec's target is read as git resolves a name at the remote: `main`,
+//! `heads/main` and `refs/heads/main` are one branch.
 
-/// git's own options, before its command, whose value is the next word.
-const VALUED: [&str; 8] = [
+use super::words::Word;
+
+/// git's own options, before its command, that take a value.
+const VALUED: [&str; 6] = [
     "-C",
     "-c",
     "--git-dir",
     "--work-tree",
     "--namespace",
     "--config-env",
-    "--attr-source",
-    "--super-prefix",
 ];
 
-/// The options of `git push` whose value is the next word.
-const PUSH_VALUED: [&str; 4] = ["repo", "receive-pack", "exec", "push-option"];
+/// Names what an option of `git push` takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Takes {
+    /// No value.
+    Nothing,
+    /// A value: joined by `=`, or the next word.
+    Value,
+    /// A value only where it is joined by `=`.
+    Joined,
+}
 
-/// The options of `git push` that push many refs and name no branch.
-const WIDE: [&str; 4] = ["all", "branches", "tags", "mirror"];
+/// Names what a word does to the option it names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Turns {
+    /// Turns it on.
+    On,
+    /// Turns it off: `--no-` before its name.
+    Off,
+}
 
-/// Holds a git command: where it runs, its command and that command's
-/// words.
+/// The long options of `git push`: each with what it takes, and whether
+/// `--no-` before its name undoes it.
+const PUSH: [(&str, Takes, bool); 28] = [
+    ("verbose", Takes::Nothing, true),
+    ("quiet", Takes::Nothing, true),
+    ("repo", Takes::Value, true),
+    ("all", Takes::Nothing, true),
+    ("branches", Takes::Nothing, true),
+    ("mirror", Takes::Nothing, true),
+    ("delete", Takes::Nothing, true),
+    ("tags", Takes::Nothing, true),
+    ("dry-run", Takes::Nothing, true),
+    ("porcelain", Takes::Nothing, true),
+    ("force", Takes::Nothing, true),
+    ("force-with-lease", Takes::Joined, true),
+    ("force-if-includes", Takes::Nothing, true),
+    ("recurse-submodules", Takes::Value, true),
+    ("thin", Takes::Nothing, true),
+    ("receive-pack", Takes::Value, true),
+    ("exec", Takes::Value, true),
+    ("set-upstream", Takes::Nothing, true),
+    ("progress", Takes::Nothing, true),
+    ("prune", Takes::Nothing, true),
+    ("no-verify", Takes::Nothing, false),
+    ("verify", Takes::Nothing, false),
+    ("follow-tags", Takes::Nothing, true),
+    ("signed", Takes::Joined, true),
+    ("atomic", Takes::Nothing, true),
+    ("push-option", Takes::Value, true),
+    ("ipv4", Takes::Nothing, false),
+    ("ipv6", Takes::Nothing, false),
+];
+
+/// The short options of `git push`, each with the long one it stands for.
+const SHORT: [(char, &str); 9] = [
+    ('v', "verbose"),
+    ('q', "quiet"),
+    ('d', "delete"),
+    ('n', "dry-run"),
+    ('f', "force"),
+    ('u', "set-upstream"),
+    ('o', "push-option"),
+    ('4', "ipv4"),
+    ('6', "ipv6"),
+];
+
+/// The options of `git push` that name the refs to push, where no refspec
+/// does.
+const WIDE: [&str; 4] = ["all", "branches", "mirror", "tags"];
+
+/// Holds a git command: where it is told to run, its command and that
+/// command's words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Git<'a> {
     /// Each folder that `-C` names, in order.
-    pub folders: Vec<&'a str>,
-    /// Whether `--git-dir` or `--work-tree` aims it at another repository.
-    pub elsewhere: bool,
+    pub folders: Vec<Word>,
+    /// What `--git-dir` names, where it is given.
+    pub git_dir: Option<Word>,
+    /// What `--work-tree` names, where it is given.
+    pub work_tree: Option<Word>,
     /// The command, such as `push`.
     pub command: &'a str,
     /// The words after the command.
-    pub rest: &'a [String],
+    pub rest: &'a [Word],
 }
 
 /// Reads the words after `git`; `None` where they hold no command.
 #[must_use]
-pub fn read(args: &[String]) -> Option<Git<'_>> {
-    let (mut folders, mut elsewhere, mut at) = (Vec::new(), false, 0);
+pub fn read(args: &[Word]) -> Option<Git<'_>> {
+    let (mut folders, mut git_dir, mut work_tree) = (Vec::new(), None, None);
+    let mut at = 0;
     while let Some(word) = args.get(at) {
-        if !word.starts_with('-') {
+        if !word.text.starts_with('-') {
             return Some(Git {
                 folders,
-                elsewhere,
-                command: word,
+                git_dir,
+                work_tree,
+                command: &word.text,
                 rest: args.get(at + 1..).unwrap_or_default(),
             });
         }
         let (name, joined) = word
+            .text
             .split_once('=')
-            .map_or((word.as_str(), false), |(name, _)| (name, true));
-        elsewhere |= matches!(name, "--git-dir" | "--work-tree");
-        if VALUED.contains(&name) && !joined {
-            if name == "-C" {
-                folders.push(args.get(at + 1)?.as_str());
+            .filter(|_| word.text.starts_with("--"))
+            .map_or((word.text.as_str(), None), |(name, value)| {
+                (name, Some(value))
+            });
+        let value = match joined {
+            _ if !VALUED.contains(&name) => None,
+            Some(value) => Some(Word {
+                text: value.to_owned(),
+                fixed: word.fixed,
+            }),
+            None => {
+                at += 1;
+                Some(args.get(at)?.clone())
             }
-            at += 2;
-        } else {
-            at += 1;
+        };
+        match (name, value) {
+            ("-C", Some(folder)) => folders.push(folder),
+            ("--git-dir", Some(place)) => git_dir = Some(place),
+            ("--work-tree", Some(place)) => work_tree = Some(place),
+            _ => {}
         }
+        at += 1;
     }
     None
 }
@@ -70,88 +161,142 @@ pub fn read(args: &[String]) -> Option<Git<'_>> {
 /// Holds what a push asks.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Push<'a> {
-    /// The option or the refspec that forces it, if one does.
-    pub forced: Option<&'a str>,
-    /// Whether it deletes what its refspecs name.
-    pub delete: bool,
-    /// Whether an option pushes many refs and names no branch.
-    pub wide: bool,
-    /// The remote, where one is named.
+    /// The options that are on once every word is read, by their long
+    /// names.
+    on: Vec<&'static str>,
+    /// The remote: the first word that is no option, or else what `--repo`
+    /// names.
     pub remote: Option<&'a str>,
     /// The refspecs.
     pub refspecs: Vec<&'a str>,
 }
 
-/// Reads the words after `git push`.
+impl Push<'_> {
+    /// Returns whether the option `name` is on.
+    #[must_use]
+    pub fn has(&self, name: &str) -> bool {
+        self.on.contains(&name)
+    }
+
+    /// Turns the option `name` on or off.
+    fn set(&mut self, name: &'static str, turns: Turns) {
+        self.on.retain(|held| *held != name);
+        if turns == Turns::On {
+            self.on.push(name);
+        }
+    }
+
+    /// Returns whether it rewrites what the remote holds: by `--force`, by
+    /// `--force-with-lease`, by `--mirror`, or by a refspec that opens with
+    /// `+`. `--force-if-includes` alone forces nothing.
+    #[must_use]
+    pub fn forced(&self) -> bool {
+        ["force", "force-with-lease", "mirror"]
+            .iter()
+            .any(|name| self.has(name))
+            || self.refspecs.iter().any(|spec| spec.starts_with('+'))
+    }
+
+    /// Returns whether it sends anything: a dry run sends nothing.
+    #[must_use]
+    pub fn sends(&self) -> bool {
+        !self.has("dry-run")
+    }
+}
+
+/// Reads the words after `git push`; `None` where git would read no push
+/// in them: an option that it does not have, or an opening of two.
 #[must_use]
-pub fn push(rest: &[String]) -> Push<'_> {
+pub fn push(rest: &[Word]) -> Option<Push<'_>> {
     let mut push = Push::default();
-    let mut plain = false;
-    let mut words = rest.iter().map(String::as_str);
+    let (mut repo, mut plain) = (None, false);
+    let mut words = rest.iter().map(|word| word.text.as_str());
     while let Some(word) = words.next() {
         if plain || word == "-" || !word.starts_with('-') {
             if push.remote.is_none() {
                 push.remote = Some(word);
             } else {
-                if word.starts_with('+') {
-                    push.forced.get_or_insert(word);
-                }
                 push.refspecs.push(word);
+                if word == "tag" {
+                    // `tag <name>` is the one refspec of that tag.
+                    words.next();
+                }
             }
         } else if word == "--" {
             plain = true;
         } else if let Some(long) = word.strip_prefix("--") {
-            let (name, joined) = long
+            let (typed, joined) = long
                 .split_once('=')
-                .map_or((long, false), |(name, _)| (name, true));
-            if name.starts_with("force") || name == "mirror" {
-                push.forced.get_or_insert(word);
-            }
-            push.delete |= name == "delete";
-            push.wide |= WIDE.contains(&name);
-            if PUSH_VALUED.contains(&name) && !joined {
-                words.next();
+                .map_or((long, None), |(typed, value)| (typed, Some(value)));
+            let (name, takes, turns) = named(typed)?;
+            let value = match (takes, joined) {
+                (Takes::Value, None) if turns == Turns::On => Some(words.next()?),
+                (Takes::Nothing, Some(_)) => return None,
+                (Takes::Nothing | Takes::Value | Takes::Joined, joined) => joined,
+            };
+            push.set(name, turns);
+            if name == "repo" {
+                repo = value.filter(|_| turns == Turns::On);
             }
         } else {
             let mut letters = word.chars().skip(1);
             while let Some(letter) = letters.next() {
-                match letter {
-                    'f' => {
-                        push.forced.get_or_insert(word);
+                let &(_, name) = SHORT.iter().find(|(short, _)| *short == letter)?;
+                push.set(name, Turns::On);
+                if name == "push-option" {
+                    if letters.next().is_none() {
+                        words.next()?;
                     }
-                    'd' => push.delete = true,
-                    'o' => {
-                        // Its value is the rest of the word, or the next.
-                        if letters.next().is_none() {
-                            words.next();
-                        }
-                        break;
-                    }
-                    _ => {}
+                    break;
                 }
             }
         }
     }
-    push
+    push.remote = push.remote.or(repo);
+    Some(push)
+}
+
+/// Returns the long option of `git push` that `typed` names, with what it
+/// takes and what it does to the option: the option of that name, or of
+/// that name after `no-`; else the one option that `typed` opens; `None`
+/// where it opens none, or more than one.
+fn named(typed: &str) -> Option<(&'static str, Takes, Turns)> {
+    let mut opened = Vec::new();
+    for (name, takes, undone) in PUSH {
+        let off = undone.then(|| (format!("no-{name}"), Takes::Nothing, Turns::Off));
+        let on = (name.to_owned(), takes, Turns::On);
+        for (spelling, takes, turns) in std::iter::once(on).chain(off) {
+            if spelling == typed {
+                return Some((name, takes, turns));
+            }
+            if spelling.starts_with(typed) {
+                opened.push((name, takes, turns));
+            }
+        }
+    }
+    match opened.as_slice() {
+        [one] => Some(*one),
+        _ => None,
+    }
 }
 
 /// Names where a push's refspecs send it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
-    /// To `main`, by name.
-    Main,
-    /// To the branch that is checked out: no branch is named, or `HEAD`.
+    /// To the branch asked about, by name.
+    Named,
+    /// To the branch that is checked out: no refspec, or `HEAD`.
     Head,
-    /// To some other ref.
+    /// To some other ref, or to refs that no word names.
     Other,
 }
 
-/// Returns where `push` sends: `main` where a refspec's target is `main`
-/// or `refs/heads/main`, whatever its source.
+/// Returns where `push` sends, of `branch`: to it by name where a refspec's
+/// target names it, whatever its source.
 #[must_use]
-pub fn target(push: &Push<'_>) -> Target {
+pub fn target(push: &Push<'_>, branch: &str) -> Target {
     if push.refspecs.is_empty() {
-        return if push.wide {
+        return if WIDE.iter().any(|name| push.has(name)) {
             Target::Other
         } else {
             Target::Head
@@ -159,16 +304,207 @@ pub fn target(push: &Push<'_>) -> Target {
     }
     let mut found = Target::Other;
     for spec in &push.refspecs {
-        let spec = spec.trim_start_matches('+');
+        let spec = spec.strip_prefix('+').unwrap_or(spec);
         let (source, to) = spec
-            .rsplit_once(':')
+            .split_once(':')
             .map_or((spec, None), |(source, to)| (source, Some(to)));
-        if matches!(to.unwrap_or(source), "main" | "refs/heads/main") {
-            return Target::Main;
+        if names(to.unwrap_or(source), branch) {
+            return Target::Named;
         }
-        if to.is_none() && !push.delete && matches!(source, "HEAD" | "@") {
+        if to.is_none() && !push.has("delete") && matches!(source, "HEAD" | "@") {
             found = Target::Head;
         }
     }
     found
+}
+
+/// Returns whether `name` is `branch` as git resolves a name at the remote:
+/// alone, after `heads/`, or after `refs/heads/`.
+fn names(name: &str, branch: &str) -> bool {
+    name.strip_prefix("refs/heads/")
+        .or_else(|| name.strip_prefix("heads/"))
+        .unwrap_or(name)
+        == branch
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Push, Target, Word, push, read, target};
+
+    /// Returns `line` as the words of a command, each as typed.
+    fn words(line: &str) -> Vec<Word> {
+        line.split(' ')
+            .map(|text| Word {
+                text: text.to_owned(),
+                fixed: true,
+            })
+            .collect()
+    }
+
+    /// Returns whether git reads `line`, the words after `git push`, as a
+    /// push that rewrites; `None` where it reads no push.
+    fn forced(line: &str) -> Option<bool> {
+        push(&words(line)).as_ref().map(Push::forced)
+    }
+
+    /// An option of a push cut short is the one option it opens, and one
+    /// that could be two is no push.
+    ///
+    /// Scenario: pushes whose option is `--mirror`, `--delete`,
+    /// `--force-with-lease` and `--dry-run` cut short to an opening that
+    /// names it alone; and `--forc`, `--for`, `--d` and `--no-forc`, each of
+    /// which git answers as ambiguous.
+    ///
+    /// Expected behavior:
+    /// - `--mirr`, `--mi` and `--m` are `--mirror`, and force;
+    /// - `--force-w` is `--force-with-lease`, and forces;
+    /// - `--del` and `--de` are `--delete`, and `--dr` is `--dry-run`;
+    /// - each ambiguous opening reads as no push.
+    #[test]
+    fn an_option_cut_short_is_the_one_it_opens_and_one_that_could_be_two_is_no_push() {
+        for line in ["--mirr origin", "--mi origin", "--m", "--force-w origin x"] {
+            assert_eq!(forced(line), Some(true), "{line}");
+        }
+        for (line, name) in [
+            ("--del origin x", "delete"),
+            ("--de origin x", "delete"),
+            ("--dr origin x", "dry-run"),
+        ] {
+            let typed = words(line);
+            let read = push(&typed);
+            assert_eq!(read.map(|push| push.has(name)), Some(true), "{line}");
+        }
+        for line in ["--forc origin x", "--for", "--d origin x", "--no-forc"] {
+            assert_eq!(forced(line), None, "{line}");
+        }
+    }
+
+    /// Of an option given and undone the last wins, and an option is read
+    /// wherever it stands before `--`.
+    ///
+    /// Scenario: pushes with `--force` and `--no-force` in both orders,
+    /// `--force-if-includes` alone and beside `--force-with-lease`, an
+    /// option after the refspec, `-f` in a cluster, `f` as the value of
+    /// `-o`, a `+` refspec, `--force` after `--`, a short option that git
+    /// does not have, and a value joined to an option that takes none.
+    ///
+    /// Expected behavior:
+    /// - `--force --no-force` forces nothing, and `--no-force --force`
+    ///   forces;
+    /// - `--force-if-includes` alone forces nothing, and beside
+    ///   `--force-with-lease` the push is forced;
+    /// - the option after the refspec, the cluster and the `+` refspec
+    ///   force;
+    /// - `-of` forces nothing, and neither does `--force` after `--`, which
+    ///   is then a refspec;
+    /// - the option git does not have, and the value it does not take, read
+    ///   as no push.
+    #[test]
+    fn of_an_option_given_and_undone_the_last_wins_and_it_is_read_wherever_it_stands() {
+        let cases = [
+            ("--force --no-force origin x", Some(false)),
+            ("--no-force --force origin x", Some(true)),
+            ("--force-if-includes origin x", Some(false)),
+            (
+                "--force-with-lease --force-if-includes origin x",
+                Some(true),
+            ),
+            ("origin x --force", Some(true)),
+            ("-nf origin x", Some(true)),
+            ("origin +x", Some(true)),
+            ("-of origin x", Some(false)),
+            ("-- origin x --force", Some(false)),
+            ("-x origin x", None),
+            ("--force=yes origin x", None),
+        ];
+        for (line, wanted) in cases {
+            assert_eq!(forced(line), wanted, "{line}");
+        }
+    }
+
+    /// A refspec's target is the branch where git resolves it to that
+    /// branch, and the remote is the first plain word or what `--repo`
+    /// names.
+    ///
+    /// Scenario: pushes whose refspec is `main`, `heads/main`,
+    /// `refs/heads/main`, `HEAD:heads/main`, `:main` and `--delete` of
+    /// `heads/main`; beside them `HEAD:heads/new`, `tag main`, `main:x`, a
+    /// bare `HEAD`, no refspec, and no refspec under `--all`; and a push
+    /// with `--repo=fork` and no remote.
+    ///
+    /// Expected behavior:
+    /// - each of the first six sends to `main` by name;
+    /// - `HEAD:heads/new`, the tag and `main:x` send to another ref;
+    /// - `HEAD` and no refspec send to the branch checked out, and `--all`
+    ///   to refs that no word names;
+    /// - the remote of the last is `fork`.
+    #[test]
+    fn a_refspec_s_target_is_the_branch_where_git_resolves_it_to_that_branch() {
+        let sends = |line: &str| push(&words(line)).map(|push| target(&push, "main"));
+        for line in [
+            "origin main",
+            "origin heads/main",
+            "origin refs/heads/main",
+            "origin HEAD:heads/main",
+            "origin :main",
+            "--delete origin heads/main",
+        ] {
+            assert_eq!(sends(line), Some(Target::Named), "{line}");
+        }
+        for line in ["origin HEAD:heads/new", "origin tag main", "origin main:x"] {
+            assert_eq!(sends(line), Some(Target::Other), "{line}");
+        }
+        assert_eq!(sends("origin HEAD"), Some(Target::Head));
+        assert_eq!(sends("-u origin"), Some(Target::Head));
+        assert_eq!(sends("--all origin"), Some(Target::Other));
+        let typed = words("--repo=fork -u");
+        let read = push(&typed);
+        assert_eq!(read.and_then(|push| push.remote), Some("fork"));
+    }
+
+    /// git's own options before its command are read with their values, and
+    /// take no abbreviation.
+    ///
+    /// Scenario: a git command with `-C` twice, `-c` with its value,
+    /// `--git-dir` joined and `--work-tree` as two words before `push`; and
+    /// one whose `--git-di=x` is no option of git's.
+    ///
+    /// Expected behavior:
+    /// - the first reads as `push`, with the two folders in order, the git
+    ///   folder and the work tree as named, and the words after `push`;
+    /// - in the second no git folder is read.
+    #[test]
+    fn git_s_own_options_are_read_with_their_values_and_take_no_abbreviation() {
+        let line = words("-C a -C b -c push.default=current --git-dir=.git --work-tree . push -f");
+        let read = read(&line);
+
+        let texts = |held: &[Word]| {
+            held.iter()
+                .map(|word| word.text.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(read.as_ref().map(|git| git.command), Some("push"));
+        assert_eq!(
+            read.as_ref().map(|git| texts(&git.folders)),
+            Some(vec!["a".to_owned(), "b".to_owned()])
+        );
+        assert_eq!(
+            read.as_ref()
+                .and_then(|git| git.git_dir.clone())
+                .map(|word| word.text),
+            Some(".git".to_owned())
+        );
+        assert_eq!(
+            read.as_ref()
+                .and_then(|git| git.work_tree.clone())
+                .map(|word| word.text),
+            Some(".".to_owned())
+        );
+        assert_eq!(
+            read.as_ref().map(|git| texts(git.rest)),
+            Some(vec!["-f".to_owned()])
+        );
+        let short = words("--git-di=x push");
+        assert_eq!(super::read(&short).map(|git| git.git_dir), Some(None));
+    }
 }

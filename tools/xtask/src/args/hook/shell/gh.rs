@@ -7,6 +7,8 @@
 //! `-b x`, `-X PUT`, `-XPUT`, `--field=k=v`. `gh` takes no abbreviation of
 //! a long option.
 
+use super::words::Word;
+
 /// The options whose value is the next word, of the commands judged.
 const VALUED: [&str; 26] = [
     "-R",
@@ -52,9 +54,9 @@ pub struct Gh {
 
 /// Reads the words after `gh`.
 #[must_use]
-pub fn read(args: &[String]) -> Gh {
+pub fn read(args: &[Word]) -> Gh {
     let mut gh = Gh::default();
-    let mut words = args.iter();
+    let mut words = args.iter().map(|word| &word.text);
     while let Some(word) = words.next() {
         if let Some((name, value)) = word.split_once('=').filter(|_| word.starts_with("--")) {
             gh.options.push((name.to_owned(), Some(value.to_owned())));
@@ -168,7 +170,9 @@ impl Gh {
 
     /// Returns whether it approves a review: `gh pr review --approve`, or a
     /// call of the API on a pull request that gives the event `APPROVE`, in
-    /// a field or in a query that names a review.
+    /// a field or in a query that names a review. The field's value is
+    /// compared without regard to case: how GitHub itself reads another
+    /// case was not tried, since to try it is to approve.
     #[must_use]
     pub fn approves(&self) -> bool {
         if matches!(self.said().as_slice(), ["pr", "review", ..]) {

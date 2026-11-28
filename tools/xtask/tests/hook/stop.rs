@@ -45,9 +45,8 @@ fn identity() -> String {
 /// the lints do not run.
 ///
 /// Scenario: a branch with one changed file, and a stop in each of these
-/// states: on `main`; on a detached head, where git names no branch; with a
-/// merge under way, and with a rebase under way, as the files of git's own
-/// folder show; with nothing changed against the base; on a tree it
+/// states: on `main`; on a detached head, where git names no branch, as
+/// during a rebase; with nothing changed against the base; on a tree it
 /// remembers as judged; and while another stop holds the lock.
 ///
 /// Expected behavior:
@@ -65,11 +64,6 @@ fn in_each_state_where_the_stop_has_nothing_to_judge_it_says_nothing_and_runs_no
         (
             "detached",
             changed().answering("git symbolic-ref", exits(1, "")),
-        ),
-        ("a merge", changed().with_file(".git/MERGE_HEAD", HEAD)),
-        (
-            "a rebase",
-            changed().with_file(".git/rebase-merge/head-name", "refs/heads/wt/x\n"),
         ),
         (
             "nothing changed",
@@ -89,6 +83,58 @@ fn in_each_state_where_the_stop_has_nothing_to_judge_it_says_nothing_and_runs_no
         assert!(!machine.fake.ran(LINTS), "{state}");
         assert_eq!(machine.written(), [], "{state}");
     }
+}
+
+/// A tree whose index holds an unmerged path is not judged, and a merge
+/// whose conflict was added is.
+///
+/// Scenario: a branch with one changed file, three times with what
+/// `git ls-files --unmerged` prints of a path left in three stages: a merge
+/// that stopped at a conflict, a cherry-pick that stopped, and a stash
+/// popped onto a conflict, each with the file git keeps for it, if any, in
+/// its own folder. Then the same merge once its conflict was added: git's
+/// file for the merge is still there, and no path is unmerged.
+///
+/// Expected behavior:
+/// - in each of the first three the stop prints nothing, the lints do not
+///   start, and nothing is written;
+/// - the merge whose conflict was added is judged: the lints run once, and
+///   the tree is remembered.
+#[test]
+fn a_tree_whose_index_holds_an_unmerged_path_is_not_judged_and_a_merge_whose_conflict_was_added_is()
+{
+    let unmerged = "100644 5626abf0f72e58d7a153368ba57db4c673c0e171 1\tcrates/wire/src/lib.rs\n100644 814f4a422927b82f5f8d7f9d7c5d5a3b2d7d0ae5 2\tcrates/wire/src/lib.rs\n100644 9c59e24b8393179a5d712de4f990178df5734d99 3\tcrates/wire/src/lib.rs\n";
+    let stopped = |kept: Option<&str>| {
+        let machine = Machine::on_branch(TRACKED)
+            .given(&stopping(Turn::First))
+            .answering("git ls-files --unmerged", exits(0, unmerged));
+        match kept {
+            Some(file) => machine.with_file(file, HEAD),
+            None => machine,
+        }
+    };
+    let states = [
+        ("a merge", stopped(Some(".git/MERGE_HEAD"))),
+        ("a cherry-pick", stopped(Some(".git/CHERRY_PICK_HEAD"))),
+        ("a popped stash", stopped(None)),
+    ];
+    for (state, machine) in states {
+        assert_eq!(hook("stop", &machine), Vec::<String>::new(), "{state}");
+        assert!(!machine.fake.ran(LINTS), "{state}");
+        assert_eq!(machine.written(), [], "{state}");
+    }
+    let added = pushed().with_file(".git/MERGE_HEAD", HEAD);
+
+    hook("stop", &added);
+
+    assert_eq!(added.fake.lines(LINTS).len(), 1);
+    assert_eq!(
+        added.written(),
+        [(
+            "target/xtask/hook/judged".to_owned(),
+            format!("{}\nsaid green\n", identity())
+        )]
+    );
 }
 
 /// A stop of a turn that a hook already continued ends it, and asks git
@@ -124,13 +170,16 @@ fn a_stop_of_a_turn_that_a_hook_already_continued_ends_it_and_asks_git_nothing()
 ///   of its own, as `verify` printed it;
 /// - the lints were run to a deadline 90 seconds away, as
 ///   `cargo xtask verify --fast` and nothing more, with cargo's, uv's,
-///   pnpm's and rustup's switches set so that nothing is downloaded;
-/// - the tree's identity is written under the build folder, with `red 2`;
+///   pnpm's and rustup's switches set so that the network is off, and with
+///   the checkout's own `target` as their build folder, though the session
+///   names another;
+/// - the tree's identity is written under that `target`, with `red 2`;
 /// - the second stop prints nothing, and the lints ran once in all.
 #[test]
 fn findings_are_one_more_round_and_the_same_tree_is_not_judged_again() {
     let machine = Machine::on_branch(TRACKED)
         .given(&stopping(Turn::First))
+        .with_var("CARGO_TARGET_DIR", "/elsewhere/target")
         .answering(LINTS, exits(1, FINDINGS));
 
     let first = hook("stop", &machine);
@@ -144,11 +193,13 @@ fn findings_are_one_more_round_and_the_same_tree_is_not_judged_again() {
         ))]
     );
     assert_eq!(machine.bounded(), [(LINTS.to_owned(), 90)]);
+    let target = format!("{}/target", root());
     for (name, value) in [
         ("CARGO_NET_OFFLINE", "true"),
         ("UV_OFFLINE", "1"),
         ("npm_config_offline", "true"),
         ("RUSTUP_AUTO_INSTALL", "0"),
+        ("CARGO_TARGET_DIR", target.as_str()),
     ] {
         assert_eq!(
             machine.fake.found(LINTS, name),
@@ -219,19 +270,24 @@ fn a_round_carries_sixty_findings_at_most_and_says_how_to_read_the_rest() {
     );
 }
 
-/// A failed tool and a `cargo` that is missing are a line for the person,
-/// and the tree is not remembered.
+/// A failed tool, an exit of 1 with no finding and a `cargo` that is
+/// missing are a line for the person, and the tree is not remembered.
 ///
-/// Scenario: three branches with one changed file: on the first the lints
+/// Scenario: four branches with one changed file: on the first the lints
 /// exit 2 with the line of a tool that is not on the machine; on the
 /// second `cargo xtask` exits 101 with the compiler's last line, as when
-/// the tool itself does not build; on the third no `cargo` is on `PATH`.
+/// the tool itself does not build; on the third the lints exit 1 and print
+/// no finding, with one line on standard error; on the fourth no `cargo`
+/// is on `PATH`.
 ///
 /// Expected behavior:
 /// - the first prints one line for the person, whole: the tool's own line,
 ///   and that it is no finding of the change;
 /// - the second prints one with what cargo last said;
-/// - the third prints one that says `cargo` is not on `PATH`;
+/// - the third prints one with what was last said, and is no round for the
+///   agent: an exit of 1 judges a tree only with a finding printed;
+/// - the fourth prints one that says the lints were not run, with the
+///   tool's own sentence for a program that is not on `PATH`;
 /// - none continues the turn, and nothing is written.
 #[test]
 fn a_failed_tool_is_a_line_for_the_person_and_the_tree_is_not_remembered() {
@@ -254,8 +310,16 @@ fn a_failed_tool_is_a_line_for_the_person_and_the_tree_is_not_remembered() {
             "munus: the stop's `cargo xtask verify --fast` could not judge this tree: error: could not compile `xtask` (lib) due to 1 previous error It is no finding of the change.",
         ),
         (
+            stop(Answer::Exits(
+                1,
+                String::new(),
+                "error: process didn't exit successfully\n".to_owned(),
+            )),
+            "munus: the stop's `cargo xtask verify --fast` could not judge this tree: error: process didn't exit successfully It is no finding of the change.",
+        ),
+        (
             stop(Answer::Missing),
-            "munus: the stop's `cargo xtask verify --fast` could not start, since the program `cargo` is not on `PATH`, so this tree was not judged.",
+            "munus: the stop's `cargo xtask verify --fast` was not run, so this tree was not judged. The program `cargo` was not found on `PATH`.",
         ),
     ];
     for (machine, line) in cases {
@@ -307,7 +371,9 @@ fn lints_that_pass_their_limit_are_a_line_for_the_person_and_the_tree_is_not_rem
 ///   upstream;
 /// - the fourth prints nothing, and remembers `green`;
 /// - the pushed branch's stop started these programs and no other: git,
-///   asked, and the lints.
+///   asked, and the lints;
+/// - each git was started with its optional locks off, and the lints
+///   without that variable.
 #[test]
 fn a_green_tree_is_told_its_next_step_once_from_git_alone() {
     let green = || Machine::on_branch(TRACKED).given(&stopping(Turn::First));
@@ -346,7 +412,7 @@ fn a_green_tree_is_told_its_next_step_once_from_git_alone() {
         done.started(),
         [
             "git symbolic-ref --quiet --short HEAD",
-            "git rev-parse --git-dir",
+            "git ls-files --unmerged",
             "git rev-parse --show-toplevel",
             "git rev-parse --verify --quiet origin/main^{commit}",
             "git rev-parse --verify --quiet main^{commit}",
@@ -361,4 +427,9 @@ fn a_green_tree_is_told_its_next_step_once_from_git_alone() {
             "git rev-list --count @{upstream}..HEAD",
         ]
     );
+    assert_eq!(
+        done.fake.found("git ", "GIT_OPTIONAL_LOCKS"),
+        vec![Some("0".to_owned()); 13]
+    );
+    assert_eq!(done.fake.found(LINTS, "GIT_OPTIONAL_LOCKS"), [None]);
 }

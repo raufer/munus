@@ -4,15 +4,16 @@
 //!
 //! The identity is read from git, which is only asked: the checkout, the
 //! commit the change is measured from, the head, and for each changed path
-//! the id that `git hash-object` gives its content, or that it is deleted.
-//! Nothing is written to the checkout, to its index or to its objects. The
-//! head is part of it, since a new commit's trailers move the verdict of
-//! the stage `known`. Where git cannot give an id, as for a link to a
-//! folder, the tree has no identity and is judged each time.
+//! the id that `git hash-object` gives its content, which stores no
+//! object, or that it is deleted. The head is part of it, since a new
+//! commit's trailers move the verdict of the stage `known`. Where git
+//! cannot give an id, as for a link to a folder, the tree has no identity
+//! and is judged each time.
 //!
-//! The one file, `judged` under the hooks' folder of the build folder,
-//! holds the identity of the last tree judged and, on its last line, what
-//! was said of it. One identity is enough for every "once": a tree that
+//! The one file, `judged` under the hooks' folder of the checkout's own
+//! `target`, where `cargo xtask verify --fast` writes too, holds the
+//! identity of the last tree judged and, on its last line, what was said
+//! of it. One identity is enough for every "once": a tree that
 //! was told to commit is the same tree at the next stop; once committed,
 //! its head has moved, and it is judged again.
 

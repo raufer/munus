@@ -1,9 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The start of a session, and after a compaction: the rules of the hubs
-//! above what the branch changes, the cut, and the line of a tool that is
-//! older than its sources.
+//! above what the branch changes, the bound that the whole text holds, and
+//! the line of a tool that is older than its sources.
 
 use crate::{Machine, hook};
+
+/// The line that opens the restated rules.
+const OPENING: &str = "The rules of the hubs above the paths this branch changes, the nearest first. The root hub's are loaded already.";
+
+/// The line that names the skill for landing.
+const LANDING: &str = "To land this change, load the skill `shipping`.";
+
+/// The line of a tool that is older than its sources.
+const STALE: &str = "The tool that answers this checkout's hooks, `target/debug/xtask`, is older than its sources under `tools/xtask`. `cargo xtask` builds it again where no other build folder is set, and so does a stop that runs the lints.";
+
+/// A session on a branch whose change is `tracked`, with the tool built at
+/// `built` seconds and a source of it written at 200.
+fn built_at(tracked: &str, built: u64) -> Machine {
+    Machine::on_branch(tracked)
+        .with_file("tools/xtask/src/args/hook.rs", "//! The command.\n")
+        .written_at("tools/xtask/src/args/hook.rs", 200)
+        .written_at("tools/xtask/Cargo.toml", 100)
+        .written_at("target/debug/xtask", built)
+}
 
 /// A hub with the rules whose bold clauses are `clauses`, and a section
 /// after them whose bullet is no rule.
@@ -128,20 +147,106 @@ fn a_hub_whose_rules_pass_the_cut_is_named_and_a_hub_after_it_that_fits_is_shown
 /// - the fourth prints the line that names the skill, then that line.
 #[test]
 fn with_no_change_the_start_says_nothing_and_a_tool_older_than_its_sources_is_said() {
-    let stale = "The tool that answers this checkout's hooks is older than its sources under `tools/xtask`: run `cargo xtask` to build it again.";
-    let built_at = |tracked: &str, built: u64| {
-        Machine::on_branch(tracked)
-            .with_file("tools/xtask/src/args/hook.rs", "//! The command.\n")
-            .written_at("tools/xtask/src/args/hook.rs", 200)
-            .written_at("tools/xtask/Cargo.toml", 100)
-            .written_at("target/debug/xtask", built)
-    };
-
     assert_eq!(hook("start", &Machine::on_branch("")), Vec::<String>::new());
     assert_eq!(hook("start", &built_at("", 300)), Vec::<String>::new());
-    assert_eq!(hook("start", &built_at("", 150)), [stale]);
+    assert_eq!(hook("start", &built_at("", 150)), [STALE]);
     assert_eq!(
         hook("start", &built_at("M\0README.md\0", 150)),
-        ["To land this change, load the skill `shipping`.", "", stale]
+        [LANDING, "", STALE]
     );
+}
+
+/// The text holds 6,000 characters whole when the hubs after a hub are
+/// left out and named.
+///
+/// Scenario: a branch that changes a file of the wire and a file of the
+/// tool. The hubs of `crates` and of `tools` each hold one rule of 6,000
+/// characters, so that both are left out. The hub of `crates/wire`, the
+/// nearest, holds one rule, twice: once exactly as long as fits beside the
+/// line that names those two hubs, and once one character longer.
+///
+/// Expected behavior:
+/// - with the rule that fits, the hub of `crates/wire` is shown, the line
+///   names the other two, and the text holds 6,000 characters exactly;
+/// - with the rule one character longer, that hub is left out too and
+///   named first of the three, each of the other two after it as the
+///   nearest hub of its path comes first, and the text is the opening
+///   line, that line and the line that names the skill.
+#[test]
+fn the_text_holds_6_000_characters_whole_when_the_hubs_after_a_hub_are_left_out() {
+    let named = "Not shown, past 6000 characters: `tools/AGENTS.md`, `crates/AGENTS.md`. Read each before you change a file under it.";
+    let around = [OPENING, "`crates/wire/AGENTS.md`:\n- ", named, LANDING];
+    let room = 6_000 - around.iter().map(|part| part.len()).sum::<usize>() - 6;
+    let long = "a".repeat(6_000);
+    let started = |clause: usize| {
+        let machine = Machine::on_branch("M\0crates/wire/src/lib.rs\0M\0tools/xtask/src/lib.rs\0")
+            .with_file("tools/AGENTS.md", &hub(&[&long]))
+            .with_file("crates/AGENTS.md", &hub(&[&long]))
+            .with_file("crates/wire/AGENTS.md", &hub(&[&"b".repeat(clause)]));
+        hook("start", &machine)
+    };
+
+    let (fits, over) = (started(room), started(room + 1));
+
+    assert_eq!(fits.join("\n").chars().count(), 6_000);
+    assert_eq!(
+        fits.get(2).map(String::as_str),
+        Some("`crates/wire/AGENTS.md`:")
+    );
+    assert_eq!(fits.get(5).map(String::as_str), Some(named));
+    assert_eq!(
+        over,
+        [
+            OPENING,
+            "",
+            "Not shown, past 6000 characters: `crates/wire/AGENTS.md`, `tools/AGENTS.md`, `crates/AGENTS.md`. Read each before you change a file under it.",
+            "",
+            LANDING,
+        ]
+    );
+}
+
+/// The line of a tool older than its sources counts in the 6,000
+/// characters.
+///
+/// Scenario: a branch that changes a file of the wire, whose hub holds one
+/// rule exactly as long as fits where the tool is up to date; once with the
+/// tool built after its sources were written, and once with a source
+/// written after the tool was built.
+///
+/// Expected behavior:
+/// - with the tool up to date, the hub is shown and the text holds 6,000
+///   characters exactly;
+/// - with the old tool, the hub is left out and named, the text ends with
+///   the line of the old tool, and it holds 6,000 characters at most.
+#[test]
+fn the_line_of_a_tool_older_than_its_sources_counts_in_the_6_000_characters() {
+    let around = [OPENING, "`crates/wire/AGENTS.md`:\n- ", LANDING];
+    let room = 6_000 - around.iter().map(|part| part.len()).sum::<usize>() - 4;
+    let started = |built: u64| {
+        let machine = built_at("M\0crates/wire/src/lib.rs\0", built)
+            .with_file("crates/wire/AGENTS.md", &hub(&[&"b".repeat(room)]));
+        hook("start", &machine)
+    };
+
+    let (current, old) = (started(300), started(150));
+
+    assert_eq!(current.join("\n").chars().count(), 6_000);
+    assert_eq!(
+        current.get(2).map(String::as_str),
+        Some("`crates/wire/AGENTS.md`:")
+    );
+    assert_eq!(
+        old,
+        [
+            OPENING,
+            "",
+            "Not shown, past 6000 characters: `crates/wire/AGENTS.md`. Read each before you change a file under it.",
+            "",
+            LANDING,
+            "",
+            STALE,
+        ]
+    );
+    assert!(old.join("\n").chars().count() <= 6_000);
 }

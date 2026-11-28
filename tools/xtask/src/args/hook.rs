@@ -22,13 +22,20 @@
 //! hosts, the names of the events and the shapes of the payloads and the
 //! replies, is one table, [`host`].
 //!
-//! It answers only for the workspace it was built from ([`built`]): a tool
-//! built from another checkout says nothing, so that a change under review
-//! never becomes its reader's hooks. With no built tool the wiring line of
-//! the settings passes, and says once, at a start, that the hooks are off.
-//! The hooks start no program but `git`, which they only ask, and at a stop
-//! `cargo xtask verify --fast`, with the network switched off for it; they
-//! write only under the build folder.
+//! **What a session's hooks do,** in the words of `CONTRIBUTING.md`, under
+//! "AI tools". They do nothing until the tool is built in that checkout:
+//! each wired line of the settings runs `target/debug/xtask` of the
+//! checkout and no other, and where none is there it exits 0 and prints
+//! nothing ([`host`]); and a tool answers only for the workspace it was
+//! built from ([`built`]), so that a change under review never becomes its
+//! reader's hooks. At a start and before a shell command they start no
+//! program but `git`, and only ask it ([`Invocation::git`]). At a stop they
+//! run `cargo xtask verify --fast` with the network off, for 90 seconds at
+//! most, and write what that command writes and nothing more: the stop
+//! gives the command the checkout's own `target` as its build folder,
+//! where the stop's own two files lie beside what `verify` keeps
+//! ([`stop`]). At the limit the command is killed, with every program it
+//! started where the system gives a process group. No hook is a gate.
 //!
 //! Left out, each on purpose: a guard on edits of the files that define
 //! `verify`; a check of a plan at the end of planning; the tests a change
@@ -123,10 +130,20 @@ fn unread(event: Event, why: &str) -> Reply {
     ))
 }
 
-/// Asks git in `folder`, and returns what it printed, trimmed, when it
-/// succeeded and printed anything.
+/// Asks git in `folder`, the one way ([`Invocation::git`]), and returns
+/// what it printed, trimmed, when it succeeded and printed anything.
 fn git(system: &dyn System, folder: &Path, args: &[&str]) -> Option<String> {
-    let output = system.run(&Invocation::new("git", args, folder)).ok()?;
+    let output = system.run(&Invocation::git(args, folder)).ok()?;
     let said = output.stdout.trim();
     (output.succeeded() && !said.is_empty()).then(|| said.to_owned())
+}
+
+/// Returns the branch that is checked out in `folder`; none on a detached
+/// head.
+fn branch(system: &dyn System, folder: &Path) -> Option<String> {
+    git(
+        system,
+        folder,
+        &["symbolic-ref", "--quiet", "--short", "HEAD"],
+    )
 }

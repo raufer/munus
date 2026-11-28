@@ -11,25 +11,34 @@
 //! | an approving review | `GOVERNANCE.md`, "Who merges" |
 //!
 //! Each is a row of `ROWS`: what it reads of a command, what the command
-//! does, the rule and the move. The typed command is read by the grammar
-//! of [`words`]; in each of its commands, leading assignments are skipped,
-//! the program is the next word, and only `git` and `gh` are judged, each
-//! by its own options as it reads them ([`git`], [`gh`]).
+//! does, the rule and the move.
 //!
-//! It judges a command aimed at this repository, and passes the rest: one
-//! typed in a folder outside the checkout, or after a `cd` that leaves it
-//! or that it cannot follow; `git -C`, `--git-dir` or `--work-tree` to
-//! another place; `gh --repo`, `GH_REPO` or an endpoint naming another
-//! repository than `repository` of the root `Cargo.toml`; and a push to
-//! `main` of a remote that is not that repository, such as a fork's.
+//! **What the guard reads.** It reads the typed text once, by the shell's
+//! tokens: words, with their quotes and substitutions whole; operators;
+//! comments; heredocs ([`words`]). That gives simple commands, and it
+//! judges one whose first word after its assignments is `git` or `gh`, as
+//! that program reads its options and its refspecs ([`git`], [`gh`]). It
+//! follows the folder and the aim only through `cd` to a literal folder and
+//! through `-C`, `--git-dir`, `--work-tree`, `--repo` and their variables
+//! set on that command, each resolved by one function, `aim`. At any other
+//! word that the shell itself acts on at a command's start, a group, a
+//! keyword, `!`, `pushd`, `export`, `eval` or `exec` among them
+//! ([`words::SHELL`]), it stops reading, and the rest passes.
 //!
-//! It reads the typed command alone, so it passes what it cannot see: a
-//! command inside `$( … )`, backticks, `sh -c`, `eval` or `xargs`; one
-//! behind `env`, `time`, `sudo` or a shell's `then` and `do`; an option
-//! that arrives through a variable; an alias, a function or a script,
-//! whose own commands are never typed; `gh api --input`; `git push --all`;
-//! and a branch that its configuration sends to `main`. The rule that
-//! guards `main` holds those.
+//! **What it does not read** is what that rule leaves out. A command that
+//! is no simple command of the typed text: one inside a substitution or a
+//! quoted script, and a script's, an alias's or a function's own. Every
+//! command after the word at which the reading stopped, and every command
+//! of a text that it cannot read to its end. A word that the shell expands.
+//! A command behind another program, since its first word is that
+//! program's. And what git and `gh` take from elsewhere than their words:
+//! their configuration, the environment, a file given as input, the refs
+//! that an option such as `--all` names. A command aimed at another place
+//! passes: one typed outside the checkout, or led out of it; `gh` for
+//! another repository than `repository` of the root `Cargo.toml`; and a
+//! push to `main` of a remote that is not that repository, such as a
+//! fork's. The rule that guards `main` holds all of those: the guard is no
+//! gate.
 
 pub mod gh;
 pub mod git;
@@ -37,30 +46,34 @@ pub mod words;
 
 use std::path::{Component, Path, PathBuf};
 
+use crate::args::land::MAIN;
 use crate::system::System;
 
+use self::words::Word;
 use super::host::{Event, Host, Reply};
 
-/// Holds one command of what was typed, as a row reads it.
-struct Typed<'a> {
+/// Names what a command aimed at this repository asks.
+enum Asks<'a> {
+    /// A push that sends something, from the folder git runs it in.
+    Push(PathBuf, git::Push<'a>),
+    /// Something of GitHub, through `gh`.
+    Github(gh::Gh),
+}
+
+/// Holds one simple command aimed at this repository, as a row reads it.
+struct Aimed<'a> {
     /// The machine.
     system: &'a dyn System,
     /// The checkout.
     root: &'a Path,
-    /// The folder the command runs in.
-    folder: &'a Path,
-    /// The assignments before the program.
-    env: Vec<(&'a str, &'a str)>,
-    /// The program's name, without its folder.
-    program: &'a str,
-    /// The words after the program.
-    args: &'a [String],
+    /// What the command asks.
+    asks: Asks<'a>,
 }
 
 /// Holds one refusal.
 struct Row {
     /// Returns whether the command is one that the rule refuses.
-    reads: fn(&Typed<'_>) -> bool,
+    reads: fn(&Aimed<'_>) -> bool,
     /// What such a command does, as a clause.
     does: &'static str,
     /// The page that states the rule, and what it says.
@@ -107,45 +120,40 @@ pub fn answer(system: &dyn System, root: &Path, host: Host) -> Reply {
     refusal(system, root, Path::new(&typed.cwd), &typed.command).map_or(Reply::Pass, Reply::Agent)
 }
 
-/// Returns the refusal of `typed`, a command about to run in `cwd`: the
+/// Returns the refusal of `typed`, a text about to run in `cwd`: the
 /// command, what it does, the page that states the rule and the move; or
 /// `None` where it passes.
 #[must_use]
 pub fn refusal(system: &dyn System, root: &Path, cwd: &Path, typed: &str) -> Option<String> {
-    let mut folder = lexical(cwd);
+    let mut folder = led(root, cwd, &[])?;
     for command in words::commands(typed)? {
-        if !folder.starts_with(root) {
+        let set = command
+            .iter()
+            .take_while(|word| assigned(word).is_some())
+            .count();
+        let (Some(set), Some(first), Some(args)) =
+            (command.get(..set), command.get(set), command.get(set + 1..))
+        else {
+            // Assignments alone reach no program started after them.
+            continue;
+        };
+        if first.text == "cd" {
+            let to = args.iter().find(|word| word.text != "--")?;
+            folder = led(root, &folder, &[to]).filter(|_| !to.text.starts_with('-'))?;
+            continue;
+        }
+        if words::SHELL.contains(&first.text.as_str()) {
             return None;
         }
-        let mut rest = command.iter().map(String::as_str);
-        let env: Vec<(&str, &str)> = rest
-            .by_ref()
-            .map_while(|word| word.split_once('=').filter(|(name, _)| named(name)))
-            .collect();
-        let at = env.len();
-        let (Some(program), Some(args)) = (command.get(at), command.get(at + 1..)) else {
+        let Some(asks) = aim(system, root, &folder, set, first, args) else {
             continue;
         };
-        if program == "cd" {
-            folder = moved(&folder, args)?;
-            continue;
-        }
-        let program = Path::new(program)
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or(program);
-        let typed = Typed {
-            system,
-            root,
-            folder: &folder,
-            env,
-            program,
-            args,
-        };
-        if let Some(row) = ROWS.iter().find(|row| (row.reads)(&typed)) {
+        let aimed = Aimed { system, root, asks };
+        if let Some(row) = ROWS.iter().find(|row| (row.reads)(&aimed)) {
+            let shown: Vec<&str> = command.iter().map(|word| word.text.as_str()).collect();
             return Some(format!(
                 "`{}` {}. {} {}",
-                command.join(" "),
+                shown.join(" "),
                 row.does,
                 row.rule,
                 row.the_move
@@ -155,28 +163,45 @@ pub fn refusal(system: &dyn System, root: &Path, cwd: &Path, typed: &str) -> Opt
     None
 }
 
-/// Returns whether `name` is a variable's name, as a shell reads one before
-/// `=`.
-fn named(name: &str) -> bool {
-    !name.is_empty()
-        && !name.starts_with(|c: char| c.is_ascii_digit())
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+/// Returns the name and the value of `word` where it is an assignment, as a
+/// shell reads one before a command: a variable's name, `=`, a value.
+fn assigned(word: &Word) -> Option<(&str, &str)> {
+    word.text.split_once('=').filter(|(name, _)| {
+        !name.is_empty()
+            && !name.starts_with(|c: char| c.is_ascii_digit())
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
 }
 
-/// Returns the folder that `cd` with `args` moves to from `folder`; `None`
-/// where it cannot be followed: no folder, a variable, `~` or `-`.
-fn moved(folder: &Path, args: &[String]) -> Option<PathBuf> {
-    let to = args.iter().find(|word| *word != "--")?;
-    if to.starts_with(['-', '~']) || to.contains(['$', '`']) {
-        return None;
+/// Returns what the variable `name` is set to on a command whose
+/// assignments are `set`, as a word.
+fn variable(set: &[Word], name: &str) -> Option<Word> {
+    set.iter().rev().find_map(|word| {
+        assigned(word)
+            .filter(|(held, _)| *held == name)
+            .map(|(_, value)| Word {
+                text: value.to_owned(),
+                fixed: word.fixed,
+            })
+    })
+}
+
+/// Returns the folder that the words `to` lead to from `folder`, each in
+/// its turn, where it lies in the checkout at `root`: the one way the guard
+/// follows a folder, for `cd`, for git's `-C`, `--git-dir` and
+/// `--work-tree`, and for their variables. `None` where a word is one that
+/// the shell expands, so that its folder cannot be read, and where the
+/// folder lies outside the checkout: the command is then aimed elsewhere.
+fn led(root: &Path, folder: &Path, to: &[&Word]) -> Option<PathBuf> {
+    let mut at = folder.to_path_buf();
+    for word in to {
+        if !word.fixed {
+            return None;
+        }
+        at.push(&word.text);
     }
-    Some(lexical(&folder.join(to)))
-}
-
-/// Returns `path` with each `.` and `..` taken out, by its text alone.
-fn lexical(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
-    for part in path.components() {
+    for part in at.components() {
         match part {
             Component::ParentDir => {
                 out.pop();
@@ -187,7 +212,53 @@ fn lexical(path: &Path) -> PathBuf {
             }
         }
     }
-    out
+    out.starts_with(root).then_some(out)
+}
+
+/// Returns what the command `program` with `args` asks, where it is `git`
+/// or `gh` and is aimed at this repository: the one place where a command's
+/// aim is resolved. For git, from `folder`: each `-C` in its turn, then
+/// `--git-dir` and `--work-tree`, or else `GIT_DIR` and `GIT_WORK_TREE`
+/// among the assignments `set`, each of which must lead into the checkout
+/// ([`led`]). For `gh`: `--repo`, or else an endpoint's repository, or else
+/// `GH_REPO` among `set`, which must name this repository. `None` for any
+/// other program, for a command aimed elsewhere, and for a push that git
+/// would not read as one or that sends nothing.
+fn aim<'a>(
+    system: &dyn System,
+    root: &Path,
+    folder: &Path,
+    set: &[Word],
+    program: &Word,
+    args: &'a [Word],
+) -> Option<Asks<'a>> {
+    match Path::new(&program.text).file_name()?.to_str()? {
+        "git" => {
+            let git = git::read(args)?;
+            let at = led(root, folder, &git.folders.iter().collect::<Vec<_>>())?;
+            let places = [
+                git.git_dir.or_else(|| variable(set, "GIT_DIR")),
+                git.work_tree.or_else(|| variable(set, "GIT_WORK_TREE")),
+            ];
+            for place in places.iter().flatten() {
+                led(root, &at, &[place])?;
+            }
+            if git.command != "push" {
+                return None;
+            }
+            let push = git::push(git.rest)?;
+            push.sends().then_some(Asks::Push(at, push))
+        }
+        "gh" => {
+            let gh = gh::read(args);
+            let named = gh
+                .repository()
+                .or_else(|| variable(set, "GH_REPO").map(|word| word.text));
+            let here = named.is_none_or(|named| owner_name(&named) == repository(system, root));
+            here.then_some(Asks::Github(gh))
+        }
+        _ => None,
+    }
 }
 
 /// Returns `owner/name` of a repository's address, in lower case: its last
@@ -202,8 +273,8 @@ fn owner_name(address: &str) -> Option<String> {
 
 /// Returns `owner/name` of this repository, as `repository` of the root
 /// manifest states it.
-fn repository(typed: &Typed<'_>) -> Option<String> {
-    let manifest = typed.system.read(&typed.root.join("Cargo.toml")).ok()?;
+fn repository(system: &dyn System, root: &Path) -> Option<String> {
+    let manifest = system.read(&root.join("Cargo.toml")).ok()?;
     manifest
         .lines()
         .find_map(|line| {
@@ -214,40 +285,22 @@ fn repository(typed: &Typed<'_>) -> Option<String> {
         .and_then(owner_name)
 }
 
-/// Returns the push that `typed` is, with the folder it runs in, where it
-/// is a `git push` aimed at this checkout.
-fn pushed<'a>(typed: &'a Typed<'_>) -> Option<(PathBuf, git::Push<'a>)> {
-    if typed.program != "git" {
-        return None;
-    }
-    let read = git::read(typed.args)?;
-    let folder = read
-        .folders
-        .iter()
-        .fold(typed.folder.to_path_buf(), |at, to| lexical(&at.join(to)));
-    (read.command == "push" && !read.elsewhere && folder.starts_with(typed.root))
-        .then(|| (folder, git::push(read.rest)))
+/// Returns whether `aimed` is a forced push.
+fn forces(aimed: &Aimed<'_>) -> bool {
+    matches!(&aimed.asks, Asks::Push(_, push) if push.forced())
 }
 
-/// Returns whether `typed` is a forced push.
-fn forces(typed: &Typed<'_>) -> bool {
-    pushed(typed).is_some_and(|(_, push)| push.forced.is_some())
-}
-
-/// Returns whether `typed` pushes to `main` of this repository: by a
+/// Returns whether `aimed` pushes to `main` of this repository: by a
 /// refspec, or by naming no branch while `main` is checked out; and the
 /// remote it names, `origin` where it names none, is this repository.
-fn pushes_to_main(typed: &Typed<'_>) -> bool {
-    let Some((folder, push)) = pushed(typed) else {
+fn pushes_to_main(aimed: &Aimed<'_>) -> bool {
+    let Asks::Push(folder, push) = &aimed.asks else {
         return false;
     };
-    let to_main = match git::target(&push) {
-        git::Target::Main => true,
+    let to_main = match git::target(push, MAIN) {
+        git::Target::Named => true,
         git::Target::Other => false,
-        git::Target::Head => {
-            let branch = ["symbolic-ref", "--quiet", "--short", "HEAD"];
-            super::git(typed.system, &folder, &branch).as_deref() == Some("main")
-        }
+        git::Target::Head => super::branch(aimed.system, folder).as_deref() == Some(MAIN),
     };
     if !to_main {
         return false;
@@ -257,39 +310,21 @@ fn pushes_to_main(typed: &Typed<'_>) -> bool {
         Some(remote.to_owned())
     } else {
         super::git(
-            typed.system,
-            &folder,
+            aimed.system,
+            folder,
             &["remote", "get-url", "--push", remote],
         )
     };
-    let here = repository(typed);
+    let here = repository(aimed.system, aimed.root);
     here.is_some() && address.as_deref().and_then(owner_name) == here
 }
 
-/// Returns the `gh` command that `typed` is, where it is aimed at this
-/// repository: it names no other, by `--repo`, `GH_REPO` or an endpoint.
-fn asked_of_github(typed: &Typed<'_>) -> Option<gh::Gh> {
-    if typed.program != "gh" {
-        return None;
-    }
-    let read = gh::read(typed.args);
-    let named = read.repository().or_else(|| {
-        typed
-            .env
-            .iter()
-            .find(|(name, _)| *name == "GH_REPO")
-            .map(|(_, value)| (*value).to_owned())
-    });
-    let other = named.is_some_and(|named| owner_name(&named) != repository(typed));
-    (!other).then_some(read)
+/// Returns whether `aimed` merges a pull request of this repository.
+fn merges(aimed: &Aimed<'_>) -> bool {
+    matches!(&aimed.asks, Asks::Github(gh) if gh.merges())
 }
 
-/// Returns whether `typed` merges a pull request of this repository.
-fn merges(typed: &Typed<'_>) -> bool {
-    asked_of_github(typed).is_some_and(|gh| gh.merges())
-}
-
-/// Returns whether `typed` approves a review of this repository.
-fn approves(typed: &Typed<'_>) -> bool {
-    asked_of_github(typed).is_some_and(|gh| gh.approves())
+/// Returns whether `aimed` approves a review of this repository.
+fn approves(aimed: &Aimed<'_>) -> bool {
+    matches!(&aimed.asks, Asks::Github(gh) if gh.approves())
 }

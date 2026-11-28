@@ -2,7 +2,8 @@
 //! What differs between the hosts of an agent's session, in one place: the
 //! name each gives an event, its matcher and its timeout, the fields of the
 //! payload that decide, the shape of each reply, and the line of the
-//! settings that runs the tool.
+//! settings that runs the tool, which is the one built in the checkout's
+//! own `target`.
 //!
 //! One host is built, Claude Code. Its facts are those of its published
 //! reference for hooks: `SessionStart` adds what a hook prints to the
@@ -88,10 +89,12 @@ pub const CLAUDE: [Wired; 3] = [
     },
 ];
 
-/// What the line of a start prints where there is no built tool.
-pub const OFF: &str = "munus: the hooks of this checkout are off: no built tool is at $x. Run cargo xtask here to build it. A build folder that is set for one command, or in the configuration of cargo, is not seen.";
+/// The build folder whose tool answers a checkout's hooks, from the
+/// checkout's root: its own, and no other.
+pub const TARGET: &str = "target";
 
-/// Holds what a host's payload says of a shell command.
+/// Holds what a host's payload says of a shell command that is about to
+/// run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Typed {
     /// The command, as typed.
@@ -152,19 +155,17 @@ impl Host {
         }
     }
 
-    /// Returns the line of the settings that runs the tool for `event`: the
-    /// tool already built under the build folder in use, and nothing where
-    /// there is none, but at a start, which then says that the hooks are
-    /// off.
+    /// Returns the line of the settings that runs the tool for `event`:
+    /// the tool built in the checkout's own `target`, and no other. Where
+    /// none is there the line exits 0 and prints nothing, whatever the
+    /// event: until the tool is built the hooks do nothing, and a line
+    /// printed at a start would enter the agent's context.
     #[must_use]
     pub fn line(self, event: Event) -> String {
-        let absent = match event {
-            Event::Start => format!("{{ echo \"{OFF}\"; exit 0; }}"),
-            Event::Shell | Event::Stop => "exit 0".to_owned(),
-        };
         format!(
-            "x=\"${{CARGO_TARGET_DIR:-${}/target}}/debug/xtask\"; [ -x \"$x\" ] || {absent}; exec \"$x\" hook {} --host {}",
+            "x=\"${}/{}/debug/xtask\"; [ -x \"$x\" ] || exit 0; exec \"$x\" hook {} --host {}",
             self.project(),
+            TARGET,
             event.word(),
             self.word()
         )

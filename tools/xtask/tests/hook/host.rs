@@ -57,6 +57,38 @@ fn a_tool_built_from_another_workspace_says_nothing_and_starts_nothing() {
     assert_eq!(hook("shell", &spelled).len(), 1);
 }
 
+/// Each git that the start and the guard start is started to ask alone,
+/// and they start no other program.
+///
+/// Scenario: a session's start on a branch with one changed file; and a
+/// push that names no branch, typed while `main` is checked out, for which
+/// the guard asks git the branch and the remote's address.
+///
+/// Expected behavior:
+/// - the start starts git, and nothing else;
+/// - so does the guard, which asks twice;
+/// - each of those starts has git's optional locks off.
+#[test]
+fn each_git_that_the_start_and_the_guard_start_only_asks_and_they_start_no_other_program() {
+    let start = Machine::on_branch("M\0crates/wire/src/lib.rs\0");
+    let guard = Machine::on_branch("")
+        .answering("git symbolic-ref", crate::fake::exits(0, "main\n"))
+        .given(&typed("git push"));
+
+    hook("start", &start);
+    hook("shell", &guard);
+
+    for (machine, asked) in [(&start, 6), (&guard, 2)] {
+        let started = machine.started();
+        assert_eq!(started.len(), asked, "{started:?}");
+        assert!(started.iter().all(|line| line.starts_with("git ")));
+        assert_eq!(
+            machine.fake.found("git ", "GIT_OPTIONAL_LOCKS"),
+            vec![Some("0".to_owned()); asked]
+        );
+    }
+}
+
 /// Words that the command cannot read are a line for the person, and the
 /// command still exits 0.
 ///

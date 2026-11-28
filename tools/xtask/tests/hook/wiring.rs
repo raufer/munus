@@ -37,7 +37,8 @@ fn the_settings_hold_the_one_variable_and_the_hooks_of_the_tool_s_table_and_noth
 }
 
 /// Each event is wired under Claude Code's own name for it, to one line that
-/// runs the built tool and passes where there is none.
+/// runs the tool built in the checkout's own `target`, and does nothing
+/// where there is none.
 ///
 /// Scenario: the table of what Claude Code wires, and the line of the
 /// settings for each of the three events.
@@ -47,11 +48,10 @@ fn the_settings_hold_the_one_variable_and_the_hooks_of_the_tool_s_table_and_noth
 ///   seconds; the guard is `PreToolUse`, matched on `Bash`, given 10; the
 ///   stop is `Stop`, with no matcher, given 120;
 /// - the stop's seconds are more than the tool's own limit;
-/// - each line finds the tool under `CARGO_TARGET_DIR`, or else under
-///   `target` of the folder the session started in, runs it with the
-///   event's word and `--host claude`, and exits 0 where there is none;
-/// - only the start's line speaks where there is none, and says that the
-///   hooks are off and how to build the tool.
+/// - each line, whole, reads the tool under `target` of the folder the
+///   session started in and under no other build folder, runs it with the
+///   event's word and `--host claude`, and where there is none exits 0 and
+///   prints nothing, whatever the event.
 #[test]
 fn each_event_is_wired_under_claude_code_s_name_to_one_line_that_runs_the_built_tool() {
     assert_eq!(
@@ -68,16 +68,16 @@ fn each_event_is_wired_under_claude_code_s_name_to_one_line_that_runs_the_built_
         ]
     );
     assert!(STOP_TIMEOUT > LIMIT.as_secs());
-    assert_eq!(
-        Host::Claude.line(Event::Shell),
-        "x=\"${CARGO_TARGET_DIR:-$CLAUDE_PROJECT_DIR/target}/debug/xtask\"; [ -x \"$x\" ] || exit 0; exec \"$x\" hook shell --host claude"
-    );
-    assert_eq!(
-        Host::Claude.line(Event::Stop),
-        "x=\"${CARGO_TARGET_DIR:-$CLAUDE_PROJECT_DIR/target}/debug/xtask\"; [ -x \"$x\" ] || exit 0; exec \"$x\" hook stop --host claude"
-    );
-    assert_eq!(
-        Host::Claude.line(Event::Start),
-        "x=\"${CARGO_TARGET_DIR:-$CLAUDE_PROJECT_DIR/target}/debug/xtask\"; [ -x \"$x\" ] || { echo \"munus: the hooks of this checkout are off: no built tool is at $x. Run cargo xtask here to build it. A build folder that is set for one command, or in the configuration of cargo, is not seen.\"; exit 0; }; exec \"$x\" hook start --host claude"
-    );
+    for (event, word) in [
+        (Event::Start, "start"),
+        (Event::Shell, "shell"),
+        (Event::Stop, "stop"),
+    ] {
+        assert_eq!(
+            Host::Claude.line(event),
+            format!(
+                "x=\"$CLAUDE_PROJECT_DIR/target/debug/xtask\"; [ -x \"$x\" ] || exit 0; exec \"$x\" hook {word} --host claude"
+            )
+        );
+    }
 }

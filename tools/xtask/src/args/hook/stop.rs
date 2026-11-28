@@ -8,25 +8,34 @@
 //!
 //! - **Nothing is run, and nothing said,** where the host says that a hook
 //!   already continued this turn, so that a second stop always ends it; on
-//!   `main`; on a detached head; while a merge or a rebase is under way;
+//!   `main`; on a detached head, which a rebase is too; while the index
+//!   holds an unmerged path, as after a merge, a cherry-pick or a popped
+//!   stash that stopped at a conflict, since that tree is not yet one;
 //!   where nothing differs from the base; on a tree already judged
 //!   ([`judged`]); and where another stop of the checkout holds the lock.
-//! - **A limit.** The program is run to [`LIMIT`] and killed at it with
-//!   every program it started, so that no build outlives the hook and
-//!   keeps the build folder's lock. The host's own timeout sits above it.
-//!   A run that was cut says nothing of any stage, since `verify` prints
-//!   its notes at its end.
-//! - **No download.** The program starts with cargo's, uv's and pnpm's
+//! - **A limit.** The program is run to [`LIMIT`], 90 seconds, and killed
+//!   at it, with every program it started where the system gives a process
+//!   group, so that no build outlives the hook and keeps the build folder's
+//!   lock. The host's own timeout sits above it. A run that was cut says
+//!   nothing of any stage, since `verify` prints its notes at its end.
+//! - **The network off.** The program starts with cargo's, uv's and pnpm's
 //!   offline switches set, and with rustup told to install no toolchain
 //!   ([`SWITCHES`]). A tool or a package that is not on the machine is then
 //!   a failed tool, which `verify` says in its own line.
+//! - **One build folder.** The program starts with `CARGO_TARGET_DIR` set
+//!   to the checkout's own `target`, whatever the session names: the tool
+//!   that answers the hooks is built there, and the stop's two files, its
+//!   lock and the tree it remembers, lie there beside what `verify` keeps.
+//!   So a stop writes what `cargo xtask verify --fast` writes, and nothing
+//!   more.
 //! - **No call to GitHub.** The next step is read from git alone ([`next`]).
 //!
-//! What it answers: findings are one more round for the agent, every
-//! finding a line; a failed tool and the limit are one line for the
-//! person, and the turn ends; a green tree with work to commit or to land
-//! is told so, once. A tree is remembered as judged only when `verify`
-//! answered that it is clean or has findings.
+//! What it answers: `verify`'s exit decides. Findings (exit 1, and a finding
+//! printed) are one more round for the agent, every finding a line; any
+//! other exit but 0, the limit and a program that did not start are one
+//! line for the person, and the turn ends; a green tree with work to commit
+//! or to land is told so, once. A tree is remembered as judged only when
+//! `verify` answered that it is clean or has findings.
 
 pub mod judged;
 pub mod next;
@@ -34,12 +43,13 @@ pub mod next;
 use std::path::Path;
 use std::time::Duration;
 
+use crate::args::land::MAIN;
 use crate::changed::{self, Base};
 use crate::context::Change;
 use crate::system::{Ended, Invocation, Output, System};
 
 use super::host::{Event, Host, Reply};
-use super::{built, git};
+use super::{branch, built, git};
 
 /// How long the lints may run. The slowest one-line change measured on a
 /// warm build folder took 18 seconds, and this is five times that; a cold
@@ -59,11 +69,11 @@ pub const SWITCHES: [(&str, &str); 4] = [
 /// The command it runs, as an agent types it.
 pub const COMMAND: &str = "cargo xtask verify --fast";
 
+/// The variable by which cargo is told its build folder.
+pub const BUILD_FOLDER: &str = "CARGO_TARGET_DIR";
+
 /// The most findings one round carries, and the most characters.
 const MOST: (usize, usize) = (60, 8_000);
-
-/// The branch that takes a change by pull request alone.
-const MAIN: &str = "main";
 
 /// Answers a stop.
 #[must_use]
@@ -73,14 +83,11 @@ pub fn answer(system: &dyn System, root: &Path, host: Host) -> Reply {
         Ok(true) => return Reply::Pass,
         Err(why) => return super::unread(Event::Stop, &why),
     }
-    let Some(branch) = git(
-        system,
-        root,
-        &["symbolic-ref", "--quiet", "--short", "HEAD"],
-    ) else {
+    let Some(branch) = branch(system, root) else {
         return Reply::Pass;
     };
-    if branch == MAIN || under_way(system, root) {
+    // A tree whose index holds an unmerged path is not yet one to judge.
+    if branch == MAIN || git(system, root, &["ls-files", "--unmerged"]).is_some() {
         return Reply::Pass;
     }
     let Ok(Change::Known { from, paths, .. }) = changed::read(system, root, &Base::Default) else {
@@ -89,7 +96,7 @@ pub fn answer(system: &dyn System, root: &Path, host: Host) -> Reply {
     if paths.is_empty() {
         return Reply::Pass;
     }
-    let kept = built::kept(system, root);
+    let kept = built::kept(root);
     let tree = judged::identity(system, root, &from, &paths);
     if tree
         .as_deref()
@@ -102,7 +109,8 @@ pub fn answer(system: &dyn System, root: &Path, host: Host) -> Reply {
     };
     let cargo = system.var("CARGO").unwrap_or_else(|| "cargo".to_owned());
     let lints = SWITCHES.iter().fold(
-        Invocation::new(&cargo, &["xtask", "verify", "--fast"], root),
+        Invocation::new(&cargo, &["xtask", "verify", "--fast"], root)
+            .with_env(BUILD_FOLDER, &built::target(root).to_string_lossy()),
         |lints, (name, value)| lints.with_env(name, value),
     );
     let (reply, said) = match system.run_until(&lints, system.now() + LIMIT) {
@@ -114,9 +122,10 @@ pub fn answer(system: &dyn System, root: &Path, host: Host) -> Reply {
             )),
             None,
         ),
-        Err(_) => (
+        Err(error) => (
             Reply::Person(format!(
-                "munus: the stop's `{COMMAND}` could not start, since the program `cargo` is not on `PATH`, so this tree was not judged."
+                "munus: the stop's `{COMMAND}` was not run, so this tree was not judged. {}",
+                error.sentence(&lints.name())
             )),
             None,
         ),
@@ -125,18 +134,6 @@ pub fn answer(system: &dyn System, root: &Path, host: Host) -> Reply {
         judged::remember(system, &kept, &tree, &said);
     }
     reply
-}
-
-/// Returns whether a merge or a rebase is under way in the checkout.
-fn under_way(system: &dyn System, root: &Path) -> bool {
-    let Some(folder) = git(system, root, &["rev-parse", "--git-dir"]) else {
-        return false;
-    };
-    let folder = root.join(folder);
-    system.read(&folder.join("MERGE_HEAD")).is_ok()
-        || ["rebase-merge", "rebase-apply"]
-            .iter()
-            .any(|state| !system.list(&folder.join(state)).is_empty())
 }
 
 /// Returns the reply to what `verify` answered, and what to remember of

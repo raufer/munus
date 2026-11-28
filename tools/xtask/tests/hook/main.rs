@@ -78,7 +78,6 @@ impl Machine {
             .with_var("CLAUDE_PROJECT_DIR", &root())
             .in_git(tracked, "")
             .answering("git symbolic-ref", exits(0, "wt/x\n"))
-            .answering("git rev-parse --git-dir", exits(0, ".git\n"))
             .answering("git rev-parse HEAD", exits(0, &format!("{HEAD}\n")))
             .answering("git hash-object", exits(0, &format!("{BLOB}\n")))
             .answering(

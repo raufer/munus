@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The guard before a shell command: each of its four refusals with its
-//! whole reason, the forms of each as git and `gh` read them, the lines
-//! beside them that pass, and a command aimed at another repository.
+//! whole reason, the forms of each as the shell, git and `gh` read them,
+//! the lines beside them that pass, where the reading stops, and a command
+//! aimed at another repository.
 
 use crate::fake::exits;
 use crate::{Machine, denied, hook, typed, typed_in};
@@ -71,19 +72,57 @@ fn each_of_the_four_refusals_gives_the_command_what_it_does_the_page_and_the_mov
     }
 }
 
-/// Each refusal is read as git and `gh` read the command, whatever its form.
+/// A refused command is read as the shell reads the text about it.
 ///
-/// Scenario: on the branch `wt/x`, the forms of each refused command: a
-/// short option alone and in a cluster, an option with a value joined to
-/// it, a refspec, git's own options before `push`, a variable or a folder
-/// before the program, a second command of a line, the API's merge and
-/// review by `gh api`, and a query that names them. What varies is the
-/// command.
+/// Scenario: on the branch `wt/x`, a forced push, and a merge, with what a
+/// shell reads about them: a variable and a folder before the program, a
+/// second command of a line, a `cd` into a folder of the checkout before
+/// it, a redirection after it, a comment after it that holds an
+/// apostrophe, a line before it that holds `<<` in quotes or in
+/// `$(( … ))`, which opens no heredoc, a heredoc that closes before it,
+/// and a program before it that is no word of the shell's own.
+///
+/// Expected behavior:
+/// - each forced push is refused as one, and the merge as a merge.
+#[test]
+fn a_refused_command_is_read_as_the_shell_reads_the_text_about_it() {
+    let forms = [
+        (FORCES, "GIT_TRACE=1 /usr/bin/git push --force"),
+        (FORCES, "git fetch origin && git push --force"),
+        (FORCES, "cd tools && git push --force"),
+        (FORCES, "git push --force > /dev/null 2>&1"),
+        (FORCES, "git push --force # it's fine"),
+        (MERGES, "gh pr merge 12 # it's ready"),
+        (FORCES, "echo \"1 << 2\"\ngit push --force"),
+        (FORCES, "x=$((1<<2))\ngit push --force"),
+        (
+            FORCES,
+            "cat <<EOF > /tmp/note\nfix: a thing\nEOF\ngit push --force",
+        ),
+        (FORCES, "nohup true; git push --force"),
+    ];
+    for (does, command) in forms {
+        assert_eq!(refused(command), Some(does), "{command}");
+    }
+}
+
+/// Each refusal is read as git and `gh` read the command, whatever its
+/// form.
+///
+/// Scenario: on the branch `wt/x`, the forms of each refused command. As
+/// git reads it: a short option alone and in a cluster, an option cut short
+/// to an opening that names it alone, an option after the refspec, an
+/// option with a value joined to it, a refspec, git's own options before
+/// `push`, and a git folder, a work tree and their variables that lead into
+/// the checkout. As `gh` reads it: its own variable for the repository,
+/// the API's merge and review by `gh api`, a query that names them, and the
+/// review's event in lower case. What varies is the command.
 ///
 /// Expected behavior:
 /// - each form of a forced push is refused as one;
-/// - each push whose refspec's target is `main` is refused as a push to
-///   `main`, and a forced one as forced, the first row that reads it;
+/// - each push whose refspec's target is `main`, as git resolves it, is
+///   refused as a push to `main`, and a forced one as forced, the first row
+///   that reads it;
 /// - each form of a merge is refused as a merge;
 /// - each form of an approving review is refused as one.
 #[test]
@@ -92,16 +131,26 @@ fn each_refusal_is_read_as_git_and_gh_read_the_command_whatever_its_form() {
         (FORCES, "git push -f"),
         (FORCES, "git push -fu origin wt/x"),
         (FORCES, "git push --force-with-lease=wt/x origin wt/x"),
-        (FORCES, "git push --force-if-includes origin wt/x"),
+        (
+            FORCES,
+            "git push --force-with-lease --force-if-includes origin wt/x",
+        ),
         (FORCES, "git push --mirror"),
+        (FORCES, "git push --mirr origin"),
+        (FORCES, "git push --force-w origin wt/x"),
+        (FORCES, "git push origin wt/x --force"),
+        (FORCES, "git push --no-force --force origin wt/x"),
+        (FORCES, "git --git-dir .git push --force"),
+        (FORCES, "git --work-tree . push --force"),
+        (FORCES, "GIT_DIR=.git GIT_WORK_TREE=. git push --force"),
         (FORCES, "git push origin +wt/x"),
         (FORCES, "git push origin +main"),
         (FORCES, "git -C . -c push.default=current push --force"),
-        (FORCES, "GIT_TRACE=1 /usr/bin/git push --force"),
-        (FORCES, "git fetch origin && git push --force"),
-        (FORCES, "cd tools && git push --force"),
         (TO_MAIN, "git push origin HEAD:main"),
         (TO_MAIN, "git push origin wt/x:refs/heads/main"),
+        (TO_MAIN, "git push origin HEAD:heads/main"),
+        (TO_MAIN, "git push origin heads/main"),
+        (TO_MAIN, "git push --del origin main"),
         (TO_MAIN, "git push origin :main"),
         (TO_MAIN, "git push --delete origin main"),
         (TO_MAIN, "git push -u origin main"),
@@ -115,6 +164,7 @@ fn each_refusal_is_read_as_git_and_gh_read_the_command_whatever_its_form() {
             "gh pr merge 12 --auto --squash --body 'the message'",
         ),
         (MERGES, "gh pr merge 12 --repo reveal-hub/munus"),
+        (MERGES, "GH_REPO=reveal-hub/munus gh pr merge 12"),
         (
             MERGES,
             "gh api -X PUT repos/reveal-hub/munus/pulls/12/merge",
@@ -136,6 +186,10 @@ fn each_refusal_is_read_as_git_and_gh_read_the_command_whatever_its_form() {
         (
             APPROVES,
             "gh api repos/reveal-hub/munus/pulls/12/reviews -f event=APPROVE",
+        ),
+        (
+            APPROVES,
+            "gh api repos/reveal-hub/munus/pulls/12/reviews -f event=approve",
         ),
         (
             APPROVES,
@@ -161,8 +215,10 @@ fn each_refusal_is_read_as_git_and_gh_read_the_command_whatever_its_form() {
 /// merge of `main` into the branch, a comment and a request for changes, a
 /// merge that waits turned off, a read of the API's merge, the smoke test's
 /// script, a plain push, a command inside quotes, backticks or a
-/// substitution, a quote that never closes; and a commit and a push that
-/// skip git's hooks, which the guard does not refuse.
+/// substitution, a quote that never closes; a push that git reads as none
+/// or as not forced: an option cut short to an opening of two, `--force`
+/// undone, `--force-if-includes` alone, a dry run; and a commit and a push
+/// that skip git's hooks, which the guard does not refuse.
 ///
 /// Expected behavior:
 /// - each passes: the guard prints nothing.
@@ -200,6 +256,13 @@ fn beside_each_refusal_the_lines_that_differ_by_a_word_pass() {
         "echo `git push --force` $(gh pr merge 12)",
         "sh -c 'git push --force'",
         "gh pr edit 3 --title 'a commit's title' && git push --force",
+        "git push --forc origin wt/x",
+        "git push --force --no-force origin wt/x",
+        "git push --force-if-includes origin wt/x",
+        "git push -n --force origin wt/x",
+        "git push --dry-run origin main",
+        "git push origin tag main",
+        "git push origin HEAD:heads/main-fix",
         "git commit --no-verify -m 'a message'",
         "git commit -an -m 'a message'",
         "git push --no-verify origin wt/x",
@@ -212,19 +275,63 @@ fn beside_each_refusal_the_lines_that_differ_by_a_word_pass() {
     }
 }
 
+/// At a word that the shell itself acts on, the guard stops reading, and
+/// what it read before that word is still judged.
+///
+/// Scenario: on the branch `wt/x`, a forced push, and a merge, behind each
+/// kind of word at which the reading stops: in a group of parentheses and
+/// of braces, after `!`, inside `if`, behind `command`, `exec` and `time`,
+/// after `pushd`, after an `export` of the repository that `gh` asks, after
+/// `eval` and `source`, and in a function's body; a forced push behind
+/// another program, `nohup`, `env` and `sudo`, which is that program's
+/// word; one in a comment; and a forced push typed before a group.
+///
+/// Expected behavior:
+/// - each command behind such a word passes, and so does each behind
+///   another program and the one in a comment: the guard prints nothing;
+/// - the forced push typed before the group is refused.
+#[test]
+fn at_a_word_the_shell_itself_acts_on_the_guard_stops_reading_and_what_came_before_is_judged() {
+    let passing = [
+        "(git push --force)",
+        "(cd /tmp && git push --force)",
+        "{ git push --force; }",
+        "! git push --force",
+        "if true; then git push --force; fi",
+        "command git push --force",
+        "exec git push --force",
+        "time git push --force",
+        "pushd /tmp && git push --force",
+        "export GH_REPO=someone/other; gh pr merge 12",
+        "eval \"$FLAGS\"; git push --force",
+        "source ./env.sh && gh pr merge 12",
+        "f() { git push --force; }; f",
+        "nohup git push --force",
+        "env GIT_DIR=/elsewhere/.git git push --force",
+        "sudo git push --force",
+        "echo ok # && git push --force",
+    ];
+    for command in passing {
+        assert_eq!(refused(command), None, "{command}");
+    }
+
+    assert_eq!(refused("git push --force; (echo done)"), Some(FORCES));
+}
+
 /// A push that names no branch is refused while `main` is checked out, and
 /// passes on another branch.
 ///
-/// Scenario: the checkout on `main`, as git's `symbolic-ref` says, and four
+/// Scenario: the checkout on `main`, as git's `symbolic-ref` says, and five
 /// pushes that name no branch: bare, with the remote alone, with `HEAD`,
-/// and with `-u origin HEAD`; beside them a push of the tags alone and a
-/// push of another branch by name. The same four on the branch `wt/x`.
+/// with `-u origin HEAD`, and bare with its output sent to a file; beside
+/// them a push of the tags alone and a push of another branch by name. The
+/// same five on the branch `wt/x`.
 ///
 /// Expected behavior:
-/// - on `main`, each of the four is refused as a push to `main`, and the
+/// - on `main`, each of the five is refused as a push to `main`, and the
 ///   branch was read from git in the checkout;
 /// - on `main`, the push of the tags and the push of `wt/x` pass;
-/// - on `wt/x`, each of the four passes.
+/// - on `wt/x`, each of the five passes.
 #[test]
 fn a_push_that_names_no_branch_is_refused_while_main_is_checked_out() {
     let on_main = || Machine::on_branch("").answering("git symbolic-ref", exits(0, "main\n"));
@@ -233,6 +340,7 @@ fn a_push_that_names_no_branch_is_refused_while_main_is_checked_out() {
         "git push origin",
         "git push origin HEAD",
         "git push -u origin HEAD",
+        "git push > /dev/null 2>&1",
     ];
     for command in bare {
         let reason = answered(on_main(), command).unwrap_or_default();
@@ -261,10 +369,12 @@ fn a_push_that_names_no_branch_is_refused_while_main_is_checked_out() {
 /// Scenario: on the branch `wt/x`, refused commands aimed elsewhere: a push,
 /// a merge and an approval typed in a folder outside the checkout; the same
 /// after a `cd` that leaves it, and after one to a folder that a variable
-/// names; with `git -C` and `--git-dir` to
-/// another place; a merge and an approval with `--repo`, `GH_REPO` and an
-/// endpoint of another repository; and a push to `main` of a remote whose
-/// address is a fork's, by its name and as `origin`.
+/// names; with `git -C`, `--git-dir` and `--work-tree`, joined and as two
+/// words, and with `GIT_DIR` and `GIT_WORK_TREE` set on the command, to
+/// another place or to one that a variable names; a merge and an approval
+/// with `--repo`, `GH_REPO` and an endpoint of another repository; and a
+/// push to `main` of a remote whose address is a fork's, by its name and as
+/// `origin`.
 ///
 /// Expected behavior:
 /// - each passes: the guard prints nothing;
@@ -296,6 +406,13 @@ fn a_command_aimed_at_another_repository_passes() {
         "git -C /elsewhere/clone push --force",
         "git -C ../other push origin main",
         "git --git-dir=/elsewhere/clone/.git push --force",
+        "git --git-dir /elsewhere/clone/.git push --force",
+        "git --work-tree /elsewhere/clone push --force",
+        "git --git-dir=\"$CLONE/.git\" push --force",
+        "git -C \"$CLONE\" push --force",
+        "GIT_DIR=/elsewhere/clone/.git git push --force",
+        "GIT_WORK_TREE=../other git push --force",
+        "GH_REPO=\"$OTHER\" gh pr merge 12",
         "gh pr merge 12 --repo someone/other",
         "gh pr merge 12 -R github.com/someone/munus",
         "GH_REPO=someone/other gh pr review 12 --approve",
