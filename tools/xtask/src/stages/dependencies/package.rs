@@ -14,6 +14,14 @@
 //! `publish = false`, since a tool is never published. A lint of cargo's own
 //! that stops the packaging is not, since it names a line of the packaged
 //! copy of a manifest: the stages that build give it at its line in the tree.
+//!
+//! A failed tool is what no change can mend. So where Cargo does not
+//! package, the stage asks it, by a command that packages nothing
+//! ([`FETCH`]), whether the lockfile's crates are on the machine. That
+//! answer alone, Cargo's exit, makes the failed tool, and every other
+//! failure stays the finding it was: no phrase of what Cargo prints
+//! decides, since it prints the same note of the offline mode under a
+//! failure of the change's own.
 
 use crate::context::{Context, Package as ContextPackage};
 use crate::finding::lints::Staged;
@@ -30,6 +38,11 @@ pub const LINT: Staged = Staged::Package;
 /// The folder of the crates that may be published; a member outside it is a
 /// tool.
 const CRATES: &str = "crates/";
+
+/// The words by which Cargo is asked for every crate that `Cargo.lock`
+/// names, with the lockfile as it is and with no network: it packages and
+/// builds nothing, and it fails where a crate is not on the machine.
+pub const FETCH: [&str; 3] = ["fetch", "--locked", "--offline"];
 
 /// The published crates as a registry will take them.
 #[derive(Clone, Copy, Debug)]
@@ -78,7 +91,7 @@ impl Stage for Package {
                 // build give it at its line in the tree, so it is theirs.
                 return Outcome::found(findings);
             }
-            if let Some(failed) = unresolved(&output.stderr, &invocation.shown()) {
+            if let Some(failed) = absent(context, system, &tool, &invocation.shown()) {
                 // A crate that the lockfile names is not on the machine,
                 // which no change can mend: the stage did not judge.
                 let mut outcome = Outcome::found(findings);
@@ -164,32 +177,31 @@ fn unstated(member: &ContextPackage) -> Vec<Finding> {
         .collect()
 }
 
-/// What Cargo says when it resolves offline and lacks a crate: its note under
-/// a requirement that nothing on the machine meets, and its refusal to
-/// download.
-const OFFLINE: [&str; 2] = ["note: offline mode", "--offline was specified"];
-
-/// Returns Cargo's failure where a run of `command` did not package because
-/// it could not resolve the workspace's dependencies offline: a crate that
-/// `Cargo.lock` names is not on the machine, which is a failed tool and
-/// never a finding of the change. `None` for any other refusal.
-#[must_use]
-pub fn unresolved(stderr: &str, command: &str) -> Option<ToolFailure> {
-    let offline = stderr
-        .lines()
-        .any(|line| OFFLINE.iter().any(|said| line.contains(said)));
-    if !offline {
+/// Returns Cargo's failure where, after a run of `command` that did not
+/// package, Cargo cannot give every crate that `Cargo.lock` names from this
+/// machine alone: a failed tool, and never a finding of the change. Cargo is
+/// asked by [`FETCH`], and its exit alone answers. `None` where it has them
+/// all, so that the failure to package is the change's own.
+fn absent(
+    context: &Context,
+    system: &dyn System,
+    tool: &Tool,
+    command: &str,
+) -> Option<ToolFailure> {
+    let fetch = cargo(context, &FETCH);
+    let output = match tool.launch(system, &fetch) {
+        Ok(output) => output,
+        Err(failed) => return failed.failures.into_iter().next(),
+    };
+    if output.succeeded() {
         return None;
     }
-    let error = stderr
-        .lines()
-        .map(str::trim)
-        .find(|line| line.starts_with("error"))
-        .unwrap_or_default();
     Some(ToolFailure::new(
         "cargo",
         &format!(
-            "`cargo package` could not resolve the workspace's dependencies offline, so a crate that `Cargo.lock` names is not on this machine. It printed: {error}"
+            "`cargo package` did not package, and `{}` fails too, so Cargo cannot give every crate that `Cargo.lock` names from this machine alone. It printed: {}",
+            fetch.shown(),
+            output.last_words()
         ),
         &format!("Run `cargo fetch --locked` with the network, then `{command}` again"),
     ))
@@ -243,7 +255,7 @@ pub fn refused(stderr: &str, published: &[&ContextPackage], command: &str) -> Ve
 
 #[cfg(test)]
 mod tests {
-    use super::{published_tool, refused, unlicensed, unresolved, unstated};
+    use super::{published_tool, refused, unlicensed, unstated};
     use crate::context::Package;
 
     fn wire(missing: &[&'static str]) -> Package {
@@ -366,39 +378,5 @@ mod tests {
                 "[package] tools/xtask/Cargo.toml:1: `xtask` is a member outside `crates/`, and a member outside `crates/` states `publish = false`: a tool is never published."
             )
         );
-    }
-
-    /// A dry run that Cargo could not resolve offline is Cargo's failure, and
-    /// a refusal of the change's own is not.
-    ///
-    /// Scenario: what Cargo printed, in a run of the tree with its home
-    /// empty, when `cargo package --offline` found no crate `serde_json` on
-    /// the machine; and what it prints of a manifest that names a file its
-    /// crate does not hold, with no word of the network.
-    ///
-    /// Expected behavior:
-    /// - the first is a failure of `cargo`, whole: it says that a crate of
-    ///   `Cargo.lock` is not on the machine, with Cargo's first line, and its
-    ///   fix is `cargo fetch --locked`, then the command again;
-    /// - the second is no such failure.
-    #[test]
-    fn a_dry_run_that_cargo_could_not_resolve_offline_is_cargo_s_failure() {
-        let absent = "error: no matching package named `serde_json` found\nlocation searched: crates.io index\nrequired by package `munus v0.1.0 (/r/crates/hosts/munus)`\nnote: offline mode (via `--offline`) can sometimes cause surprising resolution failures\nhelp: if this error is too confusing you may wish to retry without `--offline`\n";
-        let own = "   Packaging munus-wire v0.1.0 (/r/crates/wire)\nerror: readme `README.md` does not appear to exist (relative to `/r/crates/wire`).\n";
-
-        let failed = unresolved(
-            absent,
-            "cargo package -p munus-wire --offline --allow-dirty",
-        );
-
-        assert_eq!(
-            failed.map(|failed| (failed.tool, failed.message, failed.fix)),
-            Some((
-                "cargo".to_owned(),
-                "`cargo package` could not resolve the workspace's dependencies offline, so a crate that `Cargo.lock` names is not on this machine. It printed: error: no matching package named `serde_json` found.".to_owned(),
-                "Run `cargo fetch --locked` with the network, then `cargo package -p munus-wire --offline --allow-dirty` again.".to_owned(),
-            ))
-        );
-        assert_eq!(unresolved(own, "cargo package"), None);
     }
 }
