@@ -65,6 +65,24 @@ cargo xtask land <n> --message <file> --check     # every check, and no merge
 cargo xtask land <n> --message <file>             # merges, or refuses with the move
 ```
 
+## What a session's hooks say
+
+A session of Claude Code started in a checkout runs the hooks of
+`.claude/settings.json`; `skills.md` of the skill `guides` says what they
+are. A hook holds nothing: it brings a step of this skill forward.
+
+- **At a stop, on a branch,** the lints run once for each state of the
+  tree. Findings come back as one more round: mend them and run
+  `cargo xtask verify --fast` yourself, since the next stop of the turn
+  judges nothing. A green tree that holds work not committed, or commits
+  not pushed, is told so once: go on by `to-a-pull-request.md` when the
+  change is finished.
+- **Before a shell command,** one of four refusals names the page that
+  states its rule, and the move. Make the move, and never another spelling
+  of the command.
+- **At a start, and after a compaction,** the rules of the hubs above what
+  the branch changes are restated. They are the hubs' own: read the hub.
+
 ## Never
 
 - Never commit to `main`, and never push to it: a change arrives by pull
