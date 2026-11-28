@@ -17,7 +17,7 @@ pub struct Held {
 /// For each job that `ci-ok` waits for, and for `ci-ok`, the steps whose
 /// failure is a verdict, or that make what one judges with, in their order:
 /// the build of the tool, the plan and the tool's hash; the check of every
-/// tool against its pin, the shape, the workflow lint, the scan with its
+/// tool against its pin, the lines that run a hook, the shape, the workflow lint, the scan with its
 /// self-check, and `verify`; the check of the fetched tool's hash, the pins
 /// it reads, the lists at the base and in the change, and their judgement;
 /// the crates' advisories and the site's audit;
@@ -62,6 +62,11 @@ pub const REQUIRED: [(&str, &[Held]); 7] = [
             Held {
                 name: "Check every tool against its pin",
                 script: &["cargo xtask doctor"],
+                env: &[],
+            },
+            Held {
+                name: "Run each hook's line, with no tool and with one",
+                script: &["bash .github/hook-lines.sh"],
                 env: &[],
             },
             Held {
@@ -315,6 +320,7 @@ pub const NAMES: [(&str, &[&[&str]]); 7] = [
         "verify",
         &[
             &["xtask", "doctor"],
+            &[".github/hook-lines.sh"],
             &["ci", "shape"],
             &["zizmor"],
             &["strict="],

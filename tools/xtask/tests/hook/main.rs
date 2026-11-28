@@ -4,7 +4,8 @@
 //! clock runs, and no session of an agent is started. Each event both
 //! ways: the guard's refusals and what passes beside them (`shell`), every
 //! command line the guides give (`corpus`), the stop's states (`stop`), the
-//! start (`start`), and what holds of every event (`host`).
+//! start (`start`), what holds of every event (`host`), and the settings
+//! that wire the three (`wiring`).
 //!
 //! [`Machine`] wraps that fake and gives what a hook asks beside it: a
 //! payload on standard input, a clock that moves by what a program is said
@@ -28,6 +29,7 @@ mod host;
 mod shell;
 mod start;
 mod stop;
+mod wiring;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

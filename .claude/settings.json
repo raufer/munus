@@ -1,5 +1,42 @@
 {
   "env": {
     "CLAUDE_CODE_DISABLE_SHIP": "1"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "x=\"${CARGO_TARGET_DIR:-$CLAUDE_PROJECT_DIR/target}/debug/xtask\"; [ -x \"$x\" ] || { echo \"munus: the hooks of this checkout are off: no built tool is at $x. Run cargo xtask here to build it. A build folder that is set for one command, or in the configuration of cargo, is not seen.\"; exit 0; }; exec \"$x\" hook start --host claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "x=\"${CARGO_TARGET_DIR:-$CLAUDE_PROJECT_DIR/target}/debug/xtask\"; [ -x \"$x\" ] || exit 0; exec \"$x\" hook shell --host claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "x=\"${CARGO_TARGET_DIR:-$CLAUDE_PROJECT_DIR/target}/debug/xtask\"; [ -x \"$x\" ] || exit 0; exec \"$x\" hook stop --host claude",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
   }
 }
