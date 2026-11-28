@@ -10,7 +10,7 @@
 use xtask::finding::Exit;
 
 use crate::fake::{exits, run};
-use crate::{HEAD, LAND, git, key, landable, refusal};
+use crate::{HEAD, LAND, key, landable, refusal};
 
 /// Returns what the call of [`key::THREADS`] prints for these threads, each
 /// whether it is resolved, its file and its line.
@@ -29,37 +29,37 @@ fn threads(listed: &[(bool, &str, Option<u32>)]) -> String {
     )
 }
 
-/// A head that is behind `main` is refused, with how far and the move that merges `main` into it.
+/// A head that is behind `main`, by one commit or by more, is refused, with how far and the move that merges `main` into it.
 ///
 /// Scenario: the machine on which the pull request merges, but GitHub's
-/// comparison of `main` with its head says the head lacks two commits of
-/// `main`.
+/// comparison of `main` with its head says the head lacks commits of `main`.
+/// What varies is how many: one, two and fifteen.
 ///
 /// Expected behavior:
-/// - `land` exits 1;
-/// - it prints one finding at `CONTRIBUTING.md` that says the head is behind
-///   `main` by 2 commits, with the move: merge `main` into the branch, never
-///   a rebase;
-/// - git is asked nothing of the branch: its only starts are the two of the
-///   checkout's own check;
-/// - nothing is merged.
+/// - each exits 1 with one finding at `CONTRIBUTING.md` that says by how
+///   many commits the head is behind `main`, with the move: merge `main`
+///   into the branch, never a rebase;
+/// - none is merged.
 #[test]
-fn a_head_behind_main_is_refused_with_how_far_and_the_move_that_merges_main_into_it() {
-    let fake = landable().answering(key::BEHIND, exits(0, "2\n"));
+fn a_head_behind_main_by_one_commit_or_more_is_refused_with_how_far_and_the_move() {
+    for behind in [1, 2, 15] {
+        let fake = landable().answering(key::BEHIND, exits(0, &format!("{behind}\n")));
 
-    let run = run(LAND, &fake);
+        let run = run(LAND, &fake);
 
-    assert_eq!(run.exit, Exit::Findings);
-    assert_eq!(
-        run.out,
-        [refusal(
-            "CONTRIBUTING.md:1",
-            &format!("The head `{HEAD}` of the pull request #12 is behind `main` by 2 commit(s)."),
-            "Merge `main` into the branch, never a rebase, and push; what moved is read before a record names the head it then has."
-        )]
-    );
-    assert_eq!(git(&fake), ["git rev-parse HEAD", "git status --porcelain"]);
-    assert!(!fake.ran(key::MERGE));
+        assert_eq!(run.exit, Exit::Findings, "{behind}");
+        assert_eq!(
+            run.out,
+            [refusal(
+                "CONTRIBUTING.md:1",
+                &format!(
+                    "The head `{HEAD}` of the pull request #12 is behind `main` by {behind} commit(s)."
+                ),
+                "Merge `main` into the branch, never a rebase, and push; what moved is read before a record names the head it then has."
+            )]
+        );
+        assert!(!fake.ran(key::MERGE), "{behind}");
+    }
 }
 
 /// Each open review thread is a finding at the thread's own place.

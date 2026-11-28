@@ -6,28 +6,43 @@
 //!
 //! ```text
 //! line   = "Accepted at " commit tail
-//! commit = forty hexadecimal characters, alone or between two backticks
+//! commit = a full id as git prints one, forty hexadecimal characters in
+//!          lower case, alone or between two backticks
 //! tail   = nothing, or text that opens with no letter and no digit
 //! ```
 //!
 //! So a shorter id names nothing, and neither does a longer run of
-//! hexadecimal characters, nor a second line. The record that counts is a
-//! comment whose first line names the head, whole, posted by a member or an
-//! owner of the repository and never edited: a comment edited after it was
-//! posted may name a commit that nobody accepted, and a stranger's names
-//! nothing. What the line shows is that page's to say.
+//! hexadecimal characters, an id in upper case, nor any line but a
+//! comment's first: a comment that opens with an empty line holds no
+//! record. The record that counts is a comment whose first line names the
+//! head, whole, posted by a member or an owner of the repository and never
+//! edited: a comment edited after it was posted may name a commit that
+//! nobody accepted, whoever edited it, and a stranger's names nothing. What
+//! the line shows is that page's to say.
 
+use crate::changed::full_id;
 use crate::finding::Finding;
 
-use super::github::{Comment, Pull};
+use super::github::{Association, Comment, Pull};
 use super::{STANDARD, refusal};
 
 /// The words that open a record's first line.
 pub const OPENS: &str = "Accepted at ";
 
-/// What an account that may post a record is to the repository, as GitHub
-/// names it.
-const POSTS: [&str; 2] = ["MEMBER", "OWNER"];
+/// Returns whether an account that is this to the repository may post a
+/// record: a member or an owner, and no one else.
+fn posts(association: &Association) -> bool {
+    match association {
+        Association::Member | Association::Owner => true,
+        Association::Collaborator
+        | Association::Contributor
+        | Association::FirstTimeContributor
+        | Association::FirstTimer
+        | Association::Mannequin
+        | Association::Stranger
+        | Association::Unknown(_) => false,
+    }
+}
 
 /// Returns the commit that `line`, the first line of a comment, names as
 /// accepted, or none when it is no record's first line.
@@ -39,7 +54,7 @@ pub fn named(line: &str) -> Option<&str> {
         .map_or((rest, false), |inner| (inner, true));
     let commit = rest.get(..40)?;
     let tail = rest.get(40..)?;
-    if !commit.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    if !full_id(commit) {
         return None;
     }
     let closed = if spanned {
@@ -64,7 +79,7 @@ pub fn check(pull: &Pull) -> Option<Finding> {
         .iter()
         .filter(|comment| names(comment) == Some(head))
         .collect();
-    let posted = |comment: &&Comment| POSTS.contains(&comment.association.as_str());
+    let posted = |comment: &&Comment| posts(&comment.association);
     if naming
         .iter()
         .any(|comment| posted(comment) && !comment.edited)
@@ -136,10 +151,10 @@ mod tests {
     /// Scenario: first lines that only resemble a record's. What varies is
     /// the line: an id of seven characters, alone and in a code span; an id
     /// of thirty-nine; a run of forty-one hexadecimal characters; forty
-    /// characters of which one is no hexadecimal digit; an id followed at
-    /// once by a word; a code span that never closes; words before
-    /// `Accepted at`; `accepted at` in lower case; two spaces before the id;
-    /// and the empty line.
+    /// characters of which one is no hexadecimal digit; the id in upper
+    /// case, alone and in a code span; an id followed at once by a word; a
+    /// code span that never closes; words before `Accepted at`; `accepted at`
+    /// in lower case; two spaces before the id; and the empty line.
     ///
     /// Expected behavior:
     /// - no line names a commit.
@@ -153,6 +168,8 @@ mod tests {
             format!("Accepted at {nearly}"),
             format!("Accepted at {COMMIT}0"),
             format!("Accepted at {nearly}g"),
+            format!("Accepted at {}", COMMIT.to_uppercase()),
+            format!("Accepted at `{}`", COMMIT.to_uppercase()),
             format!("Accepted at {COMMIT}read"),
             format!("Accepted at `{COMMIT}"),
             format!("The change is Accepted at {COMMIT}"),

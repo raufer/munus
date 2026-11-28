@@ -56,9 +56,10 @@ cargo xtask verify           # again, after the merge
 git push -u origin <branch>
 ```
 
-A merge of `main` is a commit of the branch like any other. Its trailers
-are another change's: `cargo xtask land` leaves them out of the merge's
-message, as the text of `tools/xtask/src/args/land/message.rs` says.
+A merge of `main` is a commit of the branch like any other. Where
+resolving it changed a test, the trailer that answers for the test goes in
+the merge commit's own message, and `cargo xtask land` gathers it with the
+rest, as the text of `tools/xtask/src/args/land/message.rs` says.
 
 ## The pull request
 
@@ -71,9 +72,10 @@ answers for a contribution" gives for an agent's text:
 gh pr create --draft --base main --title '<the commit's title>' --body-file <file>
 ```
 
-**Finish the description before you wait for `ci-ok`.** The workflow runs
-again when a pull request is edited, and its `concurrency` block cancels the
-run in flight: read the first forty lines of `.github/workflows/ci.yml`.
+**Finish the title and the description before you wait for `ci-ok`.** The
+workflow runs again when a pull request is edited, its title as well as its
+description, and its `concurrency` block cancels the run in flight: read the
+first forty lines of `.github/workflows/ci.yml`.
 `docs/review.md`, in its last paragraph, says what that costs, and why a
 record is never written there.
 

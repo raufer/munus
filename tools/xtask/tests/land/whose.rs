@@ -17,27 +17,33 @@ const BUMP: &str = r#"{"filename":"Cargo.lock","previous_filename":null}
 ///
 /// Scenario: the machine on which the pull request merges, with one field of
 /// the pull request changed. What varies is the field: its state is
-/// `MERGED`; its base is `release`.
+/// `MERGED`; `CLOSED`; `LOCKED`, a state GitHub does not give today; and its
+/// base is `release`.
 ///
 /// Expected behavior:
-/// - each exits 1 with one finding at `CONTRIBUTING.md`: the first says that
-///   it is `MERGED` and that only an open one merges, the second that it is
-///   against `release` and that `land` merges into `main` alone;
-/// - neither is merged.
+/// - each exits 1 with one finding at `CONTRIBUTING.md`: the first three say
+///   the state as GitHub gave it and that only an open one merges, the last
+///   that it is against `release` and that `land` merges into `main` alone;
+/// - none is merged.
 #[test]
 fn a_pull_request_that_is_not_open_or_not_against_main_is_refused() {
-    let cases = [
+    let not_open = |state: &'static str| {
         (
             Viewed {
-                state: "MERGED",
+                state,
                 ..Viewed::default()
             },
             refusal(
                 "CONTRIBUTING.md:1",
-                "The pull request #12 is `MERGED`, and only an open one merges.",
+                &format!("The pull request #12 is `{state}`, and only an open one merges."),
                 "Give `land` the number of an open pull request.",
             ),
-        ),
+        )
+    };
+    let cases = [
+        not_open("MERGED"),
+        not_open("CLOSED"),
+        not_open("LOCKED"),
         (
             Viewed {
                 base: "release",
@@ -65,19 +71,23 @@ fn a_pull_request_that_is_not_open_or_not_against_main_is_refused() {
 ///
 /// Scenario: the machine on which the pull request merges, whose code-owners
 /// file names `@owner` alone. What varies is who opened the pull request: an
-/// account `stranger`; another app, `app/renovate`; and an account that only
-/// bears Dependabot's name, `dependabot`, and is no app.
+/// account `stranger`; an account whose login begins as the owner's does,
+/// `owner2`; one whose login the owner's begins with, `own`; another app,
+/// `app/renovate`; and an account that only bears Dependabot's name,
+/// `dependabot`, and is no app.
 ///
 /// Expected behavior:
 /// - each exits 1 with one finding at `CONTRIBUTING.md` that names the
-///   account, says that it is neither a code owner nor Dependabot and that a
-///   change from outside waits for the maintainer, and leaves it to the
-///   maintainer;
+///   account and says that it is neither a code owner nor Dependabot, with
+///   the move in the words of the sixth step: a change from a person outside
+///   waits for the maintainer before an agent runs or merges it;
 /// - none is merged.
 #[test]
 fn a_change_that_neither_a_code_owner_nor_dependabot_opened_is_refused_for_the_maintainer() {
     for (login, bot) in [
         ("stranger", false),
+        ("owner2", false),
+        ("own", false),
         ("app/renovate", true),
         ("dependabot", false),
     ] {
@@ -96,9 +106,9 @@ fn a_change_that_neither_a_code_owner_nor_dependabot_opened_is_refused_for_the_m
             [refusal(
                 "CONTRIBUTING.md:1",
                 &format!(
-                    "The pull request #12 is from `{login}`, who is neither a code owner of `.github/CODEOWNERS` nor Dependabot: a change from outside waits for the maintainer."
+                    "The pull request #12 is from `{login}`, who is neither a code owner of `.github/CODEOWNERS` nor Dependabot."
                 ),
-                "Leave it to the maintainer, who runs and merges it, as the sixth step of `CONTRIBUTING.md` says."
+                "Leave it: a change from a person outside waits for the maintainer before an agent runs or merges it, as the sixth step of `CONTRIBUTING.md` says."
             )]
         );
         assert!(!fake.ran(key::MERGE), "{login}");

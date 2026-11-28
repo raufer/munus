@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Check 8 and the merge's message: the file that whoever accepts the change
+//! Check 8 and the merge's message: the file that whoever lands the change
 //! wrote, with the trailers of the pull request's commits put into it.
 //!
 //! A squash keeps one message, so the `Test-Change` and `Known-Finding`
 //! trailers of the branch would be lost with its commits. `land` gathers
-//! them ([`gathered`]) from GitHub's list of the pull request's commits,
-//! oldest first, each line once, the merges of `main` left out, since their
-//! trailers are another change's. A line that stands outside the trailers of
-//! its message's last paragraph is one that git, and so no stage, read on
-//! the branch: it is gathered all the same, with a note that names its
-//! commit.
+//! them ([`gathered`]) from every commit that GitHub lists of the pull
+//! request, oldest first, each line once. A merge of `main` into the branch
+//! is one of those commits, and GitHub lists none of `main`'s own beside it:
+//! a trailer on it answers for what the merge's resolution did to a test,
+//! and the stages read it on the branch, so it is gathered like any other.
+//! A line that stands outside the trailers of its message's last paragraph
+//! is one that git, and so no stage, read on the branch: it is gathered all
+//! the same, with a note that names its commit.
 //!
 //! The lines go into the file's text ([`compose`]): at the top of its last
 //! paragraph where that is trailers alone, the `Co-Authored-By` line, and
@@ -24,7 +26,8 @@
 //!   message does not end with one, as `CONTRIBUTING.md` asks of what an
 //!   agent wrote.
 //!
-//! What a message may say beyond that is the read's to judge.
+//! No check holds what a message says beyond its trailers, and no read
+//! judges it: whoever lands the change writes it after the read.
 
 use crate::finding::Finding;
 use crate::known::branch::{KNOWN_FINDING, TEST_CHANGE};
@@ -114,12 +117,12 @@ fn stray<'t>(paragraph: &Paragraph<'t>) -> Option<(u32, &'t str)> {
         .map(|(_, numbered)| *numbered)
 }
 
-/// Returns the `Test-Change` and `Known-Finding` lines of the commits of
-/// `commits` that are no merge, with a note for each that git does not read.
+/// Returns the `Test-Change` and `Known-Finding` lines of `commits`, a merge
+/// among them like any other, with a note for each that git does not read.
 #[must_use]
 pub fn gathered(commits: &[Commit]) -> Gathered {
     let mut found = Gathered::default();
-    for commit in commits.iter().filter(|commit| commit.parents < 2) {
+    for commit in commits {
         let parts = paragraphs(&commit.message);
         for (index, paragraph) in parts.iter().enumerate() {
             let read = index + 1 == parts.len() && stray(paragraph).is_none();
@@ -243,50 +246,46 @@ pub fn compose(file: &str, text: &str, commits: &[Commit]) -> Result<Composed, V
 mod tests {
     use super::{Commit, Gathered, gathered};
 
-    /// Returns a commit with one parent, or two for a merge, and `message`.
-    fn commit(id: &str, parents: u64, message: &str) -> Commit {
+    /// Returns a commit with `message`.
+    fn commit(id: &str, message: &str) -> Commit {
         Commit {
             id: id.to_owned(),
-            parents,
             message: message.to_owned(),
         }
     }
 
-    /// The trailers of a pull request's own commits are gathered oldest first, each once, a folded line joined.
+    /// The trailers of every commit are gathered oldest first, each once, a folded line joined and a merge's among them.
     ///
     /// Scenario: four commits, oldest first: one whose last paragraph is a
     /// `Test-Change` folded over two lines, a `Known-Finding` and a
-    /// `Co-Authored-By`; a merge of `main`, with two parents, whose message
-    /// carries a `Test-Change` of another change; one whose last paragraph
-    /// repeats the first commit's `Known-Finding` line as it is and adds a
-    /// second `Test-Change` under a key in lower case; and one with no
+    /// `Co-Authored-By`; a merge of `main` into the branch, whose message
+    /// carries a `Test-Change` for what its resolution did; one whose last
+    /// paragraph repeats the first commit's `Known-Finding` line as it is and
+    /// adds a `Test-Change` under a key in lower case; and one with no
     /// trailer.
     ///
     /// Expected behavior:
     /// - the lines are the first commit's two, the folded one joined, then
-    ///   the third commit's `test-change` as that commit spells it: the
-    ///   repeated line is there once, and the merge's line is not among them;
+    ///   the merge's, then the third commit's `test-change` as that commit
+    ///   spells it: the repeated line is there once;
     /// - no note is made, since git reads each of them;
     /// - a commit carries a `Co-Authored-By` line.
     #[test]
-    fn the_trailers_of_the_own_commits_are_gathered_oldest_first_each_once() {
+    fn the_trailers_of_every_commit_are_gathered_oldest_first_each_once_a_merge_s_among_them() {
         let commits = [
             commit(
                 "1111111111aaaaaaaaaa",
-                1,
                 "fix: one\n\nIt mends one.\n\nTest-Change: a.rs::old it moved\n  into the family\nKnown-Finding: TEST-017 \"a.rs: fn f() {\" kept for now\nCo-Authored-By: A Model\n",
             ),
             commit(
                 "2222222222bbbbbbbbbb",
-                2,
-                "Merge `main` into the branch\n\nTest-Change: z.rs::theirs another change's\n",
+                "Merge `main` into the branch\n\nTest-Change: m.rs::merged the two sides' cases are one table\n",
             ),
             commit(
                 "3333333333cccccccccc",
-                1,
                 "fix: two\n\nKnown-Finding: TEST-017 \"a.rs: fn f() {\" kept for now\ntest-change: b.rs::other its oracle moved\n",
             ),
-            commit("4444444444dddddddddd", 1, "fix: three\n\nIt mends three.\n"),
+            commit("4444444444dddddddddd", "fix: three\n\nIt mends three.\n"),
         ];
 
         let found = gathered(&commits);
@@ -296,6 +295,7 @@ mod tests {
             [
                 "Test-Change: a.rs::old it moved into the family",
                 "Known-Finding: TEST-017 \"a.rs: fn f() {\" kept for now",
+                "Test-Change: m.rs::merged the two sides' cases are one table",
                 "test-change: b.rs::other its oracle moved",
             ]
         );
@@ -320,12 +320,10 @@ mod tests {
         let commits = [
             commit(
                 "1111111111aaaaaaaaaa",
-                1,
                 "fix: one\n\nTest-Change: a.rs::old it moved\n\nIt mends one.\n",
             ),
             commit(
                 "3333333333cccccccccc",
-                1,
                 "fix: two\n\nIt mends two, and says so here.\nKnown-Finding: TEST-017 \"a.rs: fn f() {\" kept for now\n",
             ),
         ];

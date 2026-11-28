@@ -120,22 +120,23 @@ const NO_THREADS: &str =
 
 /// The commits of the pull request, oldest first, in the shape the call of
 /// [`key::COMMITS`] printed for a pull request of four commits, the second
-/// a merge of `main`: here a commit with a `Test-Change` trailer, a merge of
-/// `main` whose message carries another change's, and the head.
+/// a merge of `main` into the branch: here a commit with a `Test-Change`
+/// trailer, a merge of `main` whose message carries one for what its
+/// resolution did, and the head.
 fn commits() -> String {
     [
-        json!({"message": "fix(verify): a stage that did not run says why\n\nIts note was empty.\n\nTest-Change: tools/x/tests/a.rs::a_note_is_empty the note now says why\nCo-Authored-By: A Model\n", "parents": 1, "sha": "4444444444444444444444444444444444444444"}),
-        json!({"message": "Merge `main` into the branch\n\nTest-Change: tools/x/tests/z.rs::theirs another change's own\nCo-Authored-By: A Model\n", "parents": 2, "sha": "5555555555555555555555555555555555555555"}),
-        json!({"message": "fix(verify): the note names the stage\n\nCo-Authored-By: A Model\n", "parents": 1, "sha": HEAD}),
+        json!({"message": "fix(verify): a stage that did not run says why\n\nIts note was empty.\n\nTest-Change: tools/x/tests/a.rs::a_note_is_empty the note now says why\nCo-Authored-By: A Model\n", "sha": "4444444444444444444444444444444444444444"}),
+        json!({"message": "Merge `main` into the branch\n\nTest-Change: tools/x/tests/m.rs::two_cases the two sides' cases are one table\nCo-Authored-By: A Model\n", "sha": "5555555555555555555555555555555555555555"}),
+        json!({"message": "fix(verify): the note names the stage\n\nCo-Authored-By: A Model\n", "sha": HEAD}),
     ]
     .map(|commit| format!("{commit}\n"))
     .concat()
 }
 
 /// The merge's message as `land` composes it from [`MESSAGE`] and
-/// [`commits`]: the one trailer of the pull request's own commits at the top
-/// of the file's last paragraph.
-const COMPOSED: &str = "A stage that did not run printed no note, so it read as one that passed.\n\nTest-Change: tools/x/tests/a.rs::a_note_is_empty the note now says why\nCo-Authored-By: A Model\n";
+/// [`commits`]: the trailers of the pull request's commits, the merge's
+/// among them, at the top of the file's last paragraph.
+const COMPOSED: &str = "A stage that did not run printed no note, so it read as one that passed.\n\nTest-Change: tools/x/tests/a.rs::a_note_is_empty the note now says why\nTest-Change: tools/x/tests/m.rs::two_cases the two sides' cases are one table\nCo-Authored-By: A Model\n";
 
 /// One comment of the pull request, as [`Viewed`] prints it.
 struct Said {
@@ -253,8 +254,8 @@ fn merged() -> Answer {
 /// What the same call printed of an open pull request.
 const NOT_MERGED: &str = r#"{"mergeCommit":null,"state":"OPEN"}"#;
 
-/// A machine on which the pull request 12 merges: the checkout is `main`'s
-/// and clean, the owner opened it, a record names its head, `ci-ok` passed
+/// A machine on which the pull request 12 merges: the checkout is `main`'s,
+/// clean and with no marked file, the owner opened it, a record names its head, `ci-ok` passed
 /// there, it is up to date, no thread is open, and the message ends as the
 /// commits do.
 fn landable() -> Fake {
@@ -263,6 +264,10 @@ fn landable() -> Fake {
         .with_file(MESSAGE.0, MESSAGE.1)
         .answering("git rev-parse HEAD", exits(0, &format!("{MAIN}\n")))
         .answering("git status --porcelain", exits(0, ""))
+        .answering(
+            "git ls-files -v",
+            exits(0, "H Cargo.toml\nH tools/xtask/src/lib.rs\n"),
+        )
         .answering(key::MAIN, exits(0, &format!("{MAIN}\n")))
         .answering(key::VIEW, Viewed::default().printed())
         .answering(key::FILES, exits(0, FILES))

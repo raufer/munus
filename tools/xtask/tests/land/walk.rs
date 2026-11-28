@@ -23,12 +23,13 @@ fn files(path: &str, earlier: Option<&str>) -> String {
     )
 }
 
-/// A merged change to the kernel, the replayer, the kit or a model starts the walk on `main`.
+/// A merged change to the kernel, the replayer, the kit, a file of the workspace's build or a model starts the walk on `main`.
 ///
 /// Scenario: the machine on which the pull request merges, with the files
 /// it changes replaced by a page and one more. What varies is that file: a
 /// vector of the kit; the floor; a file of the replayer; a file of the
-/// kernel; a file of a model; and a file renamed out of the kernel's folder.
+/// kernel; the lockfile; the root manifest; the toolchain's file; a file of
+/// a model; and a file renamed out of the kernel's folder.
 ///
 /// Expected behavior:
 /// - each exits 0;
@@ -43,6 +44,9 @@ fn a_merged_change_to_the_kernel_the_replayer_the_kit_or_a_model_starts_the_walk
         ("spec/passed.txt", None),
         ("tools/replay/src/lib.rs", None),
         ("crates/contexts/plane/domain/kernel/src/lib.rs", None),
+        ("Cargo.lock", None),
+        ("Cargo.toml", None),
+        ("rust-toolchain.toml", None),
         ("models/reference/kernel/door.py", None),
         (
             "docs/moved.md",
@@ -72,8 +76,8 @@ fn a_merged_change_to_the_kernel_the_replayer_the_kit_or_a_model_starts_the_walk
 ///
 /// Scenario: the machine on which the pull request merges, with the files
 /// it changes replaced by a page and one more. What varies is that file: a
-/// file of the tool; a crate beside the kernel; and the specification's
-/// text.
+/// file of the tool; a crate beside the kernel; a crate's manifest that is
+/// not the root's; and the specification's text.
 ///
 /// Expected behavior:
 /// - each exits 0 and prints the merge's commit alone;
@@ -83,6 +87,7 @@ fn a_merged_change_to_nothing_that_is_walked_starts_no_walk() {
     for path in [
         "tools/xtask/src/stage.rs",
         "crates/contexts/plane/domain/kernel-old/src/lib.rs",
+        "crates/cli/cli/Cargo.toml",
         "docs/spec/kernel.md",
     ] {
         let fake = landable().answering(key::FILES, exits(0, &files(path, None)));

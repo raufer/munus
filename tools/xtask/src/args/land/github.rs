@@ -16,11 +16,14 @@
 //! merged.
 
 pub mod answers;
+pub mod kinds;
 
 pub use answers::{Author, Changed, Comment, Commit, Job, Pull, Run, Thread};
+pub use kinds::{Association, Conclusion, Event, State, Status};
 
 use std::path::Path;
 
+use crate::changed::full_id;
 use crate::ci::WORKFLOW;
 use crate::doctor::programs::{self, GH};
 use crate::finding::ToolFailure;
@@ -39,7 +42,7 @@ const RUNS: &str = ".workflow_runs[] | {id, path, event, status, conclusion, run
 const JOBS: &str = ".jobs[] | {name, conclusion}";
 
 /// What `gh` cuts a pull request's commits to.
-const COMMITS: &str = ".[] | {sha, parents: (.parents | length), message: .commit.message}";
+const COMMITS: &str = ".[] | {sha, message: .commit.message}";
 
 /// The fields of a pull request that `land` reads.
 const FIELDS: &str =
@@ -132,7 +135,7 @@ impl<'a> Github<'a> {
             "the commit of `main`",
             |text| {
                 Some(text.trim().to_owned())
-                    .filter(|id| answers::commit(id))
+                    .filter(|id| full_id(id))
                     .ok_or_else(|| "It printed no commit's id.".to_owned())
             },
         )
@@ -284,8 +287,8 @@ impl<'a> Github<'a> {
     }
 
     /// Asks GitHub to merge `pull` by squash at its head, with `body` as the
-    /// message, and returns what `gh` said. Whether it merged is
-    /// [`Github::merged`]'s to say.
+    /// message, and returns everything `gh` printed, its lines joined.
+    /// Whether it merged is [`Github::merged`]'s to say.
     ///
     /// # Errors
     ///
@@ -309,7 +312,14 @@ impl<'a> Github<'a> {
             Bypass::Owners => args.push("--admin"),
         }
         let (_, output) = self.start(&args)?;
-        Ok(output.last_words())
+        let said: Vec<&str> = output
+            .stderr
+            .lines()
+            .chain(output.stdout.lines())
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect();
+        Ok(said.join(" "))
     }
 
     /// Returns the commit that the pull request `number` merged as, or none

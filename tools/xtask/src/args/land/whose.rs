@@ -4,9 +4,10 @@
 //! `land` merges an open pull request against `main` that a code owner or
 //! Dependabot opened. The code owners are read from `.github/CODEOWNERS` of
 //! the checkout, which check 0 holds to `main`'s: the tool names no one. A
-//! change from anyone else waits for the maintainer, as the sixth step of
-//! `CONTRIBUTING.md` says, and so does a change to the release's signers,
-//! as `GOVERNANCE.md` says. A fork is not the test: Dependabot's branch is
+//! login is compared whole with an owner's name. A change from anyone else
+//! is left, as the sixth step of `CONTRIBUTING.md` says of a change from a
+//! person outside, and so is a change to the release's signers, as
+//! `GOVERNANCE.md` says. A fork is not the test: Dependabot's branch is
 //! in the repository, and what counts is who opened the change.
 //!
 //! A draft is refused, and `land` marks nothing ready: whoever accepts a
@@ -16,7 +17,7 @@ use crate::ci::held;
 use crate::finding::Finding;
 use crate::release::signers::SIGNERS;
 
-use super::github::{Author, Changed, Pull};
+use super::github::{Author, Changed, Pull, State};
 use super::{MAIN, RULE, STEPS, refusal};
 
 /// The login that `gh` gives Dependabot, GitHub's own app.
@@ -34,16 +35,19 @@ pub fn dependabot(author: &Author) -> bool {
 #[must_use]
 pub fn open(pull: &Pull) -> Option<Finding> {
     let number = pull.number;
-    if pull.state != "OPEN" {
-        return Some(refusal(
-            STEPS,
-            1,
-            &format!(
-                "The pull request #{number} is `{}`, and only an open one merges",
-                pull.state
-            ),
-            "Give `land` the number of an open pull request.",
-        ));
+    match &pull.state {
+        State::Open => {}
+        State::Closed | State::Merged | State::Unknown(_) => {
+            return Some(refusal(
+                STEPS,
+                1,
+                &format!(
+                    "The pull request #{number} is `{}`, and only an open one merges",
+                    pull.state.said()
+                ),
+                "Give `land` the number of an open pull request.",
+            ));
+        }
     }
     (pull.base != MAIN).then(|| {
         refusal(
@@ -74,12 +78,12 @@ pub fn author(pull: &Pull, owners: &str) -> Option<Finding> {
             STEPS,
             1,
             &format!(
-                "The pull request #{} is from `{login}`, who is neither a code owner of `{}` nor Dependabot: a change from outside waits for the maintainer",
+                "The pull request #{} is from `{login}`, who is neither a code owner of `{}` nor Dependabot",
                 pull.number,
                 held::OWNERS
             ),
             &format!(
-                "Leave it to the maintainer, who runs and merges it, as the sixth step of `{STEPS}` says."
+                "Leave it: a change from a person outside waits for the maintainer before an agent runs or merges it, as the sixth step of `{STEPS}` says."
             ),
         )
     })

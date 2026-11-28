@@ -2,36 +2,42 @@
 //! The merge, the owners' bypass, and the walk that a merge starts.
 //!
 //! **The merge** is by squash, at the exact commit that was checked: GitHub
-//! refuses it when the head has moved. `land` does not judge the merge by
-//! what `gh` exits with: it reads the pull request again, and either says
-//! the merge's commit or gives GitHub's own words as the refusal, since a
-//! rule of `main` or a conflict is the change's to mend and no failure of a
-//! tool.
+//! refuses it when the head has moved. `gh` exits the same way when a rule
+//! of `main` refuses the merge as when `gh` itself fails, as with a token
+//! that may not write, so `land` does not tell the two apart and does not
+//! judge the merge by that exit. It reads the pull request again: merged, it
+//! says the merge's commit; not merged, it gives everything `gh` printed as
+//! the refusal. So nothing is taken for merged that is not. Where that
+//! second read fails, whether it merged is not known, and that is a tool's
+//! failure.
 //!
 //! **The bypass.** GitHub asks a code owner's approval of a change to a held
 //! path only where someone other than that owner opened it. The project's
 //! agents open their changes from the maintainer's account, a code owner's,
 //! so the rule asks nothing of them and `land` passes no bypass: the rule on
 //! `main` judges the merge whole. Dependabot's change to a held path is the
-//! one that is asked for an approval, and `GOVERNANCE.md` grants the owners'
-//! bypass for it: `land` then passes `--admin`, and a note says so. It never
-//! approves a review. Whether a path is held is [`held::holds`]'s to say, of
-//! each changed path and of a renamed file's earlier path.
+//! one that is asked for an approval, and `GOVERNANCE.md` has an agent merge
+//! it through the owners' bypass: `land` then passes `--admin`, and a note
+//! says so. It never approves a review. Whether a path is held is
+//! [`held::holds`]'s to say, of each changed path and of a renamed file's
+//! earlier path.
 //!
 //! **The walk.** A push to `main` runs `verify` alone, so the walk of the
 //! model and the kernel from fresh seeds is a run by hand, and `land` starts
-//! it once it has merged a change to what the stage `replay` watches
-//! ([`WATCHES`]: the kit's vectors, the floor, the replayer, the kernel) or
-//! to a model. It does not wait for the run: whoever landed the change reads
-//! it, as `docs/kit.md` says.
+//! it once it has merged a change for which the stage `replay` would run,
+//! by that stage's own decision over the change's paths (the kit's vectors,
+//! the floor, the replayer, the kernel, and the files that every crate's
+//! build reads), or a change to a model. It does not wait for the run:
+//! whoever landed the change reads it, as `docs/kit.md` says.
 
 use crate::ci::{WORKFLOW, held};
-use crate::context::MODELS;
+use crate::context::{self, Change, Context, MODELS};
 use crate::finding::{Finding, ToolFailure};
-use crate::stages::replay::WATCHES;
+use crate::stage::{Decision, Stage};
+use crate::stages::replay::Replay;
 
 use super::github::{Bypass, Changed, Github, Pull};
-use super::{RULE, refusal, whose};
+use super::{MAIN, RULE, refusal, whose};
 
 /// Returns the held path for which the merge of `pull` goes through the
 /// owners' bypass: the first that Dependabot's change touches, and none for
@@ -48,14 +54,14 @@ pub fn bypass(pull: &Pull, files: &[Changed]) -> Option<&'static str> {
 pub fn bypass_note(pull: &Pull, held: Option<&str>) -> Option<String> {
     held.map(|held| {
         format!(
-            "The merge of the pull request #{} goes through the owners' bypass (`--admin`): Dependabot opened it and it changes the held path `{held}`, so GitHub asks a code owner's approval of it, which `{RULE}` lets an agent's merge stand in for.",
+            "The merge of the pull request #{} goes through the owners' bypass (`--admin`): Dependabot opened it and it changes the held path `{held}`, so GitHub asks a code owner's approval of it, and `{RULE}` has an agent merge such a change through that bypass.",
             pull.number
         )
     })
 }
 
 /// Merges `pull` by squash at its head with `message`, and returns the
-/// merge's commit, or GitHub's refusal.
+/// merge's commit, or the refusal that gives what `gh` printed.
 ///
 /// # Errors
 ///
@@ -84,11 +90,16 @@ pub fn squash(
         )
     })?;
     Ok(merged.ok_or_else(|| {
+        let said = if said.is_empty() {
+            "`gh` printed nothing".to_owned()
+        } else {
+            format!("`gh` said: {said}")
+        };
         refusal(
             RULE,
             1,
             &format!(
-                "GitHub did not merge the pull request #{} at `{}`. `gh` said: {said}",
+                "GitHub did not merge the pull request #{} at `{}`. {said}",
                 pull.number, pull.head
             ),
             &format!(
@@ -99,14 +110,36 @@ pub fn squash(
     }))
 }
 
-/// Returns whether the change touches what is walked: a path that the stage
-/// `replay` watches, or a model.
+/// Returns whether the change touches what is walked: a model, or a path
+/// for which the stage `replay` would run, by its own decision over the
+/// change's paths, a renamed file's earlier path among them.
 #[must_use]
-pub fn walked(files: &[Changed]) -> bool {
+pub fn walked(context: &Context, files: &[Changed]) -> bool {
     let models = format!("{MODELS}/");
-    files.iter().flat_map(Changed::paths).any(|path| {
-        path.starts_with(&models) || WATCHES.iter().any(|watched| path.starts_with(watched))
-    })
+    let paths: Vec<context::Changed> = files
+        .iter()
+        .flat_map(Changed::paths)
+        .map(|path| context::Changed {
+            path: path.to_owned(),
+            deleted: false,
+        })
+        .collect();
+    if paths
+        .iter()
+        .any(|changed| changed.path.starts_with(&models))
+    {
+        return true;
+    }
+    let mut merged = context.clone();
+    merged.change = Change::Known {
+        base: MAIN.to_owned(),
+        from: MAIN.to_owned(),
+        paths,
+    };
+    match Replay.decide(&merged) {
+        Decision::Run => true,
+        Decision::Skip(_) => false,
+    }
 }
 
 /// Starts the walk on `main`, and returns the line that says so and the

@@ -9,6 +9,10 @@
 
 use serde_json::Value;
 
+use crate::changed::full_id;
+
+use super::kinds::{Association, Conclusion, Event, State, Status};
+
 /// Holds who opened a pull request.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Author {
@@ -24,9 +28,8 @@ pub struct Comment {
     /// The login of the account that posted it; empty where the account is
     /// gone.
     pub author: String,
-    /// What that account is to the repository, as GitHub names it: `MEMBER`,
-    /// `OWNER`, `NONE` and the rest.
-    pub association: String,
+    /// What that account is to the repository.
+    pub association: Association,
     /// Whether it was edited after it was posted.
     pub edited: bool,
     /// Its text.
@@ -40,8 +43,8 @@ pub struct Pull {
     pub number: u64,
     /// Its title.
     pub title: String,
-    /// Its state: `OPEN`, `CLOSED` or `MERGED`.
-    pub state: String,
+    /// Its state.
+    pub state: State,
     /// Whether it is a draft.
     pub draft: bool,
     /// The branch it merges into.
@@ -79,13 +82,12 @@ pub struct Run {
     pub id: u64,
     /// The workflow's file, from the root.
     pub path: String,
-    /// The event that started it, such as `pull_request`.
-    pub event: String,
-    /// `completed`, or where it stands.
-    pub status: String,
-    /// How it ended, once it has: `success`, `failure`, `cancelled` and the
-    /// rest.
-    pub conclusion: Option<String>,
+    /// The event that started it.
+    pub event: Event,
+    /// Where it stands.
+    pub status: Status,
+    /// How it ended, once it has.
+    pub conclusion: Option<Conclusion>,
     /// When its latest attempt started, as GitHub writes a time.
     pub started: String,
 }
@@ -96,7 +98,7 @@ pub struct Job {
     /// Its name.
     pub name: String,
     /// How it ended, once it has.
-    pub conclusion: Option<String>,
+    pub conclusion: Option<Conclusion>,
 }
 
 /// Holds one review thread of a pull request.
@@ -115,17 +117,8 @@ pub struct Thread {
 pub struct Commit {
     /// Its full id.
     pub id: String,
-    /// How many parents it has: two for a merge.
-    pub parents: u64,
     /// Its message.
     pub message: String,
-}
-
-/// Returns whether `text` is a commit's full id: forty hexadecimal
-/// characters.
-#[must_use]
-pub fn commit(text: &str) -> bool {
-    text.len() == 40 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 /// Returns the text at `key` of `value`.
@@ -139,6 +132,16 @@ fn string(value: &Value, key: &str) -> Result<String, String> {
 /// Returns the text at `key` of `value`, or none where it is `null`.
 fn optional(value: &Value, key: &str) -> Option<String> {
     value.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+/// Returns how the run or the job `value` ended, or none while it has not:
+/// GitHub gives `null` until then.
+fn conclusion(value: &Value) -> Result<Option<Conclusion>, String> {
+    match value.get("conclusion") {
+        Some(Value::String(text)) => Ok(Some(Conclusion::read(text))),
+        Some(Value::Null) => Ok(None),
+        Some(_) | None => Err("It holds no `conclusion`.".to_owned()),
+    }
 }
 
 /// Reads `text` as one JSON value.
@@ -173,7 +176,7 @@ pub fn pull(text: &str) -> Result<Pull, String> {
                     .get("author")
                     .and_then(|author| optional(author, "login"))
                     .unwrap_or_default(),
-                association: string(comment, "authorAssociation")?,
+                association: Association::read(&string(comment, "authorAssociation")?),
                 edited: comment
                     .get("includesCreatedEdit")
                     .and_then(Value::as_bool)
@@ -188,14 +191,14 @@ pub fn pull(text: &str) -> Result<Pull, String> {
             .and_then(Value::as_u64)
             .ok_or("It holds no `number`.")?,
         title: string(&value, "title")?,
-        state: string(&value, "state")?,
+        state: State::read(&string(&value, "state")?),
         draft: value
             .get("isDraft")
             .and_then(Value::as_bool)
             .ok_or("It does not say whether it is a draft.")?,
         base: string(&value, "baseRefName")?,
         head: Some(string(&value, "headRefOid")?)
-            .filter(|id| commit(id))
+            .filter(|id| full_id(id))
             .ok_or("Its head is no commit's full id.")?,
         changed: value
             .get("changedFiles")
@@ -239,9 +242,9 @@ pub fn runs(text: &str) -> Result<Vec<Run>, String> {
                 .and_then(Value::as_u64)
                 .ok_or("A run has no `id`.")?,
             path: string(run, "path")?,
-            event: string(run, "event")?,
-            status: string(run, "status")?,
-            conclusion: optional(run, "conclusion"),
+            event: Event::read(&string(run, "event")?),
+            status: Status::read(&string(run, "status")?),
+            conclusion: conclusion(run)?,
             started: string(run, "run_started_at")?,
         })
     })
@@ -256,7 +259,7 @@ pub fn jobs(text: &str) -> Result<Vec<Job>, String> {
     each(text, |job| {
         Ok(Job {
             name: string(job, "name")?,
-            conclusion: optional(job, "conclusion"),
+            conclusion: conclusion(job)?,
         })
     })
 }
@@ -270,10 +273,6 @@ pub fn commits(text: &str) -> Result<Vec<Commit>, String> {
     each(text, |commit| {
         Ok(Commit {
             id: string(commit, "sha")?,
-            parents: commit
-                .get("parents")
-                .and_then(Value::as_u64)
-                .ok_or("A commit has no count of `parents`.")?,
             message: string(commit, "message")?,
         })
     })
@@ -332,13 +331,14 @@ pub fn threads(text: &str) -> Result<Vec<Thread>, String> {
 /// Returns what the text lacks, as a sentence.
 pub fn merged(text: &str) -> Result<Option<String>, String> {
     let value = one(text)?;
-    if string(&value, "state")? != "MERGED" {
-        return Ok(None);
+    match State::read(&string(&value, "state")?) {
+        State::Merged => {}
+        State::Open | State::Closed | State::Unknown(_) => return Ok(None),
     }
     value
         .pointer("/mergeCommit/oid")
         .and_then(Value::as_str)
-        .filter(|id| commit(id))
+        .filter(|id| full_id(id))
         .map(|id| Some(id.to_owned()))
         .ok_or_else(|| "It is merged, and names no merge's commit.".to_owned())
 }

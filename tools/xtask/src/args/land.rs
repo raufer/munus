@@ -6,20 +6,20 @@
 //!
 //! | # | The check | Its module |
 //! |---|---|---|
-//! | 0 | the checkout is `main`'s commit, as GitHub has it, and holds nothing else, so that the `land` that runs is `main`'s and never the change's | [`checkout`] |
+//! | 0 | the checkout is `main`'s commit, as GitHub has it, and git reports no other path and no tracked file it is told to pass over, so that the `land` that runs is `main`'s and never the change's | [`checkout`] |
 //! | 1 | the pull request is open, against `main`, and opened by a code owner or by Dependabot | [`whose`] |
 //! | 2 | it is no draft | [`whose`] |
 //! | 3 | it does not change the release's signers | [`whose`] |
 //! | 4 | a record of acceptance names its head | [`record`] |
-//! | 5 | `ci-ok` passed on that commit, in the pull request's run that started last | [`green`] |
+//! | 5 | `ci-ok` passed on that commit, in a pull request's run on it, the one that started last | [`green`] |
 //! | 6 | the head is not behind `main` | [`current`] |
 //! | 7 | no review thread is open | [`current`] |
 //! | 8 | the merge's message brings no trailer of the commits' own, and ends as its commits do | [`message`] |
 //!
 //! Then it merges at the exact commit it checked ([`github::Github::merge`]),
-//! with the `Test-Change` and `Known-Finding` trailers of the pull request's
-//! commits in the message, says the merge's commit, and starts the walk of
-//! the model and the kernel where the change touches what is walked
+//! with the `Test-Change` and `Known-Finding` trailers of every commit of
+//! the pull request in the message, says the merge's commit, and starts the
+//! walk of the model and the kernel where the change touches what is walked
 //! ([`merge`]). `--check` stops before the merge, and starts nothing.
 //!
 //! Everything of the pull request is read from GitHub through `gh`, each
@@ -198,7 +198,7 @@ fn land(
             let commit = merge::squash(&github, &pull, &composed.text, bypass)?
                 .map_err(|refused| Stop::Refused(vec![refused]))?;
             landed.lines.push(format!("merged={commit}"));
-            if merge::walked(&files) {
+            if merge::walked(context, &files) {
                 let (line, note) = merge::walk(&github)?;
                 landed.lines.push(line);
                 landed.notes.push(note);

@@ -49,8 +49,8 @@ says what a read, an answer and a record are.
 finding under the id `land`, whose fix is the move that clears it.
 `cargo xtask explain land` prints the rule. The cases are the tests of
 `tools/xtask/tests/land/`, one module for each check. GitHub holds `ci-ok`
-and an up-to-date branch itself, as `GOVERNANCE.md` says; nothing holds that
-a change is landed by `land` and not by hand.
+and an up-to-date branch itself, as `GOVERNANCE.md` says. `tools/AGENTS.md`
+says, in its rule on `land`, what nothing holds.
 
 ## Commands
 
@@ -71,8 +71,9 @@ cargo xtask land <n> --message <file>             # merges, or refuses with the 
   request, and GitHub refuses the rest.
 - Never rebase or force-push a branch that has been pushed: a read names
   commits, and a rebase leaves it naming none.
-- Never edit the description while `ci-ok` runs, and never write the record
-  there: the edit cancels the run in flight, and the head is then not green.
+- Never edit the title or the description while `ci-ok` runs, or after it
+  passed, and never write the record there: the edit cancels the run in
+  flight and starts another, and the head is then not green.
 - Never merge by hand what `land` refuses. Its refusal names the move; a
   merge by hand skips every check that was left.
 - Never run `land` from the change's own branch: it would be the change's
@@ -80,5 +81,7 @@ cargo xtask land <n> --message <file>             # merges, or refuses with the 
 - Never land a change you wrote, and never one from a person outside: the
   first rests on someone else's read, and the second waits for the
   maintainer.
-- Never approve a review to get a merge through, and never resolve a thread
-  that you answered: whoever accepts the change resolves it.
+- Never approve a review to get a merge through: `GOVERNANCE.md`, under
+  "Who merges", says that an agent approves none.
+- Never resolve a thread that you answered: `docs/review.md` says who
+  resolves it.

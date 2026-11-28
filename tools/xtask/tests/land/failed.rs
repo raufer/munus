@@ -99,7 +99,8 @@ fn a_read_that_fails_is_a_tool_s_failure_whichever_read_it_is_and_never_a_pass()
 #[test]
 fn an_answer_that_is_empty_or_not_the_call_s_is_a_tool_s_failure_and_never_a_pass() {
     let cut = "{\"data\":{\"repository\":{\"pullRequest\":{\"reviewThreads\":{\"totalCount\":2,\"nodes\":[{\"isResolved\":true,\"path\":\"docs/kit.md\",\"line\":1}]}}}}}";
-    let elsewhere = "{\"message\":\"fix: one\",\"parents\":1,\"sha\":\"4444444444444444444444444444444444444444\"}\n";
+    let elsewhere =
+        "{\"message\":\"fix: one\",\"sha\":\"4444444444444444444444444444444444444444\"}\n";
     for (read, answer) in [
         (key::MAIN, ""),
         (key::VIEW, "{}"),

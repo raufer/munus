@@ -22,23 +22,23 @@ fn merge_line(after: &str) -> String {
 }
 
 /// The note that says a merge goes through the owners' bypass.
-const BYPASS: &str = "note: The merge of the pull request #12 goes through the owners' bypass (`--admin`): Dependabot opened it and it changes the held path `/tools/xtask/`, so GitHub asks a code owner's approval of it, which `GOVERNANCE.md` lets an agent's merge stand in for.";
+const BYPASS: &str = "note: The merge of the pull request #12 goes through the owners' bypass (`--admin`): Dependabot opened it and it changes the held path `/tools/xtask/`, so GitHub asks a code owner's approval of it, and `GOVERNANCE.md` has an agent merge such a change through that bypass.";
 
 /// The pull request merges by squash at the head GitHub gave, with the trailers of its own commits, and no bypass.
 ///
 /// Scenario: the machine on which the pull request merges: a code owner
 /// opened it, it changes a file of the tool, a held path, and a page; its
-/// commits are one with a `Test-Change` trailer, a merge of `main` that
-/// carries another change's, and its head. The checkout is at the commit of
-/// `main`, another than the pull request's head.
+/// commits are one with a `Test-Change` trailer, a merge of `main` into the
+/// branch that carries one of its own, and its head. The checkout is at the
+/// commit of `main`, another than the pull request's head.
 ///
 /// Expected behavior:
 /// - `land` exits 0;
 /// - it starts one merge: by squash, at the pull request's head as GitHub
 ///   gave it, with the title and the number as its subject, and as its
-///   message the file's text with the one trailer of the pull request's own
-///   commits at the top of its last paragraph; the trailer of the merge of
-///   `main` is not in it, and there is no `--admin`;
+///   message the file's text with the two trailers of the pull request's
+///   commits, the merge commit's after the first commit's, at the top of
+///   its last paragraph; there is no `--admin`;
 /// - it prints the merge's commit on standard output, and no note.
 #[test]
 fn the_pull_request_merges_by_squash_at_github_s_head_with_its_own_trailers_and_no_bypass() {
@@ -84,8 +84,8 @@ fn a_change_of_dependabot_s_to_a_held_path_merges_through_the_owners_bypass_and_
 /// A change of Dependabot's to no held path merges with no bypass.
 ///
 /// Scenario: the machine on which the pull request merges, but Dependabot
-/// opened the pull request, which changes the lockfile and a crate's
-/// manifest that is not the root's: no held path.
+/// opened the pull request, which changes a page and a crate's manifest
+/// that is not the root's: no held path, and nothing that is walked.
 ///
 /// Expected behavior:
 /// - `land` exits 0;
@@ -93,7 +93,7 @@ fn a_change_of_dependabot_s_to_a_held_path_merges_through_the_owners_bypass_and_
 /// - it prints no note.
 #[test]
 fn a_change_of_dependabot_s_to_no_held_path_merges_with_no_bypass() {
-    let files = "{\"filename\":\"Cargo.lock\",\"previous_filename\":null}\n{\"filename\":\"crates/cli/cli/Cargo.toml\",\"previous_filename\":null}\n";
+    let files = "{\"filename\":\"docs/kit.md\",\"previous_filename\":null}\n{\"filename\":\"crates/cli/cli/Cargo.toml\",\"previous_filename\":null}\n";
     let fake = landable()
         .answering(key::VIEW, Viewed::default().dependabot().printed())
         .answering(key::FILES, exits(0, files));
@@ -105,23 +105,23 @@ fn a_change_of_dependabot_s_to_no_held_path_merges_with_no_bypass() {
     assert_eq!(run.err, Vec::<String>::new());
 }
 
-/// GitHub's refusal of the merge is a finding with its words, never a tool's failure, and no walk starts.
+/// GitHub's refusal of the merge is a finding with its words, all that `gh` printed, never a tool's failure, and no walk starts.
 ///
 /// Scenario: the machine on which the pull request merges, whose change
 /// touches the kernel, so that a walk would follow a merge; but `gh` exits 1
-/// from the merge with GitHub's reason on standard error, and the pull
-/// request is still open after it.
+/// from the merge with two lines on standard error, GitHub's reason and a
+/// hint, and the pull request is still open after it.
 ///
 /// Expected behavior:
 /// - `land` exits 1;
 /// - it prints one finding at `GOVERNANCE.md` that says GitHub did not merge
-///   the pull request at its head, gives what `gh` said, and names the move:
-///   mend it and run `land` again;
+///   the pull request at its head, gives both lines that `gh` printed, and
+///   names the move: mend it and run `land` again;
 /// - it prints no tool's failure;
 /// - no walk is started.
 #[test]
 fn github_s_refusal_of_the_merge_is_a_finding_with_its_words_and_no_walk_starts() {
-    let said = "X Pull request #12 is not mergeable: the base branch policy prohibits the merge.";
+    let said = "X Pull request #12 is not mergeable: the base branch policy prohibits the merge.\nTo have the pull request merged after all the requirements have been met, add the `--auto` flag.";
     let kernel = "{\"filename\":\"crates/contexts/plane/domain/kernel/src/lib.rs\",\"previous_filename\":null}\n{\"filename\":\"docs/kit.md\",\"previous_filename\":null}\n";
     let fake = landable()
         .answering(key::FILES, exits(0, kernel))
@@ -138,7 +138,10 @@ fn github_s_refusal_of_the_merge_is_a_finding_with_its_words_and_no_walk_starts(
         run.out,
         [refusal(
             "GOVERNANCE.md:1",
-            &format!("GitHub did not merge the pull request #12 at `{HEAD}`. `gh` said: {said}"),
+            &format!(
+                "GitHub did not merge the pull request #12 at `{HEAD}`. `gh` said: {}",
+                said.replace('\n', " ")
+            ),
             "Mend what it names, and run `cargo xtask land 12` again; `gh pr view 12 --json mergeStateStatus,mergeable` says what GitHub holds against the merge."
         )]
     );
@@ -207,7 +210,7 @@ fn a_landing_starts_gh_with_these_words_in_this_order() {
             "gh api repos/{owner}/{repo}/actions/runs/101/jobs?filter=latest&per_page=100 --paginate --jq .jobs[] | {name, conclusion}".to_owned(),
             format!("gh api repos/{{owner}}/{{repo}}/compare/main...{HEAD} --jq .behind_by"),
             "gh api graphql -F owner={owner} -F name={repo} -F number=12 -f query=query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100) { totalCount nodes { isResolved path line } } } } }".to_owned(),
-            "gh api repos/{owner}/{repo}/pulls/12/commits?per_page=100 --paginate --jq .[] | {sha, parents: (.parents | length), message: .commit.message}".to_owned(),
+            "gh api repos/{owner}/{repo}/pulls/12/commits?per_page=100 --paginate --jq .[] | {sha, message: .commit.message}".to_owned(),
             merge_line(""),
             "gh pr view 12 --json state,mergeCommit".to_owned(),
         ]

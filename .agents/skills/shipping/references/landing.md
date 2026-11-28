@@ -1,20 +1,50 @@
 # From a pull request that has been read to `main`
 
 How whoever accepts a change lands it: what to settle first, the record,
-`cargo xtask land`, the walk it may start, and the report. This file states
-no rule. The sixth step of "How a change is made", in `CONTRIBUTING.md`,
-says when a change is accepted and who may merge it; `docs/review.md` says
-what the record is and who resolves a thread; `GOVERNANCE.md` says what
-guards `main` and who merges; the root hub says that a change reaches `main`
-by `cargo xtask land`.
+the merge's message, `cargo xtask land`, the walk it may start, and the
+report. This file states no rule. The sixth step of "How a change is made",
+in `CONTRIBUTING.md`, says when a change is accepted and who may merge it;
+`docs/review.md` says what the record is and who resolves a thread;
+`GOVERNANCE.md` says what guards `main` and who merges; the root hub says
+that a change reaches `main` by `cargo xtask land`.
 
 ## Whose change it is
 
-`land` merges a change that a code owner or Dependabot opened, and refuses
-any other for the maintainer. The last sentences of the sixth step of
-`CONTRIBUTING.md` say what a change from a person outside waits for, and how
-Dependabot's is accepted: read it and accept it as the skill `reviewing`
-says, then land it as any other.
+`land` merges a change that a code owner or Dependabot opened, and leaves
+any other. The last sentences of the sixth step of `CONTRIBUTING.md` say
+what a change from a person outside waits for, and how Dependabot's is
+accepted.
+
+## A change that Dependabot opens
+
+It is read and accepted as the sixth step says, by the skill `reviewing`,
+and then landed as any other. Nobody of the project wrote its branch, so:
+
+- **Behind `main`, or a conflict.** The fifth step of `CONTRIBUTING.md` says
+  how any pushed branch is brought up to date, and it holds of this one. In
+  a clone for this, never the checkout you land from:
+
+  ```sh
+  gh pr checkout <n>          # its branch
+  git merge origin/main       # never a rebase
+  cargo xtask verify
+  git push
+  ```
+
+- **A mend,** where `ci-ok` is red on it, is a commit of its own pushed to
+  the same branch, in the form that "Who answers for a contribution" gives
+  for whoever writes it. Whoever writes a mend wrote a part of the change:
+  the sixth step says who may then merge it.
+- **The head moved since the read,** by your push or by anyone's: the record
+  names the old head, `land` refuses, and what moved is read before a record
+  names the new head, as `docs/review.md` says of any commit added after a
+  read.
+- **A held path.** Where the change touches one, `land` passes the owners'
+  bypass itself and says so in a note; `GOVERNANCE.md`, under "Who merges",
+  has such a change merged so. Nothing has shown that merge on GitHub yet:
+  the tests of `tools/xtask/tests/land/merge.rs` hold the command line
+  alone. After the first such landing, read the pull request's state
+  yourself: `gh pr view <n> --json state,mergeCommit`.
 
 ## Settle what moved since the read
 
@@ -33,38 +63,52 @@ changed, before the record names the head.
 resolves it. `land` gives each open thread as a finding at the thread's
 own file and line.
 
-## Ready, and the record
+## The title, ready, the record
 
-A pull request is a draft until it has been read, as the fifth step of
-`CONTRIBUTING.md` says. Once you accept it:
+In this order, since the first starts `ci-ok` again:
 
-```sh
-gh pr ready <n>                           # `land` refuses a draft, and marks nothing ready itself
-gh pr comment <n> --body-file <file>      # the record, as `answering.md` of the skill `reviewing` writes it
-```
+1. **The title.** `land` makes the merge's subject of the pull request's
+   title and its number. Where the title is not a commit's title, correct
+   it now, before the record and before the last wait for `ci-ok`:
+   `.github/workflows/ci.yml` runs again when a pull request is edited, its
+   title as well as its description, and cancels the run in flight. A title
+   corrected after `ci-ok` passed leaves the head with a run still going,
+   and `land` refuses until it ends.
 
-`docs/review.md` gives the record's first line, the only one `land` reads,
-and says what that line shows. Write the head's full commit, all forty
-characters: `gh pr view <n> --json headRefOid --jq .headRefOid` prints it.
-Post the record as a comment of its own and never edit it; when the head
-moves, post another.
+   ```sh
+   gh pr edit <n> --title '<a commit's title>'
+   gh pr checks <n> --watch
+   ```
+
+2. **Ready.** The fifth step of `CONTRIBUTING.md` says how long a pull
+   request is a draft. `land` refuses a draft, and marks nothing ready
+   itself: `gh pr ready <n>`.
+3. **The record,** as `answering.md` of the skill `reviewing` writes it:
+   `gh pr comment <n> --body-file <file>`. `docs/review.md` gives the
+   record's first line, the only one `land` reads, and says what that line
+   shows. Write the head's full commit, as
+   `gh pr view <n> --json headRefOid --jq .headRefOid` prints it. Post the
+   record as a comment of its own and never edit it; when the head moves,
+   post another.
 
 ## The merge's message
 
-The pull request is squashed, so write the one message of its commit: what
-the change is and why, as the tree is written. Put it in a file outside the
-checkout, since `land` runs only from a checkout that holds nothing but
-`main`. The text of `tools/xtask/src/args/land/message.rs` says what `land`
-does with the file and when it refuses it:
+The pull request is squashed, so its one message is all of the change's
+words that reach the history of `main`. Whoever lands writes it, after the
+read, and no check holds what it says beyond its trailers, as the text of
+`tools/xtask/src/args/land/message.rs` says. So write it from what was
+read: the commits' messages and the description. Say what the change is and
+why, as the tree is written, and add nothing that they do not say.
+
+Put it in a file outside the checkout, since `land` runs only from a
+checkout that holds nothing but `main`. The same text says what `land` does
+with the file and when it refuses it:
 
 - leave out every `Test-Change` and `Known-Finding` line: `land` gathers
-  them from the pull request's own commits;
+  them from the pull request's commits;
 - end the file with the last line that "Who answers for a contribution", in
   `CONTRIBUTING.md`, gives for the commits of whoever wrote the change, in a
   paragraph of its own.
-
-The subject is the pull request's title and its number, which `land` adds:
-correct the title on GitHub first if it is not a commit's title.
 
 ## `cargo xtask land`
 
@@ -85,23 +129,23 @@ Its exits are those of `tools/AGENTS.md`:
 | Exit | It means | Do |
 |---|---|---|
 | 0 | merged: `merged=<commit>` on standard output; under `--check`, `would-merge=<head>` | read the notes on standard error |
-| 1 | refused: one finding, `[land] path:line: what — fix: the move` | make the move, and run it again |
-| 2 | `gh` or git failed: nothing is known | run the command the line names; if it says the merge's outcome is not known, read the pull request's state before anything else |
+| 1 | refused by one check: one finding or several, as for each open thread or each line of the message's file, each `[land] path:line: what — fix: the move` | make each move, and run it again |
+| 2, with no line `merged=` | `gh` or git failed, and nothing is known | run the command the line names; where it says that the merge's outcome is not known, read the pull request's state before anything else |
+| 2, after a line `merged=` | the merge happened, and the walk did not start | start the walk with the command the line names, and read its run |
 
 Read a finding's place: it is where the fact lives, the page that states the
 rule, a thread's own line, or the line of the message's file. A finding at
-`GOVERNANCE.md` gives GitHub's own words for a merge it refused.
+`GOVERNANCE.md` says that GitHub did not merge, and gives everything `gh`
+printed: a rule of `main` that refused, or `gh` itself failing.
 
 `land` reads the pull request from GitHub alone and writes nothing on the
-machine. It passes the owners' bypass only for a change of Dependabot's to
-a held path, and says so in a note: `GOVERNANCE.md`, under "Who merges",
-grants it there.
+machine.
 
 ## The walk
 
 `docs/kit.md`, under "Walking the model and the kernel", says when `land`
-starts the walk of the model and the kernel, and who reads its run. `land` prints `walk=`
-and does not wait.
+starts the walk of the model and the kernel, and who reads its run. `land`
+prints `walk=` and does not wait.
 
 ```sh
 gh run list --workflow ci.yml --event workflow_dispatch --limit 1     # the run that was started
@@ -124,5 +168,5 @@ When the change is on `main`, tell whoever asked for it:
 - each finding of the read with its answer, as the record lists them;
 - each note that `land` printed: a trailer no stage read, the bypass;
 - the walk's run, if one was started, and its result once it ends;
-- what waits for a person: a change `land` refused for the maintainer, an
+- what waits for a person: a change `land` left for the maintainer, an
   issue that a finding was left with, a red walk.

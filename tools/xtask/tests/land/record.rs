@@ -2,9 +2,11 @@
 //! Check 4: a record of acceptance names the head, in a comment that a
 //! member or an owner posted and nobody edited.
 //!
-//! A comment that was edited, and one from an account that is no member,
-//! are the recorded comment of a merged pull request with `includesCreatedEdit`
-//! and `authorAssociation` set by hand: no such comment was there to record.
+//! The record is the recorded comment of a merged pull request. A comment
+//! that was edited after it was posted reads `includesCreatedEdit: true`, as
+//! most comments of the repository's pull requests do; here that value is
+//! set on the record by hand. A comment from an account that is no member
+//! was not there to record: its `authorAssociation` is set by hand.
 
 use xtask::finding::Exit;
 
@@ -82,21 +84,24 @@ fn a_head_that_no_record_names_is_refused_and_the_latest_record_s_commit_is_said
 /// Scenario: the machine on which the pull request merges, with its record
 /// replaced by one comment. What varies is the comment: its first line names
 /// the first seven characters of the head, in a code span; its first line
-/// names the first thirty-nine; and its second line, under a line of
-/// thanks, is a record's first line whole.
+/// names the first thirty-nine; its second line, under a line of thanks, is
+/// a record's first line whole; and the same under a first line that is
+/// empty, and under one of spaces alone.
 ///
 /// Expected behavior:
 /// - each exits 1 with the finding that no record of acceptance names the
 ///   head;
 /// - none is merged.
 #[test]
-fn a_shorter_id_and_a_second_line_are_no_record_of_the_head() {
+fn a_shorter_id_and_a_line_below_the_first_are_no_record_of_the_head() {
     let short: String = HEAD.chars().take(7).collect();
     let nearly: String = HEAD.chars().take(39).collect();
     for body in [
         format!("Accepted at `{short}`"),
         format!("Accepted at {nearly}"),
         format!("Thanks for the read.\nAccepted at `{HEAD}`"),
+        format!("\nAccepted at `{HEAD}`"),
+        format!("   \nAccepted at `{HEAD}`"),
     ] {
         let fake = commented(vec![said(&body)]);
 
@@ -117,22 +122,26 @@ fn a_shorter_id_and_a_second_line_are_no_record_of_the_head() {
     }
 }
 
-/// A record that was edited after it was posted is refused.
+/// A line that names the head in upper case is no record of it.
 ///
-/// Scenario: the machine on which the pull request merges, but the comment
-/// whose first line names the head was edited after it was posted.
+/// Scenario: a pull request whose head's id holds letters, on the machine
+/// on which a pull request merges; its one comment's first line is a
+/// record's, with that id written in upper case.
 ///
 /// Expected behavior:
-/// - `land` exits 1 with one finding at `docs/review.md` that says the
-///   record was edited after it was posted and so does not show what was
-///   accepted;
+/// - `land` exits 1 with the finding that no record of acceptance names the
+///   head, and names no commit as the latest record's, since the line is no
+///   record's first line;
 /// - nothing is merged.
 #[test]
-fn a_record_that_was_edited_after_it_was_posted_is_refused() {
-    let fake = commented(vec![Said {
-        edited: true,
-        ..record(HEAD)
-    }]);
+fn a_line_that_names_the_head_in_upper_case_is_no_record_of_it() {
+    let head = "abcdef0123456789abcdef0123456789abcdef01";
+    let viewed = Viewed {
+        head,
+        comments: vec![said(&format!("Accepted at `{}`", head.to_uppercase()))],
+        ..Viewed::default()
+    };
+    let fake = landable().answering(key::VIEW, viewed.printed());
 
     let run = run(LAND, &fake);
 
@@ -141,29 +150,66 @@ fn a_record_that_was_edited_after_it_was_posted_is_refused() {
         run.out,
         [refusal(
             "docs/review.md:1",
+            &format!("No record of acceptance names the head `{head}` of the pull request #12."),
             &format!(
-                "The record that names the head `{HEAD}` of the pull request #12 was edited after it was posted, so it does not show what was accepted."
-            ),
-            &the_move()
+                "Read what changed since the commit that was accepted, then post a record for the head as a comment of its own, whose first line is `Accepted at {head}`, as `docs/review.md` says."
+            )
         )]
     );
     assert!(!fake.ran(key::MERGE));
+}
+
+/// A record that was edited after it was posted is refused, whoever posted it.
+///
+/// Scenario: the machine on which the pull request merges, but the comment
+/// whose first line names the head was edited after it was posted. What
+/// varies is what its author is to the repository: a member, and an owner.
+///
+/// Expected behavior:
+/// - each exits 1 with one finding at `docs/review.md` that says the record
+///   was edited after it was posted and so does not show what was accepted;
+/// - neither is merged.
+#[test]
+fn a_record_that_was_edited_after_it_was_posted_is_refused_whoever_posted_it() {
+    for association in ["MEMBER", "OWNER"] {
+        let fake = commented(vec![Said {
+            association,
+            edited: true,
+            ..record(HEAD)
+        }]);
+
+        let run = run(LAND, &fake);
+
+        assert_eq!(run.exit, Exit::Findings, "{association}");
+        assert_eq!(
+            run.out,
+            [refusal(
+                "docs/review.md:1",
+                &format!(
+                    "The record that names the head `{HEAD}` of the pull request #12 was edited after it was posted, so it does not show what was accepted."
+                ),
+                &the_move()
+            )]
+        );
+        assert!(!fake.ran(key::MERGE), "{association}");
+    }
 }
 
 /// A record from an account that is no member or owner of the repository is refused.
 ///
 /// Scenario: the machine on which the pull request merges, with its record
 /// replaced by the same line from another account. What varies is what that
-/// account is to the repository: nothing (`NONE`), and someone who once
-/// contributed (`CONTRIBUTOR`).
+/// account is to the repository: nothing (`NONE`), someone who once
+/// contributed (`CONTRIBUTOR`), someone invited to work on it
+/// (`COLLABORATOR`), and `TRIAGE`, a text GitHub does not give today.
 ///
 /// Expected behavior:
 /// - each exits 1 with one finding at `docs/review.md` that names the
 ///   account and says it is no member or owner of the repository;
-/// - neither is merged.
+/// - none is merged.
 #[test]
 fn a_record_from_an_account_that_is_no_member_or_owner_is_refused() {
-    for association in ["NONE", "CONTRIBUTOR"] {
+    for association in ["NONE", "CONTRIBUTOR", "COLLABORATOR", "TRIAGE"] {
         let fake = commented(vec![Said {
             login: "stranger",
             association,
