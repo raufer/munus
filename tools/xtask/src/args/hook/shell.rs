@@ -16,34 +16,45 @@
 //! **What the guard reads.** It reads the typed text once, by the shell's
 //! tokens: words, with their quotes and substitutions whole; operators;
 //! comments; heredocs ([`words`]). That gives simple commands, and it
-//! judges one whose first word after its assignments is `git` or `gh`, as
-//! that program reads its options and its refspecs ([`git`], [`gh`]). It
-//! follows the folder and the aim only through `cd` to a literal folder and
-//! through `-C`, `--git-dir`, `--work-tree`, `--repo` and their variables
-//! set on that command, each resolved by one function, `aim`. At any other
-//! word that the shell itself acts on at a command's start, a group, a
-//! keyword, `!`, `pushd`, `export`, `eval` or `exec` among them
-//! ([`own::WORDS`]), it stops reading, and the rest passes. It stops in
-//! the same way where it cannot read on, at a quote or a substitution that
-//! never closes: what it read whole before that place is judged.
+//! judges every one whose first word after its assignments is `git` or
+//! `gh`, as that program reads its options and its refspecs ([`git`],
+//! [`gh`]). It follows the folder only through `cd` to a literal folder,
+//! and the aim only through what is set on that command itself: `-C`,
+//! `--git-dir`, `--work-tree`, `--repo`, and their variables as
+//! assignments of that command, each resolved by one function, `aim`. Any
+//! other first word, a builtin of the shell among them, is a command like
+//! any other: it is not judged, and the reading goes on to the next
+//! command.
+//!
+//! **Where it stops reading.** At a parenthesis, and at a grammar word of
+//! the shell, which is a word that bash or zsh reserves and that is no
+//! builtin of either, such as `if`, `for`, `{`, `!` and `time`
+//! ([`grammar::WORDS`]). It stops in the same way where it cannot read on,
+//! at a quote or a substitution that never closes. What it read whole
+//! before that place is judged, and the rest of the text passes.
+//!
+//! **Its limit.** A line that aims itself elsewhere by `pushd`, or by an
+//! `export` or an assignment on an earlier command, is judged as if it had
+//! not, and may be refused.
 //!
 //! **What it does not read** is what that rule leaves out. A command that
 //! is no simple command of the typed text: one inside a substitution or a
-//! quoted script, and a script's, an alias's or a function's own. Every
+//! quoted script, and a script's, an alias's or a function's own. A
+//! command behind another word, such as `command`, `exec`, `env`, `nohup`,
+//! `sudo` or `eval`, since its first word is not `git` or `gh`. Every
 //! command from the place at which the reading stopped. A word that the
-//! shell expands. A command behind another program, since its first word
-//! is that program's. And what git and `gh` take from elsewhere than their
+//! shell expands. And what git and `gh` take from elsewhere than their
 //! words: their configuration, the environment, a file given as input, the
 //! refs that an option such as `--all` names. A command aimed at another
-//! place passes: one typed outside the checkout, or led out of it; `gh`
-//! for another repository than `repository` of the root `Cargo.toml`; and
-//! a push to `main` of a remote that is not that repository, such as a
-//! fork's. The rule that guards `main` holds all of those: the guard is no
-//! gate.
+//! place passes: one typed outside the checkout, or led out of it by `cd`,
+//! with every command after it; `gh` for another repository than
+//! `repository` of the root `Cargo.toml`; and a push to `main` of a remote
+//! that is not that repository, such as a fork's. The rule that guards
+//! `main` holds all of those: the guard is no gate.
 
 pub mod gh;
 pub mod git;
-pub mod own;
+pub mod grammar;
 pub mod words;
 
 use std::path::{Component, Path, PathBuf};
@@ -144,7 +155,7 @@ pub fn refusal(system: &dyn System, root: &Path, cwd: &Path, typed: &str) -> Opt
             folder = led(root, &folder, &[to]).filter(|_| !to.text.starts_with('-'))?;
             continue;
         }
-        if own::WORDS.contains(&first.text.as_str()) {
+        if grammar::WORDS.contains(&first.text.as_str()) {
             return None;
         }
         let Some(asks) = aim(system, root, &folder, set, first, args) else {

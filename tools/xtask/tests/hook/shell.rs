@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The guard before a shell command: each of its four refusals with its
 //! whole reason, the forms of each as the shell, git and `gh` read them,
-//! the lines beside them that pass, where the reading stops, and a command
-//! aimed at another repository.
+//! the lines beside them that pass, where the reading stops and where it
+//! goes on, and a command aimed at another repository.
 
-use xtask::args::hook::shell::own::WORDS;
+use xtask::args::hook::shell::grammar::WORDS;
 
 use crate::fake::exits;
 use crate::{Machine, denied, hook, typed, typed_in};
@@ -83,10 +83,14 @@ fn each_of_the_four_refusals_gives_the_command_what_it_does_the_page_and_the_mov
 /// apostrophe, a line before it that holds `<<` in quotes or in
 /// `$(( … ))`, which opens no heredoc, a heredoc that closes before it, a
 /// line before it that gives a word as input (`<<<`), which opens none
-/// either, and a program before it that is no word of the shell's own.
+/// either; and after a command whose first word is another program or a
+/// builtin of the shell, which is a command like any other: `nohup`,
+/// `echo`, `printf`, `test`, `set`, `eval` and `source`, and those by which
+/// a line would aim itself elsewhere, `pushd`, `chdir`, `export` and
+/// `read`, which the guard does not follow.
 ///
 /// Expected behavior:
-/// - each forced push is refused as one, and the merge as a merge.
+/// - each forced push is refused as one, and each merge as a merge.
 #[test]
 fn a_refused_command_is_read_as_the_shell_reads_the_text_about_it() {
     let forms = [
@@ -105,6 +109,17 @@ fn a_refused_command_is_read_as_the_shell_reads_the_text_about_it() {
         (FORCES, "cat <<<EOF\ngit push --force\nEOF"),
         (MERGES, "grep -q x <<< \"$TEXT\"\ngh pr merge 12"),
         (FORCES, "nohup true; git push --force"),
+        (FORCES, "echo done && git push --force"),
+        (MERGES, "printf x; gh pr merge 12"),
+        (FORCES, "test -f x && git push -f"),
+        (FORCES, "set -e; git push --force"),
+        (FORCES, "eval \"$FLAGS\"; git push --force"),
+        (MERGES, "source ./env.sh && gh pr merge 12"),
+        (FORCES, "pushd /tmp && git push --force"),
+        (FORCES, "chdir /tmp && git push --force"),
+        (MERGES, "export GH_REPO=someone/other; gh pr merge 12"),
+        (MERGES, "read -r GH_REPO < repo.txt; gh pr merge 12"),
+        (MERGES, "GH_REPO=someone/other; gh pr merge 12"),
     ];
     for (does, command) in forms {
         assert_eq!(refused(command), Some(does), "{command}");
@@ -316,58 +331,48 @@ fn beside_each_refusal_the_lines_that_differ_by_a_word_pass() {
     }
 }
 
-/// At a word that the shell itself acts on, and where it cannot read on,
-/// the guard stops reading, and what it read before that place is still
-/// judged.
+/// At a parenthesis, at a grammar word of the shell, and where it cannot
+/// read on, the guard stops reading, and what it read before that place is
+/// still judged.
 ///
-/// Scenario: on the branch `wt/x`, a forced push, and a merge, behind each
-/// kind of word at which the reading stops: in a group of parentheses and
-/// of braces, after `!`, inside `if`, behind `command`, `exec` and `time`,
-/// after `pushd`, after an `export` of the repository that `gh` asks, after
-/// `eval` and `source`, and in a function's body; behind a word of each
-/// clause of the table that only one of the two shells holds, or that
-/// changes the shell in one form alone: `chdir`, `read`, `printf`, `hash`,
-/// `enable`, `setopt`, `noglob`, `repeat` and `logout`; a forced push
-/// behind another program, `nohup`, `env` and `sudo`, which is that
-/// program's word; one in a comment; a forced push typed before a group;
-/// one typed on the line before a quote that never closes, and before a
-/// substitution that never closes; and one typed after such a quote.
+/// Scenario: on the branch `wt/x`, a forced push behind each place at which
+/// the reading stops: in a group of parentheses, alone and after a `cd`; in
+/// a function's body; in braces; after `!`, `time` and `[[ … ]]`; and
+/// inside `if`. A forced push that is no simple command of the text: behind
+/// `command`, `exec`, `nohup`, `env` and `sudo`, whose word it is; inside
+/// the words of `eval`; and in a comment. A forced push after a `cd` to
+/// another place, and one with `GIT_DIR` set on it to another place. Then a
+/// forced push typed before a group; one typed on the line before a quote
+/// that never closes, and before a substitution that never closes; and one
+/// typed after such a quote.
 ///
 /// Expected behavior:
-/// - each command behind such a word passes, and so does each behind
-///   another program and the one in a comment: the guard prints nothing;
+/// - each forced push behind a place where the reading stops passes, and so
+///   does each that is no simple command of the text and each aimed at
+///   another place: the guard prints nothing;
 /// - the forced push typed before the group is refused;
 /// - the forced push typed before the quote, and the one before the
 ///   substitution, are refused, and the one typed after the quote passes.
 #[test]
-fn at_a_word_the_shell_itself_acts_on_the_guard_stops_reading_and_what_came_before_is_judged() {
+fn at_a_parenthesis_and_at_a_grammar_word_the_guard_stops_reading_and_what_came_before_is_judged() {
     let passing = [
         "(git push --force)",
         "(cd /tmp && git push --force)",
+        "f() { git push --force; }; f",
         "{ git push --force; }",
         "! git push --force",
+        "time git push --force",
+        "[[ -d .git ]] && git push --force",
         "if true; then git push --force; fi",
         "command git push --force",
         "exec git push --force",
-        "time git push --force",
-        "pushd /tmp && git push --force",
-        "export GH_REPO=someone/other; gh pr merge 12",
-        "eval \"$FLAGS\"; git push --force",
-        "source ./env.sh && gh pr merge 12",
-        "f() { git push --force; }; f",
-        "chdir /elsewhere && git push --force",
-        "read -r GH_REPO < repo.txt; gh pr merge 12",
-        "printf -v GH_REPO %s someone/other; gh pr merge 12",
-        "hash -p /elsewhere/git git; git push --force",
-        "enable -n test && git push --force",
-        "setopt aliases; git push --force",
-        "noglob git push --force",
-        "repeat 2 git push --force",
-        "logout; git push --force",
         "nohup git push --force",
         "env GIT_DIR=/elsewhere/.git git push --force",
         "sudo git push --force",
+        "eval \"git push --force\"",
         "echo ok # && git push --force",
+        "cd /tmp/other && git push --force",
+        "GIT_DIR=/elsewhere/.git git push --force",
     ];
     for command in passing {
         assert_eq!(refused(command), None, "{command}");
@@ -383,48 +388,36 @@ fn at_a_word_the_shell_itself_acts_on_the_guard_stops_reading_and_what_came_befo
     assert_eq!(refused("echo \"never closes\ngit push --force"), None);
 }
 
-/// The table of the shell's own words holds the words of each clause of its
-/// text, and the guard stops reading at each of them and at no builtin
-/// beside them.
+/// The guard stops reading at each grammar word of the shell, and at no
+/// builtin of either shell.
 ///
-/// Scenario: the words of bash's and zsh's own lists, as the table's text
-/// classes them: the reserved words of either shell; the builtins that
-/// change the shell's folder, its variables and options, and its names for
-/// commands; those that run their own words as a command; and those that
-/// end the reading. On the branch `wt/x`, each is typed as a command's first
-/// word on the line before a forced push; and so are builtins that change
-/// nothing of that, and builtins of the line editor, of completion and of
-/// the history.
+/// Scenario: the grammar words, as the table's text takes them: each word
+/// that bash or zsh reserves and that is no builtin of either. On the branch
+/// `wt/x`, each is typed as a command's first word on the line before a
+/// forced push; and so are the seven words that zsh reserves and also has
+/// as builtins, and builtins of each other kind: those that change the
+/// shell's folder, its variables, its options and its names for commands,
+/// those that run their own words or end the reading, and those that change
+/// nothing of the shell.
 ///
 /// Expected behavior:
-/// - the table is those words, in that order, and no other;
+/// - the table is those 26 words, and no other;
 /// - the forced push after each word of the table passes;
-/// - the forced push after each builtin beside the table is refused.
+/// - the forced push after each builtin is refused.
 #[test]
-fn the_guard_stops_reading_at_each_of_the_shell_s_own_words_and_at_no_builtin_beside_them() {
-    let clauses = [
-        "! [[ ]] { } case coproc declare do done elif else end esac export fi float for foreach \
-         function if in integer local nocorrect readonly repeat select then time typeset until \
-         while",
-        "chdir popd pushd",
-        "emulate getln getopts let print printf private read set setopt shift shopt unset \
-         unsetopt zformat zparseopts zregexparse zstyle",
-        "alias autoload disable enable functions hash rehash unalias unfunction unhash zmodload",
-        "- . builtin command eval exec jobs noglob sched source trap",
-        "break bye continue exit logout return",
-    ];
-    let all: Vec<&str> = clauses
-        .iter()
-        .flat_map(|clause| clause.split(' '))
-        .collect();
-    let beside = "echo test true type umask ulimit dirs wait bind complete compgen fc history";
+fn the_guard_stops_reading_at_each_grammar_word_of_the_shell_and_at_no_builtin() {
+    let grammar = "! [[ ]] case coproc do done elif else end esac fi for foreach function if in \
+                   nocorrect repeat select then time until while { }";
+    let builtins = "declare export float integer local readonly typeset pushd popd chdir read \
+                    printf let set setopt shopt unset alias hash enable . source eval exec \
+                    command builtin trap exit return break echo test true type wait bind fc";
 
-    assert_eq!(WORDS.to_vec(), all);
-    for word in all {
+    assert_eq!(WORDS.to_vec(), grammar.split(' ').collect::<Vec<_>>());
+    for word in grammar.split(' ') {
         let typed = format!("{word} x\ngit push --force");
         assert_eq!(refused(&typed), None, "{word}");
     }
-    for word in beside.split(' ') {
+    for word in builtins.split(' ') {
         let typed = format!("{word} x\ngit push --force");
         assert_eq!(refused(&typed), Some(FORCES), "{word}");
     }
