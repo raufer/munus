@@ -25,15 +25,15 @@
 //! **What a session's hooks do,** in the words of `CONTRIBUTING.md`, under
 //! "AI tools". They do nothing until the tool is built in that checkout:
 //! each wired line of the settings runs `target/debug/xtask` of the
-//! checkout and no other, and where none is there it exits 0 and prints
-//! nothing ([`host`]); and a tool answers only for the workspace it was
-//! built from ([`built`]), so that a change under review never becomes its
-//! reader's hooks. At a start and before a shell command they start no
-//! program but `git`, and only ask it ([`Invocation::git`]). At a stop they
-//! run `cargo xtask verify --fast` with the network off, for 90 seconds at
-//! most, and write what that command writes and nothing more: the stop
-//! gives the command the checkout's own `target` as its build folder,
-//! where the stop's own two files lie beside what `verify` keeps
+//! checkout and no other, and answers only where that tool answered
+//! ([`host`]); and a tool answers only for the workspace it was built from
+//! ([`built`]), so that a change under review never becomes its reader's
+//! hooks. At a start and before a shell command they start no program but
+//! `git`, and only ask it ([`Invocation::git`]). At a stop they run
+//! `cargo xtask verify --fast`, told to work offline, for 90 seconds at
+//! most, and write only where that command writes: the stop gives the
+//! command the checkout's own `target` as its build folder, and the stop's
+//! own two files lie under that folder, where `verify` keeps its own
 //! ([`stop`]). At the limit the command is killed, with every program it
 //! started where the system gives a process group. No hook is a gate.
 //!

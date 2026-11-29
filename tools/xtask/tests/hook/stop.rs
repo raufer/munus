@@ -169,10 +169,10 @@ fn a_stop_of_a_turn_that_a_hook_already_continued_ends_it_and_asks_git_nothing()
 ///   is, whole: how many findings, what to do, and each finding on a line
 ///   of its own, as `verify` printed it;
 /// - the lints were run to a deadline 90 seconds away, as
-///   `cargo xtask verify --fast` and nothing more, with cargo's, uv's,
-///   pnpm's and rustup's switches set so that the network is off, and with
-///   the checkout's own `target` as their build folder, though the session
-///   names another;
+///   `cargo xtask verify --fast` and no other words, with cargo's, uv's,
+///   pnpm's and rustup's switches set, which tell it to work offline, and
+///   with the checkout's own `target` as their build folder, though the
+///   session names another;
 /// - the tree's identity is written under that `target`, with `red 2`;
 /// - the second stop prints nothing, and the lints ran once in all.
 #[test]

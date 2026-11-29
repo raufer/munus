@@ -18,16 +18,18 @@
 //!   group, so that no build outlives the hook and keeps the build folder's
 //!   lock. The host's own timeout sits above it. A run that was cut says
 //!   nothing of any stage, since `verify` prints its notes at its end.
-//! - **The network off.** The program starts with cargo's, uv's and pnpm's
-//!   offline switches set, and with rustup told to install no toolchain
-//!   ([`SWITCHES`]). A tool or a package that is not on the machine is then
-//!   a failed tool, which `verify` says in its own line.
+//! - **Told to work offline.** The program starts with cargo's, uv's and
+//!   pnpm's offline switches set, and with rustup told to install no
+//!   toolchain ([`SWITCHES`]). Each of the four is told, and none is held:
+//!   a program that reads no switch of these, as a build script may be, is
+//!   not bound by them. A tool or a package that is not on the machine is
+//!   then a failed tool, which `verify` says in its own line.
 //! - **One build folder.** The program starts with `CARGO_TARGET_DIR` set
 //!   to the checkout's own `target`, whatever the session names: the tool
 //!   that answers the hooks is built there, and the stop's two files, its
-//!   lock and the tree it remembers, lie there beside what `verify` keeps.
-//!   So a stop writes what `cargo xtask verify --fast` writes, and nothing
-//!   more.
+//!   lock and the tree it remembers, lie under that folder, where `verify`
+//!   keeps its own. So a stop writes only where
+//!   `cargo xtask verify --fast` writes.
 //! - **No call to GitHub.** The next step is read from git alone ([`next`]).
 //!
 //! What it answers: `verify`'s exit decides. Findings (exit 1, and a finding
@@ -56,9 +58,9 @@ use super::{branch, built, git};
 /// folder takes longer, and its run is cut.
 pub const LIMIT: Duration = Duration::from_secs(90);
 
-/// What the program starts with, so that it downloads nothing: cargo's,
-/// uv's and pnpm's offline switches, and rustup's, whose `cargo` would
-/// install the toolchain that a change names.
+/// What the program starts with, by which it is told to work offline:
+/// cargo's, uv's and pnpm's offline switches, and rustup's, whose `cargo`
+/// would install the toolchain that a change names.
 pub const SWITCHES: [(&str, &str); 4] = [
     ("CARGO_NET_OFFLINE", "true"),
     ("UV_OFFLINE", "1"),

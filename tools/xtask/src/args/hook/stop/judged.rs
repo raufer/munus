@@ -11,11 +11,11 @@
 //! and is judged each time.
 //!
 //! The one file, `judged` under the hooks' folder of the checkout's own
-//! `target`, where `cargo xtask verify --fast` writes too, holds the
-//! identity of the last tree judged and, on its last line, what was said
-//! of it. One identity is enough for every "once": a tree that
-//! was told to commit is the same tree at the next stop; once committed,
-//! its head has moved, and it is judged again.
+//! `target`, the build folder in which `cargo xtask verify --fast` keeps
+//! its own, holds the identity of the last tree judged and, on its last
+//! line, what was said of it. One identity is enough for every "once": a
+//! tree that was told to commit is the same tree at the next stop; once
+//! committed, its head has moved, and it is judged again.
 
 use std::path::Path;
 
