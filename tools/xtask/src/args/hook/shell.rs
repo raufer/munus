@@ -23,25 +23,27 @@
 //! set on that command, each resolved by one function, `aim`. At any other
 //! word that the shell itself acts on at a command's start, a group, a
 //! keyword, `!`, `pushd`, `export`, `eval` or `exec` among them
-//! ([`words::SHELL`]), it stops reading, and the rest passes.
+//! ([`own::WORDS`]), it stops reading, and the rest passes. It stops in
+//! the same way where it cannot read on, at a quote or a substitution that
+//! never closes: what it read whole before that place is judged.
 //!
 //! **What it does not read** is what that rule leaves out. A command that
 //! is no simple command of the typed text: one inside a substitution or a
 //! quoted script, and a script's, an alias's or a function's own. Every
-//! command after the word at which the reading stopped, and every command
-//! of a text that it cannot read to its end. A word that the shell expands.
-//! A command behind another program, since its first word is that
-//! program's. And what git and `gh` take from elsewhere than their words:
-//! their configuration, the environment, a file given as input, the refs
-//! that an option such as `--all` names. A command aimed at another place
-//! passes: one typed outside the checkout, or led out of it; `gh` for
-//! another repository than `repository` of the root `Cargo.toml`; and a
-//! push to `main` of a remote that is not that repository, such as a
+//! command from the place at which the reading stopped. A word that the
+//! shell expands. A command behind another program, since its first word
+//! is that program's. And what git and `gh` take from elsewhere than their
+//! words: their configuration, the environment, a file given as input, the
+//! refs that an option such as `--all` names. A command aimed at another
+//! place passes: one typed outside the checkout, or led out of it; `gh`
+//! for another repository than `repository` of the root `Cargo.toml`; and
+//! a push to `main` of a remote that is not that repository, such as a
 //! fork's. The rule that guards `main` holds all of those: the guard is no
 //! gate.
 
 pub mod gh;
 pub mod git;
+pub mod own;
 pub mod words;
 
 use std::path::{Component, Path, PathBuf};
@@ -126,7 +128,7 @@ pub fn answer(system: &dyn System, root: &Path, host: Host) -> Reply {
 #[must_use]
 pub fn refusal(system: &dyn System, root: &Path, cwd: &Path, typed: &str) -> Option<String> {
     let mut folder = led(root, cwd, &[])?;
-    for command in words::commands(typed)? {
+    for command in words::commands(typed) {
         let set = command
             .iter()
             .take_while(|word| assigned(word).is_some())
@@ -142,7 +144,7 @@ pub fn refusal(system: &dyn System, root: &Path, cwd: &Path, typed: &str) -> Opt
             folder = led(root, &folder, &[to]).filter(|_| !to.text.starts_with('-'))?;
             continue;
         }
-        if words::SHELL.contains(&first.text.as_str()) {
+        if own::WORDS.contains(&first.text.as_str()) {
             return None;
         }
         let Some(asks) = aim(system, root, &folder, set, first, args) else {

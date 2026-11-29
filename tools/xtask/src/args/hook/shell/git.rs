@@ -3,30 +3,43 @@
 //! command, and of a push its options, its remote and its refspecs.
 //!
 //! git's own options take no abbreviation, and the value of one is the next
-//! word or, for a long one, joined to it by `=` (`VALUED`).
+//! word or, for a long one, joined to it by `=`. `VALUED` holds those that
+//! take the next word. It is taken from git's own page, `git help git`,
+//! whose usage `git --help` prints: of the options that the page gives with
+//! a value, each was tried with git 2.50, and all take the next word but
+//! `--exec-path` and `--list-cmds`, whose value is joined or absent.
 //!
 //! The options of `git push` are read as git's reader of options reads
-//! them, from the table that `git push -h` prints (`PUSH`). A long option
-//! may be cut short to any opening that names one option alone; an opening
-//! that could be two names none, and git then pushes nothing. `--no-` before
-//! a name undoes it, and of an option given twice the last wins. Short
-//! options cluster, and the value of `-o` is the rest of its word or the
-//! next word. Nothing after `--` is an option.
+//! them. `PUSH` is the table that `git push -h` prints with git 2.50, each
+//! long option with what it takes. A long option may be cut short to any
+//! opening that names one option alone; an opening that could be two names
+//! none, and git then pushes nothing. `--no-` before a name undoes it, and
+//! of an option given twice the last wins. Short options cluster, and the
+//! value of `-o` is the rest of its word or the next word. Nothing after
+//! `--` is an option, and `--end-of-options` is read as `--` is: the first
+//! of the two ends the options, and the other, after it, is a plain word.
+//! git reads `--end-of-options` among a command's words alone: before the
+//! command it refuses it.
 //!
 //! A refspec's target is read as git resolves a name at the remote: `main`,
 //! `heads/main` and `refs/heads/main` are one branch.
 
 use super::words::Word;
 
-/// git's own options, before its command, that take a value.
-const VALUED: [&str; 6] = [
+/// git's own options, before its command, whose value is the next word:
+/// those of its page, in the page's order.
+const VALUED: [&str; 7] = [
     "-C",
     "-c",
+    "--config-env",
     "--git-dir",
     "--work-tree",
     "--namespace",
-    "--config-env",
+    "--attr-source",
 ];
+
+/// The two words of `git push` after which no word is an option.
+const ENDS: [&str; 2] = ["--", "--end-of-options"];
 
 /// Names what an option of `git push` takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -222,7 +235,7 @@ pub fn push(rest: &[Word]) -> Option<Push<'_>> {
                     words.next();
                 }
             }
-        } else if word == "--" {
+        } else if ENDS.contains(&word) {
             plain = true;
         } else if let Some(long) = word.strip_prefix("--") {
             let (typed, joined) = long
@@ -385,8 +398,10 @@ mod tests {
     /// Scenario: pushes with `--force` and `--no-force` in both orders,
     /// `--force-if-includes` alone and beside `--force-with-lease`, an
     /// option after the refspec, `-f` in a cluster, `f` as the value of
-    /// `-o`, a `+` refspec, `--force` after `--`, a short option that git
-    /// does not have, and a value joined to an option that takes none.
+    /// `-o`, a `+` refspec, `--force` after `--`, `--force` before and
+    /// after `--end-of-options`, a `+` refspec after it, that word cut
+    /// short and given a value, a short option that git does not have, and
+    /// a value joined to an option that takes none.
     ///
     /// Expected behavior:
     /// - `--force --no-force` forces nothing, and `--no-force --force`
@@ -397,8 +412,10 @@ mod tests {
     ///   force;
     /// - `-of` forces nothing, and neither does `--force` after `--`, which
     ///   is then a refspec;
-    /// - the option git does not have, and the value it does not take, read
-    ///   as no push.
+    /// - `--end-of-options` is read as `--` is: `--force` before it forces,
+    ///   after it it is a refspec, and a `+` refspec after it forces;
+    /// - `--end-of-options` cut short or given a value, the option git does
+    ///   not have, and the value it does not take, read as no push.
     #[test]
     fn of_an_option_given_and_undone_the_last_wins_and_it_is_read_wherever_it_stands() {
         let cases = [
@@ -414,6 +431,12 @@ mod tests {
             ("origin +x", Some(true)),
             ("-of origin x", Some(false)),
             ("-- origin x --force", Some(false)),
+            ("--force --end-of-options origin x", Some(true)),
+            ("origin --force --end-of-options x", Some(true)),
+            ("--end-of-options origin x --force", Some(false)),
+            ("--end-of-options origin +x", Some(true)),
+            ("--end-of-option origin x", None),
+            ("--end-of-options=1 origin x", None),
             ("-x origin x", None),
             ("--force=yes origin x", None),
         ];
@@ -466,13 +489,17 @@ mod tests {
     /// take no abbreviation.
     ///
     /// Scenario: a git command with `-C` twice, `-c` with its value,
-    /// `--git-dir` joined and `--work-tree` as two words before `push`; and
-    /// one whose `--git-di=x` is no option of git's.
+    /// `--git-dir` joined and `--work-tree` as two words before `push`; one
+    /// whose `--git-di=x` is no option of git's; each option of git's page
+    /// that takes the next word, followed by a word and then by `push`; and
+    /// `--exec-path`, whose value is joined or absent, followed by a word.
     ///
     /// Expected behavior:
     /// - the first reads as `push`, with the two folders in order, the git
     ///   folder and the work tree as named, and the words after `push`;
-    /// - in the second no git folder is read.
+    /// - in the second no git folder is read;
+    /// - after each option that takes the next word, the command is `push`;
+    /// - after `--exec-path` the next word is the command, as git has it.
     #[test]
     fn git_s_own_options_are_read_with_their_values_and_take_no_abbreviation() {
         let line = words("-C a -C b -c push.default=current --git-dir=.git --work-tree . push -f");
@@ -506,5 +533,20 @@ mod tests {
         );
         let short = words("--git-di=x push");
         assert_eq!(super::read(&short).map(|git| git.git_dir), Some(None));
+        for option in [
+            "-C",
+            "-c",
+            "--config-env",
+            "--git-dir",
+            "--work-tree",
+            "--namespace",
+            "--attr-source",
+        ] {
+            let line = words(&format!("{option} HEAD push -f"));
+            let command = super::read(&line).map(|git| git.command);
+            assert_eq!(command, Some("push"), "{option}");
+        }
+        let path = words("--exec-path HEAD push -f");
+        assert_eq!(super::read(&path).map(|git| git.command), Some("HEAD"));
     }
 }

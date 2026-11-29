@@ -20,28 +20,15 @@
 //!   end a simple command. `<`, `>` and their forms are a redirection: the
 //!   operator, a file's number before it and the word after it are no words
 //!   of the command. `<<` and `<<-` name a heredoc: its body, from the start
-//!   of the next line to the line that is its word, is skipped. A
-//!   parenthesis opens or closes a group: there the reading stops, and the
-//!   commands read whole before it are returned.
+//!   of the next line to the line that is its word, is skipped; `<<<` gives
+//!   a word as input, and names none.
 //!
-//! A text that cannot be read to its end, because a quote or a substitution
-//! never closes, gives `None`: the guard judges only what it read whole.
-
-/// The words that the shell itself acts on at a command's start, other than
-/// `cd`. First its reserved words, which open, close or join a compound
-/// command, negate one or time one. Then its builtins that change the shell
-/// which reads the commands after them: its folder (`pushd`, `popd`), its
-/// variables and options (`export` to `shopt`), its names for commands
-/// (`alias`, `unalias`), and those that run their own words as a command or
-/// end the reading (`.` to `continue`). A builtin that changes nothing of
-/// that, such as `echo`, is no word of the table: it is read as a program
-/// is.
-pub const SHELL: [&str; 45] = [
-    "!", "{", "}", "[[", "]]", "case", "coproc", "do", "done", "elif", "else", "esac", "fi", "for",
-    "function", "if", "in", "select", "then", "time", "until", "while", "pushd", "popd", "export",
-    "declare", "typeset", "local", "readonly", "unset", "set", "shopt", "alias", "unalias", ".",
-    "source", "eval", "exec", "command", "builtin", "trap", "exit", "return", "break", "continue",
-];
+//! **Where the reading cannot go on, it stops,** and the commands read
+//! whole before that place are returned: at a parenthesis, which opens or
+//! closes a group, and at a quote or a substitution that never closes. The
+//! guard judges what was read whole, and the rest passes. A shell that
+//! reads a line at a time, as bash does, runs every line before the one it
+//! cannot read.
 
 mod kept;
 
@@ -59,19 +46,21 @@ pub struct Word {
     pub fixed: bool,
 }
 
-/// Returns the simple commands of `typed`, each as its words, up to the end
-/// of the text or to the first parenthesis; `None` where a quote or a
-/// substitution never closes.
+/// Returns the simple commands of `typed` that were read whole, each as its
+/// words: all of them, or those before the place where the reading stopped,
+/// which is the first parenthesis, or the quote or the substitution that
+/// never closes.
 #[must_use]
-pub fn commands(typed: &str) -> Option<Vec<Vec<Word>>> {
+pub fn commands(typed: &str) -> Vec<Vec<Word>> {
     let mut reader = Reader {
         text: typed,
         at: 0,
         depth: 0,
         frame: Frame::default(),
     };
-    reader.run()?;
-    Some(reader.frame.commands)
+    // Read to its end or not, the commands read whole are the answer.
+    let _ = reader.run();
+    reader.frame.commands
 }
 
 /// Names what the word after a redirection's operator is.
@@ -138,6 +127,8 @@ struct Reader<'a> {
 impl Reader<'_> {
     /// Reads from where it stands: at the top, to the end of the text or to
     /// a parenthesis; inside a substitution, to the bracket that closes it.
+    /// `None` where a quote or a substitution never closes: the command
+    /// being read is then left unended.
     fn run(&mut self) -> Option<()> {
         while let Some(c) = self.next() {
             match c {
@@ -317,16 +308,15 @@ mod tests {
     /// Returns the commands of `typed`, each as one line of words joined by
     /// `·`, so that a word's own spaces show; a word that the shell expands
     /// ends with `…`.
-    fn read(typed: &str) -> Option<Vec<String>> {
+    fn read(typed: &str) -> Vec<String> {
         let shown = |word: &super::Word| {
             let mark = if word.fixed { "" } else { "…" };
             format!("{}{mark}", word.text)
         };
-        commands(typed).map(|all| {
-            all.iter()
-                .map(|words| words.iter().map(shown).collect::<Vec<_>>().join("·"))
-                .collect()
-        })
+        commands(typed)
+            .iter()
+            .map(|words| words.iter().map(shown).collect::<Vec<_>>().join("·"))
+            .collect::<Vec<_>>()
     }
 
     /// A typed text is split into simple commands at its operators, and a
@@ -344,51 +334,63 @@ mod tests {
     fn a_typed_text_is_split_at_its_operators_and_a_quoted_operator_splits_nothing() {
         assert_eq!(
             read("git fetch && git merge x || echo no; git status | cat\ngit push"),
-            Some(vec![
+            vec![
                 "git·fetch".to_owned(),
                 "git·merge·x".to_owned(),
                 "echo·no".to_owned(),
                 "git·status".to_owned(),
                 "cat".to_owned(),
                 "git·push".to_owned(),
-            ])
+            ]
         );
         assert_eq!(
             read("sleep 5&git push|&cat;git status"),
-            Some(vec![
+            vec![
                 "sleep·5".to_owned(),
                 "git·push".to_owned(),
                 "cat".to_owned(),
                 "git·status".to_owned(),
-            ])
+            ]
         );
         assert_eq!(
             read("git commit -m 'a && b; c'"),
-            Some(vec!["git·commit·-m·a && b; c".to_owned()])
+            vec!["git·commit·-m·a && b; c".to_owned()]
         );
     }
 
     /// A redirection, with its file's number and its target, is no word of
-    /// its command.
+    /// its command, and a word given as input names no heredoc.
     ///
     /// Scenario: a push with redirections before, between and after its
     /// words, in each form: to a file, to a file's number, of both streams,
-    /// appended, from a file, and a here-string; and a word that ends in
-    /// digits before a redirection.
+    /// appended, from a file, and a word given as input (`<<<`); a word
+    /// that ends in digits before a redirection; and a command given the
+    /// word `EOF` as input, with a push on the next line and `EOF` on the
+    /// line after it.
     ///
     /// Expected behavior:
     /// - the push's words are `git`, `push`, `origin` and `main`, and the
     ///   command after it is read;
-    /// - the word that ends in digits is a word.
+    /// - the word that ends in digits is a word;
+    /// - the push on the line after `<<<` is a command, and so is the last
+    ///   line: no body was skipped.
     #[test]
     fn a_redirection_with_its_number_and_its_target_is_no_word_of_its_command() {
         assert_eq!(
             read(
                 "git push 2>&1 origin > /dev/null main 2>>log &>all </dev/null <<<text; cmd &> out"
             ),
-            Some(vec!["git·push·origin·main".to_owned(), "cmd".to_owned()])
+            vec!["git·push·origin·main".to_owned(), "cmd".to_owned()]
         );
-        assert_eq!(read("echo a2 >f"), Some(vec!["echo·a2".to_owned()]));
+        assert_eq!(read("echo a2 >f"), vec!["echo·a2".to_owned()]);
+        assert_eq!(
+            read("cat <<<EOF\ngit push --force\nEOF"),
+            vec![
+                "cat".to_owned(),
+                "git·push·--force".to_owned(),
+                "EOF".to_owned()
+            ]
+        );
     }
 
     /// A heredoc is read where the shell reads one, its body is skipped, and
@@ -414,31 +416,31 @@ mod tests {
         let commit = "git commit -m \"$(cat <<'EOF'\nfix: it's a thing\n\ngit push --force\nEOF\n)\" && git status";
         assert_eq!(
             read(commit),
-            Some(vec![
+            vec![
                 "git·commit·-m·$(cat <<'EOF'\nfix: it's a thing\n\ngit push --force\nEOF\n)…"
                     .to_owned(),
                 "git·status".to_owned()
-            ])
+            ]
         );
         assert_eq!(
             read("cat <<-END > f\n\tgh pr merge 1\n\tEND\ngit status"),
-            Some(vec!["cat".to_owned(), "git·status".to_owned()])
+            vec!["cat".to_owned(), "git·status".to_owned()]
         );
         assert_eq!(
             read("cat <<E; git fetch\ngit push --force\nE\ngit status"),
-            Some(vec![
+            vec![
                 "cat".to_owned(),
                 "git·fetch".to_owned(),
                 "git·status".to_owned()
-            ])
+            ]
         );
         assert_eq!(
             read("echo \"1 << 2\"\ngit push"),
-            Some(vec!["echo·1 << 2".to_owned(), "git·push".to_owned()])
+            vec!["echo·1 << 2".to_owned(), "git·push".to_owned()]
         );
         assert_eq!(
             read("x=$((1<<2))\ngit push"),
-            Some(vec!["x=$((1<<2))…".to_owned(), "git·push".to_owned()])
+            vec!["x=$((1<<2))…".to_owned(), "git·push".to_owned()]
         );
     }
 
@@ -460,34 +462,33 @@ mod tests {
     fn a_comment_runs_to_the_end_of_its_line_and_a_hash_inside_a_word_opens_none() {
         assert_eq!(
             read("git push --force # it's fine"),
-            Some(vec!["git·push·--force".to_owned()])
+            vec!["git·push·--force".to_owned()]
         );
         assert_eq!(
             read("echo ok # && git push --force"),
-            Some(vec!["echo·ok".to_owned()])
+            vec!["echo·ok".to_owned()]
         );
-        assert_eq!(read("echo a#b"), Some(vec!["echo·a#b".to_owned()]));
+        assert_eq!(read("echo a#b"), vec!["echo·a#b".to_owned()]);
         assert_eq!(
             read("echo c;# gh pr merge 1\ngit status"),
-            Some(vec!["echo·c".to_owned(), "git·status".to_owned()])
+            vec!["echo·c".to_owned(), "git·status".to_owned()]
         );
         assert_eq!(
             read("echo $(date # not the end )\n) ; git status"),
-            Some(vec![
+            vec![
                 "echo·$(date # not the end )\n)…".to_owned(),
                 "git·status".to_owned()
-            ])
+            ]
         );
     }
 
     /// A substitution stays inside its word, which is marked as one the
-    /// shell expands, and a text that never closes reads as nothing.
+    /// shell expands, and a quote keeps its word whole.
     ///
     /// Scenario: commands with `$( … )`, backticks, `${ … }` and a variable
     /// as arguments, the same variable inside single quotes, a word that
     /// opens with `~`, a word glued from quoted parts, an empty quoted
-    /// word, `$'…'` with an escaped apostrophe; and texts whose single
-    /// quote, double quote and substitution never close.
+    /// word, and `$'…'` with an escaped apostrophe.
     ///
     /// Expected behavior:
     /// - each substitution is one word, marked, and the command inside it is
@@ -495,28 +496,63 @@ mod tests {
     /// - the variable and the `~` mark their words, and the quoted variable
     ///   does not;
     /// - the glued word is one word, the empty word is a word, and the
-    ///   escaped apostrophe is kept;
-    /// - each text that never closes gives `None`.
+    ///   escaped apostrophe is kept.
     #[test]
-    fn a_substitution_stays_inside_its_word_and_a_text_that_never_closes_reads_as_nothing() {
+    fn a_substitution_stays_inside_its_word_and_a_quote_keeps_its_word_whole() {
         assert_eq!(
             read("git log $(git rev-parse HEAD; echo x) -1 `git push --force` ${UNSET:-a b}"),
-            Some(vec![
+            vec![
                 "git·log·$(git rev-parse HEAD; echo x)…·-1·`git push --force`…·${UNSET:-a b}…"
                     .to_owned()
-            ])
+            ]
         );
         assert_eq!(
             read("cd \"$CLONE\" '$CLONE' ~/clone a~b"),
-            Some(vec!["cd·$CLONE…·$CLONE·~/clone…·a~b".to_owned()])
+            vec!["cd·$CLONE…·$CLONE·~/clone…·a~b".to_owned()]
         );
         assert_eq!(
             read("git commit -m a\"b c\"'d e'f '' $'it\\'s'"),
-            Some(vec!["git·commit·-m·ab cd ef··it's".to_owned()])
+            vec!["git·commit·-m·ab cd ef··it's".to_owned()]
         );
-        assert_eq!(read("gh pr edit 3 --title 'a commit's title'"), None);
-        assert_eq!(read("git push \"origin"), None);
-        assert_eq!(read("git push $(echo origin"), None);
+    }
+
+    /// At a quote or a substitution that never closes the reading stops,
+    /// and the commands read whole before it are returned.
+    ///
+    /// Scenario: a status and a push on two lines, then a third line on
+    /// which something never closes, in each kind: a single quote, a double
+    /// quote, `$'`, `$(`, a backtick, `${` and `$((`; a push and, on its own
+    /// line after `;`, a command with a quote that never closes; a heredoc
+    /// inside a `$(` that never closes; and a text whose first command
+    /// holds the quote.
+    ///
+    /// Expected behavior:
+    /// - each of the first gives the two commands of the lines before;
+    /// - the push before the `;` is given, and the command that holds the
+    ///   quote is not;
+    /// - the text whose first command never closes gives no command.
+    #[test]
+    fn at_a_quote_that_never_closes_the_reading_stops_and_what_was_read_whole_is_returned() {
+        for open in ["'", "\"", "$'", "$(", "`", "${", "$(("] {
+            let typed = format!("git status\ngit push --force\necho {open}never closes\ngit fetch");
+            assert_eq!(
+                read(&typed),
+                vec!["git·status".to_owned(), "git·push·--force".to_owned()],
+                "{open}"
+            );
+        }
+        assert_eq!(
+            read("git push --force; echo \"never closes"),
+            vec!["git·push·--force".to_owned()]
+        );
+        assert_eq!(
+            read("git push\necho $(cat <<E\nbody\nE\n"),
+            vec!["git·push".to_owned()]
+        );
+        assert_eq!(
+            read("gh pr edit 3 --title 'a commit's title' && git push --force"),
+            Vec::<String>::new()
+        );
     }
 
     /// At a parenthesis the reading stops, and the commands read whole
@@ -533,14 +569,14 @@ mod tests {
     fn at_a_parenthesis_the_reading_stops_and_what_was_read_whole_is_returned() {
         assert_eq!(
             read("git status; (cd /tmp && git push --force); git push --force"),
-            Some(vec!["git·status".to_owned()])
+            vec!["git·status".to_owned()]
         );
         for typed in [
             "(git push --force)",
             "f() { git push --force; }; f",
             "a=(1 2); git push --force",
         ] {
-            assert_eq!(read(typed), Some(Vec::new()), "{typed}");
+            assert_eq!(read(typed), Vec::<String>::new(), "{typed}");
         }
     }
 }

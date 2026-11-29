@@ -4,8 +4,18 @@
 //! `pr review`, `api`).
 //!
 //! An option's value is never read as a word or as an option: `--body x`,
-//! `-b x`, `-X PUT`, `-XPUT`, `--field=k=v`. `gh` takes no abbreviation of
-//! a long option.
+//! `-b x`, `-X PUT`, `-XPUT`, `-X=PUT`, `--field=k=v`. `gh` takes no
+//! abbreviation of a long option.
+//!
+//! A flag, which is an option that takes no value, may be given one all the
+//! same, joined by `=`, and is then on or off as the value says
+//! (`--disable-auto=false` turns nothing off); the last one given decides,
+//! and a value that is neither makes `gh` refuse the whole line. That
+//! reading is taken from `gh` 2.92 itself, on commands that change nothing:
+//! `gh version --help=false` prints the version, `gh pr list -d=false`
+//! lists what is no draft, and `gh completion -s=bash` prints the script.
+//! It was not tried on a merge or on a review, since to try it there is to
+//! merge or to approve.
 
 use super::words::Word;
 
@@ -42,6 +52,13 @@ const VALUED: [&str; 26] = [
 /// The options of `gh api` that give one field of the request.
 const FIELDS: [&str; 4] = ["-f", "--raw-field", "-F", "--field"];
 
+/// The values by which `gh` reads a flag as on, and those by which it reads
+/// it as off: each was tried.
+const SAYS: [(&[&str], bool); 2] = [
+    (&["1", "t", "T", "TRUE", "true", "True"], true),
+    (&["0", "f", "F", "FALSE", "false", "False"], false),
+];
+
 /// Holds a `gh` command: its words, and its options, each with its value
 /// where it has one.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -69,21 +86,26 @@ pub fn read(args: &[Word]) -> Gh {
                 gh.words.push(word.clone());
             }
         } else {
-            let mut letters = word.chars().skip(1);
-            while let Some(letter) = letters.next() {
+            let mut letters = word.get(1..).unwrap_or_default();
+            while let Some(letter) = letters.chars().next() {
+                letters = letters.get(letter.len_utf8()..).unwrap_or_default();
                 let option = format!("-{letter}");
-                if VALUED.contains(&option.as_str()) {
-                    // The rest of the word is its value, or the next word.
-                    let rest: String = letters.by_ref().collect();
-                    let value = if rest.is_empty() {
-                        words.next().cloned()
-                    } else {
-                        Some(rest)
-                    };
-                    gh.options.push((option, value));
-                } else {
+                // The value of a short option: what `=` joins to it; or, of
+                // one that takes a value, the rest of its word or else the
+                // next word.
+                let joined = letters.strip_prefix('=').filter(|value| !value.is_empty());
+                let value = if let Some(joined) = joined {
+                    Some(joined.to_owned())
+                } else if !VALUED.contains(&option.as_str()) {
                     gh.options.push((option, None));
-                }
+                    continue;
+                } else if letters.is_empty() {
+                    words.next().cloned()
+                } else {
+                    Some(letters.to_owned())
+                };
+                gh.options.push((option, value));
+                break;
             }
         }
     }
@@ -91,12 +113,27 @@ pub fn read(args: &[Word]) -> Gh {
 }
 
 impl Gh {
-    /// Returns whether it holds one of the options `names`.
+    /// Returns whether the flag that `names` spell is on once every word is
+    /// read: given alone, or with a value that says so, the last one given
+    /// deciding. `None` where it is given a value that `gh` reads as
+    /// neither, since `gh` then refuses the line.
     #[must_use]
-    pub fn has(&self, names: &[&str]) -> bool {
-        self.options
+    pub fn flag(&self, names: &[&str]) -> Option<bool> {
+        let mut on = false;
+        for (_, value) in self
+            .options
             .iter()
-            .any(|(name, _)| names.contains(&name.as_str()))
+            .filter(|(name, _)| names.contains(&name.as_str()))
+        {
+            on = match value.as_deref() {
+                None => true,
+                Some(value) => {
+                    let (_, says) = SAYS.iter().find(|(values, _)| values.contains(&value))?;
+                    *says
+                }
+            };
+        }
+        Some(on)
     }
 
     /// Returns the value of each of the options `names` it holds.
@@ -147,12 +184,13 @@ impl Gh {
     }
 
     /// Returns whether it merges a pull request: `gh pr merge`, but to turn
-    /// a merge that waits off; the API's merge of a pull request; or a
-    /// query of the API that names the merge or the merge that waits.
+    /// a merge that waits off, or with a flag that `gh` cannot read; the
+    /// API's merge of a pull request; or a query of the API that names the
+    /// merge or the merge that waits.
     #[must_use]
     pub fn merges(&self) -> bool {
         if matches!(self.said().as_slice(), ["pr", "merge", ..]) {
-            return !self.has(&["--disable-auto"]);
+            return self.flag(&["--disable-auto"]) == Some(false);
         }
         let Some(path) = self.endpoint() else {
             return false;
@@ -176,7 +214,7 @@ impl Gh {
     #[must_use]
     pub fn approves(&self) -> bool {
         if matches!(self.said().as_slice(), ["pr", "review", ..]) {
-            return self.has(&["--approve", "-a"]);
+            return self.flag(&["--approve", "-a"]) == Some(true);
         }
         let Some(path) = self.endpoint() else {
             return false;
