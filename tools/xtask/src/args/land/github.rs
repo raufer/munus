@@ -33,7 +33,7 @@ use std::path::Path;
 use crate::change::checkout;
 use crate::changed::full_id;
 use crate::ci::WORKFLOW;
-use crate::doctor::programs::{self, GH};
+use crate::doctor::programs::{self, GH, REPOSITORY};
 use crate::finding::ToolFailure;
 use crate::system::{Invocation, Output, System};
 
@@ -59,10 +59,6 @@ const FIELDS: &str =
 /// The review threads of a pull request, by GitHub's GraphQL interface: the
 /// REST one does not say whether a thread is resolved.
 const THREADS: &str = "query=query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100) { totalCount nodes { isResolved path line } } } } }";
-
-/// The variable by which `gh` is told the repository, before its own choice
-/// among the checkout's remotes.
-pub const REPOSITORY: &str = "GH_REPO";
 
 /// Names whether a merge goes through the owners' bypass.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

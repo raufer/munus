@@ -80,6 +80,7 @@ use std::path::{Component, Path, PathBuf};
 use crate::args::land::places::{self, Pages, Place};
 use crate::change::checkout::{self, owner_name, repository};
 use crate::changed::MAIN;
+use crate::doctor::programs::REPOSITORY;
 use crate::finding::Finding;
 use crate::finding::lints::Staged;
 use crate::system::System;
@@ -300,7 +301,7 @@ fn aim<'a>(
             let gh = gh::read(args);
             let named = gh
                 .repository()
-                .or_else(|| variable(set, "GH_REPO").map(|word| word.text))
+                .or_else(|| variable(set, REPOSITORY).map(|word| word.text))
                 .filter(|named| !named.is_empty());
             let here = named.is_none_or(|named| owner_name(&named) == repository(system, root));
             here.then_some(Asks::Github(gh))

@@ -34,8 +34,13 @@ use crate::system::{System, Unanswered, ask_git};
 use super::places::{self, Pages};
 use super::{LINT, MAIN};
 
-/// The move that clears a checkout at another commit, or with other paths.
-const MOVE: &str = "Run it from a clean checkout of `main`: `git switch main`, then `git pull --ff-only`; keep the merge's message in a file outside the checkout.";
+/// Returns the move that clears a checkout at another commit, or with other
+/// paths.
+fn the_move() -> String {
+    format!(
+        "Run it from a clean checkout of `{MAIN}`: `git switch {MAIN}`, then `git pull --ff-only`; keep the merge's message in a file outside the checkout."
+    )
+}
 
 /// The tag that `git ls-files -v` gives a tracked file with no mark.
 const UNMARKED: &str = "H ";
@@ -62,7 +67,7 @@ pub fn check(
             &format!(
                 "The checkout is at `{head}`, and `{MAIN}` is at `{main}` on GitHub, so the `land` that runs here is not the code of `{MAIN}`"
             ),
-            MOVE,
+            &the_move(),
         )));
     }
     let differing = checkout::differing(system, root).map_err(|unanswered| failed(&unanswered))?;
@@ -75,7 +80,7 @@ pub fn check(
                 differing.len(),
                 first.trim()
             ),
-            MOVE,
+            &the_move(),
         )));
     }
     let files = ask_git(system, &["ls-files", "-v"], root)
@@ -94,7 +99,9 @@ pub fn check(
                 marked.len(),
                 first.trim()
             ),
-            "Run it from a fresh clone of `main`, or clear each mark: `git update-index --no-assume-unchanged <path>`, then `git update-index --no-skip-worktree <path>`.",
+            &format!(
+                "Run it from a fresh clone of `{MAIN}`, or clear each mark: `git update-index --no-assume-unchanged <path>`, then `git update-index --no-skip-worktree <path>`."
+            ),
         )
     }))
 }
