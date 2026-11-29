@@ -325,13 +325,7 @@ fn pushes_to_main(aimed: &Aimed<'_>) -> bool {
     let to_main = match git::target(push, MAIN) {
         git::Target::Named => true,
         git::Target::Other => false,
-        git::Target::Head => {
-            checkout::branch(aimed.system, folder)
-                .ok()
-                .flatten()
-                .as_deref()
-                == Some(MAIN)
-        }
+        git::Target::Head => checkout::branch(aimed.system, folder).as_deref() == Some(MAIN),
     };
     if !to_main {
         return false;

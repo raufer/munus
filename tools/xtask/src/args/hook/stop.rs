@@ -87,7 +87,7 @@ pub fn answer(system: &dyn System, root: &Path, host: Host) -> Reply {
         Ok(true) => return Reply::Pass,
         Err(why) => return super::unread(Event::Stop, &why),
     }
-    let Ok(Some(branch)) = checkout::branch(system, root) else {
+    let Some(branch) = checkout::branch(system, root) else {
         return Reply::Pass;
     };
     // A tree whose index holds an unmerged path is not yet one to judge.

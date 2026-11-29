@@ -33,24 +33,15 @@ pub fn head(system: &dyn System, root: &Path) -> Result<String, Unanswered> {
 }
 
 /// Returns the branch that is checked out at `root`; none on a detached
-/// head, for which git exits other than 0 and prints nothing.
-///
-/// # Errors
-///
-/// Returns the question when git did not start.
-pub fn branch(system: &dyn System, root: &Path) -> Result<Option<String>, Unanswered> {
-    match ask_git(
-        system,
-        &["symbolic-ref", "--quiet", "--short", "HEAD"],
-        root,
-    ) {
-        Ok(output) => {
-            let name = output.stdout.trim();
-            Ok((!name.is_empty()).then(|| name.to_owned()))
-        }
-        Err(Unanswered { left: Ok(_), .. }) => Ok(None),
-        Err(unanswered) => Err(unanswered),
-    }
+/// head, for which git exits other than 0 and prints nothing, and none
+/// where git did not answer: its callers are the hooks, to which a git that
+/// does not answer says nothing, so that each reads both as no branch.
+#[must_use]
+pub fn branch(system: &dyn System, root: &Path) -> Option<String> {
+    let asked = ["symbolic-ref", "--quiet", "--short", "HEAD"];
+    let output = ask_git(system, &asked, root).ok()?;
+    let name = output.stdout.trim();
+    (!name.is_empty()).then(|| name.to_owned())
 }
 
 /// Returns each path of the checkout at `root` that differs from its
