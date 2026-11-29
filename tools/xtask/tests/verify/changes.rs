@@ -551,3 +551,35 @@ fn the_plan_gives_verify_a_pull_request_s_base_and_on_main_head() {
     assert_eq!(unbased.exit, Exit::ToolFailed);
     assert_eq!(scheduled.out, ["due=plan advisories rules"]);
 }
+
+/// A git that does not answer while the changed set is read is git's failure, in the tool's one sentence.
+///
+/// Scenario: in git, `verify --fast` runs where `git diff` fails with a
+/// line that opens with `fatal:` and a hint on its usage after it.
+///
+/// Expected behavior:
+/// - `verify` exits 2;
+/// - its one tool line says what was asked, that the changed set was being
+///   read, and git's `fatal:` line, never the hint, with the fix to run the
+///   same question.
+#[test]
+fn a_git_that_does_not_answer_while_the_changed_set_is_read_is_git_s_failure_in_the_one_sentence() {
+    let fake = Fake::clean().in_git("", "").answering(
+        "git diff --name-status",
+        Answer::Exits(
+            128,
+            String::new(),
+            "fatal: bad object 0123456789abcdef0123\nusage: git diff [<options>]\n".to_owned(),
+        ),
+    );
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::ToolFailed);
+    assert_eq!(
+        tool_lines(&run.err),
+        [
+            "tool `git` failed: `git diff` failed while the changed set was read. It printed: fatal: bad object 0123456789abcdef0123. — fix: Run `git diff` in the repository to read its error, and correct what stops it."
+        ]
+    );
+}

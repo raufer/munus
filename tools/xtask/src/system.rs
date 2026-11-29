@@ -15,14 +15,14 @@
 //! alone: [`Invocation::parser`]. The stage `ast-grep` finds what could
 //! still change what it reads (`rules/parser.rs`), and the structural rules
 //! `parser-start`, `parser-name` and `parser-program` a start of it that goes
-//! another way. The hooks and the reader of the changed set start git one
-//! way alone too, [`Invocation::git`], which only asks (`system/git.rs`).
+//! another way. The tool asks git one way alone too, [`Invocation::git`] and
+//! [`ask_git`], which only ask (`system/git.rs`).
 
 mod deadline;
 mod git;
 mod lock;
 
-pub use git::OPTIONAL_LOCKS;
+pub use git::{OPTIONAL_LOCKS, Unanswered, ask_git};
 pub use lock::Lock;
 
 use std::io;

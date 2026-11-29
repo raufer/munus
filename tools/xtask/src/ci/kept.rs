@@ -46,7 +46,7 @@ use std::path::Path;
 use crate::finding::lints::House;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::known::branch::{self, TEST_CHANGE};
-use crate::system::{Invocation, System};
+use crate::system::{System, ask_git};
 
 use self::lists::{Held, Listed, Test};
 
@@ -247,23 +247,15 @@ fn files(
 /// Runs git at `root` and returns what it printed, trimmed, when it
 /// succeeded.
 fn git(system: &dyn System, root: &Path, args: &[&str]) -> Result<String, ToolFailure> {
-    let invocation = Invocation::new("git", args, root);
-    let failed = || {
-        ToolFailure::new(
-            "git",
-            &format!(
-                "`git {}` failed while the lists were judged.",
-                args.join(" ")
-            ),
-            "Run `cargo xtask ci kept` in the repository's checkout, with the history that holds the base.",
-        )
-    };
-    let output = system.run(&invocation).map_err(|_| failed())?;
-    if output.succeeded() {
-        Ok(output.stdout.trim().to_owned())
-    } else {
-        Err(failed())
-    }
+    ask_git(system, args, root)
+        .map(|output| output.stdout.trim().to_owned())
+        .map_err(|unanswered| {
+            ToolFailure::new(
+                "git",
+                &unanswered.sentence("the lists were judged"),
+                "Run `cargo xtask ci kept` in the repository's checkout, with the history that holds the base.",
+            )
+        })
 }
 
 /// A failure of the tool's own: the lists cannot be judged.

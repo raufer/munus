@@ -28,7 +28,7 @@
 use std::path::Path;
 
 use crate::finding::{Finding, ToolFailure};
-use crate::system::{Invocation, System};
+use crate::system::{Invocation, System, ask_git};
 
 use super::{HUB, MAIN, refusal};
 
@@ -99,28 +99,18 @@ pub fn check(system: &dyn System, root: &Path, main: &str) -> Result<Option<Find
     }))
 }
 
-/// Runs git at `root`, and returns what it printed when it succeeded.
+/// Asks git at `root`, and returns what it printed when it answered.
 fn git(system: &dyn System, root: &Path, args: &[&str]) -> Result<String, ToolFailure> {
-    let invocation = Invocation::new("git", args, root);
-    let fix = format!(
-        "Run `{}` in the checkout to read its error; `land` runs from a checkout of the repository",
-        invocation.shown()
-    );
-    match system.run(&invocation) {
-        Ok(output) if output.succeeded() => Ok(output.stdout),
-        Ok(output) => Err(ToolFailure::new(
-            "git",
-            &format!(
-                "`{}` failed while the checkout was read. It printed: {}",
-                invocation.shown(),
-                output.last_words()
-            ),
-            &fix,
-        )),
-        Err(_) => Err(ToolFailure::new(
-            "git",
-            &format!("`{}` could not start.", invocation.shown()),
-            &fix,
-        )),
-    }
+    ask_git(system, args, root)
+        .map(|output| output.stdout)
+        .map_err(|unanswered| {
+            ToolFailure::new(
+                "git",
+                &unanswered.sentence("the checkout was read"),
+                &format!(
+                    "Run `{}` in the checkout to read its error; `land` runs from a checkout of the repository",
+                    Invocation::git(args, root).shown()
+                ),
+            )
+        })
 }

@@ -173,7 +173,7 @@ fn walked(context: &Context, system: &dyn System) -> Vec<String> {
 
 /// Returns an invocation of git at the root.
 fn git(context: &Context, args: &[&str]) -> Invocation {
-    Invocation::new("git", args, &context.root)
+    Invocation::git(args, &context.root)
 }
 
 /// Whether a finding is about a file that the stage `site` wrote into the
