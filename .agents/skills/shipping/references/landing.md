@@ -34,10 +34,13 @@ and then landed as any other. Nobody of the project wrote its branch, so:
   git push
   ```
 
-  Leave the merge commit's message as git writes it, with no
-  `Co-Authored-By` line: `land` asks the merge's message to end with that
-  line wherever a commit of the pull request carries one, and the sixth
-  step's sentence on a merge of `main` says why this commit carries none.
+  Where git makes the merge with no conflict, leave its commit's message as
+  git writes it, with no `Co-Authored-By` line: the sixth step's sentence on
+  a merge of `main` says why such a commit carries none, and `land` asks the
+  merge's message to end with that line wherever a commit of the pull
+  request carries one. Where you resolve a conflict, the same sentence says
+  what that makes of you, and the table of "Who answers for a contribution",
+  in `CONTRIBUTING.md`, gives the line that your commit then ends with.
 
 - **A mend,** where `ci-ok` is red on it, is a commit of its own pushed to
   the same branch, in the form that "Who answers for a contribution" gives
