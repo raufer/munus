@@ -5,6 +5,18 @@
 //! settings that runs the tool, which is the one built in the checkout's
 //! own `target`.
 //!
+//! **A hook's line answers only where the tool answered.** It has one
+//! shape for every event: it runs `target/debug/xtask` of the folder the
+//! session started in, and no other build folder's; it always exits 0; and
+//! it prints what the tool printed on standard output only where the tool
+//! itself exited 0. Standard error is dropped whole, since the command
+//! replies on standard output alone. So where no tool is there, where the
+//! tool was built before it had `hook`, where it crashes and where it is
+//! being written as it starts, the hook does nothing. A host reads an exit
+//! of 2 as a refusal: a line that passed the tool's exit on would, over a
+//! tool that does not know `hook`, refuse every shell command and every
+//! stop until a person built the tool again.
+//!
 //! One host is built, Claude Code. Its facts are those of its published
 //! reference for hooks: `SessionStart` adds what a hook prints to the
 //! model's context; `PreToolUse` refuses a tool's call by a
@@ -155,15 +167,15 @@ impl Host {
         }
     }
 
-    /// Returns the line of the settings that runs the tool for `event`:
-    /// the tool built in the checkout's own `target`, and no other. Where
-    /// none is there the line exits 0 and prints nothing, whatever the
-    /// event: until the tool is built the hooks do nothing, and a line
-    /// printed at a start would enter the agent's context.
+    /// Returns the line of the settings that answers `event`, in the one
+    /// shape that the module's text states: the shell's standard error is
+    /// closed off first, the tool's reply is kept until the tool has
+    /// exited, and it is printed only after an exit of 0 and only where
+    /// there is one.
     #[must_use]
     pub fn line(self, event: Event) -> String {
         format!(
-            "x=\"${}/{}/debug/xtask\"; [ -x \"$x\" ] || exit 0; exec \"$x\" hook {} --host {}",
+            "exec 2>/dev/null; out=$(\"${}/{}/debug/xtask\" hook {} --host {}) && [ -n \"$out\" ] && printf '%s\\n' \"$out\"; exit 0",
             self.project(),
             TARGET,
             event.word(),

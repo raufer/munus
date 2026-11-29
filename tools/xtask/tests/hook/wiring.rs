@@ -37,8 +37,8 @@ fn the_settings_hold_the_one_variable_and_the_hooks_of_the_tool_s_table_and_noth
 }
 
 /// Each event is wired under Claude Code's own name for it, to one line that
-/// runs the tool built in the checkout's own `target`, and does nothing
-/// where there is none.
+/// runs the tool built in the checkout's own `target`, and answers only
+/// where that tool answered.
 ///
 /// Scenario: the table of what Claude Code wires, and the line of the
 /// settings for each of the three events.
@@ -48,10 +48,11 @@ fn the_settings_hold_the_one_variable_and_the_hooks_of_the_tool_s_table_and_noth
 ///   seconds; the guard is `PreToolUse`, matched on `Bash`, given 10; the
 ///   stop is `Stop`, with no matcher, given 120;
 /// - the stop's seconds are more than the tool's own limit;
-/// - each line, whole, reads the tool under `target` of the folder the
-///   session started in and under no other build folder, runs it with the
-///   event's word and `--host claude`, and where there is none exits 0 and
-///   prints nothing, whatever the event.
+/// - each line, whole, is the one shape: it drops standard error, runs the
+///   tool under `target` of the folder the session started in, and under no
+///   other build folder, with the event's word and `--host claude`, prints
+///   what the tool printed only where the tool exited 0 and printed
+///   anything, and exits 0 whatever the tool did.
 #[test]
 fn each_event_is_wired_under_claude_code_s_name_to_one_line_that_runs_the_built_tool() {
     assert_eq!(
@@ -76,7 +77,7 @@ fn each_event_is_wired_under_claude_code_s_name_to_one_line_that_runs_the_built_
         assert_eq!(
             Host::Claude.line(event),
             format!(
-                "x=\"$CLAUDE_PROJECT_DIR/target/debug/xtask\"; [ -x \"$x\" ] || exit 0; exec \"$x\" hook {word} --host claude"
+                "exec 2>/dev/null; out=$(\"$CLAUDE_PROJECT_DIR/target/debug/xtask\" hook {word} --host claude) && [ -n \"$out\" ] && printf '%s\\n' \"$out\"; exit 0"
             )
         );
     }

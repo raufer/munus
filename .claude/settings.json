@@ -9,7 +9,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "x=\"$CLAUDE_PROJECT_DIR/target/debug/xtask\"; [ -x \"$x\" ] || exit 0; exec \"$x\" hook start --host claude",
+            "command": "exec 2>/dev/null; out=$(\"$CLAUDE_PROJECT_DIR/target/debug/xtask\" hook start --host claude) && [ -n \"$out\" ] && printf '%s\\n' \"$out\"; exit 0",
             "timeout": 10
           }
         ]
@@ -21,7 +21,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "x=\"$CLAUDE_PROJECT_DIR/target/debug/xtask\"; [ -x \"$x\" ] || exit 0; exec \"$x\" hook shell --host claude",
+            "command": "exec 2>/dev/null; out=$(\"$CLAUDE_PROJECT_DIR/target/debug/xtask\" hook shell --host claude) && [ -n \"$out\" ] && printf '%s\\n' \"$out\"; exit 0",
             "timeout": 10
           }
         ]
@@ -32,7 +32,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "x=\"$CLAUDE_PROJECT_DIR/target/debug/xtask\"; [ -x \"$x\" ] || exit 0; exec \"$x\" hook stop --host claude",
+            "command": "exec 2>/dev/null; out=$(\"$CLAUDE_PROJECT_DIR/target/debug/xtask\" hook stop --host claude) && [ -n \"$out\" ] && printf '%s\\n' \"$out\"; exit 0",
             "timeout": 120
           }
         ]

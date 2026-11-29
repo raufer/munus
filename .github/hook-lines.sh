@@ -9,10 +9,16 @@
 #                        `CARGO_TARGET_DIR` names a folder that holds a
 #                        program in the tool's place, since a line reads the
 #                        checkout's own `target` and no other build folder
+#   with a tool that     each line exits 0 and prints nothing, over a program
+#   fails                in the tool's place that prints words and exits 2,
+#                        as a tool built before it had `hook` does: a line
+#                        answers only where the tool answered
 #   with the tool        the guard refuses a forced push and passes a plain
 #                        command; a stop that a hook already continued says
 #                        nothing; a payload that is no JSON is a line for
 #                        the person; every line exits 0
+#
+# Every line, in every case, writes nothing on standard error.
 #
 # No test of the tool may start a program, so this script is what runs the
 # lines; the tests of `tools/xtask/tests/hook/` hold their text. It starts no
@@ -31,14 +37,19 @@ mkdir "$scratch/empty"
 status=0
 
 # Runs the line of the event $1 with the payload $2, for a session started in
-# the folder $3; what it printed is in `$printed`.
+# the folder $3; what it printed is in `$printed`, to the last newline.
 run() {
   local event=$1 payload=$2 project=$3 line code=0
   line=$(jq -er --arg event "$event" '.hooks[$event][0].hooks[0].command' "$settings")
-  printf '%s' "$payload" | CLAUDE_PROJECT_DIR="$project" sh -c "$line" > "$scratch/out" || code=$?
-  printed=$(cat "$scratch/out")
+  printf '%s' "$payload" | CLAUDE_PROJECT_DIR="$project" sh -c "$line" > "$scratch/out" 2> "$scratch/err" || code=$?
+  printed=$(cat "$scratch/out"; printf .)
+  printed=${printed%.}
   if [ "$code" != 0 ]; then
     echo "the line of $event exited $code, and a hook's line always exits 0" >&2
+    status=1
+  fi
+  if [ -s "$scratch/err" ]; then
+    echo "the line of $event wrote on standard error, and a hook's line writes nothing there: $(cat "$scratch/err")" >&2
     status=1
   fi
 }
@@ -81,6 +92,20 @@ for named in "no build folder named" "another build folder named"; do
 done
 unset CARGO_TARGET_DIR
 
+# With a program in the tool's place that fails, as a tool built before it had
+# `hook` does, each line does nothing: it passes on neither the program's
+# exit nor its words.
+mkdir -p "$scratch/failing/target/debug"
+printf '#!/bin/sh\necho "words on standard output"\necho "words on standard error" >&2\nexit 2\n' \
+  > "$scratch/failing/target/debug/xtask"
+chmod +x "$scratch/failing/target/debug/xtask"
+run SessionStart '{"source":"startup"}' "$scratch/failing"
+expect "the start, with a tool that fails" ""
+run PreToolUse "$forced" "$scratch/failing"
+expect "the guard, with a tool that fails" ""
+run Stop '{"stop_hook_active":false}' "$scratch/failing"
+expect "the stop, with a tool that fails" ""
+
 tool="$root/target/debug/xtask"
 if [ ! -x "$tool" ]; then
   echo "no built tool is at $tool, so the lines cannot be run with one: run \`cargo xtask\` in this checkout first, with no other build folder set" >&2
@@ -98,6 +123,6 @@ expect "the stop, of a turn a hook already continued" ""
 run SessionStart '{"source":"compact"}' "$root"
 
 if [ "$status" = 0 ]; then
-  echo "Each hook's line exits 0, does nothing with no tool, and answers with one."
+  echo "Each hook's line exits 0, does nothing with no tool and with one that fails, and answers with one."
 fi
 exit "$status"
