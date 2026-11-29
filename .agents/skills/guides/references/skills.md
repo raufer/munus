@@ -59,9 +59,11 @@ names it holds: when Claude Code keeps another, add it there.
 `.claude/settings.json` sets `CLAUDE_CODE_DISABLE_SHIP` to `1`. The entry is
 there to turn those commands off for a session started in the repository,
 so that a change lands by `cargo xtask verify`, the read that
-`CONTRIBUTING.md` asks for and `cargo xtask land`, and by nothing else. No stage reads the file:
-a test of `tools/xtask/tests/verify/guides.rs` holds the entry, and a
-change to the file runs that test.
+`CONTRIBUTING.md` asks for and `cargo xtask land`, and by nothing else. No
+stage reads the file: the tests of `tools/xtask/tests/hook/wiring.rs` hold
+it whole, a test of `tools/xtask/tests/verify/guides.rs` that entry alone,
+and a change to the file runs both. The file's `hooks` are the tool's own:
+the text of `tools/xtask/src/args/hook.rs` says what they are.
 
 ## The index, `SKILL.md`
 

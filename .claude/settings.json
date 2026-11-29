@@ -1,5 +1,42 @@
 {
   "env": {
     "CLAUDE_CODE_DISABLE_SHIP": "1"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "exec 2>/dev/null; out=$(\"$CLAUDE_PROJECT_DIR/target/debug/xtask\" hook start --host claude) && [ -n \"$out\" ] && printf '%s\\n' \"$out\"; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "exec 2>/dev/null; out=$(\"$CLAUDE_PROJECT_DIR/target/debug/xtask\" hook shell --host claude) && [ -n \"$out\" ] && printf '%s\\n' \"$out\"; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "exec 2>/dev/null; out=$(\"$CLAUDE_PROJECT_DIR/target/debug/xtask\" hook stop --host claude) && [ -n \"$out\" ] && printf '%s\\n' \"$out\"; exit 0",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
   }
 }

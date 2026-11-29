@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A lock that one program holds at a time, as a locked file.
+//!
+//! The system releases the lock when the program that holds it ends,
+//! however it ends, so that no lock outlives its holder and none goes
+//! stale.
+
+use std::fs::{File, OpenOptions, TryLockError};
+use std::path::Path;
+
+/// Holds a lock for as long as it lives. The machine's own holds the file
+/// that the system locks; a test's machine gives one that holds none.
+#[derive(Debug, Default)]
+pub struct Lock {
+    /// The locked file; none for a lock that a test's machine gives.
+    _held: Option<File>,
+}
+
+impl Lock {
+    /// Takes the lock at `path`, making the folders above it and its file
+    /// first; `None` when another program holds it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the system's reason when the lock's file cannot be made or
+    /// locked.
+    pub(super) fn take(path: &Path) -> Result<Option<Self>, String> {
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+        }
+        let file = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(path)
+            .map_err(|error| error.to_string())?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(Self { _held: Some(file) })),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(error)) => Err(error.to_string()),
+        }
+    }
+}

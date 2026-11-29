@@ -11,7 +11,7 @@
 
 // Taken from the parent, which imports them for `Command`, so that the two
 // modules hold one list of them.
-use super::{Base, Command, Format, Mode, Scope, ToolFailure, Tools, ci, land};
+use super::{Base, Command, Format, Mode, Scope, ToolFailure, Tools, ci, hook, land};
 
 /// Holds one command as `cargo xtask` reads it and lists it: its word, what
 /// it takes, what it does, and its reader.
@@ -81,6 +81,13 @@ pub const COMMANDS: &[Listed] = &[
         options: &["--message", "--check", "--format"],
         does: "Merges the pull request N by squash once its record names its head, `ci-ok` passed on that commit and it is up to date with `main`, or refuses with the move that clears it; `--check` merges nothing.",
         read: land_options,
+    },
+    Listed {
+        word: "hook",
+        takes: "start|shell|stop --host claude",
+        options: &["--host"],
+        does: "Answers an agent's session at its start, before a shell command and at a stop, from the event's payload on standard input, and always exits 0.",
+        read: hook_words,
     },
 ];
 
@@ -309,6 +316,17 @@ fn apart(rest: &[String]) -> (Vec<String>, Vec<&String>) {
         }
     }
     (options, others)
+}
+
+/// Reads the event and the host of `hook`. It refuses nothing: words it
+/// cannot read are answered as a hook answers any failure of its own, with
+/// a line for the person and exit 0 ([`hook::Asked::read`]).
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a reader of the table returns a `Result`, and this one never refuses"
+)]
+fn hook_words(_listed: &Listed, rest: &[String]) -> Result<Command, ToolFailure> {
+    Ok(Command::Hook(hook::Asked::read(rest)))
 }
 
 /// Reads the command of `ci` and its words, which [`crate::ci::parse`]

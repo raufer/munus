@@ -13,7 +13,8 @@
 //! A finding outranks a tool's failure: a run with both exits `1`, and prints
 //! both. `cargo xtask semantic` is [`args::semantic`], and `cargo xtask land`,
 //! which merges a pull request or gives its refusal as a finding, is
-//! [`args::land`]. Notes go to standard error and move no exit code. The stages only
+//! [`args::land`]. `cargo xtask hook`, which answers an agent's session, is
+//! [`args::hook`]: it alone always exits `0`, and replies on standard output. Notes go to standard error and move no exit code. The stages only
 //! decide; [`run`] alone prints and exits. `cargo xtask` alone, or
 //! `--help`, prints every command with its line, from [`args::COMMANDS`].
 //! `cargo xtask explain` answers from the registry of lints before the
@@ -107,6 +108,7 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
     let command = match args::parse(args) {
         Ok(Command::List) => return print(&args::list(), out),
         Ok(Command::Explain { id, format }) => return explain(id.as_deref(), format, out, err),
+        Ok(Command::Hook(asked)) => return hook(&asked, system, out),
         Ok(command) => command,
         Err(refused) => return finish(&Outcome::failed(refused), Format::Text, out, err),
     };
@@ -152,6 +154,7 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
         }
         Command::List => print(&args::list(), out),
         Command::Explain { id, format } => explain(id.as_deref(), format, out, err),
+        Command::Hook(asked) => hook(&asked, system, out),
         Command::Doctor { format, tools } => {
             finish(&doctor::check(&context, system, tools), format, out, err)
         }
@@ -173,6 +176,14 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             land(&landed, asked.format, out, err)
         }
     }
+}
+
+/// Prints a hook's reply, and returns exit `0` whatever became of it: its
+/// host reads any other exit as a refusal or as a failure of its own, so a
+/// reply that could not be written passes like any failure of a hook.
+fn hook(asked: &args::hook::Asked, system: &dyn System, out: &mut dyn Write) -> Exit {
+    let _ = print(&args::hook::answer(asked, system), out);
+    Exit::Clean
 }
 
 /// Prints what `cargo xtask land` gave: its lines on standard output, its

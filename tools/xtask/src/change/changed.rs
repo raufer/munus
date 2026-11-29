@@ -7,6 +7,8 @@
 //! and `HEAD`. Outside a git repository the changed set is unknown, and every
 //! stage runs: more than a change needs, never less. `--base` there is refused,
 //! since the comparison it asks for cannot be made.
+//!
+//! git is started one way alone, [`Invocation::git`], which only asks.
 
 use std::path::Path;
 
@@ -77,7 +79,7 @@ pub fn read(system: &dyn System, root: &Path, base: &Base) -> Result<Change, Too
             paths,
         });
     };
-    let merge_base = Invocation::new("git", &["merge-base", &sha, "HEAD"], root);
+    let merge_base = Invocation::git(&["merge-base", &sha, "HEAD"], root);
     let from = match system.run(&merge_base) {
         Ok(output) if output.succeeded() => output.stdout.trim().to_owned(),
         // Unrelated histories have no merge base; the base itself is then
@@ -116,11 +118,7 @@ pub fn read(system: &dyn System, root: &Path, base: &Base) -> Result<Change, Too
 /// Why the changed set cannot be read at `root`, or `None` inside a git
 /// repository.
 fn outside(system: &dyn System, root: &Path) -> Option<String> {
-    match system.run(&Invocation::new(
-        "git",
-        &["rev-parse", "--show-toplevel"],
-        root,
-    )) {
+    match system.run(&Invocation::git(&["rev-parse", "--show-toplevel"], root)) {
         Ok(output) if output.succeeded() => None,
         Ok(_) => Some(format!(
             "`{}` is not in a git repository, so the changed set is unknown.",
@@ -171,8 +169,7 @@ fn default_base(system: &dyn System, root: &Path) -> Result<Option<(String, Stri
 fn commit(system: &dyn System, root: &Path, name: &str) -> Result<Option<String>, ToolFailure> {
     let asked = format!("{name}^{{commit}}");
     let output = system
-        .run(&Invocation::new(
-            "git",
+        .run(&Invocation::git(
             &["rev-parse", "--verify", "--quiet", &asked],
             root,
         ))
@@ -183,7 +180,7 @@ fn commit(system: &dyn System, root: &Path, name: &str) -> Result<Option<String>
 fn run_git(system: &dyn System, root: &Path, args: &[&str]) -> Result<Output, ToolFailure> {
     let command = args.first().copied().unwrap_or_default();
     let output = system
-        .run(&Invocation::new("git", args, root))
+        .run(&Invocation::git(args, root))
         .map_err(|_| git_failed(command, None))?;
     if output.succeeded() {
         Ok(output)
@@ -239,8 +236,7 @@ pub fn judged(context: &Context, system: &dyn System) -> Vec<String> {
 /// Every file that git tracks, or would track, at the root; none outside a
 /// git repository.
 fn tracked(context: &Context, system: &dyn System) -> Vec<String> {
-    let invocation = Invocation::new(
-        "git",
+    let invocation = Invocation::git(
         &[
             "ls-files",
             "-z",

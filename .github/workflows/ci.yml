@@ -121,9 +121,10 @@ jobs:
             target
           key: plan-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
 
-  # Every tool at its pin, `doctor`, the workflows' shape and lint, the secret
-  # scan of the change's commits and messages, then every stage of `verify`
-  # over the whole workspace.
+  # Every tool at its pin, `doctor`, each line of the settings that runs a
+  # hook, the workflows' shape and lint, the secret scan of the change's
+  # commits and messages, then every stage of `verify` over the whole
+  # workspace.
   verify:
     needs: plan
     if: ${{ contains(needs.plan.outputs.due, 'verify') }}
@@ -277,6 +278,14 @@ jobs:
       - name: Check every tool against its pin
         id: doctor
         run: cargo xtask doctor
+
+      # Each line of `.claude/settings.json` that runs a hook, run as a
+      # session's host runs it, with no built tool and with the one that
+      # `doctor` built: no test of the tool may start a program, and a test
+      # holds the lines' text.
+      - name: Run each hook's line, with no tool and with one
+        id: hooks
+        run: bash .github/hook-lines.sh
 
       - name: Hold the workflows to their shape
         id: shape

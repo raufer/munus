@@ -1,20 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a stage asks of the machine, as one value: run a program, read, write,
-//! list and remove files, read a variable, read the clock.
+//! list and remove files, read a variable, read the clock. A hook asks four
+//! things more: standard input, a program run to a deadline, when a file was
+//! last written, and a lock.
 //!
 //! [`OsSystem`] is the machine itself. The crate's tests pass a fake, so that
 //! no test starts a program, touches a file or reads the time.
+//!
+//! A program run to a deadline is killed at it with every program it
+//! started where the system gives a process group, which is on Unix;
+//! elsewhere the one program is ended (`system/deadline.rs`).
 //!
 //! The tool starts ast-grep, the parser of its structural scans, one way
 //! alone: [`Invocation::parser`]. The stage `ast-grep` finds what could
 //! still change what it reads (`rules/parser.rs`), and the structural rules
 //! `parser-start`, `parser-name` and `parser-program` a start of it that goes
-//! another way.
+//! another way. The hooks and the reader of the changed set start git one
+//! way alone too, [`Invocation::git`], which only asks (`system/git.rs`).
+
+mod deadline;
+mod git;
+mod lock;
+
+pub use git::OPTIONAL_LOCKS;
+pub use lock::Lock;
 
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 /// The folder of the tool's own configuration of ast-grep, under the tool's
 /// folder: `sgconfig.yml`, the structural rules and their cases.
@@ -188,7 +202,34 @@ pub enum RunError {
     Refused(String),
 }
 
+impl RunError {
+    /// Returns the sentence that says `program` did not start, and why: the
+    /// tool's one wording of it.
+    #[must_use]
+    pub fn sentence(&self, program: &str) -> String {
+        match self {
+            Self::NotFound => format!("The program `{program}` was not found on `PATH`."),
+            Self::Refused(why) => format!("The program `{program}` could not start: {why}"),
+        }
+    }
+}
+
+/// Names how a program run to a deadline ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// It ended by itself: what it left behind.
+    Exited(Output),
+    /// The deadline came first, and it was killed: what it had printed
+    /// until then.
+    Cut(Output),
+}
+
 /// What a stage may ask of the machine. The one value that every stage gets.
+///
+/// The last four methods, which only a hook asks, each have a default body:
+/// a test's machine that does not give one gets the harmless answer (no
+/// input, a program that runs to its end, no time, a lock that is free).
+/// The real machine, [`OsSystem`], gives all four.
 pub trait System: Sync {
     /// Runs a program to its end and returns what it printed.
     ///
@@ -226,6 +267,47 @@ pub trait System: Sync {
 
     /// Returns the time now, for the notes that say how long a stage took.
     fn now(&self) -> Instant;
+
+    /// Returns the whole of standard input, on which a hook's payload
+    /// arrives. By default, nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns the system's reason when it cannot be read.
+    fn input(&self) -> Result<String, String> {
+        Ok(String::new())
+    }
+
+    /// Runs a program until it ends or the clock reaches `deadline`. At the
+    /// deadline it kills the program, with every program it started where
+    /// the system gives a process group, and returns what was printed until
+    /// then. By default the program runs to its end.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RunError`] when the program could not start.
+    fn run_until(&self, invocation: &Invocation, deadline: Instant) -> Result<Ended, RunError> {
+        let _ = deadline;
+        self.run(invocation).map(Ended::Exited)
+    }
+
+    /// Returns when a file was last written; none when it cannot be read.
+    /// By default, none.
+    fn modified(&self, path: &Path) -> Option<SystemTime> {
+        let _ = path;
+        None
+    }
+
+    /// Takes the lock at `path`, for as long as the value returned lives;
+    /// `None` when another program holds it. By default the lock is free.
+    ///
+    /// # Errors
+    ///
+    /// Returns the system's reason when the lock's file cannot be made.
+    fn lock(&self, path: &Path) -> Result<Option<Lock>, String> {
+        let _ = path;
+        Ok(Some(Lock::default()))
+    }
 }
 
 /// The machine itself: programs, files, the environment and the clock.
@@ -234,13 +316,9 @@ pub struct OsSystem;
 
 impl System for OsSystem {
     fn run(&self, invocation: &Invocation) -> Result<Output, RunError> {
-        let output = command(invocation).output().map_err(|error| {
-            if error.kind() == io::ErrorKind::NotFound {
-                RunError::NotFound
-            } else {
-                RunError::Refused(error.to_string())
-            }
-        })?;
+        let output = command(invocation)
+            .output()
+            .map_err(|error| not_started(&error))?;
         Ok(Output {
             code: output.status.code(),
             stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -292,6 +370,39 @@ impl System for OsSystem {
     )]
     fn now(&self) -> Instant {
         Instant::now()
+    }
+
+    fn input(&self) -> Result<String, String> {
+        io::read_to_string(io::stdin()).map_err(|error| error.to_string())
+    }
+
+    fn run_until(&self, invocation: &Invocation, deadline: Instant) -> Result<Ended, RunError> {
+        let left = deadline.saturating_duration_since(self.now());
+        if left.is_zero() {
+            return Ok(Ended::Cut(Output::default()));
+        }
+        let mut started =
+            deadline::Process::start(command(invocation)).map_err(|error| not_started(&error))?;
+        Ok(deadline::wait(&mut started, left))
+    }
+
+    fn modified(&self, path: &Path) -> Option<SystemTime> {
+        std::fs::metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .ok()
+    }
+
+    fn lock(&self, path: &Path) -> Result<Option<Lock>, String> {
+        Lock::take(path)
+    }
+}
+
+/// Returns why a program did not start, from the system's own reason.
+fn not_started(error: &io::Error) -> RunError {
+    if error.kind() == io::ErrorKind::NotFound {
+        RunError::NotFound
+    } else {
+        RunError::Refused(error.to_string())
     }
 }
 

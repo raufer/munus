@@ -442,6 +442,74 @@ fn a_dry_run_of_publishing_packages_each_published_crate_offline_and_holds_what_
     assert!(run.out[0].contains("states no `readme`"));
 }
 
+/// A dry run that fails is Cargo's failure only where Cargo cannot give the lockfile's crates, by its own exit.
+///
+/// Scenario: in git, a change to a source file of `wire`; the workspace holds
+/// `munus-wire`, which may be published and states everything a registry
+/// shows. Twice, `cargo package` exits 101 with what Cargo prints when it
+/// resolves offline and finds no crate of a name, its note of the offline
+/// mode among it: once `cargo fetch --locked --offline` exits 101 too, as in
+/// a run of the tree with Cargo's home empty; once it exits 0, as where a
+/// published crate needs one that states `publish = false`.
+///
+/// Expected behavior:
+/// - where the fetch fails, `verify --fast` exits 2 and prints no finding,
+///   and its one failed tool is `cargo`, whose line, whole, names both
+///   commands, what Cargo last printed and `cargo fetch --locked` as the fix;
+/// - where the fetch passes, `verify --fast` exits 1 with the one finding
+///   of `package` at the root manifest, whole, and no tool failed;
+/// - each time Cargo was asked once, after the dry run, by
+///   `cargo fetch --locked --offline` and nothing more.
+#[test]
+fn a_dry_run_that_fails_is_cargo_s_failure_only_where_cargo_cannot_give_the_lockfile_s_crates() {
+    let unresolved = "error: no matching package named `serde_json` found\nlocation searched: crates.io index\nrequired by package `munus v0.1.0 (/r/crates/hosts/munus)`\nnote: offline mode (via `--offline`) can sometimes cause surprising resolution failures\nhelp: if this error is too confusing you may wish to retry without `--offline`\n";
+    let stated = with_a_published_crate().replace(r#""readme":null"#, r#""readme":"README.md""#);
+    let machine = |fetch: i32| {
+        Fake::clean()
+            .answering("cargo metadata", exits(0, &stated))
+            .answering(
+                "cargo package",
+                crate::fake::Answer::Exits(101, String::new(), unresolved.to_owned()),
+            )
+            .answering(
+                "cargo fetch",
+                crate::fake::Answer::Exits(fetch, String::new(), unresolved.to_owned()),
+            )
+            .with_file(
+                "/r/crates/wire/Cargo.toml",
+                "[package]\nname = \"munus-wire\"\n\n[lints]\nworkspace = true\n",
+            )
+            .in_git("M\0crates/wire/src/lib.rs\0", "")
+    };
+    let (absent, own) = (machine(101), machine(0));
+
+    let failed = crate::fake::run("verify --fast", &absent);
+    let found = crate::fake::run("verify --fast", &own);
+
+    assert_eq!(failed.exit, Exit::ToolFailed);
+    assert_eq!(failed.out, Vec::<String>::new());
+    assert_eq!(
+        crate::fake::tool_lines(&failed.err),
+        [
+            "tool `cargo` failed: `cargo package` did not package, and `cargo fetch --locked --offline` fails too, so Cargo cannot give every crate that `Cargo.lock` names from this machine alone. It printed: error: no matching package named `serde_json` found. — fix: Run `cargo fetch --locked` with the network, then `cargo package -p munus-wire --offline --allow-dirty` again."
+        ]
+    );
+    assert_eq!(found.exit, Exit::Findings);
+    assert_eq!(
+        found.out,
+        [
+            "[package] Cargo.toml:1: `cargo package` refused `the workspace`: no matching package named `serde_json` found: location searched: crates.io index required by package `munus v0.1.0 (/r/crates/hosts/munus)` note: offline mode (via `--offline`) can sometimes cause surprising resolution failures help: if this error is too confusing you may wish to retry without `--offline`. — fix: Run `cargo package -p munus-wire --offline --allow-dirty` to read Cargo's whole message, and correct what it names."
+        ]
+    );
+    assert_eq!(crate::fake::tool_lines(&found.err), Vec::<&str>::new());
+    for fake in [&absent, &own] {
+        assert_eq!(
+            fake.lines("cargo fetch"),
+            ["cargo fetch --locked --offline"]
+        );
+    }
+}
+
 /// What `cargo package --list` prints for a crate whose package holds the
 /// licence and the notice.
 const LISTED: &str = "Cargo.toml\nCargo.toml.orig\nLICENSE\nNOTICE\nREADME.md\nsrc/lib.rs\n";

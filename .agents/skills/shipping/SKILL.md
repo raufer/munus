@@ -52,6 +52,13 @@ finding under the id `land`, whose fix is the move that clears it.
 and an up-to-date branch itself, as `GOVERNANCE.md` says. `tools/AGENTS.md`
 says, in its rule on `land`, what nothing holds.
 
+A session of Claude Code started in a checkout also runs hooks, which hold
+nothing: each brings a rule of a landing forward to the moment it binds.
+Where one refuses a shell command, it names the page that states the rule
+and the move: make the move, and never another spelling of the command.
+Where one hands back findings at a stop, mend them. The text of
+`tools/xtask/src/args/hook.rs` says what each hook does.
+
 ## Commands
 
 ```sh

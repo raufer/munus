@@ -42,9 +42,5 @@ pub fn check(context: &Context, system: &dyn System) -> Outcome {
 /// Returns the failure of a `gh` that did not start.
 #[must_use]
 pub fn unstarted(error: &RunError) -> ToolFailure {
-    let message = match error {
-        RunError::NotFound => format!("The program `{GH}` was not found on `PATH`."),
-        RunError::Refused(why) => format!("The program `{GH}` could not start: {why}"),
-    };
-    ToolFailure::new(GH, &message, INSTALL)
+    ToolFailure::new(GH, &error.sentence(GH), INSTALL)
 }

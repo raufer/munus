@@ -14,10 +14,18 @@
 //! `publish = false`, since a tool is never published. A lint of cargo's own
 //! that stops the packaging is not, since it names a line of the packaged
 //! copy of a manifest: the stages that build give it at its line in the tree.
+//!
+//! A failed tool is what no change can mend. So where Cargo does not
+//! package, the stage asks it, by a command that packages nothing
+//! ([`FETCH`]), whether the lockfile's crates are on the machine. That
+//! answer alone, Cargo's exit, makes the failed tool, and every other
+//! failure stays the finding it was: no phrase of what Cargo prints
+//! decides, since it prints the same note of the offline mode under a
+//! failure of the change's own.
 
 use crate::context::{Context, Package as ContextPackage};
 use crate::finding::lints::Staged;
-use crate::finding::{Finding, Outcome};
+use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::r#gen::copies::LICENCE_FILES;
 use crate::stage::cargo_lints::cargo_findings;
 use crate::stage::tool::{CARGO_INSTALL, Tool, at_file, cargo, rust_decision};
@@ -30,6 +38,11 @@ pub const LINT: Staged = Staged::Package;
 /// The folder of the crates that may be published; a member outside it is a
 /// tool.
 const CRATES: &str = "crates/";
+
+/// The words by which Cargo is asked for every crate that `Cargo.lock`
+/// names, with the lockfile as it is and with no network: it packages and
+/// builds nothing, and it fails where a crate is not on the machine.
+pub const FETCH: [&str; 3] = ["fetch", "--locked", "--offline"];
 
 /// The published crates as a registry will take them.
 #[derive(Clone, Copy, Debug)]
@@ -77,6 +90,13 @@ impl Stage for Package {
                 // of the packaged copy of the manifest, and the stages that
                 // build give it at its line in the tree, so it is theirs.
                 return Outcome::found(findings);
+            }
+            if let Some(failed) = absent(context, system, &tool, &invocation.shown()) {
+                // A crate that the lockfile names is not on the machine,
+                // which no change can mend: the stage did not judge.
+                let mut outcome = Outcome::found(findings);
+                outcome.failures.push(failed);
+                return outcome;
             }
             findings.extend(refused(&output.stderr, &published, &invocation.shown()));
             return tool.judge(&invocation, &output, findings);
@@ -155,6 +175,36 @@ fn unstated(member: &ContextPackage) -> Vec<Finding> {
             )
         })
         .collect()
+}
+
+/// Returns Cargo's failure where, after a run of `command` that did not
+/// package, Cargo cannot give every crate that `Cargo.lock` names from this
+/// machine alone: a failed tool, and never a finding of the change. Cargo is
+/// asked by [`FETCH`], and its exit alone answers. `None` where it has them
+/// all, so that the failure to package is the change's own.
+fn absent(
+    context: &Context,
+    system: &dyn System,
+    tool: &Tool,
+    command: &str,
+) -> Option<ToolFailure> {
+    let fetch = cargo(context, &FETCH);
+    let output = match tool.launch(system, &fetch) {
+        Ok(output) => output,
+        Err(failed) => return failed.failures.into_iter().next(),
+    };
+    if output.succeeded() {
+        return None;
+    }
+    Some(ToolFailure::new(
+        "cargo",
+        &format!(
+            "`cargo package` did not package, and `{}` fails too, so Cargo cannot give every crate that `Cargo.lock` names from this machine alone. It printed: {}",
+            fetch.shown(),
+            output.last_words()
+        ),
+        &format!("Run `cargo fetch --locked` with the network, then `{command}` again"),
+    ))
 }
 
 /// Returns the finding of a run of `command` that did not package: Cargo's
