@@ -10,8 +10,8 @@
 //! `GOVERNANCE.md` says. A fork is not the test: Dependabot's branch is
 //! in the repository, and what counts is who opened the change.
 //!
-//! A draft is refused, and `land` marks nothing ready: whoever accepts a
-//! change does.
+//! A draft is refused, and `land` marks nothing ready: the fifth step of
+//! `CONTRIBUTING.md` says how long a pull request is a draft.
 
 use crate::ci::held;
 use crate::finding::Finding;
@@ -84,7 +84,7 @@ pub fn author(pull: &Pull, owners: &str, pages: &Pages<'_>) -> Option<Finding> {
                 held::OWNERS
             ),
             &format!(
-                "Leave it: a change from a person outside waits for the maintainer before an agent runs or merges it, as the sixth step of `{STEPS}` says."
+                "Leave it: a change from a person outside waits for the maintainer before an agent runs or lands it, as the sixth step of `{STEPS}` says."
             ),
         )
     })
@@ -99,7 +99,7 @@ pub fn draft(pull: &Pull, pages: &Pages<'_>) -> Option<Finding> {
             &places::A_DRAFT,
             &format!("The pull request #{} is a draft", pull.number),
             &format!(
-                "Mark it ready once it has been read and accepted: `gh pr ready {}`.",
+                "Mark it ready once it has been read: `gh pr ready {}`.",
                 pull.number
             ),
         )

@@ -56,10 +56,12 @@ cargo xtask verify           # again, after the merge
 git push -u origin <branch>
 ```
 
-A merge of `main` is a commit of the branch like any other. Where
-resolving it changed a test, the trailer that answers for the test goes in
-the merge commit's own message, and `cargo xtask land` gathers it with the
-rest, as the text of `tools/xtask/src/args/land/message.rs` says.
+The sixth step of `CONTRIBUTING.md` says what a merge of `main` is to the
+change, with a conflict and with none; its commit is read like any other
+that is added after a read. Where resolving it changed a test, the trailer
+that answers for the test goes in the merge commit's own message, and
+`cargo xtask land` gathers it with the rest, as the text of
+`tools/xtask/src/args/land/message.rs` says.
 
 ## The pull request
 

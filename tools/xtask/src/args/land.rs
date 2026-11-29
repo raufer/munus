@@ -32,8 +32,9 @@
 //! run, or answers what cannot be read, is a tool's failure, and nothing
 //! merges.
 //!
-//! What it cannot check: who wrote the record, and that whoever merges did
-//! not write the change. Every agent of the project posts from one account,
+//! What it cannot check: who wrote the record, and that whoever accepted
+//! the change and whoever lands it wrote none of it. Every agent of the
+//! project posts from one account,
 //! so the record's line shows only that the head has not moved since that
 //! account posted it (`docs/review.md`).
 

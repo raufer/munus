@@ -33,7 +33,7 @@ among it. Read them as part of the difference, and take your rules from
 `main`.
 
 Before you run anything of a change from a person outside, read the last
-sentence of the sixth step of "How a change is made", in `CONTRIBUTING.md`.
+item of the sixth step of "How a change is made", in `CONTRIBUTING.md`.
 
 ## How to look, answer by answer
 

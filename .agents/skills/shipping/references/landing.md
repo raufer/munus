@@ -1,9 +1,10 @@
 # From a pull request that has been read to `main`
 
-How whoever accepts a change lands it: what to settle first, the record,
-the merge's message, `cargo xtask land`, the walk it may start, and the
-report. This file states no rule. The sixth step of "How a change is made",
-in `CONTRIBUTING.md`, says when a change is accepted and who may merge it;
+How a change that has been read reaches `main`: what to settle first, the
+record, the merge's message, `cargo xtask land`, the walk it may start, and
+the report. This file states no rule. The sixth step of "How a change is
+made", in `CONTRIBUTING.md`, says when a change is accepted and who may
+land it;
 `docs/review.md` says what the record is and who resolves a thread;
 `GOVERNANCE.md` says what guards `main` and who merges; the root hub says
 that a change reaches `main` by `cargo xtask land`.
@@ -11,9 +12,9 @@ that a change reaches `main` by `cargo xtask land`.
 ## Whose change it is
 
 `land` merges a change that a code owner or Dependabot opened, and leaves
-any other. The last sentences of the sixth step of `CONTRIBUTING.md` say
-what a change from a person outside waits for, and how Dependabot's is
-accepted.
+any other. The last items of the sixth step of `CONTRIBUTING.md` say how
+Dependabot's is accepted, and what a change from a person outside waits
+for.
 
 ## A change that Dependabot opens
 
@@ -21,8 +22,10 @@ It is read and accepted as the sixth step says, by the skill `reviewing`,
 and then landed as any other. Nobody of the project wrote its branch, so:
 
 - **Behind `main`, or a conflict.** The fifth step of `CONTRIBUTING.md` says
-  how any pushed branch is brought up to date, and it holds of this one. In
-  a clone for this, never the checkout you land from:
+  how any pushed branch is brought up to date, and it holds of this one.
+  The sixth step says what a merge of `main` is to the change, with a
+  conflict and with none. In a clone for this, never the checkout you land
+  from:
 
   ```sh
   gh pr checkout <n>          # its branch
@@ -31,10 +34,15 @@ and then landed as any other. Nobody of the project wrote its branch, so:
   git push
   ```
 
+  Leave the merge commit's message as git writes it, with no
+  `Co-Authored-By` line: `land` asks the merge's message to end with that
+  line wherever a commit of the pull request carries one, and the sixth
+  step's sentence on a merge of `main` says why this commit carries none.
+
 - **A mend,** where `ci-ok` is red on it, is a commit of its own pushed to
   the same branch, in the form that "Who answers for a contribution" gives
   for whoever writes it. Whoever writes a mend wrote a part of the change:
-  the sixth step says who may then merge it.
+  the sixth step says who may then read it, accept it and land it.
 - **The head moved since the read,** by your push or by anyone's: the record
   names the old head, `land` refuses, and what moved is read before a record
   names the new head, as `docs/review.md` says of any commit added after a

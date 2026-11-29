@@ -10,8 +10,23 @@ To ask a question or propose a change, open an issue. To report a vulnerability,
 2. Make the change on a branch of your fork, and sign off each commit (see below).
 3. Run `cargo xtask verify`. It judges the change against `main` and exits 0 when it finds nothing. [`README.md`](README.md) says what it needs, and `cargo xtask doctor` checks those tools' versions.
 4. If the change touches a public surface, add its file under `changes/`, in the form that [the versioning policy](docs/versioning.md) gives.
-5. Open a pull request against `main`. A change arrives by pull request, and is squashed when it merges. A pull request is a draft until it has been read. A branch that has been pushed is never rebased or force-pushed: it is brought up to date by merging `main` into it, so that every commit a read named is still there.
-6. The change is read before it merges. A change to code, the specification, a model, the tool, or one of the pages and guides that say how a change is read and merged (this file, [`GOVERNANCE.md`](GOVERNANCE.md), the review standard, a skill, or a file under `.claude/`) is accepted when someone who wrote none of it has read it by [the review standard](docs/review.md); every finding is fixed, declined with its reason, or left with a named home; whoever accepts it has planted faults of their own and seen a test fail for each; and a comment on the pull request names the exact commit and lists each finding with its answer. Whoever merges it did not write it. A change to other prose alone is accepted by the merger's own read, said on the pull request. A change that Dependabot opens is accepted as any change to code is. A change from a person outside waits for the maintainer before an agent runs or merges it.
+5. Open a pull request against `main`, as a draft: it stays a draft until it has been read. Once a branch has been pushed it is never rebased or force-pushed: it is brought up to date by merging `main` into it, so that every commit a read named is still there.
+6. A change is read, accepted, and then landed. Whoever lands a change did not write it, and lands it with `cargo xtask land`.
+
+   A change to code, the specification, a model, the tool, or one of the pages and guides that say how a change is read and merged (this file, [`GOVERNANCE.md`](GOVERNANCE.md), the review standard, a skill, or a file under `.claude/`) is accepted when:
+   - **a reader**, someone who wrote none of it, has read it by [the review standard](docs/review.md);
+   - **its author** has answered every finding: fixed, declined with its reason, or left with a named home;
+   - **whoever accepts it** has planted faults of their own and seen a test fail for each;
+   - **the record**, a comment on the pull request, names the exact commit and lists each finding with its answer.
+
+   These are roles: one hand may read, accept and land a change, and none of the three wrote it.
+
+   A merge of `main` into the branch that git makes with no conflict is no writing of the change; whoever resolves a conflict in one wrote that part.
+
+   Beside that:
+   - a change to other prose alone is accepted by the read of whoever lands it, said in its record;
+   - a change that Dependabot opens is accepted as a change to code is;
+   - a change from a person outside waits for the maintainer before an agent runs or lands it.
 
 ## Who answers for a contribution
 

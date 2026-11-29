@@ -5,7 +5,7 @@ description: >-
   the push, the draft pull request, the read, a red or cancelled ci-ok, a
   branch behind main, review threads, the record, cargo xtask land, the
   walk it starts, and the report. Use when a change is ready to push, when
-  a pull request waits to be merged, when ci-ok is red or was cancelled,
+  a pull request waits to be landed, when ci-ok is red or was cancelled,
   when a branch is behind main, or when cargo xtask land gives a [land]
   finding.
 metadata:
