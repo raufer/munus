@@ -78,11 +78,10 @@ The last steps before `land`, in their one order, since the first starts
 
 1. **The title.** `land` makes the merge's subject of the pull request's
    title and its number. Where the title is not a commit's title, correct
-   it now, before the record and before the last wait for `ci-ok`:
-   `.github/workflows/ci.yml` runs again when a pull request is edited, its
-   title as well as its description, and cancels the run in flight. A title
-   corrected after `ci-ok` passed leaves the head with a run still going,
-   and `land` refuses until it ends.
+   it now, before the record and before the last wait for `ci-ok`: the head
+   of `.github/workflows/ci.yml` says what an edit of a title does to a
+   run. A title corrected after `ci-ok` passed leaves the head with a run
+   still going, and `land` refuses until it ends.
 
    ```sh
    gh pr edit <n> --title '<a commit's title>'
@@ -103,11 +102,10 @@ The last steps before `land`, in their one order, since the first starts
 ## The merge's message
 
 The pull request is squashed, so its one message is all of the change's
-words that reach the history of `main`. Whoever lands writes it, after the
-read, and no check holds what it says beyond its trailers, as the text of
-`tools/xtask/src/args/land/message.rs` says. So write it from what was
-read: the commits' messages and the description. Say what the change is and
-why, as the tree is written, and add nothing that they do not say.
+words that reach the history of `main`. `docs/review.md`, under "What is
+read", says who writes it, when, and from what. No check holds what it says
+beyond its trailers, as the text of `tools/xtask/src/args/land/message.rs`
+says. Say what the change is and why, as the tree is written.
 
 Put it in a file outside the checkout, since `land` runs only from a
 checkout that holds nothing but `main`. The same text says what `land` does

@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The places of the refusals, held to the pages of the tree: every place
 //! that a refusal of `land` or of the guard stands at holds its words on a
-//! line of its page, and a refusal of `land` stands at that line.
+//! line of its page, and a refusal of `land` stands at that line; and the
+//! standard's words on a record's first line are the grammar `land` reads.
 //!
 //! The pages are read from the tree itself, as the test of the lints'
 //! registry reads the files it names.
 
 use std::path::{Path, PathBuf};
 
+use xtask::args::land::STANDARD;
 use xtask::args::land::places::{A_DRAFT, ALL, line_of};
+use xtask::args::land::record::{OPENS, named};
 use xtask::finding::Exit;
 use xtask::system::{OsSystem, System};
 
@@ -77,4 +80,46 @@ fn a_refusal_of_land_stands_at_the_line_of_its_page_that_states_its_rule() {
         run.out
     );
     assert!(!fake.ran(key::MERGE));
+}
+
+/// The standard and `land` give a record's first line one grammar.
+///
+/// Scenario: the paragraph of `docs/review.md` on a record's first line,
+/// read from the tree; and first lines made by its words: the opening
+/// words and a full id alone, in a code span, and with free text after it;
+/// the id in upper case; and the id one character short.
+///
+/// Expected behavior:
+/// - the page gives the opening words that `land` reads a record by, an id
+///   of forty hexadecimal characters in lower case, alone or in a code
+///   span, and a rest of the line that is free;
+/// - `land` reads each of the first three lines as naming the id, and the
+///   last two as naming nothing.
+#[test]
+fn the_standard_and_land_give_a_record_s_first_line_one_grammar() {
+    let page = OsSystem.read(&root().join(STANDARD)).unwrap_or_default();
+    let said = page
+        .lines()
+        .find(|line| line.starts_with("A record's first line is"))
+        .unwrap_or_default();
+    let id = "0123456789abcdef0123456789abcdef01234567";
+
+    assert!(
+        said.contains(&format!("is `{}`", OPENS.trim_end())),
+        "{said}"
+    );
+    assert!(said.contains("forty hexadecimal characters in lower case"));
+    assert!(said.contains("alone or in a code span"));
+    assert!(said.contains("the rest of the line is free"));
+    assert_eq!(named(&format!("{OPENS}{id}")), Some(id));
+    assert_eq!(named(&format!("{OPENS}`{id}`")), Some(id));
+    assert_eq!(
+        named(&format!("{OPENS}`{id}`, read by a reader.")),
+        Some(id)
+    );
+    assert_eq!(named(&format!("{OPENS}{}", id.to_uppercase())), None);
+    assert_eq!(
+        named(&format!("{OPENS}{}", id.get(..39).unwrap_or_default())),
+        None
+    );
 }

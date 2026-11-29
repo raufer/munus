@@ -82,3 +82,17 @@ fn each_event_is_wired_under_claude_code_s_name_to_one_line_that_runs_the_built_
         );
     }
 }
+
+/// The page's limit of a stop is the stop's own.
+///
+/// Scenario: the sentence of `CONTRIBUTING.md` on what a session's hooks
+/// do, read from the tree, and the limit that the stop runs its lints to.
+///
+/// Expected behavior:
+/// - the page gives that limit, in seconds, as `LIMIT` holds it.
+#[test]
+fn the_page_s_limit_of_a_stop_is_the_stop_s_own() {
+    let page = include_str!("../../../../CONTRIBUTING.md");
+
+    assert!(page.contains(&format!("for {} seconds at most", LIMIT.as_secs())));
+}

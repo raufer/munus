@@ -75,11 +75,9 @@ gh pr create --draft --base main --title '<the commit's title>' --body-file <fil
 ```
 
 **Finish the title and the description before you wait for `ci-ok`.** The
-workflow runs again when a pull request is edited, its title as well as its
-description, and its `concurrency` block cancels the run in flight: read the
-first forty lines of `.github/workflows/ci.yml`.
-`docs/review.md`, in its last paragraph, says what that costs, and why a
-record is never written there.
+head of `.github/workflows/ci.yml`, its first forty lines, says what an
+edit of either does to a run. `docs/review.md`, in its last paragraph, says
+why a record is never written there.
 
 ## `ci-ok`
 

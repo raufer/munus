@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The held paths: what waits for its owner's review before it merges,
-//! stated once, in [`HELD`], and the code-owners file that GitHub reads,
+//! The held paths: what needs its owner's approval when someone other than
+//! that owner opens the change, as `GOVERNANCE.md` says, stated once, in
+//! [`HELD`], and the code-owners file that GitHub reads,
 //! `.github/CODEOWNERS`, held to it by `ci shape`.
 //!
 //! A held path is held when the last line of the file that covers it names
@@ -181,7 +182,7 @@ fn owned(lines: &[Line<'_>], held: &str) -> Vec<Finding> {
             OWNERS,
             line.number,
             &format!(
-                "The held path `{held}` is covered last by the line `{}`, which names no owner, so a change to it merges without its owner's review",
+                "The held path `{held}` is covered last by the line `{}`, which names no owner, so a change to it merges without its owner's approval",
                 line.pattern
             ),
             "Give that line its owners, as the other held paths have theirs; the held paths are `HELD` of `tools/xtask/src/ci/held.rs`.",
@@ -196,7 +197,7 @@ fn owned(lines: &[Line<'_>], held: &str) -> Vec<Finding> {
                 OWNERS,
                 part.map_or(1, |line| line.number),
                 &format!(
-                    "No line of `{OWNERS}` covers the held path `{held}`{said}, so a change to it merges without its owner's review"
+                    "No line of `{OWNERS}` covers the held path `{held}`{said}, so a change to it merges without its owner's approval"
                 ),
                 &format!(
                     "Add the line `{held}` with its owners, as the other held paths have theirs; the held paths are `HELD` of `tools/xtask/src/ci/held.rs`."
@@ -251,7 +252,7 @@ pub fn unread(why: &str) -> Finding {
         OWNERS,
         1,
         &format!(
-            "The file `{OWNERS}` cannot be read ({why}), so no held path waits for its owner's review"
+            "The file `{OWNERS}` cannot be read ({why}), so no held path waits for its owner's approval"
         ),
         &format!(
             "Write `{OWNERS}` with a line, and its owners, for each held path of `HELD` in `tools/xtask/src/ci/held.rs`."
