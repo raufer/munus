@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Judges a change to the repository with `cargo xtask verify`, writes every generated file with `cargo xtask gen`, and checks the pinned tools with `cargo xtask doctor`.
+//! Judges a change (`cargo xtask verify`), lands it (`land`), answers an agent's session (`hook`), writes every generated file (`gen`) and checks the pinned tools (`doctor`).
 //!
-//! The contract of the three commands:
+//! The contract of its commands' exits:
 //!
 //! | Exit | Meaning |
 //! |---|---|
@@ -67,7 +67,7 @@
 //! | `ci` | what the workflow asks of the tool; `cargo xtask ci` |
 //! | `release` | the release's stage and checks |
 //! | `stages` | every stage of `verify`, and the list that composes them |
-//! | `args` | the command line; `cargo xtask explain` |
+//! | `args` | the command line, and the commands that are no stage's: `explain`, `semantic`, `land`, `hook` |
 
 pub mod args;
 pub mod change;

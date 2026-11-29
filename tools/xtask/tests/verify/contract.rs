@@ -326,7 +326,7 @@ const LISTED: [&str; 8] = [
     "cargo xtask explain [ID] [--format text|json|github]  # Says what a lint holds, why, its fix, what holds it and its case that must fail, or with no id lists every id.",
     "cargo xtask ci COMMAND …  # Makes each decision of the workflow `.github/workflows/ci.yml`; `cargo xtask ci` alone names its commands.",
     "cargo xtask semantic [RULE …] [--base REF] [--format text|json|github]  # Judges each rule of the semantic tier over its labelled cases, or with `--base` asks perch every rule of the change's code, with perch's key, which only CI holds.",
-    "cargo xtask land N --message FILE [--check] [--format text|json|github]  # Merges the pull request N by squash once its record names its head, `ci-ok` passed on that commit and it is up to date with `main`, or refuses with the move that clears it; `--check` merges nothing.",
+    "cargo xtask land N --message FILE [--check] [--format text|json|github]  # Merges the pull request N by squash once each check that the text of `tools/xtask/src/args/land.rs` tables has passed, or refuses with the move that clears the refusal; `--check` merges nothing.",
     "cargo xtask hook start|shell|stop --host claude  # Answers an agent's session at its start, before a shell command and at a stop, from the event's payload on standard input, and always exits 0.",
 ];
 

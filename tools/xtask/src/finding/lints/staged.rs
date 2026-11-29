@@ -130,7 +130,7 @@ registered! {
         /// `land`.
         Land => Entry {
             id: "land",
-            rule: "A pull request merges from a clean checkout of `main` alone, and only when a code owner or Dependabot opened it, it is no draft and leaves the release's signers alone, a record of acceptance names its head, `ci-ok` passed on that commit, it is up to date with `main`, no review thread is open, and the merge's message ends as its commits do.",
+            rule: "A pull request merges by `cargo xtask land` alone, once each check that the text of `tools/xtask/src/args/land.rs` tables has passed, in the table's order.",
             reason: "so that no step of landing rests on memory",
             fix: Fix::Said("Make the move that the finding names, and run `cargo xtask land` again."),
             held: &["tools/xtask/src/args/land.rs", "tools/xtask/src/args/land/github.rs"],

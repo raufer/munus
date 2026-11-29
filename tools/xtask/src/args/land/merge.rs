@@ -159,7 +159,8 @@ pub fn walk(github: &Github<'_>) -> Result<(String, String), ToolFailure> {
     Ok((
         format!("walk={run}"),
         format!(
-            "The change touches what is walked, so the walk of the model and the kernel was started on `main` by hand, a run of `{WORKFLOW}`; `land` does not wait for it. Whoever landed the change reads the run: `gh run list --workflow ci.yml --event workflow_dispatch --limit 1` names it."
+            "The change touches what is walked, so the walk of the model and the kernel was started on `main` by hand, a run of `{WORKFLOW}`; `land` does not wait for it. Whoever landed the change reads the run: `gh run list --workflow {} --event workflow_dispatch --limit 1` names it.",
+            WORKFLOW.rsplit('/').next().unwrap_or(WORKFLOW)
         ),
     ))
 }
