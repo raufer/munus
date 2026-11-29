@@ -16,6 +16,15 @@
 //! lists what is no draft, and `gh completion -s=bash` prints the script.
 //! It was not tried on a merge or on a review, since to try it there is to
 //! merge or to approve.
+//!
+//! **A bound.** With `--help` or `-h` on, `gh` 2.92 prints a command's help
+//! and does nothing, and the guard refuses the line all the same. `gh`
+//! takes the word after an option that takes a value as that value,
+//! `--help` among them, so a pass there would rest on `VALUED` being whole:
+//! a wrong refusal of a line that does nothing, and never a miss.
+//!
+//! The repository a command names is the last `-R` or `--repo` it gives,
+//! and an empty one is none, as `gh` reads them.
 
 use super::words::Word;
 
@@ -170,11 +179,13 @@ impl Gh {
     }
 
     /// Returns the repository that the command names, if it names one: the
-    /// value of `--repo`, or the owner and the name in an endpoint of
-    /// `gh api`, where they are no placeholder.
+    /// value of the last `--repo` or `-R`, unless that is empty; or the
+    /// owner and the name in an endpoint of `gh api`, where they are no
+    /// placeholder.
     #[must_use]
     pub fn repository(&self) -> Option<String> {
-        if let Some(named) = self.values(&["-R", "--repo"]).next() {
+        let last = self.values(&["-R", "--repo"]).last();
+        if let Some(named) = last.filter(|named| !named.is_empty()) {
             return Some(named.to_owned());
         }
         let mut parts = self.endpoint()?.split('/');

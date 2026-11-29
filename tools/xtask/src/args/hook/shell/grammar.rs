@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The grammar words of the shell: each word that bash or zsh reserves and
 //! that is no builtin of either ([`WORDS`]). At one of them, as a
-//! command's first word, the guard stops reading.
+//! command's first word, typed plain, the guard stops reading.
 //!
 //! A shell reads such a word as its grammar and never as a command's name:
 //! it opens, closes or joins a compound command, negates one or times one.

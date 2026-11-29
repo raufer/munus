@@ -26,6 +26,7 @@ mod fake;
 
 mod corpus;
 mod host;
+mod reading;
 mod shell;
 mod start;
 mod stop;

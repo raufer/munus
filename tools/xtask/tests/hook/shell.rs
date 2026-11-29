@@ -11,10 +11,10 @@ use crate::fake::exits;
 use crate::{Machine, denied, hook, typed, typed_in};
 
 /// What each refusal says its command does.
-const FORCES: &str = "forces a push, which rewrites a branch that has been pushed";
+pub(crate) const FORCES: &str = "forces a push, which rewrites a branch that has been pushed";
 const TO_MAIN: &str = "pushes to `main`";
-const MERGES: &str = "merges a pull request by hand";
-const APPROVES: &str = "approves a review";
+pub(crate) const MERGES: &str = "merges a pull request by hand";
+pub(crate) const APPROVES: &str = "approves a review";
 
 /// What the guard answered to `command`, typed in the checkout's root on
 /// the branch `wt/x`: the reason of its refusal, or `None` where it passed.
@@ -30,7 +30,7 @@ fn answered(machine: Machine, command: &str) -> Option<String> {
 
 /// Which refusal `command` got on the branch `wt/x`, by what its reason
 /// says the command does; `None` where it passed.
-fn refused(command: &str) -> Option<&'static str> {
+pub(crate) fn refused(command: &str) -> Option<&'static str> {
     let reason = answered(Machine::on_branch(""), command)?;
     [FORCES, TO_MAIN, MERGES, APPROVES]
         .into_iter()

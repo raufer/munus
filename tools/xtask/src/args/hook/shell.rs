@@ -22,7 +22,10 @@
 //! judges every one whose first word after its assignments is `git` or
 //! `gh`, as that program reads its options and its refspecs ([`git`],
 //! [`gh`]). It follows the folder only through `cd` to a literal folder,
-//! and the aim only through what is set on that command itself: `-C`,
+//! after the two options that POSIX gives `cd` and that bash and zsh both
+//! take, `-L` and `-P`, alone or in one word; at any other option of `cd`
+//! it stops reading. It follows the aim only through what is set on that
+//! command itself: `-C`,
 //! `--git-dir`, `--work-tree`, `--repo`, and their variables as
 //! assignments of that command, each resolved by one function, `aim`. Any
 //! other first word, a builtin of the shell among them, is a command like
@@ -32,9 +35,14 @@
 //! **Where it stops reading.** At a parenthesis, and at a grammar word of
 //! the shell, which is a word that bash or zsh reserves and that is no
 //! builtin of either, such as `if`, `for`, `{`, `!` and `time`
-//! ([`grammar::WORDS`]). It stops in the same way where it cannot read on,
-//! at a quote or a substitution that never closes. What it read whole
-//! before that place is judged, and the rest of the text passes.
+//! ([`grammar::WORDS`]), where the word is typed plain: in quotes or behind
+//! a backslash it is a command's name to both shells, and is read as one.
+//! It stops in the same way where it cannot read on, at a quote or a
+//! substitution that never closes. What it read whole before that place is
+//! judged, and the rest of the text passes. After an assignment zsh still
+//! reserves such a word and bash does not, so bash runs `time` of
+//! `X=1 time git push --force` as a program: the guard stops there, by the
+//! rule, and that push passes.
 //!
 //! **Its limit.** A line that aims itself elsewhere by `pushd`, or by an
 //! `export` or an assignment on an earlier command, is judged as if it had
@@ -51,7 +59,9 @@
 //! refs that an option such as `--all` names. A command aimed at another
 //! place passes: one typed outside the checkout, or led out of it by `cd`,
 //! with every command after it; `gh` for another repository than
-//! `repository` of the root `Cargo.toml`; and a push to `main` of a remote
+//! `repository` of the root `Cargo.toml`, named as `gh` reads it, by the
+//! last `--repo` or else by `GH_REPO`, an empty one being none; and a push
+//! to `main` of a remote
 //! that is not that repository, such as a fork's. The rule that guards
 //! `main` holds all of those: the guard is no gate.
 
@@ -165,11 +175,16 @@ pub fn refusal(system: &dyn System, root: &Path, cwd: &Path, typed: &str) -> Opt
             continue;
         };
         if first.text == "cd" {
-            let to = args.iter().find(|word| word.text != "--")?;
+            let own = |word: &&Word| {
+                word.text.len() > 1
+                    && word.text.starts_with('-')
+                    && word.text.chars().skip(1).all(|c| "LP".contains(c))
+            };
+            let to = args.iter().skip_while(own).find(|word| word.text != "--")?;
             folder = led(root, &folder, &[to]).filter(|_| !to.text.starts_with('-'))?;
             continue;
         }
-        if grammar::WORDS.contains(&first.text.as_str()) {
+        if first.plain && grammar::WORDS.contains(&first.text.as_str()) {
             return None;
         }
         let Some(asks) = aim(system, root, &folder, set, first, args) else {
@@ -208,6 +223,7 @@ fn variable(set: &[Word], name: &str) -> Option<Word> {
             .map(|(_, value)| Word {
                 text: value.to_owned(),
                 fixed: word.fixed,
+                plain: word.plain,
             })
     })
 }
@@ -279,7 +295,8 @@ fn aim<'a>(
             let gh = gh::read(args);
             let named = gh
                 .repository()
-                .or_else(|| variable(set, "GH_REPO").map(|word| word.text));
+                .or_else(|| variable(set, "GH_REPO").map(|word| word.text))
+                .filter(|named| !named.is_empty());
             let here = named.is_none_or(|named| owner_name(&named) == repository(system, root));
             here.then_some(Asks::Github(gh))
         }
