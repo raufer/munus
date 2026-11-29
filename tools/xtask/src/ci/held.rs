@@ -182,7 +182,7 @@ fn owned(lines: &[Line<'_>], held: &str) -> Vec<Finding> {
             OWNERS,
             line.number,
             &format!(
-                "The held path `{held}` is covered last by the line `{}`, which names no owner, so a change to it merges without its owner's approval",
+                "The held path `{held}` is covered last by the line `{}`, which names no owner, so a change to it that someone else opens merges without its owner's approval",
                 line.pattern
             ),
             "Give that line its owners, as the other held paths have theirs; the held paths are `HELD` of `tools/xtask/src/ci/held.rs`.",
@@ -197,7 +197,7 @@ fn owned(lines: &[Line<'_>], held: &str) -> Vec<Finding> {
                 OWNERS,
                 part.map_or(1, |line| line.number),
                 &format!(
-                    "No line of `{OWNERS}` covers the held path `{held}`{said}, so a change to it merges without its owner's approval"
+                    "No line of `{OWNERS}` covers the held path `{held}`{said}, so a change to it that someone else opens merges without its owner's approval"
                 ),
                 &format!(
                     "Add the line `{held}` with its owners, as the other held paths have theirs; the held paths are `HELD` of `tools/xtask/src/ci/held.rs`."
@@ -219,7 +219,7 @@ fn later(lines: &[Line<'_>], held: &str, governing: &Line<'_>) -> Vec<Finding> {
                 LINT,
                 OWNERS,
                 line.number,
-                &format!("The line `{}` comes after the line `{}` that holds `{held}`, can match a path inside it, and names fewer of its owners, so a change there merges without their review", line.pattern, governing.pattern),
+                &format!("The line `{}` comes after the line `{}` that holds `{held}`, can match a path inside it, and names fewer of its owners, so a change there that someone else opens merges without their approval", line.pattern, governing.pattern),
                 &format!("Give the line every owner of `{}` ({}), or take it out.", governing.pattern, governing.owners.join(" ")),
             )
         })
