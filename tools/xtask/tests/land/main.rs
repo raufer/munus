@@ -32,6 +32,7 @@ mod message;
 mod order;
 mod places;
 mod record;
+mod repository;
 mod walk;
 mod whose;
 

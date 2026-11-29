@@ -64,6 +64,11 @@
 //! to `main` of a remote
 //! that is not that repository, such as a fork's. The rule that guards
 //! `main` holds all of those: the guard is no gate.
+//!
+//! **One more bound.** This repository is what the root manifest names, for
+//! the guard as for `land` (`change/checkout.rs`). A `gh` command that
+//! names no repository is taken as aimed here: in a fork, where `gh` itself
+//! would choose among the checkout's remotes, it is refused all the same.
 
 pub mod gh;
 pub mod git;
@@ -73,7 +78,7 @@ pub mod words;
 use std::path::{Component, Path, PathBuf};
 
 use crate::args::land::places::{self, Pages, Place};
-use crate::change::checkout;
+use crate::change::checkout::{self, owner_name, repository};
 use crate::changed::MAIN;
 use crate::finding::Finding;
 use crate::finding::lints::Staged;
@@ -302,30 +307,6 @@ fn aim<'a>(
         }
         _ => None,
     }
-}
-
-/// Returns `owner/name` of a repository's address, in lower case: its last
-/// two parts, whatever the host and the protocol.
-fn owner_name(address: &str) -> Option<String> {
-    let address = address.trim().trim_end_matches('/');
-    let address = address.strip_suffix(".git").unwrap_or(address);
-    let mut parts = address.rsplit(['/', ':']);
-    let (name, owner) = (parts.next()?, parts.next()?);
-    (!name.is_empty() && !owner.is_empty()).then(|| format!("{owner}/{name}").to_lowercase())
-}
-
-/// Returns `owner/name` of this repository, as `repository` of the root
-/// manifest states it.
-fn repository(system: &dyn System, root: &Path) -> Option<String> {
-    let manifest = system.read(&root.join("Cargo.toml")).ok()?;
-    manifest
-        .lines()
-        .find_map(|line| {
-            line.trim()
-                .strip_prefix("repository = \"")?
-                .strip_suffix('"')
-        })
-        .and_then(owner_name)
 }
 
 /// Returns whether `aimed` is a forced push.

@@ -6,6 +6,12 @@
 //! run in. Each question is asked here, once, the one way ([`ask_git`]): so
 //! the two commands read one state by one question, and none writes the
 //! index back as it answers.
+//!
+//! **This repository** has one meaning for the two commands too: the one
+//! that `repository` of the manifest at the checkout's root names
+//! ([`repository`]), whatever the checkout's remotes and the caller's
+//! environment say. It is read as `owner/name`, the last two parts of the
+//! address, so the host is whichever `gh` takes by default.
 
 use std::path::Path;
 
@@ -74,4 +80,31 @@ pub fn differing(system: &dyn System, root: &Path) -> Result<Vec<String>, Unansw
 pub fn unmerged(system: &dyn System, root: &Path) -> Result<bool, Unanswered> {
     ask_git(system, &["ls-files", "--unmerged"], root)
         .map(|output| !output.stdout.trim().is_empty())
+}
+
+/// Returns `owner/name` of a repository's address, in lower case: its last
+/// two parts, whatever the host and the protocol.
+#[must_use]
+pub fn owner_name(address: &str) -> Option<String> {
+    let address = address.trim().trim_end_matches('/');
+    let address = address.strip_suffix(".git").unwrap_or(address);
+    let mut parts = address.rsplit(['/', ':']);
+    let (name, owner) = (parts.next()?, parts.next()?);
+    (!name.is_empty() && !owner.is_empty()).then(|| format!("{owner}/{name}").to_lowercase())
+}
+
+/// Returns this repository, as `owner/name` in lower case: what
+/// `repository` of the manifest at `root` states; none where the manifest
+/// cannot be read or states none.
+#[must_use]
+pub fn repository(system: &dyn System, root: &Path) -> Option<String> {
+    let manifest = system.read(&root.join("Cargo.toml")).ok()?;
+    manifest
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("repository = \"")?
+                .strip_suffix('"')
+        })
+        .and_then(owner_name)
 }
