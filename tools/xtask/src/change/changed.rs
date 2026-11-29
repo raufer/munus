@@ -17,8 +17,9 @@ use crate::context::{Change, Changed, Context};
 use crate::finding::ToolFailure;
 use crate::system::{Invocation, Output, RunError, System, Unanswered, ask_git};
 
-/// The bases tried in order when `--base` is not given.
-const DEFAULT_BASES: [&str; 2] = ["origin/main", "main"];
+/// The branch that a change is measured against and merges into: its one
+/// home, for `verify`, `land` and the hooks.
+pub const MAIN: &str = "main";
 
 /// Names the base the command line asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,9 +156,9 @@ fn named(
 /// The first default base that names a commit, with its commit; `HEAD` when
 /// neither exists; none in a repository with no commit.
 fn default_base(system: &dyn System, root: &Path) -> Result<Option<(String, String)>, ToolFailure> {
-    for name in DEFAULT_BASES.iter().chain(&["HEAD"]) {
-        if let Some(sha) = commit(system, root, name)? {
-            return Ok(Some(((*name).to_owned(), sha)));
+    for name in [format!("origin/{MAIN}"), MAIN.to_owned(), "HEAD".to_owned()] {
+        if let Some(sha) = commit(system, root, &name)? {
+            return Ok(Some((name, sha)));
         }
     }
     Ok(None)

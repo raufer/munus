@@ -59,11 +59,13 @@ use self::github::Github;
 /// The id of every refusal.
 pub const LINT: Staged = Staged::Land;
 
-/// The branch that a pull request merges into.
-pub const MAIN: &str = "main";
+/// The branch that a pull request merges into: the one that a change is
+/// measured against.
+pub use crate::changed::MAIN;
 
-/// The root hub, which states that a change reaches `main` by `land`.
-pub const HUB: &str = "AGENTS.md";
+/// The root hub, which states that a change reaches `main` by `land`: at
+/// the root, a hub's path is its file's name.
+pub use crate::stages::guides::tree::HUB;
 
 /// The page that states how a change is made, and who answers for it.
 pub const STEPS: &str = "CONTRIBUTING.md";

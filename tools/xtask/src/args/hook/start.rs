@@ -23,6 +23,7 @@ use std::path::Path;
 
 use crate::changed::{self, Base};
 use crate::context::{Change, Changed};
+use crate::stages::guides::tree::HUB;
 use crate::system::System;
 
 use super::built;
@@ -30,9 +31,6 @@ use super::host::Reply;
 
 /// The most characters that the restated rules hold.
 pub const MOST: usize = 6_000;
-
-/// The name of a hub's file.
-const HUB: &str = "AGENTS.md";
 
 /// The line that opens the restated rules.
 const OPENING: &str = "The rules of the hubs above the paths this branch changes, the nearest first. The root hub's are loaded already.";
