@@ -4,7 +4,8 @@
 //! sentence ([`Unanswered::sentence`]).
 //!
 //! git's optional locks are off for it, so that a question such as
-//! `git status` does not write the index back as it answers. They are
+//! `git status` does not write the index back as it answers: `land` asks it
+//! of its checkout so, and the hooks of theirs. They are
 //! switched off by the variable and not by the option `--no-optional-locks`,
 //! which git reads as the same: a git that git starts inherits the
 //! variable, and the command line stays the one a person types.
@@ -36,13 +37,20 @@ impl Invocation {
 /// Holds a question that git did not answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unanswered {
-    /// git's command, the first word that was asked, such as `rev-parse`.
-    pub command: String,
+    /// The question, as it was asked.
+    pub asked: Invocation,
     /// What git left where it ran and failed; why, where it did not start.
     pub left: Result<Output, RunError>,
 }
 
 impl Unanswered {
+    /// Returns git's command that was asked, its first word, such as
+    /// `rev-parse`.
+    #[must_use]
+    pub fn command(&self) -> &str {
+        self.asked.args.first().map_or("", String::as_str)
+    }
+
     /// Returns the tool's one sentence for a git that did not answer while
     /// something was read, which `during` says as a clause, such as "the
     /// branch was read". A git that failed gives its reason: git ends a
@@ -50,7 +58,7 @@ impl Unanswered {
     /// opens with `fatal:`, or else its last words.
     #[must_use]
     pub fn sentence(&self, during: &str) -> String {
-        let command = &self.command;
+        let command = self.command();
         match &self.left {
             Ok(output) => {
                 let said = output
@@ -80,14 +88,10 @@ impl Unanswered {
 /// Returns the question as [`Unanswered`] when git did not start, or
 /// exited other than 0.
 pub fn ask_git(system: &dyn System, args: &[&str], folder: &Path) -> Result<Output, Unanswered> {
-    let unanswered = |left| Unanswered {
-        command: args.first().copied().unwrap_or_default().to_owned(),
-        left,
-    };
-    match system.run(&Invocation::git(args, folder)) {
+    let asked = Invocation::git(args, folder);
+    match system.run(&asked) {
         Ok(output) if output.succeeded() => Ok(output),
-        Ok(output) => Err(unanswered(Ok(output))),
-        Err(error) => Err(unanswered(Err(error))),
+        left => Err(Unanswered { asked, left }),
     }
 }
 
@@ -109,7 +113,7 @@ mod tests {
     #[test]
     fn a_git_that_failed_is_said_in_one_sentence_with_its_reason() {
         let failed = |stderr: &str| Unanswered {
-            command: "log".to_owned(),
+            asked: Invocation::git(&["log", "x..HEAD"], Path::new("/r")),
             left: Ok(Output {
                 code: Some(128),
                 stdout: String::new(),
@@ -139,7 +143,7 @@ mod tests {
     #[test]
     fn a_git_that_did_not_start_is_said_in_one_sentence_with_why() {
         let unstarted = Unanswered {
-            command: "status".to_owned(),
+            asked: Invocation::git(&["status", "--porcelain"], Path::new("/r")),
             left: Err(RunError::NotFound),
         };
 

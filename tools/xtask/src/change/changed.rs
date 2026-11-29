@@ -185,7 +185,7 @@ fn git_failed(unanswered: &Unanswered) -> ToolFailure {
         &unanswered.sentence("the changed set was read"),
         &format!(
             "Run `git {}` in the repository to read its error, and correct what stops it.",
-            unanswered.command
+            unanswered.command()
         ),
     )
 }

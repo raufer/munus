@@ -10,9 +10,9 @@
 //!   nothing is fetched;
 //! - git reports no path that differs from that commit, an untracked file
 //!   among them, since an untracked `build.rs` beside the tool's manifest
-//!   would be built and run. The call states `--untracked-files=all` itself:
-//!   a machine's own setting can make a bare `git status` leave untracked
-//!   files out;
+//!   would be built and run. The question is the one the hooks ask of
+//!   their checkout, and states `--untracked-files=all` itself
+//!   ([`checkout::differing`]);
 //! - no tracked file is marked for git to pass over (`assume-unchanged`,
 //!   `skip-worktree`), since git reports no change to such a file.
 //!   `git ls-files -v` tags each tracked file, `H` where it has no mark.
@@ -27,8 +27,9 @@
 
 use std::path::Path;
 
+use crate::change::checkout;
 use crate::finding::{Finding, ToolFailure};
-use crate::system::{Invocation, System, ask_git};
+use crate::system::{System, Unanswered, ask_git};
 
 use super::{HUB, MAIN, refusal};
 
@@ -47,8 +48,7 @@ const UNMARKED: &str = "H ";
 /// Returns a failure of `git` when it cannot say the checkout's commit, its
 /// state or its files.
 pub fn check(system: &dyn System, root: &Path, main: &str) -> Result<Option<Finding>, ToolFailure> {
-    let head = git(system, root, &["rev-parse", "HEAD"])?;
-    let head = head.trim();
+    let head = checkout::head(system, root).map_err(|unanswered| failed(&unanswered))?;
     if head != main {
         return Ok(Some(refusal(
             HUB,
@@ -59,15 +59,8 @@ pub fn check(system: &dyn System, root: &Path, main: &str) -> Result<Option<Find
             MOVE,
         )));
     }
-    let status = git(
-        system,
-        root,
-        &["status", "--porcelain", "--untracked-files=all"],
-    )?;
-    let differing: Vec<&str> = status
-        .lines()
-        .filter(|line| !line.trim().is_empty())
-        .collect();
+    let differing =
+        checkout::differing(system, root).map_err(|unanswered| failed(&unanswered))?;
     if let Some(first) = differing.first() {
         return Ok(Some(refusal(
             HUB,
@@ -80,7 +73,9 @@ pub fn check(system: &dyn System, root: &Path, main: &str) -> Result<Option<Find
             MOVE,
         )));
     }
-    let files = git(system, root, &["ls-files", "-v"])?;
+    let files = ask_git(system, &["ls-files", "-v"], root)
+        .map_err(|unanswered| failed(&unanswered))?
+        .stdout;
     let marked: Vec<&str> = files
         .lines()
         .filter(|line| !line.trim().is_empty() && !line.starts_with(UNMARKED))
@@ -99,18 +94,15 @@ pub fn check(system: &dyn System, root: &Path, main: &str) -> Result<Option<Find
     }))
 }
 
-/// Asks git at `root`, and returns what it printed when it answered.
-fn git(system: &dyn System, root: &Path, args: &[&str]) -> Result<String, ToolFailure> {
-    ask_git(system, args, root)
-        .map(|output| output.stdout)
-        .map_err(|unanswered| {
-            ToolFailure::new(
-                "git",
-                &unanswered.sentence("the checkout was read"),
-                &format!(
-                    "Run `{}` in the checkout to read its error; `land` runs from a checkout of the repository",
-                    Invocation::git(args, root).shown()
-                ),
-            )
-        })
+/// Returns git's failure for a question of the checkout that it did not
+/// answer.
+fn failed(unanswered: &Unanswered) -> ToolFailure {
+    ToolFailure::new(
+        "git",
+        &unanswered.sentence("the checkout was read"),
+        &format!(
+            "Run `{}` in the checkout to read its error; `land` runs from a checkout of the repository",
+            unanswered.asked.shown()
+        ),
+    )
 }

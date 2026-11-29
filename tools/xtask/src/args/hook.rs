@@ -138,13 +138,3 @@ fn git(system: &dyn System, folder: &Path, args: &[&str]) -> Option<String> {
     let said = output.stdout.trim();
     (!said.is_empty()).then(|| said.to_owned())
 }
-
-/// Returns the branch that is checked out in `folder`; none on a detached
-/// head.
-fn branch(system: &dyn System, folder: &Path) -> Option<String> {
-    git(
-        system,
-        folder,
-        &["symbolic-ref", "--quiet", "--short", "HEAD"],
-    )
-}

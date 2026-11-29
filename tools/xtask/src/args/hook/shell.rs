@@ -59,6 +59,7 @@ pub mod words;
 
 use std::path::{Component, Path, PathBuf};
 
+use crate::change::checkout;
 use crate::changed::MAIN;
 use crate::system::System;
 
@@ -313,7 +314,9 @@ fn pushes_to_main(aimed: &Aimed<'_>) -> bool {
     let to_main = match git::target(push, MAIN) {
         git::Target::Named => true,
         git::Target::Other => false,
-        git::Target::Head => super::branch(aimed.system, folder).as_deref() == Some(MAIN),
+        git::Target::Head => {
+            checkout::branch(aimed.system, folder).ok().flatten().as_deref() == Some(MAIN)
+        }
     };
     if !to_main {
         return false;

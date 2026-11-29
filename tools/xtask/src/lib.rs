@@ -53,7 +53,7 @@
 //! | `system` | the machine: programs, files, the environment, the clock |
 //! | `finding` | a finding, an exit, a tool's failure, and every lint of the tool's own |
 //! | `context` | what every stage knows before it runs, the change's shape among it |
-//! | `change` | the change read from git, the files each crate reads, what a change affects |
+//! | `change` | the change and a checkout's state read from git, the files each crate reads, what a change affects |
 //! | `stage` | a stage, and what every stage shares to run a tool and read its report |
 //! | `doctor` | each pinned tool and where it is pinned; `cargo xtask doctor` |
 //! | `report` | what a run prints |

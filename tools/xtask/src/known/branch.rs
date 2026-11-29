@@ -17,7 +17,7 @@
 use std::path::Path;
 
 use crate::finding::ToolFailure;
-use crate::system::{Invocation, Output, System, ask_git};
+use crate::system::{Output, System, ask_git};
 
 /// The trailer that admits an entry of the list.
 pub const KNOWN_FINDING: &str = "Known-Finding";
@@ -268,7 +268,7 @@ fn git(system: &dyn System, root: &Path, args: &[&str]) -> Result<Output, ToolFa
             &unanswered.sentence("the branch was read"),
             &format!(
                 "Run `{}` in the repository to read its error, and correct what stops it; a shallow history needs `git fetch --deepen`.",
-                Invocation::git(args, root).short()
+                unanswered.asked.short()
             ),
         )
     })
