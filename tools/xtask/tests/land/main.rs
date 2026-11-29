@@ -30,6 +30,7 @@ mod green;
 mod merge;
 mod message;
 mod order;
+mod pages;
 mod places;
 mod record;
 mod repository;

@@ -1,22 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The places of the refusals, held to the pages of the tree: every place
 //! that a refusal of `land` or of the guard stands at holds its words on a
-//! line of its page, and a refusal of `land` stands at that line; and the
-//! standard's words on a record's first line are the grammar `land` reads.
+//! line of its page, and a refusal of `land` stands at that line; each
+//! refusal that `land` gives at a page stands at its own place, over pages
+//! made from the places (`pages.rs`); and the standard's words on a record's
+//! first line are the grammar `land` reads.
 //!
 //! The pages are read from the tree itself, as the test of the lints'
 //! registry reads the files it names.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use xtask::args::land::STANDARD;
-use xtask::args::land::places::{A_DRAFT, ALL, line_of};
+use xtask::args::land::places::{
+    A_DRAFT, AGAINST_MAIN, ALL, BY_LAND, FROM_OUTSIDE, GUARDS_MAIN, THE_CHECK, THE_RECORD,
+    UP_TO_DATE, line_of,
+};
 use xtask::args::land::record::{OPENS, named};
 use xtask::finding::Exit;
 use xtask::system::{OsSystem, System};
 
-use crate::fake::run;
-use crate::{LAND, Viewed, key, landable};
+use crate::fake::{Fake, exits, run};
+use crate::{LAND, NOT_MERGED, Viewed, key, landable, pages};
 
 /// Returns the repository's root.
 fn root() -> PathBuf {
@@ -122,4 +128,74 @@ fn the_standard_and_land_give_a_record_s_first_line_one_grammar() {
         named(&format!("{OPENS}{}", id.get(..39).unwrap_or_default())),
         None
     );
+}
+
+/// A machine on which the pull request merges, whose checkout holds the
+/// pages made from the places.
+fn paged() -> Fake {
+    pages::made().iter().fold(landable(), |fake, (page, text)| {
+        fake.with_file(&format!("/r/{page}"), text)
+    })
+}
+
+/// The machine of `paged`, on which `asked` is answered with `printed`.
+fn answering(asked: &str, printed: &str) -> Fake {
+    paged().answering(asked, exits(0, printed))
+}
+
+/// The machine of `paged`, with the pull request changed by `change`.
+fn viewing(change: impl Fn(&mut Viewed)) -> Fake {
+    let mut viewed = Viewed::default();
+    change(&mut viewed);
+    paged().answering(key::VIEW, viewed.printed())
+}
+
+/// Each refusal that `land` gives at a page stands at its own place.
+///
+/// Scenario: a machine whose checkout holds pages made from the places
+/// themselves, each place's words on a line of its own; and on it, one at a
+/// time, each refusal that `land` gives at a page: a checkout at another
+/// commit, one that holds another path, and one that holds a marked file; a
+/// pull request that is merged already, one against another branch, a
+/// stranger's, and a draft; a head that no record names; a head on which
+/// `ci-ok` has not run; a head behind `main`; and a merge that GitHub did
+/// not make. What varies is the refusal.
+///
+/// Expected behavior:
+/// - no two places stand at one line of the made pages;
+/// - each refusal is one finding, at the page and the line of its own
+///   place.
+#[test]
+fn each_refusal_that_land_gives_at_a_page_stands_at_its_own_place() {
+    let elsewhere = "9999999999999999999999999999999999999999\n";
+    let cases = [
+        (BY_LAND, answering("git rev-parse HEAD", elsewhere)),
+        (
+            BY_LAND,
+            answering("git status --porcelain", "?? build.rs\n"),
+        ),
+        (BY_LAND, answering("git ls-files -v", "S skipped.txt\n")),
+        (AGAINST_MAIN, viewing(|pull| pull.state = "MERGED")),
+        (AGAINST_MAIN, viewing(|pull| pull.base = "release")),
+        (FROM_OUTSIDE, viewing(|pull| pull.login = "stranger")),
+        (A_DRAFT, viewing(|pull| pull.draft = true)),
+        (THE_RECORD, viewing(|pull| pull.comments.clear())),
+        (THE_CHECK, answering(key::RUNS, "")),
+        (UP_TO_DATE, answering(key::BEHIND, "2\n")),
+        (GUARDS_MAIN, answering(key::MERGED, NOT_MERGED)),
+    ];
+    let stood: BTreeSet<String> = ALL.iter().map(pages::stands).collect();
+
+    assert_eq!(stood.len(), ALL.len(), "{stood:?}");
+    for (at, (place, fake)) in cases.iter().enumerate() {
+        let run = run(LAND, fake);
+
+        assert_eq!(run.exit, Exit::Findings, "the refusal {at}");
+        assert_eq!(run.out.len(), 1, "the refusal {at}: {:?}", run.out);
+        assert!(
+            run.out[0].starts_with(&format!("[land] {}: ", pages::stands(place))),
+            "the refusal {at}: {}",
+            run.out[0]
+        );
+    }
 }

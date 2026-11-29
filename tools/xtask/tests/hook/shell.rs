@@ -5,10 +5,11 @@
 //! goes on, and a command aimed at another repository.
 
 use xtask::args::hook::shell::grammar::WORDS;
+use xtask::args::land::places::{BY_LAND, BY_PULL_REQUEST, NEVER_REBASED, NO_APPROVAL};
 use xtask::finding::Exit;
 
 use crate::fake::exits;
-use crate::{Machine, denied, hook, typed, typed_in};
+use crate::{Machine, denied, hook, pages, typed, typed_in};
 
 /// What each refusal says its command does.
 pub(crate) const FORCES: &str = "forces a push, which rewrites a branch that has been pushed";
@@ -120,6 +121,39 @@ fn each_of_the_four_refusals_gives_the_command_what_it_does_the_page_and_the_mov
             "{command}"
         );
         assert!(!said.contains(words), "{command}");
+    }
+}
+
+/// Each of the four refusals stands at its own place.
+///
+/// Scenario: on the branch `wt/x`, in a checkout whose pages are made from
+/// the places themselves, each place's words on a line of its own, the four
+/// refused commands. On the tree's own page the place of a forced push
+/// shares its line with three other places.
+///
+/// Expected behavior:
+/// - each refusal stands at the page and the line of its own place.
+#[test]
+fn each_of_the_four_refusals_stands_at_its_own_place() {
+    let cases = [
+        ("git push --force origin wt/x", NEVER_REBASED),
+        ("git push origin main", BY_PULL_REQUEST),
+        ("gh pr merge 12 --squash", BY_LAND),
+        ("gh pr review 12 --approve", NO_APPROVAL),
+    ];
+    for (command, place) in cases {
+        let machine = pages::made()
+            .iter()
+            .fold(Machine::on_branch(""), |machine, (page, text)| {
+                machine.with_file(page, text)
+            });
+
+        let reason = answered(machine, command).unwrap_or_default();
+
+        assert!(
+            reason.starts_with(&format!("[hook] {}: ", pages::stands(&place))),
+            "{command}: {reason}"
+        );
     }
 }
 
