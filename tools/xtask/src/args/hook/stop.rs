@@ -47,6 +47,7 @@ use std::time::Duration;
 
 use crate::changed::{self, Base, MAIN};
 use crate::context::Change;
+use crate::finding::ToolFailure;
 use crate::system::{Ended, Invocation, Output, System};
 
 use super::host::{Event, Host, Reply};
@@ -153,7 +154,7 @@ fn judge(
     let failed: Vec<&str> = output
         .stderr
         .lines()
-        .filter(|line| line.starts_with("tool `"))
+        .filter(|line| ToolFailure::prints(line))
         .collect();
     match (output.code, findings.is_empty()) {
         (Some(0), _) => match next::step(system, root, branch) {
