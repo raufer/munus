@@ -77,7 +77,7 @@ fn each_event_is_wired_under_claude_code_s_name_to_one_line_that_runs_the_built_
         assert_eq!(
             Host::Claude.line(event),
             format!(
-                "exec 2>/dev/null; out=$(\"$CLAUDE_PROJECT_DIR/target/debug/xtask\" hook {word} --host claude) && [ -n \"$out\" ] && printf '%s\\n' \"$out\"; exit 0"
+                "{{ out=$(\"$CLAUDE_PROJECT_DIR/target/debug/xtask\" hook {word} --host claude) && [ -n \"$out\" ] && printf '%s\\n' \"$out\"; }} 2>/dev/null; exit 0"
             )
         );
     }
