@@ -30,16 +30,15 @@ nothing did.
    for a fix, the line or the rule for a decline, the issue or the line of
    the tree for a home.
 2. Plant your faults, as `reading.md` says how.
-3. Write the record.
+3. Write the record to a file, in the form below.
+4. Hand on: `landing.md` of the skill `shipping` gives the last steps in
+   their one order, the posting of the record among them.
 
 ## The record
 
-The record is a comment on the pull request. Write it to a file, and post
-the file:
-
-```sh
-gh pr comment <n> --body-file <file>
-```
+The record is a comment on the pull request. This file gives its form;
+`landing.md` of the skill `shipping` says when it is posted, and with which
+command.
 
 The step says what it holds: the exact commit, and each finding with its
 answer. `docs/review.md` gives its first line, which `cargo xtask land`

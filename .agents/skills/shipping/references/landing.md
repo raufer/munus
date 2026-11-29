@@ -73,7 +73,8 @@ own file and line.
 
 ## The title, ready, the record
 
-In this order, since the first starts `ci-ok` again:
+The last steps before `land`, in their one order, since the first starts
+`ci-ok` again:
 
 1. **The title.** `land` makes the merge's subject of the pull request's
    title and its number. Where the title is not a commit's title, correct

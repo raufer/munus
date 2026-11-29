@@ -42,6 +42,7 @@ commands.
 |---|---|
 | reading a change: the two folders, the probes, a planted fault, the report | [`reading.md`](references/reading.md) |
 | answering the findings of a read of your change, accepting a change, or writing the record | [`answering.md`](references/answering.md) |
+| landing a change that has been accepted | the skill [`shipping`](../shipping/SKILL.md) |
 
 ## What holds a read
 
