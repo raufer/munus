@@ -35,7 +35,7 @@
 //! command the checkout's own `target` as its build folder, and the stop's
 //! own two files lie under that folder, where `verify` keeps its own
 //! ([`stop`]). At the limit the command is killed, with every program it
-//! started where the system gives a process group. No hook is a gate.
+//! started. No hook is a gate.
 //!
 //! Left out, each on purpose: a guard on edits of the files that define
 //! `verify`; a check of a plan at the end of planning; the tests a change

@@ -8,8 +8,7 @@
 //! no test starts a program, touches a file or reads the time.
 //!
 //! A program run to a deadline is killed at it with every program it
-//! started where the system gives a process group, which is on Unix;
-//! elsewhere the one program is ended (`system/deadline.rs`).
+//! started, through its process group (`system/deadline.rs`).
 //!
 //! The tool starts ast-grep, the parser of its structural scans, one way
 //! alone: [`Invocation::parser`]. The stage `ast-grep` finds what could
@@ -279,9 +278,9 @@ pub trait System: Sync {
     }
 
     /// Runs a program until it ends or the clock reaches `deadline`. At the
-    /// deadline it kills the program, with every program it started where
-    /// the system gives a process group, and returns what was printed until
-    /// then. By default the program runs to its end.
+    /// deadline it kills the program, with every program it started, and
+    /// returns what was printed until then. By default the program runs to
+    /// its end.
     ///
     /// # Errors
     ///

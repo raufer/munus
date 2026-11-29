@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Judges a change (`cargo xtask verify`), lands it (`land`), answers an agent's session (`hook`), writes every generated file (`gen`) and checks the pinned tools (`doctor`).
 //!
+//! The tool is built for Unix alone: a build of it for a system that is not
+//! Unix's stops at the first line of code below, with one sentence.
+//!
 //! The contract of its commands' exits:
 //!
 //! | Exit | Meaning |
@@ -68,6 +71,11 @@
 //! | `release` | the release's stage and checks |
 //! | `stages` | every stage of `verify`, and the list that composes them |
 //! | `args` | the command line, and the commands that are no stage's: `explain`, `semantic`, `land`, `hook` |
+
+#[cfg(not(unix))]
+compile_error!(
+    "The tool `xtask` is built for Unix alone, and this target is not Unix's: it kills a program that runs past its deadline through a process group, with every program that one started. Build it on a Unix system; CI builds it on Linux."
+);
 
 pub mod args;
 pub mod change;

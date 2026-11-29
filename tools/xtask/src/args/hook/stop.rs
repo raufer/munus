@@ -16,9 +16,8 @@
 //!   where nothing differs from the base; on a tree already judged
 //!   ([`judged`]); and where another stop of the checkout holds the lock.
 //! - **A limit.** The program is run to [`LIMIT`], 90 seconds, and killed
-//!   at it, with every program it started where the system gives a process
-//!   group, so that no build outlives the hook and keeps the build folder's
-//!   lock. The host's own timeout sits above it. A run that was cut says
+//!   at it, with every program it started, so that no build outlives the
+//!   hook and keeps the build folder's lock. The host's own timeout sits above it. A run that was cut says
 //!   nothing of any stage, since `verify` prints its notes at its end.
 //! - **Told to work offline.** The program starts with cargo's, uv's and
 //!   pnpm's offline switches set, and with rustup told to install no
