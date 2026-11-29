@@ -107,7 +107,7 @@ fn failed(unanswered: &Unanswered) -> ToolFailure {
         &unanswered.sentence("the checkout was read"),
         &format!(
             "Run `{}` in the checkout to read its error; `land` runs from a checkout of the repository",
-            unanswered.asked.shown()
+            unanswered.shown()
         ),
     )
 }

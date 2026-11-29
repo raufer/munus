@@ -268,7 +268,7 @@ fn git(system: &dyn System, root: &Path, args: &[&str]) -> Result<Output, ToolFa
             &unanswered.sentence("the branch was read"),
             &format!(
                 "Run `{}` in the repository to read its error, and correct what stops it; a shallow history needs `git fetch --deepen`.",
-                unanswered.asked.short()
+                unanswered.short()
             ),
         )
     })

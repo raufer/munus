@@ -37,8 +37,8 @@ impl Invocation {
 /// Holds a question that git did not answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unanswered {
-    /// The question, as it was asked.
-    pub asked: Invocation,
+    /// The words that git was asked, its command first.
+    pub asked: Vec<String>,
     /// What git left where it ran and failed; why, where it did not start.
     pub left: Result<Output, RunError>,
 }
@@ -48,7 +48,24 @@ impl Unanswered {
     /// `rev-parse`.
     #[must_use]
     pub fn command(&self) -> &str {
-        self.asked.args.first().map_or("", String::as_str)
+        self.asked.first().map_or("", String::as_str)
+    }
+
+    /// Returns the question as a person would type it.
+    #[must_use]
+    pub fn shown(&self) -> String {
+        format!("git {}", self.asked.join(" "))
+    }
+
+    /// Returns `git` and the question's words before its first option, such
+    /// as `git rev-parse`.
+    #[must_use]
+    pub fn short(&self) -> String {
+        let named = self.asked.iter().take_while(|word| !word.starts_with('-'));
+        std::iter::once("git")
+            .chain(named.map(String::as_str))
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 
     /// Returns the tool's one sentence for a git that did not answer while
@@ -91,7 +108,10 @@ pub fn ask_git(system: &dyn System, args: &[&str], folder: &Path) -> Result<Outp
     let asked = Invocation::git(args, folder);
     match system.run(&asked) {
         Ok(output) if output.succeeded() => Ok(output),
-        left => Err(Unanswered { asked, left }),
+        left => Err(Unanswered {
+            asked: asked.args,
+            left,
+        }),
     }
 }
 
@@ -113,7 +133,7 @@ mod tests {
     #[test]
     fn a_git_that_failed_is_said_in_one_sentence_with_its_reason() {
         let failed = |stderr: &str| Unanswered {
-            asked: Invocation::git(&["log", "x..HEAD"], Path::new("/r")),
+            asked: vec!["log".to_owned(), "x..HEAD".to_owned()],
             left: Ok(Output {
                 code: Some(128),
                 stdout: String::new(),
@@ -143,7 +163,7 @@ mod tests {
     #[test]
     fn a_git_that_did_not_start_is_said_in_one_sentence_with_why() {
         let unstarted = Unanswered {
-            asked: Invocation::git(&["status", "--porcelain"], Path::new("/r")),
+            asked: vec!["status".to_owned(), "--porcelain".to_owned()],
             left: Err(RunError::NotFound),
         };
 
