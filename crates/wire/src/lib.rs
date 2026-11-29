@@ -141,3 +141,11 @@ pub const RECEIPT_SCHEMA: &str = include_str!("../schemas/receipt.v1.json");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
 pub const FIELD_SCHEMA: &str = include_str!("../schemas/field.v1.json");
+
+#[cfg(test)]
+mod planted {
+    #[test]
+    fn the_smoke_test_of_the_gate_plants_a_test_that_fails() {
+        assert_eq!(env!("CARGO_PKG_NAME"), "planted");
+    }
+}
