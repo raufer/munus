@@ -7,7 +7,9 @@
 //! take the next word. It is taken from git's own page, `git help git`,
 //! whose usage `git --help` prints: of the options that the page gives with
 //! a value, each was tried with git 2.50, and all take the next word but
-//! `--exec-path` and `--list-cmds`, whose value is joined or absent.
+//! `--exec-path` and `--list-cmds`, whose value is joined or absent. It
+//! holds one option more, `--shallow-file`, which git 2.50 reads with the
+//! next word as its value and gives neither on its page nor in its usage.
 //!
 //! The options of `git push` are read as git's reader of options reads
 //! them. `PUSH` is the table that `git push -h` prints with git 2.50, each
@@ -27,8 +29,9 @@
 use super::words::Word;
 
 /// git's own options, before its command, whose value is the next word:
-/// those of its page, in the page's order.
-const VALUED: [&str; 7] = [
+/// those of its page, in the page's order, and the one that git reads and
+/// does not give.
+const VALUED: [&str; 8] = [
     "-C",
     "-c",
     "--config-env",
@@ -36,6 +39,7 @@ const VALUED: [&str; 7] = [
     "--work-tree",
     "--namespace",
     "--attr-source",
+    "--shallow-file",
 ];
 
 /// The two words of `git push` after which no word is an option.
@@ -491,7 +495,8 @@ mod tests {
     /// Scenario: a git command with `-C` twice, `-c` with its value,
     /// `--git-dir` joined and `--work-tree` as two words before `push`; one
     /// whose `--git-di=x` is no option of git's; each option of git's page
-    /// that takes the next word, followed by a word and then by `push`; and
+    /// that takes the next word, and `--shallow-file`, which git reads so
+    /// and does not give, followed by a word and then by `push`; and
     /// `--exec-path`, whose value is joined or absent, followed by a word.
     ///
     /// Expected behavior:
@@ -541,6 +546,7 @@ mod tests {
             "--work-tree",
             "--namespace",
             "--attr-source",
+            "--shallow-file",
         ] {
             let line = words(&format!("{option} HEAD push -f"));
             let command = super::read(&line).map(|git| git.command);

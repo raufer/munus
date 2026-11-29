@@ -148,6 +148,7 @@ const FORMS: &[(&str, &str)] = &[
     (FORCES, "git push origin +main"),
     (FORCES, "git -C . -c push.default=current push --force"),
     (FORCES, "git --attr-source HEAD push --force"),
+    (FORCES, "git --shallow-file /dev/null push --force"),
     (FORCES, "git push --force --end-of-options origin wt/x"),
     (FORCES, "git push --end-of-options origin +wt/x"),
     (TO_MAIN, "git push --end-of-options origin main"),
@@ -225,7 +226,7 @@ const FORMS: &[(&str, &str)] = &[
 /// git reads it: a short option alone and in a cluster, an option cut short
 /// to an opening that names it alone, an option after the refspec, an
 /// option with a value joined to it, a refspec, git's own options before
-/// `push`, one of them with its value as the next word, a git folder, a
+/// `push`, two of them with their value as the next word, a git folder, a
 /// work tree and their variables that lead into the checkout, and
 /// `--end-of-options` before the remote. As `gh` reads it: its own
 /// variable for the repository, the API's merge and review by `gh api`, a
