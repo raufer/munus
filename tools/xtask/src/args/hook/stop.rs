@@ -117,7 +117,7 @@ pub fn answer(system: &dyn System, root: &Path, host: Host) -> Reply {
         Ok(Ended::Exited(output)) => judge(system, root, &branch, &output),
         Ok(Ended::Cut(_)) => (
             Reply::Person(format!(
-                "munus: the stop's `{COMMAND}` passed its limit of {} seconds and was stopped with every program it started, so this tree was not judged. Run `{COMMAND}` yourself.",
+                "munus: the stop's `{COMMAND}` passed its limit of {} seconds and was stopped, so this tree was not judged. Run `{COMMAND}` yourself.",
                 LIMIT.as_secs()
             )),
             None,

@@ -336,8 +336,8 @@ fn a_failed_tool_is_a_line_for_the_person_and_the_tree_is_not_remembered() {
 ///
 /// Expected behavior:
 /// - the stop prints one line for the person, whole: the limit, that the
-///   program was stopped with every program it started, that the tree was
-///   not judged, and the command to run;
+///   program was stopped, that the tree was not judged, and the command to
+///   run;
 /// - the turn is not continued, and nothing is written, so that the next
 ///   stop judges the tree.
 #[test]
@@ -349,7 +349,7 @@ fn lints_that_pass_their_limit_are_a_line_for_the_person_and_the_tree_is_not_rem
     assert_eq!(
         hook("stop", &machine),
         [told(
-            "munus: the stop's `cargo xtask verify --fast` passed its limit of 90 seconds and was stopped with every program it started, so this tree was not judged. Run `cargo xtask verify --fast` yourself."
+            "munus: the stop's `cargo xtask verify --fast` passed its limit of 90 seconds and was stopped, so this tree was not judged. Run `cargo xtask verify --fast` yourself."
         )]
     );
     assert_eq!(machine.bounded(), [(LINTS.to_owned(), 90)]);
