@@ -75,3 +75,5 @@ npm audit signatures   # in a project that installed @munus/munus
 Apache License 2.0: [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE), which each published crate's package carries. Each file states its licence in an SPDX line, or in [`REUSE.toml`](REUSE.toml).
 
 What the project depends on is under a licence of `allow` in [`deny.toml`](deny.toml). The project makes one exception: MPL-2.0 for pathspec, which hatchling needs to write the release's wheels, since it runs only at build time and none of its code is in anything the project ships; [`packaging/release.toml`](packaging/release.toml) names it, and no other package is admitted so.
+
+<!-- The smoke test of the gate changed this line. -->
