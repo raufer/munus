@@ -14,7 +14,10 @@
 //! both. `cargo xtask semantic` is [`args::semantic`], and `cargo xtask land`,
 //! which merges a pull request or gives its refusal as a finding, is
 //! [`args::land`]. `cargo xtask hook`, which answers an agent's session, is
-//! [`args::hook`]: it alone always exits `0`, and replies on standard output. Notes go to standard error and move no exit code. The stages only
+//! [`args::hook`]: it alone always exits `0`, and replies on standard output.
+//! A finding in its reply, the guard's own or one that `verify` gave a stop,
+//! is a value there and no outcome of the command: it moves no exit. Notes go
+//! to standard error and move no exit code. The stages only
 //! decide; [`run`] alone prints and exits. `cargo xtask` alone, or
 //! `--help`, prints every command with its line, from [`args::COMMANDS`].
 //! `cargo xtask explain` answers from the registry of lints before the

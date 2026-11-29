@@ -97,6 +97,16 @@ registered! {
             case: case!("gen/check-stale.txt"),
             shown: None,
         },
+        /// `hook`.
+        Hook => Entry {
+            id: "hook",
+            rule: "The guard before a shell command refuses the typed commands that the table of `tools/xtask/src/args/hook/shell.rs` lists, each as a finding at the page that states its rule.",
+            reason: "so that a rule of landing binds at the moment its command is typed",
+            fix: Fix::Said("Make the move that the finding names, and never another spelling of the command."),
+            held: &["tools/xtask/src/args/hook/shell.rs"],
+            case: "tools/xtask/tests/hook/shell.rs::each_of_the_four_refusals_gives_the_command_what_it_does_the_page_and_the_move",
+            shown: None,
+        },
         /// `jscpd`.
         Jscpd => Entry {
             id: "jscpd",

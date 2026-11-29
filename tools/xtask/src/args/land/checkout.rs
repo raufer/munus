@@ -31,7 +31,8 @@ use crate::change::checkout;
 use crate::finding::{Finding, ToolFailure};
 use crate::system::{System, Unanswered, ask_git};
 
-use super::{HUB, MAIN, refusal};
+use super::places::{self, Pages};
+use super::{LINT, MAIN};
 
 /// The move that clears a checkout at another commit, or with other paths.
 const MOVE: &str = "Run it from a clean checkout of `main`: `git switch main`, then `git pull --ff-only`; keep the merge's message in a file outside the checkout.";
@@ -47,24 +48,28 @@ const UNMARKED: &str = "H ";
 ///
 /// Returns a failure of `git` when it cannot say the checkout's commit, its
 /// state or its files.
-pub fn check(system: &dyn System, root: &Path, main: &str) -> Result<Option<Finding>, ToolFailure> {
+pub fn check(
+    system: &dyn System,
+    root: &Path,
+    main: &str,
+    pages: &Pages<'_>,
+) -> Result<Option<Finding>, ToolFailure> {
     let head = checkout::head(system, root).map_err(|unanswered| failed(&unanswered))?;
     if head != main {
-        return Ok(Some(refusal(
-            HUB,
-            1,
+        return Ok(Some(pages.finding(
+            LINT,
+            &places::BY_LAND,
             &format!(
                 "The checkout is at `{head}`, and `{MAIN}` is at `{main}` on GitHub, so the `land` that runs here is not the code of `{MAIN}`"
             ),
             MOVE,
         )));
     }
-    let differing =
-        checkout::differing(system, root).map_err(|unanswered| failed(&unanswered))?;
+    let differing = checkout::differing(system, root).map_err(|unanswered| failed(&unanswered))?;
     if let Some(first) = differing.first() {
-        return Ok(Some(refusal(
-            HUB,
-            1,
+        return Ok(Some(pages.finding(
+            LINT,
+            &places::BY_LAND,
             &format!(
                 "The checkout holds {} path(s) that differ from its commit, `{}` first, so the `land` that runs here is not the code of `{MAIN}`",
                 differing.len(),
@@ -81,9 +86,9 @@ pub fn check(system: &dyn System, root: &Path, main: &str) -> Result<Option<Find
         .filter(|line| !line.trim().is_empty() && !line.starts_with(UNMARKED))
         .collect();
     Ok(marked.first().map(|first| {
-        refusal(
-            HUB,
-            1,
+        pages.finding(
+            LINT,
+            &places::BY_LAND,
             &format!(
                 "The checkout holds {} tracked file(s) that git is told to pass over, `{}` first as `git ls-files -v` tags it, so a change to one would not show, and the `land` that runs here may not be the code of `{MAIN}`",
                 marked.len(),

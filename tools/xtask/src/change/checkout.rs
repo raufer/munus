@@ -32,7 +32,11 @@ pub fn head(system: &dyn System, root: &Path) -> Result<String, Unanswered> {
 ///
 /// Returns the question when git did not start.
 pub fn branch(system: &dyn System, root: &Path) -> Result<Option<String>, Unanswered> {
-    match ask_git(system, &["symbolic-ref", "--quiet", "--short", "HEAD"], root) {
+    match ask_git(
+        system,
+        &["symbolic-ref", "--quiet", "--short", "HEAD"],
+        root,
+    ) {
         Ok(output) => {
             let name = output.stdout.trim();
             Ok((!name.is_empty()).then(|| name.to_owned()))

@@ -30,6 +30,7 @@ mod green;
 mod merge;
 mod message;
 mod order;
+mod places;
 mod record;
 mod walk;
 mod whose;

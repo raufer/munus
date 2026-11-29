@@ -37,7 +37,8 @@ use crate::stage::{Decision, Stage};
 use crate::stages::replay::Replay;
 
 use super::github::{Bypass, Changed, Github, Pull};
-use super::{MAIN, RULE, refusal, whose};
+use super::places::{self, Pages};
+use super::{LINT, MAIN, RULE, whose};
 
 /// Returns the held path for which the merge of `pull` goes through the
 /// owners' bypass: the first that Dependabot's change touches, and none for
@@ -73,6 +74,7 @@ pub fn squash(
     pull: &Pull,
     message: &str,
     held: Option<&str>,
+    pages: &Pages<'_>,
 ) -> Result<Result<String, Finding>, ToolFailure> {
     let bypass = held.map_or(Bypass::None, |_| Bypass::Owners);
     let said = github.merge(pull, message, bypass)?;
@@ -95,9 +97,9 @@ pub fn squash(
         } else {
             format!("`gh` said: {said}")
         };
-        refusal(
-            RULE,
-            1,
+        pages.finding(
+            LINT,
+            &places::GUARDS_MAIN,
             &format!(
                 "GitHub did not merge the pull request #{} at `{}`. {said}",
                 pull.number, pull.head

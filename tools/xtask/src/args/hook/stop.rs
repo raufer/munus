@@ -53,8 +53,8 @@ use crate::context::Change;
 use crate::finding::ToolFailure;
 use crate::system::{Ended, Invocation, Output, System};
 
-use super::host::{Event, Host, Reply};
 use super::built;
+use super::host::{Event, Host, Reply};
 
 /// How long the lints may run. The slowest one-line change measured on a
 /// warm build folder took 18 seconds, and this is five times that; a cold

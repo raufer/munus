@@ -5,6 +5,7 @@
 //! goes on, and a command aimed at another repository.
 
 use xtask::args::hook::shell::grammar::WORDS;
+use xtask::finding::Exit;
 
 use crate::fake::exits;
 use crate::{Machine, denied, hook, typed, typed_in};
@@ -36,42 +37,135 @@ fn refused(command: &str) -> Option<&'static str> {
         .find(|does| reason.contains(&format!("` {does}. ")))
 }
 
+/// The pages that state the rules the guard refuses by, from the tree.
+const PAGES: [(&str, &str); 3] = [
+    (
+        "CONTRIBUTING.md",
+        include_str!("../../../../CONTRIBUTING.md"),
+    ),
+    ("GOVERNANCE.md", include_str!("../../../../GOVERNANCE.md")),
+    ("AGENTS.md", include_str!("../../../../AGENTS.md")),
+];
+
+/// A session on the branch `wt/x`, in a checkout that holds the tree's own
+/// pages.
+fn with_pages() -> Machine {
+    PAGES
+        .iter()
+        .fold(Machine::on_branch(""), |machine, (page, text)| {
+            machine.with_file(page, text)
+        })
+}
+
+/// The line of the tree's `page`, from 1, that first holds `words`; 0 where
+/// none does.
+fn stands(page: &str, words: &str) -> usize {
+    PAGES
+        .iter()
+        .find(|(name, _)| *name == page)
+        .and_then(|(_, text)| text.lines().position(|line| line.contains(words)))
+        .map_or(0, |index| index + 1)
+}
+
 /// Each of the four refusals gives the command, what it does, the page that
 /// states the rule and the move.
 ///
-/// Scenario: on the branch `wt/x`, four commands typed in the checkout: a
-/// forced push, a push to `main`, a merge of a pull request with `gh`, and
-/// an approving review.
+/// Scenario: on the branch `wt/x`, in a checkout that holds the tree's own
+/// pages, four commands typed in it: a forced push, a push to `main`, a
+/// merge of a pull request with `gh`, and an approving review.
 ///
 /// Expected behavior:
 /// - each is answered with one line, a refusal in Claude Code's shape for a
-///   tool's call, whose reason is, whole: the command as typed, what it
-///   does, the page of the tree and what it says, and the move.
+///   tool's call, whose reason is one finding under the id `hook`: at the
+///   page that states the rule, on the line of it that holds the rule's
+///   words, a line after the first; the command as typed and what it does;
+///   and the move as its fix;
+/// - no reason holds the page's own words, so none restates the page.
 #[test]
 fn each_of_the_four_refusals_gives_the_command_what_it_does_the_page_and_the_move() {
     let cases = [
         (
             "git push --force origin wt/x",
-            "`git push --force origin wt/x` forces a push, which rewrites a branch that has been pushed. `CONTRIBUTING.md`, in the fifth step of \"How a change is made\", says that such a branch is never rebased or force-pushed, so that every commit a read named is still there. Bring the branch up to date by a merge instead: `git fetch origin main`, `git merge origin/main`, `git push`.",
+            "CONTRIBUTING.md",
+            "never rebased or force-pushed",
+            "`git push --force origin wt/x` forces a push, which rewrites a branch that has been pushed. — fix: Bring the branch up to date by a merge instead: `git fetch origin main`, `git merge origin/main`, `git push`.",
         ),
         (
             "git push origin main",
-            "`git push origin main` pushes to `main`. `GOVERNANCE.md`, under \"The rule that guards `main`\", says that a change arrives by pull request. Put the work on a branch and open a pull request: `git switch -c <branch>`, `git push -u origin <branch>`, `gh pr create --draft --body-file <file>`.",
+            "GOVERNANCE.md",
+            "A change arrives by pull request",
+            "`git push origin main` pushes to `main`. — fix: Put the work on a branch and open a pull request: `git switch -c <branch>`, `git push -u origin <branch>`, `gh pr create --draft --body-file <file>`.",
         ),
         (
             "gh pr merge 12 --squash",
-            "`gh pr merge 12 --squash` merges a pull request by hand. The root hub, `AGENTS.md`, says that a change reaches `main` by `cargo xtask land`, which merges what its record names, green and up to date. Run `cargo xtask land <n> --message <file> --check` from a clean checkout of `main`, then without `--check`.",
+            "AGENTS.md",
+            "reaches `main` by `cargo xtask land`",
+            "`gh pr merge 12 --squash` merges a pull request by hand. — fix: Run `cargo xtask land <n> --message <file> --check` from a clean checkout of `main`, then without `--check`.",
         ),
         (
             "gh pr review 12 --approve",
-            "`gh pr review 12 --approve` approves a review. `GOVERNANCE.md`, under \"Who merges\", says that an agent approves no review. Post the record as a comment instead: `gh pr comment <n> --body-file <file>`; `answering.md` of the skill `reviewing` gives its form.",
+            "GOVERNANCE.md",
+            "An agent approves no review",
+            "`gh pr review 12 --approve` approves a review. — fix: Post the record as a comment instead: `gh pr comment <n> --body-file <file>`; `answering.md` of the skill `reviewing` gives its form.",
         ),
     ];
-    for (command, reason) in cases {
-        let machine = Machine::on_branch("").given(&typed(command));
+    for (command, page, words, said) in cases {
+        let machine = with_pages().given(&typed(command));
+        let line = stands(page, words);
 
-        assert_eq!(hook("shell", &machine), [denied(reason)], "{command}");
+        assert!(line > 1, "{command}");
+        assert_eq!(
+            hook("shell", &machine),
+            [denied(&format!("[hook] {page}:{line}: {said}"))],
+            "{command}"
+        );
+        assert!(!said.contains(words), "{command}");
     }
+}
+
+/// A refusal stands at its page's first line where the page cannot be read.
+///
+/// Scenario: on the branch `wt/x`, a forced push typed in a checkout that
+/// holds none of the pages.
+///
+/// Expected behavior:
+/// - the refusal is the same finding, at the first line of `CONTRIBUTING.md`.
+#[test]
+fn a_refusal_stands_at_its_page_s_first_line_where_the_page_cannot_be_read() {
+    let reason = answered(Machine::on_branch(""), "git push --force");
+
+    assert_eq!(
+        reason.as_deref(),
+        Some(
+            "[hook] CONTRIBUTING.md:1: `git push --force` forces a push, which rewrites a branch that has been pushed. — fix: Bring the branch up to date by a merge instead: `git fetch origin main`, `git merge origin/main`, `git push`."
+        )
+    );
+}
+
+/// A refusal is a finding in the hook's reply, and never the command's outcome.
+///
+/// Scenario: a forced push typed on `wt/x`, answered by the command
+/// `cargo xtask hook shell --host claude` itself.
+///
+/// Expected behavior:
+/// - the command exits 0, and prints nothing on standard error;
+/// - its one line on standard output is the host's reply, which holds the
+///   finding under the id `hook` as its reason, and is no finding's line
+///   itself.
+#[test]
+fn a_refusal_is_a_finding_in_the_hook_s_reply_and_never_the_command_s_outcome() {
+    let machine = Machine::on_branch("").given(&typed("git push --force"));
+    let args = ["hook", "shell", "--host", "claude"].map(str::to_owned);
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+
+    let exit = xtask::run(&args, &machine, &mut out, &mut err);
+
+    let printed = String::from_utf8_lossy(&out);
+    assert_eq!(exit, Exit::Clean);
+    assert_eq!(String::from_utf8_lossy(&err), "");
+    assert_eq!(printed.lines().count(), 1, "{printed}");
+    assert!(printed.starts_with("{\"hookSpecificOutput\""), "{printed}");
+    assert!(printed.contains("[hook] CONTRIBUTING.md:1: "), "{printed}");
 }
 
 /// A refused command is read as the shell reads the text about it.

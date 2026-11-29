@@ -26,8 +26,9 @@
 //! call in [`github`], and never from the checkout: the head, the files, the
 //! commits and how far the branch is behind. `land` writes nothing on the
 //! machine. A refusal is a finding under the id `land`, whose fix is the
-//! move, at the place in the tree where its fact lives: the page that states
-//! the rule, the thread's own line, the message's file. A `gh` that cannot
+//! move, at the place in the tree where its fact lives: the line of the page
+//! that states the rule ([`places`]), the thread's own line, the message's
+//! file. A `gh` that cannot
 //! run, or answers what cannot be read, is a tool's failure, and nothing
 //! merges.
 //!
@@ -42,6 +43,7 @@ pub mod github;
 pub mod green;
 pub mod merge;
 pub mod message;
+pub mod places;
 pub mod record;
 pub mod whose;
 
@@ -55,6 +57,7 @@ use crate::render::Format;
 use crate::system::System;
 
 use self::github::Github;
+use self::places::Pages;
 
 /// The id of every refusal.
 pub const LINT: Staged = Staged::Land;
@@ -124,7 +127,9 @@ impl From<ToolFailure> for Stop {
     }
 }
 
-/// Returns a refusal at `path` and `line`, with the move that clears it.
+/// Returns a refusal at `path` and `line`, with the move that clears it: for
+/// a place that is no page's, a thread's line or the message's file. A
+/// refusal at a page is [`Pages::finding`]'s.
 #[must_use]
 pub fn refusal(path: &str, line: u32, what: &str, the_move: &str) -> Finding {
     Finding::new(LINT, path, line, what, the_move)
@@ -169,21 +174,22 @@ fn land(
         )
     })?;
     let github = Github::new(system, &context.root);
+    let pages = Pages::new(system, &context.root);
 
     let main = github.main()?;
-    pass(checkout::check(system, &context.root, &main)?)?;
+    pass(checkout::check(system, &context.root, &main, &pages)?)?;
     let pull = github.pull(asked.number)?;
-    pass(whose::open(&pull))?;
+    pass(whose::open(&pull, &pages))?;
     let owners = system
         .read(&context.root.join(held::OWNERS))
         .unwrap_or_default();
-    pass(whose::author(&pull, &owners))?;
-    pass(whose::draft(&pull))?;
+    pass(whose::author(&pull, &owners, &pages))?;
+    pass(whose::draft(&pull, &pages))?;
     let files = github.files(&pull)?;
     pass(whose::signers(&pull, &files))?;
-    pass(record::check(&pull))?;
-    pass(green::check(&github, &pull)?)?;
-    pass(current::behind(&pull, github.behind(&pull.head)?))?;
+    pass(record::check(&pull, &pages))?;
+    pass(green::check(&github, &pull, &pages)?)?;
+    pass(current::behind(&pull, github.behind(&pull.head)?, &pages))?;
     pass(current::threads(&pull, &github.threads(pull.number)?))?;
     let commits = github.commits(&pull)?;
     let composed = message::compose(&file, &text, &commits).map_err(Stop::Refused)?;
@@ -197,7 +203,7 @@ fn land(
             Ok(())
         }
         Act::Merge => {
-            let commit = merge::squash(&github, &pull, &composed.text, bypass)?
+            let commit = merge::squash(&github, &pull, &composed.text, bypass, &pages)?
                 .map_err(|refused| Stop::Refused(vec![refused]))?;
             landed.lines.push(format!("merged={commit}"));
             if merge::walked(context, &files) {

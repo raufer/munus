@@ -15,15 +15,16 @@
 use crate::finding::Finding;
 
 use super::github::{Pull, Thread};
-use super::{MAIN, STEPS, refusal};
+use super::places::{self, Pages};
+use super::{LINT, MAIN, refusal};
 
 /// Returns the refusal of a head that lacks `behind` commits of `main`.
 #[must_use]
-pub fn behind(pull: &Pull, behind: u64) -> Option<Finding> {
+pub fn behind(pull: &Pull, behind: u64, pages: &Pages<'_>) -> Option<Finding> {
     (behind > 0).then(|| {
-        refusal(
-            STEPS,
-            1,
+        pages.finding(
+            LINT,
+            &places::UP_TO_DATE,
             &format!(
                 "The head `{}` of the pull request #{} is behind `{MAIN}` by {behind} commit(s)",
                 pull.head, pull.number
