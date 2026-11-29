@@ -2,7 +2,9 @@
 //! Judges a change (`cargo xtask verify`), lands it (`land`), answers an agent's session (`hook`), writes every generated file (`gen`) and checks the pinned tools (`doctor`).
 //!
 //! The tool is built for Unix alone: a build of it for a system that is not
-//! Unix's stops at the first line of code below, with one sentence.
+//! Unix's stops with a sentence that says so, which the first line of code
+//! below gives. The compiler may add errors of its own after it, for what
+//! is Unix's alone.
 //!
 //! The contract of its commands' exits:
 //!

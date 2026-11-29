@@ -5,10 +5,12 @@
 //! its start, by [`REPOSITORY`]: the one that `repository` of the root
 //! manifest names ([`checkout::repository`]). So `gh`'s own placeholders,
 //! `{owner}` and `{repo}`, and its commands on a pull request and on a
-//! workflow all go there, whatever the checkout's remotes and the caller's
-//! environment say: in a fork `land` does not land in the fork, a `GH_REPO`
-//! of the caller's does not move it, and it works with no remote. The tool
-//! names no repository: the tree's manifest does. A list of GitHub's REST
+//! workflow all go to that repository, whatever the checkout's remotes say
+//! and whatever `GH_REPO` the caller's environment holds: in a fork `land`
+//! does not land in the fork, and it works with no remote. The host is
+//! `gh`'s own choice, which a `GH_HOST` of the caller's still moves, as
+//! `change/checkout.rs` says. The tool names no repository: the tree's
+//! manifest does. A list of GitHub's REST
 //! interface is asked whole, page after page (`--paginate`), and cut by
 //! `gh`'s own `--jq` to one object a line, the fields that decide; so a list
 //! is read whole or the call fails. What each answer is read into is

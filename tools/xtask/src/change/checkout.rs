@@ -9,9 +9,10 @@
 //!
 //! **This repository** has one meaning for the two commands too: the one
 //! that `repository` of the manifest at the checkout's root names
-//! ([`repository`]), whatever the checkout's remotes and the caller's
-//! environment say. It is read as `owner/name`, the last two parts of the
-//! address, so the host is whichever `gh` takes by default.
+//! ([`repository`]), whatever the checkout's remotes say and whatever
+//! repository the caller's environment names. It is read as `owner/name`,
+//! the last two parts of the address: the host is `gh`'s own choice, by its
+//! configuration or a `GH_HOST` of the caller's.
 
 use std::path::Path;
 
