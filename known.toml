@@ -14,4 +14,4 @@
 "crates/cli/cli/src/describe/mod.rs: use crate::{Command, Error, Tree, shell};" = "a use in the knot of `command` and `describe` of `cli`; the command line's next piece breaks the knot, and drops this row"
 
 [features]
-"crates/cli/cli/Cargo.toml: jsonschema = { version = \"=0.60.2\", default-features = false }" = "`referencing`, which the tests of `cli` reach through `jsonschema`, turns on five features of `hashbrown` that the product build does not hold: `allocator-api2`, `default-hasher`, `equivalent`, `inline-more` and `raw-entry`; each changes nothing for code that does not use it"
+"crates/cli/cli/Cargo.toml: jsonschema = { version = \"=0.61.2\", default-features = false }" = "`referencing`, which the tests of `cli` reach through `jsonschema`, turns on five features of `hashbrown` that the product build does not hold: `allocator-api2`, `default-hasher`, `equivalent`, `inline-more` and `raw-entry`; each changes nothing for code that does not use it"
