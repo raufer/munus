@@ -8,21 +8,20 @@
 //! no test starts a program, touches a file or reads the time.
 //!
 //! A program run to a deadline is killed at it with every program it
-//! started where the system gives a process group, which is on Unix;
-//! elsewhere the one program is ended (`system/deadline.rs`).
+//! started, through its process group (`system/deadline.rs`).
 //!
 //! The tool starts ast-grep, the parser of its structural scans, one way
 //! alone: [`Invocation::parser`]. The stage `ast-grep` finds what could
 //! still change what it reads (`rules/parser.rs`), and the structural rules
 //! `parser-start`, `parser-name` and `parser-program` a start of it that goes
-//! another way. The hooks and the reader of the changed set start git one
-//! way alone too, [`Invocation::git`], which only asks (`system/git.rs`).
+//! another way. The tool asks git one way alone too, [`Invocation::git`] and
+//! [`ask_git`], which only ask (`system/git.rs`).
 
 mod deadline;
 mod git;
 mod lock;
 
-pub use git::OPTIONAL_LOCKS;
+pub use git::{OPTIONAL_LOCKS, Unanswered, ask_git};
 pub use lock::Lock;
 
 use std::io;
@@ -279,9 +278,9 @@ pub trait System: Sync {
     }
 
     /// Runs a program until it ends or the clock reaches `deadline`. At the
-    /// deadline it kills the program, with every program it started where
-    /// the system gives a process group, and returns what was printed until
-    /// then. By default the program runs to its end.
+    /// deadline it kills the program, with every program it started, and
+    /// returns what was printed until then. By default the program runs to
+    /// its end.
     ///
     /// # Errors
     ///

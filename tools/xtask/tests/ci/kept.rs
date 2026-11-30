@@ -482,3 +482,34 @@ fn a_test_moved_to_another_binary_is_lost_from_its_own() {
         "{printed:?}"
     );
 }
+
+/// A git that does not answer while the lists are judged is git's failure, in the tool's one sentence.
+///
+/// Scenario: `ci kept` on a machine where git fails when asked for the
+/// repository's root, printing nothing; and on a machine that cannot start
+/// git at all.
+///
+/// Expected behavior:
+/// - each exits 2 and prints nothing on standard output;
+/// - the first says what was asked and what was being read;
+/// - the second says that the question did not run, with why.
+#[test]
+fn a_git_that_does_not_answer_while_the_lists_are_judged_is_git_s_failure_in_the_one_sentence() {
+    let root = "git rev-parse --show-toplevel".to_owned();
+    let cases = [
+        (
+            Machine::new(Vec::new(), vec![(root, 128, String::new())]),
+            "tool `git` failed: `git rev-parse` failed while the lists were judged. — fix: Run `cargo xtask ci kept` in the repository's checkout, with the history that holds the base.",
+        ),
+        (
+            Machine::new(Vec::new(), Vec::new()),
+            "tool `git` failed: `git rev-parse` did not run while the lists were judged. The program `git` could not start: no answer for `git rev-parse --show-toplevel`. — fix: Run `cargo xtask ci kept` in the repository's checkout, with the history that holds the base.",
+        ),
+    ];
+    for (machine, line) in cases {
+        let (exit, printed, err) = kept(&machine, BASE, "/t/base", "/t/change");
+
+        assert_eq!((exit, printed.len()), (Exit::ToolFailed, 0), "{line}");
+        assert_eq!(err.lines().collect::<Vec<_>>(), [line]);
+    }
+}

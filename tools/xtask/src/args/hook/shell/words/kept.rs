@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a word keeps whole: a quote, read to the character that closes it,
-//! and a substitution, read to its end and kept in its word as typed.
+//! and a substitution, read to its end and kept in its word as typed. A
+//! word that holds a quote is marked as not typed plain.
 //!
 //! Single quotes keep every character. Double quotes keep all but a
 //! backslash before `$`, a backtick, `"` or a backslash, and a substitution
@@ -17,7 +18,9 @@ impl Reader<'_> {
         let rest = self.text.get(self.at..)?;
         let quoted = rest.get(..rest.find('\'')?)?;
         self.at += quoted.len() + 1;
-        self.open().text.push_str(quoted);
+        let word = self.open();
+        word.text.push_str(quoted);
+        word.plain = false;
         Some(())
     }
 
@@ -25,7 +28,7 @@ impl Reader<'_> {
     /// character after it where the shell lets it, and a substitution is
     /// kept whole.
     pub(super) fn double(&mut self) -> Option<()> {
-        self.open();
+        self.open().plain = false;
         loop {
             match self.next()? {
                 '"' => return Some(()),
@@ -74,7 +77,7 @@ impl Reader<'_> {
 
     /// Reads to the `'` that closes `$'…'`, where a backslash keeps a quote.
     pub(super) fn escaping(&mut self) -> Option<()> {
-        self.open();
+        self.open().plain = false;
         loop {
             match self.next()? {
                 '\'' => return Some(()),

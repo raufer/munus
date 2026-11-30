@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Judges a change to the repository with `cargo xtask verify`, writes every generated file with `cargo xtask gen`, and checks the pinned tools with `cargo xtask doctor`.
+//! Judges a change (`cargo xtask verify`), lands it (`land`), answers an agent's session (`hook`), writes every generated file (`gen`) and checks the pinned tools (`doctor`).
 //!
-//! The contract of the three commands:
+//! The tool is built for Unix alone: a build of it for a system that is not
+//! Unix's stops with a sentence that says so, which the first line of code
+//! below gives. The compiler may add errors of its own after it, for what
+//! is Unix's alone.
+//!
+//! The contract of its commands' exits:
 //!
 //! | Exit | Meaning |
 //! |---|---|
@@ -14,7 +19,10 @@
 //! both. `cargo xtask semantic` is [`args::semantic`], and `cargo xtask land`,
 //! which merges a pull request or gives its refusal as a finding, is
 //! [`args::land`]. `cargo xtask hook`, which answers an agent's session, is
-//! [`args::hook`]: it alone always exits `0`, and replies on standard output. Notes go to standard error and move no exit code. The stages only
+//! [`args::hook`]: it alone always exits `0`, and replies on standard output.
+//! A finding in its reply, the guard's own or one that `verify` gave a stop,
+//! is a value there and no outcome of the command: it moves no exit. Notes go
+//! to standard error and move no exit code. The stages only
 //! decide; [`run`] alone prints and exits. `cargo xtask` alone, or
 //! `--help`, prints every command with its line, from [`args::COMMANDS`].
 //! `cargo xtask explain` answers from the registry of lints before the
@@ -53,7 +61,7 @@
 //! | `system` | the machine: programs, files, the environment, the clock |
 //! | `finding` | a finding, an exit, a tool's failure, and every lint of the tool's own |
 //! | `context` | what every stage knows before it runs, the change's shape among it |
-//! | `change` | the change read from git, the files each crate reads, what a change affects |
+//! | `change` | the change and a checkout's state read from git, the files each crate reads, what a change affects |
 //! | `stage` | a stage, and what every stage shares to run a tool and read its report |
 //! | `doctor` | each pinned tool and where it is pinned; `cargo xtask doctor` |
 //! | `report` | what a run prints |
@@ -64,7 +72,12 @@
 //! | `ci` | what the workflow asks of the tool; `cargo xtask ci` |
 //! | `release` | the release's stage and checks |
 //! | `stages` | every stage of `verify`, and the list that composes them |
-//! | `args` | the command line; `cargo xtask explain` |
+//! | `args` | the command line, and the commands that are no stage's: `explain`, `semantic`, `land`, `hook` |
+
+#[cfg(not(unix))]
+compile_error!(
+    "The tool `xtask` is built for Unix alone, and this target is not Unix's: it kills a program that runs past its deadline through a process group, with every program that one started. Build it on a Unix system; CI builds it on Linux."
+);
 
 pub mod args;
 pub mod change;

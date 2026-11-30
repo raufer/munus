@@ -10,15 +10,16 @@
 //! `GOVERNANCE.md` says. A fork is not the test: Dependabot's branch is
 //! in the repository, and what counts is who opened the change.
 //!
-//! A draft is refused, and `land` marks nothing ready: whoever accepts a
-//! change does.
+//! A draft is refused, and `land` marks nothing ready: the fifth step of
+//! `CONTRIBUTING.md` says how long a pull request is a draft.
 
 use crate::ci::held;
 use crate::finding::Finding;
 use crate::release::signers::SIGNERS;
 
 use super::github::{Author, Changed, Pull, State};
-use super::{MAIN, RULE, STEPS, refusal};
+use super::places::{self, Pages};
+use super::{LINT, MAIN, RULE, STEPS, refusal};
 
 /// The login that `gh` gives Dependabot, GitHub's own app.
 pub const DEPENDABOT: &str = "app/dependabot";
@@ -33,14 +34,14 @@ pub fn dependabot(author: &Author) -> bool {
 /// Returns the refusal of a pull request that is not open, or not against
 /// `main`.
 #[must_use]
-pub fn open(pull: &Pull) -> Option<Finding> {
+pub fn open(pull: &Pull, pages: &Pages<'_>) -> Option<Finding> {
     let number = pull.number;
     match &pull.state {
         State::Open => {}
         State::Closed | State::Merged | State::Unknown(_) => {
-            return Some(refusal(
-                STEPS,
-                1,
+            return Some(pages.finding(
+                LINT,
+                &places::AGAINST_MAIN,
                 &format!(
                     "The pull request #{number} is `{}`, and only an open one merges",
                     pull.state.said()
@@ -50,9 +51,9 @@ pub fn open(pull: &Pull) -> Option<Finding> {
         }
     }
     (pull.base != MAIN).then(|| {
-        refusal(
-            STEPS,
-            1,
+        pages.finding(
+            LINT,
+            &places::AGAINST_MAIN,
             &format!(
                 "The pull request #{number} is against `{}`, and `land` merges into `{MAIN}` alone",
                 pull.base
@@ -65,7 +66,7 @@ pub fn open(pull: &Pull) -> Option<Finding> {
 /// Returns the refusal of a pull request that neither a code owner, by the
 /// code-owners file whose text is `owners`, nor Dependabot opened.
 #[must_use]
-pub fn author(pull: &Pull, owners: &str) -> Option<Finding> {
+pub fn author(pull: &Pull, owners: &str, pages: &Pages<'_>) -> Option<Finding> {
     let login = &pull.author.login;
     let owner = !pull.author.bot
         && held::owners(owners).iter().any(|owner| {
@@ -74,16 +75,16 @@ pub fn author(pull: &Pull, owners: &str) -> Option<Finding> {
                 .is_some_and(|name| name.eq_ignore_ascii_case(login))
         });
     (!owner && !dependabot(&pull.author)).then(|| {
-        refusal(
-            STEPS,
-            1,
+        pages.finding(
+            LINT,
+            &places::FROM_OUTSIDE,
             &format!(
                 "The pull request #{} is from `{login}`, who is neither a code owner of `{}` nor Dependabot",
                 pull.number,
                 held::OWNERS
             ),
             &format!(
-                "Leave it: a change from a person outside waits for the maintainer before an agent runs or merges it, as the sixth step of `{STEPS}` says."
+                "Leave it: a change from a person outside waits for the maintainer before an agent runs or lands it, as the sixth step of `{STEPS}` says."
             ),
         )
     })
@@ -91,14 +92,14 @@ pub fn author(pull: &Pull, owners: &str) -> Option<Finding> {
 
 /// Returns the refusal of a draft.
 #[must_use]
-pub fn draft(pull: &Pull) -> Option<Finding> {
+pub fn draft(pull: &Pull, pages: &Pages<'_>) -> Option<Finding> {
     pull.draft.then(|| {
-        refusal(
-            STEPS,
-            1,
+        pages.finding(
+            LINT,
+            &places::A_DRAFT,
             &format!("The pull request #{} is a draft", pull.number),
             &format!(
-                "Mark it ready once it has been read and accepted: `gh pr ready {}`.",
+                "Mark it ready once it has been read: `gh pr ready {}`.",
                 pull.number
             ),
         )

@@ -26,8 +26,9 @@
 //!   message does not end with one, as `CONTRIBUTING.md` asks of what an
 //!   agent wrote.
 //!
-//! No check holds what a message says beyond its trailers, and no read
-//! judges it: whoever lands the change writes it after the read.
+//! No check holds what a message says beyond its trailers. `docs/review.md`,
+//! under "What is read", says that no read judges it, and from what whoever
+//! lands the change writes it.
 
 use crate::finding::Finding;
 use crate::known::branch::{KNOWN_FINDING, TEST_CHANGE};

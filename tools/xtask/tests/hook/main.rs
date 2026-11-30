@@ -24,8 +24,12 @@
 #[path = "../verify/fake.rs"]
 mod fake;
 
+#[path = "../land/pages.rs"]
+mod pages;
+
 mod corpus;
 mod host;
+mod reading;
 mod shell;
 mod start;
 mod stop;

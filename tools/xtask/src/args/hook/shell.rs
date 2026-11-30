@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The guard before a shell command: it refuses four typed commands, each
-//! with the page of the tree that states the rule and the move that is
-//! right instead.
+//! as a finding under the id `hook`, at the page of the tree that states the
+//! rule, whose fix is the move that is right instead.
 //!
 //! | Refused | The page that states the rule |
 //! |---|---|
@@ -11,7 +11,10 @@
 //! | an approving review | `GOVERNANCE.md`, "Who merges" |
 //!
 //! Each is a row of `ROWS`: what it reads of a command, what the command
-//! does, the rule and the move.
+//! does, the place of its rule and the move. The place is one of those that
+//! `land`'s refusals stand at too, a page and the page's own words by which
+//! its line is found (`land/places.rs`): a refusal says what the command
+//! does and the move, and restates no sentence of a page.
 //!
 //! **What the guard reads.** It reads the typed text once, by the shell's
 //! tokens: words, with their quotes and substitutions whole; operators;
@@ -19,7 +22,10 @@
 //! judges every one whose first word after its assignments is `git` or
 //! `gh`, as that program reads its options and its refspecs ([`git`],
 //! [`gh`]). It follows the folder only through `cd` to a literal folder,
-//! and the aim only through what is set on that command itself: `-C`,
+//! after the two options that POSIX gives `cd` and that bash and zsh both
+//! take, `-L` and `-P`, alone or in one word; at any other option of `cd`
+//! it stops reading. It follows the aim only through what is set on that
+//! command itself: `-C`,
 //! `--git-dir`, `--work-tree`, `--repo`, and their variables as
 //! assignments of that command, each resolved by one function, `aim`. Any
 //! other first word, a builtin of the shell among them, is a command like
@@ -29,9 +35,14 @@
 //! **Where it stops reading.** At a parenthesis, and at a grammar word of
 //! the shell, which is a word that bash or zsh reserves and that is no
 //! builtin of either, such as `if`, `for`, `{`, `!` and `time`
-//! ([`grammar::WORDS`]). It stops in the same way where it cannot read on,
-//! at a quote or a substitution that never closes. What it read whole
-//! before that place is judged, and the rest of the text passes.
+//! ([`grammar::WORDS`]), where the word is typed plain: in quotes or behind
+//! a backslash it is a command's name to both shells, and is read as one.
+//! It stops in the same way where it cannot read on, at a quote or a
+//! substitution that never closes. What it read whole before that place is
+//! judged, and the rest of the text passes. After an assignment zsh still
+//! reserves such a word and bash does not, so bash runs `time` of
+//! `X=1 time git push --force` as a program: the guard stops there, by the
+//! rule, and that push passes.
 //!
 //! **Its limit.** A line that aims itself elsewhere by `pushd`, or by an
 //! `export` or an assignment on an earlier command, is judged as if it had
@@ -48,9 +59,16 @@
 //! refs that an option such as `--all` names. A command aimed at another
 //! place passes: one typed outside the checkout, or led out of it by `cd`,
 //! with every command after it; `gh` for another repository than
-//! `repository` of the root `Cargo.toml`; and a push to `main` of a remote
+//! `repository` of the root `Cargo.toml`, named as `gh` reads it, by the
+//! last `--repo` or else by `GH_REPO`, an empty one being none; and a push
+//! to `main` of a remote
 //! that is not that repository, such as a fork's. The rule that guards
 //! `main` holds all of those: the guard is no gate.
+//!
+//! **One more bound.** This repository is what the root manifest names, for
+//! the guard as for `land` (`change/checkout.rs`). A `gh` command that
+//! names no repository is taken as aimed here: in a fork, where `gh` itself
+//! would choose among the checkout's remotes, it is refused all the same.
 
 pub mod gh;
 pub mod git;
@@ -59,7 +77,12 @@ pub mod words;
 
 use std::path::{Component, Path, PathBuf};
 
-use crate::args::land::MAIN;
+use crate::args::land::places::{self, Pages, Place};
+use crate::change::checkout::{self, owner_name, repository};
+use crate::changed::MAIN;
+use crate::doctor::programs::REPOSITORY;
+use crate::finding::Finding;
+use crate::finding::lints::Staged;
 use crate::system::System;
 
 use self::words::Word;
@@ -87,38 +110,43 @@ struct Aimed<'a> {
 struct Row {
     /// Returns whether the command is one that the rule refuses.
     reads: fn(&Aimed<'_>) -> bool,
-    /// What such a command does, as a clause.
+    /// What such a command does, as a clause; `{main}` stands for the
+    /// branch's name.
     does: &'static str,
-    /// The page that states the rule, and what it says.
-    rule: &'static str,
-    /// The move that is right instead.
+    /// Where the rule that refuses it stands.
+    place: Place,
+    /// The move that is right instead; `{main}` stands for the branch's
+    /// name.
     the_move: &'static str,
 }
+
+/// The id of every refusal.
+pub const LINT: Staged = Staged::Hook;
 
 /// The refusals, a row each; the first that reads a command refuses it.
 const ROWS: [Row; 4] = [
     Row {
         reads: forces,
         does: "forces a push, which rewrites a branch that has been pushed",
-        rule: "`CONTRIBUTING.md`, in the fifth step of \"How a change is made\", says that such a branch is never rebased or force-pushed, so that every commit a read named is still there.",
-        the_move: "Bring the branch up to date by a merge instead: `git fetch origin main`, `git merge origin/main`, `git push`.",
+        place: places::NEVER_REBASED,
+        the_move: "Bring the branch up to date by a merge instead: `git fetch origin {main}`, `git merge origin/{main}`, `git push`.",
     },
     Row {
         reads: pushes_to_main,
-        does: "pushes to `main`",
-        rule: "`GOVERNANCE.md`, under \"The rule that guards `main`\", says that a change arrives by pull request.",
+        does: "pushes to `{main}`",
+        place: places::BY_PULL_REQUEST,
         the_move: "Put the work on a branch and open a pull request: `git switch -c <branch>`, `git push -u origin <branch>`, `gh pr create --draft --body-file <file>`.",
     },
     Row {
         reads: merges,
         does: "merges a pull request by hand",
-        rule: "The root hub, `AGENTS.md`, says that a change reaches `main` by `cargo xtask land`, which merges what its record names, green and up to date.",
-        the_move: "Run `cargo xtask land <n> --message <file> --check` from a clean checkout of `main`, then without `--check`.",
+        place: places::BY_LAND,
+        the_move: "Run `cargo xtask land <n> --message <file> --check` from a clean checkout of `{main}`, then without `--check`.",
     },
     Row {
         reads: approves,
         does: "approves a review",
-        rule: "`GOVERNANCE.md`, under \"Who merges\", says that an agent approves no review.",
+        place: places::NO_APPROVAL,
         the_move: "Post the record as a comment instead: `gh pr comment <n> --body-file <file>`; `answering.md` of the skill `reviewing` gives its form.",
     },
 ];
@@ -130,14 +158,16 @@ pub fn answer(system: &dyn System, root: &Path, host: Host) -> Reply {
         Ok(typed) => typed,
         Err(why) => return super::unread(Event::Shell, &why),
     };
-    refusal(system, root, Path::new(&typed.cwd), &typed.command).map_or(Reply::Pass, Reply::Agent)
+    refusal(system, root, Path::new(&typed.cwd), &typed.command)
+        .map_or(Reply::Pass, |finding| Reply::Agent(finding.to_string()))
 }
 
-/// Returns the refusal of `typed`, a text about to run in `cwd`: the
-/// command, what it does, the page that states the rule and the move; or
-/// `None` where it passes.
+/// Returns the refusal of `typed`, a text about to run in `cwd`: a finding
+/// at the page that states the rule, which says the command and what it
+/// does, and whose fix is the move; or `None` where it passes. It is a
+/// value for the hook's reply, and never the command's outcome.
 #[must_use]
-pub fn refusal(system: &dyn System, root: &Path, cwd: &Path, typed: &str) -> Option<String> {
+pub fn refusal(system: &dyn System, root: &Path, cwd: &Path, typed: &str) -> Option<Finding> {
     let mut folder = led(root, cwd, &[])?;
     for command in words::commands(typed) {
         let set = command
@@ -151,11 +181,16 @@ pub fn refusal(system: &dyn System, root: &Path, cwd: &Path, typed: &str) -> Opt
             continue;
         };
         if first.text == "cd" {
-            let to = args.iter().find(|word| word.text != "--")?;
+            let own = |word: &&Word| {
+                word.text.len() > 1
+                    && word.text.starts_with('-')
+                    && word.text.chars().skip(1).all(|c| "LP".contains(c))
+            };
+            let to = args.iter().skip_while(own).find(|word| word.text != "--")?;
             folder = led(root, &folder, &[to]).filter(|_| !to.text.starts_with('-'))?;
             continue;
         }
-        if grammar::WORDS.contains(&first.text.as_str()) {
+        if first.plain && grammar::WORDS.contains(&first.text.as_str()) {
             return None;
         }
         let Some(asks) = aim(system, root, &folder, set, first, args) else {
@@ -164,12 +199,11 @@ pub fn refusal(system: &dyn System, root: &Path, cwd: &Path, typed: &str) -> Opt
         let aimed = Aimed { system, root, asks };
         if let Some(row) = ROWS.iter().find(|row| (row.reads)(&aimed)) {
             let shown: Vec<&str> = command.iter().map(|word| word.text.as_str()).collect();
-            return Some(format!(
-                "`{}` {}. {} {}",
-                shown.join(" "),
-                row.does,
-                row.rule,
-                row.the_move
+            return Some(Pages::new(system, root).finding(
+                LINT,
+                &row.place,
+                &format!("`{}` {}", shown.join(" "), row.does.replace("{main}", MAIN)),
+                &row.the_move.replace("{main}", MAIN),
             ));
         }
     }
@@ -195,6 +229,7 @@ fn variable(set: &[Word], name: &str) -> Option<Word> {
             .map(|(_, value)| Word {
                 text: value.to_owned(),
                 fixed: word.fixed,
+                plain: word.plain,
             })
     })
 }
@@ -266,36 +301,13 @@ fn aim<'a>(
             let gh = gh::read(args);
             let named = gh
                 .repository()
-                .or_else(|| variable(set, "GH_REPO").map(|word| word.text));
+                .or_else(|| variable(set, REPOSITORY).map(|word| word.text))
+                .filter(|named| !named.is_empty());
             let here = named.is_none_or(|named| owner_name(&named) == repository(system, root));
             here.then_some(Asks::Github(gh))
         }
         _ => None,
     }
-}
-
-/// Returns `owner/name` of a repository's address, in lower case: its last
-/// two parts, whatever the host and the protocol.
-fn owner_name(address: &str) -> Option<String> {
-    let address = address.trim().trim_end_matches('/');
-    let address = address.strip_suffix(".git").unwrap_or(address);
-    let mut parts = address.rsplit(['/', ':']);
-    let (name, owner) = (parts.next()?, parts.next()?);
-    (!name.is_empty() && !owner.is_empty()).then(|| format!("{owner}/{name}").to_lowercase())
-}
-
-/// Returns `owner/name` of this repository, as `repository` of the root
-/// manifest states it.
-fn repository(system: &dyn System, root: &Path) -> Option<String> {
-    let manifest = system.read(&root.join("Cargo.toml")).ok()?;
-    manifest
-        .lines()
-        .find_map(|line| {
-            line.trim()
-                .strip_prefix("repository = \"")?
-                .strip_suffix('"')
-        })
-        .and_then(owner_name)
 }
 
 /// Returns whether `aimed` is a forced push.
@@ -313,7 +325,7 @@ fn pushes_to_main(aimed: &Aimed<'_>) -> bool {
     let to_main = match git::target(push, MAIN) {
         git::Target::Named => true,
         git::Target::Other => false,
-        git::Target::Head => super::branch(aimed.system, folder).as_deref() == Some(MAIN),
+        git::Target::Head => checkout::branch(aimed.system, folder).as_deref() == Some(MAIN),
     };
     if !to_main {
         return false;

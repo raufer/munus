@@ -10,6 +10,7 @@
 
 use std::path::Path;
 
+use crate::change::checkout;
 use crate::system::System;
 
 use super::super::git;
@@ -19,13 +20,7 @@ use super::COMMAND;
 /// `branch`; `None` where the branch is pushed, and there is none.
 #[must_use]
 pub fn step(system: &dyn System, root: &Path, branch: &str) -> Option<(&'static str, String)> {
-    if git(
-        system,
-        root,
-        &["status", "--porcelain", "--untracked-files=all"],
-    )
-    .is_some()
-    {
+    if checkout::differing(system, root).is_ok_and(|paths| !paths.is_empty()) {
         return Some((
             "commit",
             format!(

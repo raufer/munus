@@ -97,6 +97,16 @@ registered! {
             case: case!("gen/check-stale.txt"),
             shown: None,
         },
+        /// `hook`.
+        Hook => Entry {
+            id: "hook",
+            rule: "The guard before a shell command refuses the typed commands that the table of `tools/xtask/src/args/hook/shell.rs` lists, each as a finding at the page that states its rule.",
+            reason: "so that a rule of landing binds at the moment its command is typed",
+            fix: Fix::Said("Make the move that the finding names, and never another spelling of the command."),
+            held: &["tools/xtask/src/args/hook/shell.rs"],
+            case: "tools/xtask/tests/hook/shell.rs::each_of_the_four_refusals_gives_the_command_what_it_does_the_page_and_the_move",
+            shown: None,
+        },
         /// `jscpd`.
         Jscpd => Entry {
             id: "jscpd",
@@ -120,7 +130,7 @@ registered! {
         /// `land`.
         Land => Entry {
             id: "land",
-            rule: "A pull request merges from a clean checkout of `main` alone, and only when a code owner or Dependabot opened it, it is no draft and leaves the release's signers alone, a record of acceptance names its head, `ci-ok` passed on that commit, it is up to date with `main`, no review thread is open, and the merge's message ends as its commits do.",
+            rule: "A pull request merges by `cargo xtask land` alone, once each check that the text of `tools/xtask/src/args/land.rs` tables has passed, in the table's order.",
             reason: "so that no step of landing rests on memory",
             fix: Fix::Said("Make the move that the finding names, and run `cargo xtask land` again."),
             held: &["tools/xtask/src/args/land.rs", "tools/xtask/src/args/land/github.rs"],

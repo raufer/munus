@@ -24,7 +24,8 @@ use crate::changed::full_id;
 use crate::finding::Finding;
 
 use super::github::{Association, Comment, Pull};
-use super::{STANDARD, refusal};
+use super::places::{self, Pages};
+use super::{LINT, STANDARD};
 
 /// The words that open a record's first line.
 pub const OPENS: &str = "Accepted at ";
@@ -72,7 +73,7 @@ fn names(comment: &Comment) -> Option<&str> {
 
 /// Returns the refusal of a pull request whose head no record names.
 #[must_use]
-pub fn check(pull: &Pull) -> Option<Finding> {
+pub fn check(pull: &Pull, pages: &Pages<'_>) -> Option<Finding> {
     let head = pull.head.as_str();
     let naming: Vec<&Comment> = pull
         .comments
@@ -107,9 +108,9 @@ pub fn check(pull: &Pull) -> Option<Finding> {
             pull.number
         )
     };
-    Some(refusal(
-        STANDARD,
-        1,
+    Some(pages.finding(
+        LINT,
+        &places::THE_RECORD,
         &what,
         &format!(
             "Read what changed since the commit that was accepted, then post a record for the head as a comment of its own, whose first line is `{OPENS}{head}`, as `{STANDARD}` says."

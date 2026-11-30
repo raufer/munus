@@ -148,3 +148,25 @@ fn the_commit_of_main_is_github_s_and_git_is_asked_three_things_of_the_checkout_
         ]
     );
 }
+
+/// The checkout is read by a git that is only asked.
+///
+/// Scenario: the machine on which the pull request merges.
+///
+/// Expected behavior:
+/// - `land` exits 0, having merged;
+/// - each of the three questions it asks git of the checkout is started
+///   with git's optional locks off, so that none writes the index back.
+#[test]
+fn the_checkout_is_read_by_a_git_that_is_only_asked() {
+    let fake = landable();
+
+    let run = run(LAND, &fake);
+
+    assert_eq!(run.exit, Exit::Clean);
+    assert_eq!(git(&fake).len(), 3);
+    assert_eq!(
+        fake.found("git ", "GIT_OPTIONAL_LOCKS"),
+        vec![Some("0".to_owned()); 3]
+    );
+}

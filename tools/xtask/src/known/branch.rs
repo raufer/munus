@@ -17,7 +17,7 @@
 use std::path::Path;
 
 use crate::finding::ToolFailure;
-use crate::system::{Invocation, Output, System};
+use crate::system::{Output, System, ask_git};
 
 /// The trailer that admits an entry of the list.
 pub const KNOWN_FINDING: &str = "Known-Finding";
@@ -262,30 +262,16 @@ pub fn at_base_together(
 
 /// Runs git at `root` and returns what it printed when it succeeded.
 fn git(system: &dyn System, root: &Path, args: &[&str]) -> Result<Output, ToolFailure> {
-    let invocation = Invocation::new("git", args, root);
-    let failed = |said: String| {
-        let command = args.first().copied().unwrap_or_default();
+    ask_git(system, args, root).map_err(|unanswered| {
         ToolFailure::new(
             "git",
-            &format!("`git {command}` failed while the branch was read.{said}"),
+            &unanswered.sentence("the branch was read"),
             &format!(
                 "Run `{}` in the repository to read its error, and correct what stops it; a shallow history needs `git fetch --deepen`.",
-                invocation.short()
+                unanswered.short()
             ),
         )
-    };
-    let output = system.run(&invocation).map_err(|_| failed(String::new()))?;
-    if output.succeeded() {
-        return Ok(output);
-    }
-    // git ends a failure with a hint on its usage; its reason is the line
-    // that opens with `fatal:`.
-    let said = output
-        .stderr
-        .lines()
-        .find(|line| line.starts_with("fatal:"))
-        .map_or_else(|| output.last_words(), str::to_owned);
-    Err(failed(format!(" It printed: {said}")))
+    })
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@ description: >-
   the push, the draft pull request, the read, a red or cancelled ci-ok, a
   branch behind main, review threads, the record, cargo xtask land, the
   walk it starts, and the report. Use when a change is ready to push, when
-  a pull request waits to be merged, when ci-ok is red or was cancelled,
+  a pull request waits to be landed, when ci-ok is red or was cancelled,
   when a branch is behind main, or when cargo xtask land gives a [land]
   finding.
 metadata:
@@ -29,9 +29,9 @@ says what a read, an answer and a record are.
 1. Read the root hub, `CONTRIBUTING.md` and `GOVERNANCE.md`, whole, and the
    hub nearest the files you changed.
 2. Know which part is yours. Whoever wrote a change pushes it, opens its
-   pull request and answers its read. Someone who wrote none of it reads
-   it, and whoever accepts it writes the record and lands it: the sixth
-   step of `CONTRIBUTING.md` says who may do which.
+   pull request and answers its read. To read it, to accept it and to land
+   it are roles: the sixth step of `CONTRIBUTING.md` names them, and says
+   who may hold which.
 3. Load the reference for where the change stands.
 
 ## Which reference
@@ -54,10 +54,11 @@ says, in its rule on `land`, what nothing holds.
 
 A session of Claude Code started in a checkout also runs hooks, which hold
 nothing: each brings a rule of a landing forward to the moment it binds.
-Where one refuses a shell command, it names the page that states the rule
-and the move: make the move, and never another spelling of the command.
-Where one hands back findings at a stop, mend them. The text of
-`tools/xtask/src/args/hook.rs` says what each hook does.
+Where one refuses a shell command, its refusal is a finding under the id
+`hook`, at the page that states the rule, whose fix is the move: make the
+move, and never another spelling of the command. Where one hands back
+findings at a stop, mend them. The text of `tools/xtask/src/args/hook.rs`
+says what each hook does.
 
 ## Commands
 

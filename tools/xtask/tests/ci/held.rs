@@ -105,7 +105,8 @@ fn the_repository_s_code_owners_file_holds_every_held_path() {
 /// Expected behavior:
 /// - the one finding is at line 1 of `.github/CODEOWNERS`, its message
 ///   asserted whole: no line of the file covers the held path `/known.toml`,
-///   so a change to it merges without its owner's review.
+///   so a change to it that someone else opens merges without its owner's
+///   approval.
 #[test]
 fn a_line_taken_out_is_a_finding_that_names_its_path() {
     let found = planted("/known.toml @raufer\n", "");
@@ -114,7 +115,7 @@ fn a_line_taken_out_is_a_finding_that_names_its_path() {
         found,
         [(
             ".github/CODEOWNERS:1".to_owned(),
-            "No line of `.github/CODEOWNERS` covers the held path `/known.toml`, so a change to it merges without its owner's review.".to_owned()
+            "No line of `.github/CODEOWNERS` covers the held path `/known.toml`, so a change to it that someone else opens merges without its owner's approval.".to_owned()
         )]
     );
 }
@@ -128,8 +129,8 @@ fn a_line_taken_out_is_a_finding_that_names_its_path() {
 /// Expected behavior:
 /// - the one finding is at that line, its message asserted whole: no line
 ///   covers the held path `/tools/xtask/`, the line `/tools/xtask/src/` holds
-///   only a part of it, and so a change to it merges without its owner's
-///   review.
+///   only a part of it, and so a change to it that someone else opens merges
+///   without its owner's approval.
 #[test]
 fn a_line_narrowed_to_a_part_is_a_finding_that_names_its_path_at_that_line() {
     let found = planted("/tools/xtask/ @raufer\n", "/tools/xtask/src/ @raufer\n");
@@ -139,7 +140,7 @@ fn a_line_narrowed_to_a_part_is_a_finding_that_names_its_path_at_that_line() {
         found,
         [(
             format!(".github/CODEOWNERS:{at}"),
-            "No line of `.github/CODEOWNERS` covers the held path `/tools/xtask/`, and the line `/tools/xtask/src/` holds only a part of it, so a change to it merges without its owner's review.".to_owned()
+            "No line of `.github/CODEOWNERS` covers the held path `/tools/xtask/`, and the line `/tools/xtask/src/` holds only a part of it, so a change to it that someone else opens merges without its owner's approval.".to_owned()
         )]
     );
 }
@@ -152,7 +153,8 @@ fn a_line_narrowed_to_a_part_is_a_finding_that_names_its_path_at_that_line() {
 /// Expected behavior:
 /// - the one finding is at the second line, its message asserted whole: the
 ///   held path `/deny.toml` is covered last by a line that names no owner, so
-///   a change to it merges without its owner's review.
+///   a change to it that someone else opens merges without its owner's
+///   approval.
 #[test]
 fn a_later_line_that_names_no_owner_takes_the_path_from_its_owner() {
     let found = planted(
@@ -165,7 +167,7 @@ fn a_later_line_that_names_no_owner_takes_the_path_from_its_owner() {
         found,
         [(
             format!(".github/CODEOWNERS:{at}"),
-            "The held path `/deny.toml` is covered last by the line `/deny.toml`, which names no owner, so a change to it merges without its owner's review.".to_owned()
+            "The held path `/deny.toml` is covered last by the line `/deny.toml`, which names no owner, so a change to it that someone else opens merges without its owner's approval.".to_owned()
         )]
     );
 }
@@ -218,7 +220,7 @@ fn reaching(pattern: &str) -> (String, String) {
     (
         format!(".github/CODEOWNERS:{}", last()),
         format!(
-            "The line `{pattern}` comes after the line `/tools/xtask/` that holds `/tools/xtask/`, can match a path inside it, and names fewer of its owners, so a change there merges without their review."
+            "The line `{pattern}` comes after the line `/tools/xtask/` that holds `/tools/xtask/`, can match a path inside it, and names fewer of its owners, so a change there that someone else opens merges without their approval."
         ),
     )
 }
@@ -232,8 +234,8 @@ fn reaching(pattern: &str) -> (String, String) {
 /// Expected behavior:
 /// - each gives one finding, at the last line, its message asserted whole:
 ///   the line comes after the line that holds `/tools/xtask/`, can match a
-///   path inside it, and names fewer of its owners, so a change there merges
-///   without their review.
+///   path inside it, and names fewer of its owners, so a change there that
+///   someone else opens merges without their approval.
 #[test]
 fn a_later_line_under_a_held_folder_with_no_owner_or_another_owner_is_found() {
     let ownerless = appended("/tools/xtask/src/ci/held.rs");
@@ -339,12 +341,13 @@ fn shaped(owners: Option<&str>) -> (Exit, Vec<String>) {
 /// - with the file as committed, it exits 0 and prints nothing;
 /// - with the line taken out, it exits 1 and prints one `[ci]` finding at
 ///   line 1, asserted whole: no line covers `/known.toml`, so a change to it
-///   merges without its owner's review; its fix is to add the line with its
+///   that someone else opens merges without its owner's approval; its fix is
+///   to add the line with its
 ///   owners, as the other held paths have theirs, and it names `HELD` of
 ///   `tools/xtask/src/ci/held.rs`;
 /// - without the file, it exits 1 and prints one `[ci]` finding at line 1,
 ///   asserted whole: `.github/CODEOWNERS` cannot be read, with the reason,
-///   so no held path waits for its owner's review; its fix is to write the
+///   so no held path waits for its owner's approval; its fix is to write the
 ///   file with a line and its owners for each held path of `HELD`.
 #[test]
 fn ci_shape_holds_the_code_owners_file_and_one_it_cannot_read_is_a_finding() {
@@ -357,14 +360,14 @@ fn ci_shape_holds_the_code_owners_file_and_one_it_cannot_read_is_a_finding() {
         (lacking, told),
         (
             Exit::Findings,
-            vec!["[ci] .github/CODEOWNERS:1: No line of `.github/CODEOWNERS` covers the held path `/known.toml`, so a change to it merges without its owner's review. — fix: Add the line `/known.toml` with its owners, as the other held paths have theirs; the held paths are `HELD` of `tools/xtask/src/ci/held.rs`.".to_owned()]
+            vec!["[ci] .github/CODEOWNERS:1: No line of `.github/CODEOWNERS` covers the held path `/known.toml`, so a change to it that someone else opens merges without its owner's approval. — fix: Add the line `/known.toml` with its owners, as the other held paths have theirs; the held paths are `HELD` of `tools/xtask/src/ci/held.rs`.".to_owned()]
         )
     );
     assert_eq!(missing, Exit::Findings);
     assert_eq!(
         said,
         [
-            "[ci] .github/CODEOWNERS:1: The file `.github/CODEOWNERS` cannot be read (No such file or directory), so no held path waits for its owner's review. — fix: Write `.github/CODEOWNERS` with a line, and its owners, for each held path of `HELD` in `tools/xtask/src/ci/held.rs`."
+            "[ci] .github/CODEOWNERS:1: The file `.github/CODEOWNERS` cannot be read (No such file or directory), so no held path waits for its owner's approval. — fix: Write `.github/CODEOWNERS` with a line, and its owners, for each held path of `HELD` in `tools/xtask/src/ci/held.rs`."
         ]
     );
 }

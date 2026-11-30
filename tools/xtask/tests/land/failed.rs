@@ -260,3 +260,42 @@ fn a_command_line_of_land_that_names_no_pull_request_or_no_message_is_refused_wi
     assert!(said[0].contains("`land` is given no pull request's number."));
     assert!(said[5].contains("`--message` is given no file."));
 }
+
+/// A git that does not answer in the checkout is git's failure, in the tool's one sentence.
+///
+/// Scenario: the machine on which the pull request merges, where in turn
+/// `git status` fails with a line that opens with `fatal:`, and no `git`
+/// is on `PATH`.
+///
+/// Expected behavior:
+/// - each exits 2, prints nothing on standard output, and merges nothing;
+/// - the first says what was asked by its first word, what was being read
+///   and git's own line, with the whole command in its fix;
+/// - the second says that the question did not run, and that the program
+///   was not found.
+#[test]
+fn a_git_that_does_not_answer_in_the_checkout_is_git_s_failure_in_the_one_sentence() {
+    let fatal = "fatal: not a git repository (or any of the parent directories): .git\n";
+    let cases = [
+        (
+            "git status",
+            Answer::Exits(128, String::new(), fatal.to_owned()),
+            "tool `git` failed: `git status` failed while the checkout was read. It printed: fatal: not a git repository (or any of the parent directories): .git. — fix: Run `git status --porcelain --untracked-files=all` in the checkout to read its error; `land` runs from a checkout of the repository.",
+        ),
+        (
+            "git rev-parse HEAD",
+            Answer::Missing,
+            "tool `git` failed: `git rev-parse` did not run while the checkout was read. The program `git` was not found on `PATH`. — fix: Run `git rev-parse HEAD` in the checkout to read its error; `land` runs from a checkout of the repository.",
+        ),
+    ];
+    for (asked, answer, line) in cases {
+        let fake = landable().answering(asked, answer);
+
+        let run = run(LAND, &fake);
+
+        assert_eq!(run.exit, Exit::ToolFailed, "{asked}");
+        assert_eq!(run.out, Vec::<String>::new(), "{asked}");
+        assert_eq!(tool_lines(&run.err), [line], "{asked}");
+        assert!(!fake.ran(key::MERGE), "{asked}");
+    }
+}

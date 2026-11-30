@@ -10,7 +10,10 @@
 //! session started in, and no other build folder's; it always exits 0; and
 //! it prints what the tool printed on standard output only where the tool
 //! itself exited 0. Standard error is dropped whole, since the command
-//! replies on standard output alone. So where no tool is there, where the
+//! replies on standard output alone: by a redirection on a group, and never
+//! by `exec`, since where the null device cannot be opened a shell ends at
+//! a failed `exec` with an exit of its own, and passes over a group and
+//! goes on to the line's `exit 0`. So where no tool is there, where the
 //! tool was built before it had `hook`, where it crashes and where it is
 //! being written as it starts, the hook does nothing. A host reads an exit
 //! of 2 as a refusal: a line that passed the tool's exit on would, over a
@@ -168,14 +171,15 @@ impl Host {
     }
 
     /// Returns the line of the settings that answers `event`, in the one
-    /// shape that the module's text states: the shell's standard error is
-    /// closed off first, the tool's reply is kept until the tool has
-    /// exited, and it is printed only after an exit of 0 and only where
-    /// there is one.
+    /// shape that the module's text states: the tool's reply is kept until
+    /// the tool has exited, and it is printed only after an exit of 0 and
+    /// only where there is one; what that group writes on standard error is
+    /// dropped by a redirection on the group; and the line's last word is
+    /// its exit of 0.
     #[must_use]
     pub fn line(self, event: Event) -> String {
         format!(
-            "exec 2>/dev/null; out=$(\"${}/{}/debug/xtask\" hook {} --host {}) && [ -n \"$out\" ] && printf '%s\\n' \"$out\"; exit 0",
+            "{{ out=$(\"${}/{}/debug/xtask\" hook {} --host {}) && [ -n \"$out\" ] && printf '%s\\n' \"$out\"; }} 2>/dev/null; exit 0",
             self.project(),
             TARGET,
             event.word(),

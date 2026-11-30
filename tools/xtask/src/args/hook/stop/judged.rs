@@ -19,6 +19,7 @@
 
 use std::path::Path;
 
+use crate::change::checkout;
 use crate::context::Changed;
 use crate::system::System;
 
@@ -34,7 +35,9 @@ const CHUNK: usize = 500;
 /// holds `paths`; `None` where git cannot give it.
 #[must_use]
 pub fn identity(system: &dyn System, root: &Path, from: &str, paths: &[Changed]) -> Option<String> {
-    let head = git(system, root, &["rev-parse", "HEAD"])?;
+    let head = checkout::head(system, root)
+        .ok()
+        .filter(|head| !head.is_empty())?;
     let kept: Vec<&str> = paths
         .iter()
         .filter(|changed| !changed.deleted)

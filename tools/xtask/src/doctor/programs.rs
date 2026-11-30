@@ -17,6 +17,11 @@ use super::version;
 /// The program that reaches GitHub, as a failure names it.
 pub const GH: &str = "gh";
 
+/// The variable by which `gh` is told the repository, before its own choice
+/// among the checkout's remotes: `land` sets it on every start of `gh`, and
+/// the guard before a shell command reads it on a typed one.
+pub const REPOSITORY: &str = "GH_REPO";
+
 /// How to make `gh` run, as an instruction.
 const INSTALL: &str = "Install `gh`, put it on `PATH`, and sign in with `gh auth login`; `cargo xtask doctor --land` checks that it starts.";
 

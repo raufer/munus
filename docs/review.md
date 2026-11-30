@@ -20,6 +20,8 @@ The change whole, at one commit, which the report names.
 - **Its neighbours:** each caller and each callee of what it changes, in every crate, and each hub above a path it touches.
 - **The rules it is held to:** the hubs, from the root down to each file it changes, and the skills under `.agents/skills/`.
 
+The message of the merge is not among what is read: whoever lands the change writes it after the read, from the commits' messages and the description, which were read, and adds nothing that they do not say.
+
 ## What a finding is
 
 A finding is one thing wrong with the change, the word that `tools/AGENTS.md` owns for what `cargo xtask verify` prints. A read's finding is the reader's own: it carries no lint's id, it names the file and the line, and in place of a fix it says what was expected and what is there. The reader checked it in a file.
@@ -90,6 +92,6 @@ A review thread is a finding in its place: the change's author answers it there,
 
 The record names one commit, and speaks for that commit alone. So a commit added to the change after a read is read too, for what it changed, before a record names it.
 
-A record's first line is `Accepted at`, then the commit's full id as git prints it, forty hexadecimal characters in lower case, alone or in a code span; the rest of the line is free. A change to other prose alone has such a record too, which says that whoever merges it read it. `cargo xtask land` reads that line and nothing else of a record: it merges only where a comment that was never edited, posted by a member or an owner of the repository, names the head so. The line shows that the head has not moved since an account of the project posted the record; it does not show which agent wrote the record, that the read was done, nor that whoever merges the change did not write it.
+A record's first line is `Accepted at`, then the commit's full id as git prints it, forty hexadecimal characters in lower case, alone or in a code span; the rest of the line is free. A change to other prose alone has such a record too, which says that whoever lands it read it. `cargo xtask land` reads that line and nothing else of a record: it merges only where a comment that was never edited, posted by a member or an owner of the repository, names the head so. The line shows that the head has not moved since an account of the project posted the record; it does not show which agent wrote the record, that the read was done, nor that whoever accepted the change and whoever lands it wrote none of it.
 
-The record is a comment, as the step says, and never an edit of the description: an edit of the description starts a run of `ci-ok` again on the same commit and cancels the run in flight, as `.github/workflows/ci.yml` states.
+The record is a comment, as the step says, and never an edit of the description: an edit of the title or the description starts a run of `ci-ok` again on the same commit and cancels the run in flight, as the head of `.github/workflows/ci.yml` states.

@@ -20,9 +20,10 @@ for skills there, and a skill is never written under `.claude/`:
 else, so it sees no skill under `.claude/` in place of the link, and none
 inside a skill's folder.
 
-A skill is a held path, in `HELD` of `tools/xtask/src/ci/held.rs`: a change
-to one waits for its owner's review, and is read as the sixth step of "How
-a change is made", in `CONTRIBUTING.md`, says.
+A skill is a held path, in `HELD` of `tools/xtask/src/ci/held.rs`:
+`GOVERNANCE.md`, under "The rule that guards `main`", says what a path with
+a code owner needs, and the sixth step of "How a change is made", in
+`CONTRIBUTING.md`, how a change to one is accepted.
 
 ## The front matter
 

@@ -15,7 +15,7 @@ The root hub: read it first; the hub nearest the file you change adds to it.
 - **Each test has a time allowance,** so that a slow test is found when it lands. Held by TEST-027.
 - **Ports arrive as one value, and there is no global slot,** so that a test sees every port it uses. Held by PORT-001. A port's fake passes its port's suite; the store has no fake: a test that needs one runs on the embedded store in memory, behind a wrapper that injects faults.
 - **No test is removed, skipped or loosened without a trailer, and every test asserts something and says its scenario,** so that coverage never falls in silence. Held by TEST-016, TEST-017 and TEST-005.
-- **A change reaches `main` by `cargo xtask land`,** which merges what its record names, green and up to date, and refuses the rest with the move that clears it, so that no step of landing rests on memory. What it checks is held by `tools/xtask/tests/land/`.
+- **A change reaches `main` by `cargo xtask land`,** which makes the checks that `tools/xtask/src/args/land.rs` tables and refuses with the move that clears the refusal, so that no step of landing rests on memory. Held by `tools/xtask/tests/land/`.
 - **Nothing prints but the one output,** so that output parses and a log carries no content. Held by OUT-001. An event's name is fixed, and what varies is a field. A log holds ids, counts and states only.
 - **Hubs are `AGENTS.md` files, and no `CLAUDE.md` sits beside one,** because Claude Code then skips the hub beside it.
 - **Every crate, every folder between a crate and the root, and every member has a hub,** written in the change that first puts a file under it. Held by GUIDE-003.
@@ -29,7 +29,7 @@ The root hub: read it first; the hub nearest the file you change adds to it.
 - [`docs/`](docs/AGENTS.md): the one copy of the public prose. It holds the kernel specification, version 6.
 - [`models/`](models/AGENTS.md): the three executable models of the kernel, in Python: the oracle that the code is tested against.
 - [`site/`](site/AGENTS.md): the portal: it publishes `docs/` as a website, with each page's Markdown at its own address.
-- [`tools/`](tools/AGENTS.md): the repository's own tools: `xtask` judges a change, writes the generated files and checks the pinned tools; `replay` replays the kit's vectors.
+- [`tools/`](tools/AGENTS.md): the repository's own tools: `xtask` judges a change, lands it, answers an agent's session, writes the generated files and checks the pinned tools; `replay` replays the kit's vectors.
 <!-- end generated map -->
 
 ## Commands

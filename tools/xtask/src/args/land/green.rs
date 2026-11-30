@@ -42,18 +42,24 @@
 use crate::ci::{CHECK, WORKFLOW};
 use crate::finding::{Finding, ToolFailure};
 
+use super::LINT;
 use super::github::{Conclusion, Event, Github, Job, Pull, Run, Status};
-use super::refusal;
+use super::places::{self, Pages};
 
 /// Returns the refusal of a head on which `ci-ok` has not passed.
 ///
 /// # Errors
 ///
 /// Returns a failure of `gh` when the runs or the jobs cannot be read.
-pub fn check(github: &Github<'_>, pull: &Pull) -> Result<Option<Finding>, ToolFailure> {
+pub fn check(
+    github: &Github<'_>,
+    pull: &Pull,
+    pages: &Pages<'_>,
+) -> Result<Option<Finding>, ToolFailure> {
     let runs = github.runs(&pull.head)?;
     let Some(run) = deciding(&runs) else {
         return Ok(Some(refused(
+            pages,
             pull,
             "has not run on",
             "",
@@ -66,18 +72,20 @@ pub fn check(github: &Github<'_>, pull: &Pull) -> Result<Option<Finding>, ToolFa
     let id = run.id;
     let stands = format!(": the run {id} is `{}`", run.status.said());
     match &run.status {
-        Status::Completed => Ok(judged(pull, run, &github.jobs(id)?)),
+        Status::Completed => Ok(judged(pull, run, &github.jobs(id)?, pages)),
         Status::InProgress
         | Status::Queued
         | Status::Requested
         | Status::Waiting
         | Status::Pending => Ok(Some(refused(
+            pages,
             pull,
             "has not answered yet on",
             &stands,
             &format!("Wait for it: `gh run watch {id}`."),
         ))),
         Status::Unknown(_) => Ok(Some(refused(
+            pages,
             pull,
             "has not answered yet on",
             &format!("{stands}, a status that `land` does not know"),
@@ -132,7 +140,7 @@ fn concluded(conclusion: Option<&Conclusion>) -> String {
 }
 
 /// Returns the refusal of a completed run in which `ci-ok` did not succeed.
-fn judged(pull: &Pull, run: &Run, jobs: &[Job]) -> Option<Finding> {
+fn judged(pull: &Pull, run: &Run, jobs: &[Job], pages: &Pages<'_>) -> Option<Finding> {
     let check = jobs.iter().find(|job| job.name == CHECK);
     if succeeded(check.and_then(|job| job.conclusion.as_ref())) {
         return None;
@@ -140,12 +148,14 @@ fn judged(pull: &Pull, run: &Run, jobs: &[Job]) -> Option<Finding> {
     let id = run.id;
     Some(match &run.conclusion {
         Some(Conclusion::Cancelled) => refused(
+            pages,
             pull,
             "did not pass on",
             &format!(": its latest run, {id}, was cancelled"),
             &format!("Run it again, and wait for it: `gh run rerun {id}`."),
         ),
         Some(Conclusion::Failure) => refused(
+            pages,
             pull,
             "is red on",
             &format!(", in the run {id}"),
@@ -164,6 +174,7 @@ fn judged(pull: &Pull, run: &Run, jobs: &[Job]) -> Option<Finding> {
             | Conclusion::Unknown(_),
         )
         | None => refused(
+            pages,
             pull,
             "did not pass on",
             &format!(
@@ -183,10 +194,10 @@ fn judged(pull: &Pull, run: &Run, jobs: &[Job]) -> Option<Finding> {
 
 /// Returns a refusal at the workflow: `ci-ok`, what it did on the head, and
 /// where.
-fn refused(pull: &Pull, did: &str, wherein: &str, the_move: &str) -> Finding {
-    refusal(
-        WORKFLOW,
-        1,
+fn refused(pages: &Pages<'_>, pull: &Pull, did: &str, wherein: &str, the_move: &str) -> Finding {
+    pages.finding(
+        LINT,
+        &places::THE_CHECK,
         &format!(
             "`{CHECK}` {did} the head `{}` of the pull request #{}{wherein}",
             pull.head, pull.number

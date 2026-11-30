@@ -44,6 +44,9 @@ pub struct Word {
     /// Whether the shell passes the text as it stands: false where the word
     /// holds a substitution or a variable, or opens with `~`.
     pub fixed: bool,
+    /// Whether it was typed with no quote and no backslash: only such a
+    /// word is one that a shell reserves.
+    pub plain: bool,
 }
 
 /// Returns the simple commands of `typed` that were read whole, each as its
@@ -134,7 +137,10 @@ impl Reader<'_> {
             match c {
                 '\\' => match self.next() {
                     Some('\n') | None => {}
-                    Some(kept) => self.put(kept),
+                    Some(kept) => {
+                        self.put(kept);
+                        self.open().plain = false;
+                    }
                 },
                 '\'' => self.single()?,
                 '"' => self.double()?,
@@ -204,6 +210,7 @@ impl Reader<'_> {
         self.frame.word.get_or_insert_with(|| Word {
             text: String::new(),
             fixed: true,
+            plain: true,
         })
     }
 

@@ -80,7 +80,7 @@ fn a_pull_request_that_is_not_open_or_not_against_main_is_refused() {
 /// - each exits 1 with one finding at `CONTRIBUTING.md` that names the
 ///   account and says that it is neither a code owner nor Dependabot, with
 ///   the move in the words of the sixth step: a change from a person outside
-///   waits for the maintainer before an agent runs or merges it;
+///   waits for the maintainer before an agent runs or lands it;
 /// - none is merged.
 #[test]
 fn a_change_that_neither_a_code_owner_nor_dependabot_opened_is_refused_for_the_maintainer() {
@@ -108,7 +108,7 @@ fn a_change_that_neither_a_code_owner_nor_dependabot_opened_is_refused_for_the_m
                 &format!(
                     "The pull request #12 is from `{login}`, who is neither a code owner of `.github/CODEOWNERS` nor Dependabot."
                 ),
-                "Leave it: a change from a person outside waits for the maintainer before an agent runs or merges it, as the sixth step of `CONTRIBUTING.md` says."
+                "Leave it: a change from a person outside waits for the maintainer before an agent runs or lands it, as the sixth step of `CONTRIBUTING.md` says."
             )]
         );
         assert!(!fake.ran(key::MERGE), "{login}");
@@ -149,7 +149,7 @@ fn a_change_that_dependabot_opened_lands_as_a_code_owner_s_does() {
 /// - `land` exits 1;
 /// - it prints one finding at `CONTRIBUTING.md`, under the id `land`, that
 ///   says the pull request is a draft, with the move that marks it ready
-///   once it has been read and accepted;
+///   once it has been read;
 /// - `gh pr ready` is never started, and nothing is merged.
 #[test]
 fn a_draft_is_refused_and_nothing_marks_it_ready() {
@@ -165,7 +165,7 @@ fn a_draft_is_refused_and_nothing_marks_it_ready() {
     assert_eq!(
         run.out,
         [
-            "[land] CONTRIBUTING.md:1: The pull request #12 is a draft. — fix: Mark it ready once it has been read and accepted: `gh pr ready 12`."
+            "[land] CONTRIBUTING.md:1: The pull request #12 is a draft. — fix: Mark it ready once it has been read: `gh pr ready 12`."
         ]
     );
     assert!(!fake.ran("gh pr ready"));

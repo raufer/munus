@@ -10,13 +10,14 @@
 //!   already continued this turn, so that a second stop always ends it; on
 //!   `main`; on a detached head, which a rebase is too; while the index
 //!   holds an unmerged path, as after a merge, a cherry-pick or a popped
-//!   stash that stopped at a conflict, since that tree is not yet one;
+//!   stash that stopped at a conflict, since that tree is not yet one (a
+//!   tree that `git am` left, stopped with no three-way merge, holds no
+//!   unmerged path: it is whole, and is judged);
 //!   where nothing differs from the base; on a tree already judged
 //!   ([`judged`]); and where another stop of the checkout holds the lock.
 //! - **A limit.** The program is run to [`LIMIT`], 90 seconds, and killed
-//!   at it, with every program it started where the system gives a process
-//!   group, so that no build outlives the hook and keeps the build folder's
-//!   lock. The host's own timeout sits above it. A run that was cut says
+//!   at it, with every program it started, so that no build outlives the
+//!   hook and keeps the build folder's lock. The host's own timeout sits above it. A run that was cut says
 //!   nothing of any stage, since `verify` prints its notes at its end.
 //! - **Told to work offline.** The program starts with cargo's, uv's and
 //!   pnpm's offline switches set, and with rustup told to install no
@@ -45,13 +46,14 @@ pub mod next;
 use std::path::Path;
 use std::time::Duration;
 
-use crate::args::land::MAIN;
-use crate::changed::{self, Base};
+use crate::change::checkout;
+use crate::changed::{self, Base, MAIN};
 use crate::context::Change;
+use crate::finding::ToolFailure;
 use crate::system::{Ended, Invocation, Output, System};
 
+use super::built;
 use super::host::{Event, Host, Reply};
-use super::{branch, built, git};
 
 /// How long the lints may run. The slowest one-line change measured on a
 /// warm build folder took 18 seconds, and this is five times that; a cold
@@ -85,11 +87,11 @@ pub fn answer(system: &dyn System, root: &Path, host: Host) -> Reply {
         Ok(true) => return Reply::Pass,
         Err(why) => return super::unread(Event::Stop, &why),
     }
-    let Some(branch) = branch(system, root) else {
+    let Some(branch) = checkout::branch(system, root) else {
         return Reply::Pass;
     };
     // A tree whose index holds an unmerged path is not yet one to judge.
-    if branch == MAIN || git(system, root, &["ls-files", "--unmerged"]).is_some() {
+    if branch == MAIN || checkout::unmerged(system, root).unwrap_or(false) {
         return Reply::Pass;
     }
     let Ok(Change::Known { from, paths, .. }) = changed::read(system, root, &Base::Default) else {
@@ -154,7 +156,7 @@ fn judge(
     let failed: Vec<&str> = output
         .stderr
         .lines()
-        .filter(|line| line.starts_with("tool `"))
+        .filter(|line| ToolFailure::prints(line))
         .collect();
     match (output.code, findings.is_empty()) {
         (Some(0), _) => match next::step(system, root, branch) {

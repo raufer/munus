@@ -29,13 +29,13 @@
 //! ([`host`]); and a tool answers only for the workspace it was built from
 //! ([`built`]), so that a change under review never becomes its reader's
 //! hooks. At a start and before a shell command they start no program but
-//! `git`, and only ask it ([`Invocation::git`]). At a stop they run
+//! `git`, and only ask it ([`ask_git`]). At a stop they run
 //! `cargo xtask verify --fast`, told to work offline, for 90 seconds at
 //! most, and write only where that command writes: the stop gives the
 //! command the checkout's own `target` as its build folder, and the stop's
 //! own two files lie under that folder, where `verify` keeps its own
 //! ([`stop`]). At the limit the command is killed, with every program it
-//! started where the system gives a process group. No hook is a gate.
+//! started. No hook is a gate.
 //!
 //! Left out, each on purpose: a guard on edits of the files that define
 //! `verify`; a check of a plan at the end of planning; the tests a change
@@ -53,7 +53,7 @@ pub mod stop;
 
 use std::path::Path;
 
-use crate::system::{Invocation, System};
+use crate::system::{System, ask_git};
 
 use self::host::{Event, Host, Reply};
 
@@ -130,20 +130,11 @@ fn unread(event: Event, why: &str) -> Reply {
     ))
 }
 
-/// Asks git in `folder`, the one way ([`Invocation::git`]), and returns
-/// what it printed, trimmed, when it succeeded and printed anything.
+/// Asks git in `folder`, the one way ([`ask_git`]), and returns what it
+/// printed, trimmed, when it answered and printed anything: to a hook, a
+/// git that does not answer says nothing.
 fn git(system: &dyn System, folder: &Path, args: &[&str]) -> Option<String> {
-    let output = system.run(&Invocation::git(args, folder)).ok()?;
+    let output = ask_git(system, args, folder).ok()?;
     let said = output.stdout.trim();
-    (output.succeeded() && !said.is_empty()).then(|| said.to_owned())
-}
-
-/// Returns the branch that is checked out in `folder`; none on a detached
-/// head.
-fn branch(system: &dyn System, folder: &Path) -> Option<String> {
-    git(
-        system,
-        folder,
-        &["symbolic-ref", "--quiet", "--short", "HEAD"],
-    )
+    (!said.is_empty()).then(|| said.to_owned())
 }

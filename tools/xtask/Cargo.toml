@@ -2,7 +2,7 @@
 [package]
 name = "xtask"
 version.workspace = true
-description = "The repository's own commands: `cargo xtask verify` judges a change, `cargo xtask gen` writes the generated files, `cargo xtask doctor` checks the pinned tools."
+description = "The repository's own commands: `cargo xtask verify` judges a change, `land` lands it, `hook` answers an agent's session, `gen` writes the generated files, `doctor` checks the pinned tools."
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

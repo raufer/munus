@@ -79,7 +79,7 @@ pub const COMMANDS: &[Listed] = &[
         word: "land",
         takes: "N --message FILE [--check] [--format text|json|github]",
         options: &["--message", "--check", "--format"],
-        does: "Merges the pull request N by squash once its record names its head, `ci-ok` passed on that commit and it is up to date with `main`, or refuses with the move that clears it; `--check` merges nothing.",
+        does: "Merges the pull request N by squash once each check that the text of `tools/xtask/src/args/land.rs` tables has passed, or refuses with the move that clears the refusal; `--check` merges nothing.",
         read: land_options,
     },
     Listed {

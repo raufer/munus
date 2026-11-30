@@ -32,9 +32,11 @@ on:
   # a change to what is walked.
   workflow_dispatch:
 
-# A newer push to a pull request cancels the run it supersedes. A run on
-# `main`, of the schedule or by hand is never cancelled: each run is a group
-# of its own.
+# A newer run of a pull request cancels the run it supersedes: one that a push
+# starts, and one that an edit of the title, the description or the base
+# starts on the same commit, since GitHub sends `edited` for each of the three
+# and the event above takes it. A run on `main`, of the schedule or by hand is
+# never cancelled: each run is a group of its own.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

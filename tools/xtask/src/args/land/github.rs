@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Every start of `gh` that `cargo xtask land` makes, one function a call.
 //!
-//! Each call runs in the checkout's root and names the repository by `gh`'s
-//! own placeholders, `{owner}` and `{repo}`, which `gh` fills from the
-//! checkout's remote: the tool names no repository. A list of GitHub's REST
+//! Each call runs in the checkout's root, and is told this repository on
+//! its start, by [`REPOSITORY`]: the one that `repository` of the root
+//! manifest names ([`checkout::repository`]). So `gh`'s own placeholders,
+//! `{owner}` and `{repo}`, and its commands on a pull request and on a
+//! workflow all go to that repository, whatever the checkout's remotes say
+//! and whatever `GH_REPO` the caller's environment holds: in a fork `land`
+//! does not land in the fork, and it works with no remote. The host is
+//! `gh`'s own choice, which a `GH_HOST` of the caller's still moves, as
+//! `change/checkout.rs` says. The tool names no repository: the tree's
+//! manifest does. A list of GitHub's REST
 //! interface is asked whole, page after page (`--paginate`), and cut by
 //! `gh`'s own `--jq` to one object a line, the fields that decide; so a list
 //! is read whole or the call fails. What each answer is read into is
@@ -23,9 +30,10 @@ pub use kinds::{Association, Conclusion, Event, State, Status};
 
 use std::path::Path;
 
+use crate::change::checkout;
 use crate::changed::full_id;
 use crate::ci::WORKFLOW;
-use crate::doctor::programs::{self, GH};
+use crate::doctor::programs::{self, GH, REPOSITORY};
 use crate::finding::ToolFailure;
 use crate::system::{Invocation, Output, System};
 
@@ -75,9 +83,17 @@ impl<'a> Github<'a> {
         Self { system, root }
     }
 
-    /// Starts `gh` with `args`, and returns what it left.
+    /// Starts `gh` with `args`, told this repository, and returns what it
+    /// left.
     fn start(&self, args: &[&str]) -> Result<(Invocation, Output), ToolFailure> {
-        let invocation = Invocation::new("gh", args, self.root);
+        let repository = checkout::repository(self.system, self.root).ok_or_else(|| {
+            ToolFailure::new(
+                "xtask",
+                "The root `Cargo.toml` states no `repository`, so `land` cannot tell `gh` which repository this is",
+                "State `repository` in the root `Cargo.toml`, as an address whose last two parts are the owner and the name.",
+            )
+        })?;
+        let invocation = Invocation::new("gh", args, self.root).with_env(REPOSITORY, &repository);
         let output = self
             .system
             .run(&invocation)

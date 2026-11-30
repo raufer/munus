@@ -1,4 +1,4 @@
-The repository's own tools: `xtask` judges a change, writes the generated files and checks the pinned tools; `replay` replays the kit's vectors.
+The repository's own tools: `xtask` judges a change, lands it, answers an agent's session, writes the generated files and checks the pinned tools; `replay` replays the kit's vectors.
 Members outside the rows: `xtask` imports nothing of the workspace, `replay` only what `crates/map.toml` lets it, and nothing imports either.
 
 ## Rules
@@ -26,10 +26,10 @@ Members outside the rows: `xtask` imports nothing of the workspace, `replay` onl
 - **Each tool that `verify` runs has one pin, in one home,** so that a laptop and CI run one version. Held by `PIN-001`.
 - **`cargo xtask gen` alone writes the generated files,** so that one command mends a stale one. Held by `gen` and `OUT-003`.
 - **`verify` rewrites no file, and writes into the tree only what `site/.gitignore` names,** so that a run leaves the checkout as it was: all else lives under `<target>/xtask/`.
-- **`replay` follows the kit's page, and holds a run to `../spec/passed.txt`, which a pass leaves only when no vector holds its steps and a commit says why, or its name is held to steps recorded again in place, which the model's tests and the read of the change judge,** so that no pass ends unseen. Held by `replay/tests/` and the stage `replay`.
+- **`replay` follows the kit's page, and holds a run to `../spec/passed.txt`, which a pass leaves only as `../docs/kit.md` says,** so that no pass ends unseen. Held by `replay/tests/` and the stage `replay`.
 - **`cargo xtask ci` makes every decision of `.github/workflows/ci.yml`,** so that each is code with tests. Held by `xtask/tests/ci/` and `ci`.
 - **`cargo xtask semantic` asks perch the rules of `../.perch/rules/` of a pull request's code, reports each break, and judges each rule over its labelled cases in `../.perch/cases/`,** so that no rule is trusted on the model's own confidence; none gates until its owner approves it. Held by `xtask/tests/semantic/`.
-- **`cargo xtask land` runs `main`'s own code and reads a pull request from GitHub alone, through `gh`,** so that no change lands itself; what it refuses is a `land` finding, whose fix is the move. Held by `xtask/tests/land/`; nothing holds that a merge goes by `land`.
+- **`cargo xtask land` runs `main`'s own code and reads a pull request from GitHub alone, through `gh`,** so that no change lands itself; a refusal is a `land` finding. Held by `xtask/tests/land/`; nothing holds that a merge goes by `land`.
 - **`cargo xtask hook` answers an agent's session and always exits `0`,** so that its own failure never reads as a refusal; it holds nothing, and `xtask/src/args/hook.rs` says what it does. Held by `xtask/tests/hook/`.
 - **A message says what happened, and its fix what to do, each in full sentences with identifiers in backticks,** so that a finding needs nothing beside it. No "please", "sorry", "illegal", "bad", "soon", "new" or "currently".
 
@@ -37,7 +37,7 @@ Members outside the rows: `xtask` imports nothing of the workspace, `replay` onl
 
 <!-- begin generated map -->
 - `replay/`: replays the conformance kit's vectors against a driver of three calls.
-- `xtask/`: judges a change to the repository with `cargo xtask verify`, writes every generated file with `cargo xtask gen`, and checks the pinned tools with `cargo xtask doctor`.
+- `xtask/`: judges a change (`cargo xtask verify`), lands it (`land`), answers an agent's session (`hook`), writes every generated file (`gen`) and checks the pinned tools (`doctor`).
 <!-- end generated map -->
 
 ## Language
@@ -46,6 +46,11 @@ Owns:
 
 - **finding**: one thing wrong with a change: a lint's id, a path and a line, what happened, and the fix.
 - **tool failure**: a tool that could not do its work, which is never the change's fault.
+- **move**: what clears a refusal: a `land` or `hook` finding's fix.
+- **hook**: the tool's answer to one event of an agent's session.
+- **host**: the program that runs an agent's session.
+- **event**: a moment of a session that a hook answers.
+- **guard**: the hook before a shell command.
 - **stage**: one part of `verify`, a lint or a run of tests.
 - **outcome**: what a stage or a run found, and which tools failed.
 - **note**: a line on standard error that moves no exit code.

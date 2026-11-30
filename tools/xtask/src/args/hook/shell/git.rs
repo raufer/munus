@@ -11,6 +11,13 @@
 //! holds one option more, `--shallow-file`, which git 2.50 reads with the
 //! next word as its value and gives neither on its page nor in its usage.
 //!
+//! **A bound.** An own option that `VALUED` does not hold is read as one
+//! that takes no value, and git itself may refuse it: `--shallow-file=x`,
+//! `-C.`, an option git does not have, and `--end-of-options` before the
+//! command each end git 2.50 with its usage. The guard refuses the push
+//! behind them all the same: a wrong refusal of a line that does nothing,
+//! and never a miss, while `VALUED` is whole.
+//!
 //! The options of `git push` are read as git's reader of options reads
 //! them. `PUSH` is the table that `git push -h` prints with git 2.50, each
 //! long option with what it takes. A long option may be cut short to any
@@ -158,6 +165,7 @@ pub fn read(args: &[Word]) -> Option<Git<'_>> {
             Some(value) => Some(Word {
                 text: value.to_owned(),
                 fixed: word.fixed,
+                plain: word.plain,
             }),
             None => {
                 at += 1;
@@ -354,6 +362,7 @@ mod tests {
             .map(|text| Word {
                 text: text.to_owned(),
                 fixed: true,
+                plain: true,
             })
             .collect()
     }

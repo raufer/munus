@@ -9,6 +9,10 @@
 #                        `CARGO_TARGET_DIR` names a folder that holds a
 #                        program in the tool's place, since a line reads the
 #                        checkout's own `target` and no other build folder
+#   where the null       each line exits 0 and prints nothing, run with that
+#   device cannot be     device's path replaced by one that no folder holds:
+#   opened               its redirection stands on a group, which a shell
+#                        passes over, where a failed `exec` would end it
 #   with a tool that     each line exits 0 and prints nothing, over a program
 #   fails                in the tool's place that prints words and exits 2,
 #                        as a tool built before it had `hook` does: a line
@@ -18,7 +22,8 @@
 #                        nothing; a payload that is no JSON is a line for
 #                        the person; every line exits 0
 #
-# Every line, in every case, writes nothing on standard error.
+# Every line, in every case but that of the null device, writes nothing on
+# standard error; there the shell itself says that it could not open it.
 #
 # No test of the tool may start a program, so this script is what runs the
 # lines; the tests of `tools/xtask/tests/hook/` hold their text. It starts no
@@ -35,12 +40,17 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 mkdir "$scratch/empty"
 status=0
+# The path that stands for the null device in a line, where a case gives one.
+unopened=
 
 # Runs the line of the event $1 with the payload $2, for a session started in
 # the folder $3; what it printed is in `$printed`, to the last newline.
 run() {
   local event=$1 payload=$2 project=$3 line code=0
   line=$(jq -er --arg event "$event" '.hooks[$event][0].hooks[0].command' "$settings")
+  if [ -n "$unopened" ]; then
+    line=${line//\/dev\/null/$unopened}
+  fi
   printf '%s' "$payload" | CLAUDE_PROJECT_DIR="$project" sh -c "$line" > "$scratch/out" 2> "$scratch/err" || code=$?
   printed=$(cat "$scratch/out"; printf .)
   printed=${printed%.}
@@ -48,7 +58,7 @@ run() {
     echo "the line of $event exited $code, and a hook's line always exits 0" >&2
     status=1
   fi
-  if [ -s "$scratch/err" ]; then
+  if [ -z "$unopened" ] && [ -s "$scratch/err" ]; then
     echo "the line of $event wrote on standard error, and a hook's line writes nothing there: $(cat "$scratch/err")" >&2
     status=1
   fi
@@ -91,6 +101,15 @@ for named in "no build folder named" "another build folder named"; do
   export CARGO_TARGET_DIR="$scratch/other"
 done
 unset CARGO_TARGET_DIR
+
+# Where the null device cannot be opened each line still exits 0 and prints
+# nothing.
+unopened="$scratch/no-such-folder/null"
+for event in SessionStart PreToolUse Stop; do
+  run "$event" '{}' "$scratch/empty"
+  expect "the line of $event, where the null device cannot be opened" ""
+done
+unopened=
 
 # With a program in the tool's place that fails, as a tool built before it had
 # `hook` does, each line does nothing: it passes on neither the program's

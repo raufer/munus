@@ -1,9 +1,10 @@
 # From a pull request that has been read to `main`
 
-How whoever accepts a change lands it: what to settle first, the record,
-the merge's message, `cargo xtask land`, the walk it may start, and the
-report. This file states no rule. The sixth step of "How a change is made",
-in `CONTRIBUTING.md`, says when a change is accepted and who may merge it;
+How a change that has been read reaches `main`: what to settle first, the
+record, the merge's message, `cargo xtask land`, the walk it may start, and
+the report. This file states no rule. The sixth step of "How a change is
+made", in `CONTRIBUTING.md`, says when a change is accepted and who may
+land it;
 `docs/review.md` says what the record is and who resolves a thread;
 `GOVERNANCE.md` says what guards `main` and who merges; the root hub says
 that a change reaches `main` by `cargo xtask land`.
@@ -11,9 +12,9 @@ that a change reaches `main` by `cargo xtask land`.
 ## Whose change it is
 
 `land` merges a change that a code owner or Dependabot opened, and leaves
-any other. The last sentences of the sixth step of `CONTRIBUTING.md` say
-what a change from a person outside waits for, and how Dependabot's is
-accepted.
+any other. The last items of the sixth step of `CONTRIBUTING.md` say how
+Dependabot's is accepted, and what a change from a person outside waits
+for.
 
 ## A change that Dependabot opens
 
@@ -21,8 +22,10 @@ It is read and accepted as the sixth step says, by the skill `reviewing`,
 and then landed as any other. Nobody of the project wrote its branch, so:
 
 - **Behind `main`, or a conflict.** The fifth step of `CONTRIBUTING.md` says
-  how any pushed branch is brought up to date, and it holds of this one. In
-  a clone for this, never the checkout you land from:
+  how any pushed branch is brought up to date, and it holds of this one.
+  The sixth step says what a merge of `main` is to the change, with a
+  conflict and with none. In a clone for this, never the checkout you land
+  from:
 
   ```sh
   gh pr checkout <n>          # its branch
@@ -31,10 +34,18 @@ and then landed as any other. Nobody of the project wrote its branch, so:
   git push
   ```
 
+  Where git makes the merge with no conflict, leave its commit's message as
+  git writes it, with no `Co-Authored-By` line: the sixth step's sentence on
+  a merge of `main` says why such a commit carries none, and `land` asks the
+  merge's message to end with that line wherever a commit of the pull
+  request carries one. Where you resolve a conflict, the same sentence says
+  what that makes of you, and the table of "Who answers for a contribution",
+  in `CONTRIBUTING.md`, gives the line that your commit then ends with.
+
 - **A mend,** where `ci-ok` is red on it, is a commit of its own pushed to
   the same branch, in the form that "Who answers for a contribution" gives
   for whoever writes it. Whoever writes a mend wrote a part of the change:
-  the sixth step says who may then merge it.
+  the sixth step says who may then read it, accept it and land it.
 - **The head moved since the read,** by your push or by anyone's: the record
   names the old head, `land` refuses, and what moved is read before a record
   names the new head, as `docs/review.md` says of any commit added after a
@@ -65,15 +76,15 @@ own file and line.
 
 ## The title, ready, the record
 
-In this order, since the first starts `ci-ok` again:
+The last steps before `land`, in their one order, since the first starts
+`ci-ok` again:
 
 1. **The title.** `land` makes the merge's subject of the pull request's
    title and its number. Where the title is not a commit's title, correct
-   it now, before the record and before the last wait for `ci-ok`:
-   `.github/workflows/ci.yml` runs again when a pull request is edited, its
-   title as well as its description, and cancels the run in flight. A title
-   corrected after `ci-ok` passed leaves the head with a run still going,
-   and `land` refuses until it ends.
+   it now, before the record and before the last wait for `ci-ok`: the head
+   of `.github/workflows/ci.yml` says what an edit of a title does to a
+   run. A title corrected after `ci-ok` passed leaves the head with a run
+   still going, and `land` refuses until it ends.
 
    ```sh
    gh pr edit <n> --title '<a commit's title>'
@@ -94,11 +105,10 @@ In this order, since the first starts `ci-ok` again:
 ## The merge's message
 
 The pull request is squashed, so its one message is all of the change's
-words that reach the history of `main`. Whoever lands writes it, after the
-read, and no check holds what it says beyond its trailers, as the text of
-`tools/xtask/src/args/land/message.rs` says. So write it from what was
-read: the commits' messages and the description. Say what the change is and
-why, as the tree is written, and add nothing that they do not say.
+words that reach the history of `main`. `docs/review.md`, under "What is
+read", says who writes it, when, and from what. No check holds what it says
+beyond its trailers, as the text of `tools/xtask/src/args/land/message.rs`
+says. Say what the change is and why, as the tree is written.
 
 Put it in a file outside the checkout, since `land` runs only from a
 checkout that holds nothing but `main`. The same text says what `land` does

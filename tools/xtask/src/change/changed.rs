@@ -8,16 +8,18 @@
 //! stage runs: more than a change needs, never less. `--base` there is refused,
 //! since the comparison it asks for cannot be made.
 //!
-//! git is started one way alone, [`Invocation::git`], which only asks.
+//! git is asked one way alone ([`ask_git`]), and a git that does not
+//! answer is said in the tool's one sentence.
 
 use std::path::Path;
 
 use crate::context::{Change, Changed, Context};
 use crate::finding::ToolFailure;
-use crate::system::{Invocation, Output, RunError, System};
+use crate::system::{Invocation, Output, RunError, System, Unanswered, ask_git};
 
-/// The bases tried in order when `--base` is not given.
-const DEFAULT_BASES: [&str; 2] = ["origin/main", "main"];
+/// The branch that a change is measured against and merges into: its one
+/// home, for `verify`, `land` and the hooks.
+pub const MAIN: &str = "main";
 
 /// Names the base the command line asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,13 +81,10 @@ pub fn read(system: &dyn System, root: &Path, base: &Base) -> Result<Change, Too
             paths,
         });
     };
-    let merge_base = Invocation::git(&["merge-base", &sha, "HEAD"], root);
-    let from = match system.run(&merge_base) {
-        Ok(output) if output.succeeded() => output.stdout.trim().to_owned(),
-        // Unrelated histories have no merge base; the base itself is then
-        // what the change is measured from.
-        Ok(_) | Err(_) => sha,
-    };
+    // Unrelated histories have no merge base; the base itself is then what
+    // the change is measured from.
+    let from = ask_git(system, &["merge-base", &sha, "HEAD"], root)
+        .map_or(sha, |output| output.stdout.trim().to_owned());
     let tracked = run_git(
         system,
         root,
@@ -157,9 +156,9 @@ fn named(
 /// The first default base that names a commit, with its commit; `HEAD` when
 /// neither exists; none in a repository with no commit.
 fn default_base(system: &dyn System, root: &Path) -> Result<Option<(String, String)>, ToolFailure> {
-    for name in DEFAULT_BASES.iter().chain(&["HEAD"]) {
-        if let Some(sha) = commit(system, root, name)? {
-            return Ok(Some(((*name).to_owned(), sha)));
+    for name in [format!("origin/{MAIN}"), MAIN.to_owned(), "HEAD".to_owned()] {
+        if let Some(sha) = commit(system, root, &name)? {
+            return Ok(Some((name, sha)));
         }
     }
     Ok(None)
@@ -168,36 +167,25 @@ fn default_base(system: &dyn System, root: &Path) -> Result<Option<(String, Stri
 /// The commit that `name` names, if any.
 fn commit(system: &dyn System, root: &Path, name: &str) -> Result<Option<String>, ToolFailure> {
     let asked = format!("{name}^{{commit}}");
-    let output = system
-        .run(&Invocation::git(
-            &["rev-parse", "--verify", "--quiet", &asked],
-            root,
-        ))
-        .map_err(|_| git_failed("rev-parse", None))?;
-    Ok(output.succeeded().then(|| output.stdout.trim().to_owned()))
-}
-
-fn run_git(system: &dyn System, root: &Path, args: &[&str]) -> Result<Output, ToolFailure> {
-    let command = args.first().copied().unwrap_or_default();
-    let output = system
-        .run(&Invocation::git(args, root))
-        .map_err(|_| git_failed(command, None))?;
-    if output.succeeded() {
-        Ok(output)
-    } else {
-        Err(git_failed(command, Some(&output)))
+    match ask_git(system, &["rev-parse", "--verify", "--quiet", &asked], root) {
+        Ok(output) => Ok(Some(output.stdout.trim().to_owned())),
+        // git ran, and the name is no commit's.
+        Err(Unanswered { left: Ok(_), .. }) => Ok(None),
+        Err(unanswered) => Err(git_failed(&unanswered)),
     }
 }
 
-fn git_failed(command: &str, output: Option<&Output>) -> ToolFailure {
-    let said = output.map_or_else(String::new, |output| {
-        format!(" It printed: {}", output.last_words())
-    });
+fn run_git(system: &dyn System, root: &Path, args: &[&str]) -> Result<Output, ToolFailure> {
+    ask_git(system, args, root).map_err(|unanswered| git_failed(&unanswered))
+}
+
+fn git_failed(unanswered: &Unanswered) -> ToolFailure {
     ToolFailure::new(
         "git",
-        &format!("`git {command}` failed while the changed set was read.{said}"),
+        &unanswered.sentence("the changed set was read"),
         &format!(
-            "Run `git {command}` in the repository to read its error, and correct what stops it."
+            "Run `git {}` in the repository to read its error, and correct what stops it.",
+            unanswered.command()
         ),
     )
 }
@@ -236,20 +224,15 @@ pub fn judged(context: &Context, system: &dyn System) -> Vec<String> {
 /// Every file that git tracks, or would track, at the root; none outside a
 /// git repository.
 fn tracked(context: &Context, system: &dyn System) -> Vec<String> {
-    let invocation = Invocation::git(
-        &[
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-        ],
-        &context.root,
-    );
-    system
-        .run(&invocation)
+    let asked = [
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+    ];
+    ask_git(system, &asked, &context.root)
         .ok()
-        .filter(Output::succeeded)
         .map_or_default(|output| {
             untracked(&output.stdout)
                 .into_iter()

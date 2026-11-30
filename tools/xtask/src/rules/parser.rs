@@ -122,7 +122,7 @@ pub fn findings(context: &Context, system: &dyn System) -> Vec<Finding> {
 /// a git repository. `git check-ignore` exits 1 when it matches nothing.
 fn git(context: &Context, system: &dyn System, args: &[&str]) -> String {
     system
-        .run(&Invocation::new("git", args, &context.root))
+        .run(&Invocation::git(args, &context.root))
         .ok()
         .filter(|output| matches!(output.code, Some(0 | 1)))
         .map_or_default(|output| output.stdout)

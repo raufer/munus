@@ -36,7 +36,7 @@ The crates that a release publishes, and which carry the program's version and w
 
 ## Build
 
-`cargo xtask verify` judges a change. It checks the format, the compiler's and Clippy's lints, the documentation and every file's licence, and runs the Rust tests, the doc tests and each model's tests, each only as far as the change against `main` (or `--base REF`) affects it; outside a git repository it runs everything. It exits 0 when it finds nothing, 1 with one finding a line, and 2 when a tool that it runs has failed. It needs [cargo-nextest](https://nexte.st) and [uv](https://docs.astral.sh/uv/), at the versions that `cargo xtask doctor` checks.
+`cargo xtask verify` judges a change. It checks the format, the compiler's and Clippy's lints, the documentation and every file's licence, and runs the Rust tests, the doc tests and each model's tests, each only as far as the change against `main` (or `--base REF`) affects it; outside a git repository it runs everything. It exits 0 when it finds nothing, 1 with one finding a line, and 2 when a tool that it runs has failed. It needs [cargo-nextest](https://nexte.st) and [uv](https://docs.astral.sh/uv/), at the versions that `cargo xtask doctor` checks. The tool is built for Unix: CI runs it on Linux, and a build of it for a system that is not Unix's stops with a sentence that says so.
 
 ```sh
 cargo build --workspace   # the product's crates and the tools

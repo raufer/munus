@@ -157,6 +157,17 @@ pub struct ToolFailure {
 }
 
 impl ToolFailure {
+    /// The words that open the line a tool's failure prints: the one home of
+    /// them, for what prints the line and for what finds it among others.
+    pub const OPENS: &str = "tool `";
+
+    /// Returns whether `line` is one that a tool's failure prints, by how it
+    /// opens.
+    #[must_use]
+    pub fn prints(line: &str) -> bool {
+        line.starts_with(Self::OPENS)
+    }
+
     /// Returns a tool's failure, with `message` and `fix` made full sentences.
     #[must_use]
     pub fn new(tool: &str, message: &str, fix: &str) -> Self {
@@ -172,8 +183,11 @@ impl fmt::Display for ToolFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             formatter,
-            "tool `{}` failed: {}{FIX}{}",
-            self.tool, self.message, self.fix
+            "{}{}` failed: {}{FIX}{}",
+            Self::OPENS,
+            self.tool,
+            self.message,
+            self.fix
         )
     }
 }
@@ -371,6 +385,25 @@ mod tests {
             failure().to_string(),
             "tool `uv` failed: The program was not found. — fix: Install `uv`."
         );
+    }
+
+    /// A line is a failed tool's exactly where it opens as one prints.
+    ///
+    /// Scenario: the line that the failure of the tool `uv` prints, a
+    /// finding's line that names a tool in its words, and a note.
+    ///
+    /// Expected behavior:
+    /// - the first is a failed tool's line;
+    /// - the other two are not.
+    #[test]
+    fn a_line_is_a_failed_tool_s_exactly_where_it_opens_as_one_prints() {
+        assert!(ToolFailure::prints(&failure().to_string()));
+        assert!(!ToolFailure::prints(
+            "[pin] Cargo.toml:1: The tool `uv` has no pin. — fix: Pin it."
+        ));
+        assert!(!ToolFailure::prints(
+            "note: `reuse` ran in 0.00 s, with 0 finding(s) and 1 failed tool(s)."
+        ));
     }
 
     /// An outcome with no finding and no tool failure is clean.
