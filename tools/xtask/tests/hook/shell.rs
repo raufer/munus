@@ -11,6 +11,8 @@ use xtask::finding::Exit;
 use crate::fake::exits;
 use crate::{Machine, denied, hook, pages, typed, typed_in};
 
+mod branch;
+
 /// What each refusal says its command does.
 pub(crate) const FORCES: &str = "forces a push, which rewrites a branch that has been pushed";
 const TO_MAIN: &str = "pushes to `main`";
