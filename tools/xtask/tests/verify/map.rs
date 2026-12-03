@@ -8,6 +8,7 @@
 mod declared;
 mod modules;
 mod order;
+mod programs;
 mod version;
 
 use xtask::finding::Exit;
@@ -166,21 +167,24 @@ fn map_002_the_tools_import_only_what_the_map_lists_and_nothing_imports_them() {
 }
 
 /// `MAP-002`: what a tool's map lists for its tests alone, its tests may import, and its library
-/// never.
+/// and its build script never.
 ///
 /// Scenario: a planted workspace made from the tools' case, in which the tool `replay`, whose
-/// map lists `store-embedded` for its tests alone, depends on `store-embedded` in its library
-/// and in its tests.
+/// map lists `store-embedded` for its tests alone, depends on `store-embedded` in its library,
+/// in its tests and in its build script.
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1;
-/// - it gives one `MAP-002` finding, at the library's dependency,
-///   `tools/replay/Cargo.toml:14`, and none at the tests'.
+/// - it gives two `MAP-002` findings, at the library's dependency,
+///   `tools/replay/Cargo.toml:14`, and at the build script's, line 20; none at the tests'.
 #[test]
 fn map_002_what_a_tool_s_map_lists_for_its_tests_its_tests_alone_import() {
     assert_eq!(
         replayed(include_str!("cases/map/map-002-tests-alone.txt")),
-        ["[MAP-002] tools/replay/Cargo.toml:14"]
+        [
+            "[MAP-002] tools/replay/Cargo.toml:14",
+            "[MAP-002] tools/replay/Cargo.toml:20",
+        ]
     );
 }
 

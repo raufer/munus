@@ -17,9 +17,11 @@
 //!    dependencies too.
 //! 7. `MAP-001`: a crate imports what its row or its layer may not.
 //!
-//! A dependency for tests is judged as a normal one, with two additions: a
-//! context's fakes and suites, and the exception of `MAP-007`. A dependency of
-//! the build script is judged as a normal one. A fake or a suite is a crate of
+//! A dependency for tests is judged as a normal one, with three additions: a
+//! context's fakes and suites, the exception of `MAP-007`, and what a tool's
+//! map lists for its tests alone, so long as none of the tool's examples and
+//! benches names it. A dependency of the build script is judged as a normal
+//! one. A fake or a suite is a crate of
 //! a layer with `test_suffixes`, named with one of them.
 //!
 //! A dependency is matched to a member by its folder, and by its package's
@@ -28,8 +30,11 @@
 
 mod tools;
 
+use std::collections::BTreeMap;
+
 use crate::finding::lints::House;
 use crate::map::place::Place;
+use crate::map::programs::Mention;
 use crate::map::table::{Imports, Table, joined, quoted};
 use crate::map::workspace::{Dependency, Member, Section, word};
 use tools::tools;
@@ -54,6 +59,10 @@ pub struct Placed<'w> {
     pub member: &'w Member,
     /// Its place.
     pub place: Place,
+    /// Where its examples and benches name a dependency of its tests, by the
+    /// name its code gives it; read for a tool whose map lists crates for its
+    /// tests alone ([`programs`](crate::map::programs)).
+    pub named: BTreeMap<String, Mention>,
 }
 
 /// Holds one broken rule: its id, what happened and what to do.
@@ -108,7 +117,7 @@ pub fn judge(
         });
     }
     for verdict in [
-        tools(table, from, to, dependency.section),
+        tools(table, from, to, dependency),
         hosts_alone(table, from, to, dependency),
     ] {
         match verdict {
@@ -176,7 +185,7 @@ fn example_beside(
     {
         return None;
     }
-    let target = from.member.examples_and_benches.first()?;
+    let target = &from.member.examples_and_benches.first()?.named;
     let (a, b) = (&from.member.word, &to.member.word);
     Some(Breach {
         lint: TESTS_ALONE,
@@ -238,7 +247,12 @@ fn hosts_alone(
         .map_or_else(Vec::new, |rule| rule.tests_of.clone());
     let excepted = dependency.section == Section::Tests && reaches(&from.place, &tests_of);
     if excepted {
-        return match from.member.examples_and_benches.first() {
+        return match from
+            .member
+            .examples_and_benches
+            .first()
+            .map(|program| &program.named)
+        {
             None => Verdict::Holds,
             Some(target) => Verdict::Breaks(Breach {
                 lint: HOSTS_ALONE,

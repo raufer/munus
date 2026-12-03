@@ -113,7 +113,8 @@ tests_of = ["plane.application", "plane.api", "search"]
 
 # The members outside the rows, in `tools/<name>`. Nothing imports either.
 # `tests_may_import` names what a tool's tests alone may import, and never its
-# library or a program of it.
+# library or a program of it: Cargo gives an example or a bench the tests'
+# dependencies, so MAP-002 reads them and refuses one that names such a crate.
 
 [tool.xtask]
 may_import = []

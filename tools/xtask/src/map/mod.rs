@@ -9,7 +9,8 @@
 //! entries of `members` in the root `Cargo.toml`, and the crates on disk
 //! ([`workspace`]). A crate's folder gives its place ([`place`]), and each
 //! declared dependency is judged against the places of both crates
-//! ([`judge`]):
+//! ([`judge`]); and the source of a tool's examples and benches is read for
+//! the crates that its map lists for its tests alone ([`programs`]):
 //!
 //! | Id | Rule |
 //! |---|---|
@@ -34,6 +35,7 @@ pub mod check;
 pub mod judge;
 pub mod modules;
 pub mod place;
+pub mod programs;
 pub mod read;
 mod reader;
 pub mod table;
@@ -189,7 +191,12 @@ impl Workspace {
             let (found, misplaced) = place::locate(table, member);
             outcome.findings.extend(misplaced);
             if let Some(place) = found {
-                placed.push(Placed { member, place });
+                let named = programs::named(table, member, &place, &context.root, system);
+                placed.push(Placed {
+                    member,
+                    place,
+                    named,
+                });
             }
         }
         let mut manifests = BTreeMap::new();

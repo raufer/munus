@@ -91,9 +91,18 @@ pub struct Member {
     pub manifest: String,
     /// The dependencies its manifest declares.
     pub dependencies: Vec<Dependency>,
-    /// Its examples and benches, each as a reader names it, such as
-    /// ``example `serve` ``.
-    pub examples_and_benches: Vec<String>,
+    /// Its examples and benches.
+    pub examples_and_benches: Vec<Program>,
+}
+
+/// Holds one example or bench of a member.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Program {
+    /// The program as a reader names it, such as ``example `serve` ``.
+    pub named: String,
+    /// Its root file, from the root: where `cargo metadata` puts it, or else
+    /// where Cargo looks for it, `examples/<name>.rs` or `benches/<name>.rs`.
+    pub file: String,
 }
 
 /// Reads the members from what `cargo metadata --no-deps` printed.
@@ -129,9 +138,17 @@ fn member(package: &Value, root: &Path) -> Result<Member, String> {
     let mut examples_and_benches = Vec::new();
     for target in list_at(package, "targets")? {
         let kinds = list_at(target, "kind")?;
-        for kind in ["example", "bench"] {
+        for (kind, folder_of_kind) in [("example", "examples"), ("bench", "benches")] {
             if kinds.iter().any(|found| found.as_str() == Some(kind)) {
-                examples_and_benches.push(format!("{kind} `{}`", text_at(target, "name")?));
+                let name = text_at(target, "name")?;
+                let file = target.get("src_path").and_then(Value::as_str).map_or_else(
+                    || format!("{folder}/{folder_of_kind}/{name}.rs"),
+                    |path| relative(path, root),
+                );
+                examples_and_benches.push(Program {
+                    named: format!("{kind} `{name}`"),
+                    file,
+                });
             }
         }
     }
@@ -461,7 +478,9 @@ mod tests {
     ///
     /// Expected behavior:
     /// - the crate's folder is `crates/utils/egress`;
-    /// - its examples and benches are ``example `ex` `` alone;
+    /// - its examples and benches are ``example `ex` `` alone, at
+    ///   `examples/ex.rs` of its folder, where Cargo looks with no
+    ///   `src_path`;
     /// - its dependencies are, in order, `wire` of its tests from
     ///   `crates/wire`, `w2` of its build from `crates/wire`, and `memchr` with
     ///   no folder.
@@ -476,7 +495,15 @@ mod tests {
         let read = members(text, Path::new("/r")).expect("the metadata is whole");
 
         assert_eq!(read[0].folder, "crates/utils/egress");
-        assert_eq!(read[0].examples_and_benches, ["example `ex`"]);
+        let programs: Vec<(&str, &str)> = read[0]
+            .examples_and_benches
+            .iter()
+            .map(|program| (program.named.as_str(), program.file.as_str()))
+            .collect();
+        assert_eq!(
+            programs,
+            [("example `ex`", "crates/utils/egress/examples/ex.rs")]
+        );
         let sections: Vec<(Section, &str, Option<&str>)> = read[0]
             .dependencies
             .iter()
