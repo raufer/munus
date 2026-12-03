@@ -5226,6 +5226,13 @@
   }
  },
  {
+  "test": "tests/test_selections.py::test_two_plans_of_one_author_that_end_for_different_reasons_each_carry_their_own_code",
+  "status": "recorded",
+  "vectors": {
+   "test_selections__test_two_plans_of_one_author_that_end_for_different_reasons_each_carry_their_own_code": 14
+  }
+ },
+ {
   "test": "tests/test_selections.py::test_two_plans_that_differ_only_in_what_else_they_state_are_two_plans",
   "status": "recorded",
   "vectors": {

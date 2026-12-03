@@ -544,6 +544,40 @@ def test_an_apply_of_a_plan_that_ended_at_its_pass_carries_the_code_it_ended_wit
         ("plan_ended", "copies_on_a_selection", "ended")
 
 
+def test_two_plans_of_one_author_that_end_for_different_reasons_each_carry_their_own_code():
+    """Two plans of one author that end for different reasons each keep the code they ended with: an `apply` of each
+    is refused `plan_ended`, carrying its own.
+
+    Scenario: under no line of §6.7, `lock` declared; eli and p1 to p3 attend their own seats, and eli holds `lock/x` as
+    `agent/eli`. As `agent/eli`, eli plans a send to `agent/k1` and `agent/k2` stating two copies, and in the capacity
+    of that hold plans a send to `agent/k2` and `agent/k3`; eli applies the first plan; eli releases the hold and applies
+    the second; then eli applies each plan's digest again (§5: a check that fails at the pass ends the plan; an act
+    whose capacity has ended by its pass ends `capacity_gone`; an `apply` of a plan that no longer waits is refused
+    `plan_ended`, carrying the code it ended with; §4.7).
+
+    Expected behavior:
+    - the first apply records the plane's end of the first plan, stating `copies_on_a_selection`;
+    - the second apply records the plane's end of the second plan, stating `capacity_gone`;
+    - the first plan's apply again is refused `plan_ended`, carrying `copies_on_a_selection`, and the second plan's is
+      refused `plan_ended`, carrying `capacity_gone`.
+    """
+    k1, k2, k3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")
+    w = fleet(n=3)
+    w = S.rule(w, "owner", "role", "lock", eligible="any")
+    w, hold = S.take(w, "eli", "lock", "x", as_seat=ASKER)
+    w, copies = S.send(w, "eli", ASKER, [k1, k2], "planned", plan=True, copies=2)
+    w, gone = S.send(w, "eli", ASKER, [k2, k3], "from the lock", plan=True, capacity=hold)
+    first, second = w.gated
+    copied, _ = S.apply(w, "eli", ASKER, copies["plan"])
+    released = S.release(copied, "eli", hold, as_seat=ASKER)
+    ended, _ = S.apply(released, "eli", ASKER, gone["plan"])
+    assert [brief(e) for e in copied.entries[len(w.entries):] + ended.entries[len(released.entries):]] == \
+        [("end", first, "copies_on_a_selection"), ("end", second, "capacity_gone")]
+    again = [refused(S.apply, ended, "eli", ASKER, plan["plan"]) for plan in (copies, gone)]
+    assert [(r.code, r.details["state"]) for r in again] == \
+        [("plan_ended", "copies_on_a_selection"), ("plan_ended", "capacity_gone")]
+
+
 def test_a_plan_made_again_after_its_digest_stopped_waiting_is_a_plan_like_any_other():
     """A plan made again, with the digest of a plan that no longer waits, is a plan like any other: its apply passes.
 
