@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the store keeps of a step that the suite does not ask: a fact named twice in one step at
-//! its last state, each seat's head advanced by the times a step names it, every name the kernel
-//! can make, kept and found in the order of its bytes; and the read by due time and a signal's
-//! move of a due time, held before the store built the courier's group, which holds both now.
+//! its last state, every name the kernel can make, kept and found in the order of its bytes; and
+//! the read by due time and a signal's move of a due time, held before the store built the
+//! courier's group, which holds both now.
 
 use kernel::shape::ledger::{Bookmark, Generation, Id, Revision, Signal, Space, Time};
 use kernel::shape::parties::Party;
 use kernel::shape::seats::Region;
-use store::kept::keys;
 use store::{Beside, By, Commit, Courier, Due, Error, Feed, Followers, Kept, Keys, Ledger, Read};
 
-use crate::factory::{connected, named, opened, quoted, runtime};
+use crate::factory::{opened, runtime};
 use crate::fixture::{fact, head, home, name, seat, step};
 
 /// Returns the ids a read found, in its order.
@@ -71,55 +70,6 @@ fn a_fact_named_twice_in_one_step_stands_at_its_last_state_found_by_its_last_key
         assert_eq!(
             by.iter().map(ids).collect::<Vec<_>>(),
             [Vec::<&str>::new(), Vec::new(), vec!["f"], vec!["f"]]
-        );
-    });
-}
-
-/// Each seat's head advances by the times a step names it.
-///
-/// Scenario: a step advances the heads of the seats `s1`, `s2` and `s1` again; a second step
-/// advances `s1` once more (§4.6). No call reads a seat's head back, so the tests read the
-/// store's table.
-///
-/// Expected behavior:
-/// - both steps land;
-/// - the head of `s1` has advanced by 3 and that of `s2` by 1, each kept under its seat's kept
-///   form.
-#[test]
-fn each_seat_s_head_advances_by_the_times_a_step_names_it() {
-    runtime().block_on(async {
-        let admin = connected().await;
-        let (_place, store) = opened("heads").await;
-        let (s1, s2) = (seat("lock", "s1"), seat("lock", "s2"));
-        let mut first = step(0, &["first"]);
-        first.heads = vec![s1.clone(), s2.clone(), s1.clone()];
-        let mut second = step(1, &["second"]);
-        second.heads = vec![s1.clone()];
-
-        let landed = [store.commit(first).await, store.commit(second).await];
-        let rows = admin
-            .query_typed(
-                &format!(
-                    "SELECT seat, advanced FROM {}.seat_head ORDER BY seat",
-                    quoted(&named("heads", 0))
-                ),
-                &[],
-            )
-            .await
-            .unwrap();
-        let advanced: Vec<(Vec<u8>, i64)> =
-            rows.iter().map(|row| (row.get(0), row.get(1))).collect();
-
-        assert_eq!(
-            landed,
-            [Ok(Commit::Landed(head(1))), Ok(Commit::Landed(head(2)))]
-        );
-        assert_eq!(
-            advanced,
-            [
-                (keys::seat(&s1).into_bytes(), 3),
-                (keys::seat(&s2).into_bytes(), 1)
-            ]
         );
     });
 }

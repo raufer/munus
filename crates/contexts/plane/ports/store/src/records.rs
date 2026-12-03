@@ -40,7 +40,7 @@ pub enum Shape {
 }
 
 /// Holds one field of a record.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Field {
     /// A number below 2^63.
     Number(u64),

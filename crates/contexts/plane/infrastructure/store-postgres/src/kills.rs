@@ -30,6 +30,8 @@
 //! reached the server is found.
 
 mod held;
+mod marked;
+mod passing;
 mod running;
 mod schemas;
 
@@ -37,7 +39,7 @@ use std::io::Write;
 
 use kernel::shape::ledger::{Id, Measure, Name, Space, Time, Window};
 use store::{By, Error, Ledger};
-use store_suite::kills::{self, Acknowledges, Harness, Tally, Word};
+use store_suite::kills::{self, Acknowledges, Harness, Tally, Word, Workload};
 use store_suite::{Broken, Ran};
 
 use self::held::Holding;
@@ -56,6 +58,10 @@ const ACKNOWLEDGES: &str = "MUNUS_STORE_CHILD_ACKNOWLEDGES";
 /// The variable that gives the count of kills of a long run, started by hand.
 const KILLS: &str = "MUNUS_STORE_KILLS";
 
+/// What each step of a child commits: this store refuses a step that serves or carries work until
+/// it builds their reads, so its children commit the plain steps.
+const WORKLOAD: Workload = Workload::Plain;
+
 /// The harness of each test of the run on every change: 20 kills on one place, at least half
 /// inside a step, the seed its test's own.
 const EVERY_CHANGE: Harness = Harness {
@@ -64,6 +70,7 @@ const EVERY_CHANGE: Harness = Harness {
     spins: 20_000,
     inside: 10,
     seed: 1,
+    workload: WORKLOAD,
 };
 
 /// How many kills of a long run, started by hand, each place takes before the next.
@@ -78,6 +85,7 @@ const PAIR: Harness = Harness {
     spins: 20_000,
     inside: 30,
     seed: 6,
+    workload: WORKLOAD,
 };
 
 /// The opening under which each statement of a commit commits alone: the half of the pair that
@@ -122,7 +130,7 @@ fn child(commits: Commits) -> bool {
         // Whatever stopped the child, it has said why.
         match (opened, commits) {
             (Ok(store), Commits::Shipped) => {
-                let _ = kills::child(&store, acknowledges, |word| say(&word)).await;
+                let _ = kills::child(&store, WORKLOAD, acknowledges, |word| say(&word)).await;
             }
             (Ok(store), Commits::Held(opening)) => {
                 let holding = Holding::new(&store, opening);
@@ -130,7 +138,7 @@ fn child(commits: Commits) -> bool {
                     holding.heard(&word);
                     say(&word);
                 };
-                let _ = kills::child(&holding, acknowledges, says).await;
+                let _ = kills::child(&holding, WORKLOAD, acknowledges, says).await;
             }
             (Err(error), _) => say(&Word::Stopped(format!(
                 "`open` answered `{}`",
@@ -439,6 +447,7 @@ fn a_commit_in_its_transaction_holds_where_the_commit_that_opens_none_breaks() {
         inside: 30,
         at_start: 6,
         landed_unacknowledged: 0,
+        carried: 0,
     };
     assert_eq!(pair.tally, tally);
     // jscpd:ignore-end

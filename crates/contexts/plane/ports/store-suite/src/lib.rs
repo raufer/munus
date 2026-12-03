@@ -12,7 +12,7 @@
 //!
 //! | Module | The group it holds | Its clauses |
 //! |---|---|---|
-//! | [`ledger`] | a step: the reads by id, by party and by overlap of regions, the read of one group of a measure over a window, the store's time and the one commit | the unit, the order, the whole step, the era, the id, writers and readers at once, what is kept, a measure over a window |
+//! | [`ledger`] | a step: the reads by id, by party and by overlap of regions, the read of one group of a measure over a window, the store's time and the one commit; and, as a group of its own, [`ledger::carried`], what a step serves to a seat's head, the work under a hold and the holds begun at a region | the unit, the order, the whole step, the era, the id, writers and readers at once, what is kept, a measure over a window; what a step carries, its bound, and what an export and a restore keep of it |
 //! | [`beside`] | what takes no revision | a signal's last value, a refusal's count, the last time the plane could admit, the commit that rests on a signal, a number past what a store's integer holds |
 //! | [`courier`] | the courier, and the read by due time | the time asked and not the store's clock, the earliest first across spaces and the limit, what steps move, a signal's due time, the read by due time |
 //! | [`followers`] | followers | the feed in revision order, content byte for byte, a cursor too old, a follower beside a writer, a follower's cursor |
@@ -39,8 +39,7 @@
 //! [`kills`] holds durability through a child process that each store's tests start and end,
 //! by [`kills::Ends`].
 //!
-//! What the suite does not hold yet: the seats whose head a step advances, which a step writes
-//! and no call of the port reads back; that an entry's time is not after the store's own; how a signal's due time
+//! What the suite does not hold yet: that an entry's time is not after the store's own; how a signal's due time
 //! and a fact's combine for one thing, which is not settled; that no revision issued before a
 //! restore is issued again, which is the plane's; a copy beside a writer that a store tears
 //! inside a window shorter than a commit, since the clause makes a commit overlap the copy's

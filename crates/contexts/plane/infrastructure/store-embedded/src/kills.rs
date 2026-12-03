@@ -31,6 +31,8 @@
 
 mod files;
 mod held;
+mod marked;
+mod passing;
 mod running;
 
 use std::io::Write;
@@ -42,7 +44,7 @@ use std::thread::{self, Thread};
 
 use kernel::shape::ledger::{Id, Measure, Name, Space, Time, Window};
 use store::{By, Ledger};
-use store_suite::kills::{self, Acknowledges, Harness, Tally, Word};
+use store_suite::kills::{self, Acknowledges, Harness, Tally, Word, Workload};
 use store_suite::{Broken, Factory, Ran};
 
 use self::files::{Files, Opened, handle};
@@ -61,6 +63,10 @@ const ACKNOWLEDGES: &str = "MUNUS_STORE_CHILD_ACKNOWLEDGES";
 /// The variable that gives the count of kills of a long run, started by hand.
 const KILLS: &str = "MUNUS_STORE_KILLS";
 
+/// What each step of a child commits: this store builds the reads of what a step carries, so its
+/// children carry, and what they carried is read after each kill.
+const WORKLOAD: Workload = Workload::Carrying;
+
 /// The harness of each test of the run on every change: 20 kills on one place, at least half
 /// inside a step, the seed its test's own.
 const EVERY_CHANGE: Harness = Harness {
@@ -69,6 +75,7 @@ const EVERY_CHANGE: Harness = Harness {
     spins: 20_000,
     inside: 10,
     seed: 1,
+    workload: WORKLOAD,
 };
 
 /// How many kills of a long run, started by hand, each place takes before the next.
@@ -83,6 +90,7 @@ const PAIR: Harness = Harness {
     spins: 20_000,
     inside: 30,
     seed: 6,
+    workload: WORKLOAD,
 };
 // jscpd:ignore-end
 
@@ -131,10 +139,12 @@ fn child_held(opened: Opened, holds: Holds) -> bool {
                 holding.heard(&word);
                 say(&word);
             };
-            let _ = drive(kills::child(&holding, acknowledges, says));
+            let _ = drive(kills::child(&holding, WORKLOAD, acknowledges, says));
         }
         Ok(store) => {
-            let _ = drive(kills::child(&store, acknowledges, |word| say(&word)));
+            let _ = drive(kills::child(&store, WORKLOAD, acknowledges, |word| {
+                say(&word);
+            }));
         }
         Err(error) => say(&Word::Stopped(format!(
             "`open` answered `{}`",
@@ -249,9 +259,11 @@ fn by_hand() -> Option<u64> {
 
 /// The kill harness holds on the store on a file.
 ///
-/// Scenario: a child process commits workload steps on a store on a file, and is ended with a
+/// Scenario: a child process commits workload steps on a store on a file, each of which serves an
+/// item, is work under a hold and keys a new fact at a region, and is ended with a
 /// signal it cannot catch, 20 times on one place, the seed 1; after each kill SQLite's check of the
-/// file runs and the store is read on a new handle (§9, clause 2). The drawn kills end the child
+/// file runs and the store is read on a new handle, what the steps carried among it (§9, clause 2).
+/// The drawn kills end the child
 /// wherever the machine happens to be (opening, recovering, inside a step or between steps), so
 /// that what the store does at instants no one chose is held too; the instants a kill must reach
 /// are held by construction, beside it. With the tests from a second and a third seed it is the
@@ -263,7 +275,7 @@ fn by_hand() -> Option<u64> {
 ///   and at least half the kills fell inside a step; it is not left unrun, since a store on a file
 ///   keeps what it commits;
 /// - on every change, all 20 kills were made, 5 of them spun from the child's start, as the seed 1
-///   alone decides.
+///   alone decides, and after each of the 20 the harness read what the steps carried.
 #[test]
 fn the_kill_harness_holds_on_a_file() {
     if child(Opened::Shipped) {
@@ -273,8 +285,8 @@ fn the_kill_harness_holds_on_a_file() {
     let (ran, tally) = held_from("kills::the_kill_harness_holds_on_a_file", 1);
 
     assert_eq!(ran, Ok(Ran::Held), "{ran:?}");
-    let drawn = (tally.kills, tally.at_start);
-    assert!(by_hand().is_some() || drawn == (20, 5), "{tally:?}");
+    let drawn = (tally.kills, tally.at_start, tally.carried);
+    assert!(by_hand().is_some() || drawn == (20, 5, 20), "{tally:?}");
 }
 
 /// The kill harness holds on the store on a file from a second seed, on a place of its own.
@@ -286,7 +298,7 @@ fn the_kill_harness_holds_on_a_file() {
 /// Expected behavior:
 /// - the harness's one clause holds, and is not left unrun;
 /// - on every change, all 20 kills were made, 2 of them spun from the child's start, as the seed 2
-///   alone decides.
+///   alone decides, and after each of the 20 the harness read what the steps carried.
 #[test]
 fn the_kill_harness_holds_on_a_file_from_a_second_seed() {
     if child(Opened::Shipped) {
@@ -299,8 +311,8 @@ fn the_kill_harness_holds_on_a_file_from_a_second_seed() {
     );
 
     assert_eq!(ran, Ok(Ran::Held), "{ran:?}");
-    let drawn = (tally.kills, tally.at_start);
-    assert!(by_hand().is_some() || drawn == (20, 2), "{tally:?}");
+    let drawn = (tally.kills, tally.at_start, tally.carried);
+    assert!(by_hand().is_some() || drawn == (20, 2, 20), "{tally:?}");
 }
 
 /// The kill harness holds on the store on a file from a third seed, on a place of its own.
@@ -313,7 +325,7 @@ fn the_kill_harness_holds_on_a_file_from_a_second_seed() {
 /// Expected behavior:
 /// - the harness's one clause holds, and is not left unrun;
 /// - on every change, all 20 kills were made, 3 of them spun from the child's start, as the seed
-///   113 alone decides.
+///   113 alone decides, and after each of the 20 the harness read what the steps carried.
 #[test]
 fn the_kill_harness_holds_on_a_file_from_a_third_seed() {
     if child(Opened::Shipped) {
@@ -326,8 +338,8 @@ fn the_kill_harness_holds_on_a_file_from_a_third_seed() {
     );
 
     assert_eq!(ran, Ok(Ran::Held), "{ran:?}");
-    let drawn = (tally.kills, tally.at_start);
-    assert!(by_hand().is_some() || drawn == (20, 3), "{tally:?}");
+    let drawn = (tally.kills, tally.at_start, tally.carried);
+    assert!(by_hand().is_some() || drawn == (20, 3, 20), "{tally:?}");
 }
 // jscpd:ignore-end
 
@@ -458,7 +470,8 @@ fn a_store_that_keeps_no_journal_breaks_the_kill_harness() {
 /// Scenario: the half of the pair that must hold: a store on a file whose child and checks open
 /// every connection by the store's own opener, in the write-ahead log with every commit flushed,
 /// and then give it a page cache of one page that spills, run through the one function the half
-/// with no journal runs. Each child commits three steps through the one write and, inside its
+/// with no journal runs. Each step also serves an item, is work under a hold and keys a new fact at a
+/// region, which the harness reads back after each kill. Each child commits three steps through the one write and, inside its
 /// fourth, once the step's rows are written and before the space's head moves, says that it holds
 /// and waits, frames of its step in the write-ahead log with no commit frame after them; the
 /// harness ends it once it has said so. Its 30 kills on one place run with the seed 6. After each
@@ -474,6 +487,7 @@ fn a_store_that_keeps_no_journal_breaks_the_kill_harness() {
 ///   SQLite's check passes, and each held step but the last is taken again and lands;
 /// - all 30 kills fell inside a step, 6 of them spun from the child's start, and after none
 ///   did the store hold a step that landed and was never acknowledged;
+/// - after each of the 30 the harness read what the steps carried;
 /// - the opener's connection is in the write-ahead log, with a cache of one page that spills.
 #[test]
 fn a_store_that_keeps_its_journal_holds_where_the_store_with_no_journal_breaks() {
@@ -498,6 +512,7 @@ fn a_store_that_keeps_its_journal_holds_where_the_store_with_no_journal_breaks()
         inside: 30,
         at_start: 6,
         landed_unacknowledged: 0,
+        carried: 30,
     };
     assert_eq!(pair.tally, tally);
     assert_eq!(pair.settings, ["wal", "1", "1"]);

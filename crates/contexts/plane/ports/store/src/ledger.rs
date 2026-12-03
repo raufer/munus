@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The group of a step: a read by one of the four indexes, which also says the space's head
-//! as it was read; the read of one group of a measure over a window; the store's time; and the
-//! one conditional commit, the only call that writes the ledger.
+//! as it was read; the read of one group of a measure over a window; the reads of what a step
+//! carries beside its entries and facts, what was served to a seat's head, the last work under a
+//! hold and how many holds began at a region; the store's time; and the one conditional commit,
+//! the only call that writes the ledger.
 //!
 //! An act and the reactions on the facts it names are one step (§9, clause 9), and the
 //! courier's reactions are steps too, so the courier reads and commits through this group as
@@ -12,7 +14,8 @@
 
 use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Signal, Space, Time, Window};
 use kernel::shape::parties::{Author, Party};
-use kernel::shape::seats::{Region, Seat};
+use kernel::shape::seats::{Region, Seat, Worked};
+use kernel::shape::turn::Served;
 
 use crate::{Era, Error};
 
@@ -58,6 +61,58 @@ pub trait Ledger {
         std::future::ready(Err(Error::NotBuilt))
     }
 
+    /// Reads what the space's steps have served to a seat's head, every item in the order served,
+    /// and says the era and the space's head it was read at (§4.6). A seat that was never served
+    /// anything has an empty head.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unavailable`] when the store does not answer; [`Error::Unreadable`] when what it
+    /// holds does not read back; [`Error::NotBuilt`] when the store has not built the call, which
+    /// is what a store answers that does not build it.
+    fn served(
+        &self,
+        space: &Space,
+        seat: &Seat,
+    ) -> impl Future<Output = Result<SeatHead, Error>> + Send {
+        let _ = (space, seat);
+        std::future::ready(Err(Error::NotBuilt))
+    }
+
+    /// Reads how many facts the space's steps have keyed at exactly a region, each fact once,
+    /// whatever later steps key it by: the holds begun at that region, which a hold's generation
+    /// counts (§3.3, rule 3; §9, clause 3). A prefix and a seat inside it count apart. It says the
+    /// era and the space's head it was read at; a region never keyed counts 0. It is a count the
+    /// store keeps, never a search of what a region covers now.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TooLarge`] when the region is an interval whose first or last point is not below
+    /// 2^63; [`Error::Unavailable`] when the store does not answer; [`Error::Unreadable`] when
+    /// what it holds does not read back; [`Error::NotBuilt`] when the store has not built the
+    /// call, which is what a store answers that does not build it.
+    fn begun(
+        &self,
+        space: &Space,
+        region: &Region,
+    ) -> impl Future<Output = Result<Begun, Error>> + Send {
+        let _ = (space, region);
+        std::future::ready(Err(Error::NotBuilt))
+    }
+
+    /// Reads when the last work under a hold came, as the step that is the work kept it, or none
+    /// where none was kept, and says the era and the space's head it was read at (§3.2).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unavailable`] when the store does not answer; [`Error::Unreadable`] when what it
+    /// holds does not read back; [`Error::NotBuilt`] when the store has not built the call, which
+    /// is what a store answers that does not build it.
+    fn worked(&self, space: &Space, hold: &Id) -> impl Future<Output = Result<Work, Error>> + Send {
+        let _ = (space, hold);
+        std::future::ready(Err(Error::NotBuilt))
+    }
+
     /// Returns the store's time, which never runs back: the database's clock, or the one
     /// host's (§1.1).
     ///
@@ -71,14 +126,21 @@ pub trait Ledger {
     ///
     /// It lands only if the step's era is the store's, the space's head is the one the step
     /// expects, and each signal the step rests on still has, as its last value, the one it was
-    /// read at. Where the head moved it says so, and checks no signal; where only a signal
+    /// read at. A step that lands also keeps what it carries beside its entries and facts: each
+    /// item it serves, after those served before to the same seat's head; its work under a hold,
+    /// in place of the one before, which, where the space holds the hold as a fact, makes the
+    /// hold's due time the work's, removing it where the work states none, and counts the step as
+    /// the hold's last move, after the step's own facts are written; and, for each region a fact
+    /// of the step is keyed at that the fact was never keyed at before, one more for that
+    /// region: the store counts the facts it is told cover a region, and that only a hold does is
+    /// its caller's to hold. Where the head moved it says so, and checks no signal; where only a signal
     /// changed it names each that did, in the order the step names them. A signal of which no
     /// value was ever kept has changed. Either way it writes nothing.
     ///
     /// # Errors
     ///
     /// [`Error::TooLarge`] when the step names a generation, a revision, a time or an era not
-    /// below 2^63, or a fact of it covers an interval whose first or last point is not, before
+    /// below 2^63, its work's time or due time among them, or a fact of it covers an interval whose first or last point is not, before
     /// any other check, a stale era and a moved head among them;
     /// [`Error::StaleEra`] when the step's era is not the store's; [`Error::EmptyStep`],
     /// [`Error::NotNext`], [`Error::TimeBehind`] and [`Error::IdRecorded`] when the step is
@@ -157,8 +219,46 @@ pub struct Step {
     /// What the step adds to each measure, in the same step and in the order a read sums them
     /// (§1.4).
     pub measures: Vec<Appended>,
-    /// The seats whose head the step advances, each by one (§4.6).
-    pub heads: Vec<Seat>,
+    /// What the step serves to each seat's head, in order: each advances its seat's head by one
+    /// (§4.6).
+    pub heads: Vec<Served>,
+    /// The work under a hold that the step is, where it is one: when it came, and when the hold
+    /// next falls due with it (§3.2). It changes no fact: the store moves the hold's due time by
+    /// it, and nothing of what was written of the hold.
+    pub worked: Option<Worked>,
+}
+
+/// Holds what was served to one seat's head, with the era and the head it was read at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SeatHead {
+    /// The store's era.
+    pub era: Era,
+    /// The space's head: the bookmark of its last entry.
+    pub head: Bookmark,
+    /// Every item served to the seat's head, in the order served.
+    pub served: Vec<Served>,
+}
+
+/// Holds how many facts were ever keyed at one region, with the era and the head it was read at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Begun {
+    /// The store's era.
+    pub era: Era,
+    /// The space's head: the bookmark of its last entry.
+    pub head: Bookmark,
+    /// How many facts were ever keyed at exactly the region.
+    pub count: u64,
+}
+
+/// Holds when the last work under one hold came, with the era and the head it was read at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Work {
+    /// The store's era.
+    pub era: Era,
+    /// The space's head: the bookmark of its last entry.
+    pub head: Bookmark,
+    /// When the last work under the hold came, or none where none was kept.
+    pub at: Option<Time>,
 }
 
 /// Holds one signal a step rests on and the time of the value it was read at: the commit lands

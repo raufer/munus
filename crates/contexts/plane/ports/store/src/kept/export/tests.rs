@@ -4,7 +4,7 @@
 
 use crate::records::{Field, Shape};
 
-use super::{Kind, Record, read, written};
+use super::{Kind, Record, complete, lacking, read, written};
 
 /// Returns a record of a kind whose every field is the least of its type.
 fn least(kind: Kind) -> Record {
@@ -80,6 +80,10 @@ fn each_kind_of_an_export_is_its_byte_and_its_fields_as_these_literals() {
         ),
         (Kind::LastAble, Some(14), vec![Text, Number]),
         (Kind::Cursor, Some(15), vec![Text, Text, Number, Number]),
+        (Kind::Served, Some(16), vec![Text, Text, Number, Text, Text]),
+        (Kind::Worked, Some(17), vec![Text, Text, Number]),
+        (Kind::Begun, Some(18), vec![Text, Text, Text]),
+        (Kind::Lacks, Some(19), vec![Number]),
     ];
     assert_eq!(found, kept);
 }
@@ -90,16 +94,16 @@ fn each_kind_of_an_export_is_its_byte_and_its_fields_as_these_literals() {
 /// Scenario: an export written of no record, then read back.
 ///
 /// Expected behavior:
-/// - its bytes are `munus export` and a line feed, the number 1 in 8 bytes, the end record's byte
+/// - its bytes are `munus export` and a line feed, the number 2 in 8 bytes, the end record's byte
 ///   255, the count 0 in 8 bytes, and the FNV-1a hash of every byte before it;
 /// - it reads back as no record.
 #[test]
 fn an_export_of_no_record_is_its_opening_its_number_and_its_end_and_reads_back_as_none() {
     let mut bytes = b"munus export\n".to_vec();
-    bytes.extend_from_slice(&1_u64.to_be_bytes());
+    bytes.extend_from_slice(&2_u64.to_be_bytes());
     bytes.push(0xff);
     bytes.extend_from_slice(&0_u64.to_be_bytes());
-    bytes.extend_from_slice(&0xfe6a_f5a1_8743_02f1_u64.to_be_bytes());
+    bytes.extend_from_slice(&0x7d95_ac65_0aef_5a16_u64.to_be_bytes());
 
     let given = written(&[]);
     let back = read(&bytes);
@@ -126,4 +130,169 @@ fn an_export_is_written_only_of_records_in_the_kinds_order() {
 
     assert_eq!(disordered, Err(crate::Error::Unreadable));
     assert_eq!(ordered, Ok(vec![time, head]));
+}
+
+/// An export of the first format, which held no item served, no work and no hold begun, is
+/// refused by its format.
+///
+/// Scenario: the bytes of an export of no record in the first format, number 1, whole and with
+/// their own hash.
+///
+/// Expected behavior:
+/// - they are refused as of another format, with its number, so that an import never takes a store
+///   that held what the first format did not carry as one that held none of it;
+/// - the refusal says so in these words, its code `other_format`.
+#[test]
+fn an_export_of_the_first_format_is_refused() {
+    let mut bytes = b"munus export\n".to_vec();
+    bytes.extend_from_slice(&1_u64.to_be_bytes());
+    bytes.push(0xff);
+    bytes.extend_from_slice(&0_u64.to_be_bytes());
+    bytes.extend_from_slice(&0xfe6a_f5a1_8743_02f1_u64.to_be_bytes());
+
+    let refused = read(&bytes);
+
+    assert_eq!(refused, Err(crate::Error::OtherFormat(1)));
+    assert_eq!(
+        refused.map_err(|error| (error.code(), error.to_string())),
+        Err((
+            "other_format",
+            "the export is not in the format this version reads: it is in format 1".to_owned()
+        ))
+    );
+}
+
+/// An export of a store that does not keep a kind is refused by a store that keeps it, and taken
+/// by one that does not.
+///
+/// Scenario: an export of a store that keeps no item served, no work and no hold begun, read by a
+/// store that keeps every kind, by one that keeps every kind but the items and the work, and by one
+/// that keeps none of the three; and an export that says nothing of what it lacks, read by a store
+/// that keeps every kind.
+///
+/// Expected behavior:
+/// - the first is refused as incomplete, with the items served, the first it lacks;
+/// - the second is refused as incomplete, with the holds begun;
+/// - the third takes it, and the store that keeps every kind takes the export that lacks nothing;
+/// - the first refusal says which kind, in these words.
+#[test]
+fn an_export_of_a_store_that_does_not_keep_a_kind_is_refused_by_a_store_that_keeps_it() {
+    let lacked = [Kind::Served, Kind::Worked, Kind::Begun];
+    let export = written(&lacking(&lacked)).and_then(|bytes| read(&bytes));
+    let records = export.unwrap_or_default();
+
+    let answers = [
+        complete(&records, |_| true),
+        complete(&records, |kind| !lacked[..2].contains(&kind)),
+        complete(&records, |kind| !lacked.contains(&kind)),
+        complete(&[least(Kind::Time)], |_| true),
+    ];
+
+    assert_eq!(records.len(), 3);
+    assert_eq!(
+        answers,
+        [
+            Err(crate::Error::Incomplete(Kind::Served)),
+            Err(crate::Error::Incomplete(Kind::Begun)),
+            Ok(()),
+            Ok(()),
+        ]
+    );
+    assert_eq!(
+        answers[0].map_err(|error| error.to_string()),
+        Err(
+            "what is taken is of a store that kept less than the store it is taken into keeps: not \
+             every record of `served`"
+                .to_owned()
+        )
+    );
+}
+
+/// A record that names no kind a store can lack is unreadable.
+///
+/// Scenario: a record of what a store lacks, naming place 0, the place past the last kind, and the
+/// place of the record's own kind; each read by a store that keeps no kind. What varies is the
+/// place.
+///
+/// Expected behavior:
+/// - each is unreadable.
+#[test]
+fn a_record_that_names_no_kind_a_store_can_lack_is_unreadable() {
+    let naming = |place| Record {
+        kind: Kind::Lacks,
+        fields: vec![Field::Number(place)],
+    };
+
+    let answers = [0, 20, 19].map(|place| complete(&[naming(place)], |_| false));
+
+    assert_eq!(answers, [Err(crate::Error::Unreadable); 3]);
+}
+
+/// A seat's head is taken only with exactly the items served to it, where the store keeps them.
+///
+/// Scenario: an export whose seat `s` of `a` advanced by 2, with no item served, with one, with the
+/// two at the places 1 and 2, with two at 1 and 3, with three, and with the two but no head; each
+/// read by a store that keeps the items served, and the first by one that does not. What varies is
+/// the items and the head.
+///
+/// Expected behavior:
+/// - with none and with one it is refused as incomplete, with the items served, in words that are
+///   true of one item of two;
+/// - with both it is taken, and the first is taken by a store that keeps no item;
+/// - with a gap, with one too many, and with no head, it is unreadable.
+#[test]
+fn a_seat_s_head_is_taken_only_with_exactly_the_items_served_to_it() {
+    let text = |value: &str| Field::Text(value.to_owned());
+    let head = Record {
+        kind: Kind::SeatHead,
+        fields: vec![text("a"), text("s"), Field::Number(2)],
+    };
+    let export = |head: &[Record], places: &[u64]| {
+        let items = places.iter().map(|place| Record {
+            kind: Kind::Served,
+            fields: vec![
+                text("a"),
+                text("s"),
+                Field::Number(*place),
+                text("task"),
+                text("t"),
+            ],
+        });
+        head.iter().cloned().chain(items).collect::<Vec<_>>()
+    };
+    let one = std::slice::from_ref(&head);
+
+    let kept = [
+        export(one, &[]),
+        export(one, &[1]),
+        export(one, &[1, 2]),
+        export(one, &[1, 3]),
+        export(one, &[1, 2, 3]),
+        export(&[], &[1, 2]),
+    ]
+    .map(|records| complete(&records, |_| true));
+    let unkept = complete(&export(one, &[]), |kind| kind != Kind::Served);
+
+    let incomplete = Err(crate::Error::Incomplete(Kind::Served));
+    let unreadable = Err(crate::Error::Unreadable);
+    assert_eq!(
+        kept,
+        [
+            incomplete,
+            incomplete,
+            Ok(()),
+            unreadable,
+            unreadable,
+            unreadable
+        ]
+    );
+    assert_eq!(unkept, Ok(()));
+    assert_eq!(
+        kept[1].map_err(|error| error.to_string()),
+        Err(
+            "what is taken is of a store that kept less than the store it is taken into keeps: not \
+             every record of `served`"
+                .to_owned()
+        )
+    );
 }

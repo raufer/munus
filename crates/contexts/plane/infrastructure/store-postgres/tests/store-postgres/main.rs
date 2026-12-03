@@ -3,12 +3,14 @@
 //! clause of the storage suite's groups, a test of its own, but the kill harness's, which the
 //! crate's unit tests run; how a store is opened and refused; and what the suite cannot see: the
 //! clock that runs back, a commit beside the era's move and beside a keep, a call dropped before
-//! it ends, what a step keeps that no call reads back, a backup's bytes, and what a restore does
+//! it ends, what a step keeps that no call reads back, what a step carries that the store does not keep yet, a backup's bytes, and what a restore does
 //! beside a writer and on its failure. Each test makes schemas of its own and drives them on a
 //! Tokio runtime.
 
 #[cfg(test)]
 mod beside;
+#[cfg(test)]
+mod carried;
 #[cfg(test)]
 mod clauses;
 #[cfg(test)]

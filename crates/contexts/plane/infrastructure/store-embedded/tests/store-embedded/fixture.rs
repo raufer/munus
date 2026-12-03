@@ -52,5 +52,6 @@ pub fn one(on: Bookmark, place: Bookmark, time: u64, id: &str) -> Step {
         facts: Vec::new(),
         measures: Vec::new(),
         heads: Vec::new(),
+        worked: None,
     }
 }

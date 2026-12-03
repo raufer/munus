@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The form each of the kernel's keys is kept in, as text in a column: a space, an author, a
-//! party, a seat, a region's role, a signal, a refusal's rule and a measure's group; and the
+//! party, a seat, a region, a region's role, the word an item is served under, a signal, a
+//! refusal's rule and a measure's group; and the
 //! numbers of the kernel, as a store's integer holds them, each below 2^63.
 //!
 //! Each text is written as its length in bytes, a colon and the text, so that no text can run
@@ -17,7 +18,8 @@ use crate::Error;
 use kernel::shape::ledger::{Grouped, Name, Signal, Space};
 use kernel::shape::parties::{Author, Party};
 use kernel::shape::rules::Scope;
-use kernel::shape::seats::Seat;
+use kernel::shape::seats::{Region, Seat};
+use kernel::shape::turn::Item;
 
 /// Returns the form a space is kept in: its name.
 #[must_use]
@@ -69,6 +71,84 @@ pub fn seat(seat: &Seat) -> String {
         text(&seat.role.0),
         text(&seat.point.0)
     )
+}
+
+/// Returns the form a region is kept in, exactly: a seat, a prefix, an interval or every seat of
+/// a role, each with its fields, so that a prefix and a seat inside it are two keys.
+#[must_use]
+pub fn region(region: &Region) -> String {
+    match region {
+        Region::Seat(one) => format!("seat({})", seat(one)),
+        Region::Prefix {
+            space,
+            role,
+            prefix,
+        } => format!(
+            "prefix({}{}{})",
+            text(&space.0.0),
+            text(&role.0),
+            text(&prefix.0)
+        ),
+        Region::Interval {
+            space,
+            role,
+            within,
+            from,
+            to,
+        } => format!(
+            "interval({}{}{}{}{})",
+            text(&space.0.0),
+            text(&role.0),
+            text(&within.0),
+            text(&from.to_string()),
+            text(&to.to_string())
+        ),
+        Region::All { space, role } => format!("all({}{})", text(&space.0.0), text(&role.0)),
+    }
+}
+
+/// Writes the word each item is kept under and the list of every item from one list, so that an
+/// item the list lacks stops the build in both.
+macro_rules! items {
+    ($($item:ident => $word:literal,)*) => {
+        /// Every item, in the order §4.6 lists their words.
+        const ITEMS: &[Item] = &[$(Item::$item,)*];
+
+        /// Returns the form the word of a served item is kept in: its word in §4.6.
+        #[must_use]
+        pub const fn item(item: Item) -> &'static str {
+            match item {
+                $(Item::$item => $word,)*
+            }
+        }
+    };
+}
+
+items! {
+    Task => "task",
+    Joined => "joined",
+    Ending => "ending",
+    Crossing => "crossing",
+    Aside => "aside",
+    Unreached => "unreached",
+    Ask => "ask",
+    JudgedGate => "judged-gate",
+    Unanswered => "unanswered",
+    RecordBelowFloor => "record-below-floor",
+    Notice => "notice",
+}
+
+/// Returns the item whose kept word is `kept`.
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] when `kept` is the word of no item.
+pub fn item_of(kept: &str) -> Result<Item, Error> {
+    ITEMS
+        .iter()
+        .find(|each| item(**each) == kept)
+        .copied()
+        .ok_or(Error::Unreadable)
 }
 
 /// Returns the form a measure's group is kept in: its values, in their order, each a party, a

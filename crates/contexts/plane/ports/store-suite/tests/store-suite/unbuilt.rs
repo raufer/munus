@@ -13,11 +13,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Signal, Space, Time, Window};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
+use kernel::shape::seats::{Region, Seat};
 use munus_store_suite::Factory;
 use munus_store_suite::kills::{Acknowledges, Child, Ended, Ends, Word};
 use store::{
-    Advance, Anchor, Anchored, Beside, By, Capability, Checkpoint, Commit, Courier, Due, Era,
-    Error, Feed, Followers, Kept, Ledger, Operator, Read, Sink, Step, Store, Summed, Supply,
+    Advance, Anchor, Anchored, Begun, Beside, By, Capability, Checkpoint, Commit, Courier, Due,
+    Era, Error, Feed, Followers, Kept, Ledger, Operator, Read, SeatHead, Sink, Step, Store, Summed,
+    Supply, Work,
 };
 
 /// The names of the calls a store was asked, in their order, shared with whoever reads them.
@@ -200,6 +202,18 @@ impl Ledger for Nothing {
         _: Time,
     ) -> impl Future<Output = Result<Summed, Error>> + Send {
         self.not_built("sum")
+    }
+
+    fn served(&self, _: &Space, _: &Seat) -> impl Future<Output = Result<SeatHead, Error>> + Send {
+        self.not_built("served")
+    }
+
+    fn begun(&self, _: &Space, _: &Region) -> impl Future<Output = Result<Begun, Error>> + Send {
+        self.not_built("begun")
+    }
+
+    fn worked(&self, _: &Space, _: &Id) -> impl Future<Output = Result<Work, Error>> + Send {
+        self.not_built("worked")
     }
 
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {

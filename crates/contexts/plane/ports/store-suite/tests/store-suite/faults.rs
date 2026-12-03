@@ -9,6 +9,7 @@ use kernel::shape::ledger::{
 };
 use kernel::shape::machine::{Refusal, Values};
 use kernel::shape::parties::{Author, Plane};
+use kernel::shape::seats::{Region, Seat};
 use munus_store_suite::{Faults, Point};
 use store::{
     Beside, By, Capability, Courier, Era, Error, Followers, Kept, Ledger, Operator, Step, Store,
@@ -41,6 +42,7 @@ fn step() -> Step {
         facts: Vec::new(),
         measures: Vec::new(),
         heads: Vec::new(),
+        worked: None,
     }
 }
 
@@ -217,4 +219,73 @@ fn the_wrapper_passes_the_read_of_one_group_over_a_window_through_to_its_store()
 
     assert_eq!(answer, Err(Error::NotBuilt));
     assert_eq!(asked(&calls), ["sum"]);
+}
+
+/// Returns a seat of the space every call names.
+fn seat() -> Seat {
+    Seat {
+        space: space(),
+        role: Name("agent".to_owned()),
+        point: Name("p".to_owned()),
+    }
+}
+
+/// The wrapper passes the read of a seat's head through to its store, though the port gives that
+/// call a default.
+///
+/// Scenario: a store that has built nothing, behind the wrapper with no point armed, asked what a
+/// seat's head was served; the port's default answers `NotBuilt` too, so only the calls the store
+/// was asked tell the two apart (§4.6).
+///
+/// Expected behavior:
+/// - the read answers the store's `NotBuilt`;
+/// - the store was asked `served`, once, and nothing else.
+#[test]
+fn the_wrapper_passes_the_read_of_a_seat_s_head_through_to_its_store() {
+    let (faults, calls) = wrapped(&[]);
+
+    let answer = ready(faults.served(&space(), &seat()));
+
+    assert_eq!(answer, Err(Error::NotBuilt));
+    assert_eq!(asked(&calls), ["served"]);
+}
+
+/// The wrapper passes the read of the holds begun at a region through to its store, though the
+/// port gives that call a default.
+///
+/// Scenario: a store that has built nothing, behind the wrapper with no point armed, asked how
+/// many holds began at a seat; the port's default answers `NotBuilt` too, so only the calls the
+/// store was asked tell the two apart (§3.3, rule 3).
+///
+/// Expected behavior:
+/// - the read answers the store's `NotBuilt`;
+/// - the store was asked `begun`, once, and nothing else.
+#[test]
+fn the_wrapper_passes_the_read_of_the_holds_begun_through_to_its_store() {
+    let (faults, calls) = wrapped(&[]);
+
+    let answer = ready(faults.begun(&space(), &Region::Seat(seat())));
+
+    assert_eq!(answer, Err(Error::NotBuilt));
+    assert_eq!(asked(&calls), ["begun"]);
+}
+
+/// The wrapper passes the read of the work under a hold through to its store, though the port
+/// gives that call a default.
+///
+/// Scenario: a store that has built nothing, behind the wrapper with no point armed, asked when
+/// the last work under a hold came; the port's default answers `NotBuilt` too, so only the calls
+/// the store was asked tell the two apart (§3.2).
+///
+/// Expected behavior:
+/// - the read answers the store's `NotBuilt`;
+/// - the store was asked `worked`, once, and nothing else.
+#[test]
+fn the_wrapper_passes_the_read_of_the_work_under_a_hold_through_to_its_store() {
+    let (faults, calls) = wrapped(&[]);
+
+    let answer = ready(faults.worked(&space(), &Id("h1".to_owned())));
+
+    assert_eq!(answer, Err(Error::NotBuilt));
+    assert_eq!(asked(&calls), ["worked"]);
 }

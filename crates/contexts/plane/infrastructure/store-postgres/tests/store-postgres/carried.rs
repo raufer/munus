@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a step carries that this store does not keep until it builds its reads: what a step
+//! serves to a seat's head, the work under a hold, and the holds begun at a region. Each read
+//! answers not built, a step that serves or carries work, and an import that holds any of them,
+//! are refused as not built and write nothing. A step whose fact covers a region is taken, and no
+//! hold of it is counted, so an export and a backup say that this store keeps none of the three,
+//! and a store that does refuses them.
+
+use kernel::shape::ledger::{Id, Time};
+use kernel::shape::seats::{Region, Worked};
+use kernel::shape::turn::{Item, Served};
+use store::kept::export::{self, Kind, Record};
+use store::records::Field;
+use store::{By, Commit, Era, Error, Keys, Ledger, Operator, Sink, Supply};
+
+use crate::factory::{opened, runtime};
+use crate::fixture::{fact, head, home, seat, step};
+
+/// Bytes kept in memory: a sink that keeps every chunk, and a supply that gives them back whole.
+#[derive(Clone, Debug, Default)]
+struct Bytes(Vec<u8>, bool);
+
+impl Sink for Bytes {
+    fn write(&mut self, chunk: &[u8]) -> impl Future<Output = Result<(), Error>> + Send {
+        self.0.extend_from_slice(chunk);
+        std::future::ready(Ok(()))
+    }
+}
+
+impl Supply for Bytes {
+    fn read(&mut self) -> impl Future<Output = Result<Option<Vec<u8>>, Error>> + Send {
+        let given = (!self.1).then(|| self.0.clone());
+        self.1 = true;
+        std::future::ready(Ok(given))
+    }
+}
+
+/// What a step carries is not kept here yet: each read answers not built, and a step that serves,
+/// a step that carries work and an import that holds an item served are refused as not built.
+///
+/// Scenario: on a store with no entry, the reads of a seat's head, of the holds begun at a seat
+/// and of the work under a hold are made; then a step that serves a task to `s1`, and a step
+/// carrying work under `h`, are each committed on the empty head, and then a step that does
+/// neither. An export of the store's time and an item served to `s1` is imported into a second
+/// store.
+///
+/// Expected behavior:
+/// - each of the three reads answers `not_built`;
+/// - the step that serves and the step carrying work each answer `not_built`;
+/// - the step that does neither lands at revision 1, so neither refused step wrote anything;
+/// - the import answers `not_built`, and the second store's head stays empty.
+#[test]
+fn a_step_that_serves_or_works_and_an_import_of_an_item_are_refused_as_not_built() {
+    runtime().block_on(async {
+        let (_place, store) = opened("carried").await;
+        let (_other, into) = opened("carried into").await;
+        let s1 = seat("agent", "s1");
+        let reads = [
+            store.served(&home(), &s1).await.err(),
+            store.begun(&home(), &Region::Seat(s1.clone())).await.err(),
+            store.worked(&home(), &Id("h".to_owned())).await.err(),
+        ];
+        let mut serving = step(0, &["serve"]);
+        serving.heads = vec![Served {
+            seat: s1.clone(),
+            word: Item::Task,
+            fact: Id("t".to_owned()),
+        }];
+        let mut working = step(0, &["work"]);
+        working.worked = Some(Worked {
+            hold: Id("h".to_owned()),
+            at: Time(1),
+            due: None,
+        });
+        let refused = [store.commit(serving).await, store.commit(working).await];
+        let landed = store.commit(step(0, &["neither"])).await;
+        let records = [
+            Record {
+                kind: Kind::Time,
+                fields: vec![Field::Number(1)],
+            },
+            Record {
+                kind: Kind::Served,
+                fields: vec![
+                    Field::Text("a".to_owned()),
+                    Field::Text(store::kept::keys::seat(&s1)),
+                    Field::Number(1),
+                    Field::Text("task".to_owned()),
+                    Field::Text("t".to_owned()),
+                ],
+            },
+        ];
+        let bytes = export::written(&records).unwrap();
+        let imported = into.import(&mut Bytes(bytes, false), Era(1)).await;
+        let into_head = into
+            .read(&home(), By::Fact(Id("t".to_owned())))
+            .await
+            .map(|read| read.head);
+
+        assert_eq!(reads, [Some(Error::NotBuilt); 3]);
+        assert_eq!(refused, [Err(Error::NotBuilt), Err(Error::NotBuilt)]);
+        assert_eq!(landed, Ok(Commit::Landed(head(1))));
+        assert_eq!((imported, into_head), (Err(Error::NotBuilt), Ok(head(0))));
+    });
+}
+
+/// An import of an export that holds what this store does not keep is refused as not built, by
+/// each kind, and writes nothing.
+///
+/// Scenario: an export of the store's time and a hold's last work, and one of the store's time and
+/// a fact begun at a region, as a store that keeps them gives them, each imported into a new store.
+/// What varies is the kind; an item served is another test's.
+///
+/// Expected behavior:
+/// - each is refused as not built;
+/// - the store's head stays empty.
+#[test]
+fn an_import_that_holds_work_or_a_hold_begun_is_refused_as_not_built_and_writes_nothing() {
+    runtime().block_on(async {
+        let text = |value: &str| Field::Text(value.to_owned());
+        let cases = [
+            (
+                "import work",
+                Kind::Worked,
+                vec![text("a"), text("h"), Field::Number(1)],
+            ),
+            (
+                "import begun",
+                Kind::Begun,
+                vec![text("a"), text("all(1:a5:agent)"), text("h")],
+            ),
+        ];
+        let mut answers = Vec::new();
+        for (word, kind, fields) in cases {
+            let (_place, into) = opened(word).await;
+            let time = Record {
+                kind: Kind::Time,
+                fields: vec![Field::Number(1)],
+            };
+            let bytes = export::written(&[time, Record { kind, fields }]).unwrap();
+            let imported = into.import(&mut Bytes(bytes, false), Era(1)).await;
+            let found = into.read(&home(), By::Fact(Id("h".to_owned()))).await;
+            answers.push((imported, found.map(|read| read.head)));
+        }
+
+        assert_eq!(
+            answers,
+            [
+                (Err(Error::NotBuilt), Ok(head(0))),
+                (Err(Error::NotBuilt), Ok(head(0)))
+            ]
+        );
+    });
+}
+
+/// An export and a backup of this store say what it does not keep, and this store takes them back.
+///
+/// Scenario: a store whose one step writes a fact that covers a seat, which this store counts no
+/// hold of; its export and its backup are read, the export is imported into a second store, and the
+/// backup restored into a third (§3.3, rule 3; §9, clause 4).
+///
+/// Expected behavior:
+/// - the export ends with what this store lacks, the items served, the work and the holds begun,
+///   and says so to a store that keeps each, which refuses it as incomplete;
+/// - the export holds no fact begun;
+/// - the second store takes the export and the third the backup, each at the head of the step.
+#[test]
+fn an_export_and_a_backup_say_what_is_not_kept_and_this_store_takes_them_back() {
+    runtime().block_on(async {
+        let (_place, store) = opened("lacks").await;
+        let (_second, into) = opened("lacks import").await;
+        let (_third, back) = opened("lacks restore").await;
+        let mut one = step(0, &["one"]);
+        let keys = Keys {
+            regions: vec![Region::Seat(seat("agent", "s1"))],
+            ..Keys::default()
+        };
+        one.facts = vec![fact("h", "h", keys)];
+        store.commit(one).await.unwrap();
+        let (mut exported, mut backed) = (Bytes::default(), Bytes::default());
+        store.export(&mut exported).await.unwrap();
+        store.backup(&mut backed).await.unwrap();
+
+        let records = export::read(&exported.0).unwrap();
+        let refused = export::complete(&records, |_| true);
+        let taken = into.import(&mut exported, Era(1)).await;
+        let restored = back.restore(&mut backed, Era(1)).await;
+
+        let lacked = export::lacking(&[Kind::Served, Kind::Worked, Kind::Begun]);
+        assert!(records.ends_with(&lacked), "{records:?}");
+        assert!(records.iter().all(|record| record.kind != Kind::Begun));
+        assert_eq!(refused, Err(Error::Incomplete(Kind::Served)));
+        assert_eq!(taken, Ok(vec![(home(), head(1))]));
+        assert_eq!(restored, Ok(vec![(home(), head(1))]));
+    });
+}

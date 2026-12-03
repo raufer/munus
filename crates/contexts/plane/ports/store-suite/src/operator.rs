@@ -19,7 +19,7 @@
 //! What a store holds, as the clauses read it, includes the sum of the workload's measure and,
 //! from `covered`, a read by overlap of each kind of region.
 
-mod bytes;
+pub(crate) mod bytes;
 
 use bytes::{Given, Kept, Overlap};
 mod anchored;
@@ -316,7 +316,7 @@ fn at_era(held: &Held, era: Era) -> Held {
 
 /// Returns a new place and a handle on it, with the space `a` and the store's era; or none where
 /// the store lacks a backup, which is asked before any call of the port.
-async fn backed<F: Factory>(
+pub(crate) async fn backed<F: Factory>(
     factory: &F,
 ) -> Result<Option<(F::Place, F::Opened, Space, Era)>, String>
 where
@@ -360,7 +360,7 @@ async fn holding<S: Ledger + Followers>(store: &S, names: &[&str]) -> Result<Hel
 }
 
 /// Returns the heads a backup gave, or what the store answered in place of them.
-async fn backup<S: Operator, K: Sink + Send>(
+pub(crate) async fn backup<S: Operator, K: Sink + Send>(
     store: &S,
     into: &mut K,
 ) -> Result<Vec<(Space, Bookmark)>, String> {
@@ -368,7 +368,7 @@ async fn backup<S: Operator, K: Sink + Send>(
 }
 
 /// Returns the heads a restore gave, or what the store answered in place of them.
-async fn restore<S: Operator>(
+pub(crate) async fn restore<S: Operator>(
     store: &S,
     from: &mut Given,
     era: Era,
@@ -393,7 +393,7 @@ async fn put<S: Operator>(
 }
 
 /// Returns the heads an export gave, or what the store answered in place of them.
-async fn export<S: Operator, K: Sink + Send>(
+pub(crate) async fn export<S: Operator, K: Sink + Send>(
     store: &S,
     into: &mut K,
 ) -> Result<Vec<(Space, Bookmark)>, String> {
@@ -401,7 +401,7 @@ async fn export<S: Operator, K: Sink + Send>(
 }
 
 /// Returns the heads an import gave, or what the store answered in place of them.
-async fn import<S: Operator>(
+pub(crate) async fn import<S: Operator>(
     store: &S,
     from: &mut Given,
     era: Era,
