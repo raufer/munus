@@ -7,14 +7,14 @@ use kernel::acts::{Assigned, Stated};
 use kernel::project::{Seen, Thing};
 use kernel::saying::send::{Addressed, Send};
 use kernel::seats::offer::Assign;
-use kernel::shape::ledger::{Digest, Id};
+use kernel::shape::ledger::{Digest, Id, Space};
 use kernel::shape::machine::Referred;
 use munus_machine::{Admitted, Failed};
 use store::Error;
 use store_suite::Point as Lost;
 
 use crate::moving::Point;
-use crate::space::{World, agent, answered, declare, lines, principal, register, send};
+use crate::space::{World, agent, answered, declare, lines, made, name, principal, register, send};
 
 /// A space where the owner declared `agent` and `bo` and `ana` each took a seat of it.
 fn seated(name: &str) -> World {
@@ -265,4 +265,43 @@ fn an_act_as_a_seat_its_principal_does_not_attend_is_refused() {
     };
     assert_eq!(refusal.as_deref(), Some("not_holder"));
     assert_eq!(world.ledger(), before);
+}
+
+/// An act made in a space the machine does not serve is refused as the machine's fault, before
+/// anything is read or written: a machine serves one space.
+///
+/// Scenario: `ana`'s send of `status?` to `agent/bo`, which lands in the space the machine serves,
+/// made instead in the space `elsewhere`.
+///
+/// Expected behavior:
+/// - the act fails as a fault that names the space, and is neither landed nor refused;
+/// - the ledger reads as before it, and the same send in the machine's own space then opens
+///   `task-1`: no id was made for the act refused.
+#[test]
+fn an_act_in_a_space_the_machine_does_not_serve_is_its_fault_and_writes_nothing() {
+    let mut world = seated("elsewhere");
+    let before = world.ledger();
+    let mut elsewhere = made(
+        "ana",
+        Some(agent("ana")),
+        "act-x",
+        send(agent("bo"), "status?"),
+    );
+    elsewhere.space = Space(name("elsewhere"));
+
+    let refused = answered(
+        world
+            .machine
+            .admit(&principal("ana"), &elsewhere, b"content"),
+    );
+
+    assert_eq!(
+        refused,
+        Err(Failed::Fault(
+            "the act is in the space `elsewhere`, which the machine does not serve".to_owned()
+        ))
+    );
+    assert_eq!(world.ledger(), before);
+    let next = status(&mut world);
+    assert_eq!(opened(&next), Some(Referred::One(Id("task-1".to_owned()))));
 }
