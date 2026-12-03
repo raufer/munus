@@ -35,10 +35,11 @@ pub struct With<'a> {
 
 /// Returns the keys `fact` is found by, kind by kind (§1.2, §1.4):
 /// - a role, none: it is found by its name;
-/// - a hold, its holder where that is a seat; its region while it is live and after every lapse,
-///   whatever its role's `delay`, since a take holds a lapse to the delay in force
-///   (`seats::take::occupying`; §3.3, rule 2), and none after a release or a hand; due while it
-///   is live, at [`read::due`];
+/// - a hold, its holder where that is a seat; its region while it is live and after each of the
+///   five lapses (`Lease`, `Term`, `Revoke`, `Source` and `Restore`), whatever its role's
+///   `delay`, since a take holds a lapse to the delay in force (`seats::take::occupying`; §3.3,
+///   rule 2), and none after a release or a hand; due while it is live, at [`read::due`], and at
+///   no time once ended, a `delay` included;
 /// - a message, its envelope's parties;
 /// - a task, its envelope's parties; due at its envelope's deadline while it is open, but for a
 ///   copy under a set, which its set's deadline stands for (§4.7); and what it counts in, by

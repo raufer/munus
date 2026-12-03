@@ -24,7 +24,7 @@ use kernel::shape::seats::Hold;
 use replay::driver::{Built, Driver, Fault, Observation};
 use replay::floor;
 use replay::form::{self, Query};
-use replay::kernel::answer::Heard;
+use replay::kernel::answer::Transcript;
 use replay::kernel::{Kernel, KernelDriver};
 use replay::replay::{Replayed, vector};
 use serde_json::{Map, Value};
@@ -91,7 +91,7 @@ struct Agreeing {
     /// The kernel's own driver.
     driver: KernelDriver,
     /// What the driver answered of each space it made, which listens.
-    heard: Heard,
+    transcript: Transcript,
     /// The keys of the space the reads since the last step were asked of, once one asked.
     keyed: Option<Keyed>,
     /// How many questions of each kind were answered both ways.
@@ -124,7 +124,7 @@ impl Driver for Agreeing {
         self.keyed = None;
         Ok(match self.driver.new(settings)? {
             Built::Answered(mut space) => {
-                space.heard = self.heard.clone();
+                space.transcript = self.transcript.clone();
                 Built::Answered(space)
             }
             Built::NotBuilt(what) => Built::NotBuilt(what),
@@ -138,14 +138,14 @@ impl Driver for Agreeing {
     ) -> Result<Built<(Kernel, Observation)>, Fault> {
         let keyed = self.keyed.take().unwrap_or_else(|| Keyed::new(&space));
         let taken = self.driver.step(space, input);
-        self.agree(&keyed, &self.heard.take());
+        self.agree(&keyed, &self.transcript.take());
         taken
     }
 
     fn read(&mut self, space: &Kernel, query: &Query) -> Result<Built<Value>, Fault> {
         let seen = self.driver.read(space, query);
         let keyed = self.keyed.take().unwrap_or_else(|| Keyed::new(space));
-        self.agree(&keyed, &self.heard.take());
+        self.agree(&keyed, &self.transcript.take());
         self.keyed = Some(keyed);
         seen
     }
@@ -301,7 +301,7 @@ fn agree_over(part: usize) -> Agreed {
     let floor = std::fs::read_to_string(root().join("spec/passed.txt")).unwrap_or_default();
     let mut agreeing = Agreeing {
         driver: KernelDriver,
-        heard: Heard::listening(),
+        transcript: Transcript::listening(),
         keyed: None,
         asked: BTreeMap::new(),
         differences: Vec::new(),

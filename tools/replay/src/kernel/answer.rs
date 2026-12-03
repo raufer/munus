@@ -37,41 +37,41 @@ pub type Handed = std::collections::BTreeMap<String, u32>;
 
 /// What the driver answered while someone listens: each question and its answer alone, in the
 /// order it answered them, kept beside a space and no part of it. A space made by
-/// [`crate::kernel::new`] listens to nothing; one given [`Heard::listening`] keeps what its
-/// clones are asked too, until [`Heard::take`] takes it.
+/// [`crate::kernel::new`] listens to nothing; one given [`Transcript::listening`] keeps what its
+/// clones are asked too, until [`Transcript::take`] takes it.
 #[derive(Clone, Debug, Default)]
-pub struct Heard(Option<Rc<RefCell<Asked>>>);
+pub struct Transcript(Option<Rc<RefCell<Questioned>>>);
 
 /// Each question the driver answered, with its answer alone, in its order.
-pub type Asked = Vec<(Question, Answers)>;
+pub type Questioned = Vec<(Question, Answers)>;
 
-impl Heard {
+impl Transcript {
     /// Listens from now on.
     #[must_use]
     pub fn listening() -> Self {
         Self(Some(Rc::default()))
     }
 
-    /// Takes what was heard since the last take, and listens on.
+    /// Takes what was written since the last take, and listens on.
     #[must_use]
-    pub fn take(&self) -> Asked {
+    pub fn take(&self) -> Questioned {
         self.0
             .as_ref()
-            .map_or_else(Asked::new, |heard| heard.take())
+            .map_or_else(Questioned::new, |kept| kept.take())
     }
 
     /// Keeps `question` and its answer in `answers`, where it listens.
     fn keep(&self, question: &Question, answers: &Answers) {
-        if let Some(heard) = &self.0 {
+        if let Some(kept) = &self.0 {
             let mut alone = Answers::default();
             alone.fill(question, answers);
-            heard.borrow_mut().push((question.clone(), alone));
+            kept.borrow_mut().push((question.clone(), alone));
         }
     }
 }
 
-/// Two spaces are the same whatever was heard of them: what is heard is no part of a space.
-impl PartialEq for Heard {
+/// Two spaces are the same whatever their transcripts hold: a transcript is no part of a space.
+impl PartialEq for Transcript {
     fn eq(&self, _: &Self) -> bool {
         true
     }
@@ -89,7 +89,7 @@ pub fn answer(
     into: &mut Answers,
 ) -> Result<(), Fault> {
     answered(space, handed, question, into)?;
-    space.heard.keep(question, into);
+    space.transcript.keep(question, into);
     Ok(())
 }
 

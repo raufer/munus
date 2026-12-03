@@ -64,7 +64,7 @@ use serde_json::{Map, Value};
 use crate::driver::{Built, Driver, Fault, Observation};
 use crate::form::Query;
 pub use crate::kernel::abstraction::Abstraction;
-use crate::kernel::answer::{Handed, Heard};
+use crate::kernel::answer::{Handed, Transcript};
 use crate::kernel::reader::reader;
 use crate::kernel::start::Start;
 
@@ -88,7 +88,7 @@ pub struct Kernel {
     /// What lies outside the ledger: the tokens runtimes were issued, and the resources.
     pub outside: resource::Outside,
     /// What the driver answered of the space while someone listens, which is no part of it.
-    pub heard: Heard,
+    pub transcript: Transcript,
 }
 
 /// The kernel's state as a decider of a read `P` reads it: the abstraction function over a
@@ -315,7 +315,7 @@ pub fn new(settings: &Map<String, Value>) -> Result<Built<Kernel>, Fault> {
             steps: 0,
             now: Time(0),
             outside: resource::Outside::default(),
-            heard: Heard::default(),
+            transcript: Transcript::default(),
         }),
         Built::NotBuilt(what) => Built::NotBuilt(what),
     })

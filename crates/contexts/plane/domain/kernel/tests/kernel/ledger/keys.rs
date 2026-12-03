@@ -15,7 +15,7 @@ use munus_kernel::seats::region;
 use munus_kernel::shape::act;
 use munus_kernel::shape::ledger::{Counts, Digest, Fact, Grouped, Id, Keys, Measure, Name, Time};
 use munus_kernel::shape::parties::Party;
-use munus_kernel::shape::saying::{Line, Rest};
+use munus_kernel::shape::saying::{self, Line, Rest};
 use munus_kernel::shape::seats::{
     Ended, Ending, Hold, Holder, Lapse, Offer, Offeree, Offering, Region, Seat,
 };
@@ -214,18 +214,24 @@ fn each_fact_of_a_send_is_keyed_at_each_state_it_passes_through_whole() {
 /// region after a lapse, whatever its role's `delay`, and after no other ending.
 ///
 /// Scenario: ana's registration of `agent/ana`, taken at 0, of a role whose term is 100 and
-/// which states no `delay`; then the same hold ended at 70 by each lapse, by a release and by a
-/// hand to bo's seat (§3.2; §3.3, rules 2 and 4).
+/// which states no `delay`; then the same hold ended at 70 by each of the five lapses (`lease`,
+/// `term`, `revoke`, `source` and `restore`), by a release and by a hand to bo's seat; and the
+/// same five lapses under the role declared again with a `delay` of 30 (§3.2; §3.3, rules 2
+/// and 4).
 ///
 /// Expected behavior:
 /// - live, it is keyed by its region, due at 100;
-/// - ended by any lapse, by its region, due at no time;
+/// - ended by any of the five lapses, by its region, due at no time, with or without a `delay`:
+///   a delay holds a take back, and moves no due time of the hold;
 /// - released or handed, by nothing: a principal is no party, and it keeps no region.
 #[test]
 fn a_hold_is_due_while_live_and_keeps_its_region_after_every_lapse_and_no_other_ending() {
     let mut termed = declaration();
     termed.term = Some(Time(100));
     let role = declare::role(name("agent"), &termed, principal("owner"));
+    let mut delayed = termed.clone();
+    delayed.delay = Some(Time(30));
+    let delaying = declare::role(name("agent"), &delayed, principal("owner"));
     let live = registration("ana", &seat("agent", "ana"), 3);
     let region = vec![at(seat("agent", "ana"))];
     let ending = |ending: Ending| {
@@ -245,9 +251,24 @@ fn a_hold_is_due_while_live_and_keeps_its_region_after_every_lapse_and_no_other_
     };
 
     let keyed_live = keys::of(&Fact::Hold(Hold::Live(live.clone())), &with);
-    let lapsed: Vec<Keys> = [Lapse::Lease, Lapse::Term, Lapse::Revoke, Lapse::Source]
+    let five = [
+        Lapse::Lease,
+        Lapse::Term,
+        Lapse::Revoke,
+        Lapse::Source,
+        Lapse::Restore,
+    ];
+    let lapsed: Vec<Keys> = five
         .into_iter()
         .map(|lapse| keys::of(&ending(Ending::Lapse(lapse)), &with))
+        .collect();
+    let with_delay = With {
+        role: Some(&delaying),
+        message: None,
+    };
+    let delayed_lapses: Vec<Keys> = five
+        .into_iter()
+        .map(|lapse| keys::of(&ending(Ending::Lapse(lapse)), &with_delay))
         .collect();
     let released = keys::of(&ending(Ending::Release), &with);
     let handed = keys::of(
@@ -255,30 +276,35 @@ fn a_hold_is_due_while_live_and_keeps_its_region_after_every_lapse_and_no_other_
         &with,
     );
 
-    assert_eq!(role.delay, None);
+    assert_eq!((role.delay, delaying.delay), (None, Some(Time(30))));
     assert_eq!(
         keyed_live,
         keys_of(Vec::new(), region.clone(), Some(Time(100)), Vec::new())
     );
     assert_eq!(
         lapsed,
-        vec![keys_of(Vec::new(), region, None, Vec::new()); 4]
+        vec![keys_of(Vec::new(), region.clone(), None, Vec::new()); 5]
+    );
+    assert_eq!(
+        delayed_lapses,
+        vec![keys_of(Vec::new(), region, None, Vec::new()); 5]
     );
     assert_eq!(released, Keys::default());
     assert_eq!(handed, Keys::default());
 }
 
 /// A copy under a set falls due at no time of its own, and its set at its deadline while it is
-/// open.
+/// open and at no time once it has closed.
 ///
 /// Scenario: ana and bo bind `review/space`; cy sends `x` there in two copies under the line
-/// `one`, its deadline 1000 (§4.7).
+/// `one`, its deadline 1000; then the same set closed at 500, completed (§4.7).
 ///
 /// Expected behavior:
 /// - `task-1` is keyed by cy's and `review/space`'s seats, due at no time, counting in
 ///   `unattended` at `review/space`, itself once, and in `repeats` from cy there, `message-1`
 ///   once, each since 0;
-/// - `set-1` by cy's seat, due at 1000, counting in nothing.
+/// - `set-1` by cy's seat, due at 1000, counting in nothing;
+/// - closed, by cy's seat alone, due at no time.
 #[test]
 fn a_copy_under_a_set_is_due_at_no_time_and_its_set_at_its_deadline() {
     let world = under(Line::One, Rest::Cancel);
@@ -286,6 +312,26 @@ fn a_copy_under_a_set_is_due_at_no_time_and_its_set_at_its_deadline() {
 
     let copy = keyed(&world, "task-1");
     let set = keyed(&world, "set-1");
+    let closed = match world.state.facts.get(&Id("set-1".to_owned())) {
+        Some(Fact::Set(saying::Set::Open(open))) => keys::of(
+            &Fact::Set(saying::Set::Closed(saying::Closed {
+                id: open.id.clone(),
+                root: open.root.clone(),
+                sender: open.sender.clone(),
+                principal: open.principal.clone(),
+                line: open.line,
+                rest: open.rest,
+                default: open.default,
+                deadline: open.deadline,
+                of: open.of.clone(),
+                tally: open.tally.clone(),
+                ended: Time(500),
+                ending: saying::Ending::Completed,
+            })),
+            &With::default(),
+        ),
+        other => panic!("an open set: {other:?}"),
+    };
 
     assert_eq!(
         copy,
@@ -307,6 +353,10 @@ fn a_copy_under_a_set_is_due_at_no_time_and_its_set_at_its_deadline() {
     assert_eq!(
         set,
         keys_of(vec![party("cy")], Vec::new(), Some(Time(1_000)), Vec::new())
+    );
+    assert_eq!(
+        closed,
+        keys_of(vec![party("cy")], Vec::new(), None, Vec::new())
     );
 }
 
