@@ -6,7 +6,7 @@
 
 use std::sync::PoisonError;
 
-use munus_store_suite::kills::{self, Acknowledges, Clause, Ended, Harness, Word};
+use munus_store_suite::kills::{self, Acknowledges, Clause, Ended, Harness, Word, Workload};
 use munus_store_suite::{Broken, Ran};
 use store::Capability;
 
@@ -20,6 +20,7 @@ const HARNESS: Harness = Harness {
     spins: 0,
     inside: 5,
     seed: 1,
+    workload: Workload::Plain,
 };
 
 /// Returns how the harness's one clause ran on the factory, with the harness given.

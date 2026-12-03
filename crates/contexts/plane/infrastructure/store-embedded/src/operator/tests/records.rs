@@ -8,7 +8,8 @@ use std::sync::atomic::Ordering;
 use kernel::shape::ledger::{Grouped, Id, Measure, Name, Signal, Time};
 use kernel::shape::machine::{Refusal, Values};
 use kernel::shape::parties::{Author, Party, Plane};
-use kernel::shape::seats::{Region, Seat};
+use kernel::shape::seats::{Region, Seat, Worked};
+use kernel::shape::turn::{Item, Served};
 use store::kept::export::{Kind, Record};
 use store::records::Field;
 use store::{Appended, Beside, Commit, Fact, Followers, Kept, Keys, Ledger, Recorded, Step};
@@ -28,8 +29,8 @@ fn seat(role: &str, point: &str) -> Seat {
 }
 
 /// Returns the step in `a` at era 0 of one entry by the plane at (1, `revision`) at `time`, on the
-/// head before it, which writes `facts`, appends to `m` where it is the first, and advances the
-/// head of the seat `agent` `p`.
+/// head before it, which writes `facts`, appends to `m` where it is the first, serves `f` to the
+/// head of the seat `agent` `p`, and is work under the hold `h` where it is the second.
 fn step(revision: u64, time: u64, facts: Vec<Fact>) -> Step {
     let on = if revision == 1 {
         at(0, 0)
@@ -62,7 +63,16 @@ fn step(revision: u64, time: u64, facts: Vec<Fact>) -> Step {
         }],
         facts,
         measures,
-        heads: vec![seat("agent", "p")],
+        heads: vec![Served {
+            seat: seat("agent", "p"),
+            word: Item::Task,
+            fact: Id("f".to_owned()),
+        }],
+        worked: (revision == 2).then(|| Worked {
+            hold: Id("h".to_owned()),
+            at: Time(time),
+            due: None,
+        }),
     }
 }
 
@@ -131,7 +141,7 @@ fn due() -> Vec<Record> {
         )
     };
     let p = "seat(1:a5:agent1:p)";
-    vec![
+    let mut due = vec![
         record(Kind::Time, vec![n(40)]),
         record(Kind::Head, vec![a(), n(1), n(2), n(20)]),
         entry(1, 10),
@@ -188,14 +198,43 @@ fn due() -> Vec<Record> {
         ),
         record(Kind::LastAble, vec![a(), n(33)]),
         record(Kind::Cursor, vec![a(), text("indexer"), n(1), n(2)]),
+    ];
+    due.extend(carried());
+    due
+}
+
+/// Returns the records due of what the test's steps carried, in the order an export holds them:
+/// `f` served twice to `p`, the work under `h`, and each region `f` was keyed at.
+fn carried() -> Vec<Record> {
+    let (n, a) = (Field::Number, || text("a"));
+    let served = |place: u64| {
+        let fields = vec![
+            a(),
+            text("1:a5:agent1:p"),
+            n(place),
+            text("task"),
+            text("f"),
+        ];
+        record(Kind::Served, fields)
+    };
+    let begun = |region: &str| record(Kind::Begun, vec![a(), text(region), text("f")]);
+    vec![
+        served(1),
+        served(2),
+        record(Kind::Worked, vec![a(), text("h"), n(20)]),
+        begun("all(1:a4:lock)"),
+        begun("interval(1:a4:lock4:room1:32:10)"),
+        begun("prefix(1:a4:lock4:wing)"),
+        begun("seat(1:a4:lock6:room/2)"),
     ]
 }
 
 /// An export's records hold, field by field, every value of a ledger the test knows.
 ///
 /// Scenario: a store in memory whose clock reads 40 gives its time; in space `a` a step at (1, 1)
-/// at time 10 makes the facts `f` and `g`, appends -5 to `m` and advances the head of the seat
-/// `p`, and a step at (1, 2) at time 20 moves `f` and advances that head again; `f` names a party,
+/// at time 10 makes the facts `f` and `g`, appends -5 to `m` and serves `f` to the head of the
+/// seat `p`, and a step at (1, 2) at time 20 moves `f`, serves it to that head again and is work
+/// under the hold `h`, which the space does not hold as a fact; `f` names a party,
 /// covers a seat, a prefix, an interval and every seat of a role, and falls due at 30. A heartbeat
 /// about `t` is kept, a refusal counted, a last time the plane could admit and a follower's cursor
 /// kept. The store is exported, and its bytes read back as records; the records are imported at
@@ -207,7 +246,8 @@ fn due() -> Vec<Record> {
 ///   the time, the head, both entries at their times with their authors, ids, bytes and content,
 ///   `f` at its last step 2 and `g` at 1 with their due times, each row of what `f` names and
 ///   covers, the amount with its step, place, group and time, the seat's head at 2, the signal,
-///   the count, the last time and the cursor;
+///   the count, the last time and the cursor, then both items served to `p` at their places 1 and
+///   2, the work under `h` at 20, and each region `f` was keyed at, by its exact kept form;
 /// - the import gives the head (1, 2), and the new store's export is the first's, byte for byte,
 ///   so the import wrote every field as the export holds it.
 #[test]

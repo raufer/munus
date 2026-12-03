@@ -29,7 +29,7 @@ use kernel::shape::ledger::Space;
 use store::{By, Error, Ledger};
 
 use crate::calls::{commit, read};
-use crate::fixture::{head_after, party, space, workload};
+use crate::fixture::{carrying, head_after, party, space, workload as plain};
 use crate::{Broken, Factory, Ran, Run, judge};
 
 /// How many steps a child commits at most before it ends by itself, which is then broken.
@@ -40,14 +40,36 @@ const LONGEST: u64 = 1_000_000;
 /// store must.
 const EARLY: u64 = 4;
 
-/// Holds the numbers of one run of the harness, which each store sets from what it measures.
+/// Names what each step of a child commits, which a store's kill tests state for the child and for
+/// the harness alike: a store that builds the reads of what a step carries says so here, and is
+/// never asked, so that one that stops answering them breaks its run and does not fall back.
 ///
 /// # Examples
 ///
 /// ```
-/// use munus_store_suite::kills::Harness;
+/// use munus_store_suite::kills::Workload;
 ///
-/// let harness = Harness { kills: 100, per_place: 50, spins: 20_000, inside: 50, seed: 7 };
+/// assert_ne!(Workload::Plain, Workload::Carrying);
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Workload {
+    /// Its entries, its facts and what it adds to a measure, and nothing it carries beside them.
+    Plain,
+    /// The same, and one item served to a seat's head, work under one hold, and one new fact keyed
+    /// at one region, each read back after every kill.
+    Carrying,
+}
+
+/// Holds the numbers of one run of the harness, which each store sets from what it measures, and
+/// the workload its children commit.
+///
+/// # Examples
+///
+/// ```
+/// use munus_store_suite::kills::{Harness, Workload};
+///
+/// let workload = Workload::Plain;
+/// let harness = Harness { kills: 100, per_place: 50, spins: 20_000, inside: 50, seed: 7, workload };
 /// assert_eq!(harness.kills, 100);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +87,8 @@ pub struct Harness {
     pub inside: u64,
     /// The seed of the draws: which step a kill waits for, and how long it spins.
     pub seed: u64,
+    /// What each step of a child commits, and so what is read after each kill.
+    pub workload: Workload,
 }
 
 /// Holds how the kills of a run fell, as far as the run went: how many were made, how many fell
@@ -88,6 +112,9 @@ pub struct Tally {
     pub at_start: u64,
     /// After how many the store held a step that landed and was never acknowledged.
     pub landed_unacknowledged: u64,
+    /// After how many what the steps carried was read and judged: every kill of a run of
+    /// [`Workload::Carrying`], and none of one of [`Workload::Plain`].
+    pub carried: u64,
 }
 
 /// Holds what a child said after it was told to end, and whether the signal ended it.
@@ -144,8 +171,8 @@ pub trait Ends: Factory {
     fn sound(&self, place: &Self::Place) -> impl Future<Output = Result<(), Error>> + Send;
 }
 
-/// Commits workload steps in the space `a` from the one after the store's last, saying each word
-/// as `say` writes it, until the process is ended; returns only where the child stopped, having
+/// Commits steps of `workload` in the space `a` from the one after the store's last, saying each
+/// word as `say` writes it, until the process is ended; returns only where the child stopped, having
 /// said why, or after more steps than any run commits.
 ///
 /// Each step is acknowledged after its commit answered. A child that acknowledges before the
@@ -158,6 +185,7 @@ pub trait Ends: Factory {
 /// said that it stopped.
 pub async fn child<L: Ledger>(
     store: &L,
+    workload: Workload,
     acknowledges: Acknowledges,
     mut say: impl FnMut(Word),
 ) -> Result<(), String> {
@@ -172,7 +200,10 @@ pub async fn child<L: Ledger>(
     };
     say(Word::Opened(opened));
     for k in opened + 1..=opened + LONGEST {
-        let step = workload(&s, era, k);
+        let step = match workload {
+            Workload::Plain => plain(&s, era, k),
+            Workload::Carrying => carrying(&s, era, k),
+        };
         say(Word::Begun(k));
         if acknowledges == Acknowledges::BeforeTheCommit && k == opened + EARLY {
             say(Word::Acknowledged(k));
@@ -248,7 +279,9 @@ impl Clause {
 /// ended by the signal, said its words in order and not stopped; the store's own check passes;
 /// on a new handle the store holds a whole workload step, no fewer than the last acknowledged or
 /// the last that landed and no more than the last begun, its whole feed as committed, its last
-/// entries by their ids and nothing of the step after. Enough kills must fall inside a step. It
+/// entries by their ids and nothing of the step after; and, for a carrying workload, exactly what
+/// the steps up to that one carried: an item served for each, in order, the work of the last, and
+/// a hold begun at the region for each. Enough kills must fall inside a step. It
 /// is not run on a store that lacks durability, and a harness that asks no kill inside a step is
 /// broken.
 ///

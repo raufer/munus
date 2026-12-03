@@ -7,9 +7,12 @@
 
 use std::future::ready as answer;
 
-use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Signal, Space, Time};
+use kernel::shape::ledger::{
+    Bookmark, Generation, Grouped, Id, Measure, Name, Revision, Signal, Space, Time, Window,
+};
 use kernel::shape::machine::{Refusal, Values};
 use kernel::shape::parties::{Author, Plane};
+use kernel::shape::seats::{Region, Seat};
 use munus_store::{
     Beside, By, Commit, Courier, Due, Era, Error, Feed, Followers, Kept, Ledger, Operator, Read,
     Sink, Step, Supply,
@@ -190,6 +193,7 @@ fn step() -> Step {
         facts: Vec::new(),
         measures: Vec::new(),
         heads: Vec::new(),
+        worked: None,
     }
 }
 
@@ -199,6 +203,27 @@ fn steps<L: Ledger>(ledger: &L) -> Vec<Option<Error>> {
         ready(ledger.read(&space(), By::Due(Time(0)))).err(),
         ready(ledger.time()).err(),
         ready(ledger.commit(step())).err(),
+    ]
+}
+
+/// Makes each call of the group of a step that the port gives a default, and returns each
+/// answer's error.
+fn defaulted<L: Ledger>(ledger: &L) -> Vec<Option<Error>> {
+    let window = Window::Rolling(Time(1));
+    let group = [Grouped::About(None)];
+    let measure = Measure {
+        name: Name("m".to_owned()),
+    };
+    let seat = Seat {
+        space: space(),
+        role: Name("agent".to_owned()),
+        point: Name("p".to_owned()),
+    };
+    vec![
+        ready(ledger.sum(&space(), &measure, &group, window, Time(0))).err(),
+        ready(ledger.served(&space(), &seat)).err(),
+        ready(ledger.begun(&space(), &Region::Seat(seat.clone()))).err(),
+        ready(ledger.worked(&space(), &Id("h1".to_owned()))).err(),
     ]
 }
 
@@ -261,6 +286,23 @@ fn the_group_of_a_step_is_handed_alone() {
     let answers = steps(&OnlyLedger);
 
     assert_eq!(answers, vec![Some(Error::NotBuilt); 3]);
+}
+
+/// Each call of a step that the port gives a default answers not built where a store does not
+/// build it.
+///
+/// Scenario: a type that implements `Ledger` with its read, its time and its commit alone is
+/// asked each call the port gives a default: one group of a measure over a window, what was
+/// served to a seat's head, how many holds began at a region, and the last work under a hold.
+///
+/// Expected behavior:
+/// - each of the four answers `NotBuilt`.
+#[test]
+fn each_call_of_a_step_that_the_port_gives_a_default_answers_not_built_where_a_store_does_not_build_it()
+ {
+    let answers = defaulted(&OnlyLedger);
+
+    assert_eq!(answers, vec![Some(Error::NotBuilt); 4]);
 }
 
 /// The group of what takes no revision is handed alone.
