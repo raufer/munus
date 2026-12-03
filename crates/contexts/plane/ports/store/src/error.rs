@@ -58,8 +58,8 @@ pub enum Error {
     TooLarge,
     /// What is imported is an export in this format, and not in the one this version reads.
     OtherFormat(u64),
-    /// What is imported or restored is of a store that does not keep this kind of record, which
-    /// the store asked to take it keeps: it would read as holding none of them.
+    /// What is imported or restored is of a store that kept less of this kind of record than the
+    /// store asked to take it keeps: none of it, or fewer than what else it holds says there were.
     Incomplete(Kind),
 }
 
@@ -128,7 +128,7 @@ impl Error {
             Self::TooLarge => "the call names a number past what a store's integer holds",
             Self::OtherFormat(_) => "the export is not in the format this version reads",
             Self::Incomplete(_) => {
-                "what is taken is of a store that does not keep what this store must"
+                "what is taken is of a store that kept less than the store it is taken into keeps"
             }
         }
     }
@@ -139,7 +139,7 @@ impl fmt::Display for Error {
         formatter.write_str(self.message())?;
         match self {
             Self::OtherFormat(number) => write!(formatter, ": it is in format {number}"),
-            Self::Incomplete(kind) => write!(formatter, ": no record of `{}`", kind.word()),
+            Self::Incomplete(kind) => write!(formatter, ": not every record of `{}`", kind.word()),
             Self::NotBuilt
             | Self::Unavailable
             | Self::Unreadable

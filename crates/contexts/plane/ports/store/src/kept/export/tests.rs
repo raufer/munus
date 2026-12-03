@@ -201,8 +201,8 @@ fn an_export_of_a_store_that_does_not_keep_a_kind_is_refused_by_a_store_that_kee
     assert_eq!(
         answers[0].map_err(|error| error.to_string()),
         Err(
-            "what is taken is of a store that does not keep what this store must: no record of \
-             `served`"
+            "what is taken is of a store that kept less than the store it is taken into keeps: not \
+             every record of `served`"
                 .to_owned()
         )
     );
@@ -236,7 +236,8 @@ fn a_record_that_names_no_kind_a_store_can_lack_is_unreadable() {
 /// the items and the head.
 ///
 /// Expected behavior:
-/// - with none and with one it is refused as incomplete, with the items served;
+/// - with none and with one it is refused as incomplete, with the items served, in words that are
+///   true of one item of two;
 /// - with both it is taken, and the first is taken by a store that keeps no item;
 /// - with a gap, with one too many, and with no head, it is unreadable.
 #[test]
@@ -286,4 +287,12 @@ fn a_seat_s_head_is_taken_only_with_exactly_the_items_served_to_it() {
         ]
     );
     assert_eq!(unkept, Ok(()));
+    assert_eq!(
+        kept[1].map_err(|error| error.to_string()),
+        Err(
+            "what is taken is of a store that kept less than the store it is taken into keeps: not \
+             every record of `served`"
+                .to_owned()
+        )
+    );
 }

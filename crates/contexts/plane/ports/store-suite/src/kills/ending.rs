@@ -98,14 +98,15 @@ where
             )
         };
         let said = said.map_err(|(found, said)| named(found, &said))?;
-        standing = checked(factory, &place, &said, (standing, harness.workload))
+        let (stands, read) = checked(factory, &place, &said, (standing, harness.workload))
             .await
             .map_err(|found| named(found, &said))?;
+        standing = stands;
         tally.kills += 1;
         tally.at_start += u64::from(aim == 0);
         tally.inside += u64::from(judge::inside(&said, acknowledges));
         tally.landed_unacknowledged += u64::from(standing.landed > standing.acked);
-        tally.carried += u64::from(harness.workload == Workload::Carrying);
+        tally.carried += u64::from(read.is_some());
     }
     judge::enough(tally.inside, harness.kills, harness.inside)?;
     Ok(Ran::Held)
@@ -192,13 +193,14 @@ async fn holds<C: Child>(child: &mut C, said: &mut Vec<Word>) -> Result<(), Stri
 
 /// Checks the place after a kill: the store's own check, then on a new handle a whole workload
 /// step within what the child said, its whole feed, its last entries by id, nothing of the step
-/// after and what its workload carried; returns what stands for the next kill.
+/// after and what its workload carried; returns what stands for the next kill, and what was read of
+/// what the steps carried, none for a plain workload.
 async fn checked<F: Ends>(
     factory: &F,
     place: &F::Place,
     said: &[Word],
     (before, workload): (Standing, Workload),
-) -> Result<Standing, String>
+) -> Result<(Standing, Option<Carried>), String>
 where
     F::Opened: Ledger + Followers,
 {
@@ -218,17 +220,20 @@ where
         entries_read_back(&store, &s, era, k.saturating_sub(1).max(1), k).await?;
     }
     unwritten(&store, &s, &ids(k + 1)).await?;
-    match workload {
-        Workload::Plain => {}
-        Workload::Carrying => carried(&store, era, k).await?,
-    }
-    Ok(Standing { acked, landed: k })
+    let read = match workload {
+        Workload::Plain => None,
+        Workload::Carrying => Some(carried(&store, era, k).await?),
+    };
+    Ok((Standing { acked, landed: k }, read))
 }
+
+/// What a store gave back of what the carrying steps carried.
+type Carried = (SeatHead, Work, Begun);
 
 /// Holds that the store gives back exactly what the carrying steps up to `k` carried: the item
 /// each served, in order, the work of step `k`, and a hold begun at the carrier's seat for each,
-/// every read at the head after step `k`.
-async fn carried<L: Ledger>(store: &L, era: Era, k: u64) -> Result<(), String> {
+/// every read at the head after step `k`; returns what it read.
+async fn carried<L: Ledger>(store: &L, era: Era, k: u64) -> Result<Carried, String> {
     let (s, head) = (space("a"), head_after(k));
     let served = answered("served", store.served(&s, &carrier()).await)?;
     let given = SeatHead {
@@ -262,5 +267,9 @@ async fn carried<L: Ledger>(store: &L, era: Era, k: u64) -> Result<(), String> {
             head,
             count: k,
         },
-    )
+    )?;
+    Ok((served, worked, begun))
 }
+
+#[cfg(test)]
+mod tests;

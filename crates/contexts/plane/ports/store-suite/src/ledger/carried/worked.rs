@@ -53,6 +53,16 @@ async fn due_at<L: Ledger>(store: &L, s: &Space, by: u64) -> Result<(), String> 
     Ok(())
 }
 
+/// Holds that the last work under a hold of a space reads as given.
+async fn work_is<L: Ledger>(
+    store: &L,
+    (s, hold): (&Space, &str),
+    due: &Work,
+) -> Result<(), String> {
+    let what = format!("the work under `{hold}` in `{}`", s.0.0);
+    judge::equal(&what, &worked_at(store, s, hold).await?, due)
+}
+
 /// Holds that the last work under a hold reads back, with the era and the head it was read at;
 /// that the step that is the work moves the hold's due time to the work's, removing it where the
 /// work states none, and is the hold's last move; and that a refused step keeps no work (§3.2).
@@ -67,7 +77,7 @@ async fn due_at<L: Ledger>(store: &L, s: &Space, by: u64) -> Result<(), String> 
 /// no work. A fifth step writes `h`, due at 200, and is work under `h` at 8, due at 60: `h` falls due
 /// by 60 and not by 59, since the work moves it after the step's own facts are written. In the space
 /// `b`, a step carries work under `h` at 13 that states no due time: `a`'s `h` still reads 8 and
-/// still falls due by 60. A hold never worked under reads none.
+/// still falls due by 60, and `b`'s reads 13, at `b`'s head. A hold never worked under reads none.
 ///
 /// # Errors
 ///
@@ -99,11 +109,7 @@ where
                 head,
                 at: time.map(Time),
             };
-            judge::equal(
-                "the work under `h`",
-                &worked_at(&store, &a, "h").await?,
-                &read(at(1, 2), Some(5)),
-            )?;
+            work_is(&store, (&a, "h"), &read(at(1, 2), Some(5))).await?;
             due_at(&store, &a, 50).await?;
             beat(&store, &a, at(1, 1), 300).await?;
             due_at(&store, &a, 50).await?;
@@ -112,27 +118,15 @@ where
 
             let third = working(&a, era, at(1, 2), "three", Some(work("h", 7, None)));
             judge::landed(&commit(&store, third).await, at(1, 3))?;
-            judge::equal(
-                "the work under `h`",
-                &worked_at(&store, &a, "h").await?,
-                &read(at(1, 3), Some(7)),
-            )?;
+            work_is(&store, (&a, "h"), &read(at(1, 3), Some(7))).await?;
             found(&store, &a, By::Due(Time(1_000)), &[]).await?;
             let fourth = working(&a, era, at(1, 3), "four", Some(work("ghost", 9, Some(10))));
             judge::landed(&commit(&store, fourth).await, at(1, 4))?;
-            judge::equal(
-                "the work under `ghost`",
-                &worked_at(&store, &a, "ghost").await?,
-                &read(at(1, 4), Some(9)),
-            )?;
+            work_is(&store, (&a, "ghost"), &read(at(1, 4), Some(9))).await?;
             found(&store, &a, By::Due(Time(1_000)), &[]).await?;
             let late = working(&a, era, at(1, 3), "late", Some(work("g", 11, Some(5))));
             judge::moved_head(&commit(&store, late).await, at(1, 4))?;
-            judge::equal(
-                "the work under `g`",
-                &worked_at(&store, &a, "g").await?,
-                &read(at(1, 4), None),
-            )?;
+            work_is(&store, (&a, "g"), &read(at(1, 4), None)).await?;
             found(&store, &a, By::Due(Time(1_000)), &[]).await?;
 
             let mut both = working(&a, era, at(1, 4), "both", Some(work("h", 8, Some(60))));
@@ -143,17 +137,10 @@ where
             let b = space("b");
             let beside = working(&b, era, EMPTY, "b", Some(work("h", 13, None)));
             judge::landed(&commit(&store, beside).await, at(1, 1))?;
-            judge::equal(
-                "the work under `h`",
-                &worked_at(&store, &a, "h").await?,
-                &read(at(1, 5), Some(8)),
-            )?;
-            judge::equal(
-                "the work under `never`",
-                &worked_at(&store, &a, "never").await?,
-                &read(at(1, 5), None),
-            )?;
+            work_is(&store, (&a, "h"), &read(at(1, 5), Some(8))).await?;
+            work_is(&store, (&a, "never"), &read(at(1, 5), None)).await?;
             due_at(&store, &a, 60).await?;
+            work_is(&store, (&b, "h"), &read(at(1, 1), Some(13))).await?;
             Ok(Ran::Held)
         }
         .await,
