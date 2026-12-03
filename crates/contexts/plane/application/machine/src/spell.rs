@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The bytes the machine writes of an entry and of a fact for the store: each in a spelling of
+//! the machine's own, numbered ([`SPELLING`]), read back into the kernel's own value whole. The
+//! spelling names every field of the kernel's type it holds, with no field left to a default, so
+//! that a field the kernel gains stops the build of this module until the spelling says what
+//! becomes of it. One value has one spelling: its fields are written in the order the kernel
+//! declares them, in every build (the manifest pins `serde_json`'s `preserve_order`).
+//!
+//! A fact of four kinds is spelled: a role, a hold, a message and a task, the kinds the plane's
+//! first path makes. A gated act, an offer and a set are refused, by their kind, and whoever
+//! spells one stops there as not built. A role has no id of its own and is written under a key
+//! made from its name, [`role`], which holds a blank and so is no id the plane makes, which never
+//! does.
+//!
+//! The spelling is the machine's and is published nowhere: what a surface serves is the wire's,
+//! and the wire's entry, which names no owner as an author and no chain of holds, is a published
+//! edge that this spelling does not round-trip through.
+
+mod spelling;
+
+use kernel::saying::task;
+use kernel::shape::ledger::{Entry, Fact, Id, Name};
+use kernel::shape::seats::Hold;
+use serde_json::{Map, Value};
+use store::Keys;
+
+pub use spelling::Unread;
+
+use spelling::Spelling;
+
+/// The number of the spelling this module writes and the only one it reads.
+pub const SPELLING: u64 = 1;
+
+/// Says that a fact is of a kind the machine does not spell yet, and which.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotSpelled(pub &'static str);
+
+/// Returns the bytes of `entry`, in the spelling [`SPELLING`].
+#[must_use]
+pub fn entry(entry: &Entry) -> Vec<u8> {
+    written("entry", entry.put())
+}
+
+/// Reads an entry back from the bytes [`entry`] wrote.
+///
+/// # Errors
+///
+/// An [`Unread`] where the bytes are no entry in the spelling [`SPELLING`].
+pub fn read_entry(bytes: &[u8]) -> Result<Entry, Unread> {
+    let object = object(bytes)?;
+    let entry = object
+        .get("entry")
+        .ok_or_else(|| Unread("bytes that hold no entry".to_owned()))?;
+    Spelling::get(entry)
+}
+
+/// Returns the fact the store is given of `fact`: the id it is found under, its bytes in the
+/// spelling [`SPELLING`], and `keys`, as they are given. The keys are the kernel's to give
+/// (`kernel::ledger::keys::of`); nothing here makes them, and nothing here holds that a caller
+/// did not.
+///
+/// # Errors
+///
+/// A [`NotSpelled`] naming the kind of a gated act, an offer or a set.
+pub fn fact(fact: &Fact, keys: Keys) -> Result<store::Fact, NotSpelled> {
+    let (id, kind, value) = match fact {
+        Fact::Role(role) => (self::role(&role.name), "role", role.put()),
+        Fact::Hold(hold) => (held(hold).clone(), "hold", hold.put()),
+        Fact::Message(message) => (message.id.clone(), "message", message.put()),
+        Fact::Task(task) => (task::id(task).clone(), "task", task.put()),
+        Fact::Gated(_) => return Err(NotSpelled("a gated act")),
+        Fact::Offer(_) => return Err(NotSpelled("an offer")),
+        Fact::Set(_) => return Err(NotSpelled("a set")),
+    };
+    Ok(store::Fact {
+        id,
+        written: written(kind, value),
+        keys,
+    })
+}
+
+/// Reads a fact back from the bytes [`fact`] wrote.
+///
+/// # Errors
+///
+/// An [`Unread`] where the bytes are no fact of a spelled kind in the spelling [`SPELLING`].
+pub fn read_fact(bytes: &[u8]) -> Result<Fact, Unread> {
+    let object = object(bytes)?;
+    if let Some(role) = object.get("role") {
+        return Spelling::get(role).map(Fact::Role);
+    }
+    if let Some(hold) = object.get("hold") {
+        return Spelling::get(hold).map(Fact::Hold);
+    }
+    if let Some(message) = object.get("message") {
+        return Spelling::get(message).map(Fact::Message);
+    }
+    if let Some(task) = object.get("task") {
+        return Spelling::get(task).map(Fact::Task);
+    }
+    Err(Unread("a fact of no kind the machine spells".to_owned()))
+}
+
+/// Returns the key a role named `name` is found under: its name after `role `, which holds a
+/// blank and so is no id the plane makes.
+#[must_use]
+pub fn role(name: &Name) -> Id {
+    Id(format!("role {}", name.0))
+}
+
+/// A hold's id.
+const fn held(hold: &Hold) -> &Id {
+    match hold {
+        Hold::Live(live) => &live.id,
+        Hold::Ended(ended) => &ended.id,
+    }
+}
+
+/// The bytes of `value` under `kind`, with the spelling's number.
+fn written(kind: &str, value: Value) -> Vec<u8> {
+    let mut object = Map::new();
+    object.insert("spelling".to_owned(), Value::from(SPELLING));
+    object.insert(kind.to_owned(), value);
+    Value::Object(object).to_string().into_bytes()
+}
+
+/// The object `bytes` hold, once its spelling's number is [`SPELLING`] and it holds one value
+/// beside it.
+fn object(bytes: &[u8]) -> Result<Map<String, Value>, Unread> {
+    let value: Value = serde_json::from_slice(bytes)
+        .map_err(|error| Unread(format!("bytes that are no JSON: {error}")))?;
+    let Value::Object(object) = value else {
+        return Err(Unread("bytes that hold no object".to_owned()));
+    };
+    match object.get("spelling").and_then(Value::as_u64) {
+        Some(SPELLING) if object.len() == 2 => Ok(object),
+        Some(SPELLING) => Err(Unread(
+            "a spelling that holds other than one value".to_owned(),
+        )),
+        Some(other) => Err(Unread(format!(
+            "the spelling {other}, where {SPELLING} is read"
+        ))),
+        None => Err(Unread("bytes that name no spelling".to_owned())),
+    }
+}
