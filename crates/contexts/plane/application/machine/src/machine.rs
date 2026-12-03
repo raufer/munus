@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The machine as one value: the store it writes through, the anchor it keeps its counts in, and
+//! the space it serves, with its owner and the lines that stand in it (§5; §6.7). What it answers
+//! an act and a read, and how it fails.
+
+use kernel::shape::ask::Verdict;
+use kernel::shape::ledger::{Bookmark, Measure, Name, Space, Time, Window};
+use kernel::shape::parties::Principal;
+use kernel::shape::rules::{Clause, Layer, Modal, RolloutState, Scope};
+
+/// The machine: it admits an act through a store ([`Machine::admit`]) and reads as a reader
+/// ([`Machine::read`]), and decides nothing of its own. It holds no clock: its time is the
+/// store's (`store::Ledger::time`; §1.1).
+#[derive(Debug)]
+pub struct Machine<S, A> {
+    /// The store it reads and commits through.
+    pub(crate) store: S,
+    /// The anchor it keeps its counts of made ids and its highest revision issued in.
+    pub(crate) anchor: A,
+    /// The space it serves.
+    pub(crate) setting: Setting,
+}
+
+impl<S, A> Machine<S, A> {
+    /// Returns the machine that serves the space `setting` names through `store`, keeping its
+    /// counts in `anchor`.
+    #[must_use]
+    pub const fn new(store: S, anchor: A, setting: Setting) -> Self {
+        Self {
+            store,
+            anchor,
+            setting,
+        }
+    }
+
+    /// Returns the store it writes through.
+    #[must_use]
+    pub const fn store(&self) -> &S {
+        &self.store
+    }
+}
+
+/// The space a machine serves, as a value given at its making: its name, its owner, and each
+/// line of §6.7 that stands in it. A line that does not stand is not named: the guard does not
+/// hold at all.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Setting {
+    /// The space.
+    pub space: Space,
+    /// The principal that holds its `owner` seat.
+    pub owner: Principal,
+    /// Each line that stands, by its guard's name.
+    pub standing: Vec<Standing>,
+}
+
+/// One line of §6.7 that stands in a space: its guard's name and, for a guard that counts over a
+/// window, the window's length.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Standing {
+    /// The guard's name, which the kernel's clause and its measure share.
+    pub guard: Name,
+    /// The length of the rolling window it counts over, where it counts over one.
+    pub window: Option<Time>,
+}
+
+impl Setting {
+    // jscpd:ignore-start: a line of §6.7 as a clause of the grammar, as the replayer's driver
+    // makes one from the kit's lines
+    /// The clauses of the lines that stand, one for each, as the kernel's `Rules` question takes
+    /// them.
+    pub(crate) fn clauses(&self) -> Vec<Clause> {
+        self.standing
+            .iter()
+            .map(|standing| Clause {
+                name: standing.guard.clone(),
+                scope: Scope::Space(self.space.clone()),
+                layer: Layer::Grammar,
+                modal: Modal::MustNot,
+                rollout: RolloutState::Enforce,
+                gate: None,
+            })
+            .collect()
+    }
+    // jscpd:ignore-end
+
+    /// The window a measure over live facts is read over: the rolling window of the line of its
+    /// name where that line stands and counts over one, and none else.
+    pub(crate) fn window(&self, measure: &Measure) -> Option<Window> {
+        self.standing
+            .iter()
+            .find(|standing| standing.guard == measure.name)
+            .and_then(|standing| standing.window)
+            .map(Window::Rolling)
+    }
+}
+
+/// What the machine answers an act it took to its end: its admission, landed or refused. Named
+/// apart from the kernel's outcome `admitted`, which a refused act does not have.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Admission {
+    /// The act landed: its step is durable, and this is the space's head after it.
+    Landed {
+        /// The space's head after the step.
+        at: Bookmark,
+        /// The kernel's verdict, which the step wrote.
+        verdict: Box<Verdict>,
+    },
+    /// The kernel refused the act. It was counted; what fell due on its way, where anything did,
+    /// was committed alone.
+    Refused {
+        /// The kernel's verdict.
+        verdict: Box<Verdict>,
+        /// The space's head after what fell due was committed, or none where nothing did.
+        at: Option<Bookmark>,
+        /// The count of refusals of its code, rule and author, after it: its author as the kernel
+        /// names it (`Made::author`).
+        counted: u64,
+    },
+}
+
+/// Why the machine took an act or a read to no answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failed {
+    /// The kernel stopped at a check it has not built, or asked what the machine has not built,
+    /// in the words of either. Nothing was written.
+    NotBuilt(String),
+    /// The kernel's answers did not fit together, or a held value did not read back. Nothing was
+    /// written.
+    Fault(String),
+    /// The store or the anchor refused a call. The act's own entry was not written; where the
+    /// refusal's count failed, what fell due on its way may have been committed before it.
+    Store(store::Error),
+    /// The store did not answer the commit: the act may or may not have landed.
+    Unsure(store::Error),
+}

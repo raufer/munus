@@ -1,0 +1,258 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A store that lets another writer in at a point armed: before the next commit, or before a
+//! read after some reads (a read by an index, of a seat's head, of the holds begun, of a hold's
+//! work, or of a count), it runs what is armed (another machine's act on the same store), and
+//! then passes the call through. Every other call passes through as it is; and an anchor two
+//! machines share, which lets another writer in before an advance the same way, or refuses the
+//! next advance with an error armed.
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Signal, Space, Time, Window};
+use kernel::shape::machine::Refusal;
+use kernel::shape::parties::Author;
+use kernel::shape::seats::{Region, Seat};
+use store::{
+    Advance, Anchor, Anchored, Begun, Beside, By, Checkpoint, Commit, Counted, Error, Kept, Ledger,
+    MemoryAnchor, Read, SeatHead, Step, Summed, Work,
+};
+
+/// Where the other writer comes in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Point {
+    /// Before the next commit.
+    Commit,
+    /// Before the read that follows this many reads.
+    Read(usize),
+}
+
+/// A call the wrapper is reached by: a read or a commit.
+#[derive(Clone, Copy, Debug)]
+enum Call {
+    /// A read made at a head.
+    Read,
+    /// A commit.
+    Commit,
+}
+
+/// What runs at the point armed.
+type Writer = Box<dyn FnOnce() + Send>;
+
+/// A store, and the writer armed at a point, with the reads by an index made since it was armed.
+pub struct Moving<S> {
+    /// The store every call reaches.
+    store: S,
+    /// The point armed and its writer, and the reads made since.
+    armed: Mutex<Option<(Point, Writer, usize)>>,
+}
+
+impl<S> Moving<S> {
+    /// Returns the store wrapped, with nothing armed.
+    pub const fn new(store: S) -> Self {
+        Self {
+            store,
+            armed: Mutex::new(None),
+        }
+    }
+
+    /// Returns the store it wraps.
+    pub const fn inner(&self) -> &S {
+        &self.store
+    }
+
+    /// Arms `writer` at `point`, for once.
+    pub fn arm(&self, point: Point, writer: impl FnOnce() + Send + 'static) {
+        *self.armed.lock().unwrap_or_else(PoisonError::into_inner) =
+            Some((point, Box::new(writer), 0));
+    }
+
+    /// Runs the writer where the call is the one its point names.
+    fn reach(&self, call: Call) {
+        let mut armed = self.armed.lock().unwrap_or_else(PoisonError::into_inner);
+        let due = match (armed.as_mut(), call) {
+            (Some((Point::Commit, _, _)), Call::Commit) => true,
+            (Some((Point::Read(after), _, made)), Call::Read) => {
+                *made += 1;
+                *made > *after
+            }
+            (Some((Point::Commit, _, _)), Call::Read)
+            | (Some((Point::Read(_), _, _)), Call::Commit)
+            | (None, _) => false,
+        };
+        if due && let Some((_, writer, _)) = armed.take() {
+            drop(armed);
+            writer();
+        }
+    }
+}
+
+impl<S: Ledger + Sync> Ledger for Moving<S> {
+    fn read(&self, space: &Space, by: By) -> impl Future<Output = Result<Read, Error>> + Send {
+        self.reach(Call::Read);
+        self.store.read(space, by)
+    }
+
+    fn sum(
+        &self,
+        space: &Space,
+        measure: &Measure,
+        group: &[Grouped],
+        window: Window,
+        now: Time,
+    ) -> impl Future<Output = Result<Summed, Error>> + Send {
+        self.store.sum(space, measure, group, window, now)
+    }
+
+    fn served(
+        &self,
+        space: &Space,
+        seat: &Seat,
+    ) -> impl Future<Output = Result<SeatHead, Error>> + Send {
+        self.reach(Call::Read);
+        self.store.served(space, seat)
+    }
+
+    fn begun(
+        &self,
+        space: &Space,
+        region: &Region,
+    ) -> impl Future<Output = Result<Begun, Error>> + Send {
+        self.reach(Call::Read);
+        self.store.begun(space, region)
+    }
+
+    fn worked(&self, space: &Space, hold: &Id) -> impl Future<Output = Result<Work, Error>> + Send {
+        self.reach(Call::Read);
+        self.store.worked(space, hold)
+    }
+
+    fn counted(
+        &self,
+        space: &Space,
+        group: (&Measure, &[Grouped]),
+        window: Option<Window>,
+        now: Time,
+        without: Option<&Id>,
+    ) -> impl Future<Output = Result<Counted, Error>> + Send {
+        self.reach(Call::Read);
+        self.store.counted(space, group, window, now, without)
+    }
+
+    fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {
+        self.store.time()
+    }
+
+    fn commit(&self, step: Step) -> impl Future<Output = Result<Commit, Error>> + Send {
+        self.reach(Call::Commit);
+        self.store.commit(step)
+    }
+}
+
+impl<S: Beside> Beside for Moving<S> {
+    fn keep(
+        &self,
+        space: &Space,
+        signal: Signal,
+        about: &Id,
+        kept: Kept,
+        decided: Bookmark,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        self.store.keep(space, signal, about, kept, decided)
+    }
+
+    fn signal(
+        &self,
+        space: &Space,
+        signal: Signal,
+        about: &Id,
+    ) -> impl Future<Output = Result<Option<Kept>, Error>> + Send {
+        self.store.signal(space, signal, about)
+    }
+
+    fn count(
+        &self,
+        space: &Space,
+        refusal: &Refusal,
+        author: &Author,
+    ) -> impl Future<Output = Result<u64, Error>> + Send {
+        self.store.count(space, refusal, author)
+    }
+
+    fn keep_last_able(
+        &self,
+        space: &Space,
+        at: Time,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        self.store.keep_last_able(space, at)
+    }
+
+    fn last_able(&self, space: &Space) -> impl Future<Output = Result<Option<Time>, Error>> + Send {
+        self.store.last_able(space)
+    }
+}
+
+/// What is armed to run once before the next advance of the anchor.
+type BeforeAdvance = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+
+/// An anchor in memory that two machines share, which lets another writer in before the next
+/// advance where one is armed.
+#[derive(Clone, Default)]
+pub struct Shared {
+    anchor: Arc<MemoryAnchor>,
+    before: BeforeAdvance,
+    refusing: Arc<Mutex<Option<Error>>>,
+}
+
+impl std::fmt::Debug for Shared {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_tuple("Shared").field(&self.anchor).finish()
+    }
+}
+
+impl Shared {
+    /// Arms `writer` to run once, before the next advance.
+    pub fn arm(&self, writer: impl FnOnce() + Send + 'static) {
+        *self.before.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(writer));
+    }
+
+    /// Arms the next advance to be refused with `error`, moving nothing.
+    pub fn refuse(&self, error: Error) {
+        *self.refusing.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
+    }
+}
+
+impl Anchor for Shared {
+    fn read(&self) -> impl Future<Output = Result<Anchored, Error>> + Send {
+        self.anchor.read()
+    }
+
+    fn advance(&self, to: Advance) -> impl Future<Output = Result<Anchored, Error>> + Send {
+        let armed = self
+            .before
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(writer) = armed {
+            writer();
+        }
+        let refused = self
+            .refusing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let anchor = Arc::clone(&self.anchor);
+        async move {
+            match refused {
+                Some(error) => Err(error),
+                None => anchor.advance(to).await,
+            }
+        }
+    }
+
+    fn record(
+        &self,
+        checkpoint: Checkpoint,
+    ) -> impl Future<Output = Result<Anchored, Error>> + Send {
+        self.anchor.record(checkpoint)
+    }
+}

@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The store's reads the answers rest on, each pinning its head: a fact by its id, the facts an
+//! index finds, the entries recorded under an id; and the answers that are such a read and a
+//! filter by the kernel's own predicates: an entry by its author, a role by its name, and the
+//! tasks a message opened.
+
+use kernel::saying::task;
+use kernel::shape::ask::{Answers, kind};
+use kernel::shape::ledger::{Bookmark, Entry, Fact, Id, Name};
+use kernel::shape::parties::{Author, Principal};
+use kernel::shape::seats::Seat;
+use store::{Anchor, Beside, By, Era, Ledger, Row};
+
+use super::{as_message, as_role};
+use crate::converse::{Asking, Halt};
+use crate::machine::Machine;
+use crate::spell;
+
+impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+    /// The rows a read of the space by `by` finds, its head pinned.
+    pub(crate) async fn rows(&self, asking: &mut Asking<'_>, by: By) -> Result<Vec<Row>, Halt> {
+        let read = self.store.read(&self.setting.space, by).await?;
+        asking.pin(read.era, read.head)?;
+        Ok(read.rows)
+    }
+
+    /// The facts a read of the space by `by` finds, each read back from its bytes.
+    pub(crate) async fn facts(&self, asking: &mut Asking<'_>, by: By) -> Result<Vec<Fact>, Halt> {
+        let rows = self.rows(asking, by).await?;
+        rows.iter().map(|row| read_fact(&row.written)).collect()
+    }
+
+    /// The fact under `id`, where one is.
+    pub(crate) async fn fact(
+        &self,
+        asking: &mut Asking<'_>,
+        id: &Id,
+    ) -> Result<Option<Fact>, Halt> {
+        Ok(self
+            .facts(asking, By::Fact(id.clone()))
+            .await?
+            .into_iter()
+            .next())
+    }
+
+    /// The era and the head the conversation reads at: the ones pinned, or, where no read has
+    /// pinned them yet, those a read of no fact finds, pinned.
+    pub(crate) async fn pinned(&self, asking: &mut Asking<'_>) -> Result<(Era, Bookmark), Halt> {
+        if let Some(pinned) = asking.pinned {
+            return Ok(pinned);
+        }
+        self.rows(asking, By::Fact(Id(String::new()))).await?;
+        asking
+            .pinned
+            .ok_or_else(|| Halt::fault("a read pinned no head".to_owned()))
+    }
+
+    /// Answers the entry recorded under an id by its author: the principal, as the seat it named,
+    /// or as none for the scope's owner (§9, clause 3).
+    pub(super) async fn entry(
+        &self,
+        asking: &mut Asking<'_>,
+        key: &(Principal, Option<Seat>, Id),
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let (principal, seat, id) = key;
+        let entries = self.entries(asking, id).await?;
+        let found =
+            (entries.into_iter()).find(|entry| authored(&entry.author, principal, seat.as_ref()));
+        known.put::<kind::Entry>(key.clone(), found);
+        Ok(())
+    }
+
+    /// Answers a role by its name: the fact kept under the role's key (§3.2).
+    pub(super) async fn role(
+        &self,
+        asking: &mut Asking<'_>,
+        name: &Name,
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let found = self
+            .fact(asking, &spell::role(name))
+            .await?
+            .and_then(as_role);
+        known.put::<kind::Role>(name.clone(), found);
+        Ok(())
+    }
+
+    /// Answers the tasks a message opened, in the order the entry that made it names them: the
+    /// entry of the message's act, by its author, and each fact among its effects that is a task
+    /// of the message (§4.7).
+    pub(super) async fn copies(
+        &self,
+        asking: &mut Asking<'_>,
+        id: &Id,
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let made = match self.fact(asking, id).await?.and_then(as_message) {
+            Some(message) => {
+                let source = &message.envelope.source;
+                let entries = self.entries(asking, &source.act).await?;
+                entries.into_iter().find(|entry| {
+                    entry.author == source.author
+                        && entry.effects.iter().any(|effect| effect.fact == *id)
+                })
+            }
+            None => None,
+        };
+        let mut copies = Vec::new();
+        for effect in made.iter().flat_map(|entry| &entry.effects) {
+            if let Some(found) = self
+                .fact(asking, &effect.fact)
+                .await?
+                .and_then(|fact| task::of(&fact).cloned())
+                && task::message(&found) == id
+            {
+                copies.push(found);
+            }
+        }
+        known.put::<kind::Copies>(id.clone(), copies);
+        Ok(())
+    }
+
+    /// The entries recorded under `id`, of whichever author, each read back from its bytes.
+    async fn entries(&self, asking: &mut Asking<'_>, id: &Id) -> Result<Vec<Entry>, Halt> {
+        let rows = self.rows(asking, By::Entry(id.clone())).await?;
+        rows.iter().map(|row| read_entry(&row.written)).collect()
+    }
+}
+
+/// A fact read back from the bytes the store holds of it.
+fn read_fact(bytes: &[u8]) -> Result<Fact, Halt> {
+    spell::read_fact(bytes).map_err(|spell::Unread(what)| Halt::fault(unread(&what)))
+}
+
+/// An entry read back from the bytes the store holds of it.
+fn read_entry(bytes: &[u8]) -> Result<Entry, Halt> {
+    spell::read_entry(bytes).map_err(|spell::Unread(what)| Halt::fault(unread(&what)))
+}
+
+/// The words of a held value that does not read back.
+fn unread(what: &str) -> String {
+    format!("a value the store holds does not read back: {what}")
+}
+
+// jscpd:ignore-start: the key of the kernel's `Entry` question, read as its text states it; the
+// replayer's driver reads it so for its own state
+/// Whether `author` is `principal` acting as `seat`, or, where no seat is named, as the scope's
+/// owner.
+fn authored(author: &Author, principal: &Principal, seat: Option<&Seat>) -> bool {
+    match (author, seat) {
+        (
+            Author::Principal {
+                principal: who,
+                seat: as_seat,
+                ..
+            },
+            Some(seat),
+        ) => who == principal && as_seat == seat,
+        (Author::Owner(who), None) => who == principal,
+        (Author::Principal { .. } | Author::Plane(_), None)
+        | (Author::Owner(_) | Author::Plane(_), Some(_)) => false,
+    }
+}
+// jscpd:ignore-end
