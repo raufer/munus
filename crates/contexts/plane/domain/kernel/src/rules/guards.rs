@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The default guards (§6.7): the grammar's lines, which a send meets, in which order, the repeats
-//! guard, and the line on a selection's size.
+//! guard, the groups of the measures over live facts a task and a gated act count in, and the line
+//! on a selection's size.
 //!
 //! A guard in force is a clause of the grammar named for it; a guard whose line is set to none
 //! is no clause at all, and holds nothing. Of the guards a send meets at its admission, only repeats
@@ -11,11 +12,15 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
+use crate::saying::task::{self, Position};
+use crate::shape::act::{Opens, Waiting};
 use crate::shape::ask::NotBuilt;
-use crate::shape::ledger::{Digest, Grouped, Id, Measure, Name};
-use crate::shape::parties::Party;
+use crate::shape::ledger::{Counts, Digest, Grouped, Id, Measure, Name};
+use crate::shape::parties::{Author, Party};
 use crate::shape::rules::{Clause, Gate};
+use crate::shape::saying::Message;
 use crate::shape::seats::Seat;
+use crate::shape::task::Task;
 
 /// A guard of the grammar, by its name in §6.7.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -163,8 +168,69 @@ pub const fn not_built(guard: Guard) -> Option<NotBuilt> {
 /// The measure the repeats guard counts in (§6.7).
 #[must_use]
 pub fn repeats() -> Measure {
+    measure(Guard::Repeats)
+}
+
+/// The measure over live facts a guard counts in, by its name (§1.4, §6.7).
+fn measure(guard: Guard) -> Measure {
     Measure {
-        name: Name(Guard::Repeats.name().into()),
+        name: Name(guard.name().into()),
+    }
+}
+
+/// Returns each group a task counts in, with what it counts there once and since when (§1.4,
+/// §6.7): while it is unattended, in `unattended` at its address and, where its sender is a seat
+/// and `message` is its message, in `repeats` by [`group`], its message once whatever its copies;
+/// while it reads as gated, in `gated` at its address. Each count runs since it started.
+#[must_use]
+pub fn counts(task: &Task, message: Option<&Message>) -> Vec<Counts> {
+    let envelope = task::envelope(task);
+    let to = task::to(task);
+    let since = envelope.lifetime.started;
+    let at = |guard: Guard, once: &Id| Counts {
+        measure: measure(guard),
+        group: vec![Grouped::Party(Party::Seat(to.clone()))],
+        once: once.clone(),
+        since,
+    };
+    let mut counts = Vec::new();
+    if task::unattended(task) {
+        counts.push(at(Guard::Unattended, task::id(task)));
+        let said = message.filter(|message| message.id == *task::message(task));
+        if let (Some(Party::Seat(from)), Some(message)) = (task::sender(envelope), said) {
+            let about = envelope.about.as_ref().map(|about| &about.fact);
+            counts.push(Counts {
+                measure: repeats(),
+                group: group(from, to, &message.content, about),
+                once: message.id.clone(),
+                since,
+            });
+        }
+    }
+    if task::position(task) == Position::Gated {
+        counts.push(at(Guard::Gated, task::id(task)));
+    }
+    counts
+}
+
+/// Returns each group a gated act that waits at its gate counts in (§5, §6.7): where its author
+/// acts as a seat, in `repeats` by [`group`] about nothing, itself once, since its admission.
+#[must_use]
+pub fn counts_waiting(waiting: &Waiting) -> Vec<Counts> {
+    let Opens::Send(send) = &waiting.opens;
+    match &waiting.author {
+        Author::Principal {
+            principal: _,
+            seat,
+            capacity: _,
+            chain: _,
+        } => vec![Counts {
+            measure: repeats(),
+            group: group(seat, &send.to, &send.content, None),
+            once: waiting.id.clone(),
+            since: waiting.admitted,
+        }],
+        Author::Owner(_) | Author::Plane(_) => Vec::new(),
     }
 }
 
