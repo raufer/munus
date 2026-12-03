@@ -81,8 +81,8 @@ where
 /// Holds that an id counts once whatever facts count it, until the last of them stops, and that a
 /// fact left out leaves the others that count the same id (§1.4, §6.7).
 ///
-/// `f1` and `f2` count `x`, and `f3` counts `y`, in one group: the group counts 2, and 2 besides `f1`
-/// and besides `x`, which is no fact, and 1 besides `f3`. Once `f1` counts in nothing it counts 2 still, and besides `f2`
+/// `f1` and `f2` count `x`, and `f3` counts `y`, in one group: the group counts 2, and 2 without `f1`
+/// and without `x`, which is no fact, and 1 without `f3`. Once `f1` counts in nothing it counts 2 still, and without `f2`
 /// 1; once `f2` does too, 1.
 ///
 /// # Errors
@@ -115,9 +115,9 @@ where
                 let made = writing(&a, era, on, &format!("step {n}"), facts);
                 judge::landed(&commit(&store, made).await, next)?;
                 on = next;
-                for (besides, count) in reads {
-                    let what = format!("the count besides {besides:?} after step {n}");
-                    let found = counted(&store, &a, ("m", "s", None, 9, besides)).await?;
+                for (without, count) in reads {
+                    let what = format!("the count without {without:?} after step {n}");
+                    let found = counted(&store, &a, ("m", "s", None, 9, without)).await?;
                     judge::equal(
                         &what,
                         &found,

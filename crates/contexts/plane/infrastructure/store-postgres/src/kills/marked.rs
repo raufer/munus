@@ -142,10 +142,10 @@ impl Ledger for Marked {
         group: (&Measure, &[Grouped]),
         window: Option<Window>,
         now: Time,
-        besides: Option<&Id>,
+        without: Option<&Id>,
     ) -> impl Future<Output = Result<Counted, Error>> + Send {
         self.given(format!(
-            "counted {} {} {:?} {window:?} {} {besides:?}",
+            "counted {} {} {:?} {window:?} {} {without:?}",
             space.0.0, group.0.name.0, group.1, now.0
         ));
         ready(Ok(Counted {

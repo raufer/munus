@@ -236,16 +236,16 @@ type Asked<'a> = (&'a str, &'a str, Option<Window>, u64, Option<&'a str>);
 async fn counted<L: Ledger>(
     store: &L,
     space: &Space,
-    (name, point, window, now, besides): Asked<'_>,
+    (name, point, window, now, without): Asked<'_>,
 ) -> Result<Counted, String> {
-    let besides: Option<Id> = besides.map(id);
+    let without: Option<Id> = without.map(id);
     let group = (&measure(name), of(point));
     let read = store.counted(
         space,
         (group.0, &group.1),
         window,
         Time(now),
-        besides.as_ref(),
+        without.as_ref(),
     );
     answered("counted", read.await)
 }

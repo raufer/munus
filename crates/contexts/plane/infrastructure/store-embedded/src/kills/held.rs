@@ -149,9 +149,9 @@ impl<S: OneWrite + Sync> Ledger for Holding<'_, S> {
         group: (&Measure, &[Grouped]),
         window: Option<Window>,
         now: Time,
-        besides: Option<&Id>,
+        without: Option<&Id>,
     ) -> impl Future<Output = Result<Counted, Error>> + Send {
-        self.store.counted(space, group, window, now, besides)
+        self.store.counted(space, group, window, now, without)
     }
 
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {

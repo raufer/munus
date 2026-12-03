@@ -31,7 +31,7 @@ async fn moved<L: Ledger>(store: &L, (a, era): (&Space, Era)) -> Result<(), Stri
 }
 
 /// Returns what the store counts in `a` at 25: in `m` with no window, in a rolling window of 10 that
-/// holds `g`'s time and not `f`'s, and besides `g`; and in `n`.
+/// holds `g`'s time and not `f`'s, and without `g`; and in `n`.
 async fn read<L: Ledger>(store: &L, a: &Space) -> Result<[Counted; 4], String> {
     let rolling = Some(Window::Rolling(Time(10)));
     Ok([
@@ -56,7 +56,7 @@ fn due(era: Era, revision: u64, each: [u64; 4]) -> [Counted; 4] {
 ///
 /// A step makes three facts that count in two measures since two times. Its export, imported into a
 /// new place at the era after that place's, cut otherwise than it was written, counts there as it
-/// did: 2 with no window, 1 in a window, 1 besides a fact, 1 in the other measure. A step there in
+/// did: 2 with no window, 1 in a window, 1 without a fact, 1 in the other measure. A step there in
 /// which one counts in nothing leaves 1, 1, none and 1.
 ///
 /// # Errors

@@ -114,9 +114,9 @@ impl<S: Ledger + Sync> Ledger for Faults<S> {
         group: (&Measure, &[Grouped]),
         window: Option<Window>,
         now: Time,
-        besides: Option<&Id>,
+        without: Option<&Id>,
     ) -> impl Future<Output = Result<Counted, Error>> + Send {
-        self.store.counted(space, group, window, now, besides)
+        self.store.counted(space, group, window, now, without)
     }
     // jscpd:ignore-end
 

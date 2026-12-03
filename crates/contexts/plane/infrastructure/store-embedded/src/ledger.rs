@@ -77,10 +77,10 @@ impl<C: Clock> Ledger for Embedded<C> {
         group: (&Measure, &[Grouped]),
         window: Option<Window>,
         now: Time,
-        besides: Option<&Id>,
+        without: Option<&Id>,
     ) -> Result<Counted, Error> {
         let mut connection = self.connection();
-        counted(&mut connection, space, group, (window, now), besides)
+        counted(&mut connection, space, group, (window, now), without)
     }
 
     async fn time(&self) -> Result<Time, Error> {
@@ -252,7 +252,7 @@ fn counted(
     space: &Space,
     (named, group): (&Measure, &[Grouped]),
     (window, now): (Option<Window>, Time),
-    besides: Option<&Id>,
+    without: Option<&Id>,
 ) -> Result<Counted, Error> {
     form::window(window.unwrap_or(Window::Rolling(now)), now)?;
     let (era, head, stated) = at_head(connection, space, |at| {
@@ -276,7 +276,7 @@ fn counted(
     for (once, since, fact) in stated {
         let since = Time(keys::natural(since)?);
         let inside = window.is_none_or(|window| measure::holds(window, now, since));
-        if inside && besides.is_none_or(|besides| besides.0 != fact) {
+        if inside && without.is_none_or(|without| without.0 != fact) {
             ids.insert(once);
         }
     }
