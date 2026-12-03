@@ -114,10 +114,40 @@ impl Tool {
     }
 }
 
-/// Returns an invocation of cargo at the repository's root.
+/// The word by which cargo stops where it would write `Cargo.lock`.
+pub const LOCKED: &str = "--locked";
+
+/// Returns an invocation of cargo at the repository's root that asserts the
+/// lockfile, [`LOCKED`] at the end of `args`, so that cargo stops where it
+/// would write `Cargo.lock` (`PIN-002`); where they hold [`LOCKED`], it
+/// stands once. Where `args` hold `--`, the end is another program's and
+/// nothing is added: Clippy, the replayer and the generators start as they
+/// are. What covers them is the early assertion: `verify` asserts the
+/// lockfile before any stage starts (`doctor::lockfile`), so a command
+/// started without [`LOCKED`] meets a fitting lockfile all the same.
 #[must_use]
 pub fn cargo(context: &Context, args: &[&str]) -> Invocation {
+    let mut words = args.to_vec();
+    if !words.contains(&LOCKED) && !words.contains(&"--") {
+        words.push(LOCKED);
+    }
+    cargo_as_given(context, &words)
+}
+
+/// Returns an invocation of cargo at the repository's root with `args` as
+/// they are: for a tool that takes [`LOCKED`] only at a place of its own,
+/// whose caller says why it goes without, and for [`description`].
+#[must_use]
+pub fn cargo_as_given(context: &Context, args: &[&str]) -> Invocation {
     Invocation::new(&context.cargo, args, &context.root)
+}
+
+/// Returns `cargo metadata --format-version 1 --no-deps`, the workspace's
+/// own description. It resolves nothing, so [`LOCKED`] would assert nothing
+/// there, and it goes without.
+#[must_use]
+pub fn description(context: &Context) -> Invocation {
+    cargo_as_given(context, &["metadata", "--format-version", "1", "--no-deps"])
 }
 
 /// Returns whether the change affects a crate of the Rust workspace, the

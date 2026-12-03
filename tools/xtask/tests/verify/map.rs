@@ -449,8 +449,8 @@ fn a_root_manifest_that_cannot_be_read_is_the_tool_s_failure() {
 ///
 /// Expected behavior:
 /// - `verify --fast` exits 0 in both runs;
-/// - with the map changed, `verify --fast` passes and reads `cargo metadata`
-///   twice, the context's and the lint's;
+/// - with the map changed, `verify --fast` passes and reads
+///   `cargo metadata --no-deps` twice, the context's and the lint's;
 /// - with the hub changed, it passes and reads it once, the context's;
 /// - the stage `map` notes that the change touches no manifest, not the map,
 ///   no example or bench, and no Rust file.
@@ -461,14 +461,22 @@ fn a_change_to_a_manifest_or_the_map_runs_the_lint_and_any_other_does_not() {
     let watched = run("verify --fast", &fake);
 
     assert_eq!(watched.exit, Exit::Clean);
-    assert_eq!(fake.lines("cargo metadata").len(), 2);
+    assert_eq!(
+        fake.lines("cargo metadata --format-version 1 --no-deps")
+            .len(),
+        2
+    );
 
     let fake = Fake::clean().in_git("M\0crates/AGENTS.md\0", "");
 
     let unwatched = run("verify --fast", &fake);
 
     assert_eq!(unwatched.exit, Exit::Clean);
-    assert_eq!(fake.lines("cargo metadata").len(), 1);
+    assert_eq!(
+        fake.lines("cargo metadata --format-version 1 --no-deps")
+            .len(),
+        1
+    );
     assert!(unwatched.err.contains(
         &"note: `map` did not run. The change touches no `Cargo.toml`, not `crates/map.toml`, no example or bench, and no Rust file.".to_owned()
     ));
