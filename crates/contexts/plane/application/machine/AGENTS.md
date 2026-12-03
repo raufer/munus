@@ -5,7 +5,7 @@ The crate `machine`, the plane's first of `application`: it imports `kernel` and
 
 ## Rules
 
-- **The machine decides nothing:** what an entry, a fact and a fact's keys are is the kernel's, so that one rule has one home. `machine::spell::fact` passes the keys it is given and makes none; nothing in this crate yet holds that they came from `kernel::ledger::keys::of`, since `store::Keys` can be built by anyone.
+- **The machine decides nothing:** what an entry, a fact and a fact's keys are is the kernel's, so that one rule has one home. `machine::spell::fact` passes the keys it is given and makes none; nothing in this crate yet holds that they came from `kernel::ledger::keys::of`, since `kernel::shape::ledger::Keys` can be built by anyone.
 - **An entry and a fact are written in a numbered spelling of the machine's own that names every field and every case of the kernel's type, with no `..`,** so that a field the kernel gains stops the build until the spelling says what becomes of it, and is never dropped in silence. Held by the build and by `tests/machine/spell.rs`, which reads back each spelled kind in each case.
 - **One value has one spelling, and spelling 1 does not change under its number,** so that the bytes a store holds read back the same in every build. Held by `tests/machine/spell.rs` against `tests/machine/spell/spelling-1.txt`.
 - **A fact of a kind the machine does not spell is refused by its kind,** so that whoever spells one stops as not built and writes nothing. Held by `tests/machine/spell.rs`.
