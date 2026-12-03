@@ -1,6 +1,6 @@
 # A reference model of the kernel
 
-A small executable model of the kernel specification (`../../docs/spec/kernel.md`), written by the specification's author. A second model, built by an independent implementer from the first draft alone, is in `../rebuild-1/`. This one runs the final forms: joining, copies under a set, and the rule on a seat that parties hold. The second one does not, because it was built before they were written.
+A small executable model of the kernel specification (`../../docs/spec/kernel.md`), written by the specification's author. A second model, built by an independent implementer from the first draft alone, and a third, from version 2, have left the tree; what they found is below. This one runs the final forms: joining, copies under a set, and the rule on a seat that parties hold.
 
 The specification's page, [`../../docs/spec/index.md`](../../docs/spec/index.md), says:
 
@@ -77,7 +77,7 @@ uv run pytest -q -s       # also prints the table of facts and entries
 4. A completion that arrives after its set has closed is recorded and counts for nothing.
 5. A set whose copies have all ended with its line unmet ends then, and its default applies.
 
-**Found by the second model, and reproduced here.** Three of its seven errors, E2, E6 and E7 of `../rebuild-1/RESULTS.md`, have a switch and a test in `test_switches.py`.
+**Found by the second model, and reproduced here.** Three of its seven errors, E2, E6 and E7 of its results, have a switch and a test in `test_switches.py`.
 
 1. A token has to cover the whole chain of holds. When a seat holds a claim and a new runtime takes the seat, the claim's own take has not changed, so with a token that is only the revision of that take the resource accepts the runtime that was replaced after it has seen its successor (`chain_token`).
 2. `distinct_from` has to be judged both ways. A party that witnesses an open task and then performs it would verify its own work, so its record stops counting when it takes custody (`distinct_later`).
@@ -117,7 +117,7 @@ Where a rule is a switch, its test shows the property failing with the switch of
 
 ## What the rebuilt second model found
 
-A fresh implementer rebuilt the second model from version 2 of the specification, and reported nine errors and fifty ambiguities (`../rebuild-2/FINDINGS.md`). Version 3 of the specification answers each. `tests/test_rebuild.py` (15 tests) runs the changes that this model covers, each with a switch: on, the property holds; off, the model does what the old text said, and the test shows the fault.
+A fresh implementer rebuilt the second model from version 2 of the specification, and reported nine errors and fifty ambiguities. Version 3 of the specification answers each. `tests/test_rebuild.py` (15 tests) runs the changes that this model covers, each with a switch: on, the property holds; off, the model does what the old text said, and the test shows the fault.
 
 | | What version 3 says | Switch |
 |---|---|---|
