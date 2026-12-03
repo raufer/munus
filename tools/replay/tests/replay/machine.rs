@@ -3,7 +3,9 @@
 //! space is a machine over a fresh embedded store in memory and an anchor in memory, whose owner
 //! and lines are the vector's. A step's act is spelled by the replayer's own `spell` and admitted
 //! through the machine; a read is made through the machine and spelled by the replayer's own
-//! `observe`. What the machine stops is out of scope, in its own words.
+//! `observe`. What the machine stops is out of scope, in its own words; what the store refuses is
+//! a failure, never a stop ([`stopped`]). The driver stops a gate and every signal itself, in its
+//! own words, before the machine is asked.
 //!
 //! The kit names a thing by its seat or its id, and the driver chooses whom it is read as, and
 //! aims a cancel at a task or a message, as the replayer's own driver does, from the kernel's
@@ -140,10 +142,7 @@ impl Driver for MachineDriver {
         let content = serde_json::to_vec(input).map_err(|error| Fault(error.to_string()))?;
         let verdict = match answered(space.machine.admit(&acting, &made, &content)) {
             Ok(Admission::Landed { verdict, .. } | Admission::Refused { verdict, .. }) => *verdict,
-            Err(Failed::NotBuilt(what)) => {
-                return Ok(Built::NotBuilt(format!("{}: {what}", words(input))));
-            }
-            Err(failed) => return Err(Fault(format!("{}: {failed:?}", words(input)))),
+            Err(failed) => return stopped(&words(input), failed),
         };
         let observed = observe::observation(&verdict)?;
         space.folded.steps = space.folded.steps.saturating_add(1);
@@ -179,8 +178,7 @@ impl Space {
         let read = Read { reader, of: thing };
         match answered(self.machine.read(&acting, &read)) {
             Ok(seen) => spell(&seen).map(Built::Answered),
-            Err(Failed::NotBuilt(what)) => Ok(Built::NotBuilt(format!("read {kind}: {what}"))),
-            Err(failed) => Err(Fault(format!("read {kind}: {failed:?}"))),
+            Err(failed) => stopped(&format!("read {kind}"), failed),
         }
     }
 
@@ -284,6 +282,19 @@ fn standing(folded: &Kernel) -> Vec<Standing> {
                 .flatten(),
         })
         .collect()
+}
+
+/// What the driver answers where the machine took a step or a read, in `words`, to no answer: a
+/// stop where the machine has not built what it asks, in its words; and a fault for anything
+/// else, a refusal by the store among them, so that the vector fails and never leaves the kit's
+/// reach as out of scope.
+fn stopped<T>(words: &str, failed: Failed) -> Result<Built<T>, Fault> {
+    match failed {
+        Failed::NotBuilt(what) => Ok(Built::NotBuilt(format!("{words}: {what}"))),
+        failed @ (Failed::Fault(_) | Failed::Store(_) | Failed::Unsure(_)) => {
+            Err(Fault(format!("{words}: {failed:?}")))
+        }
+    }
 }
 
 fn id(value: &Value) -> Option<Id> {
