@@ -1215,6 +1215,8 @@ version = "0.0.1"
 dependencies = [
  "munus-kernel",
  "munus-store",
+ "munus-store-embedded",
+ "munus-store-suite",
  "serde_json",
 ]
 

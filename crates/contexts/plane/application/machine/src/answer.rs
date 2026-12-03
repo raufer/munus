@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The kernel's questions, each answered from the store's reads at the conversation's head, from
+//! the anchor, or from the space's own value (§8.1, step 2). Each read pins its head
+//! ([`Asking::pin`]). An answer the machine gives by construction is one no act it takes can
+//! change yet: nothing it takes revokes, offers, opens a door or a turn. A question of a kind it
+//! has not built is left unanswered, and said so.
+
+mod holds;
+mod reads;
+
+use kernel::shape::act::Gated;
+use kernel::shape::ask::{Answers, Kind, Question, kind};
+use kernel::shape::ledger::{Bookmark, Fact, Grouped, Id, Measure, Name, Revision, Space, Time};
+use kernel::shape::parties::Attributes;
+use kernel::shape::rules::Scope;
+use kernel::shape::saying::{Message, Set};
+use kernel::shape::seats::{Hold, Role};
+use kernel::shape::task::Task;
+use store::{Anchor, Beside, Ledger};
+
+use crate::converse::{Asking, Halt};
+use crate::machine::Machine;
+
+impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+    /// Answers `question` into `known`, and says whether it did: a question of a kind the machine
+    /// has not built is left unanswered.
+    ///
+    /// # Errors
+    ///
+    /// [`Halt::Moved`] where a read finds another head than the one pinned; else a
+    /// [`Halt::Failed`] where a call of the store fails, a held value does not read back, or the
+    /// answer is one the machine has not built for this key.
+    pub(crate) async fn answer(
+        &self,
+        asking: &mut Asking<'_>,
+        question: &Question,
+        known: &mut Answers,
+    ) -> Result<bool, Halt> {
+        match question {
+            Question::Principal(credential) => known.put::<kind::Principal>(
+                credential.clone(),
+                (asking.acting.clone(), Attributes::new()),
+            ),
+            Question::Entry(key) => self.entry(asking, key, known).await?,
+            Question::Owner(scope) => known.put::<kind::Owner>(scope.clone(), self.owner(scope)),
+            Question::Chain(key) => self.chain(asking, key, known).await?,
+            Question::Hold(id) => {
+                self.by_id::<kind::Hold, _>(asking, id, known, as_hold)
+                    .await?;
+            }
+            Question::Begun(region) => self.begun(asking, region, known).await?,
+            Question::Revoked(key) => known.put::<kind::Revoked>(key.clone(), false),
+            Question::Offered(key) => known.put::<kind::Offered>(key.clone(), false),
+            Question::Holders(seat) => self.holders(asking, seat, known).await?,
+            Question::Overlapping(region) => self.overlapping(asking, region, known).await?,
+            Question::Held(seat) => self.held(asking, seat, known).await?,
+            Question::Role(name) => self.role(asking, name, known).await?,
+            Question::Rules(key) => known.put::<kind::Rules>(key.clone(), self.setting.clauses()),
+            Question::Measure(key) => self.measure(asking, key, known).await?,
+            Question::Without(key) => self.without(asking, key, known).await?,
+            Question::Task(id) => {
+                self.by_id::<kind::Task, _>(asking, id, known, as_task)
+                    .await?;
+            }
+            Question::Message(id) => {
+                self.by_id::<kind::Message, _>(asking, id, known, as_message)
+                    .await?;
+            }
+            Question::Set(id) => {
+                self.by_id::<kind::Set, _>(asking, id, known, as_set)
+                    .await?;
+            }
+            Question::Gated(id) => {
+                self.by_id::<kind::Gated, _>(asking, id, known, as_gated)
+                    .await?;
+            }
+            Question::Head(seat) => self.head(asking, seat, known).await?,
+            Question::Copies(id) => self.copies(asking, id, known).await?,
+            Question::Turn(key) => known.put::<kind::Turn>(key.clone(), None),
+            Question::Shown(id) => known.put::<kind::Shown>(id.clone(), Vec::new()),
+            Question::OpenTurn(key) => known.put::<kind::OpenTurn>(key.clone(), None),
+            Question::Door(id) => known.put::<kind::Door>(id.clone(), None),
+            Question::Signal(key) => self.signal(key, known).await?,
+            Question::Worked(id) => self.worked(asking, id, known).await?,
+            Question::Revision(()) => self.revision(asking, known).await?,
+            Question::Made(key) => {
+                let id = made(asking, &self.setting.space, key);
+                known.put::<kind::Made>(key.clone(), id);
+            }
+            Question::Roles(())
+            | Question::Epochs(_)
+            | Question::Authorization(_)
+            | Question::Members(_)
+            | Question::Grant(_)
+            | Question::Sum(_)
+            | Question::Sourced(_)
+            | Question::Waiting(_)
+            | Question::Budget(_)
+            | Question::Meter(_)
+            | Question::Cursor(_)
+            | Question::Due(_)
+            | Question::Hands(_)
+            | Question::Live(_)
+            | Question::Nearest(_)
+            | Question::Condition(_)
+            | Question::Digest(_)
+            | Question::Draw(_) => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    /// The principal that holds a scope's `owner` seat: the space's owner, a value given at the
+    /// machine's making, for the space it serves; none for another scope.
+    fn owner(&self, scope: &Scope) -> Option<kernel::shape::parties::Principal> {
+        (*scope == Scope::Space(self.setting.space.clone())).then(|| self.setting.owner.clone())
+    }
+
+    /// Answers a fact by its id, of the kind `K`, where the fact under the id is of that kind.
+    async fn by_id<K: Kind<Key = Id, Value = Option<V>>, V>(
+        &self,
+        asking: &mut Asking<'_>,
+        id: &Id,
+        known: &mut Answers,
+        of: fn(Fact) -> Option<V>,
+    ) -> Result<(), Halt> {
+        let found = self.fact(asking, id).await?.and_then(of);
+        known.put::<K>(id.clone(), found);
+        Ok(())
+    }
+
+    /// Answers one group of a measure over live facts at a time: the store's count, over the
+    /// window of the measure's line where it counts over one (§1.4, §6.7).
+    async fn measure(
+        &self,
+        asking: &mut Asking<'_>,
+        key: &(Measure, Vec<Grouped>, Time),
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let (measure, group, now) = key;
+        let count = self.counted(asking, measure, group, *now, None).await?;
+        known.put::<kind::Measure>(key.clone(), count);
+        Ok(())
+    }
+
+    /// Answers one group of a measure over live facts at a time with one gated act left out, as
+    /// [`Machine::measure`] does.
+    async fn without(
+        &self,
+        asking: &mut Asking<'_>,
+        key: &(Measure, Vec<Grouped>, Time, Id),
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let (measure, group, now, besides) = key;
+        let count = self
+            .counted(asking, measure, group, *now, Some(besides))
+            .await?;
+        known.put::<kind::Without>(key.clone(), count);
+        Ok(())
+    }
+
+    /// The store's count of one group of a measure over live facts at `now`, leaving out
+    /// `without` where it names a fact.
+    async fn counted(
+        &self,
+        asking: &mut Asking<'_>,
+        measure: &Measure,
+        group: &[Grouped],
+        now: Time,
+        without: Option<&Id>,
+    ) -> Result<i64, Halt> {
+        let window = self.setting.window(measure);
+        let counted = (self.store)
+            .counted(&self.setting.space, (measure, group), window, now, without)
+            .await?;
+        asking.pin(counted.era, counted.head)?;
+        i64::try_from(counted.count).map_err(|_| {
+            Halt::fault(format!(
+                "the count {} of `{}` is past 2^63",
+                counted.count, measure.name.0
+            ))
+        })
+    }
+
+    /// Answers what has been served to a seat's head, in the order served (§4.6).
+    async fn head(
+        &self,
+        asking: &mut Asking<'_>,
+        seat: &kernel::shape::seats::Seat,
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let head = self.store.served(&self.setting.space, seat).await?;
+        asking.pin(head.era, head.head)?;
+        known.put::<kind::Head>(seat.clone(), head.served);
+        Ok(())
+    }
+
+    /// Answers how many holds have begun at a region, that exact region (§3.3).
+    async fn begun(
+        &self,
+        asking: &mut Asking<'_>,
+        region: &kernel::shape::seats::Region,
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let begun = self.store.begun(&self.setting.space, region).await?;
+        asking.pin(begun.era, begun.head)?;
+        known.put::<kind::Begun>(region.clone(), begun.count);
+        Ok(())
+    }
+
+    /// Answers when the work under a hold was last done, where it was (§3.2).
+    async fn worked(
+        &self,
+        asking: &mut Asking<'_>,
+        id: &Id,
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let work = self.store.worked(&self.setting.space, id).await?;
+        asking.pin(work.era, work.head)?;
+        known.put::<kind::Worked>(id.clone(), work.at);
+        Ok(())
+    }
+
+    /// Answers when the last value of a signal came, for what it names (§1.3): a signal moves no
+    /// revision, and its value is read beside the ledger.
+    async fn signal(
+        &self,
+        key: &(kernel::shape::ledger::Signal, Id),
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let (signal, about) = key;
+        let kept = self
+            .store
+            .signal(&self.setting.space, *signal, about)
+            .await?;
+        known.put::<kind::Signal>(key.clone(), kept.map(|kept| kept.at));
+        Ok(())
+    }
+
+    /// Answers the revision the answers are read at: the head pinned, which this pins where no
+    /// read has; in a space with no entry, the anchor's generation of it at revision 0.
+    async fn revision(&self, asking: &mut Asking<'_>, known: &mut Answers) -> Result<(), Halt> {
+        let (_, head) = self.pinned(asking).await?;
+        let at = if head.revision == Revision(0) {
+            Bookmark {
+                generation: (asking.anchored.generations)
+                    .get(&self.setting.space)
+                    .copied()
+                    .unwrap_or_default(),
+                revision: Revision(0),
+            }
+        } else {
+            head
+        };
+        known.put::<kind::Revision>((), at);
+        Ok(())
+    }
+}
+
+/// The id made for the `n`-th fact of the kind `word` that the act makes: the next past the
+/// anchor's count of that kind in the space, as it stood when the conversation began; the most
+/// `n` of each kind is kept, for the anchor to move past before the commit (§9, clause 3).
+fn made(asking: &mut Asking<'_>, space: &Space, (word, n): &(Name, u32)) -> Id {
+    let count = asking.count(space, word);
+    let most = asking.handed.entry(word.clone()).or_default();
+    *most = (*most).max(*n);
+    Id(format!(
+        "{}-{}",
+        word.0,
+        count.saturating_add(u64::from(*n))
+    ))
+}
+
+/// The hold a fact is, where it is one.
+pub(crate) fn as_hold(fact: Fact) -> Option<Hold> {
+    match fact {
+        Fact::Hold(hold) => Some(hold),
+        Fact::Role(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_)
+        | Fact::Set(_) => None,
+    }
+}
+
+/// The role a fact is, where it is one.
+pub(crate) fn as_role(fact: Fact) -> Option<Role> {
+    match fact {
+        Fact::Role(role) => Some(role),
+        Fact::Hold(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_)
+        | Fact::Set(_) => None,
+    }
+}
+
+/// The task a fact is, where it is one.
+pub(crate) fn as_task(fact: Fact) -> Option<Task> {
+    match fact {
+        Fact::Task(task) => Some(task),
+        Fact::Role(_)
+        | Fact::Hold(_)
+        | Fact::Message(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_)
+        | Fact::Set(_) => None,
+    }
+}
+
+/// The message a fact is, where it is one.
+pub(crate) fn as_message(fact: Fact) -> Option<Message> {
+    match fact {
+        Fact::Message(message) => Some(message),
+        Fact::Role(_)
+        | Fact::Hold(_)
+        | Fact::Task(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_)
+        | Fact::Set(_) => None,
+    }
+}
+
+/// The set a fact is, where it is one.
+fn as_set(fact: Fact) -> Option<Set> {
+    match fact {
+        Fact::Set(set) => Some(set),
+        Fact::Role(_)
+        | Fact::Hold(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Gated(_)
+        | Fact::Offer(_) => None,
+    }
+}
+
+/// The gated act a fact is, where it is one.
+fn as_gated(fact: Fact) -> Option<Gated> {
+    match fact {
+        Fact::Gated(gated) => Some(gated),
+        Fact::Role(_)
+        | Fact::Hold(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Offer(_)
+        | Fact::Set(_) => None,
+    }
+}

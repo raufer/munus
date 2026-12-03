@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A space the machine serves, for its tests: the embedded store in memory with a clock the test
+//! moves, under the suite's wrapper that loses an answer and one that lets another writer in; an
+//! anchor in memory; and a machine over them whose owner is `owner`; and the acts and reads of the
+//! journey, each made through the machine. A store in memory answers each call at its first poll,
+//! so the machine's futures are polled once, with no runtime.
+
+use std::pin::pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::task::{Context, Poll, Waker};
+
+use kernel::acts::rule::Rule;
+use kernel::acts::{Answering, Made, Stated, Taking};
+use kernel::project::{Read, Reader, Seen, Thing};
+use kernel::saying::send::{Addressed, Send};
+use kernel::seats::declare::Declaration;
+use kernel::seats::take::Take;
+use kernel::shape::ledger::{Bookmark, Digest, Entry, Generation, Id, Name, Revision, Space, Time};
+use kernel::shape::parties::{Credential, Principal};
+use kernel::shape::seats::{Eligible, Seat};
+use munus_machine::{Admitted, Failed, Machine, Setting, Standing, spell};
+use store::{Advance, Anchor, Feed, Followers};
+use store_embedded::{Clock, Embedded, Memory};
+use store_suite::Faults;
+
+use crate::moving::{Moving, Shared};
+
+/// The length of a day, which is the `repeats` line's window at its default (§6.7).
+pub const DAY: u64 = 86_400;
+
+/// A clock that reads what the test sets it to.
+#[derive(Clone, Debug, Default)]
+pub struct Hands(Arc<AtomicU64>);
+
+impl Clock for Hands {
+    fn now(&self) -> Time {
+        Time(self.0.load(Ordering::SeqCst))
+    }
+}
+
+/// The store the tests' machine writes through.
+pub type Store = Moving<Faults<Embedded<Hands>>>;
+
+/// A space the machine serves: the place its store is kept, the clock, the anchor, and the
+/// machine.
+pub struct World {
+    /// The place, which keeps the store in memory while it stands.
+    place: Memory<Hands>,
+    /// The clock the store reads.
+    hands: Hands,
+    /// The anchor.
+    anchor: Shared,
+    /// The machine.
+    pub machine: Machine<Store, Shared>,
+    /// The acts made, for their ids.
+    acts: u32,
+}
+
+impl World {
+    /// A space named `work`, kept in memory under `name`, whose owner is `owner`, in which each
+    /// line of `standing` stands; the anchor names its first generation.
+    pub fn new(name: &str, standing: Vec<Standing>) -> Self {
+        let hands = Hands::default();
+        let place = Memory::new(name, hands.clone()).unwrap();
+        let anchor = Shared::default();
+        let first = Advance {
+            generations: vec![(space(), Generation(1))],
+            ..Advance::default()
+        };
+        answered(anchor.advance(first)).unwrap();
+        let setting = Setting {
+            space: space(),
+            owner: principal("owner"),
+            standing,
+        };
+        let store = Moving::new(Faults::new(place.open().unwrap()));
+        Self {
+            machine: Machine::new(store, anchor.clone(), setting),
+            place,
+            hands,
+            anchor,
+            acts: 0,
+        }
+    }
+
+    /// Another machine on the same store and anchor, serving the same space: another writer.
+    pub fn another(&self) -> Machine<Embedded<Hands>, Shared> {
+        let setting = Setting {
+            space: space(),
+            owner: principal("owner"),
+            standing: lines(),
+        };
+        Machine::new(self.place.open().unwrap(), self.anchor.clone(), setting)
+    }
+
+    /// Sets the clock to `at`.
+    pub fn at(&self, at: u64) {
+        self.hands.0.store(at, Ordering::SeqCst);
+    }
+
+    /// Makes an act by `who`, as `seat`, under the next id, through the machine.
+    pub fn act(
+        &mut self,
+        who: &str,
+        seat: Option<Seat>,
+        stated: Stated,
+    ) -> Result<Admitted, Failed> {
+        self.acts += 1;
+        let made = made(who, seat, &format!("act-{}", self.acts), stated);
+        answered(self.machine.admit(&principal(who), &made, b"content"))
+    }
+
+    /// The space's ledger, read back whole by a follower from its start, in revision order.
+    pub fn ledger(&self) -> Vec<Entry> {
+        let follower = self.place.open().unwrap();
+        let start = Bookmark {
+            generation: Generation(0),
+            revision: Revision(0),
+        };
+        match answered(follower.feed(&space(), start, 1_000)).unwrap() {
+            Feed::Entries(fed) => fed
+                .iter()
+                .map(|fed| spell::read_entry(&fed.written).unwrap())
+                .collect(),
+            Feed::TooOld => panic!("the start of a ledger is never too old"),
+        }
+    }
+
+    /// Reads `thing` as `who`, reading as `seat`, through the machine.
+    pub fn read(&self, who: &str, seat: Seat, thing: Thing) -> Result<Seen, Failed> {
+        let read = Read {
+            reader: Reader {
+                credential: Credential(who.to_owned()),
+                seat,
+                capacity: None,
+            },
+            of: thing,
+        };
+        answered(self.machine.read(&principal(who), &read))
+    }
+}
+
+/// An act by `who`, as `seat`, under the id `id`, in the space.
+pub fn made(who: &str, seat: Option<Seat>, id: &str, stated: Stated) -> Made {
+    Made {
+        credential: Credential(who.to_owned()),
+        space: space(),
+        seat,
+        capacity: None,
+        id: Id(id.to_owned()),
+        digest: Digest(format!("{id}'s")),
+        stated,
+    }
+}
+
+/// The value of a future that answers at its first poll.
+pub fn answered<T>(future: impl Future<Output = T>) -> T {
+    match pin!(future).poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(value) => value,
+        Poll::Pending => panic!("a store in memory answers at the first poll"),
+    }
+}
+
+/// The lines of the journey's space: those the kit's defaults set, `repeats` among them, whose
+/// window is a day; the kernel meets none of the others on the journey's way.
+pub fn lines() -> Vec<Standing> {
+    let line = |guard: &str, window: Option<u64>| Standing {
+        guard: name(guard),
+        window: window.map(Time),
+    };
+    vec![
+        line("showings", None),
+        line("releases", None),
+        line("turns", None),
+        line("taken, not fetched", None),
+        line("wakes", None),
+        line("fold", None),
+        line("wakes share", None),
+        line("repeats", Some(DAY)),
+    ]
+}
+
+/// A name.
+pub fn name(text: &str) -> Name {
+    Name(text.to_owned())
+}
+
+/// The space.
+pub fn space() -> Space {
+    Space(name("work"))
+}
+
+/// The principal named `who`.
+pub fn principal(who: &str) -> Principal {
+    Principal(name(who))
+}
+
+/// The seat of the role `agent` at `point`.
+pub fn agent(point: &str) -> Seat {
+    Seat {
+        space: space(),
+        role: name("agent"),
+        point: name(point),
+    }
+}
+
+/// The owner's declaration of the role `agent`: its seats are its keys, any principal eligible.
+pub fn declare() -> Stated {
+    Stated::Rule(Rule::Role {
+        name: name("agent"),
+        declaration: Declaration {
+            keys: true,
+            eligible: Some(Eligible::Any),
+            places: None,
+            carries: Vec::new(),
+            lease: None,
+            term: None,
+            delay: None,
+            matching: None,
+            keepalive: None,
+        },
+    })
+}
+
+/// A take of the seat `agent/<point>`, in its taker's own name.
+pub fn register(point: &str) -> Stated {
+    Stated::Take(Taking::Seat(Take {
+        seat: agent(point),
+        incarnation: None,
+    }))
+}
+
+/// A send of `content` to `to`, with nothing else stated.
+pub fn send(to: Seat, content: &str) -> Stated {
+    Stated::Send(Send {
+        to: Addressed::Seat(to),
+        content: Digest(content.to_owned()),
+        deadline: None,
+        expires: None,
+        budget: Vec::new(),
+        turn: None,
+        parent: None,
+        about: None,
+        reply_by: None,
+        copies: 1,
+        set: None,
+    })
+}
+
+/// A take of the task `id`.
+pub fn take(id: &str) -> Stated {
+    Stated::Take(Taking::Task(Id(id.to_owned())))
+}
+
+/// An answer of the task `id`.
+pub fn answer(id: &str) -> Stated {
+    Stated::Answer(Answering::Task(Id(id.to_owned())))
+}
