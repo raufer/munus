@@ -14,8 +14,9 @@ use std::io::Read as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 
-use kernel::shape::ledger::{Grouped, Measure, Space, Time, Window};
-use store::{By, Commit, Error, Ledger, Read, Step, Summed};
+use kernel::shape::ledger::{Grouped, Id, Measure, Space, Time, Window};
+use kernel::shape::seats::{Region, Seat};
+use store::{Begun, By, Commit, Error, Ledger, Read, SeatHead, Step, Summed, Work};
 use store_suite::kills::Word;
 
 use super::{Still, say};
@@ -25,20 +26,54 @@ use crate::commit::committed;
 /// The step, counted from the child's opening, inside which a child of the pair holds.
 pub(super) const HOLDS_AT: u64 = 4;
 
+/// Names the one write the handle commits through, with the two points inside it: the embedded
+/// store's own, and a stub's in a test of the handle.
+pub(super) trait OneWrite: Ledger {
+    /// Commits a step through the one write, running each point where the write has it.
+    fn held(
+        &self,
+        step: &Step,
+        inside: impl FnOnce(),
+        written: impl FnOnce(),
+    ) -> Result<Commit, Error>;
+}
+
+impl OneWrite for Embedded<Still> {
+    fn held(
+        &self,
+        step: &Step,
+        inside: impl FnOnce(),
+        written: impl FnOnce(),
+    ) -> Result<Commit, Error> {
+        committed(
+            &mut self.connection(),
+            step,
+            |_| {
+                inside();
+                Ok(())
+            },
+            |_| {
+                written();
+                Ok(())
+            },
+        )
+    }
+}
+
 /// A handle on the store that passes every call of the port to it, and commits through the one
 /// write, holding inside the step it commits as its [`HOLDS_AT`]th.
-pub(super) struct Holding<'a> {
+pub(super) struct Holding<'a, S> {
     /// The store.
-    store: &'a Embedded<Still>,
+    store: &'a S,
     /// How many commits it was asked.
     asked: AtomicU64,
     /// The last step its child began.
     begun: AtomicU64,
 }
 
-impl<'a> Holding<'a> {
+impl<'a, S> Holding<'a, S> {
     /// Returns a handle on `store` that holds inside its fourth commit.
-    pub(super) const fn new(store: &'a Embedded<Still>) -> Self {
+    pub(super) const fn new(store: &'a S) -> Self {
         Self {
             store,
             asked: AtomicU64::new(0),
@@ -72,7 +107,7 @@ fn hold(k: u64) -> ! {
 }
 
 // jscpd:ignore-start: a handle that passes the port's calls through names each as the port states it, as the suite's wrapper of faults does
-impl Ledger for Holding<'_> {
+impl<S: OneWrite + Sync> Ledger for Holding<'_, S> {
     fn read(&self, space: &Space, by: By) -> impl Future<Output = Result<Read, Error>> + Send {
         self.store.read(space, by)
     }
@@ -88,6 +123,26 @@ impl Ledger for Holding<'_> {
         self.store.sum(space, measure, group, window, now)
     }
 
+    fn served(
+        &self,
+        space: &Space,
+        seat: &Seat,
+    ) -> impl Future<Output = Result<SeatHead, Error>> + Send {
+        self.store.served(space, seat)
+    }
+
+    fn begun(
+        &self,
+        space: &Space,
+        region: &Region,
+    ) -> impl Future<Output = Result<Begun, Error>> + Send {
+        self.store.begun(space, region)
+    }
+
+    fn worked(&self, space: &Space, hold: &Id) -> impl Future<Output = Result<Work, Error>> + Send {
+        self.store.worked(space, hold)
+    }
+
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {
         self.store.time()
     }
@@ -95,20 +150,17 @@ impl Ledger for Holding<'_> {
 
     fn commit(&self, step: Step) -> impl Future<Output = Result<Commit, Error>> + Send {
         let asked = self.asked.fetch_add(1, Ordering::SeqCst) + 1;
-        let committed = committed(
-            &mut self.store.connection(),
+        let committed = self.store.held(
             &step,
-            |_| {
+            || {
                 if asked == HOLDS_AT {
                     awaited();
                 }
-                Ok(())
             },
-            |_| {
+            || {
                 if asked == HOLDS_AT {
                     hold(self.begun.load(Ordering::SeqCst));
                 }
-                Ok(())
             },
         );
         std::future::ready(committed)

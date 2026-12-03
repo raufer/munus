@@ -4,11 +4,14 @@
 //! advanced. Each is read from its table, so that a step that leaves one out is seen. And the two
 //! points inside the commit: a fault after the check of the era, and what each point sees.
 
+mod carried;
+
 use kernel::shape::ledger::{
     Bookmark, Generation, Grouped, Id, Measure, Name, Revision, Space, Time,
 };
 use kernel::shape::parties::{Author, Party, Plane};
 use kernel::shape::seats::Seat;
+use kernel::shape::turn::{Item, Served};
 use rusqlite::Connection;
 use store::{Appended, Commit, Era, Error, Fact, Keys, Recorded, Step};
 
@@ -40,7 +43,7 @@ fn seat() -> Seat {
 
 /// Returns a step by the plane in space `a` on the head `on`, of one entry under `id` with the
 /// content given, which moves the fact `f` onto the seat, adds 3 to the measure `cost` for it and
-/// advances its head.
+/// serves `f` to its head.
 fn step(on: Bookmark, id: &str, content: &[u8]) -> Step {
     let party = Party::Seat(seat());
     Step {
@@ -71,7 +74,12 @@ fn step(on: Bookmark, id: &str, content: &[u8]) -> Step {
             group: vec![Grouped::Party(party)],
             amount: 3,
         }],
-        heads: vec![seat()],
+        heads: vec![Served {
+            seat: seat(),
+            word: Item::Task,
+            fact: Id("f".to_owned()),
+        }],
+        worked: None,
     }
 }
 

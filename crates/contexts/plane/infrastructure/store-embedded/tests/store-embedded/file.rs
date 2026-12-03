@@ -44,8 +44,8 @@ fn pragma(file: &std::path::Path, name: &str) -> String {
 /// own; then a store is asked to be made again on the same file.
 ///
 /// Expected behavior:
-/// - the file's journal is the write-ahead log, and its schema is at version 7;
-/// - the second making answers `unavailable`, and the file is still at version 7.
+/// - the file's journal is the write-ahead log, and its schema is at version 10;
+/// - the second making answers `unavailable`, and the file is still at version 10.
 #[test]
 fn the_opener_makes_the_file_in_the_write_ahead_log_and_refuses_a_file_that_holds_a_store() {
     let file = path("made.db");
@@ -55,10 +55,10 @@ fn the_opener_makes_the_file_in_the_write_ahead_log_and_refuses_a_file_that_hold
     let made = (pragma(&file, "journal_mode"), pragma(&file, "user_version"));
     let again = File::new(&file, Backward::default()).err();
 
-    assert_eq!(made, ("wal".to_owned(), "7".to_owned()));
+    assert_eq!(made, ("wal".to_owned(), "10".to_owned()));
     assert_eq!(
         (again, pragma(&file, "user_version")),
-        (Some(Error::Unavailable), "7".to_owned())
+        (Some(Error::Unavailable), "10".to_owned())
     );
     remove(&file);
 }
@@ -69,15 +69,15 @@ fn the_opener_makes_the_file_in_the_write_ahead_log_and_refuses_a_file_that_hold
 /// Scenario: a store is asked to be opened again on a file that does not exist; on a file that
 /// SQLite alone made, in its default journal; on a store's file whose schema a connection of the
 /// test's own set back to version 5, an earlier one, with a handle asked of a place opened
-/// before that; and on one set on to version 8, as a later store would leave it.
+/// before that; and on one set on to version 11, as a later store would leave it.
 ///
 /// Expected behavior:
 /// - the missing file answers `unavailable`;
 /// - the file in the default journal is refused for its journal, `delete` where the store gives
 ///   `wal`;
-/// - the file at version 5 is refused, saying it holds version 5 and the store reads version 7;
+/// - the file at version 5 is refused, saying it holds version 5 and the store reads version 10;
 /// - the handle on it answers `unreadable`;
-/// - the file at version 8 is refused, saying it holds version 8.
+/// - the file at version 11 is refused, saying it holds version 11.
 #[test]
 fn a_file_is_opened_again_only_where_it_holds_a_store_in_the_write_ahead_log_at_its_version() {
     let (missing, plain) = (path("missing.db"), path("plain.db"));
@@ -91,7 +91,7 @@ fn a_file_is_opened_again_only_where_it_holds_a_store_in_the_write_ahead_log_at_
         .unwrap();
     let before = File::new(&older, Backward::default()).unwrap();
     drop(File::new(&later, Backward::default()).unwrap());
-    for (each, version) in [(&older, 5), (&later, 8)] {
+    for (each, version) in [(&older, 5), (&later, 11)] {
         Connection::open(each)
             .unwrap()
             .pragma_update(None, "user_version", version)
@@ -107,19 +107,25 @@ fn a_file_is_opened_again_only_where_it_holds_a_store_in_the_write_ahead_log_at_
         answered: "delete".to_owned(),
         given: "wal".to_owned(),
     };
-    let version = Unopened::Version { holds: 5, reads: 7 };
+    let version = Unopened::Version {
+        holds: 5,
+        reads: 10,
+    };
     assert_eq!(
         opened,
         [
             Some(Unopened::Store(Error::Unavailable)),
             Some(journal),
             Some(version.clone()),
-            Some(Unopened::Version { holds: 8, reads: 7 })
+            Some(Unopened::Version {
+                holds: 11,
+                reads: 10
+            })
         ]
     );
     assert_eq!(
         version.to_string(),
-        "the file holds the store's schema at version 5, and the store reads version 7"
+        "the file holds the store's schema at version 5, and the store reads version 10"
     );
     assert_eq!(handle, Some(Error::Unreadable));
     for each in [&missing, &plain, &older, &later] {
@@ -309,4 +315,58 @@ fn handles_opened_at_once_on_one_file_are_each_taken_and_their_racing_commits_la
     due.sort_by_key(|answer| format!("{answer:?}"));
     assert_eq!(answers, due);
     remove(&file);
+}
+
+/// A file of the seventh version, which holds no count of the holds begun, is opened by no path and
+/// left as it was, so that no hold is ever numbered again.
+///
+/// Scenario: a store's file set back to the seventh version by a connection of the test's own, the
+/// three tables that version lacks taken away, with a hold's fact in it; a place opened before that
+/// is asked for a handle, and the file is asked to be opened again and to be made anew (§3.3, rule
+/// 3).
+///
+/// Expected behavior:
+/// - opened again, it is refused: the file holds version 7, and the store reads version 10;
+/// - the handle answers `unreadable`, and the making `unavailable`;
+/// - the file is still at version 7, and holds no table of the holds begun.
+#[test]
+fn a_file_of_the_seventh_version_is_opened_by_no_path_and_left_as_it_was() {
+    let seventh = path("seventh.db");
+    remove(&seventh);
+    let before = File::new(&seventh, Backward::default()).unwrap();
+    Connection::open(&seventh)
+        .unwrap()
+        .execute_batch(
+            "DROP TABLE served; DROP TABLE worked; DROP TABLE begun; PRAGMA user_version = 7;
+             INSERT INTO fact (space, id, written, revision) VALUES ('a', 'h', x'68', 1);",
+        )
+        .unwrap();
+
+    let again = File::at(&seventh, Backward::default()).err();
+    let handle = before.open().err();
+    let anew = File::new(&seventh, Backward::default()).err();
+
+    assert_eq!(
+        again.map(|refused| refused.to_string()),
+        Some(
+            "the file holds the store's schema at version 7, and the store reads version 10"
+                .to_owned()
+        )
+    );
+    assert_eq!(
+        (handle, anew),
+        (Some(Error::Unreadable), Some(Error::Unavailable))
+    );
+    let tables: i64 = Connection::open(&seventh)
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM sqlite_schema WHERE name = 'begun'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        (pragma(&seventh, "user_version"), tables),
+        ("7".to_owned(), 0)
+    );
 }

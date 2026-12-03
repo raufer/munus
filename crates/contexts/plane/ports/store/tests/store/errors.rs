@@ -4,9 +4,10 @@
 use std::collections::BTreeSet;
 
 use munus_store::Error;
+use munus_store::kept::export::Kind;
 
 /// Every member with its code, in the order of the sum: the codes a caller and a log rely on.
-const CODES: [(Error, &str); 11] = [
+const CODES: [(Error, &str); 13] = [
     (Error::NotBuilt, "not_built"),
     (Error::Unavailable, "unavailable"),
     (Error::Unreadable, "unreadable"),
@@ -18,6 +19,8 @@ const CODES: [(Error, &str); 11] = [
     (Error::NotEmpty, "not_empty"),
     (Error::AdvanceBehind, "advance_behind"),
     (Error::TooLarge, "too_large"),
+    (Error::OtherFormat(1), "other_format"),
+    (Error::Incomplete(Kind::Begun), "incomplete"),
 ];
 
 /// Returns the member's place in the order of the sum; it names every member, so that a member
@@ -35,6 +38,8 @@ const fn place(member: Error) -> usize {
         Error::NotEmpty => 8,
         Error::AdvanceBehind => 9,
         Error::TooLarge => 10,
+        Error::OtherFormat(_) => 11,
+        Error::Incomplete(_) => 12,
     }
 }
 
@@ -44,7 +49,7 @@ const fn place(member: Error) -> usize {
 /// `not_built`).
 ///
 /// Expected behavior:
-/// - the list of every member is the eleven members, in the order of the sum, each once, each at
+/// - the list of every member is the thirteen members, in the order of the sum, each once, each at
 ///   its place;
 /// - each member's code is the one it has always had.
 #[test]

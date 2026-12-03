@@ -15,9 +15,10 @@ use std::sync::{Mutex, PoisonError};
 use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Signal, Space, Time, Window};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
+use kernel::shape::seats::{Region, Seat};
 use store::{
-    Beside, By, Capability, Commit, Courier, Due, Era, Error, Feed, Followers, Kept, Ledger,
-    Operator, Read, Sink, Step, Store, Summed, Supply,
+    Begun, Beside, By, Capability, Commit, Courier, Due, Era, Error, Feed, Followers, Kept, Ledger,
+    Operator, Read, SeatHead, Sink, Step, Store, Summed, Supply, Work,
 };
 
 /// Names where the wrapper injects a fault into a commit.
@@ -84,6 +85,26 @@ impl<S: Ledger + Sync> Ledger for Faults<S> {
         now: Time,
     ) -> impl Future<Output = Result<Summed, Error>> + Send {
         self.store.sum(space, measure, group, window, now)
+    }
+
+    fn served(
+        &self,
+        space: &Space,
+        seat: &Seat,
+    ) -> impl Future<Output = Result<SeatHead, Error>> + Send {
+        self.store.served(space, seat)
+    }
+
+    fn begun(
+        &self,
+        space: &Space,
+        region: &Region,
+    ) -> impl Future<Output = Result<Begun, Error>> + Send {
+        self.store.begun(space, region)
+    }
+
+    fn worked(&self, space: &Space, hold: &Id) -> impl Future<Output = Result<Work, Error>> + Send {
+        self.store.worked(space, hold)
     }
 
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {

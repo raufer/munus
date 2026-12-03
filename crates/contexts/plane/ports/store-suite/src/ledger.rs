@@ -6,10 +6,11 @@
 //! Each clause opens a place of its own. Those that need several writers at once are not run
 //! on a store that lacks them; durability, an acknowledged step surviving the end of its
 //! process, is held by the harness that ends the process, and no clause here needs it. A step of the workload carries what it
-//! adds to a measure and the seat whose head it advances, and the clauses hold those by what can
-//! be read: such a step lands or is refused whole, by its entries, its facts and the head. What a
-//! step adds to a measure is read back by the read of one group over a window; no call of the
-//! port reads back a seat's head, so no clause holds it yet.
+//! adds to a measure, and the clauses hold that by what can be read: such a step lands or is
+//! refused whole, by its entries, its facts and the head, and what it adds is read back by the
+//! read of one group over a window. What a step serves
+//! to a seat's head, the work under a hold it is and the holds begun at a region are held by the
+//! group of their own, [`carried`], which a store runs by name once it builds their reads.
 //!
 //! | Module | Its clauses |
 //! |---|---|
@@ -19,7 +20,9 @@
 //! | `kept` | bytes, content apart, the chain, a commit past its handle, no end by itself |
 //! | `reads` | the reads by id, by party and by overlap of regions |
 //! | `sums` | the read of one group of a measure over a window |
+//! | [`carried`] | what a step carries beside its entries and facts, and the reads that give it back: a group of its own |
 
+pub mod carried;
 mod ids;
 mod kept;
 mod order;

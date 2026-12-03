@@ -12,7 +12,8 @@ use kernel::shape::ledger::{
     Bookmark, Generation, Grouped, Id, Measure, Name, Revision, Space, Time,
 };
 use kernel::shape::parties::{Author, Capacity, Party, Principal};
-use kernel::shape::seats::Seat;
+use kernel::shape::seats::{Region, Seat, Worked};
+use kernel::shape::turn::{Item, Served};
 use store::{Appended, Era, Fact, Fed, Keys, Recorded, Step};
 
 /// The head of a space with no entry.
@@ -116,8 +117,8 @@ pub(crate) fn fact(id: &str, written: &[u8], keys: Keys) -> Fact {
     }
 }
 
-/// Returns a step of entries and facts on a head, which rests on no signal, adds to no measure
-/// and advances no seat's head.
+/// Returns a step of entries and facts on a head, which rests on no signal, adds to no measure,
+/// serves nothing and is no work.
 pub(crate) fn step(
     space: &Space,
     era: Era,
@@ -134,6 +135,7 @@ pub(crate) fn step(
         facts,
         measures: Vec::new(),
         heads: Vec::new(),
+        worked: None,
     }
 }
 
@@ -189,7 +191,8 @@ pub(crate) fn ids(k: u64) -> Vec<String> {
 
 /// Returns workload step `k`, from 1, on the head of step `k - 1`: its entries, each linked to
 /// the one before; the facts `steps` and `size`, which say `k` and its size and name the
-/// workload's party; one to the measure `steps`, for that party; and the workload seat's head.
+/// workload's party; and one to the measure `steps`, for that party. It serves nothing and is no
+/// work, so that a store that keeps neither yet runs every clause of the workload.
 pub(crate) fn workload(space: &Space, era: Era, k: u64) -> Step {
     let before = head_after(k.saturating_sub(1));
     // The first step's first entry follows no entry: step 0 is no step, and has no ids.
@@ -233,7 +236,45 @@ pub(crate) fn workload(space: &Space, era: Era, k: u64) -> Step {
         group: grouped(),
         amount: 1,
     }];
-    step.heads = vec![seat("workload")];
+    step
+}
+
+/// Returns the seat whose head each carrying step serves, and that its new fact is keyed at.
+pub(crate) fn carrier() -> Seat {
+    seat("carrier")
+}
+
+/// Returns the id of the hold each carrying step is work under, which no fact of the workload is.
+pub(crate) fn worked_under() -> Id {
+    id("worked under")
+}
+
+/// Returns what carrying step `k` serves: the new fact it makes.
+pub(crate) fn served_by(k: u64) -> Served {
+    Served {
+        seat: carrier(),
+        word: Item::Task,
+        fact: id(&format!("c{k}")),
+    }
+}
+
+/// Returns carrying step `k`: workload step `k` that also serves one item to the carrier's head,
+/// is work under one hold at the time `k`, and makes one new fact, keyed at the carrier's seat.
+pub(crate) fn carrying(space: &Space, era: Era, k: u64) -> Step {
+    let mut step = workload(space, era, k);
+    let item = served_by(k);
+    let keys = Keys {
+        regions: vec![Region::Seat(carrier())],
+        ..Keys::default()
+    };
+    step.facts
+        .push(fact(&item.fact.0, k.to_string().as_bytes(), keys));
+    step.heads = vec![item];
+    step.worked = Some(Worked {
+        hold: worked_under(),
+        at: Time(k),
+        due: None,
+    });
     step
 }
 

@@ -22,7 +22,7 @@
 //! | `fact_party` | the index by party: one row for each party a fact's envelope names |
 //! | `cover_seat`, `cover_prefix`, `cover_interval`, `cover_every` | the index by overlap of regions, a table for each kind, each keyed first by its space and its fact (`cover` says what each read seeks) |
 //! | `appended` | each amount a step adds to one group of a measure, at the time of the step's last entry |
-//! | `seat_head` | how far each seat's head has advanced, which no call reads back yet |
+//! | `seat_head` | how far each seat's head has advanced; nothing writes it until the store keeps what a step serves, and a backup made by a store that counted here names nothing it lacks |
 //!
 //! The second keeps what takes no revision:
 //!

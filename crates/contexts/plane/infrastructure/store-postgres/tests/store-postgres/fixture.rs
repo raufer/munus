@@ -60,6 +60,7 @@ pub fn step(after: u64, ids: &[&str]) -> Step {
         facts: Vec::new(),
         measures: Vec::new(),
         heads: Vec::new(),
+        worked: None,
     }
 }
 

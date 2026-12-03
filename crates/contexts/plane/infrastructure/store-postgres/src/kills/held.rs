@@ -9,8 +9,9 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 
-use kernel::shape::ledger::{Grouped, Measure, Space, Time, Window};
-use store::{By, Commit, Error, Ledger, Read, Step, Summed};
+use kernel::shape::ledger::{Grouped, Id, Measure, Space, Time, Window};
+use kernel::shape::seats::{Region, Seat};
+use store::{Begun, By, Commit, Error, Ledger, Read, SeatHead, Step, Summed, Work};
 use store_suite::kills::Word;
 
 use super::say;
@@ -20,11 +21,35 @@ use crate::commit::committed;
 /// The step, counted from the child's opening, inside which a child of the pair holds.
 pub(super) const HOLDS_AT: u64 = 4;
 
+/// Names the one write the handle commits through, opened as its half names and with its one point:
+/// the store's own on Postgres, and a stub's in a test of the handle.
+pub(super) trait OneWrite: Ledger {
+    /// Commits a step through the one write, its first flight opened by `opening`, running `point`
+    /// once that flight is answered.
+    fn held(
+        &self,
+        step: &Step,
+        opening: &'static str,
+        point: impl FnOnce() + Send,
+    ) -> impl Future<Output = Result<Commit, Error>> + Send;
+}
+
+impl OneWrite for Postgres {
+    fn held(
+        &self,
+        step: &Step,
+        opening: &'static str,
+        point: impl FnOnce() + Send,
+    ) -> impl Future<Output = Result<Commit, Error>> + Send {
+        committed(self, step, opening, point)
+    }
+}
+
 /// A handle on the store that passes every call of the port to it, and commits through the one
 /// write opened by `opening`, holding inside the step it commits as its [`HOLDS_AT`]th.
-pub(super) struct Holding<'a> {
+pub(super) struct Holding<'a, S> {
     /// The store.
-    store: &'a Postgres,
+    store: &'a S,
     /// What opens each commit's first flight.
     opening: &'static str,
     /// How many commits it was asked.
@@ -33,9 +58,9 @@ pub(super) struct Holding<'a> {
     begun: AtomicU64,
 }
 
-impl<'a> Holding<'a> {
+impl<'a, S> Holding<'a, S> {
     /// Returns a handle on `store` whose commits `opening` opens, and that holds inside its fourth.
-    pub(super) const fn new(store: &'a Postgres, opening: &'static str) -> Self {
+    pub(super) const fn new(store: &'a S, opening: &'static str) -> Self {
         Self {
             store,
             opening,
@@ -64,7 +89,7 @@ fn hold(k: u64) -> ! {
 // jscpd:ignore-end
 
 // jscpd:ignore-start: a handle that passes the port's calls through names each as the port states it, as the suite's wrapper of faults does
-impl Ledger for Holding<'_> {
+impl<S: OneWrite + Sync> Ledger for Holding<'_, S> {
     fn read(&self, space: &Space, by: By) -> impl Future<Output = Result<Read, Error>> + Send {
         self.store.read(space, by)
     }
@@ -80,6 +105,26 @@ impl Ledger for Holding<'_> {
         self.store.sum(space, measure, group, window, now)
     }
 
+    fn served(
+        &self,
+        space: &Space,
+        seat: &Seat,
+    ) -> impl Future<Output = Result<SeatHead, Error>> + Send {
+        self.store.served(space, seat)
+    }
+
+    fn begun(
+        &self,
+        space: &Space,
+        region: &Region,
+    ) -> impl Future<Output = Result<Begun, Error>> + Send {
+        self.store.begun(space, region)
+    }
+
+    fn worked(&self, space: &Space, hold: &Id) -> impl Future<Output = Result<Work, Error>> + Send {
+        self.store.worked(space, hold)
+    }
+
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {
         self.store.time()
     }
@@ -93,7 +138,7 @@ impl Ledger for Holding<'_> {
                     hold(self.begun.load(Ordering::SeqCst));
                 }
             };
-            committed(self.store, &step, self.opening, point).await
+            self.store.held(&step, self.opening, point).await
         }
     }
 }

@@ -5,9 +5,12 @@ use crate::Error;
 use kernel::shape::ledger::{Digest, Generation, Grouped, Id, Name, Signal, Space};
 use kernel::shape::parties::{Author, Capacity, Party, Plane, Principal, Selection};
 use kernel::shape::rules::{Compartment, Enactment, Installation, Scope};
-use kernel::shape::seats::Seat;
+use kernel::shape::seats::{Region, Seat};
+use kernel::shape::turn::Item;
 
-use super::{author, group, natural, number, party, role, rule, seat, signal, space};
+use super::{
+    author, group, item, item_of, natural, number, party, region, role, rule, seat, signal, space,
+};
 
 /// Returns the space of the given name.
 fn named(name: &str) -> Space {
@@ -246,4 +249,95 @@ fn a_signal_is_kept_as_its_word_and_a_refusal_s_rule_as_rule_or_none() {
 
     assert_eq!(words, ["heartbeat", "progress", "cursor", "pull", "wait"]);
     assert_eq!(rules, ["rule(6:places)", "rule(4:none)", "none()"]);
+}
+
+/// Each kind of region is kept as its literal, exactly, so a prefix and a seat inside it are apart.
+///
+/// Scenario: the seat `agent/x` of the space `a`; the prefix `x` of the role `agent` there; the
+/// interval of the type `room` from 2 up to 10; and every seat of the role.
+///
+/// Expected behavior:
+/// - each is kept as these literals, in this order;
+/// - the seat and the prefix of the same text are two keys.
+#[test]
+fn each_kind_of_region_is_kept_as_its_literal_exactly() {
+    let regions = [
+        Region::Seat(at("agent", "x")),
+        Region::Prefix {
+            space: named("a"),
+            role: Name("agent".to_owned()),
+            prefix: Name("x".to_owned()),
+        },
+        Region::Interval {
+            space: named("a"),
+            role: Name("agent".to_owned()),
+            within: Name("room".to_owned()),
+            from: 2,
+            to: 10,
+        },
+        Region::All {
+            space: named("a"),
+            role: Name("agent".to_owned()),
+        },
+    ];
+
+    let kept: Vec<String> = regions.iter().map(region).collect();
+
+    assert_eq!(
+        kept,
+        [
+            "seat(1:a5:agent1:x)",
+            "prefix(1:a5:agent1:x)",
+            "interval(1:a5:agent4:room1:22:10)",
+            "all(1:a5:agent)",
+        ]
+    );
+    assert_ne!(kept.first(), kept.get(1));
+}
+
+/// Each word an item is served under is kept as its word in §4.6, and reads back as its item.
+///
+/// Scenario: every item of the closed list, kept and read back; and a word that is no item's.
+///
+/// Expected behavior:
+/// - each is kept as these words, in the list's order;
+/// - each word reads back as the item it was kept from;
+/// - a word that is no item's does not read back.
+#[test]
+fn each_word_an_item_is_served_under_is_kept_as_its_word_and_reads_back() {
+    let every = [
+        Item::Task,
+        Item::Joined,
+        Item::Ending,
+        Item::Crossing,
+        Item::Aside,
+        Item::Unreached,
+        Item::Ask,
+        Item::JudgedGate,
+        Item::Unanswered,
+        Item::RecordBelowFloor,
+        Item::Notice,
+    ];
+
+    let kept: Vec<&str> = every.iter().map(|each| item(*each)).collect();
+    let read: Vec<Result<Item, Error>> = kept.iter().map(|word| item_of(word)).collect();
+
+    assert_eq!(
+        kept,
+        [
+            "task",
+            "joined",
+            "ending",
+            "crossing",
+            "aside",
+            "unreached",
+            "ask",
+            "judged-gate",
+            "unanswered",
+            "record-below-floor",
+            "notice",
+        ]
+    );
+    assert_eq!(read, every.map(Ok));
+    assert_eq!(item_of("tasks"), Err(Error::Unreadable));
 }
