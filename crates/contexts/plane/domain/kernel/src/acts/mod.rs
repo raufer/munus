@@ -26,7 +26,7 @@ use crate::seats::take::Take;
 use crate::shape::act::Act;
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Digest, Id, Name, Space};
-use crate::shape::parties::{Capacity, Credential};
+use crate::shape::parties::{Author, Capacity, Credential, Principal};
 use crate::shape::seats::Seat;
 
 /// An act as its author made it (§7, §8.1).
@@ -160,6 +160,32 @@ pub enum Canceling {
 pub enum Revoking {
     /// A hold, by a party with the power.
     Hold(Revoke),
+}
+
+impl Made {
+    /// Returns the author the act's entry records, as §1.1 names it, made by `principal`: the
+    /// principal and the seat it is made as, with the capacity it names; for a take of a seat
+    /// made as none, the seat it takes, in no capacity; and the scope's owner for any other act
+    /// made as none. A refusal is counted under it (§8.1), since it names who acted, whether or
+    /// not the act was admitted.
+    #[must_use]
+    pub fn author(&self, principal: &Principal) -> Author {
+        match (&self.seat, &self.stated) {
+            (Some(seat), _) => Author::Principal {
+                principal: principal.clone(),
+                seat: seat.clone(),
+                capacity: self.capacity.clone(),
+                chain: Vec::new(),
+            },
+            (None, Stated::Take(Taking::Seat(take))) => Author::Principal {
+                principal: principal.clone(),
+                seat: take.seat.clone(),
+                capacity: None,
+                chain: Vec::new(),
+            },
+            (None, _) => Author::Owner(principal.clone()),
+        }
+    }
 }
 
 impl Stated {

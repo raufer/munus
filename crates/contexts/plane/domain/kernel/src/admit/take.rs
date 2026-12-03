@@ -85,7 +85,7 @@ pub fn checks(
     if made.capacity.is_some() {
         return Err(Stop::NotBuilt(NotBuilt("an act in a capacity")));
     }
-    if let Err(refusal) = attending(made, take, principal, &Fallen::default(), round)? {
+    if let Err(refusal) = attending(made, principal, &Fallen::default(), round)? {
         // Step 3 comes before steps 4 and 5: nothing on the way is recorded for such a take.
         return Ok(refusal);
     }
@@ -110,7 +110,7 @@ pub fn checks(
     }
     let place = region::taken(role, &take.seat);
     let (fallen, met) = on_the_way(made, principal, role, &place, at, now, round)?;
-    let author = match attending(made, take, principal, &fallen, round)? {
+    let author = match attending(made, principal, &fallen, round)? {
         Ok(author) => author,
         Err(refusal) => return Ok(fallen.carried(refusal)),
     };
@@ -348,7 +348,7 @@ fn undeclared(
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     let fallen = chained(made, principal, at, now, round)?;
-    let refusal = match attending(made, take, principal, &fallen, round)? {
+    let refusal = match attending(made, principal, &fallen, round)? {
         Ok(_) => missed("undeclared", nearest(&take.seat.role, roles)),
         Err(refusal) => refusal,
     };
@@ -359,7 +359,8 @@ fn undeclared(
 /// (§2): made as a seat, its taker must attend it by a registration that `fallen`, what fell due
 /// on its way, has not ended. Asked with nothing fallen it is step 3 of §8.1, before anything is
 /// brought up to date; asked after step 4, it is the first of a take's checks. A take in its
-/// taker's own name is the take that makes it so, and attends.
+/// taker's own name is the take that makes it so, and attends: its author is the act's own
+/// ([`Made::author`]).
 ///
 /// # Errors
 ///
@@ -367,18 +368,12 @@ fn undeclared(
 /// principal's, or whose registration covers another seat.
 fn attending(
     made: &Made,
-    take: &Take,
     principal: &Principal,
     fallen: &Fallen,
     round: &mut Round<'_>,
 ) -> Result<Result<Author, Verdict>, Stop> {
     let Some(as_seat) = &made.seat else {
-        return Ok(Ok(Author::Principal {
-            principal: principal.clone(),
-            seat: take.seat.clone(),
-            capacity: None,
-            chain: Vec::new(),
-        }));
+        return Ok(Ok(made.author(principal)));
     };
     let found = round.need::<kind::Chain>((principal.clone(), as_seat.clone(), None))?;
     let Some(attending) = acting::attending(principal, as_seat, found.as_ref())? else {
