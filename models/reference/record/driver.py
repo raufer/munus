@@ -40,9 +40,13 @@ MODEL_KEY = {"rate": "rate", "burst": "burst", "limit for a pair": "pair", "hops
              "fold": "fold", "wakes share": "wake_share", "repeats": "repeats", "task deadline": "task_deadline",
              "attribute": "count_by"}
 SPEC_NAME = {v: k for k, v in MODEL_KEY.items()}
+# No line on the rate, the burst, the limit for a pair, hops, the caps of unattended and of gated tasks, and a
+# principal's share of one. Every other setting keeps the value it has when nothing sets it: the limit on a selection's
+# size, the repeats guard, the guards on wakes and the rest of `MODEL_ABSENT` below.
+NO_LINES = {"rate": None, "burst": None, "limit for a pair": None, "hops": None, "unattended": None, "gated": None,
+            "share": None}
 # what the model does when a key is absent: None is "no line"
-MODEL_ABSENT = {"rate": None, "burst": None, "limit for a pair": None, "hops": None, "unattended": None, "gated": None,
-                "share": None, "selections": 10000, "showings": 3, "releases": 12, "turns": 3600,
+MODEL_ABSENT = {**NO_LINES, "selections": 10000, "showings": 3, "releases": 12, "turns": 3600,
                 "taken, not fetched": 86400, "wakes": 12, "fold": 900, "wakes share": 0.5, "repeats": 86400,
                 "task deadline": 1209600, "attribute": None, "spend on wakes": None}
 TUPLES = ("rate", "burst", "limit for a pair")

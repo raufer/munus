@@ -4,7 +4,9 @@ every draw; a recorded walk is what its seed gives today; a step withdrawn leave
 state as they were; a read named unread is never stated again; and each known difference holds where its clause says.
 These tests walk the model and are no scenarios: the recorder leaves each out of the recording, and the report
 names each as excluded, with that reason."""
+import ast
 import copy
+import inspect
 import json
 
 import spec
@@ -688,3 +690,160 @@ def test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_walked_as_a_ta
     assert registered == ([None] * 5, [None] * 4)
     assert unleased == ([None] * 5, [None] * 4)
     assert present == ([None] * 5, [None] * 4)
+
+
+def test_a_pass_of_the_courier_or_a_restore_that_ends_a_hold_is_walked():
+    """A pass of the courier, or a restore, that ends a hold is given to the replayer as any step is, and never as known.
+
+    Scenario: `agent` declared with a term of 300 and p2's registration of `agent/k2`, 400 seconds later, when its
+    term has run out, and a pass of the courier; and, apart, `agent` with no term, p1's registration of `agent/k1`, a
+    backup, and a restore of it (§5, §8.2; §9, clause 4).
+
+    Expected behavior:
+    - the courier's pass ends p2's registration, and is not known;
+    - the restore ends p1's registration, and is not known.
+    """
+    courier, restore = {"do": "courier"}, {"do": "restore"}
+    late = state([rule("agent", {"scope": "key", "eligible": "any", "term": 300}), take("p2", "agent/k2"),
+                  {"do": "time", "advance": 400}])
+    backed = state([rule("agent", {"scope": "key", "eligible": "any"}), take("p1", "agent/k1"), {"do": "backup"}])
+
+    def ended(w, raw):
+        after, _ = DM.step(w, raw)
+        return [k for k, b in w.bindings.items() if b["live"] and not after.bindings[k]["live"]]
+
+    assert (ended(late, courier), WALK.known(late, courier)) == (list(late.bindings), None)
+    assert (ended(backed, restore), WALK.known(backed, restore)) == (list(backed.bindings), None)
+
+
+def test_every_step_the_walk_gives_as_known_is_under_release_or_other_seat():
+    """Every step the walk gives as known is under one of two clauses, `RELEASE` and `OTHER_SEAT`, and it gives both.
+
+    Scenario: the walks of the seeds 0 to 39, of 60 steps each, every step that is not known kept.
+
+    Expected behavior:
+    - the clauses given, over every step drawn, are those two and no other.
+    """
+    given = set()
+    for seed in range(40):
+        walker = WALK.Walk(seed, 60)
+        while (line := walker.candidate()) is not None:
+            if "known" in line:
+                given.add(line["known"])
+            else:
+                walker.answered({"kept": True})
+
+    assert given == {WALK.RELEASE, WALK.OTHER_SEAT}
+
+
+def test_no_answer_that_known_can_return_is_a_clause_but_release_and_other_seat():
+    """Whatever its state, `known` returns none or one of two clauses: a clause that no state reaches is found too.
+
+    Scenario: the source of `known`, and the value of each of its `return`s, a literal's or a name's of its module.
+
+    Expected behavior:
+    - the values are none, `RELEASE` and `OTHER_SEAT`, and each `return` is a literal or such a name.
+    """
+    returns = [node.value for node in ast.walk(ast.parse(inspect.getsource(WALK.known))) if isinstance(node, ast.Return)]
+    values = {vars(WALK)[x.id] if isinstance(x, ast.Name) else ast.literal_eval(x) for x in returns}
+
+    assert values == {None, WALK.RELEASE, WALK.OTHER_SEAT}
+
+
+def other_seat():
+    """A space in which p1 attends `agent/k1` and `agent/k2`, and p2, as `agent/k3`, sent `agent/k2` a task; the task."""
+    w = state([rule("agent", {"scope": "key", "eligible": "any"}), take("p1", "agent/k1"), take("p1", "agent/k2"),
+               take("p2", "agent/k3"),
+               {"do": "act", "act": "send", "by": "p2", "as": "agent/k3", "to": "agent/k2", "content": "x"}])
+    return w, next(iter(w.tasks))
+
+
+def test_a_take_of_a_task_made_as_another_seat_its_principal_attends_is_known():
+    """A take of a task, made as another agent's seat than the task's, which its principal also attends, is a known
+    difference; made as the task's own seat it is not.
+
+    Scenario: p1 attends `agent/k1` and `agent/k2`, and a task stands at `agent/k2`; p1's act as each (§2).
+
+    Expected behavior:
+    - as `agent/k1` it is known, by the clause of §2;
+    - as `agent/k2` it is not.
+    """
+    w, task = other_seat()
+    raw = {"do": "act", "act": "take", "by": "p1", "task": task}
+
+    assert WALK.known(w, dict(raw, **{"as": "agent/k1"})) == WALK.OTHER_SEAT
+    assert WALK.known(w, dict(raw, **{"as": "agent/k2"})) is None
+
+
+def test_an_answer_of_a_task_made_as_another_seat_its_principal_attends_is_known():
+    """An answer of a task, made as another agent's seat than the task's, which its principal also attends, is a known
+    difference; made as the task's own seat it is not.
+
+    Scenario: p1 attends `agent/k1` and `agent/k2`, and a task stands at `agent/k2`; p1's act as each (§2).
+
+    Expected behavior:
+    - as `agent/k1` it is known, by the clause of §2;
+    - as `agent/k2` it is not.
+    """
+    w, task = other_seat()
+    raw = {"do": "act", "act": "answer", "by": "p1", "to": task}
+
+    assert WALK.known(w, dict(raw, **{"as": "agent/k1"})) == WALK.OTHER_SEAT
+    assert WALK.known(w, dict(raw, **{"as": "agent/k2"})) is None
+
+
+def test_a_completion_report_made_as_another_seat_its_principal_attends_is_known():
+    """A completion report on a task, made as another agent's seat than the task's, which its principal also attends, is a known
+    difference; made as the task's own seat it is not.
+
+    Scenario: p1 attends `agent/k1` and `agent/k2`, and a task stands at `agent/k2`; p1's act as each (§2).
+
+    Expected behavior:
+    - as `agent/k1` it is known, by the clause of §2;
+    - as `agent/k2` it is not.
+    """
+    w, task = other_seat()
+    raw = {"do": "act", "act": "report", "by": "p1", "task": task, "kind": "completion"}
+
+    assert WALK.known(w, dict(raw, **{"as": "agent/k1"})) == WALK.OTHER_SEAT
+    assert WALK.known(w, dict(raw, **{"as": "agent/k2"})) is None
+
+
+def test_a_release_of_a_task_made_as_another_seat_its_principal_attends_is_known():
+    """A release of a task, made as another agent's seat than the task's, which its principal also attends, is a known
+    difference; made as the task's own seat it is not.
+
+    Scenario: p1 attends `agent/k1` and `agent/k2`, and a task stands at `agent/k2`; p1's act as each (§2).
+
+    Expected behavior:
+    - as `agent/k1` it is known, by the clause of §2;
+    - as `agent/k2` it is not.
+    """
+    w, task = other_seat()
+    raw = {"do": "act", "act": "release", "by": "p1", "task": task}
+
+    assert WALK.known(w, dict(raw, **{"as": "agent/k1"})) == WALK.OTHER_SEAT
+    assert WALK.known(w, dict(raw, **{"as": "agent/k2"})) is None
+
+
+def test_an_act_is_not_known_where_the_courier_s_pass_fails(monkeypatch):
+    """An act the model brings nothing up to date for is not known where the courier's pass, by which the walk reads
+    what is due, fails.
+
+    Scenario: p1's registration of `agent/k1` under a lease of 10, 60 seconds later, and its release, which is known by
+    the clause of §8.1; then the same, where the driver's pass of the courier raises.
+
+    Expected behavior:
+    - the release is known, by the clause of §8.1, step 4;
+    - where the pass raises, it is not.
+    """
+    w = state([rule("agent", {"scope": "key", "eligible": "any", "lease": 10}), take("p1", "agent/k1"),
+               {"do": "time", "advance": 60}])
+    release = {"do": "act", "act": "release", "by": "p1", "as": "agent/k1", "hold": next(iter(w.bindings))}
+
+    assert WALK.known(w, release) == WALK.RELEASE
+
+    def fails(_w, _step):
+        raise ValueError("no pass")
+    monkeypatch.setattr(WALK.DM, "step", fails)
+    assert WALK.known(w, release) is None

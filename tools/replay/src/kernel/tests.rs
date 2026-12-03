@@ -374,8 +374,8 @@ fn an_act_on_a_task_at_a_seat_its_principal_does_not_attend_is_refused_and_not_s
 }
 
 /// An answer naming an ask's set, made as a seat its author does not attend that is no member,
-/// stops the vector in words that name §8.1's step 3, and so does one as a member at the ask's
-/// deadline; one as a member before its deadline, attended or not, is decided.
+/// stops the vector in words that name §8.1's step 3; one as a member, attended or not, before its
+/// deadline or at it, is decided.
 ///
 /// Scenario: ana attends `agent/ana`, bo `agent/bo` and cy `agent/cy`; bo asks `agent/cy`,
 /// expecting `agent/cy`, under `one`, its deadline at 100; cy answers the ask's set as
@@ -385,11 +385,12 @@ fn an_act_on_a_task_at_a_seat_its_principal_does_not_attend_is_refused_and_not_s
 /// an ask made as a member seat its author does not attend", refused `not_asked`).
 ///
 /// Expected behavior:
-/// - the answer as `agent/ana` is not built, in words that say the text refuses it at step 3
-///   before anything is brought up to date, and what the model does;
+/// - the answer as `agent/ana` is not built, in words that say the kernel refuses it at step 3
+///   before anything is brought up to date, and what the text and the model check first;
 /// - cy's answer as `agent/cy` is decided, and not stopped;
 /// - bo's answer as `agent/cy` is decided, and refused `not_asked`;
-/// - bo's answer at the deadline is not built, in the same words.
+/// - bo's answer at the deadline is decided, and refused `not_asked` with nothing recorded: the
+///   ask's close is not brought up to date for it.
 #[test]
 fn an_answer_of_a_set_as_a_seat_not_attended_stops_the_vector() {
     let space = after(
@@ -417,11 +418,10 @@ fn an_answer_of_a_set_as_a_seat_not_attended_stops_the_vector() {
         })
     };
     let words = "act answer: an answer naming a set, made as a seat of which its author holds no \
-                 live registration, which the kernel refuses at §8.1's step 3 before anything is \
-                 brought up to date: of copies or as no member of an ask `not_holder`, where the \
-                 model refuses `answer_a_copy` or `not_asked`, and as a member of an ask at its \
-                 deadline `not_asked` with no close recorded, where the model records the ask's \
-                 close first";
+                 live registration, of copies or as no member of an ask, which the kernel refuses \
+                 `not_holder` at §8.1's step 3 before anything is brought up to date, where the \
+                 text and the model check what the set is first and refuse `answer_a_copy` or \
+                 `not_asked`";
 
     let elsewhere = verdict::<Admit>(&space, &answer("cy", "agent/ana"));
     let member = verdict::<Admit>(&space, &answer("cy", "agent/cy"));
@@ -435,5 +435,12 @@ fn an_answer_of_a_set_as_a_seat_not_attended_stops_the_vector() {
         Ok(Built::NotBuilt(_)) | Err(_) => None,
     };
     assert_eq!(refused, Some("not_asked".to_owned()));
-    assert_eq!(stopped(at_deadline), Ok(words.to_owned()));
+    let late_refused = match at_deadline {
+        Ok(Built::Answered((decided, _))) => decided
+            .act
+            .err()
+            .map(|refusal| (refusal.code.0, decided.due.len())),
+        Ok(Built::NotBuilt(_)) | Err(_) => None,
+    };
+    assert_eq!(late_refused, Some(("not_asked".to_owned(), 0)));
 }

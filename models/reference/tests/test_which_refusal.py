@@ -14,7 +14,7 @@ from kernel import surface as S
 from seats import set_lines, hold_seat, seat_of
 from kernel import door as D, holds as H, meters as M, tasks as T
 from kernel.world import Refused, World
-from record.walk import NO_LINES
+from record.driver import NO_LINES
 
 ANA, BO, CY = ("agent", "ana"), ("agent", "bo"), ("agent", "cy")
 SEAT = ("review", "space")
