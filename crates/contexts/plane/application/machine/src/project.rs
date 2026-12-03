@@ -6,7 +6,7 @@ use kernel::project::{Project, Read, Seen};
 use kernel::shape::parties::Principal;
 use store::{Anchor, Beside, Ledger};
 
-use crate::converse::Conversed;
+use crate::converse::{AGAIN, Conversed, Halt};
 use crate::machine::{Failed, Machine};
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
@@ -14,14 +14,23 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ///
     /// # Errors
     ///
-    /// A [`Failed`]: not built, where the kernel stops at a check it has not built or asks only
-    /// what the machine has not built; a fault, where its answers do not fit together or the
-    /// head moves under each conversation; and the store's error, where a call fails.
+    /// A [`Failed`]: not built, where the kernel stops at a check it has not built, asks only
+    /// what the machine has not built, or the store reads at another era than the anchor's; a
+    /// fault, where its answers do not fit together or the head moves under 16 reads in a row;
+    /// and the store's error, where a call fails. A read the head moved under is made again from
+    /// the time.
     pub async fn read(&self, acting: &Principal, read: &Read) -> Result<Seen, Failed> {
-        let now = self.store.time().await.map_err(Failed::Store)?;
-        match self.converse::<Project>(read, acting, now).await? {
-            Conversed::Gave { output, .. } => Ok(output),
-            Conversed::Stopped(what) => Err(Failed::NotBuilt(what)),
+        for _ in 0..AGAIN {
+            let now = self.store.time().await.map_err(Failed::Store)?;
+            match self.converse::<Project>(read, acting, now).await {
+                Ok(Conversed::Gave { output, .. }) => return Ok(output),
+                Ok(Conversed::Stopped(what)) => return Err(Failed::NotBuilt(what)),
+                Err(Halt::Moved) => {}
+                Err(Halt::Failed(failed)) => return Err(failed),
+            }
         }
+        Err(Failed::Fault(format!(
+            "the space's head moved under {AGAIN} reads in a row"
+        )))
     }
 }

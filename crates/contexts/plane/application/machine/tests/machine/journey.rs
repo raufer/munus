@@ -10,23 +10,23 @@ use kernel::shape::ledger::{Entry, Fact, Id};
 use kernel::shape::machine::{Receipt, Referred};
 use kernel::shape::task::Task;
 use kernel::shape::turn::{Item, Served};
-use munus_machine::{Admitted, Failed};
+use munus_machine::{Admission, Failed};
 
 use crate::space::{DAY, World, agent, answer, declare, lines, register, send, take};
 
 /// The verdict of an act that landed; a failure names what it came to.
-fn landed(came: Result<Admitted, Failed>) -> Verdict {
+fn landed(came: Result<Admission, Failed>) -> Verdict {
     match came {
-        Ok(Admitted::Landed { verdict, .. }) => *verdict,
+        Ok(Admission::Landed { verdict, .. }) => *verdict,
         other => panic!("the act did not land: {other:?}"),
     }
 }
 
 /// The code and the rule of an act refused, with the count of its refusals after it, and whether
 /// anything was committed; a failure names what it came to.
-fn refused(came: Result<Admitted, Failed>) -> (String, Option<String>, u64, bool) {
+fn refused(came: Result<Admission, Failed>) -> (String, Option<String>, u64, bool) {
     match came {
-        Ok(Admitted::Refused {
+        Ok(Admission::Refused {
             verdict,
             at,
             counted,
@@ -75,6 +75,8 @@ fn id(text: &str) -> Id {
 /// Expected behavior:
 /// - each act lands, and the ledger reads back the seven entries their verdicts made, whole and
 ///   in revision order, of the anchor's first generation, the last the plane's `end` of the task;
+/// - each act's content is kept with its own entry, and the plane's `end`, which no client made,
+///   keeps none;
 /// - the send's receipt names the task, admitted;
 /// - `ana` reads the task as the answer's verdict left it: closed, ended `completed` by `answer`;
 /// - `ana`'s head reads `joined` with the answer's message, then `ending` with the task;
@@ -97,6 +99,14 @@ fn one_message_goes_from_a_send_to_its_ending_which_its_sender_reads() {
     let read = |thing| world.read("ana", agent("ana"), thing);
 
     assert_eq!(ledger, made);
+    let content = b"content".to_vec();
+    assert_eq!(
+        world.contents(),
+        (1..=6)
+            .map(|act| (format!("act-{act}"), content.clone()))
+            .chain([("end:task-1/completed:1:1".to_owned(), Vec::new())])
+            .collect::<Vec<_>>()
+    );
     assert_eq!(
         ledger
             .iter()

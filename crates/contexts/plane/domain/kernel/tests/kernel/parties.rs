@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Who acts (§2): the seat an act is made as, attended by its principal; the capacity it names,
 //! looked up in the one answer of the chain of holds, or refused with the nearest valid values;
-//! and a reader in a capacity.
+//! and a reader in a capacity, which [`reader`] holds. [`author`] holds the author an act's entry
+//! records, named by the kernel whether or not the act is admitted.
+
+mod author;
+mod reader;
 
 use munus_kernel::admit::Admit;
 use munus_kernel::parties::{acting, capacity};
-use munus_kernel::project::{Project, Read, Reader, Seen, Thing};
 use munus_kernel::saying::send::Addressed;
 use munus_kernel::seats::declare::{self, Declaration};
 use munus_kernel::shape::act::Act;
@@ -17,7 +20,7 @@ use munus_kernel::shape::ledger::{
 use munus_kernel::shape::machine::{Reaction, Refusal, Values};
 use munus_kernel::shape::parties::{Author, Capacity, Chain, Credential, Party};
 use munus_kernel::shape::seats::{
-    Breaks, Ended, Ending, Hold, Holder, Lease, Live, Region, Role, Seat, Token,
+    Breaks, Ended, Ending, Hold, Holder, Lease, Live, Region, Role, Token,
 };
 
 use crate::talk::{
@@ -500,65 +503,6 @@ fn a_binding_that_is_not_the_capacity_named_is_a_fault_each_way_it_differs() {
         });
         assert_eq!(fits, expected, "{named:?}");
     }
-}
-
-/// A reader in the capacity of a seat its seat binds reads that seat; in a capacity it does not
-/// hold, it stops as not built.
-///
-/// Scenario: ana, attending `agent/ana`, reads the seat `team/x` in the capacity of `team/x`,
-/// which her seat binds by `hold-7`, where one task is unattended there and none gated; then
-/// she reads it in the capacity of `team/z`, which her seat does not bind (§2, §8.3).
-///
-/// Expected behavior:
-/// - the first read's rounds are, by kind, `Principal`, then `Chain`, `Holders`, `Role`,
-///   `Measure` and `Measure`;
-/// - she sees `team/x` with 1 unattended task, 0 gated, and not vacant;
-/// - the second stops as not built, a reader in a capacity it does not hold.
-#[test]
-fn a_reader_in_the_capacity_of_a_seat_it_binds_reads_it() {
-    let x = seat("team", "x");
-    let mut world = lending();
-    world.put::<kind::Holders>(x.clone(), vec![Hold::Live(binding("hold-7", "ana", "x"))]);
-    for (measure, count) in [("unattended", 1), ("gated", 0)] {
-        world.put::<kind::Measure>(
-            (
-                Measure {
-                    name: name(measure),
-                },
-                vec![Grouped::Party(Party::Seat(x.clone()))],
-                Time(0),
-            ),
-            count,
-        );
-    }
-    let reading = |capacity: Seat| Read {
-        reader: Reader {
-            credential: Credential("ana".to_owned()),
-            seat: seat("agent", "ana"),
-            capacity: Some(Capacity::Seat(capacity)),
-        },
-        of: Thing::Seat(x.clone()),
-    };
-
-    let (seen, rounds) = converse::<Project>(&reading(x.clone()), &world);
-    let (unheld, _) = converse::<Project>(&reading(seat("team", "z")), &world);
-
-    assert_eq!(
-        kinds(&rounds),
-        ["Principal", "Chain Holders Role Measure Measure"]
-    );
-    assert_eq!(
-        seen,
-        Ok(Seen::Seat {
-            unattended: 1,
-            gated: 0,
-            vacant: false,
-        })
-    );
-    assert_eq!(
-        unheld,
-        Err(NotBuilt("a reader in a capacity it does not hold"))
-    );
 }
 
 /// The valid values of a capacity are the live holds its seat holds, in the form it was named.

@@ -1,15 +1,18 @@
 <!-- begin generated line -->
-The machine: what admits an act and makes a read through a store, deciding nothing, and how
+The machine admits an act and makes a read through a store, deciding nothing.
 <!-- end generated line -->
 The crate `machine`, the plane's first of `application`: it imports `kernel` and `store` of the workspace, and `serde_json`; its tests alone the embedded store and the storage suite.
 
 ## Rules
 
 - **The machine decides nothing:** what an entry, a fact and a fact's keys are is the kernel's, so that one rule has one home. The verdict it commits is the kernel's, and the step gives each fact the keys `kernel::ledger::keys::of` makes and no other (`src/admit/step.rs`); `machine::spell::fact` passes the keys it is given. Held by `tests/machine/journey.rs`, whose repeats are refused only while the keys the store counts by are the kernel's.
-- **Every read of one conversation is made at one head:** the first read pins it, a read at another starts the conversation again from an empty table, and a commit that finds the head moved decides again, so that no step and no read rests on answers read at two heads. Held by `tests/machine/admit.rs`.
-- **A question the machine has not built is left unanswered, and a round of only such stops the act as not built, naming them;** so does a fact it does not spell, a verdict that carries a budget or a turn, and a chain in a capacity named. A stop writes nothing and makes no id. Held by `tests/machine/admit.rs`.
+- **Every read of one conversation is made at one head, and at a time read before it:** the first read pins the head; a read at another, an advance of the anchor that another writer passed, or a commit that finds the head moved each decide again from the store's time, from an empty table, so that no step and no read rests on answers read at two heads or on a time older than its head. Held by `tests/machine/admit.rs`.
+- **The store's era is the anchor's:** a first read at another era, the store having been restored, stops as not built, and so does an empty space the anchor holds no generation of, so that no step is decided on a ledger the anchor does not vouch for. A restore's own entry is owed to its piece. Held by `tests/machine/admit.rs`.
+- **A question the machine has not built is left unanswered, and a round of only such stops the act as not built, naming them;** so does a fact it does not spell, a verdict that carries a budget or a turn, a chain in a capacity named, and a chain of two registrations of the principal that cover the seat. A stop writes nothing and makes no id. Held by `tests/machine/admit.rs`.
+- **A machine serves one space:** an act made in another is the machine's fault, before anything is read or written, so that no act lands in a ledger it was not made for. Held by `tests/machine/admit.rs`.
 - **The anchor moves past each id a decision made, and past the step's last revision, before the commit,** so that an id is never made twice, whether or not a commit whose answer was lost landed. Held by `tests/machine/admit.rs`.
 - **An answer given by construction holds only while no act the machine takes makes its state:** `Revoked` and `Offered` are `false`, `Door`, `OpenTurn` and `Turn` none, `Shown` empty. An act that makes an offer stops at its spelling (`tests/machine/admit.rs`); one that makes a turn stops at the step; no act of the kernel revokes a principal or opens a door.
+- **A refusal is counted under the act's author as the kernel names it (`Made::author`),** the seat a take takes where it is made as none, never under an author the machine chooses. Held by `tests/machine/admit.rs`.
 - **The machine answers an act only once the store answers its commit,** which a store does only once the step is durable (§8.1, step 6); a commit whose answer is lost is answered unsure. A store with no failover gives no more than that.
 - **An entry and a fact are written in a numbered spelling of the machine's own that names every field and every case of the kernel's type, with no `..`,** so that a field the kernel gains stops the build until the spelling says what becomes of it, and is never dropped in silence. Held by the build and by `tests/machine/spell.rs`, which reads back each spelled kind in each case.
 - **One value has one spelling, and spelling 1 does not change under its number,** so that the bytes a store holds read back the same in every build. Held by `tests/machine/spell.rs` against `tests/machine/spell/spelling-1.txt`.
@@ -24,6 +27,8 @@ Owns:
 - **setting**: the space a machine serves, as a value given at its making: its name, its owner and the lines that stand.
 - **standing**: of a line of §6.7, that it holds in the space; a line that does not stand is not named.
 - **conversation**: the rounds of one decider over the store's reads at one head (`converse`), from an empty table; the kernel's word is a round.
+- **admission**: what the machine answers an act it took to its end (`Admission`), landed or refused; apart from the kernel's outcome `admitted`, which a refused act has not.
+- **failed**: of an act or a read, that the machine took it to no answer (`Failed`): not built, a fault, the store's error, or unsure where a commit's answer was lost.
 
 Reads from below: entry, fact, id, keys, verdict, question, head, era, anchor, step, as the kernel and the store's port name them.
 

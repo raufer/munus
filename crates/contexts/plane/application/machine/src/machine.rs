@@ -94,9 +94,10 @@ impl Setting {
     }
 }
 
-/// What the machine answers an act it took to its end.
+/// What the machine answers an act it took to its end: its admission, landed or refused. Named
+/// apart from the kernel's outcome `admitted`, which a refused act does not have.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Admitted {
+pub enum Admission {
     /// The act landed: its step is durable, and this is the space's head after it.
     Landed {
         /// The space's head after the step.
@@ -111,7 +112,8 @@ pub enum Admitted {
         verdict: Box<Verdict>,
         /// The space's head after what fell due was committed, or none where nothing did.
         at: Option<Bookmark>,
-        /// The count of refusals of its code, rule and author, after it.
+        /// The count of refusals of its code, rule and author, after it: its author as the kernel
+        /// names it (`Made::author`).
         counted: u64,
     },
 }
@@ -125,7 +127,8 @@ pub enum Failed {
     /// The kernel's answers did not fit together, or a held value did not read back. Nothing was
     /// written.
     Fault(String),
-    /// The store or the anchor refused a call. Nothing was written by the machine.
+    /// The store or the anchor refused a call. The act's own entry was not written; where the
+    /// refusal's count failed, what fell due on its way may have been committed before it.
     Store(store::Error),
     /// The store did not answer the commit: the act may or may not have landed.
     Unsure(store::Error),

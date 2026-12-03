@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A conversation with a decider of the kernel over the store: rounds of questions, each answered
 //! from the store's reads at one head, until the decider gives its output (§8.1, step 2). The
-//! first read pins the space's head; a read at another head ends the conversation, and it starts
-//! again from an empty table, so that nothing is decided on answers read at two heads. A question
+//! first read pins the space's head; a read at another head ends the conversation, and its caller
+//! reads the time again and starts anew from an empty table, so that nothing is decided on
+//! answers read at two heads, or at a time from before the head it reads. A question
 //! the machine has not built is left unanswered; a round whose every question is such stops the
 //! act as not built, naming them.
 
@@ -18,7 +19,8 @@ use crate::machine::{Failed, Machine};
 /// The most rounds a decider is given in one conversation.
 pub(crate) const ROUNDS: usize = 16;
 
-/// The most times a conversation starts again, its head having moved.
+/// The most times an act is decided, or a read made, again from the time, the head having moved
+/// under it.
 pub(crate) const AGAIN: usize = 16;
 
 /// Why an answer was not given: the head moved under the conversation, or the machine failed.
@@ -81,9 +83,15 @@ impl Asking<'_> {
     ///
     /// # Errors
     ///
-    /// [`Halt::Moved`] where they are not.
+    /// [`Halt::Moved`] where they are not; not built, where the first read's era is not the
+    /// anchor's, the store having been restored.
     pub(crate) fn pin(&mut self, era: Era, head: Bookmark) -> Result<(), Halt> {
         match self.pinned {
+            None if era != self.anchored.era => Err(Halt::Failed(Failed::NotBuilt(format!(
+                "the store reads at the era {}, and the anchor holds {}: the space was restored, \
+                 and the machine has not built a restore's own entry",
+                era.0, self.anchored.era.0
+            )))),
             None => {
                 self.pinned = Some((era, head));
                 Ok(())
@@ -112,44 +120,37 @@ pub(crate) enum Conversed<'a, O> {
 }
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
-    /// Converses with the decider `D` over `happened`, as `acting`, at `now`.
+    /// Converses with the decider `D` over `happened`, as `acting`, at `now`, from an empty
+    /// table and the anchor as it stands.
     ///
     /// # Errors
     ///
-    /// A [`Failed`] where a call of the store fails, the kernel's answers do not fit together,
-    /// the decider gives no output in [`ROUNDS`] rounds, or the head moves under [`AGAIN`]
-    /// conversations in a row.
+    /// [`Halt::Moved`] where a read finds the head other than the one the first pinned, so that
+    /// the caller reads the time again and converses anew; else a [`Failed`] where a call of the
+    /// store fails, the kernel's answers do not fit together, a read finds the space restored or
+    /// unanchored, or the decider gives no output in [`ROUNDS`] rounds.
     pub(crate) async fn converse<'a, D: Decider>(
         &self,
         happened: &D::Happened,
         acting: &'a Principal,
         now: Time,
-    ) -> Result<Conversed<'a, D::Output>, Failed> {
-        for _ in 0..AGAIN {
-            let anchored = self.anchor.read().await.map_err(Failed::Store)?;
-            let mut asking = Asking {
-                acting,
-                now,
-                anchored,
-                pinned: None,
-                handed: BTreeMap::new(),
-            };
-            match self.rounds::<D>(happened, &mut asking).await {
-                Ok(Rounds::Gave(output, known)) => {
-                    return Ok(Conversed::Gave {
-                        output,
-                        asking,
-                        known,
-                    });
-                }
-                Ok(Rounds::Stopped(what)) => return Ok(Conversed::Stopped(what)),
-                Err(Halt::Moved) => {}
-                Err(Halt::Failed(failed)) => return Err(failed),
-            }
-        }
-        Err(Failed::Fault(format!(
-            "the space's head moved under {AGAIN} conversations in a row"
-        )))
+    ) -> Result<Conversed<'a, D::Output>, Halt> {
+        let anchored = self.anchor.read().await?;
+        let mut asking = Asking {
+            acting,
+            now,
+            anchored,
+            pinned: None,
+            handed: BTreeMap::new(),
+        };
+        Ok(match self.rounds::<D>(happened, &mut asking).await? {
+            Rounds::Gave(output, known) => Conversed::Gave {
+                output,
+                asking,
+                known,
+            },
+            Rounds::Stopped(what) => Conversed::Stopped(what),
+        })
     }
 
     /// The rounds of one conversation, from an empty table.

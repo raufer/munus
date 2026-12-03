@@ -19,8 +19,8 @@ use kernel::seats::take::Take;
 use kernel::shape::ledger::{Bookmark, Digest, Entry, Generation, Id, Name, Revision, Space, Time};
 use kernel::shape::parties::{Credential, Principal};
 use kernel::shape::seats::{Eligible, Seat};
-use munus_machine::{Admitted, Failed, Machine, Setting, Standing, spell};
-use store::{Advance, Anchor, Feed, Followers};
+use munus_machine::{Admission, Failed, Machine, Setting, Standing, spell};
+use store::{Advance, Anchor, Era, Error, Fed, Feed, Followers, Operator, Sink, Supply};
 use store_embedded::{Clock, Embedded, Memory};
 use store_suite::Faults;
 
@@ -42,6 +42,31 @@ impl Clock for Hands {
 /// The store the tests' machine writes through.
 pub type Store = Moving<Faults<Embedded<Hands>>>;
 
+/// A backup kept in memory, which a restore reads back once.
+#[derive(Default)]
+struct Kept {
+    bytes: Vec<u8>,
+    read: bool,
+}
+
+impl Sink for Kept {
+    fn write(
+        &mut self,
+        chunk: &[u8],
+    ) -> impl Future<Output = Result<(), Error>> + std::marker::Send {
+        self.bytes.extend_from_slice(chunk);
+        std::future::ready(Ok(()))
+    }
+}
+
+impl Supply for Kept {
+    fn read(&mut self) -> impl Future<Output = Result<Option<Vec<u8>>, Error>> + std::marker::Send {
+        let chunk = (!self.read).then(|| self.bytes.clone());
+        self.read = true;
+        std::future::ready(Ok(chunk))
+    }
+}
+
 /// A space the machine serves: the place its store is kept, the clock, the anchor, and the
 /// machine.
 pub struct World {
@@ -61,14 +86,20 @@ impl World {
     /// A space named `work`, kept in memory under `name`, whose owner is `owner`, in which each
     /// line of `standing` stands; the anchor names its first generation.
     pub fn new(name: &str, standing: Vec<Standing>) -> Self {
-        let hands = Hands::default();
-        let place = Memory::new(name, hands.clone()).unwrap();
-        let anchor = Shared::default();
+        let world = Self::unanchored(name, standing);
         let first = Advance {
             generations: vec![(space(), Generation(1))],
             ..Advance::default()
         };
-        answered(anchor.advance(first)).unwrap();
+        answered(world.anchor.advance(first)).unwrap();
+        world
+    }
+
+    /// The same space, its anchor holding no generation of it.
+    pub fn unanchored(name: &str, standing: Vec<Standing>) -> Self {
+        let hands = Hands::default();
+        let place = Memory::new(name, hands.clone()).unwrap();
+        let anchor = Shared::default();
         let setting = Setting {
             space: space(),
             owner: principal("owner"),
@@ -99,13 +130,53 @@ impl World {
         self.hands.0.store(at, Ordering::SeqCst);
     }
 
+    /// A hand on the clock, to move it to `at` from another writer.
+    pub fn hand(&self) -> impl Fn(u64) + std::marker::Send + 'static {
+        let hands = self.hands.clone();
+        move |at| hands.0.store(at, Ordering::SeqCst)
+    }
+
+    /// The anchor the machine and every other writer share.
+    pub const fn anchor(&self) -> &Shared {
+        &self.anchor
+    }
+
+    /// Backs the store up and restores it at once under `era`, as an operator would after a loss.
+    pub fn restored(&self, era: u64) {
+        let store = self.place.open().unwrap();
+        let mut kept = Kept::default();
+        answered(store.backup(&mut kept)).unwrap();
+        answered(store.restore(&mut kept, Era(era))).unwrap();
+    }
+
+    /// Each entry of the space's ledger by its id, with the content kept apart with it.
+    pub fn contents(&self) -> Vec<(String, Vec<u8>)> {
+        self.fed()
+            .into_iter()
+            .map(|fed| (spell::read_entry(&fed.written).unwrap().id.0, fed.content))
+            .collect()
+    }
+
+    /// The space's ledger as a follower is fed it, from its start.
+    fn fed(&self) -> Vec<Fed> {
+        let follower = self.place.open().unwrap();
+        let start = Bookmark {
+            generation: Generation(0),
+            revision: Revision(0),
+        };
+        match answered(follower.feed(&space(), start, 1_000)).unwrap() {
+            Feed::Entries(fed) => fed,
+            Feed::TooOld => panic!("the start of a ledger is never too old"),
+        }
+    }
+
     /// Makes an act by `who`, as `seat`, under the next id, through the machine.
     pub fn act(
         &mut self,
         who: &str,
         seat: Option<Seat>,
         stated: Stated,
-    ) -> Result<Admitted, Failed> {
+    ) -> Result<Admission, Failed> {
         self.acts += 1;
         let made = made(who, seat, &format!("act-{}", self.acts), stated);
         answered(self.machine.admit(&principal(who), &made, b"content"))
@@ -113,18 +184,10 @@ impl World {
 
     /// The space's ledger, read back whole by a follower from its start, in revision order.
     pub fn ledger(&self) -> Vec<Entry> {
-        let follower = self.place.open().unwrap();
-        let start = Bookmark {
-            generation: Generation(0),
-            revision: Revision(0),
-        };
-        match answered(follower.feed(&space(), start, 1_000)).unwrap() {
-            Feed::Entries(fed) => fed
-                .iter()
-                .map(|fed| spell::read_entry(&fed.written).unwrap())
-                .collect(),
-            Feed::TooOld => panic!("the start of a ledger is never too old"),
-        }
+        self.fed()
+            .iter()
+            .map(|fed| spell::read_entry(&fed.written).unwrap())
+            .collect()
     }
 
     /// Reads `thing` as `who`, reading as `seat`, through the machine.
@@ -207,6 +270,12 @@ pub fn agent(point: &str) -> Seat {
 
 /// The owner's declaration of the role `agent`: its seats are its keys, any principal eligible.
 pub fn declare() -> Stated {
+    declare_for(None)
+}
+
+/// The owner's declaration of the role `agent`, each hold of which ends `term` seconds after its
+/// take, where a term is given.
+pub fn declare_for(term: Option<u64>) -> Stated {
     Stated::Rule(Rule::Role {
         name: name("agent"),
         declaration: Declaration {
@@ -215,7 +284,7 @@ pub fn declare() -> Stated {
             places: None,
             carries: Vec::new(),
             lease: None,
-            term: None,
+            term: term.map(Time),
             delay: None,
             matching: None,
             keepalive: None,

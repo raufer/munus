@@ -19,7 +19,7 @@ use kernel::shape::seats::{Hold, Role};
 use store::{Anchor, Beside, Ledger};
 
 use crate::converse::{Asking, Halt};
-use crate::machine::Machine;
+use crate::machine::{Failed, Machine};
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Answers `question` into `known`, and says whether it did: a question of a kind the machine
@@ -237,15 +237,19 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Answers the revision the answers are read at: the head pinned, which this pins where no
-    /// read has; in a space with no entry, the anchor's generation of it at revision 0.
+    /// read has; in a space with no entry, the anchor's generation of it at revision 0, or a stop
+    /// as not built where the anchor holds none, since no generation is the store's to guess.
     async fn revision(&self, asking: &mut Asking<'_>, known: &mut Answers) -> Result<(), Halt> {
         let (_, head) = self.pinned(asking).await?;
         let at = if head.revision == Revision(0) {
+            let Some(generation) = (asking.anchored.generations).get(&self.setting.space) else {
+                return Err(Halt::Failed(Failed::NotBuilt(format!(
+                    "the anchor holds no generation of the space `{}`, which has no entry",
+                    self.setting.space.0.0
+                ))));
+            };
             Bookmark {
-                generation: (asking.anchored.generations)
-                    .get(&self.setting.space)
-                    .copied()
-                    .unwrap_or_default(),
+                generation: *generation,
                 revision: Revision(0),
             }
         } else {

@@ -3,7 +3,7 @@
 //! read after some reads (a read by an index, of a seat's head, of the holds begun, of a hold's
 //! work, or of a count), it runs what is armed (another machine's act on the same store), and
 //! then passes the call through. Every other call passes through as it is; and an anchor two
-//! machines share.
+//! machines share, which lets another writer in before an advance the same way.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -190,23 +190,51 @@ impl<S: Beside> Beside for Moving<S> {
     }
 }
 
-/// An anchor in memory that two machines share.
-#[derive(Clone, Debug, Default)]
-pub struct Shared(pub Arc<MemoryAnchor>);
+/// What is armed to run once before the next advance of the anchor.
+type BeforeAdvance = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+
+/// An anchor in memory that two machines share, which lets another writer in before the next
+/// advance where one is armed.
+#[derive(Clone, Default)]
+pub struct Shared {
+    anchor: Arc<MemoryAnchor>,
+    before: BeforeAdvance,
+}
+
+impl std::fmt::Debug for Shared {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_tuple("Shared").field(&self.anchor).finish()
+    }
+}
+
+impl Shared {
+    /// Arms `writer` to run once, before the next advance.
+    pub fn arm(&self, writer: impl FnOnce() + Send + 'static) {
+        *self.before.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(writer));
+    }
+}
 
 impl Anchor for Shared {
     fn read(&self) -> impl Future<Output = Result<Anchored, Error>> + Send {
-        self.0.read()
+        self.anchor.read()
     }
 
     fn advance(&self, to: Advance) -> impl Future<Output = Result<Anchored, Error>> + Send {
-        self.0.advance(to)
+        let armed = self
+            .before
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(writer) = armed {
+            writer();
+        }
+        self.anchor.advance(to)
     }
 
     fn record(
         &self,
         checkpoint: Checkpoint,
     ) -> impl Future<Output = Result<Anchored, Error>> + Send {
-        self.0.record(checkpoint)
+        self.anchor.record(checkpoint)
     }
 }
