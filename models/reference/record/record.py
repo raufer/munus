@@ -77,7 +77,14 @@ WALKERS = frozenset("tests/test_walk.py::" + name for name in (
     "test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_walked",
     "test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_walked_as_a_take_and_a_report_on_work_are",
     "test_a_pass_of_the_courier_or_a_restore_that_ends_a_hold_is_walked",
-    "test_the_walk_gives_a_step_as_known_under_release_and_other_seat_alone",
+    "test_every_step_the_walk_gives_as_known_is_under_release_or_other_seat",
+    "test_no_answer_that_known_can_return_is_a_clause_but_release_and_other_seat",
+    "test_a_take_of_a_task_made_as_another_seat_its_principal_attends_is_known",
+    "test_an_answer_of_a_task_made_as_another_seat_its_principal_attends_is_known",
+    "test_a_completion_report_made_as_another_seat_its_principal_attends_is_known",
+    "test_a_release_of_a_task_made_as_another_seat_its_principal_attends_is_known",
+    "test_an_act_on_a_task_at_a_seat_whose_role_s_seats_are_no_longer_keys_is_walked",
+    "test_an_act_is_not_known_where_the_courier_s_pass_fails",
 ))
 
 # Each test that is no scenario, with the reason the report gives for it.
