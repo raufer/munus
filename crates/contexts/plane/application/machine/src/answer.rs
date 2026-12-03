@@ -8,14 +8,14 @@
 mod holds;
 mod reads;
 
+use kernel::saying::{set, task};
 use kernel::shape::act::Gated;
 use kernel::shape::ask::{Answers, Kind, Question, kind};
 use kernel::shape::ledger::{Bookmark, Fact, Grouped, Id, Measure, Name, Revision, Space, Time};
 use kernel::shape::parties::Attributes;
 use kernel::shape::rules::Scope;
-use kernel::shape::saying::{Message, Set};
+use kernel::shape::saying::Message;
 use kernel::shape::seats::{Hold, Role};
-use kernel::shape::task::Task;
 use store::{Anchor, Beside, Ledger};
 
 use crate::converse::{Asking, Halt};
@@ -59,7 +59,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Question::Measure(key) => self.measure(asking, key, known).await?,
             Question::Without(key) => self.without(asking, key, known).await?,
             Question::Task(id) => {
-                self.by_id::<kind::Task, _>(asking, id, known, as_task)
+                self.by_id::<kind::Task, _>(asking, id, known, |fact| task::of(&fact).cloned())
                     .await?;
             }
             Question::Message(id) => {
@@ -67,7 +67,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     .await?;
             }
             Question::Set(id) => {
-                self.by_id::<kind::Set, _>(asking, id, known, as_set)
+                self.by_id::<kind::Set, _>(asking, id, known, |fact| set::of(&fact).cloned())
                     .await?;
             }
             Question::Gated(id) => {
@@ -270,6 +270,8 @@ fn made(asking: &mut Asking<'_>, space: &Space, (word, n): &(Name, u32)) -> Id {
     ))
 }
 
+// jscpd:ignore-start: a projection of the closed sum of facts, matched in full as the workspace
+// asks; the replayer's driver writes the same for its own state, and the kernel has none of these
 /// The hold a fact is, where it is one.
 pub(crate) fn as_hold(fact: Fact) -> Option<Hold> {
     match fact {
@@ -296,19 +298,6 @@ pub(crate) fn as_role(fact: Fact) -> Option<Role> {
     }
 }
 
-/// The task a fact is, where it is one.
-pub(crate) fn as_task(fact: Fact) -> Option<Task> {
-    match fact {
-        Fact::Task(task) => Some(task),
-        Fact::Role(_)
-        | Fact::Hold(_)
-        | Fact::Message(_)
-        | Fact::Gated(_)
-        | Fact::Offer(_)
-        | Fact::Set(_) => None,
-    }
-}
-
 /// The message a fact is, where it is one.
 pub(crate) fn as_message(fact: Fact) -> Option<Message> {
     match fact {
@@ -319,19 +308,6 @@ pub(crate) fn as_message(fact: Fact) -> Option<Message> {
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_) => None,
-    }
-}
-
-/// The set a fact is, where it is one.
-fn as_set(fact: Fact) -> Option<Set> {
-    match fact {
-        Fact::Set(set) => Some(set),
-        Fact::Role(_)
-        | Fact::Hold(_)
-        | Fact::Message(_)
-        | Fact::Task(_)
-        | Fact::Gated(_)
-        | Fact::Offer(_) => None,
     }
 }
 
@@ -347,3 +323,4 @@ fn as_gated(fact: Fact) -> Option<Gated> {
         | Fact::Set(_) => None,
     }
 }
+// jscpd:ignore-end

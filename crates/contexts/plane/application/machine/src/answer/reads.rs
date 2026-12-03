@@ -11,7 +11,7 @@ use kernel::shape::parties::{Author, Principal};
 use kernel::shape::seats::Seat;
 use store::{Anchor, Beside, By, Era, Ledger, Row};
 
-use super::{as_message, as_role, as_task};
+use super::{as_message, as_role};
 use crate::converse::{Asking, Halt};
 use crate::machine::Machine;
 use crate::spell;
@@ -108,7 +108,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         };
         let mut copies = Vec::new();
         for effect in made.iter().flat_map(|entry| &entry.effects) {
-            if let Some(found) = self.fact(asking, &effect.fact).await?.and_then(as_task)
+            if let Some(found) = self
+                .fact(asking, &effect.fact)
+                .await?
+                .and_then(|fact| task::of(&fact).cloned())
                 && task::message(&found) == id
             {
                 copies.push(found);
@@ -140,6 +143,8 @@ fn unread(what: &str) -> String {
     format!("a value the store holds does not read back: {what}")
 }
 
+// jscpd:ignore-start: the key of the kernel's `Entry` question, read as its text states it; the
+// replayer's driver reads it so for its own state
 /// Whether `author` is `principal` acting as `seat`, or, where no seat is named, as the scope's
 /// owner.
 fn authored(author: &Author, principal: &Principal, seat: Option<&Seat>) -> bool {
@@ -157,3 +162,4 @@ fn authored(author: &Author, principal: &Principal, seat: Option<&Seat>) -> bool
         | (Author::Owner(_) | Author::Plane(_), Some(_)) => false,
     }
 }
+// jscpd:ignore-end

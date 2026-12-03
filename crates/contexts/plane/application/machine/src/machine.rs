@@ -64,6 +64,8 @@ pub struct Standing {
 }
 
 impl Setting {
+    // jscpd:ignore-start: a line of §6.7 as a clause of the grammar, as the replayer's driver
+    // makes one from the kit's lines
     /// The clauses of the lines that stand, one for each, as the kernel's `Rules` question takes
     /// them.
     pub(crate) fn clauses(&self) -> Vec<Clause> {
@@ -79,6 +81,7 @@ impl Setting {
             })
             .collect()
     }
+    // jscpd:ignore-end
 
     /// The window a measure over live facts is read over: the rolling window of the line of its
     /// name where that line stands and counts over one, and none else.

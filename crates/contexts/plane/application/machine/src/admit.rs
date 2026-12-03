@@ -29,7 +29,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// A [`Failed`]: not built, where the kernel stops at a check it has not built, asks only
     /// what the machine has not built, or decides what the step cannot hold yet; a fault, where
     /// its answers do not fit together, the act is in a space the machine does not serve, or the
-    /// head moves under [`AGAIN`] decisions in a row; the store's error, where a call fails; and
+    /// head moves under 16 decisions in a row; the store's error, where a call fails; and
     /// unsure, where the commit was made and not answered.
     pub async fn admit(
         &self,
