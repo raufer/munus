@@ -143,10 +143,17 @@ impl World {
 
     /// Backs the store up and restores it at once under `era`, as an operator would after a loss.
     pub fn restored(&self, era: u64) {
+        self.restorer(era)();
+    }
+
+    /// What backs the store up and restores it at once under `era`, to be armed at a point.
+    pub fn restorer(&self, era: u64) -> impl FnOnce() + std::marker::Send + 'static {
         let store = self.place.open().unwrap();
-        let mut kept = Kept::default();
-        answered(store.backup(&mut kept)).unwrap();
-        answered(store.restore(&mut kept, Era(era))).unwrap();
+        move || {
+            let mut kept = Kept::default();
+            answered(store.backup(&mut kept)).unwrap();
+            answered(store.restore(&mut kept, Era(era))).unwrap();
+        }
     }
 
     /// Each entry of the space's ledger by its id, with the content kept apart with it.
