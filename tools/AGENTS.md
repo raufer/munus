@@ -11,7 +11,7 @@ Members outside the rows: `xtask` imports nothing of the workspace, `replay` onl
 - **A stage only decides, and `verify` alone prints and exits.**
 - **Every stage is reached from `stages::standard` alone,** so that one list is what `verify` runs.
 - **A stage reaches programs, files and the clock only through the one `System` value,** so that no test does any of the three; ast-grep by `Invocation::parser` alone. Held by the fake of `xtask/tests/verify/`, `clippy::disallowed_methods` and `ast-grep`.
-- **The workspace's lints are set once, in `[workspace.lints]` of the root `Cargo.toml`, and each is denied,** so that `cargo clippy` alone gives `verify`'s verdict. `cargo::missing_lints_inheritance` refuses a manifest with no `[lints]`, and `LINTS-001` one whose `[lints]` lack `workspace = true`.
+- **The workspace's lints are set once, in `[workspace.lints]` of the root `Cargo.toml`, and each is denied,** so that `cargo clippy` alone gives `verify`'s verdict. Every crate inherits them, by `cargo::missing_lints_inheritance` and `LINTS-001`.
 - **A suppression is `#[expect(lint, reason = "…")]` on the item where the lint fires,** so that it is judged where it sits and fails once stale. Held by `clippy::allow_attributes` and `LINTS-002`.
 - **The known findings only shrink,** so that debt is never added in silence. Held by `known` and `KNOWN-001`.
 - **A test removed, skipped, loosened or unhooked needs a trailer that names it with a reason,** so that coverage never falls in silence. Held by `TEST-016`; a test the runners' own lists lose, by the job `kept` (`xtask/src/ci/kept.rs`).
@@ -25,7 +25,7 @@ Members outside the rows: `xtask` imports nothing of the workspace, `replay` onl
 - **A test may run 4 seconds,** so that a slow test is found when it lands. Held by `TEST-027`.
 - **Each tool that `verify` runs has one pin, in one home,** so that a laptop and CI run one version. Held by `PIN-001`.
 - **`cargo xtask gen` alone writes the generated files,** so that one command mends a stale one. Held by `gen` and `OUT-003`.
-- **`verify` rewrites no file, and writes into the tree only what `site/.gitignore` names,** so that a run leaves the checkout as it was: the rest goes to `<target>/xtask/`. `PIN-002` holds `Cargo.lock`.
+- **`verify` rewrites no file, and writes into the tree only what `site/.gitignore` names,** so that a run leaves the checkout as it was: the rest goes to `<target>/xtask/`. A `Cargo.lock` that does not fit stops `cargo xtask` with cargo's error, the built tool with `PIN-002`.
 - **`replay` follows the kit's page, and holds a run to `../spec/passed.txt`, which a pass leaves only as `../docs/kit.md` says,** so that no pass ends unseen. Held by `replay/tests/` and the stage `replay`.
 - **`cargo xtask ci` makes every decision of `.github/workflows/ci.yml`,** so that each is code with tests. Held by `xtask/tests/ci/` and `ci`.
 - **`cargo xtask semantic` asks perch the rules of `../.perch/rules/` of a pull request's code, reports each break, and judges each rule over its labelled cases in `../.perch/cases/`,** so that no rule is trusted on the model's own confidence; none gates until its owner approves it. Held by `xtask/tests/semantic/`.

@@ -35,8 +35,8 @@
 //! A generator starts without `--locked`, since its words end with its mode
 //! after `--`. The stage `gen` cannot write `Cargo.lock` all the same:
 //! `verify` asserted the lockfile before any stage started
-//! (`doctor::lockfile`), so it meets a fitting one. `cargo xtask gen` writes
-//! files by design, and asserts nothing of the lockfile.
+//! (`doctor::lockfile`), so it meets a fitting one. The command `gen` asserts
+//! nothing of its own: `cargo xtask` starts it with `--locked`.
 
 pub mod base;
 pub mod command;

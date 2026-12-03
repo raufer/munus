@@ -135,7 +135,8 @@ pub fn cargo(context: &Context, args: &[&str]) -> Invocation {
 
 /// Returns an invocation of cargo at the repository's root with `args` as
 /// they are: for a tool that takes [`LOCKED`] only at a place of its own,
-/// whose caller says why it goes without.
+/// whose caller says why it goes without, and for `cargo metadata --no-deps`,
+/// which resolves nothing, so that [`LOCKED`] would assert nothing there.
 #[must_use]
 pub fn cargo_as_given(context: &Context, args: &[&str]) -> Invocation {
     Invocation::new(&context.cargo, args, &context.root)

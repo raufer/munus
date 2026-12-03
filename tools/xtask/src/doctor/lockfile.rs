@@ -8,7 +8,13 @@
 //! This is what makes every later stage meet a fitting lockfile, so that no
 //! command of `verify` writes it, the few that start without `--locked`
 //! among them. `cargo metadata --no-deps` resolves nothing, so it asserts
-//! nothing: the assertion asks for the whole graph.
+//! nothing: the assertion asks for the graph, of this machine's platform
+//! alone, so that it needs no crate that only another platform builds. The
+//! lockfile is held for every platform all the same.
+//!
+//! It is seen where the built tool is started directly. `cargo xtask` is
+//! cargo's own `run --locked` (`.cargo/config.toml`), so there cargo stops
+//! first, with its own error, and the tool never starts.
 
 use crate::context::Context;
 use crate::finding::lints::House;
@@ -25,16 +31,22 @@ const MANIFEST: &str = "Cargo.toml";
 /// What cargo says when `--locked` stopped it from writing the lockfile.
 const STOPPED: &str = "--locked was passed";
 
-/// The command that writes the lockfile to fit, which the fix names.
-const MEND: &str = "cargo metadata --format-version 1 --offline";
-
 /// Returns the outcome of asserting the lockfile: nothing where it fits,
 /// `PIN-002` where cargo would write it, and cargo's failure where cargo
 /// could not resolve the workspace.
 #[must_use]
 pub fn fits(context: &Context, system: &dyn System) -> Outcome {
     let tool = Tool::new("cargo", CARGO_INSTALL);
-    let invocation = cargo(context, &["metadata", "--format-version", "1"]);
+    let invocation = cargo(
+        context,
+        &[
+            "metadata",
+            "--format-version",
+            "1",
+            "--filter-platform",
+            "host-tuple",
+        ],
+    );
     let output = match tool.launch(system, &invocation) {
         Ok(output) => output,
         Err(failed) => return failed,
@@ -55,16 +67,15 @@ pub fn fits(context: &Context, system: &dyn System) -> Outcome {
 }
 
 /// Returns the fix: cargo's own `help:` line as cargo printed it, then the
-/// command it comes to for this run.
+/// registry's.
 fn fix(stderr: &str) -> String {
-    let help = stderr
+    let mend = LINT.entry().fix.text();
+    stderr
         .lines()
         .map(str::trim)
-        .find(|line| line.starts_with("help:"));
-    match help {
-        Some(help) => format!(
-            "Cargo says `{help}` Here that command is `{MEND}`: run it at the root, and commit the `Cargo.lock` it writes"
-        ),
-        None => format!("Run `{MEND}` at the root, and commit the `Cargo.lock` it writes"),
-    }
+        .find(|line| line.starts_with("help:"))
+        .map_or_else(
+            || mend.to_owned(),
+            |help| format!("Cargo says `{help}` {mend}"),
+        )
 }
