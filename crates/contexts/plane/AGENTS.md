@@ -10,6 +10,7 @@ The context `plane`: the machine the specification states, in its five layers.
 ## Map
 
 <!-- begin generated map -->
+- [`application/`](application/AGENTS.md): what applies the domain's decisions and talks to ports.
 - [`infrastructure/`](infrastructure/AGENTS.md): the driven side: one adapter for each supplier.
 - [`ports/`](ports/AGENTS.md): traits that application calls and infrastructure implements.
 - [`domain/`](domain/AGENTS.md): the pure core.

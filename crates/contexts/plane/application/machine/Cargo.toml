@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# The plane's first crate of `application`: it imports the kernel and the
+# store's port of the workspace.
+[package]
+name = "munus-machine"
+description = "The machine: what composes the kernel with a store, and the forms in which it keeps an entry and a fact."
+# An internal crate: it promises no stable interface, and is numbered
+# `0.0.N` with the other internal crates, as `packaging/release.toml` says.
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The package holds what builds the crate, says what it is and carries the
+# licence; its tests and hub stay in the repository.
+include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
+
+[lints]
+workspace = true
+
+[dependencies]
+kernel.workspace = true
+store.workspace = true
+# The forms in which the machine keeps an entry and a fact are JSON, as the
+# wire's are.
+serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
