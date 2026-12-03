@@ -107,39 +107,35 @@ pub fn region(region: &Region) -> String {
     }
 }
 
-/// Each word an item is served under, as §4.6 writes it, with its item.
-const ITEMS: [(Item, &str); 11] = [
-    (Item::Task, "task"),
-    (Item::Joined, "joined"),
-    (Item::Ending, "ending"),
-    (Item::Crossing, "crossing"),
-    (Item::Aside, "aside"),
-    (Item::Unreached, "unreached"),
-    (Item::Ask, "ask"),
-    (Item::JudgedGate, "judged-gate"),
-    (Item::Unanswered, "unanswered"),
-    (Item::RecordBelowFloor, "record-below-floor"),
-    (Item::Notice, "notice"),
-];
+/// Writes the word each item is kept under and the list of every item from one list, so that an
+/// item the list lacks stops the build in both.
+macro_rules! items {
+    ($($item:ident => $word:literal,)*) => {
+        /// Every item, in the order §4.6 lists their words.
+        const ITEMS: &[Item] = &[$(Item::$item,)*];
 
-/// Returns the form the word of a served item is kept in: its word in §4.6.
-#[must_use]
-pub const fn item(item: Item) -> &'static str {
-    // jscpd:ignore-start: the store keeps an item under the word §4.6 gives it, which the replayer also spells for the kit; the port imports no tool, and the kernel gives an item no word
-    match item {
-        Item::Task => "task",
-        Item::Joined => "joined",
-        Item::Ending => "ending",
-        Item::Crossing => "crossing",
-        Item::Aside => "aside",
-        Item::Unreached => "unreached",
-        Item::Ask => "ask",
-        Item::JudgedGate => "judged-gate",
-        Item::Unanswered => "unanswered",
-        Item::RecordBelowFloor => "record-below-floor",
-        Item::Notice => "notice",
-    }
-    // jscpd:ignore-end
+        /// Returns the form the word of a served item is kept in: its word in §4.6.
+        #[must_use]
+        pub const fn item(item: Item) -> &'static str {
+            match item {
+                $(Item::$item => $word,)*
+            }
+        }
+    };
+}
+
+items! {
+    Task => "task",
+    Joined => "joined",
+    Ending => "ending",
+    Crossing => "crossing",
+    Aside => "aside",
+    Unreached => "unreached",
+    Ask => "ask",
+    JudgedGate => "judged-gate",
+    Unanswered => "unanswered",
+    RecordBelowFloor => "record-below-floor",
+    Notice => "notice",
 }
 
 /// Returns the item whose kept word is `kept`.
@@ -150,8 +146,8 @@ pub const fn item(item: Item) -> &'static str {
 pub fn item_of(kept: &str) -> Result<Item, Error> {
     ITEMS
         .iter()
-        .find(|(_, word)| *word == kept)
-        .map(|(found, _)| *found)
+        .find(|each| item(**each) == kept)
+        .copied()
         .ok_or(Error::Unreadable)
 }
 

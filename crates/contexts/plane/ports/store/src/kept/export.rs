@@ -5,91 +5,21 @@
 //!
 //! The bytes open with `munus export` and a line feed, then the format's number, 2, which may
 //! change until the first release (2 added what a step serves, the work under a hold and the
-//! holds begun at a region, which 1 did not hold), and hold the records of [`Kind::ALL`] in the port's form of
+//! holds begun at a region, which 1 did not hold, and what a store does not keep), and hold the records of [`Kind::ALL`] in the port's form of
 //! records' bytes, [`crate::records`]: their fields, and an end record with their count and a hash
 //! that finds an export torn, cut or changed by accident.
 
+use std::collections::BTreeMap;
+
 use crate::Error;
-use crate::records::{self, Format, Shape};
+pub use crate::kind::Kind;
+use crate::records::{self, Field, Format, Shape};
 
 /// The opening of an export's bytes, and the number of its format.
 const EXPORT: Format = Format {
     opening: b"munus export\n",
     number: 2,
 };
-
-/// Names a kind of record, in the order an export holds them; a key in its kept form is the form
-/// [`keys`](super::keys) writes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Kind {
-    /// The store's time: the latest it gave.
-    Time,
-    /// A space's head: the space, its generation, revision and time.
-    Head,
-    /// An entry: the space, its generation, revision and time, its author in its kept form, its
-    /// id, what was written of it and its content.
-    Entry,
-    /// A fact: the space, its id, what was written of it, its last step's revision, its due time.
-    Fact,
-    /// A party a fact's envelope names: the space, the fact, the party in its kept form.
-    Party,
-    /// A seat a fact covers: the space, the fact, the seat's space and role in their kept form,
-    /// its point.
-    Seat,
-    /// A prefix a fact covers: the space, the fact, its space and role, its text.
-    Prefix,
-    /// An interval a fact covers: the space, the fact, its space and role, its type, its first
-    /// and last numbers, both held.
-    Interval,
-    /// Every seat of a role, which a fact covers: the space, the fact, its space and role.
-    Every,
-    /// An amount a step appended: the space, the step's revision, its place in the step, the
-    /// measure, the group in its kept form, the time and the amount.
-    Appended,
-    /// A seat's head: the space, the seat in its kept form, how far it advanced.
-    SeatHead,
-    /// A signal's last value: the space, the signal's word, what it names, when it came, its
-    /// value and its due time.
-    Signal,
-    /// A count of refusals: the space, the code, the rule and the author in their kept forms, the
-    /// count.
-    Refusal,
-    /// The last time the plane could admit: the space and the time.
-    LastAble,
-    /// A follower's saved cursor: the space, the follower, a generation and a revision.
-    Cursor,
-    /// An item served to a seat's head: the space, the seat in its kept form, its place on the
-    /// head from 1, its word in its kept form and the fact served.
-    Served,
-    /// The last work under a hold: the space, the hold and when the work came.
-    Worked,
-    /// A fact ever keyed at a region: the space, the region in its kept form and the fact.
-    Begun,
-}
-
-impl Kind {
-    /// Every kind, in the order an export holds them.
-    pub const ALL: [Self; 18] = [
-        Self::Time,
-        Self::Head,
-        Self::Entry,
-        Self::Fact,
-        Self::Party,
-        Self::Seat,
-        Self::Prefix,
-        Self::Interval,
-        Self::Every,
-        Self::Appended,
-        Self::SeatHead,
-        Self::Signal,
-        Self::Refusal,
-        Self::LastAble,
-        Self::Cursor,
-        Self::Served,
-        Self::Worked,
-        Self::Begun,
-    ];
-}
 
 impl records::Kind for Kind {
     fn every() -> &'static [Self] {
@@ -99,7 +29,7 @@ impl records::Kind for Kind {
     fn shape(self) -> &'static [Shape] {
         use Shape::{Amount, Bytes, Maybe, Number, Text};
         match self {
-            Self::Time => &[Number],
+            Self::Time | Self::Lacks => &[Number],
             Self::Head => &[Text, Number, Number, Number],
             Self::Entry => &[Text, Number, Number, Number, Text, Text, Bytes, Bytes],
             Self::Fact => &[Text, Text, Bytes, Number, Maybe],
@@ -135,11 +65,100 @@ pub fn written(records: &[Record]) -> Result<Vec<u8>, Error> {
 ///
 /// # Errors
 ///
-/// [`Error::Unreadable`] when the bytes are no export: another opening, another format's number,
-/// a kind out of order or unknown, a field that does not read, no end record, another count of
+/// [`Error::OtherFormat`] when the bytes are a whole export in another format, with its number;
+/// [`Error::Unreadable`] when the bytes are no export: another opening, a kind out of order or unknown, a field that does not read, no end record, another count of
 /// records, or another hash, as bytes torn, cut or changed give.
 pub fn read(bytes: &[u8]) -> Result<Vec<Record>, Error> {
+    let number = records::numbered(EXPORT.opening, bytes)?;
+    if number != EXPORT.number {
+        return Err(Error::OtherFormat(number));
+    }
     records::read(&EXPORT, bytes)
+}
+
+/// Returns the records that say a store does not keep the kinds given, in their order.
+#[must_use]
+pub fn lacking(kinds: &[Kind]) -> Vec<Record> {
+    kinds
+        .iter()
+        .map(|kind| Record {
+            kind: Kind::Lacks,
+            fields: vec![Field::Number(place(*kind))],
+        })
+        .collect()
+}
+
+/// Holds that the store an export is of kept every kind that the store taking it keeps, as `keeps`
+/// says: one that did not has nothing to say of what it held of that kind. Where the store taking it
+/// keeps the items served, each seat's head must also have advanced by the items the export holds
+/// for it, at the places from 1, so that a head is never taken with items it was never given.
+///
+/// # Errors
+///
+/// [`Error::Incomplete`], with the first kind it lacks that this store keeps, or the items served
+/// where a seat's head advanced past those it holds; [`Error::Unreadable`] when a record names no
+/// kind a store can lack, or items stand at places their head never reached.
+pub fn complete(records: &[Record], keeps: impl Fn(Kind) -> bool) -> Result<(), Error> {
+    for record in records.iter().filter(|record| record.kind == Kind::Lacks) {
+        let [Field::Number(named)] = record.fields.as_slice() else {
+            return Err(Error::Unreadable);
+        };
+        let lacked = Kind::ALL
+            .into_iter()
+            .find(|kind| *kind != Kind::Lacks && place(*kind) == *named)
+            .ok_or(Error::Unreadable)?;
+        if keeps(lacked) {
+            return Err(Error::Incomplete(lacked));
+        }
+    }
+    if keeps(Kind::Served) {
+        heads(records)?;
+    }
+    Ok(())
+}
+
+/// Holds that each seat's head advanced by exactly the items served to it, at the places from 1.
+fn heads(records: &[Record]) -> Result<(), Error> {
+    let mut items: BTreeMap<(&Field, &Field), u64> = BTreeMap::new();
+    for record in records.iter().filter(|record| record.kind == Kind::Served) {
+        let [space, seat, Field::Number(place), ..] = record.fields.as_slice() else {
+            return Err(Error::Unreadable);
+        };
+        let last = items.entry((space, seat)).or_default();
+        if *place != *last + 1 {
+            return Err(Error::Unreadable);
+        }
+        *last = *place;
+    }
+    for record in records
+        .iter()
+        .filter(|record| record.kind == Kind::SeatHead)
+    {
+        let [space, seat, Field::Number(advanced)] = record.fields.as_slice() else {
+            return Err(Error::Unreadable);
+        };
+        let given = items.remove(&(space, seat)).unwrap_or_default();
+        if given < *advanced {
+            return Err(Error::Incomplete(Kind::Served));
+        }
+        if given > *advanced {
+            return Err(Error::Unreadable);
+        }
+    }
+    if items.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::Unreadable)
+    }
+}
+
+/// Returns a kind's place among the kinds, from 1.
+fn place(kind: Kind) -> u64 {
+    Kind::ALL
+        .iter()
+        .zip(1_u64..)
+        .find(|(each, _)| **each == kind)
+        .map_or(0, |(_, place)| place)
 }
 
 #[cfg(test)]

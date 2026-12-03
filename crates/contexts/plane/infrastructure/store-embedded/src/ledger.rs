@@ -26,7 +26,7 @@ use kernel::shape::seats::{Region, Seat};
 use kernel::shape::turn::Served;
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
 use store::kept::{cover as kept_cover, form};
-use store::{Begun, By, Commit, Era, Error, Given, Ledger, Read, Row, Step, Summed, Work};
+use store::{Begun, By, Commit, Era, Error, Ledger, Read, Row, SeatHead, Step, Summed, Work};
 
 use crate::commit::{self, era, head};
 use crate::fault::fault;
@@ -54,7 +54,7 @@ impl<C: Clock> Ledger for Embedded<C> {
         sum(&mut self.connection(), space, (measure, group), window, now)
     }
 
-    async fn served(&self, space: &Space, seat: &Seat) -> Result<Given, Error> {
+    async fn served(&self, space: &Space, seat: &Seat) -> Result<SeatHead, Error> {
         served(&mut self.connection(), space, seat)
     }
 
@@ -171,7 +171,7 @@ fn at_head<T>(
 }
 
 /// Reads what a seat's head was served, in the order of its places.
-fn served(connection: &mut Connection, space: &Space, seat: &Seat) -> Result<Given, Error> {
+fn served(connection: &mut Connection, space: &Space, seat: &Seat) -> Result<SeatHead, Error> {
     let (era, head, served) = at_head(connection, space, |at| {
         let mut items = at
             .prepare("SELECT word, fact FROM served WHERE space = ?1 AND seat = ?2 ORDER BY place")
@@ -192,7 +192,7 @@ fn served(connection: &mut Connection, space: &Space, seat: &Seat) -> Result<Giv
             })
             .collect::<Result<Vec<_>, Error>>()
     })?;
-    Ok(Given { era, head, served })
+    Ok(SeatHead { era, head, served })
 }
 
 /// Reads how many facts were ever keyed at exactly a region.

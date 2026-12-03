@@ -3,9 +3,10 @@
 //! inside it, a restore that fails inside its transaction, the triggers after a restore, what a
 //! restore and an import refuse, a write-ahead image, the bytes of an export, and a signal decided
 //! at a revision a restore lost and the plane issued again; in `after`, what a store does after a
-//! copy; and, in `records`, what an export's records hold, field by field.
+//! copy; in `lacks`, an export of a store that keeps less; and, in `records`, what an export's records hold, field by field.
 
 mod after;
+mod lacks;
 mod records;
 
 use std::sync::Arc;
@@ -330,7 +331,8 @@ fn rehashed(export: &[u8], from: usize, number: u64) -> Vec<u8> {
 /// varies is the bytes.
 ///
 /// Expected behavior:
-/// - each is unreadable;
+/// - the one in another format is refused as of that format, number 3, and each other is
+///   unreadable;
 /// - the export as written reads back.
 #[test]
 fn an_import_refuses_an_export_cut_changed_of_another_format_or_counted_otherwise_and_a_backup() {
@@ -356,7 +358,9 @@ fn an_import_refuses_an_export_cut_changed_of_another_format_or_counted_otherwis
 
     let answers: Vec<_> = cases.iter().map(|case| import_of(case)).collect();
 
-    assert_eq!(answers, vec![Some(Error::Unreadable); 9]);
+    let mut due = vec![Some(Error::Unreadable); 9];
+    due[3] = Some(Error::OtherFormat(3));
+    assert_eq!(answers, due);
     assert_eq!(
         super::export::read(&export).map(|read| read.len()),
         Ok(records)

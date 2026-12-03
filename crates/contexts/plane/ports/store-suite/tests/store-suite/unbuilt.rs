@@ -18,7 +18,7 @@ use munus_store_suite::Factory;
 use munus_store_suite::kills::{Acknowledges, Child, Ended, Ends, Word};
 use store::{
     Advance, Anchor, Anchored, Begun, Beside, By, Capability, Checkpoint, Commit, Courier, Due,
-    Era, Error, Feed, Followers, Given, Kept, Ledger, Operator, Read, Sink, Step, Store, Summed,
+    Era, Error, Feed, Followers, Kept, Ledger, Operator, Read, SeatHead, Sink, Step, Store, Summed,
     Supply, Work,
 };
 
@@ -204,7 +204,7 @@ impl Ledger for Nothing {
         self.not_built("sum")
     }
 
-    fn served(&self, _: &Space, _: &Seat) -> impl Future<Output = Result<Given, Error>> + Send {
+    fn served(&self, _: &Space, _: &Seat) -> impl Future<Output = Result<SeatHead, Error>> + Send {
         self.not_built("served")
     }
 

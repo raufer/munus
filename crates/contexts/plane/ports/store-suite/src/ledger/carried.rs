@@ -32,7 +32,7 @@ pub use worked::the_work_under_a_hold_reads_back_and_moves_the_hold_s_due_time;
 use kernel::shape::ledger::{Id, Space, Time};
 use kernel::shape::seats::{Region, Seat, Worked};
 use kernel::shape::turn::{Item, Served};
-use store::{Begun, Beside, Given, Ledger, Operator, Work};
+use store::{Begun, Beside, Ledger, Operator, SeatHead, Work};
 
 use crate::factory::answered;
 use crate::{Broken, Factory, Ran, Run};
@@ -218,7 +218,7 @@ fn one(seat: &Seat) -> Region {
 }
 
 /// Returns what a seat's head was served, or what the store answered in place of it.
-async fn given<L: Ledger>(store: &L, space: &Space, seat: &Seat) -> Result<Given, String> {
+async fn given<L: Ledger>(store: &L, space: &Space, seat: &Seat) -> Result<SeatHead, String> {
     answered("served", store.served(space, seat).await)
 }
 

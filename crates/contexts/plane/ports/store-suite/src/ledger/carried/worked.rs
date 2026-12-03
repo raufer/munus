@@ -64,8 +64,10 @@ async fn due_at<L: Ledger>(store: &L, s: &Space, by: u64) -> Result<(), String> 
 /// carries work under `h` at 7 that states no due time: `h` reads 7, and falls due at no time. A
 /// fourth carries work under `ghost`, which the space does not hold: `ghost` reads its work at 9,
 /// and nothing falls due. A step on a moved head carries work under `g` and is refused: `g` reads
-/// no work. In the space `b`, a step carries work under `h` at 13: `a`'s `h` still reads 7. A hold
-/// never worked under reads none.
+/// no work. A fifth step writes `h`, due at 200, and is work under `h` at 8, due at 60: `h` falls due
+/// by 60 and not by 59, since the work moves it after the step's own facts are written. In the space
+/// `b`, a step carries work under `h` at 13 that states no due time: `a`'s `h` still reads 8 and
+/// still falls due by 60. A hold never worked under reads none.
 ///
 /// # Errors
 ///
@@ -133,19 +135,25 @@ where
             )?;
             found(&store, &a, By::Due(Time(1_000)), &[]).await?;
 
+            let mut both = working(&a, era, at(1, 4), "both", Some(work("h", 8, Some(60))));
+            both.facts = vec![fact("h", b"h", keyed(Some(200)))];
+            judge::landed(&commit(&store, both).await, at(1, 5))?;
+            due_at(&store, &a, 60).await?;
+
             let b = space("b");
             let beside = working(&b, era, EMPTY, "b", Some(work("h", 13, None)));
             judge::landed(&commit(&store, beside).await, at(1, 1))?;
             judge::equal(
                 "the work under `h`",
                 &worked_at(&store, &a, "h").await?,
-                &read(at(1, 4), Some(7)),
+                &read(at(1, 5), Some(8)),
             )?;
             judge::equal(
                 "the work under `never`",
                 &worked_at(&store, &a, "never").await?,
-                &read(at(1, 4), None),
+                &read(at(1, 5), None),
             )?;
+            due_at(&store, &a, 60).await?;
             Ok(Ran::Held)
         }
         .await,

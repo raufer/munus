@@ -87,7 +87,7 @@ struct Facts {
     covers: Columns,
 }
 
-/// Holds what a step adds to measures and the seats whose head it advances, a column a list.
+/// Holds what a step adds to measures, a column a list.
 #[derive(Default)]
 struct Rest {
     /// Each amount's place in the step.

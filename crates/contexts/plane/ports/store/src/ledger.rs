@@ -74,7 +74,7 @@ pub trait Ledger {
         &self,
         space: &Space,
         seat: &Seat,
-    ) -> impl Future<Output = Result<Given, Error>> + Send {
+    ) -> impl Future<Output = Result<SeatHead, Error>> + Send {
         let _ = (space, seat);
         std::future::ready(Err(Error::NotBuilt))
     }
@@ -132,7 +132,8 @@ pub trait Ledger {
     /// hold's due time the work's, removing it where the work states none, and counts the step as
     /// the hold's last move, after the step's own facts are written; and, for each region a fact
     /// of the step is keyed at that the fact was never keyed at before, one more for that
-    /// region. Where the head moved it says so, and checks no signal; where only a signal
+    /// region: the store counts the facts it is told cover a region, and that only a hold does is
+    /// its caller's to hold. Where the head moved it says so, and checks no signal; where only a signal
     /// changed it names each that did, in the order the step names them. A signal of which no
     /// value was ever kept has changed. Either way it writes nothing.
     ///
@@ -222,13 +223,14 @@ pub struct Step {
     /// (§4.6).
     pub heads: Vec<Served>,
     /// The work under a hold that the step is, where it is one: when it came, and when the hold
-    /// next falls due with it (§3.2). It takes no revision and changes no fact.
+    /// next falls due with it (§3.2). It changes no fact: the store moves the hold's due time by
+    /// it, and nothing of what was written of the hold.
     pub worked: Option<Worked>,
 }
 
 /// Holds what was served to one seat's head, with the era and the head it was read at.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Given {
+pub struct SeatHead {
     /// The store's era.
     pub era: Era,
     /// The space's head: the bookmark of its last entry.

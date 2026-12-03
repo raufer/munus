@@ -328,12 +328,14 @@ fn ended(transaction: Transaction<'_>, era: i64) -> Result<Heads, Error> {
     Ok(heads)
 }
 
-/// Takes an export's records into a store that holds no ledger, in one `BEGIN IMMEDIATE`.
+/// Takes an export's records into a store that holds no ledger, in one `BEGIN IMMEDIATE`; an
+/// export of a store that does not keep a kind this one keeps is refused before it.
 pub(crate) fn imported(
     connection: &mut Connection,
     records: &[export::Record],
     era: i64,
 ) -> Result<Heads, Error> {
+    export::complete(records, rows::keeps)?;
     let importing = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(fault)?;

@@ -18,9 +18,9 @@ use crate::fault::fault;
 use crate::keys::{natural, number};
 
 /// Returns the statement that reads every record of a kind, in its fields' order and the order
-/// of its key.
-const fn drained(kind: Kind) -> &'static str {
-    match kind {
+/// of its key; none for what a store does not keep, since this one keeps every kind.
+const fn drained(kind: Kind) -> Option<&'static str> {
+    Some(match kind {
         Kind::Time => "SELECT latest FROM clock",
         Kind::Head => "SELECT space, generation, revision, time FROM head ORDER BY space",
         Kind::Entry => {
@@ -65,7 +65,13 @@ const fn drained(kind: Kind) -> &'static str {
         }
         Kind::Worked => "SELECT space, hold, at FROM worked ORDER BY space, hold",
         Kind::Begun => "SELECT space, region, fact FROM begun ORDER BY space, region, fact",
-    }
+        Kind::Lacks => return None,
+    })
+}
+
+/// Says whether this store keeps records of a kind.
+pub(crate) const fn keeps(kind: Kind) -> bool {
+    drained(kind).is_some()
 }
 
 /// Returns the statement that writes one record of a kind from its fields, in their order; none
@@ -84,7 +90,7 @@ const fn filled(kind: Kind) -> Option<&'static str> {
             "INSERT INTO fact (space, id, written, revision, due) VALUES (?1, ?2, ?3, ?4, ?5)"
         }
         Kind::Party => "INSERT INTO fact_party (space, fact, party) VALUES (?1, ?2, ?3)",
-        Kind::Seat | Kind::Prefix | Kind::Interval | Kind::Every => return None,
+        Kind::Seat | Kind::Prefix | Kind::Interval | Kind::Every | Kind::Lacks => return None,
         Kind::Appended => {
             "INSERT INTO appended (space, revision, place, measure, grouped, time, amount)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)"
@@ -118,7 +124,10 @@ pub(crate) const REFUSAL: &str = "INSERT INTO refusal (space, code, rule, author
 pub(crate) fn drain(connection: &Connection) -> Result<Vec<Record>, Error> {
     let mut records = Vec::new();
     for kind in Kind::ALL {
-        let mut statement = connection.prepare(drained(kind)).map_err(fault)?;
+        let Some(query) = drained(kind) else {
+            continue;
+        };
+        let mut statement = connection.prepare(query).map_err(fault)?;
         let width = statement.column_count();
         let mut rows = statement.query([]).map_err(fault)?;
         while let Some(row) = rows.next().map_err(fault)? {
@@ -230,7 +239,8 @@ fn covered(record: &Record) -> Result<(String, String, Cover), Error> {
         | Kind::Cursor
         | Kind::Served
         | Kind::Worked
-        | Kind::Begun => return Err(Error::Unreadable),
+        | Kind::Begun
+        | Kind::Lacks => return Err(Error::Unreadable),
     };
     Ok((space, fact, cover))
 }

@@ -4,9 +4,12 @@
 //! A head or a signal that moved since the read, and a cursor that is too old, are answers,
 //! and no error: [`Commit::Moved`](crate::Commit::Moved) and
 //! [`Feed::TooOld`](crate::Feed::TooOld) carry them. Each member here is a condition with a
-//! stable code, and its message names no value.
+//! stable code. A message names no value but the two that say which bytes were given: the number
+//! of a format that is not the one read, and the kind of record a store does not keep.
 
 use std::fmt;
+
+use crate::kind::Kind;
 
 /// Names what stopped a call of the store or the anchor.
 ///
@@ -53,10 +56,15 @@ pub enum Error {
     /// a count of made ids or a checkpoint's number that is not. It is refused whole, before any
     /// other check, and does nothing; it is not unavailable, so a retry is refused again.
     TooLarge,
+    /// What is imported is an export in this format, and not in the one this version reads.
+    OtherFormat(u64),
+    /// What is imported or restored is of a store that does not keep this kind of record, which
+    /// the store asked to take it keeps: it would read as holding none of them.
+    Incomplete(Kind),
 }
 
 impl Error {
-    /// Every member, in the order of the sum.
+    /// Every member, in the order of the sum; one that carries a value stands once, with one.
     pub const ALL: &'static [Self] = &[
         Self::NotBuilt,
         Self::Unavailable,
@@ -69,6 +77,8 @@ impl Error {
         Self::NotEmpty,
         Self::AdvanceBehind,
         Self::TooLarge,
+        Self::OtherFormat(1),
+        Self::Incomplete(Kind::Begun),
     ];
 
     /// Returns the member's code, which is stable: a caller and a log name the condition by
@@ -93,10 +103,12 @@ impl Error {
             Self::NotEmpty => "not_empty",
             Self::AdvanceBehind => "advance_behind",
             Self::TooLarge => "too_large",
+            Self::OtherFormat(_) => "other_format",
+            Self::Incomplete(_) => "incomplete",
         }
     }
 
-    /// Returns what happened, as a clause that names no value.
+    /// Returns what happened, as a clause, without the value the member carries.
     const fn message(self) -> &'static str {
         match self {
             Self::NotBuilt => "the store has not built this call",
@@ -114,13 +126,32 @@ impl Error {
             Self::NotEmpty => "an import was asked of a store that already holds a ledger",
             Self::AdvanceBehind => "a value of the anchor would not move forward",
             Self::TooLarge => "the call names a number past what a store's integer holds",
+            Self::OtherFormat(_) => "the export is not in the format this version reads",
+            Self::Incomplete(_) => {
+                "what is taken is of a store that does not keep what this store must"
+            }
         }
     }
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.message())
+        formatter.write_str(self.message())?;
+        match self {
+            Self::OtherFormat(number) => write!(formatter, ": it is in format {number}"),
+            Self::Incomplete(kind) => write!(formatter, ": no record of `{}`", kind.word()),
+            Self::NotBuilt
+            | Self::Unavailable
+            | Self::Unreadable
+            | Self::StaleEra
+            | Self::EmptyStep
+            | Self::NotNext
+            | Self::TimeBehind
+            | Self::IdRecorded
+            | Self::NotEmpty
+            | Self::AdvanceBehind
+            | Self::TooLarge => Ok(()),
+        }
     }
 }
 

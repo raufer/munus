@@ -25,7 +25,7 @@ Owns:
 - **anchor**: the record kept outside what a backup restores, `store::Anchor`: the era, each space's generation, the last signed checkpoint, the counts of made ids and each space's highest revision issued.
 - **capability**: a clause of the contract that a store may lack, `store::Capability`.
 
-Reads from below: space, ledger, entry, revision, generation, bookmark, time, id, signal, refusal, seat, head, party, region, author, measure, as the kernel's types name them; checkpoint, as §10 has it.
+Reads from below: space, ledger, entry, revision, generation, bookmark, time, id, signal, refusal, seat, head, served, work, the holds begun at a region, party, region, author, measure, as the kernel's types name them; checkpoint, as §10 has it.
 
 Never says: transaction, outside an adapter; expire, lease or reserve, for anything a store does by itself; fake; wire, but to say that the port names none of its types.
 

@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use kernel::shape::ledger::Name;
 use store::Error;
 use store::kept::cover::{Cover, fork, number_of};
-use store::kept::export::{Kind, Record};
+use store::kept::export::{self, Kind, Record};
 use store::kept::keys::{natural, number};
 use store::records::{Field, Kind as _, Shape};
 use tokio_postgres::Row;
@@ -31,7 +31,8 @@ const BATCH: usize = 10_000;
 
 /// Returns the statement that reads every record of a kind, in its fields' order and the order
 /// of its key; none for what a step serves, the work under a hold and the holds begun at a region,
-/// which this store does not keep until it builds their reads, so an export of it holds none.
+/// which this store does not keep until it builds their reads, so an export of it holds
+/// none, and says that it keeps none (`lacked`); none for what a store does not keep.
 pub(super) const fn drained(kind: Kind) -> Option<&'static str> {
     Some(match kind {
         Kind::Time => "SELECT latest FROM {s}.clock",
@@ -74,8 +75,16 @@ pub(super) const fn drained(kind: Kind) -> Option<&'static str> {
             "SELECT space, follower, generation, revision FROM {s}.cursor
              ORDER BY space, follower"
         }
-        Kind::Served | Kind::Worked | Kind::Begun => return None,
+        Kind::Served | Kind::Worked | Kind::Begun | Kind::Lacks => return None,
     })
+}
+
+/// Returns the kinds of record this store does not keep, which its export and its backup name.
+pub(super) fn lacked() -> Vec<Kind> {
+    Kind::ALL
+        .into_iter()
+        .filter(|kind| *kind != Kind::Lacks && drained(*kind).is_none())
+        .collect()
 }
 
 /// Returns the statement that writes a batch of records of a kind, each field an array in the
@@ -116,7 +125,8 @@ const fn filled(kind: Kind) -> Option<&'static str> {
         | Kind::Every
         | Kind::Served
         | Kind::Worked
-        | Kind::Begun => return None,
+        | Kind::Begun
+        | Kind::Lacks => return None,
         Kind::Appended => {
             "INSERT INTO {s}.appended (space, revision, place, measure, grouped, time, amount)
              SELECT * FROM unnest($1::bytea[], $2::bigint[], $3::bigint[], $4::bytea[],
@@ -255,13 +265,15 @@ impl Filled {
     ///
     /// [`Error::Unreadable`] when a record is not of its kind's shape, or an interval's first
     /// number is after its last; [`Error::NotBuilt`] when the records hold what a step served,
-    /// work under a hold or a hold begun at a region, which this store does not keep yet.
+    /// work under a hold or a hold begun at a region, which this store does not keep yet;
+    /// [`Error::Incomplete`] when they are of a store that does not keep a kind this one keeps.
     pub(super) fn of(records: &[Record]) -> Result<Self, Error> {
+        export::complete(records, |kind| drained(kind).is_some())?;
         let mut made = Self::default();
         for kind in Kind::ALL {
             let of_kind: Vec<&Record> = records.iter().filter(|each| each.kind == kind).collect();
             if drained(kind).is_none() {
-                if of_kind.is_empty() {
+                if of_kind.is_empty() || kind == Kind::Lacks {
                     continue;
                 }
                 return Err(Error::NotBuilt);
@@ -350,7 +362,8 @@ impl Filled {
             | Kind::Cursor
             | Kind::Served
             | Kind::Worked
-            | Kind::Begun => return Err(Error::Unreadable),
+            | Kind::Begun
+            | Kind::Lacks => return Err(Error::Unreadable),
         };
         // jscpd:ignore-end
         self.covers

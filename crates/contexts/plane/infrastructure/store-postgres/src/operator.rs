@@ -195,7 +195,7 @@ fn refused(failure: tokio_postgres::Error) -> Error {
 
 impl Postgres {
     /// Returns every record the store holds, kind by kind in the export's order, read in one
-    /// flight of one snapshot that writes nothing.
+    /// flight of one snapshot that writes nothing, and then what it does not keep.
     async fn drained(&self) -> Result<Vec<Record>, Error> {
         let (kinds, texts): (Vec<Kind>, Vec<String>) = Kind::ALL
             .iter()
@@ -220,6 +220,7 @@ impl Postgres {
                 records.push(rows::record(*kind, row)?);
             }
         }
+        records.extend(export::lacking(&rows::lacked()));
         Ok(records)
     }
 

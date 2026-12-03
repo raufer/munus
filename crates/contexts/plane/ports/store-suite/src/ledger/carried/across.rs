@@ -2,10 +2,10 @@
 //! The clauses of what steps carried across the operator's calls: an export and an import, and a
 //! backup and a restore.
 
-use kernel::shape::ledger::{Bookmark, Space};
+use kernel::shape::ledger::{Bookmark, Space, Time};
 use kernel::shape::seats::Seat;
 use kernel::shape::turn::Item;
-use store::{Begun, Capability, Era, Given, Keys, Ledger, Operator, Work};
+use store::{Begun, Capability, Era, Keys, Ledger, Operator, SeatHead, Work};
 
 use super::{Clause, counted, given, one, seat_in, served, work, worked_at};
 use crate::calls::{commit, opened};
@@ -16,7 +16,7 @@ use crate::{Broken, Factory, Ran, judge};
 
 /// What a store gives back of what steps carried at the seat `s1`, the hold `h` and the region of
 /// the seat `s`.
-type Carried = (Given, Work, Begun);
+type Carried = (SeatHead, Work, Begun);
 
 /// Commits the step that follows `on` in the space `a`: it serves `word` with `fact` to `s1`,
 /// carries work under `h` at `time`, and keys the fact `hold` at the seat `s`.
@@ -54,7 +54,7 @@ async fn carried<L: Ledger>(store: &L, a: &Space) -> Result<Carried, String> {
 /// Returns what was read of what steps carried, as it reads at another era.
 fn at_era((served_to, worked, begun): &Carried, era: Era) -> Carried {
     (
-        Given {
+        SeatHead {
             era,
             ..served_to.clone()
         },
@@ -70,7 +70,9 @@ fn at_era((served_to, worked, begun): &Carried, era: Era) -> Carried {
 /// the seat `s`: the first `h1`, the second `h2`. The export, imported into a new place at the era
 /// after that place's, cut otherwise than it was written, gives back at that era what the store
 /// exported from read: the two items served to `s1` in their order, the second work under `h`, and
-/// 2 holds begun at `s`, each at the head of the second step.
+/// 2 holds begun at `s`, each at the head of the second step. A step that follows there, which serves
+/// a third item, is work at 5 and keys a third hold, reads back after them: three items in their
+/// order, the work at 5 and 3 holds begun.
 ///
 /// # Errors
 ///
@@ -97,6 +99,20 @@ where
                 "what steps carried, after the import",
                 &carried(&into, &a).await?,
                 &due,
+            )?;
+            let on = due.0.head;
+            let last = (&a, after(into_era), on);
+            let now = carrying(&into, last, (Item::Joined, "m1"), 5, "h3").await?;
+            let (mut head, mut worked, mut begun) = due;
+            head.served
+                .push(served(&seat_in(&a, "s1"), Item::Joined, "m1"));
+            (head.head, worked.head, begun.head) = (now, now, now);
+            worked.at = Some(Time(5));
+            begun.count += 1;
+            judge::equal(
+                "what steps carried, after the step that follows the import",
+                &carried(&into, &a).await?,
+                &(head, worked, begun),
             )?;
             Ok(Ran::Held)
         }

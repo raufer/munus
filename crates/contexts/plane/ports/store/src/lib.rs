@@ -48,6 +48,7 @@ mod courier;
 mod error;
 mod followers;
 pub mod kept;
+mod kind;
 mod ledger;
 mod operator;
 pub mod records;
@@ -59,7 +60,7 @@ pub use courier::{Courier, Due};
 pub use error::Error;
 pub use followers::{Fed, Feed, Followers};
 pub use ledger::{
-    Appended, Begun, By, Commit, Fact, Given, Guard, Keys, Ledger, Moved, Read, Recorded, Row,
+    Appended, Begun, By, Commit, Fact, Guard, Keys, Ledger, Moved, Read, Recorded, Row, SeatHead,
     Step, Summed, Work,
 };
 pub use operator::{Operator, Sink, Supply};
