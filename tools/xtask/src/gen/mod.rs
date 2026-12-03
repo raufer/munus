@@ -31,6 +31,13 @@
 //! its note: outside a git repository and in one with no commit, no file is
 //! held against a base; on a base of `HEAD`, only the uncommitted change is.
 //! A base that git cannot read is git's failure, naming what was not held.
+//!
+//! A generator starts without `--locked`, as every command whose words hold
+//! `--` does (`stage::tool::cargo`). The early assertion covers the stage
+//! `gen`: `verify` asserted the lockfile before any stage started
+//! (`doctor::lockfile`), so it meets a fitting one and cannot write
+//! `Cargo.lock`. The command `gen` asserts nothing of its own: `cargo xtask`
+//! starts it with `--locked`.
 
 pub mod base;
 pub mod command;

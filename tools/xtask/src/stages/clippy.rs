@@ -6,6 +6,11 @@
 //! `[lints] workspace = true` is caught by cargo's own warning, which
 //! `CARGO_BUILD_WARNINGS=deny` turns into a failure.
 //!
+//! Clippy starts without `--locked`, as every command whose words hold `--`
+//! does (`stage::tool::cargo`). The early assertion covers it: `verify`
+//! asserted the lockfile before any stage started (`doctor::lockfile`), so
+//! it meets a fitting one and writes nothing.
+//!
 //! Clippy reads the `clippy.toml` nearest each crate, and one below the root
 //! would replace the root's. `CLIPPY_CONF_DIR` names the root, so that every
 //! crate is judged by the root's configuration, and a configuration below it

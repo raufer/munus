@@ -8,6 +8,9 @@
 //! rules, and a configuration below the root is refused
 //! ([`crate::stages::nested`]).
 //!
+//! `cargo fmt` takes no `--locked`, and resolves no dependency, so it never
+//! writes `Cargo.lock`.
+//!
 //! A file that does not parse is one finding, never rustfmt's failure. Where
 //! the compiler reported that file, the finding is the compiler's, which
 //! `clippy` and `rustdoc` print as one, and rustfmt's is dropped by

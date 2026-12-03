@@ -183,7 +183,7 @@ fn a_change_to_one_crate_of_each_kind_tests_the_library_alone_and_says_what_it_l
     assert_eq!(run.exit, Exit::Clean);
     assert_eq!(
         fake.lines("cargo test --doc"),
-        ["cargo test --doc -p store --message-format json --config env.SNAPSHOTS=\"\""]
+        ["cargo test --doc -p store --message-format json --locked --config env.SNAPSHOTS=\"\""]
     );
     assert_eq!(
         note(&run.err, "doctest"),
@@ -216,7 +216,7 @@ fn a_crate_with_a_library_and_a_binary_is_tested() {
     assert_eq!(run.exit, Exit::Clean);
     assert_eq!(
         fake.lines("cargo test --doc"),
-        ["cargo test --doc -p kernel --message-format json --config env.SNAPSHOTS=\"\""]
+        ["cargo test --doc -p kernel --message-format json --locked --config env.SNAPSHOTS=\"\""]
     );
 }
 
@@ -237,7 +237,7 @@ fn a_change_to_every_crate_leaves_the_binaries_to_cargo() {
     assert_eq!(run.exit, Exit::Clean);
     assert_eq!(
         fake.lines("cargo test --doc"),
-        ["cargo test --doc --workspace --message-format json --config env.SNAPSHOTS=\"\""]
+        ["cargo test --doc --workspace --message-format json --locked --config env.SNAPSHOTS=\"\""]
     );
 }
 
@@ -270,7 +270,7 @@ fn all_runs_the_whole_workspace_and_still_judges_the_change_against_its_base() {
     assert!(fake.ran("cargo clippy --workspace") && fake.ran("cargo nextest run --workspace"));
     assert_eq!(
         fake.lines("cargo test --doc"),
-        ["cargo test --doc --workspace --message-format json --config env.SNAPSHOTS=\"\""]
+        ["cargo test --doc --workspace --message-format json --locked --config env.SNAPSHOTS=\"\""]
     );
     assert!(
         fake.ran("git log"),
@@ -333,7 +333,9 @@ fn a_rename_that_breaks_a_dependent_is_the_compiler_s_finding_and_the_note_names
     assert_eq!(run.out, [UNRESOLVED_LINE]);
     assert_eq!(
         fake.lines("cargo check"),
-        ["cargo check -p store -p store-embedded -p server --all-targets --message-format json"]
+        [
+            "cargo check -p store -p store-embedded -p server --all-targets --message-format json --locked"
+        ]
     );
     assert_eq!(
         note(&run.err, "dependents"),
@@ -368,7 +370,7 @@ fn a_dependent_that_the_change_also_touches_is_clippy_s_and_its_finding_is_print
     assert_eq!(run.out, [UNRESOLVED_LINE]);
     assert_eq!(
         fake.lines("cargo check"),
-        ["cargo check -p store -p store-embedded --all-targets --message-format json"]
+        ["cargo check -p store -p store-embedded --all-targets --message-format json --locked"]
     );
 }
 
@@ -424,7 +426,7 @@ fn a_graph_that_cannot_be_read_checks_every_crate_but_the_changed_one() {
     assert_eq!(run.exit, Exit::Clean);
     assert_eq!(
         fake.lines("cargo check"),
-        ["cargo check --workspace --exclude kernel --all-targets --message-format json"]
+        ["cargo check --workspace --exclude kernel --all-targets --message-format json --locked"]
     );
     assert!(note(&run.err, "dependents").is_some_and(|line| line.ends_with(
         "It checked every crate but `kernel`, since which crates depend on them is unknown. `cargo metadata` failed: error: a planted fault."
@@ -438,8 +440,8 @@ fn a_graph_that_cannot_be_read_checks_every_crate_but_the_changed_one() {
 ///
 /// Expected behavior:
 /// - in each case `verify --fast` exits 0;
-/// - `cargo metadata` is read twice for the change to `kernel`, and once for
-///   the specification and for `Cargo.lock`.
+/// - `cargo metadata --no-deps` is read twice for the change to `kernel`, and
+///   once for the specification and for `Cargo.lock`.
 #[test]
 fn the_graph_is_read_once_for_a_change_of_some_crates_and_not_for_any_other() {
     let some = changed(&[KERNEL]);
@@ -448,7 +450,11 @@ fn the_graph_is_read_once_for_a_change_of_some_crates_and_not_for_any_other() {
 
     for (fake, reads) in [(&some, 2), (&none, 1), (&every, 1)] {
         assert_eq!(run("verify --fast", fake).exit, Exit::Clean);
-        assert_eq!(fake.lines("cargo metadata").len(), reads);
+        assert_eq!(
+            fake.lines("cargo metadata --format-version 1 --no-deps")
+                .len(),
+            reads
+        );
     }
 }
 

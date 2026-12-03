@@ -33,7 +33,7 @@ fn reading(tracked: &str, scanned: &str) -> Fake {
 /// The nextest line that runs every test of the crates `chosen` choose.
 fn nextest(chosen: &str) -> String {
     format!(
-        "cargo nextest run {chosen} --profile verify --config-file /r/tools/xtask/nextest.toml --tool-config-file xtask-store:/r/target/xtask/nextest-store.toml --user-config-file none --cargo-message-format json --config env.SNAPSHOTS=\"\""
+        "cargo nextest run {chosen} --profile verify --config-file /r/tools/xtask/nextest.toml --tool-config-file xtask-store:/r/target/xtask/nextest-store.toml --user-config-file none --cargo-message-format json --locked --config env.SNAPSHOTS=\"\""
     )
 }
 
