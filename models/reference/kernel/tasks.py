@@ -1211,13 +1211,16 @@ def _stated(shape):
     return {k: v for k, v in shape.items() if k in silent and v != silent[k].default}
 
 
-def plan_send(w, principal, as_seat, seats, content, turn=None, parent=None, budget=None, expires=None, **shape):
+def plan_send(w, principal, as_seat, seats, content, turn=None, parent=None, budget=None, expires=None, grant=None,
+              **shape):
     """A send to a selection, recorded as a plan: an entry that is not in effect. Its answer holds the plan's digest,
     how many tasks it would open, the selection's digest and the epoch it was made against. Each address is
     decided when the plan passes, not when it is made, and so is its shape: the plan keeps the whole of what the
     selection states, which is part of what the plan is, and its pass checks it as a selection's is (§5, §8.1). Its
     capacity is a gated act's: what has fallen due on it is recorded and it is looked up when the plan is made, after
-    its seat, and it is read again at its pass; and so is its expiry (§5)."""
+    its seat, and it is read again at its pass; and so is its expiry (§5). The capacity it is made in, a hold or a
+    grant, is part of what it is, and so of its digest: the same send planned in another capacity, or in none, is
+    another plan, and its digest never applies this one (§5)."""
     w = w.clone()
     _made_as_attended(w, principal, as_seat, shape.get("capacity"))   # §8.1 steps 3 and 4, as any send's making
     _in_capacity(w, shape.get("capacity"), as_seat)      # §8.1: a lookup, after the seat acted as
@@ -1225,7 +1228,8 @@ def plan_send(w, principal, as_seat, seats, content, turn=None, parent=None, bud
     _repeats(w, as_seat, list(seats), (content, None))      # §8.1: the guards on messages, repeats first
     epoch = getattr(w, "names", {}).get("epoch", 1)
     stated = _stated(shape)                           # what else it states is part of what it is
-    digest = "sha:%d" % hash((as_seat, tuple(seats), content, epoch) + ((_digest(*sorted(stated.items())),) if stated else ()))
+    bound = dict(stated, grant=grant) if grant is not None else stated   # §5: a grant is a capacity, digested as a hold is
+    digest = "sha:%d" % hash((as_seat, tuple(seats), content, epoch) + ((_digest(*sorted(bound.items())),) if bound else ()))
     G.count(w, G.message(w, counted_as(w, principal, None), principal, as_seat, list(seats)))   # counted when made
     drawn = None
     if budget:                                        # §1.5: a plan draws when it is made, as it is counted then

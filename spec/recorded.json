@@ -1763,6 +1763,34 @@
   }
  },
  {
+  "test": "tests/test_grants.py::test_a_plans_digest_holds_its_capacity_so_the_same_send_planned_in_another_capacity_is_another_plan[anas_grant-anas_other_grant]",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_plans_digest_holds_its_capacity_so_the_same_send_planned_in_another_capacity_is_another_plan_anas_grant-anas_other_grant_": 16
+  }
+ },
+ {
+  "test": "tests/test_grants.py::test_a_plans_digest_holds_its_capacity_so_the_same_send_planned_in_another_capacity_is_another_plan[anas_grant-bos_grant]",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_plans_digest_holds_its_capacity_so_the_same_send_planned_in_another_capacity_is_another_plan_anas_grant-bos_grant_": 16
+  }
+ },
+ {
+  "test": "tests/test_grants.py::test_a_plans_digest_holds_its_capacity_so_the_same_send_planned_in_another_capacity_is_another_plan[anas_grant-none]",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_plans_digest_holds_its_capacity_so_the_same_send_planned_in_another_capacity_is_another_plan_anas_grant-none_": 16
+  }
+ },
+ {
+  "test": "tests/test_grants.py::test_a_plans_digest_holds_its_capacity_so_the_same_send_planned_in_another_capacity_is_another_plan[the_hold-none]",
+  "status": "recorded",
+  "vectors": {
+   "test_grants__test_a_plans_digest_holds_its_capacity_so_the_same_send_planned_in_another_capacity_is_another_plan_the_hold-none_": 16
+  }
+ },
+ {
   "test": "tests/test_grants.py::test_an_act_under_a_grant_records_its_grantor_and_a_revoked_grant_refuses_the_next",
   "status": "recorded",
   "vectors": {

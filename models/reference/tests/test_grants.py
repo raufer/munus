@@ -94,6 +94,52 @@ def test_a_plan_under_a_grant_is_read_again_at_its_pass_and_applied_in_the_grant
     assert S.read(late, {"gated": one})["expires"] == 500
 
 
+@pytest.mark.parametrize("first, second", [("anas_grant", "none"), ("anas_grant", "bos_grant"),
+                                           ("anas_grant", "anas_other_grant"), ("the_hold", "none")])
+def test_a_plans_digest_holds_its_capacity_so_the_same_send_planned_in_another_capacity_is_another_plan(first, second):
+    """The capacity a plan is made in, a hold or a grant, is part of its digest: the same send planned in one capacity
+    and then in another, or in none, is two plans, and the first one's digest never applies the second.
+
+    Scenario: ana granted eli `send`, then granted it `send` again, and bo granted eli `send`; `lock` is declared, and
+    eli holds `lock/x` as `agent/eli`. Eli, as `agent/eli`, plans a send to `agent/run` under ana's first grant, or in
+    the hold's capacity; that capacity ends (ana revokes the grant, or eli releases the hold), and eli applies the plan,
+    which ends `capacity_gone`. Eli then plans the same send to `agent/run` again, in its own name, under bo's grant,
+    or under ana's other grant. Eli applies the first digest, and then the second (§5: a plan waits for its author's
+    own `apply` of the same digest, and its capacity, a hold or a grant, is read again at its pass; an apply of a plan
+    that no longer waits is refused `plan_ended`, carrying how it stopped; §10).
+
+    Expected behavior:
+    - the second plan's digest is not the first's;
+    - the first digest, applied again, is refused `plan_ended`, carrying `capacity_gone`, and opens nothing;
+    - the second digest, applied, opens one task at `agent/run` in the second plan's capacity: in eli's own name with
+      no `[for]`, and under a grant declaring last `[for, <its grantor>]`.
+    """
+    w, g = space()
+    w, again = S.grant(w, "ana", "eli", {"send"}, as_seat=("agent", "ana"))
+    w, by_bo = S.grant(w, "bo", "eli", {"send"}, as_seat=("agent", "bo"))
+    w = S.rule(w, "owner", "role", "lock", eligible="any")
+    w, hold = S.take(w, "eli", "lock", "x", as_seat=ELI)
+    capacity = {"anas_grant": dict(grant=g), "the_hold": dict(capacity=hold), "none": {},
+                "bos_grant": dict(grant=by_bo), "anas_other_grant": dict(grant=again)}
+    w, made = S.send(w, "eli", ELI, [RUN], "planned", plan=True, **capacity[first])
+    if first == "anas_grant":
+        w = S.revoke(w, "ana", g, as_seat=("agent", "ana"))
+    else:
+        w = S.release(w, "eli", hold, as_seat=ELI)
+    w, _ = S.apply(w, "eli", ELI, made["plan"])
+    w, remade = S.send(w, "eli", ELI, [RUN], "planned", plan=True, **capacity[second])
+    assert remade["plan"] != made["plan"]
+    with pytest.raises(Refused) as stale:
+        S.apply(w, "eli", ELI, made["plan"])
+    assert (stale.value.code, stale.value.details) == ("plan_ended", {"state": "capacity_gone"})
+    applied, opened = S.apply(w, "eli", ELI, remade["plan"])
+    (sent,) = applied.entries[len(w.entries):]
+    fors = [d for d in sent["declared"] if isinstance(d, list) and d[:1] == ["for"]]
+    grant = capacity[second].get("grant")
+    assert (sent["act"], applied.tasks[opened]["to"], sent["author"]["capacity"], fors) == \
+        ("send", RUN, grant, [["for", "bo" if second == "bos_grant" else "ana"]] if grant else [])
+
+
 def test_a_plan_under_a_revoked_grant_or_one_not_given_for_it_is_refused_when_it_is_made():
     """A plan of a send under a grant is looked up when it is made, as the send made at once is: under a revoked grant it
     is refused `grant_ended`; under a grant given to another, or not given for `send`, `not_granted`; and it records
