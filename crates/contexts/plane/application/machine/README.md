@@ -1,6 +1,6 @@
 # munus-machine
 
-The machine of munus: what composes the kernel with a store, and the forms in which it keeps an entry and a fact.
+The machine of munus: what composes the kernel with a store, and how it spells an entry and a fact as bytes.
 
 It promises no stable interface: of munus's crates, only `munus-wire` and `munus-client`, which does not exist yet, do.
 

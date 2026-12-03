@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The form of each type of the kernel's `shape::seats` that an entry or a kept fact holds.
+//! The spelling of each type of the kernel's `shape::seats` that an entry or a fact of a spelled kind holds.
 
 use kernel::shape::seats;
 

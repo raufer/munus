@@ -6,5 +6,5 @@ The layer `application` of the plane: it imports `ports`, `domain`, `mechanisms`
 ## Map
 
 <!-- begin generated map -->
-- [`machine/`](machine/AGENTS.md): the machine: what composes the kernel with a store, and the forms it keeps their values in.
+- [`machine/`](machine/AGENTS.md): the machine: what composes the kernel with a store, and how it spells what the store holds.
 <!-- end generated map -->

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The values the machine's tests keep: each with every field other than its default, and every
+//! The values the machine's tests spell: each with every field other than its default, and every
 //! list of two, so that a field dropped or two read back in another order is seen.
 
 use kernel::shape::act::{Act, Waits};
@@ -382,6 +382,7 @@ pub fn holds() -> Vec<Hold> {
         ended(Ending::Lapse(Lapse::Term)),
         ended(Ending::Lapse(Lapse::Revoke)),
         ended(Ending::Lapse(Lapse::Source)),
+        ended(Ending::Lapse(Lapse::Restore)),
     ]
 }
 
