@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 use crate::shape::act::{Act, Gated};
 use crate::shape::parties::{Author, Party};
 use crate::shape::saying::{Message, Set};
-use crate::shape::seats::{Hold, Offer, Role};
+use crate::shape::seats::{Hold, Offer, Region, Role};
 use crate::shape::task::Task;
 
 /// A name: a declared name (§6.6), a role's, a key, a turn's, a principal's opaque name (§2).
@@ -291,6 +291,36 @@ pub struct Appended {
     pub group: Vec<Grouped>,
     /// The amount it adds.
     pub amount: i64,
+}
+
+/// Holds the keys a fact is found by: its rows in the indexes by party, by overlap of regions
+/// and by due time.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Keys {
+    /// The parties its envelope names.
+    pub parties: Vec<Party>,
+    /// The regions it covers, where it is a hold.
+    pub regions: Vec<Region>,
+    /// When it next falls due, or none: the step makes, moves or removes the fact's one due
+    /// time by it, whatever signals moved it before.
+    pub due: Option<Time>,
+    /// Each group of a measure over live facts it counts in, in place of the ones before (§1.4).
+    pub counts: Vec<Counts>,
+}
+
+/// Names one group of a measure over live facts that a fact counts in, what it counts there once,
+/// and since when.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Counts {
+    /// The measure.
+    pub measure: Measure,
+    /// The values of the group it counts in, in the kernel's terms.
+    pub group: Vec<Grouped>,
+    /// The id counted once, whatever facts count it: a message, for its copies.
+    pub once: Id,
+    /// When it began to count, which a window holds or does not; where one fact states one id in
+    /// one group twice, the later.
+    pub since: Time,
 }
 
 /// A named unit of cost: `money`, `tokens`, or a declared name (§1.5).

@@ -141,10 +141,9 @@ questions! {
     /// step 4; §4.7).
     Holders, holders: crate::shape::seats::Seat => alloc::vec::Vec<crate::shape::seats::Hold>;
     /// Every hold of a role whose region overlaps a region, as the store's read by overlap of
-    /// regions answers it: each live one, and each ended one still keyed by its region. An ended
-    /// hold stays keyed only while its place is unavailable, a lapse inside its role's `delay`;
-    /// one of a role with no `delay`, and one released, keeps no key; what clears a key once the
-    /// delay has passed is the courier's (§3.3, rule 2; §8.1, step 4).
+    /// regions answers it: each live one, and each that lapsed, whatever its role's `delay`; one
+    /// released or handed keeps no region (`ledger::keys`). The decider holds a lapse to the
+    /// delay in force at the take (`seats::take::occupying`; §3.3, rule 2; §8.1, step 4).
     Overlapping, overlapping: crate::shape::seats::Region => alloc::vec::Vec<crate::shape::seats::Hold>;
     /// Every live hold that a seat holds, its bindings, where the holders of a seat are those
     /// that cover it: what the capacity an act names could have been, asked only where a

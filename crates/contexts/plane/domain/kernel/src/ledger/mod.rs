@@ -12,9 +12,11 @@
 //!
 //! [`order`] says where each entry stands in the order; [`measure`] holds the measures and
 //! their law; [`meter`] the meters and who records a cost; [`budget`] what each step moves of a
-//! budget's numbers up the tree of tasks, and [`budget::tree`] the same numbers from scratch.
+//! budget's numbers up the tree of tasks, and [`budget::tree`] the same numbers from scratch;
+//! [`keys`] the keys each fact is found by.
 
 pub mod budget;
+pub mod keys;
 pub mod measure;
 pub mod meter;
 pub mod order;
