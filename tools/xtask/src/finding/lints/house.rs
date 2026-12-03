@@ -217,6 +217,16 @@ registered! {
             case: case!("kernel/toolchain-unnamed.txt"),
             shown: None,
         },
+        /// `PIN-002`.
+        Pin002 => Entry {
+            id: "PIN-002",
+            rule: "`Cargo.lock` fits every manifest of the workspace, and `verify` never writes it.",
+            reason: "so that what is built and tested is what the lockfile names",
+            fix: Fix::Said("Run `cargo metadata --format-version 1 --offline` at the root, and commit the `Cargo.lock` it writes."),
+            held: &["tools/xtask/src/doctor/lockfile.rs"],
+            case: case!("lockfile/stale.txt"),
+            shown: None,
+        },
         /// `PORT-001`.
         Port001 => Entry {
             id: "PORT-001",

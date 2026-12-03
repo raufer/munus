@@ -4,7 +4,10 @@
 //! it in the build that the tests made, held to the floor under it,
 //! `spec/passed.txt`: the vectors that pass, from which a pass leaves only
 //! when no vector holds its steps and a commit says why, or when its name
-//! stays held to steps recorded again in place.
+//! stays held to steps recorded again in place. `cargo run` starts without
+//! `--locked`, since its words end with the replayer's after `--`: `verify`
+//! asserted the lockfile before any stage started (`doctor::lockfile`), so it
+//! meets a fitting one and writes nothing.
 //!
 //! The replayer prints each vector that failed as a finding in the
 //! repository's form, `[replay] path:line: what — fix: how`, and each breach

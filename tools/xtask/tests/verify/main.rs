@@ -16,9 +16,9 @@
 //!   `tests/<id>-test.yml`, which the `ast-grep` stage demands;
 //! - a stage of `xtask/src/rules/`: `rules.rs`;
 //! - the map, the list, the trailers, the site, the generated files, the
-//!   guides, the dependency policy, the dry run of publishing and code written
-//!   twice: a planted workspace or a scratch repository's branch, in
-//!   `cases/<stage>/`, beside a control;
+//!   guides, the dependency policy, the lockfile, the dry run of publishing
+//!   and code written twice: a planted workspace or a scratch repository's
+//!   branch, in `cases/<stage>/`, beside a control;
 //! - what holds the kernel alone, its build with no `std`, its own lint and
 //!   `SUM-001`: a scratch repository's branch in `cases/kernel/`, beside a
 //!   control;

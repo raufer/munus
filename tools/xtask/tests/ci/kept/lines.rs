@@ -139,8 +139,8 @@ fn env(words: &[String]) -> (Vec<String>, Vec<(String, String)>, Vec<String>) {
 /// Expected behavior:
 /// - each step has one line that runs `cargo nextest list`, the same in both;
 /// - its command is the stage's, with `list` for `run`, `--message-format`
-///   for `--cargo-message-format`, no `--tool-config-file`, and the
-///   configuration's path from the root;
+///   for `--cargo-message-format`, no `--tool-config-file`, no `--locked`,
+///   and the configuration's path from the root;
 /// - it unsets each variable the stage starts nextest without.
 #[test]
 fn the_job_lists_rust_tests_with_the_nextest_stage_s_own_command_line() {
@@ -154,6 +154,9 @@ fn the_job_lists_rust_tests_with_the_nextest_stage_s_own_command_line() {
             "--tool-config-file" => {
                 args.next();
             }
+            // The stage's assertion of the lockfile, which the job's own
+            // command does not carry.
+            "--locked" => {}
             other => wanted.push(other.trim_start_matches("/r/").to_owned()),
         }
     }

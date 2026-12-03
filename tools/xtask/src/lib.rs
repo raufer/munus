@@ -31,7 +31,11 @@
 //! `verify` runs what the change affects and no more: the changed set comes
 //! from [`changed`], what it affects in the workspace from [`affected`], and
 //! each stage says whether it runs, with a note that says why when it does not.
-//! The crates that depend on a changed one are CI's: the stage that would
+//! Before any stage starts, `verify` asserts `Cargo.lock` with `--locked`
+//! ([`doctor::lockfile`]), and stops there at a lockfile that does not fit,
+//! or where cargo cannot resolve the workspace: that is what makes every
+//! later stage meet a fitting lockfile, so that no stage writes it. The
+//! crates that depend on a changed one are CI's: the stage that would
 //! compile them on the laptop, [`stages::dependents`], is not among the
 //! stages, and [`stages::standard`] says why.
 //!
@@ -141,6 +145,10 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             base,
             all,
         } => {
+            let lockfile = doctor::lockfile::fits(&context, system);
+            if lockfile.exit() != Exit::Clean {
+                return finish(&lockfile, format, out, err);
+            }
             context.change = match changed::read(system, &context.root, &base) {
                 Ok(change) => change,
                 Err(refused) => return finish(&Outcome::failed(refused), Format::Text, out, err),
