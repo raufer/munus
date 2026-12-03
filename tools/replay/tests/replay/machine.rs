@@ -22,7 +22,7 @@ use kernel::ledger;
 use kernel::project::{Read, Seen, Thing};
 use kernel::shape::ledger::{Generation, Id, Meter, Name, Time};
 use kernel::shape::parties::Principal;
-use machine::{Admitted, Failed, Machine, Setting, Standing};
+use machine::{Admission, Failed, Machine, Setting, Standing};
 use replay::driver::{Built, Driver, Fault, Observation};
 use replay::form::Query;
 use replay::kernel::abstraction::Abstraction;
@@ -139,7 +139,7 @@ impl Driver for MachineDriver {
         let acting = Principal(Name(made.credential.0.clone()));
         let content = serde_json::to_vec(input).map_err(|error| Fault(error.to_string()))?;
         let verdict = match answered(space.machine.admit(&acting, &made, &content)) {
-            Ok(Admitted::Landed { verdict, .. } | Admitted::Refused { verdict, .. }) => *verdict,
+            Ok(Admission::Landed { verdict, .. } | Admission::Refused { verdict, .. }) => *verdict,
             Err(Failed::NotBuilt(what)) => {
                 return Ok(Built::NotBuilt(format!("{}: {what}", words(input))));
             }
