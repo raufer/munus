@@ -163,11 +163,12 @@ pub enum Revoking {
 }
 
 impl Made {
-    /// Returns the author the act's entry records, as §1.1 names it, made by `principal`: the
-    /// principal and the seat it is made as, with the capacity it names; for a take of a seat
-    /// made as none, the seat it takes, in no capacity; and the scope's owner for any other act
-    /// made as none. A refusal is counted under it (§8.1), since it names who acted, whether or
-    /// not the act was admitted.
+    /// Returns the author a refusal of the act is counted under (§8.1), made by `principal`: the
+    /// principal at the seat the act is made as, with the capacity it names; for a take of a seat
+    /// made as none, the principal at the seat it takes, in no capacity; and for any other act
+    /// made as none, the principal acting with no seat (`Author::Owner`), whether or not it owns
+    /// the scope. It names who acted, whether or not the act was admitted, and agrees with the
+    /// author of each entry the act's verdict records apart from the capacity.
     #[must_use]
     pub fn author(&self, principal: &Principal) -> Author {
         match (&self.seat, &self.stated) {
