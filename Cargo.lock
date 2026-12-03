@@ -1210,6 +1210,15 @@ name = "munus-kernel"
 version = "0.0.1"
 
 [[package]]
+name = "munus-machine"
+version = "0.0.1"
+dependencies = [
+ "munus-kernel",
+ "munus-store",
+ "serde_json",
+]
+
+[[package]]
 name = "munus-store"
 version = "0.0.1"
 dependencies = [

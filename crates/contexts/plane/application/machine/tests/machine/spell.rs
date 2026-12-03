@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The bytes the machine spells of an entry and of a fact: each spelled kind, in each of its
+//! cases, read back whole and in the bytes spelling 1 pins; the kinds it does not spell refused by
+//! name; and a spelling of another number or of none, a field too many and a number past its
+//! type, each refused.
+
+use kernel::shape::act::Waits;
+use kernel::shape::ledger::{Digest, Entry, Fact, Id, Time};
+use kernel::shape::saying::{Line, Of, Open, Rest, Set, SetDefault, Tally};
+use kernel::shape::task::Stamp;
+use munus_machine::spell::{self, NotSpelled, SPELLING, Unread};
+
+mod values;
+
+use values::{ana, entries, holds, id, keys, message, principal, role, seat, tasks};
+
+/// Each spelled kind, in each of its cases, reads back whole from its bytes, under its id.
+///
+/// Scenario: a role; a hold live, released, handed, and ended by each of the five lapses
+/// (`Lease`, `Term`, `Revoke`, `Source` and `Restore`); a message; a task in each position and
+/// closed by each ending, each with every field other than its default and every list of two;
+/// and an entry by a principal with a chain of holds and a capacity, one by the owner and one of
+/// the plane, each naming two facts (§1.1, §1.2).
+///
+/// Expected behavior:
+/// - each fact is written under its id, a role under `role review`, with the keys it was given, and
+///   reads back equal, whole;
+/// - each entry reads back equal, whole, its facts in their order.
+#[test]
+fn each_spelled_kind_in_each_of_its_cases_reads_back_whole_under_its_id() {
+    let mut facts = vec![(id("role review"), Fact::Role(role()))];
+    facts.extend(holds().into_iter().map(|hold| (id("h2"), Fact::Hold(hold))));
+    facts.push((id("m1"), Fact::Message(message())));
+    facts.extend(tasks().into_iter().map(|task| (id("t1"), Fact::Task(task))));
+
+    let spelled: Vec<Result<(Id, Fact), String>> = facts
+        .iter()
+        .map(|(_, fact)| {
+            let written = spell::fact(fact, keys()).map_err(|NotSpelled(kind)| kind.to_owned())?;
+            let read = spell::read_fact(&written.written).map_err(|Unread(what)| what)?;
+            assert_eq!(written.keys, keys());
+            Ok((written.id, read))
+        })
+        .collect();
+    let read: Vec<Result<Entry, Unread>> = entries()
+        .iter()
+        .map(|entry| spell::read_entry(&spell::entry(entry)))
+        .collect();
+
+    assert_eq!(spelled, facts.into_iter().map(Ok).collect::<Vec<_>>());
+    assert_eq!(read, entries().into_iter().map(Ok).collect::<Vec<_>>());
+}
+
+/// A gated act, an offer and a set are not spelled, and each is named by its kind.
+///
+/// Scenario: a fact of each kind the machine does not spell yet (§3.3, §4.7, §5).
+///
+/// Expected behavior:
+/// - each is refused, naming a gated act, an offer and a set.
+#[test]
+fn a_gated_act_an_offer_and_a_set_are_not_spelled_and_each_is_named() {
+    let gated = kernel::shape::act::Gated::Waiting(kernel::shape::act::Waiting {
+        id: id("g1"),
+        act: id("a1"),
+        author: ana(),
+        digest: Digest("a1's".to_owned()),
+        waits: Waits::Apply,
+        expires: Time(1),
+        admitted: Time(0),
+        opens: kernel::shape::act::Opens::Send(kernel::shape::act::Send {
+            to: seat("agent", "bo"),
+            content: Digest("x".to_owned()),
+            deadline: Time(2),
+            parent: None,
+            stamp: Stamp::default(),
+            turn: None,
+            budgets: Vec::new(),
+        }),
+    });
+    let offer = kernel::shape::seats::Offer {
+        to: kernel::shape::seats::Offeree::Principal(principal("bo")),
+        of: kernel::shape::seats::Offering::Seat(seat("agent", "bo")),
+    };
+
+    let set = Set::Open(Open {
+        id: id("s1"),
+        root: id("m1"),
+        sender: seat("agent", "ana"),
+        principal: principal("ana"),
+        line: Line::One,
+        rest: Rest::Cancel,
+        default: SetDefault::Stop,
+        deadline: Time(3),
+        of: Of::Copies(vec![id("t1")]),
+        tally: Tally::default(),
+    });
+
+    let refused: Vec<Result<store::Fact, NotSpelled>> =
+        [Fact::Gated(gated), Fact::Offer(offer), Fact::Set(set)]
+            .iter()
+            .map(|fact| spell::fact(fact, keys()))
+            .collect();
+
+    assert_eq!(
+        refused,
+        vec![
+            Err(NotSpelled("a gated act")),
+            Err(NotSpelled("an offer")),
+            Err(NotSpelled("a set"))
+        ]
+    );
+}
+
+/// Bytes of another spelling, of none, or holding more than one value are refused, and none is
+/// read.
+///
+/// Scenario: the bytes of a role, with the spelling's number changed to the next, taken away,
+/// and with a second value beside the role; and bytes that are no JSON.
+///
+/// Expected behavior:
+/// - each is refused, saying what it holds.
+#[test]
+fn bytes_of_another_spelling_of_none_or_of_two_values_are_refused() {
+    let bytes =
+        spell::fact(&Fact::Role(role()), keys()).map_or_else(|_| Vec::new(), |fact| fact.written);
+    let spelled: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+    let with = |change: &dyn Fn(&mut serde_json::Map<String, serde_json::Value>)| {
+        let mut object = spelled.as_object().cloned().unwrap_or_default();
+        change(&mut object);
+        serde_json::Value::Object(object).to_string().into_bytes()
+    };
+    let next = with(&|object| {
+        object.insert("spelling".to_owned(), (SPELLING + 1).into());
+    });
+    let none = with(&|object| {
+        object.remove("spelling");
+    });
+    let two = with(&|object| {
+        object.insert("hold".to_owned(), serde_json::Value::Null);
+    });
+
+    assert_eq!(
+        spell::read_fact(&next),
+        Err(Unread(format!(
+            "the spelling {}, where {SPELLING} is read",
+            SPELLING + 1
+        )))
+    );
+    assert_eq!(
+        spell::read_fact(&none),
+        Err(Unread("bytes that name no spelling".to_owned()))
+    );
+    assert_eq!(
+        spell::read_fact(&two),
+        Err(Unread(
+            "a spelling that holds other than one value".to_owned()
+        ))
+    );
+    assert!(spell::read_fact(b"{").is_err());
+    assert_eq!(spell::read_fact(&bytes), Ok(Fact::Role(role())));
+}
+
+/// The bytes of every value the tests spell, one a line: each fact, then each entry.
+fn spelled() -> Vec<String> {
+    let mut facts = vec![Fact::Role(role())];
+    facts.extend(holds().into_iter().map(Fact::Hold));
+    facts.push(Fact::Message(message()));
+    facts.extend(tasks().into_iter().map(Fact::Task));
+    let mut written: Vec<Vec<u8>> = facts
+        .iter()
+        .map(|fact| spell::fact(fact, keys()).map_or_else(|_| Vec::new(), |fact| fact.written))
+        .collect();
+    written.extend(entries().iter().map(spell::entry));
+    written
+        .into_iter()
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .collect()
+}
+
+/// Spelling 1 writes each value in the bytes it is pinned to, field by field in the order the
+/// kernel declares them, whatever else the build holds.
+///
+/// Scenario: every value of the round trip above, spelled; against the bytes kept beside the test
+/// in `spell/spelling-1.txt`, one value a line.
+///
+/// Expected behavior:
+/// - each value's bytes are the line pinned for it, so that a spelling changed under its number,
+///   or fields written in another order, fail here.
+#[test]
+fn spelling_one_writes_each_value_in_the_bytes_it_is_pinned_to() {
+    let pinned: Vec<&str> = include_str!("spell/spelling-1.txt").lines().collect();
+
+    assert_eq!(spelled(), pinned);
+}
+
+/// An object with a field more than its type, and a number past its type's range, are refused,
+/// and neither is read.
+///
+/// Scenario: the bytes of a role with one field added beside its own; and the bytes of a live hold
+/// whose `units`, a number of 32 bits, is 2^32 (§3.2).
+///
+/// Expected behavior:
+/// - the role is refused, as no object of its number of fields;
+/// - the hold is refused at its `units`, past 2^32.
+#[test]
+fn a_field_too_many_and_a_number_past_its_type_are_refused() {
+    let changed = |fact: Fact, change: &dyn Fn(&mut serde_json::Value)| {
+        let bytes = spell::fact(&fact, keys()).map_or_else(|_| Vec::new(), |fact| fact.written);
+        let mut value: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+        change(&mut value);
+        value.to_string().into_bytes()
+    };
+    let one_more = changed(Fact::Role(role()), &|value| {
+        if let Some(role) = value
+            .get_mut("role")
+            .and_then(serde_json::Value::as_object_mut)
+        {
+            role.insert("more".to_owned(), serde_json::Value::Null);
+        }
+    });
+    let past = changed(Fact::Hold(holds().remove(0)), &|value| {
+        if let Some(live) = value.pointer_mut("/hold/Live") {
+            live["units"] = (u64::from(u32::MAX) + 1).into();
+        }
+    });
+
+    assert_eq!(
+        spell::read_fact(&one_more),
+        Err(Unread("a `Role` that is no object of 14 fields".to_owned()))
+    );
+    assert_eq!(
+        spell::read_fact(&past),
+        Err(Unread("units: 4294967296, past 2^32".to_owned()))
+    );
+}
+
+/// A value the spelling does not hold is refused, each where it is wrong, and none is read: a case
+/// named twice, a bare case that carries something, a truth where nothing is carried, a list of
+/// one item too few or too many for its pair, and a string for a number.
+///
+/// Scenario: the bytes of the role and of the message above, each changed in one place: the role's
+/// `eligible` naming `Any` beside `Principals`; its `matching` carrying `null`; the message's
+/// party `Plane` carrying `true`; its first party, a pair of a label and a party, written as a list
+/// of one and of three; and the role's `term` written as a string.
+///
+/// Expected behavior:
+/// - each is refused, its `Unread` naming the field and what is wrong there.
+#[test]
+fn a_value_the_spelling_does_not_hold_is_refused_where_it_is_wrong() {
+    let lines = spelled();
+    let message = 1 + holds().len();
+    let bad = |line: usize, from: &str, to: &str| {
+        let text = lines.get(line).map_or("", String::as_str);
+        assert!(text.contains(from), "no `{from}` in line {line}");
+        text.replacen(from, to, 1).into_bytes()
+    };
+    let pair =
+        "[\"Creditor\",{\"Seat\":{\"space\":\"work\",\"role\":\"agent\",\"point\":\"ana\"}}]";
+    let rows = [
+        bad(
+            0,
+            "\"eligible\":{\"Principals\":[\"ana\",\"bo\"]}",
+            "\"eligible\":{\"Principals\":[\"ana\",\"bo\"],\"Any\":null}",
+        ),
+        bad(
+            0,
+            "\"matching\":\"Interval\"",
+            "\"matching\":{\"Interval\":null}",
+        ),
+        bad(message, "\"Plane\":null", "\"Plane\":true"),
+        bad(message, pair, "[\"Creditor\"]"),
+        bad(
+            message,
+            pair,
+            &format!("{},\"Witness\"]", pair.trim_end_matches(']')),
+        ),
+        bad(0, "\"term\":40", "\"term\":\"40\""),
+    ];
+
+    let read: Vec<Result<Fact, Unread>> =
+        rows.iter().map(|bytes| spell::read_fact(bytes)).collect();
+
+    assert_eq!(
+        read,
+        [
+            "eligible: a `Eligible` that names no case",
+            "matching: a `Match` whose case `Interval` carries what it holds not",
+            "envelope: parties: a `Plane` that is not `null`",
+            "envelope: parties: a `pair` whose case carries no list of 2",
+            "envelope: parties: a `pair` whose case carries no list of 2",
+            "term: a number that is no whole number from 0",
+        ]
+        .map(|what| Err(Unread(what.to_owned())))
+        .to_vec()
+    );
+}
