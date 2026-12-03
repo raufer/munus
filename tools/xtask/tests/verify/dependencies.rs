@@ -12,6 +12,7 @@
 //! as the known findings' cases are. `doctor` names each tool whose pin moves.
 
 mod licences;
+mod lockfile;
 mod policy;
 mod stopped;
 
@@ -434,8 +435,8 @@ fn a_dry_run_of_publishing_packages_each_published_crate_offline_and_holds_what_
     assert_eq!(
         fake.lines("cargo package"),
         [
-            "cargo package -p munus-wire --offline --allow-dirty",
-            "cargo package -p munus-wire --list --offline --allow-dirty"
+            "cargo package -p munus-wire --offline --allow-dirty --locked",
+            "cargo package -p munus-wire --list --offline --allow-dirty --locked"
         ]
     );
     assert_eq!(heads(&run.out), ["[package] crates/wire/Cargo.toml:1"]);
@@ -491,14 +492,14 @@ fn a_dry_run_that_fails_is_cargo_s_failure_only_where_cargo_cannot_give_the_lock
     assert_eq!(
         crate::fake::tool_lines(&failed.err),
         [
-            "tool `cargo` failed: `cargo package` did not package, and `cargo fetch --locked --offline` fails too, so Cargo cannot give every crate that `Cargo.lock` names from this machine alone. It printed: error: no matching package named `serde_json` found. — fix: Run `cargo fetch --locked` with the network, then `cargo package -p munus-wire --offline --allow-dirty` again."
+            "tool `cargo` failed: `cargo package` did not package, and `cargo fetch --locked --offline` fails too, so Cargo cannot give every crate that `Cargo.lock` names from this machine alone. It printed: error: no matching package named `serde_json` found. — fix: Run `cargo fetch --locked` with the network, then `cargo package -p munus-wire --offline --allow-dirty --locked` again."
         ]
     );
     assert_eq!(found.exit, Exit::Findings);
     assert_eq!(
         found.out,
         [
-            "[package] Cargo.toml:1: `cargo package` refused `the workspace`: no matching package named `serde_json` found: location searched: crates.io index required by package `munus v0.1.0 (/r/crates/hosts/munus)` note: offline mode (via `--offline`) can sometimes cause surprising resolution failures help: if this error is too confusing you may wish to retry without `--offline`. — fix: Run `cargo package -p munus-wire --offline --allow-dirty` to read Cargo's whole message, and correct what it names."
+            "[package] Cargo.toml:1: `cargo package` refused `the workspace`: no matching package named `serde_json` found: location searched: crates.io index required by package `munus v0.1.0 (/r/crates/hosts/munus)` note: offline mode (via `--offline`) can sometimes cause surprising resolution failures help: if this error is too confusing you may wish to retry without `--offline`. — fix: Run `cargo package -p munus-wire --offline --allow-dirty --locked` to read Cargo's whole message, and correct what it names."
         ]
     );
     assert_eq!(crate::fake::tool_lines(&found.err), Vec::<&str>::new());

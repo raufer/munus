@@ -3,7 +3,10 @@
 //! deny.toml check licenses bans sources`, at the version pinned in this
 //! crate's manifest. The policy is given by its path, so that cargo-deny
 //! never takes another file for it, such as `.deny.toml`. It needs no
-//! network; the advisories, which do, are CI's.
+//! network; the advisories, which do, are CI's. It is started without
+//! `--locked`, which cargo-deny takes only before `check`: `verify` has
+//! asserted the lockfile before any stage starts, so it meets a fitting one
+//! and writes nothing.
 //!
 //! Each of cargo-deny's diagnostics at the level of an error is a finding
 //! under cargo-deny's own code, such as `rejected` for a licence the policy
@@ -29,7 +32,7 @@ use serde_json::Value;
 use crate::context::Context;
 use crate::finding::lints::{House, Staged};
 use crate::finding::{Code, Finding, Outcome};
-use crate::stage::tool::{Tool, cargo};
+use crate::stage::tool::{Tool, cargo_as_given};
 use crate::stage::{Decision, Kind, Stage};
 use crate::stages::dependencies::{Members, changes_declarations, section};
 use crate::system::System;
@@ -98,7 +101,7 @@ impl Stage for Deny {
             "check",
         ];
         args.extend(CHECKS);
-        let invocation = cargo(context, &args);
+        let invocation = cargo_as_given(context, &args);
         let output = match tool.launch(system, &invocation) {
             Ok(output) => output,
             Err(failed) => return failed,

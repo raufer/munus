@@ -180,7 +180,7 @@ fn a_change_to_the_tool_runs_its_stages_on_its_crate_and_every_test_of_it() {
     assert_eq!(
         fake.lines("nextest run"),
         [
-            "cargo nextest run -p xtask --no-tests warn --profile verify --config-file /r/tools/xtask/nextest.toml --tool-config-file xtask-store:/r/target/xtask/nextest-store.toml --user-config-file none --cargo-message-format json --config env.SNAPSHOTS=\"\""
+            "cargo nextest run -p xtask --no-tests warn --profile verify --config-file /r/tools/xtask/nextest.toml --tool-config-file xtask-store:/r/target/xtask/nextest-store.toml --user-config-file none --cargo-message-format json --locked --config env.SNAPSHOTS=\"\""
         ]
     );
     assert!(!fake.ran("uv run"));

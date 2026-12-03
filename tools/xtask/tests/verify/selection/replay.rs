@@ -27,7 +27,7 @@ const REPORT: &str = "/r/target/nextest/verify/junit.xml";
 
 /// The run of every test of `replay`, as `verify` starts nextest: the crate,
 /// and no narrower choice.
-const EVERY_TEST_OF_REPLAY: &str = "cargo nextest run -p replay --no-tests warn --profile verify --config-file /r/tools/xtask/nextest.toml --tool-config-file xtask-store:/r/target/xtask/nextest-store.toml --user-config-file none --cargo-message-format json --config env.SNAPSHOTS=\"\"";
+const EVERY_TEST_OF_REPLAY: &str = "cargo nextest run -p replay --no-tests warn --profile verify --config-file /r/tools/xtask/nextest.toml --tool-config-file xtask-store:/r/target/xtask/nextest-store.toml --user-config-file none --cargo-message-format json --locked --config env.SNAPSHOTS=\"\"";
 
 /// The tree with `path` of the replay tool changed against `main`, where
 /// nextest fails with `report` when it runs every test of `replay`, and
@@ -153,7 +153,7 @@ fn a_report_that_fails_on_anything_not_passed_is_found_by_the_replay_tool_s_inte
 
 /// The run of every test of the workspace, as `verify` starts nextest: its
 /// configuration is the tool's, given as the one file nextest reads.
-const EVERY_TEST: &str = "cargo nextest run --workspace --profile verify --config-file /r/tools/xtask/nextest.toml --tool-config-file xtask-store:/r/target/xtask/nextest-store.toml --user-config-file none --cargo-message-format json --config env.SNAPSHOTS=\"\"";
+const EVERY_TEST: &str = "cargo nextest run --workspace --profile verify --config-file /r/tools/xtask/nextest.toml --tool-config-file xtask-store:/r/target/xtask/nextest-store.toml --user-config-file none --cargo-message-format json --locked --config env.SNAPSHOTS=\"\"";
 
 /// A repository's own nextest configuration is never read, so it leaves no test out.
 ///

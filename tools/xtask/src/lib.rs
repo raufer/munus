@@ -31,7 +31,14 @@
 //! `verify` runs what the change affects and no more: the changed set comes
 //! from [`changed`], what it affects in the workspace from [`affected`], and
 //! each stage says whether it runs, with a note that says why when it does not.
-//! The crates that depend on a changed one are CI's: the stage that would
+//! `cargo xtask` is cargo's own `run --locked` (`.cargo/config.toml`): at a
+//! `Cargo.lock` that does not fit, cargo stops with its own error and the tool
+//! never starts. Where the built tool is started directly, `verify` asserts
+//! the lockfile itself before any stage ([`doctor::lockfile`]), and stops
+//! there at one that does not fit, as `PIN-002`, or where cargo cannot resolve
+//! the workspace: that is what makes every stage meet a fitting lockfile, so
+//! that none writes it. The
+//! crates that depend on a changed one are CI's: the stage that would
 //! compile them on the laptop, [`stages::dependents`], is not among the
 //! stages, and [`stages::standard`] says why.
 //!
@@ -141,6 +148,10 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             base,
             all,
         } => {
+            let lockfile = doctor::lockfile::fits(&context, system);
+            if lockfile.exit() != Exit::Clean {
+                return finish(&lockfile, format, out, err);
+            }
             context.change = match changed::read(system, &context.root, &base) {
                 Ok(change) => change,
                 Err(refused) => return finish(&Outcome::failed(refused), Format::Text, out, err),
