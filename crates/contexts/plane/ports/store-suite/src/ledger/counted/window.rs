@@ -13,13 +13,14 @@ use crate::{Broken, Factory, Ran, judge};
 /// The least number a store's integer does not hold, 2^63.
 const PAST: u64 = 1 << 63;
 
-/// Holds that a fact counts where the window given holds, at the time read, when it began to count,
-/// as the kernel's `ledger::measure::holds` says, and always where none is given (§1.4).
+/// Holds that a fact counts where the window given holds, read at a time, when it began to count,
+/// as the reference model holds it (`store::kept::count::within`), one that began after the time
+/// read included, and always where none is given (§1.4, §6.7).
 ///
 /// A fact began to count at 10. Read at 20, a rolling window of 11 holds it and one of 10 does not;
-/// at 10, one of 1 holds it and one of none does not; at 9, none does, however long. A fixed window
-/// holds it from 10 up to 11, and not from 11, nor up to 10, nor where it is read at 9. With no
-/// window it counts at 9 and at 20.
+/// at 10, one of 1 holds it and one of none does not; at 9, before it began, one of 100 holds it, as
+/// the model counts it. A fixed window holds it from 10 up to 11, and not from 11, nor up to 10; one
+/// from 0 up to 100 holds it read at 9. With no window it counts at 9 and at 20.
 ///
 /// # Errors
 ///
@@ -49,11 +50,11 @@ where
                 (rolling(10), 20, 0),
                 (rolling(1), 10, 1),
                 (rolling(0), 10, 0),
-                (rolling(100), 9, 0),
+                (rolling(100), 9, 1),
                 (fixed(10, 11), 20, 1),
                 (fixed(11, 20), 20, 0),
                 (fixed(0, 10), 20, 0),
-                (fixed(0, 100), 9, 0),
+                (fixed(0, 100), 9, 1),
                 (None, 9, 1),
                 (None, 20, 1),
             ];
