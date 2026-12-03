@@ -52,6 +52,9 @@ pub enum Kind {
     /// A kind of record the store the export is of does not keep: that kind's place among the
     /// kinds, from 1. So an export that holds none of a kind says whether there were none.
     Lacks,
+    /// What a fact counts in: the space, the fact, the measure, the group in its kept form, the id
+    /// counted once and when it began to count.
+    Counted,
 }
 
 impl Kind {
@@ -78,11 +81,12 @@ impl Kind {
             Self::Worked => "worked",
             Self::Begun => "begun",
             Self::Lacks => "lacks",
+            Self::Counted => "counted",
         }
     }
 
     /// Every kind, in the order an export holds them.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Time,
         Self::Head,
         Self::Entry,
@@ -102,5 +106,6 @@ impl Kind {
         Self::Worked,
         Self::Begun,
         Self::Lacks,
+        Self::Counted,
     ];
 }

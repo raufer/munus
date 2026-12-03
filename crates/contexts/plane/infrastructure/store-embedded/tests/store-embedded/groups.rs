@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The storage suite's groups of a step, of what a step carries, of what takes no revision, of
+//! The storage suite's groups of a step, of what a step carries, of a measure over live facts, of what takes no revision, of
 //! followers, of the courier and of the operator, on the store in memory and on a file, each called by its name and its run
 //! asserted whole: no clause broken and none left unrun, since either store serves several writers
 //! and takes a backup, and these groups need nothing else it lacks.
 
-use store_suite::ledger::carried;
+use store_suite::ledger::{carried, counted};
 use store_suite::{beside, courier, followers, ledger, operator};
 
 use crate::factory::{Places, drive};
@@ -183,6 +183,28 @@ fn every_clause_of_what_a_step_carries_holds_in_memory_and_on_a_file() {
     let (memory, file) = (Places::named("carried"), Files::named("carried"));
 
     let runs = [drive(carried::every(&memory)), drive(carried::every(&file))];
+
+    for run in &runs {
+        assert!(run.broken().is_empty(), "{run}");
+        assert_eq!(run.lacked(), [], "{run}");
+    }
+}
+
+/// Every clause of a measure over live facts holds, in memory and on a file.
+///
+/// Scenario: the storage suite's group of a measure over live facts, run whole by its name on places
+/// in memory and on places on files: what a fact states it counts in, the ids counted once and a
+/// fact left out, the window, the bound, and all of it across an export and an import and across a
+/// backup and a restore (§1.4).
+///
+/// Expected behavior:
+/// - in each, no clause breaks;
+/// - in each, no clause is left unrun, since either store takes a backup.
+#[test]
+fn every_clause_of_a_measure_over_live_facts_holds_in_memory_and_on_a_file() {
+    let (memory, file) = (Places::named("counted"), Files::named("counted"));
+
+    let runs = [drive(counted::every(&memory)), drive(counted::every(&file))];
 
     for run in &runs {
         assert!(run.broken().is_empty(), "{run}");

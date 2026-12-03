@@ -12,7 +12,7 @@
 //!
 //! | Module | The group it holds | Its clauses |
 //! |---|---|---|
-//! | [`ledger`] | a step: the reads by id, by party and by overlap of regions, the read of one group of a measure over a window, the store's time and the one commit; and, as a group of its own, [`ledger::carried`], what a step serves to a seat's head, the work under a hold and the holds begun at a region | the unit, the order, the whole step, the era, the id, writers and readers at once, what is kept, a measure over a window; what a step carries, its bound, and what an export and a restore keep of it |
+//! | [`ledger`] | a step: the reads by id, by party and by overlap of regions, the read of one group of a measure over a window, the store's time and the one commit; and, as a group of its own, [`ledger::carried`], what a step serves to a seat's head, the work under a hold and the holds begun at a region; and [`ledger::counted`], a measure over live facts | the unit, the order, the whole step, the era, the id, writers and readers at once, what is kept, a measure over a window; what a step carries, what counts, their bounds, and what an export and a restore keep of each |
 //! | [`beside`] | what takes no revision | a signal's last value, a refusal's count, the last time the plane could admit, the commit that rests on a signal, a number past what a store's integer holds |
 //! | [`courier`] | the courier, and the read by due time | the time asked and not the store's clock, the earliest first across spaces and the limit, what steps move, a signal's due time, the read by due time |
 //! | [`followers`] | followers | the feed in revision order, content byte for byte, a cursor too old, a follower beside a writer, a follower's cursor |

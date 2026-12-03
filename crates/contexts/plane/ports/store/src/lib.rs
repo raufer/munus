@@ -6,7 +6,7 @@
 //!
 //! | Group | Trait | Its calls |
 //! |---|---|---|
-//! | a step | [`Ledger`] | a read by one of the four indexes, which also says the space's head; one group of a measure over a window; what was served to a seat's head; how many holds began at a region; the last work under a hold; the store's time; the one conditional commit |
+//! | a step | [`Ledger`] | a read by one of the four indexes, which also says the space's head; one group of a measure over a window; what was served to a seat's head; how many holds began at a region; the last work under a hold; one group of a measure over live facts; the store's time; the one conditional commit |
 //! | what takes no revision | [`Beside`] | a signal's last value, kept and read; a refusal counted; the last time the plane could admit anything for a space, kept and read |
 //! | the courier | [`Courier`] | what is due by a time |
 //! | followers | [`Followers`] | the feed from a cursor, or the one answer that the cursor is too old; a follower's cursor, saved and read |
@@ -60,7 +60,7 @@ pub use courier::{Courier, Due};
 pub use error::Error;
 pub use followers::{Fed, Feed, Followers};
 pub use ledger::{
-    Appended, Begun, By, Commit, Fact, Guard, Keys, Ledger, Moved, Read, Recorded, Row, SeatHead,
-    Step, Summed, Work,
+    Appended, Begun, By, Commit, Counted, Counts, Fact, Guard, Keys, Ledger, Moved, Read, Recorded,
+    Row, SeatHead, Step, Summed, Work,
 };
 pub use operator::{Operator, Sink, Supply};

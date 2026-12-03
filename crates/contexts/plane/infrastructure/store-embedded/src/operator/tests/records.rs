@@ -12,7 +12,9 @@ use kernel::shape::seats::{Region, Seat, Worked};
 use kernel::shape::turn::{Item, Served};
 use store::kept::export::{Kind, Record};
 use store::records::Field;
-use store::{Appended, Beside, Commit, Fact, Followers, Kept, Keys, Ledger, Recorded, Step};
+use store::{
+    Appended, Beside, Commit, Counts, Fact, Followers, Kept, Keys, Ledger, Recorded, Step,
+};
 
 use super::super::{exported, imported};
 use super::{Set, at, memory, space};
@@ -77,7 +79,7 @@ fn step(revision: u64, time: u64, facts: Vec<Fact>) -> Step {
 }
 
 /// Returns the fact `f` at the state written, naming the party `p`, covering a seat, a prefix, an
-/// interval and every seat of `lock`, and falling due at 30.
+/// interval and every seat of `lock`, falling due at 30, and counting `f` in `m` for `p` since 10.
 fn f(written: &[u8]) -> Fact {
     let lock = Name("lock".to_owned());
     Fact {
@@ -105,6 +107,14 @@ fn f(written: &[u8]) -> Fact {
                 },
             ],
             due: Some(Time(30)),
+            counts: vec![Counts {
+                measure: Measure {
+                    name: Name("m".to_owned()),
+                },
+                group: vec![Grouped::Party(Party::Seat(seat("agent", "p")))],
+                once: Id("o".to_owned()),
+                since: Time(10),
+            }],
         },
     }
 }
@@ -204,7 +214,7 @@ fn due() -> Vec<Record> {
 }
 
 /// Returns the records due of what the test's steps carried, in the order an export holds them:
-/// `f` served twice to `p`, the work under `h`, and each region `f` was keyed at.
+/// `f` served twice to `p`, the work under `h`, each region `f` was keyed at, and what it counts in.
 fn carried() -> Vec<Record> {
     let (n, a) = (Field::Number, || text("a"));
     let served = |place: u64| {
@@ -226,6 +236,17 @@ fn carried() -> Vec<Record> {
         begun("interval(1:a4:lock4:room1:32:10)"),
         begun("prefix(1:a4:lock4:wing)"),
         begun("seat(1:a4:lock6:room/2)"),
+        record(
+            Kind::Counted,
+            vec![
+                a(),
+                text("f"),
+                text("m"),
+                text("1*party(seat(1:a5:agent1:p))"),
+                text("o"),
+                n(10),
+            ],
+        ),
     ]
 }
 
@@ -247,7 +268,8 @@ fn carried() -> Vec<Record> {
 ///   `f` at its last step 2 and `g` at 1 with their due times, each row of what `f` names and
 ///   covers, the amount with its step, place, group and time, the seat's head at 2, the signal,
 ///   the count, the last time and the cursor, then both items served to `p` at their places 1 and
-///   2, the work under `h` at 20, and each region `f` was keyed at, by its exact kept form;
+///   2, the work under `h` at 20, each region `f` was keyed at, by its exact kept form, and the
+///   group it counts in, with the id `o` it counts once there, since 10;
 /// - the import gives the head (1, 2), and the new store's export is the first's, byte for byte,
 ///   so the import wrote every field as the export holds it.
 #[test]

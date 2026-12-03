@@ -14,7 +14,7 @@ use kernel::shape::ledger::{
 use kernel::shape::parties::{Author, Capacity, Party, Principal};
 use kernel::shape::seats::{Region, Seat, Worked};
 use kernel::shape::turn::{Item, Served};
-use store::{Appended, Era, Fact, Fed, Keys, Recorded, Step};
+use store::{Appended, Counts, Era, Fact, Fed, Keys, Recorded, Step};
 
 /// The head of a space with no entry.
 pub(crate) const EMPTY: Bookmark = at(0, 0);
@@ -258,13 +258,25 @@ pub(crate) fn served_by(k: u64) -> Served {
     }
 }
 
+/// Returns the group each carrying step's new fact counts in, of [`measure`].
+pub(crate) fn carried() -> Vec<Grouped> {
+    vec![Grouped::Party(Party::Seat(carrier()))]
+}
+
 /// Returns carrying step `k`: workload step `k` that also serves one item to the carrier's head,
-/// is work under one hold at the time `k`, and makes one new fact, keyed at the carrier's seat.
+/// is work under one hold at the time `k`, and makes one new fact, keyed at the carrier's seat and
+/// counting in one group.
 pub(crate) fn carrying(space: &Space, era: Era, k: u64) -> Step {
     let mut step = workload(space, era, k);
     let item = served_by(k);
     let keys = Keys {
         regions: vec![Region::Seat(carrier())],
+        counts: vec![Counts {
+            measure: measure(),
+            group: carried(),
+            once: item.fact.clone(),
+            since: Time(k),
+        }],
         ..Keys::default()
     };
     step.facts

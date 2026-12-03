@@ -5,7 +5,7 @@
 // jscpd:ignore-start: the kill harness's glue is each store's own, as the other store's is, until one crate of tests holds it
 use kernel::shape::ledger::{Id, Measure, Name, Time, Window};
 use kernel::shape::seats::Region;
-use store::{Begun, Commit, Era, Ledger, SeatHead, Summed, Work};
+use store::{Begun, Commit, Counted, Era, Ledger, SeatHead, Summed, Work};
 
 use super::held::Holding;
 use super::marked::{self, Marked};
@@ -146,6 +146,47 @@ fn the_pair_s_child_gives_a_step_whole_to_its_store_s_one_write() {
             BEGIN,
             marked::step()
         )]
+    );
+}
+
+/// The handle the pair's child commits through passes the read of a measure over live facts to its
+/// store.
+///
+/// Scenario: the handle the pair's child commits through, made on a stub that answers each call
+/// with a marker of its own and remembers what it was given, is asked for one group of a measure
+/// over live facts, in a window and without one fact (§1.4).
+///
+/// Expected behavior:
+/// - the answer is the stub's own marker, which the port's default never gives;
+/// - the stub was given that call with what the handle was given, once, and nothing else.
+#[test]
+fn the_pair_s_child_passes_the_read_of_a_measure_over_live_facts_to_its_store() {
+    let marked = Marked::default();
+    let holding = Holding::new(&marked, BEGIN);
+    let measure = Measure {
+        name: Name("repeats".to_owned()),
+    };
+    let without = Id("g".to_owned());
+
+    let answer = runtime().block_on(holding.counted(
+        &marked::space(),
+        (&measure, &[]),
+        Some(Window::Rolling(Time(10))),
+        Time(1),
+        Some(&without),
+    ));
+
+    assert_eq!(
+        answer,
+        Ok(Counted {
+            era: Era(6),
+            head: marked::HEAD,
+            count: 6
+        })
+    );
+    assert_eq!(
+        marked.calls(),
+        ["counted a repeats [] Some(Rolling(Time(10))) 1 Some(Id(\"g\"))"]
     );
 }
 // jscpd:ignore-end
