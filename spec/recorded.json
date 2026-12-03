@@ -7254,6 +7254,11 @@
   }
  },
  {
+  "test": "tests/test_vectors.py::test_a_refusal_carries_the_values_the_kit_records_for_its_code_and_no_other",
+  "status": "excluded",
+  "reason": "holds the recorded vectors against the model: it is no scenario"
+ },
+ {
   "test": "tests/test_vectors.py::test_a_vector_edited_by_one_value_differs_from_the_model_at_that_value",
   "status": "excluded",
   "reason": "holds the recorded vectors against the model: it is no scenario"

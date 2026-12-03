@@ -266,3 +266,39 @@ def test_every_section_of_the_text_carries_a_vector_or_a_mark():
     assert sections and named
     assert [section for section, marks in sections.items()
             if section not in held and not marks and section not in named] == []
+
+
+def test_a_refusal_carries_the_values_the_kit_records_for_its_code_and_no_other(monkeypatch):
+    """A refusal the driver observes holds the keys the kit records for its code, and no other: `plan_ended` carries
+    `state`, how the plan stopped waiting, and `closed` does not, though the model gives one with it. A replay compares
+    only the keys a vector lists, so this compares them whole.
+
+    Scenario: every committed vector that records a refusal `closed` or `plan_ended`, replayed through the recorder's
+    driver as the replay test does; the keys of each refusal the driver observes are compared with those the vector
+    recorded at that step (§5, §8.1, §13; `docs/kit.md`: a refusal's code and, where §5 and §8.1 ask for them, its
+    values).
+
+    Expected behavior:
+    - there are such vectors of both codes;
+    - at every step of each, the refusal observed holds exactly the keys recorded.
+    """
+    from record import driver
+    real, observed = driver.step, []
+
+    def step(w, s):
+        w2, seen = real(w, s)
+        observed.append(sorted(seen.get("refusal", {})))
+        return w2, seen
+    monkeypatch.setattr(driver, "step", step)
+    codes, differ = set(), []
+    for name, lines in vectors().items():
+        refusals = [line["expect"].get("refusal", {}) for line in lines[1:]]
+        held = {r.get("code") for r in refusals} & {"closed", "plan_ended"}
+        if not held:
+            continue
+        codes |= held
+        observed.clear()
+        check.vector(lines)
+        if observed != [sorted(r) for r in refusals]:
+            differ.append(name)
+    assert (codes, differ) == ({"closed", "plan_ended"}, [])
