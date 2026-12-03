@@ -13,7 +13,7 @@ use serde_json::Value;
 use crate::affected::{Scope, scope};
 use crate::context::Context;
 use crate::map::workspace::{self, Section};
-use crate::stage::tool::cargo_as_given;
+use crate::stage::tool::description;
 use crate::system::System;
 
 /// The kinds of target that `cargo test --doc` tests. A crate with none of
@@ -54,8 +54,7 @@ impl Graph {
         if !matches!(scope(context), Scope::Crates(_)) {
             return Self::Unread;
         }
-        let invocation =
-            cargo_as_given(context, &["metadata", "--format-version", "1", "--no-deps"]);
+        let invocation = description(context);
         match system.run(&invocation) {
             Ok(output) if output.succeeded() => Self::from_metadata(&output.stdout, &context.root)
                 .unwrap_or_else(|why| Self::Unknown(format!("`cargo metadata` printed {why}."))),

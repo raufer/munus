@@ -45,7 +45,7 @@ use crate::context::{Change, Context};
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::map::judge::Placed;
 use crate::map::workspace::Member;
-use crate::stage::tool::{CARGO_INSTALL, Tool, cargo_as_given};
+use crate::stage::tool::{CARGO_INSTALL, Tool, description};
 use crate::stage::{Decision, Kind, Stage};
 use crate::system::System;
 
@@ -155,8 +155,7 @@ struct Workspace {
 impl Workspace {
     /// Reads the members from cargo, the entries of `members`, and the disk.
     fn read(context: &Context, system: &dyn System) -> Result<Self, Outcome> {
-        let invocation =
-            cargo_as_given(context, &["metadata", "--format-version", "1", "--no-deps"]);
+        let invocation = description(context);
         let output = Tool::new("cargo", CARGO_INSTALL).launch(system, &invocation)?;
         let fix = "Run `cargo metadata --format-version 1 --no-deps` alone, and correct the manifest that it names.";
         if !output.succeeded() {
