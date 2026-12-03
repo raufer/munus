@@ -68,7 +68,8 @@ pub struct Expect {
 pub struct Refusal {
     /// The code (§8.1).
     pub code: String,
-    /// The rule, the nearest names, what an id holds, what is left, a full seat's holders.
+    /// The rule, the nearest names, what an id holds, what is left, a full seat's holders, how a plan stopped
+    /// waiting.
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }

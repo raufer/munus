@@ -541,6 +541,8 @@ def step(w, s):
             ref["left"] = d["left"]
         if "holders" in d:
             ref["holders"] = list(d["holders"])
+        if r.code == "plan_ended" and "state" in d:     # §5: how the plan stopped waiting
+            ref["state"] = d["state"]
         after = getattr(r, "world", None) or w
         known = ids(after)
         new = [e for e in after.entries if (e["generation"], e["revision"]) > before]

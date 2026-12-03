@@ -92,7 +92,7 @@ A role's `declaration` holds §3.2's fields by their names. A `rule` that declar
 ```
 
 - **`outcome`**: for an act, `admitted`, `gated` or `refused`; for any other step, `ok` or `refused`. A retry under an id the act already used makes no entry, and its outcome is the one recorded with the first (§8.1).
-- **`refusal`**: `{"code": c}`, and where §8.1 asks for them, `nearest`, `recorded`, `left` and `holders`, and `rule`, the guard that refused it, by its name in §6.7.
+- **`refusal`**: `{"code": c}`, and where §5 and §8.1 ask for them, `nearest`, `recorded`, `left`, `holders` and, for `plan_ended`, `state`: how the plan stopped waiting, `passed`, `expired` or the code it ended with, and `rule`, the guard that refused it, by its name in §6.7.
 - **`receipt`**: what an act answers its author, as §13's table gives it; `{"accepted": true|false}` for a `resource` step.
 - **`entries`**: every entry the step appended, in order. After a `restore`, that is the restore's own entry and the end of each hold it ended.
 - **`reads`**: the reads whose answer is new or has changed after this step.

@@ -120,12 +120,16 @@ def send(w, principal, as_seat, to, content, wake=False, budget=None, plan=False
     if capacity is not None:
         kw["capacity"] = capacity
     g = GR.check(w, principal, as_seat, grant) if grant is not None else None
-    if plan:
+    if plan:                                           # §5: a plan to one seat is a plan of a selection of that seat
         seats = [to] if isinstance(to, tuple) and len(to) == 2 and isinstance(to[0], str) else list(to)
         own = {k: kw[k] for k in ("turn", "parent", "expires") if k in kw}   # the plan's own, read when it is made
         # §5: a plan of a selection keeps the whole of what the selection states; `asserted` is the identity seam's
-        stated = {k: v for k, v in kw.items() if k not in own and k != "asserted"} if isinstance(to, list) else {}
-        return T.plan_send(w, principal, as_seat, seats, content, budget=budget, **own, **stated)
+        stated = {k: v for k, v in kw.items() if k not in own and k != "asserted"}
+        w, made = T.plan_send(w, principal, as_seat, seats, content, budget=budget, grant=grant, **own, **stated)
+        if g is not None:                              # §10: its entry records for whom; its act keeps its grant
+            GR.made_for(w, g, grant, next(e for e in reversed(w.entries) if e["author"] != "plane"),
+                        w.plans[(as_seat, made["plan"])]["gid"])
+        return w, made
     if isinstance(to, list):                           # §6.4: a selection says something; §10: for whom, as any send
         w, ref = T.send_each(w, principal, as_seat, to, content, budget=budget,
                              clause=_judged_clause(w) if grant is None else None, **kw)
@@ -148,8 +152,9 @@ def send(w, principal, as_seat, to, content, wake=False, budget=None, plan=False
 
 @_with_id
 def apply(w, principal, as_seat, digest):
-    """`apply`: its author's own pass of a plan (§5)."""
-    return T.apply_plan(_as(w, principal, as_seat), principal, as_seat, digest)
+    """`apply`: its author's own pass of a plan (§5), made in the capacity the plan was made in, a grant among them."""
+    capacity = T.plan_capacity(w, principal, as_seat, digest)
+    return T.apply_plan(_as(w, principal, as_seat, capacity), principal, as_seat, digest)
 
 
 @_with_id

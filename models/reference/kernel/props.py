@@ -109,7 +109,25 @@ def check(w):
     for b in w.bindings.values():
         if not b["eligible"]:
             bad.append("P14 eligibility: %s holds %s without being eligible" % (b["principal"], b["role"]))
-    return bad + conservation(w)
+    return bad + conservation(w) + for_whom(w)
+
+
+def for_whom(w):
+    """§1.1: an entry declares `[for, <grantor>]`, once and last, its grant's grantor, exactly when its capacity is a
+    grant: every entry made under a grant, and no other entry."""
+    bad = []
+    powers = getattr(w, "powers", {})
+    for e in w.entries:
+        cap = e["author"].get("capacity") if isinstance(e["author"], dict) else None
+        fors = [d for d in e["declared"] if isinstance(d, list) and len(d) == 2 and d[0] == "for"]
+        if isinstance(cap, str) and cap in powers:
+            if len(fors) != 1 or e["declared"][-1] != ["for", powers[cap]["grantor"]]:
+                bad.append("§1.1 for whom: the %s at revision %d, under grant %s, declares %r"
+                           % (e["act"], e["revision"], cap, fors))
+        elif fors:
+            bad.append("§1.1 for whom: the %s at revision %d, in capacity %r, declares %r"
+                       % (e["act"], e["revision"], cap, fors))
+    return bad
 
 
 GATED_STATES = ("waiting", "passing", "passed", "expired", "ended")

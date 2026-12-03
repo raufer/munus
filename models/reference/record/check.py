@@ -4,10 +4,12 @@
 It compares as `docs/kit.md` says a replay compares: a name binds at first sight to the value at its place, and must
 stand for that one value after; an object in an expectation lists the keys compared; a list is compared item by item;
 numbers are the same when equal. Every read stated so far is asked again after every step. The first difference is a
-`Mismatch`, with the step and the observation where it was found.
+`Mismatch`, with the step and the observation where it was found. After every step, the model's state holds §1.1's
+law on for whom an entry is made, or that too is a `Mismatch`.
 """
 import json
 
+from kernel import props
 from record import driver
 
 
@@ -76,6 +78,9 @@ def vector(lines):
         where = "step %d" % line["step"]
         given = {k: v for k, v in line.items() if k not in ("step", "expect")}
         state, seen = driver.step(state, names.put(given, where))
+        broken = props.for_whom(state)
+        if broken:
+            raise Mismatch("%s: %s" % (where, broken[0]))
         wanted = line["expect"]
         names.match(wanted["outcome"], seen.get("outcome"), where + " outcome")
         for part in ("refusal", "receipt"):
