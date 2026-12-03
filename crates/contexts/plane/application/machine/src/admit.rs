@@ -101,7 +101,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             }
             match self.store.commit(step).await {
                 Ok(Commit::Landed(at)) => Some(at),
-                Ok(Commit::Moved(_)) => return Err(Halt::Moved),
+                // A commit refused as behind in time is moved too: the store's time never runs
+                // back, so an entry later than this decision's time was landed by another writer,
+                // before the first read pinned the head after it.
+                Ok(Commit::Moved(_)) | Err(Error::TimeBehind) => return Err(Halt::Moved),
                 Err(Error::Unavailable) => {
                     return Err(Halt::Failed(Failed::Unsure(Error::Unavailable)));
                 }

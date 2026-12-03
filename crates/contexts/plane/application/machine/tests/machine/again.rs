@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An act decided again from the store's time, where another writer moved what it was decided
-//! on: a read at a moved head, an advance of the anchor that another writer passed; and an act
-//! that stops, where the store is not the one the anchor vouches for: restored under another
-//! era, or a space the anchor holds no generation of.
+//! on: a read at a moved head, a writer between the time and the first read, an advance of the
+//! anchor that another writer passed; an advance the anchor refuses otherwise, which fails; and
+//! an act that stops, where the store is not the one the anchor vouches for: restored under
+//! another era, or a space the anchor holds no generation of.
 
 use kernel::project::Thing;
 use kernel::shape::ledger::{Id, Time};
 use kernel::shape::machine::Referred;
 use munus_machine::{Admission, Failed};
+use store::Error;
 
 use crate::moving::Point;
 use crate::space::{World, agent, answered, declare, lines, made, principal, register, send};
@@ -43,6 +45,39 @@ fn a_read_at_a_moved_head_decides_again_at_the_time_after_it() {
     let another = world.another();
     let hand = world.hand();
     world.machine.store().arm(Point::Read(1), move || {
+        hand(200);
+        let take = made("cy", None, "cy's take", register("cy"));
+        assert!(matches!(
+            answered(another.admit(&principal("cy"), &take, b"")),
+            Ok(Admission::Landed { .. })
+        ));
+    });
+
+    let sent = world.act("ana", Some(agent("ana")), send(agent("bo"), "status?"));
+
+    let Ok(Admission::Landed { verdict, .. }) = sent else {
+        panic!("not landed: {sent:?}");
+    };
+    let entry = verdict.act.unwrap();
+    assert_eq!((entry.revision.0, entry.time), (5, Time(200)));
+}
+
+/// A writer that lands between the store's time and the first read decides the act again: the
+/// first read pins the head after its entry, so the commit at the older time is refused as
+/// behind, which only a later writer causes, since the store's time never runs back.
+///
+/// Scenario: at 100, as `ana` sends `status?` to `agent/bo`, another machine, at 200, commits
+/// `cy`'s take of `agent/cy` after her time is read and before her conversation's first read.
+///
+/// Expected behavior:
+/// - the send lands, after the take, and its entry records the time 200.
+#[test]
+fn a_writer_between_the_time_and_the_first_read_decides_again() {
+    let mut world = seated("between");
+    world.at(100);
+    let another = world.another();
+    let hand = world.hand();
+    world.machine.store().arm(Point::Read(0), move || {
         hand(200);
         let take = made("cy", None, "cy's take", register("cy"));
         assert!(matches!(
@@ -98,6 +133,27 @@ fn an_advance_another_writer_passed_decides_again() {
         ),
         (Ok(5), Some(Referred::One(Id("task-2".to_owned()))))
     );
+}
+
+/// An advance the anchor refuses for any reason but another writer's fails as the store's
+/// refusal, and commits nothing: only an advance another writer passed decides again.
+///
+/// Scenario: the anchor is armed to refuse the next advance as unavailable; then `ana` sends
+/// `status?` to `agent/bo`.
+///
+/// Expected behavior:
+/// - the send fails as the store's refusal, unavailable;
+/// - the ledger reads as before.
+#[test]
+fn an_advance_the_anchor_refuses_otherwise_fails_as_the_store_s() {
+    let mut world = seated("refusing");
+    let before = world.ledger();
+    world.anchor().refuse(Error::Unavailable);
+
+    let sent = world.act("ana", Some(agent("ana")), send(agent("bo"), "status?"));
+
+    assert_eq!(sent, Err(Failed::Store(Error::Unavailable)));
+    assert_eq!(world.ledger(), before);
 }
 
 /// A store restored under another era than the anchor's stops each act and each read as not
