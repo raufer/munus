@@ -3,8 +3,8 @@
 import pytest
 
 from kernel import grants as G, holds as H, surface as S
-from kernel.entry import stated
-from kernel.props import check
+from kernel.entry import brief, stated
+from kernel.props import check, for_whom
 from kernel.world import Refused, World
 from seats import seat_of
 
@@ -51,3 +51,99 @@ def test_a_gate_that_asks_for_the_grantor_takes_her_yes_and_nobody_elses():
     assert code(G.approve, w, "bo", gid, witness="grantor") == "not_the_grantor"
     w = G.approve(w, "ana", gid, witness="grantor")
     assert w.gated[gid]["state"] == "passed"
+
+
+# ---- a plan under a grant, and for whom an entry is made (§1.1, §5, §10) ----
+def test_a_plan_under_a_grant_is_read_again_at_its_pass_and_applied_in_the_grant():
+    """A plan of a send under a grant keeps its grant: the grant is read again at its pass, and one revoked by then ends
+    the plan `capacity_gone`; with the grant live, its apply is made in the grant and records for whom; and a plan to
+    one seat under a grant expires at the deadline it states.
+
+    Scenario: ana granted eli `send`; eli, as `agent/eli` under that grant, plans a send to `agent/run` and `agent/bo`.
+    From that state ana revokes the grant and eli applies the plan, and, apart, eli applies it with the grant live.
+    From the first state eli plans a send to `agent/run` alone under the grant, stating a deadline of 500 (§5: at the
+    pass the plane reads again the capacity the act was made in, a hold or a grant, and one that has ended ends the act
+    `capacity_gone`; its tasks open in its author's `send`, in that capacity; §1.1: an entry under a grant declares
+    last for whom it is made; §10).
+
+    Expected behavior:
+    - applied after the revoke, the plan opens nothing, and records the plane's end of it, stating `capacity_gone`;
+    - applied with the grant live, it records one entry, its `send`, by eli as `agent/eli` in the grant's capacity,
+      declaring last `[for, ana]`;
+    - the plan to `agent/run` alone reads as expiring at 500.
+    """
+    w, g = space()
+    planned, plan = S.send(w, "eli", ELI, [RUN, ("agent", "bo")], "for Ana", plan=True, grant=g)
+    (gid,) = planned.gated                               # the plan is the space's one gated act
+    revoked = S.revoke(planned, "ana", g, as_seat=("agent", "ana"))
+    ended, opened = S.apply(revoked, "eli", ELI, plan["plan"])
+    assert (opened, [brief(e) for e in ended.entries[len(revoked.entries):]]) == (None, [("end", gid, "capacity_gone")])
+    applied, _ = S.apply(planned, "eli", ELI, plan["plan"])
+    (sent,) = applied.entries[len(planned.entries):]
+    assert (sent["act"], sent["author"], sent["declared"][-1]) == \
+        ("send", dict(principal="eli", seat=ELI, capacity=g), ["for", "ana"])
+    late, _ = S.send(w, "eli", ELI, RUN, "by 500", plan=True, grant=g, deadline=500)
+    (one,) = late.gated
+    assert S.read(late, {"gated": one})["expires"] == 500
+
+
+def test_a_plan_under_a_revoked_grant_or_one_not_given_for_it_is_refused_when_it_is_made():
+    """A plan of a send under a grant is looked up when it is made, as the send made at once is: under a revoked grant it
+    is refused `grant_ended`; under a grant given to another, or not given for `send`, `not_granted`; and it records
+    nothing.
+
+    Scenario: ana granted eli `send`. From that state: ana revokes it; ana grants bo `send`; ana grants eli `ask`. In
+    each, eli, as `agent/eli`, plans a send to `agent/run` under the grant revoked, bo's, and the one for `ask`
+    (§8.1: a plan of a send is refused at its first refusal among the checks made when it is made, its capacity among
+    them; §10).
+
+    Expected behavior:
+    - the plans are refused `grant_ended`, `not_granted` and `not_granted`, each leaving no entry and no gated act.
+    """
+    w, g = space()
+    revoked = S.revoke(w, "ana", g, as_seat=("agent", "ana"))
+    to_bo, for_bo = S.grant(w, "ana", "bo", {"send"}, as_seat=("agent", "ana"))
+    to_ask, for_ask = S.grant(w, "ana", "eli", {"ask"}, as_seat=("agent", "ana"))
+    met = []
+    for at, grant in ((revoked, g), (to_bo, for_bo), (to_ask, for_ask)):
+        with pytest.raises(Refused) as r:
+            S.send(at, "eli", ELI, [RUN], "for Ana", plan=True, grant=grant)
+        met.append((r.value.code, (r.value.world or at).entries == at.entries, len((r.value.world or at).gated)))
+    assert met == [("grant_ended", True, 0), ("not_granted", True, 0), ("not_granted", True, 0)]
+
+
+def test_an_entry_declares_for_whom_exactly_when_its_capacity_is_a_grant():
+    """An entry declares `[for, <grantor>]`, once and last, exactly when its capacity is a grant: the `send` at a gated
+    act's pass, a plan's entry and its apply's `send` among them; an entry in a hold's capacity does not; and the law
+    that says so finds an entry that breaks it either way.
+
+    Scenario: ana granted eli `send`, and `lock` is declared, eli holding `lock/x` as `agent/eli`. From that state:
+    eli, under the grant, sends `agent/run` a message gated on bo's approval, and bo approves it; eli, under the grant,
+    plans a send to `agent/run` and applies it; eli, in the hold's capacity, plans a send to `agent/run` and applies it
+    (§1.1: last, exactly when its capacity is a grant, `[for, <grantor>]`, and no other entry; §5; §10).
+
+    Expected behavior:
+    - the `send` at the gated act's pass, the plan's entry and the apply's `send` under the grant each declare last
+      `[for, ana]`, and once;
+    - the apply's `send` in the hold's capacity declares no `[for]`;
+    - the law holds of each state; it fails where the apply's `[for]` is taken off the entry under the grant, and where
+      `[for, ana]` is put on the entry in the hold's capacity.
+    """
+    w, g = space()
+    w = S.rule(w, "owner", "role", "lock", eligible="any")
+    w, hold = S.take(w, "eli", "lock", "x", as_seat=ELI)
+    gated, gid = S.send(w, "eli", ELI, RUN, "for Ana", grant=g, gate=("approval", {"bo"}))
+    passed = S.witness(gated, "bo", ("agent", "bo"), gid)
+    planned, plan = S.send(w, "eli", ELI, [RUN], "planned for Ana", plan=True, grant=g)
+    applied, _ = S.apply(planned, "eli", ELI, plan["plan"])
+    in_hold, held = S.send(w, "eli", ELI, [RUN], "from the lock", plan=True, capacity=hold)
+    in_hold, _ = S.apply(in_hold, "eli", ELI, held["plan"])
+    made = [e for e in passed.entries[len(gated.entries):] if e["act"] == "send"] + [planned.entries[-1]] + \
+        applied.entries[len(planned.entries):]
+    assert [(e["act"], e["declared"][-1], sum(d[0] == "for" for d in e["declared"] if isinstance(d, list)))
+            for e in made] == [("send", ["for", "ana"], 1)] * 3
+    assert [d for d in in_hold.entries[-1]["declared"] if isinstance(d, list) and d[:1] == ["for"]] == []
+    assert [for_whom(x) for x in (passed, applied, in_hold)] == [[], [], []]
+    applied.entries[-1]["declared"].pop()
+    in_hold.entries[-1]["declared"].append(["for", "ana"])
+    assert [len(for_whom(x)) for x in (applied, in_hold)] == [1, 1]
