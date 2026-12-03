@@ -112,7 +112,7 @@ fn f(written: &[u8]) -> Fact {
                     name: Name("m".to_owned()),
                 },
                 group: vec![Grouped::Party(Party::Seat(seat("agent", "p")))],
-                once: Id("f".to_owned()),
+                once: Id("o".to_owned()),
                 since: Time(10),
             }],
         },
@@ -243,7 +243,7 @@ fn carried() -> Vec<Record> {
                 text("f"),
                 text("m"),
                 text("1*party(seat(1:a5:agent1:p))"),
-                text("f"),
+                text("o"),
                 n(10),
             ],
         ),
@@ -269,7 +269,7 @@ fn carried() -> Vec<Record> {
 ///   covers, the amount with its step, place, group and time, the seat's head at 2, the signal,
 ///   the count, the last time and the cursor, then both items served to `p` at their places 1 and
 ///   2, the work under `h` at 20, each region `f` was keyed at, by its exact kept form, and the
-///   group it counts in, since 10;
+///   group it counts in, with the id `o` it counts once there, since 10;
 /// - the import gives the head (1, 2), and the new store's export is the first's, byte for byte,
 ///   so the import wrote every field as the export holds it.
 #[test]
