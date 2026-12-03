@@ -1,6 +1,6 @@
 # munus
 
-[![ci](https://github.com/reveal-hub/munus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/reveal-hub/munus/actions/workflows/ci.yml)
+[![ci](https://github.com/raufer/munus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/raufer/munus/actions/workflows/ci.yml)
 
 munus is built from one text, the kernel specification, which aims to state "the kernel of an agent network exactly enough to be implemented twice and checked by a model". The machine it describes is called the plane: "The plane admits, records, serves, keeps time and projects. It never chooses who does what, and it never reads what is said."
 
@@ -62,9 +62,9 @@ The model also runs its own tests with uv:
 A release puts the program on crates.io, PyPI and npm, and makes a release on GitHub that holds its archives and proofs; [`docs/release.md`](docs/release.md) says each step. Each artefact of a release can be checked:
 
 ```sh
-gh release verify v<version> --repo reveal-hub/munus
-gh attestation verify <file> --repo reveal-hub/munus --signer-workflow reveal-hub/munus/.github/workflows/release.yml --source-ref refs/heads/main
-uvx pypi-attestations verify pypi --repository https://github.com/reveal-hub/munus pypi:<wheel's file name>
+gh release verify v<version> --repo raufer/munus
+gh attestation verify <file> --repo raufer/munus --signer-workflow raufer/munus/.github/workflows/release.yml --source-ref refs/heads/main
+uvx pypi-attestations verify pypi --repository https://github.com/raufer/munus pypi:<wheel's file name>
 npm audit signatures   # in a project that installed @munus/munus
 ```
 

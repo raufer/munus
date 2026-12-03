@@ -144,7 +144,7 @@ It shows the version, the commit and every artefact's name and digest, asks befo
 
 The tag `v<version>` is made by the release App, never by a run's own token: an App of the organisation whose only work is this repository's version tags, installed on this repository alone with contents write and metadata read. `publish-github` runs at `contents: read`; its step `app` mints the App's token with `actions/create-github-app-token` (v3.3.0, pinned by commit), after the signed approval's check and before the step that makes the release, from the App's public client id, written in the workflow, and its key, `RELEASE_APP_PEM`, a secret of the environment `release` alone, which only a job bound to the environment reads, after its reviewer approves, from `main`. The token is asked for the repository's contents alone (`permission-contents: write`), is handed to the one step that makes the draft, attaches the assets and publishes it, which is when the tag is made, and is revoked when the job ends (`skip-token-revoke` left at its default); it lasts an hour at most. The run's own token does only the gate and the check of the bundles, both reads.
 
-A rule on `refs/tags/v*` (creation, update, deletion, non-fast-forward, the App its one bypass) is to let the App alone make a version tag. It is declared in the organisation's infrastructure, and the order is that it is switched on there, in a change of its own, once this line is on `main` and before the public day: before the first rehearsal, since a rehearsal runs only once the repository is public. Which state it is in is answered by the command of "Switching the rule on" (below), `gh api repos/reveal-hub/munus/rulesets/<id> --jq .enforcement`. The first rehearsal then runs with the rule on, and is what shows the key, the installation and the App's bypass at work, in one run; no publishing run comes before a rehearsal has passed. While the rule is off, a person or an administrator could still make a `v*` tag, though no job of the tree writes the repository's contents.
+A rule on `refs/tags/v*` (creation, update, deletion, non-fast-forward, the App its one bypass) is to let the App alone make a version tag. It is declared in the organisation's infrastructure, and the order is that it is switched on there, in a change of its own, once this line is on `main` and before the public day: before the first rehearsal, since a rehearsal runs only once the repository is public. Which state it is in is answered by the command of "Switching the rule on" (below), `gh api repos/raufer/munus/rulesets/<id> --jq .enforcement`. The first rehearsal then runs with the rule on, and is what shows the key, the installation and the App's bypass at work, in one run; no publishing run comes before a rehearsal has passed. While the rule is off, a person or an administrator could still make a `v*` tag, though no job of the tree writes the repository's contents.
 
 What a failure leaves, in `publish-github`, after the three registries:
 
@@ -159,7 +159,7 @@ What a failure leaves, in `publish-github`, after the three registries:
 
 **What a tag starts.** A tag or a release made with an App's token starts the workflows that its event starts, where one made with a run's own token starts none. Today a `v*` tag starts nothing in this repository: `ci.yml` is started by pull requests, by `push` held to `main`, on a schedule and by hand, and `release.yml` by hand alone. The stage holds it: no workflow is started by `push` that is not held to branches, by `create`, by `delete` or by `release`, and `TAG_STARTED` of `tools/xtask/src/release/workflows.rs` states none.
 
-**Switching the rule on**, in the organisation's change after this line is on `main`, before the first rehearsal: `gh api repos/reveal-hub/munus/rulesets/<id> --jq .enforcement` answers `active`, with the App the one bypass; the owner's own `gh api -X POST repos/reveal-hub/munus/git/refs -f ref=refs/tags/v0.0.0-check -f sha=<commit>` is refused as a rule's violation, and makes no tag; and the first rehearsal run, with the rule on, makes and deletes its tag.
+**Switching the rule on**, in the organisation's change after this line is on `main`, before the first rehearsal: `gh api repos/raufer/munus/rulesets/<id> --jq .enforcement` answers `active`, with the App the one bypass; the owner's own `gh api -X POST repos/raufer/munus/git/refs -f ref=refs/tags/v0.0.0-check -f sha=<commit>` is refused as a rule's violation, and makes no tag; and the first rehearsal run, with the rule on, makes and deletes its tag.
 
 Left out of the tag's line: the gate refusing unless the rule is on, which can come after the rule is on, in a change of its own; signed tags, since a tag GitHub makes is lightweight; a rehearsal in every run; the key's rotation, the owner's in the infrastructure. What stays a limit: the stage cannot see GitHub's settings (the rule's state, the App's grants, the environment's secrets), which the infrastructure and the check above hold; the action's commit is held by the record alone; a revocation that fails only warns; and an administrator who edits the rule can make a tag.
 
@@ -173,7 +173,7 @@ The repository's settings must hold:
 
 The maintainer's key is in `.github/allowed_signers` already ("The signed approval", above).
 
-In each registry, a trusted publisher names the repository `reveal-hub/munus`, the workflow's file `release.yml` and the environment `release`, all three. A trusted publisher is set on a project, a package or a crate that exists; one that does not exist yet gets its first version from a person, never by trusted publishing.
+In each registry, a trusted publisher names the repository `raufer/munus`, the workflow's file `release.yml` and the environment `release`, all three. A trusted publisher is set on a project, a package or a crate that exists; one that does not exist yet gets its first version from a person, never by trusted publishing.
 
 1. **PyPI.** The project `munus` exists (below). On the project's own publishing settings: a trusted publisher as above, and no pending one.
 2. **npm.** The organisation `@munus` exists, and no package (below). On the first release, each of the five packages is created by hand (below), since npm creates a package only from a person's sign-in, never by trusted publishing. Then, on each package's settings: a trusted publisher as above, and "Require two-factor authentication and disallow tokens", with publishing access left at staging only, so that every version waits for the maintainer's approval.
@@ -259,11 +259,11 @@ With the job `digests`, the summary also holds each artefact's SHA-256, which is
 The job `verify` runs each of these after a release, and a person can run them on any artefact:
 
 ```sh
-gh release verify v<version> --repo reveal-hub/munus
-gh attestation verify <file> --repo reveal-hub/munus \
-  --signer-workflow reveal-hub/munus/.github/workflows/release.yml \
+gh release verify v<version> --repo raufer/munus
+gh attestation verify <file> --repo raufer/munus \
+  --signer-workflow raufer/munus/.github/workflows/release.yml \
   --source-ref refs/heads/main
-uvx pypi-attestations verify pypi --repository https://github.com/reveal-hub/munus pypi:<wheel's file name>
+uvx pypi-attestations verify pypi --repository https://github.com/raufer/munus pypi:<wheel's file name>
 npm audit signatures   # in a project that installed @munus/munus
 ```
 

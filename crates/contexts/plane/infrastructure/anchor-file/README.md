@@ -4,4 +4,4 @@ The anchor of munus kept as a file: the era, each space's generation and highest
 
 It promises no stable interface: of munus's crates, only `munus-wire` and `munus-client`, which does not exist yet, do.
 
-The documentation is at <https://docs.rs/munus-anchor-file>, and the specification and the guides are in the repository, <https://github.com/reveal-hub/munus>.
+The documentation is at <https://docs.rs/munus-anchor-file>, and the specification and the guides are in the repository, <https://github.com/raufer/munus>.
