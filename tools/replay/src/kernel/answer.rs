@@ -12,6 +12,9 @@
 //! entry's, in the space's one generation. A selection's digest is the text of its seats in their
 //! order, which the kit compares as an id, by what it stands for.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use kernel::ledger;
 use kernel::saying;
 use kernel::seats::region::{covers, overlaps};
@@ -32,12 +35,70 @@ use crate::kernel::Kernel;
 /// question asked for, which the space's counts move past once the input is taken.
 pub type Handed = std::collections::BTreeMap<String, u32>;
 
+/// What the driver answered while someone listens: each question and its answer alone, in the
+/// order it answered them, kept beside a space and no part of it. A space made by
+/// [`crate::kernel::new`] listens to nothing; one given [`Heard::listening`] keeps what its
+/// clones are asked too, until [`Heard::take`] takes it.
+#[derive(Clone, Debug, Default)]
+pub struct Heard(Option<Rc<RefCell<Asked>>>);
+
+/// Each question the driver answered, with its answer alone, in its order.
+pub type Asked = Vec<(Question, Answers)>;
+
+impl Heard {
+    /// Listens from now on.
+    #[must_use]
+    pub fn listening() -> Self {
+        Self(Some(Rc::default()))
+    }
+
+    /// Takes what was heard since the last take, and listens on.
+    #[must_use]
+    pub fn take(&self) -> Asked {
+        self.0
+            .as_ref()
+            .map_or_else(Asked::new, |heard| heard.take())
+    }
+
+    /// Keeps `question` and its answer in `answers`, where it listens.
+    fn keep(&self, question: &Question, answers: &Answers) {
+        if let Some(heard) = &self.0 {
+            let mut alone = Answers::default();
+            alone.fill(question, answers);
+            heard.borrow_mut().push((question.clone(), alone));
+        }
+    }
+}
+
+/// Two spaces are the same whatever was heard of them: what is heard is no part of a space.
+impl PartialEq for Heard {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
 /// Answers `question` from `space` into `into`; `handed` keeps the ids made.
 ///
 /// # Errors
 ///
 /// A [`Fault`] for a question the kernel asks that the driver does not answer.
 pub fn answer(
+    space: &Kernel,
+    handed: &mut Handed,
+    question: &Question,
+    into: &mut Answers,
+) -> Result<(), Fault> {
+    answered(space, handed, question, into)?;
+    space.heard.keep(question, into);
+    Ok(())
+}
+
+/// Answers `question` from `space` into `into`, as [`answer`] does.
+///
+/// # Errors
+///
+/// As [`answer`].
+fn answered(
     space: &Kernel,
     handed: &mut Handed,
     question: &Question,
