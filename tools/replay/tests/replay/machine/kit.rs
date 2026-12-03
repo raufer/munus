@@ -294,7 +294,8 @@ fn the_journey_of_one_message_passes_through_the_machine() {
 /// those that pass.
 ///
 /// Expected behavior:
-/// - the file opens with its header, and then names, one a line;
+/// - the file opens with its header, and then names, one a line: no blank line, comment or
+///   second word among them;
 /// - its names are in order, none twice, each a vector of the floor that [`KNOWN`] does not name.
 #[test]
 fn the_machine_s_file_names_vectors_of_the_floor_in_order_under_its_header() {
@@ -313,15 +314,28 @@ fn the_machine_s_file_names_vectors_of_the_floor_in_order_under_its_header() {
         std::fs::write(root().join(MACHINE), written).unwrap();
     }
     let text = file(MACHINE);
-    let held: Vec<String> = floor::names(&text)
-        .into_iter()
-        .map(|(_, name)| name)
+    let held: Vec<String> = text
+        .strip_prefix(HEADER)
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
         .collect();
 
     let mut ordered = held.clone();
     ordered.sort();
     ordered.dedup();
     assert!(text.starts_with(HEADER), "{MACHINE} opens otherwise");
+    let unlike: Vec<&String> = held
+        .iter()
+        .filter(|line| {
+            line.starts_with('#') || line.split_whitespace().collect::<Vec<_>>() != [line.as_str()]
+        })
+        .collect();
+    assert_eq!(
+        unlike,
+        Vec::<&String>::new(),
+        "{MACHINE} holds a line that is no name"
+    );
     assert_eq!(held, ordered);
     let strays: Vec<&String> = held
         .iter()
