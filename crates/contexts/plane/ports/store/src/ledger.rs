@@ -20,6 +20,10 @@ use kernel::shape::turn::Served;
 
 use crate::{Era, Error};
 
+// The keys a fact is found by are the kernel's to decide (`kernel::ledger::keys`); the port keeps
+// them as the kernel gives them.
+pub use kernel::shape::ledger::{Counts, Keys};
+
 /// Names what a step asks of a store: a read by an index with the space's head, the store's
 /// time, and the one conditional commit.
 pub trait Ledger {
@@ -353,36 +357,6 @@ pub struct Fact {
     pub written: Vec<u8>,
     /// The keys it is found by.
     pub keys: Keys,
-}
-
-/// Holds the keys a fact is found by: its rows in the indexes by party, by overlap of regions
-/// and by due time.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
-pub struct Keys {
-    /// The parties its envelope names.
-    pub parties: Vec<Party>,
-    /// The regions it covers, where it is a hold.
-    pub regions: Vec<Region>,
-    /// When it next falls due, or none: the step makes, moves or removes the fact's one due
-    /// time by it, whatever signals moved it before.
-    pub due: Option<Time>,
-    /// Each group of a measure over live facts it counts in, in place of the ones before (§1.4).
-    pub counts: Vec<Counts>,
-}
-
-/// Names one group of a measure over live facts that a fact counts in, what it counts there once,
-/// and since when.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Counts {
-    /// The measure.
-    pub measure: Measure,
-    /// The values of the group it counts in, in the kernel's terms.
-    pub group: Vec<Grouped>,
-    /// The id counted once, whatever facts count it: a message, for its copies.
-    pub once: Id,
-    /// When it began to count, which a window holds or does not; where one fact states one id in
-    /// one group twice, the later.
-    pub since: Time,
 }
 
 /// Says what a commit did: landed at a head, or found what moved.
