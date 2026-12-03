@@ -366,11 +366,11 @@ fn a_refused_act_commits_what_fell_due_on_its_way() {
 ///
 /// Scenario: `cy`, who holds no seat, takes `agent/bo`, which `bo` holds, in his own name and as
 /// no seat; then the store is asked to count the same refusal again, under `cy` at `agent/bo` and
-/// under `cy` as the scope's owner.
+/// under `cy` acting with no seat (`Author::Owner`).
 ///
 /// Expected behavior:
 /// - the take is refused, counted once;
-/// - counted again under `cy` at `agent/bo` it is the second; under `cy` as owner, the first.
+/// - counted again under `cy` at `agent/bo` it is the second; under `cy` with no seat, the first.
 #[test]
 fn a_refusal_is_counted_under_the_author_the_kernel_names() {
     let mut world = seated("refused-by");

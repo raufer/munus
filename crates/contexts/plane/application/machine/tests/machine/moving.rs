@@ -3,7 +3,8 @@
 //! read after some reads (a read by an index, of a seat's head, of the holds begun, of a hold's
 //! work, or of a count), it runs what is armed (another machine's act on the same store), and
 //! then passes the call through. Every other call passes through as it is; and an anchor two
-//! machines share, which lets another writer in before an advance the same way.
+//! machines share, which lets another writer in before an advance the same way, or refuses the
+//! next advance with an error armed.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -199,6 +200,7 @@ type BeforeAdvance = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 pub struct Shared {
     anchor: Arc<MemoryAnchor>,
     before: BeforeAdvance,
+    refusing: Arc<Mutex<Option<Error>>>,
 }
 
 impl std::fmt::Debug for Shared {
@@ -211,6 +213,11 @@ impl Shared {
     /// Arms `writer` to run once, before the next advance.
     pub fn arm(&self, writer: impl FnOnce() + Send + 'static) {
         *self.before.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(writer));
+    }
+
+    /// Arms the next advance to be refused with `error`, moving nothing.
+    pub fn refuse(&self, error: Error) {
+        *self.refusing.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
     }
 }
 
@@ -228,7 +235,18 @@ impl Anchor for Shared {
         if let Some(writer) = armed {
             writer();
         }
-        self.anchor.advance(to)
+        let refused = self
+            .refusing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let anchor = Arc::clone(&self.anchor);
+        async move {
+            match refused {
+                Some(error) => Err(error),
+                None => anchor.advance(to).await,
+            }
+        }
     }
 
     fn record(
