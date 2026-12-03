@@ -30,7 +30,7 @@ grep -vc '^#' spec/passed.txt   # the vectors that the kernel passes
 ls spec/vectors | wc -l          # every vector of the kit
 ```
 
-What does not exist yet: no server runs the plane, and no program composes the kernel with a store; the program `munus` reaches neither, and the kernel is run by the replayer and the tests. No release has been made, and each registry holds at most a placeholder that keeps the name ([`docs/release.md`](docs/release.md), "What the registries hold before the first release").
+What does not exist yet: no server runs the plane. The machine composes the kernel with a store, admitting an act and making a read through it, but no program runs it: its tests run it on the embedded store, the program `munus` reaches neither, and the kernel is run by the replayer and the tests. No release has been made, and each registry holds at most a placeholder that keeps the name ([`docs/release.md`](docs/release.md), "What the registries hold before the first release").
 
 The crates that a release publishes, and which carry the program's version and which an internal `0.0.N` of their own, are listed in [`packaging/release.toml`](packaging/release.toml); [`docs/versioning.md`](docs/versioning.md) says what each number promises.
 
