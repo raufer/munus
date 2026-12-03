@@ -1,4 +1,4 @@
-The one copy of the public prose. It holds the kernel specification, version 6.
+The one copy of the public prose. It holds the kernel specification.
 A member outside the Rust workspace.
 
 ## Rules
