@@ -55,7 +55,7 @@ pub const WOKEN: [&str; 5] = [
 
 /// The aliases of cargo that `.cargo/config.toml` may hold, each with its
 /// one command: the tool's own, which `boms` runs as `cargo xtask`.
-const ALIASES: [(&str, &str); 1] = [("xtask", "run --quiet --package xtask --")];
+const ALIASES: [(&str, &str); 1] = [("xtask", "run --locked --quiet --package xtask --")];
 
 /// The one `.npmrc` the tree may hold, and the one setting it may make: the
 /// site's, which no stated job reads.

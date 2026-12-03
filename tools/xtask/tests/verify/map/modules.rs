@@ -119,8 +119,8 @@ fn a_parent_and_its_child_a_test_s_use_and_the_kernel_make_no_knot() {
 /// Expected behavior:
 /// - `verify --fast` exits 0;
 /// - `verify --fast` passes, and the stage `map` ran;
-/// - `cargo metadata` is read twice, for the context and the doc tests'
-///   graph, and never for the map's rules of the manifests.
+/// - `cargo metadata --no-deps` is read twice, for the context and the doc
+///   tests' graph, and never for the map's rules of the manifests.
 #[test]
 fn a_change_to_a_rust_file_alone_runs_the_modules_lint_and_reads_no_manifest_s_rule() {
     let fake = Fake::clean().in_git("M\0tools/xtask/src/lib.rs\0", "");
@@ -133,5 +133,9 @@ fn a_change_to_a_rust_file_alone_runs_the_modules_lint_and_reads_no_manifest_s_r
             .iter()
             .any(|line| line.starts_with("note: `map` ran in "))
     );
-    assert_eq!(fake.lines("cargo metadata").len(), 2);
+    assert_eq!(
+        fake.lines("cargo metadata --format-version 1 --no-deps")
+            .len(),
+        2
+    );
 }

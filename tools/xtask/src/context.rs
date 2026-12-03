@@ -159,6 +159,8 @@ impl Context {
     /// or prints what this program cannot read.
     pub fn load(system: &dyn System) -> Result<Self, ToolFailure> {
         let cargo = system.var("CARGO").unwrap_or_else(|| "cargo".to_owned());
+        // No `--locked`: with `--no-deps` cargo resolves nothing, so it would
+        // assert nothing (`stage::tool::description`).
         let invocation = Invocation::new(
             &cargo,
             &["metadata", "--format-version", "1", "--no-deps"],

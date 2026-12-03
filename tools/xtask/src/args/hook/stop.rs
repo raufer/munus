@@ -34,8 +34,10 @@
 //! - **No call to GitHub.** The next step is read from git alone ([`next`]).
 //!
 //! What it answers: `verify`'s exit decides. Findings (exit 1, and a finding
-//! printed) are one more round for the agent, every finding a line; any
-//! other exit but 0, the limit and a program that did not start are one
+//! printed) are one more round for the agent, every finding a line; so is
+//! cargo's stop at a `Cargo.lock` that does not fit (exit 101, and
+//! [`lockfile::STOPPED`]), which the change made: one round, as `PIN-002`.
+//! Any other exit but 0, the limit and a program that did not start are one
 //! line for the person, and the turn ends; a green tree with work to commit
 //! or to land is told so, once. A tree is remembered as judged only when
 //! `verify` answered that it is clean or has findings.
@@ -49,6 +51,7 @@ use std::time::Duration;
 use crate::change::checkout;
 use crate::changed::{self, Base, MAIN};
 use crate::context::Change;
+use crate::doctor::lockfile;
 use crate::finding::ToolFailure;
 use crate::system::{Ended, Invocation, Output, System};
 
@@ -166,6 +169,10 @@ fn judge(
         (Some(1), false) => (
             Reply::Agent(red(&findings, &failed)),
             Some(format!("red {}", findings.len())),
+        ),
+        (Some(101), _) if output.stderr.contains(lockfile::STOPPED) => (
+            Reply::Agent(red(&[&lockfile::found(&output.stderr).to_string()], &[])),
+            Some("red 1".to_owned()),
         ),
         (Some(_) | None, _) => {
             let why = if failed.is_empty() {
