@@ -29,7 +29,7 @@ mod copies;
 mod selection;
 
 /// ana's send to bo, under the id `s1`.
-fn send() -> munus_kernel::acts::Made {
+pub fn send() -> munus_kernel::acts::Made {
     made(
         "ana",
         Some(seat("agent", "ana")),

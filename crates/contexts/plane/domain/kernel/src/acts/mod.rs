@@ -168,7 +168,8 @@ impl Made {
     /// made as none, the principal at the seat it takes, in no capacity; and for any other act
     /// made as none, the principal acting with no seat (`Author::Owner`), whether or not it owns
     /// the scope. It names who acted, whether or not the act was admitted, and agrees with the
-    /// author of each entry the act's verdict records apart from the capacity.
+    /// author of the act's own entry apart from the capacity; what fell due on its way, and what
+    /// follows it, are the plane's.
     #[must_use]
     pub fn author(&self, principal: &Principal) -> Author {
         match (&self.seat, &self.stated) {
