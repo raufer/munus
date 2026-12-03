@@ -76,6 +76,8 @@ WALKERS = frozenset("tests/test_walk.py::" + name for name in (
     "test_a_step_whose_answer_made_a_message_no_entry_names_is_walked_as_a_send_s_is",
     "test_an_answer_naming_a_set_made_as_a_seat_its_author_does_not_attend_is_walked",
     "test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_walked_as_a_take_and_a_report_on_work_are",
+    "test_a_pass_of_the_courier_or_a_restore_that_ends_a_hold_is_walked",
+    "test_the_walk_gives_a_step_as_known_under_release_and_other_seat_alone",
 ))
 
 # Each test that is no scenario, with the reason the report gives for it.

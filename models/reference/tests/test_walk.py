@@ -688,3 +688,42 @@ def test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_walked_as_a_ta
     assert registered == ([None] * 5, [None] * 4)
     assert unleased == ([None] * 5, [None] * 4)
     assert present == ([None] * 5, [None] * 4)
+
+
+def test_a_pass_of_the_courier_or_a_restore_that_ends_a_hold_is_walked():
+    """A pass of the courier, or a restore, that ends a hold is given to the replayer as any step is, and never as known.
+
+    Scenario: `agent` declared with a term of 300 and p2's registration of `agent/k2`, 400 seconds later, when its
+    term has run out, and a pass of the courier; and, apart, `agent` with no term, p1's registration of `agent/k1`, a
+    backup, and a restore of it (§5, §8.2; §9, clause 4).
+
+    Expected behavior:
+    - the courier's pass ends p2's registration, and is not known;
+    - the restore ends p1's registration, and is not known.
+    """
+    courier, restore = {"do": "courier"}, {"do": "restore"}
+    late = state([rule("agent", {"scope": "key", "eligible": "any", "term": 300}), take("p2", "agent/k2"),
+                  {"do": "time", "advance": 400}])
+    backed = state([rule("agent", {"scope": "key", "eligible": "any"}), take("p1", "agent/k1"), {"do": "backup"}])
+
+    def ended(w, raw):
+        after, _ = DM.step(w, raw)
+        return [k for k, b in w.bindings.items() if b["live"] and not after.bindings[k]["live"]]
+
+    assert (ended(late, courier), WALK.known(late, courier)) == (list(late.bindings), None)
+    assert (ended(backed, restore), WALK.known(backed, restore)) == (list(backed.bindings), None)
+
+
+def test_the_walk_gives_a_step_as_known_under_release_and_other_seat_alone():
+    """The walk gives a step as known under two clauses alone, `RELEASE` and `OTHER_SEAT`, each of which a test here
+    shows firing.
+
+    Scenario: the module `record/walk.py`, and each of its names that holds a clause: a text that opens with the
+    section of the specification it rests on.
+
+    Expected behavior:
+    - the names that hold a clause are `RELEASE` and `OTHER_SEAT`, and no other.
+    """
+    clauses = {name for name, value in vars(WALK).items() if isinstance(value, str) and value.startswith("§")}
+
+    assert clauses == {"RELEASE", "OTHER_SEAT"}

@@ -7,7 +7,7 @@ it starts in `log`, and what silence does is declared. With the judging seat emp
 approval gate, held by the party that the seat's `vacant` names.
 """
 from .holds import acts_as, admitted, apply_due, attends
-from .tasks import _open, commit_send, judge_send, read_again, recorded_under
+from .tasks import _open, commit_send, judge_send, made_as_unless_retried, read_again
 from .world import PLANE
 
 # What a judged kind may never be read for: each of these would confer something, or choose somebody.
@@ -161,9 +161,7 @@ def override(w, principal, as_seat, kind, digest, passes, reason):
 def send(w, principal, as_seat, to, content, clause, **kw):
     """A send that a judged clause covers. Every other rule is judged first: the clause only adds a check."""
     w = w.clone()
-    if not recorded_under(w, principal, as_seat, kw.get("id")):   # §8.1: a retry first, then the seat, then step 4
-        attends(w, principal, as_seat)
-    apply_due(w, {("principal", principal)} | {x for x in (kw.get("about"), kw.get("capacity")) if x})
+    made_as_unless_retried(w, principal, as_seat, kw)   # §8.1: a retry first, then the seat, then step 4
     v = judge_send(w, principal, as_seat, to, content, **kw)
     if "known" in v:
         return admitted(w), commit_send(w, v)

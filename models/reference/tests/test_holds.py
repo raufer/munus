@@ -518,20 +518,23 @@ def test_an_interval_of_seats_is_over_numbers_up_to_its_last():
 def test_a_crossing_is_told_to_the_two_holders_alone():
     """A take that crosses another hold is told to the two holders and to no other seat.
 
-    Scenario: `charting` is an advisory claim, with no upper end to its places. bo's seat takes `charting/p1`, then
-    cy's seat takes it too (§3.2, §3.3 rule 6, §4.6).
+    Scenario: `charting` is an advisory claim, with no upper end to its places. ana's seat and di's take
+    `charting/p2`, so that each of their heads holds a crossing before the next; then bo's seat takes `charting/p1`,
+    and cy's seat takes it too (§3.2, §3.3 rule 6, §4.6).
 
     Expected behavior:
     - `agent/bo`'s head holds one `crossing`, naming cy's hold;
     - `agent/cy`'s head holds one `crossing`, naming bo's hold;
-    - `agent/ana`'s head holds nothing.
+    - `agent/ana`'s head holds its own crossing alone, naming di's hold, and nothing of bo's and cy's.
     """
-    w = S.rule(agents("ana", "bo", "cy"), "owner", "role", "charting", places=None, eligible="any")
+    w = S.rule(agents("ana", "bo", "cy", "di"), "owner", "role", "charting", places=None, eligible="any")
+    w, _ = S.take(w, "ana", "charting", "p2", as_seat=ANA)
+    w, dis = S.take(w, "di", "charting", "p2", as_seat=("agent", "di"))
     w, bos = S.take(w, "bo", "charting", "p1", as_seat=BO)
     w, cys = S.take(w, "cy", "charting", "p1", as_seat=CY)
     assert S.read(w, {"head": BO}) == [{"word": "crossing", "fact": cys}]
     assert S.read(w, {"head": CY}) == [{"word": "crossing", "fact": bos}]
-    assert S.read(w, {"head": ANA}) == []
+    assert S.read(w, {"head": ANA}) == [{"word": "crossing", "fact": dis}]
 
 
 def test_a_presence_leases_silence_reads_its_own_seat_and_no_other():

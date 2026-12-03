@@ -12,7 +12,7 @@ A member outside the Rust workspace. It imports nothing of the workspace, and no
 
 ## Map
 
-- `reference/`: a reference model of the kernel specification (version 6), by its author. It runs, through one surface, every rule that the text does not mark `[awaits the model]`, and it writes the text's generated tables (`reference/tables/`) and the conformance kit's vectors (`reference/record/`).
+- `reference/`: a reference model of the kernel specification, by its author. It runs, through one surface, every rule that the text does not mark `[awaits the model]`, and it writes the text's generated tables (`reference/tables/`) and the conformance kit's vectors (`reference/record/`).
 - `rebuild-1/`: an executable model of the kernel specification (draft 1), built from that text alone.
 - `rebuild-2/`: an executable model of the kernel of `SPEC.md` (version 2): a pure state machine, built from that text alone.
 

@@ -103,6 +103,14 @@ def recorded_under(w, principal, as_seat, id):
     return w.ids.get((principal, as_seat, id)) if id else None
 
 
+def made_as_unless_retried(w, principal, as_seat, kw):
+    """§8.1, steps 2 to 4, as a send with a budget or under a judged clause takes them: a retry under its id skips the
+    seat it is made as, and what has fallen due on its author's own chain and on what it names is recorded."""
+    if not recorded_under(w, principal, as_seat, kw.get("id")):
+        attends(w, principal, as_seat)
+    apply_due(w, {("principal", principal)} | {x for x in (kw.get("about"), kw.get("capacity")) if x})
+
+
 def _looked_up(w, seats):
     """§6.6, §8.1: the lookup of each address an act names, once and in the act's order. What is no seat names none
     (§4.7), and a seat of a role that is not declared is a lookup that missed, refused with the nearest declared
@@ -120,6 +128,14 @@ def _made_as(w, principal, as_seat, *named):
     them, is recorded first."""
     attends(w, principal, as_seat)
     apply_due(w, {("principal", principal)} | {x for x in named if x})
+
+
+def _made_as_attended(w, principal, as_seat, *named):
+    """§8.1, steps 3 and 4, as `_made_as` takes them, then the seat again: what fell due on the way may have ended the
+    registration by which its author attended it, and the act is then refused `not_holder`."""
+    _made_as(w, principal, as_seat, *named)
+    if not acts_as(w, principal, as_seat):
+        w.refuse("not_holder", seat=as_seat)
 
 
 def _in_capacity(w, capacity, as_seat):
@@ -551,9 +567,7 @@ def send_each(w, principal, as_seat, seats, content, line=None, deadline=None, d
     w = w.clone()
     passing = fixed is not _UNREAD                    # a plan's pass, which fixed its parent and turn when it was made
     named = None if passing else capacity             # the capacity this act itself names: none at a plan's pass
-    _made_as(w, principal, as_seat, named)            # §8.1 step 3, then step 4
-    if not acts_as(w, principal, as_seat):
-        w.refuse("not_holder", seat=as_seat)
+    _made_as_attended(w, principal, as_seat, named)   # §8.1 step 3, then step 4, then the seat again
     _looked_up(w, seats)                              # §8.1: the lookups, after the seat acted as
     _in_capacity(w, named, as_seat)
     if about is not None:                                # a joined message joins one task, and a selection opens many
@@ -631,9 +645,7 @@ def ask(w, principal, as_seat, to, content, expected, line, deadline=None, defau
         escalation=None, turn=None, budget=None):
     """An ask: no copies. Each member is told, any member may answer, and a line closes it."""
     w = w.clone()
-    _made_as(w, principal, as_seat)                   # §8.1 step 3, then step 4
-    if not acts_as(w, principal, as_seat):
-        w.refuse("not_holder", seat=as_seat)
+    _made_as_attended(w, principal, as_seat)          # §8.1 step 3, then step 4, then the seat again
     members = list(expected) + list(escalation or [])
     _seats_only(w, members)                           # §4.7: an expected set of seats, each once
     _each_once(w, members)
@@ -1190,9 +1202,7 @@ def plan_send(w, principal, as_seat, seats, content, turn=None, parent=None, bud
     capacity is a gated act's: what has fallen due on it is recorded and it is looked up when the plan is made, after
     its seat, and it is read again at its pass; and so is its expiry (§5)."""
     w = w.clone()
-    _made_as(w, principal, as_seat, shape.get("capacity"))   # §8.1 step 3, then step 4, as any send's making
-    if not acts_as(w, principal, as_seat):
-        w.refuse("not_holder", seat=as_seat)
+    _made_as_attended(w, principal, as_seat, shape.get("capacity"))   # §8.1 steps 3 and 4, as any send's making
     _in_capacity(w, shape.get("capacity"), as_seat)      # §8.1: a lookup, after the seat acted as
     cause = _parent(w, principal, as_seat, parent, turn, budget=bool(budget))   # §5, §10: read when made, not at its pass
     _repeats(w, as_seat, list(seats), (content, None))      # §8.1: the guards on messages, repeats first
@@ -1225,10 +1235,8 @@ def apply_plan(w, principal, as_seat, digest):
     if p is None or p["principal"] != principal:
         w.refuse("plan_digest", digest=digest)
     w = w.clone()
-    _made_as(w, principal, as_seat, p.get("gid"))     # §8.1 step 3 before step 4: an expiry due is not recorded for it
-    g = w.gated.get(p.get("gid"))
-    if not acts_as(w, principal, as_seat):
-        w.refuse("not_holder", seat=as_seat)          # the apply is its author's act, made as the seat (§8.1, step 3)
+    _made_as_attended(w, principal, as_seat, p.get("gid"))   # §8.1 step 3 before step 4: an expiry due is not
+    g = w.gated.get(p.get("gid"))                     # recorded for it; then the seat again, the apply its author's act
     if g is not None and g["state"] != "waiting":
         w.refuse("plan_ended", state=g["state"])     # expired or ended: what it held was released
     if g is not None and not read_again(w, g, p["gid"], repeats=False):   # §5: its capacity, as at any gated act's pass

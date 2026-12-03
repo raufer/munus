@@ -35,6 +35,7 @@ MODEL = os.path.dirname(HERE)
 sys.path[:] = [MODEL] + [p for p in sys.path if os.path.abspath(p or os.curdir) not in (HERE, MODEL)]
 
 from record import driver as DM  # noqa: E402
+from record.driver import NO_LINES  # noqa: E402
 from record import places as P  # noqa: E402
 from record import record as RC  # noqa: E402
 from kernel import holds as H  # noqa: E402
@@ -42,8 +43,6 @@ from kernel import holds as H  # noqa: E402
 PRINCIPALS = ("p1", "p2", "p3", "p4")
 CONTENTS = ("a", "b", "c")
 ROLES = ("review", "desk", "lock")
-NO_LINES = {"rate": None, "burst": None, "limit for a pair": None, "hops": None, "unattended": None, "gated": None,
-            "share": None}
 DRAWS = 8                                               # draws a walk may make for each step it keeps
 
 
@@ -137,12 +136,6 @@ OTHER_SEAT = ("§2: an act on a task at another agent's seat its principal atten
               "the text refuses and the model makes as the task's seat")
 # The acts on a task the walk draws, by the field that names the task.
 ON_A_TASK = {"take": "task", "answer": "to", "report": "task", "release": "task", "refuse": "task"}
-TERM = ("§5: a hold whose lease and term have both run out ends at the first of its ends, its term, where the model "
-        "ends it by its lease")
-CHAIN = ("§8.1, step 4, with §2: an act brings up to date its own chain and the holds that cover a place it would "
-         "take, where the model ends a hold of its author's principal outside them")
-REFUSED = ("§1.1: a refused act changes nothing, where the model answers it from the world an earlier act left "
-           "standing")
 
 
 def unapplied(w, raw):
@@ -167,8 +160,7 @@ def unapplied(w, raw):
 
 def attending(w, raw):
     """The live registrations by which an act's author attends the seat it acts as, the first link of its chain (§2).
-    Empty for an act that names no seat it acts as, which no act the walk draws on a task or a hold is: a guard, as
-    `in_reach` keeps one."""
+    Empty for an act that names no seat it acts as, which no act the walk draws on a task or a hold is: a guard."""
     acting = seat_of(raw.get("as"))
     if acting is None:
         return set()
@@ -199,33 +191,6 @@ def seat_of(text):
     return role, point
 
 
-def in_reach(w, raw, b):
-    """Whether the hold `b` is among what `raw` brings up to date by the text (§8.1, step 4, with §2): the fact it
-    names, by its id or as its capacity; its author's chain at the seat it acts as, the registration by which it attends
-    it, the binding that seat holds of the capacity it names, and the binding of the task's seat that an act of a task's
-    holder is made under; or a hold that covers the place a take would take."""
-    if b["id"] in (raw.get("hold"), raw.get("capacity")) or b["id"] in bound(w, raw):
-        return True
-    acting = seat_of(raw.get("as"))
-    if acting is not None and acting[0] in w.roles:
-        role, point = acting
-
-        def registers(x):
-            return (x["holder"] == raw.get("by") and x["role"] == role
-                    and H.covers(w.roles[role]["match"], x["region"], point))
-        if registers(b):
-            return True
-        lent = seat_of(raw.get("capacity"))
-        if (lent is not None and b["holder"] == acting and b["role"] == lent[0] and lent[0] in w.roles
-                and H.covers(w.roles[lent[0]]["match"], b["region"], lent[1])
-                and any(x["live"] and registers(x) for x in w.bindings.values())):
-            return True
-    place = seat_of(raw.get("seat")) if raw.get("act") == "take" else None
-    if place is not None and b["role"] == place[0] and place[0] in w.roles:
-        return H.overlaps(w.roles[place[0]]["match"], b["region"], place[1])
-    return False
-
-
 def known(w, raw):
     """The clause by which an implementation that keeps to the text answers `raw` otherwise than this model, or none."""
     t = w.tasks.get(raw.get(ON_A_TASK.get(raw.get("act"), ""))) if raw.get("do") == "act" else None
@@ -242,23 +207,6 @@ def known(w, raw):
             return None
         if any(effect.get("id") in named for entry in swept["entries"] for effect in entry.get("effects", [])):
             return RELEASE
-    if raw.get("do") == "time":
-        return None
-    try:
-        after, observed = DM.step(w, raw)
-    except Exception:                                   # nothing the step could do here
-        return None
-    if observed.get("outcome") == "refused" and len(after.entries) < len(w.entries):
-        return REFUSED
-    for bid, b in w.bindings.items():
-        d, ended = w.roles[b["role"]], after.bindings.get(bid)
-        if (b["live"] and ended is not None and not ended["live"] and ended["how"] == "lapsed"
-                and d.get("term") is not None and b["began"] + d["term"] < ended["ended_at"]):
-            return TERM
-    for bid, b in w.bindings.items():
-        ended = after.bindings.get(bid)
-        if b["live"] and ended is not None and not ended["live"] and not in_reach(w, raw, b):
-            return CHAIN
     return None
 
 

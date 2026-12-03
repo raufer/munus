@@ -1894,7 +1894,7 @@
   "test": "tests/test_holds.py::test_a_crossing_is_told_to_the_two_holders_alone",
   "status": "recorded",
   "vectors": {
-   "test_holds__test_a_crossing_is_told_to_the_two_holders_alone": 7
+   "test_holds__test_a_crossing_is_told_to_the_two_holders_alone": 10
   }
  },
  {
@@ -7358,6 +7358,11 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
+  "test": "tests/test_walk.py::test_a_pass_of_the_courier_or_a_restore_that_ends_a_hold_is_walked",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
   "test": "tests/test_walk.py::test_a_read_named_unread_is_never_stated_again",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
@@ -7444,6 +7449,11 @@
  },
  {
   "test": "tests/test_walk.py::test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_walked_as_a_take_and_a_report_on_work_are",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
+  "test": "tests/test_walk.py::test_the_walk_gives_a_step_as_known_under_release_and_other_seat_alone",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },

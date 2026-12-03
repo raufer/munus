@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["specification", "kit"]
+text = "The specification says that a take does not spend the offer it read (§3.3, rule 1), and that it is version 6 with version 7's changes being brought in; in the conformance kit the vector of a crossing told to its two holders alone reads a third agent's head (§3.3, rule 6)."
