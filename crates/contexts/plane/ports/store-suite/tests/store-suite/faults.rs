@@ -289,3 +289,26 @@ fn the_wrapper_passes_the_read_of_the_work_under_a_hold_through_to_its_store() {
     assert_eq!(answer, Err(Error::NotBuilt));
     assert_eq!(asked(&calls), ["worked"]);
 }
+
+/// The wrapper passes the read of a measure over live facts through to its store, though the port
+/// gives that call a default.
+///
+/// Scenario: a store that has built nothing, behind the wrapper with no point armed, asked for one
+/// group of a measure over live facts; the port's default answers `NotBuilt` too, so only the calls
+/// the store was asked tell the two apart (§1.4).
+///
+/// Expected behavior:
+/// - the read answers the store's `NotBuilt`;
+/// - the store was asked `counted`, once, and nothing else.
+#[test]
+fn the_wrapper_passes_the_read_of_a_measure_over_live_facts_through_to_its_store() {
+    let (faults, calls) = wrapped(&[]);
+    let measure = Measure {
+        name: Name("unattended".to_owned()),
+    };
+
+    let answer = ready(faults.counted(&space(), (&measure, &[]), None, Time(1), None));
+
+    assert_eq!(answer, Err(Error::NotBuilt));
+    assert_eq!(asked(&calls), ["counted"]);
+}

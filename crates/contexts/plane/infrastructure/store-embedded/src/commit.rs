@@ -9,7 +9,7 @@
 //! expects; each signal the step rests on, every changed one named in the step's order; then the
 //! step's form, one check at a time over the whole step: an entry, each entry next, no time
 //! behind, no id recorded (§9, clauses 2, 3 and 9). Then it writes the entries and their content,
-//! the facts with their due times, their rows by party and what each covers (`cover`), what the
+//! the facts with their due times, their rows by party and what each covers (`cover`), what each counts in, what the
 //! step adds to each measure, what it serves to each seat's head, the work under a hold it is,
 //! which moves the hold's due time, the regions its facts are first keyed at, and last the space's
 //! head, and commits. The bound, the rows a fact covers, the head as a store keeps it and the checks of the
@@ -196,9 +196,42 @@ fn write(
     }
     facts(commit, step, revision, regions)?;
     appended(commit, step, revision, time)?;
+    counted(commit, step)?;
     served(commit, step)?;
     worked(commit, step, revision)?;
     begun(commit, step)
+}
+
+/// Writes what each fact of the step counts in, in place of what it counted in before.
+fn counted(commit: &Transaction<'_>, step: &Step) -> Result<(), Error> {
+    let space = keys::space(&step.space);
+    let mut cleared = commit
+        .prepare("DELETE FROM counted WHERE space = ?1 AND fact = ?2")
+        .map_err(fault)?;
+    let mut counts = commit
+        .prepare(
+            "INSERT INTO counted (space, measure, grouped, fact, once, since)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (space, measure, grouped, fact, once)
+             DO UPDATE SET since = max(since, excluded.since)",
+        )
+        .map_err(fault)?;
+    for fact in &step.facts {
+        cleared.execute(params![space, fact.id.0]).map_err(fault)?;
+        for each in &fact.keys.counts {
+            counts
+                .execute(params![
+                    space,
+                    each.measure.name.0,
+                    keys::group(&each.group),
+                    fact.id.0,
+                    each.once.0,
+                    number(each.since.0)?
+                ])
+                .map_err(fault)?;
+        }
+    }
+    Ok(())
 }
 
 /// Writes what the step serves, each item at the next place of its seat's head, which the seat's

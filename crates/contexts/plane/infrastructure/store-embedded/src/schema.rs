@@ -103,6 +103,15 @@
 //! be numbered as one before it. So no file of an older version is ever opened, by any path, and one
 //! that is moved forward some day must not be moved past the seventh by these migrations alone.
 //!
+//! The eleventh keeps what each fact counts in, of the measures over live facts:
+//!
+//! | Table | What it serves |
+//! |---|---|
+//! | `counted` | each group a fact counts in, the id it counts once there and since when, its key the space, the measure and the group first, so that the count of a group reads what counts in it alone; its index by fact serves a step that states again what a fact counts in |
+//!
+//! A row stands until its fact's next step, whatever window a read gives: a store ends nothing by
+//! itself. A file at the tenth version moved forward would hold no row of a fact written before.
+//!
 //! A file holds the schema at the version it was made at, and a store opens only a file at the
 //! version it reads; moving a file forward is a command of the host's.
 
@@ -264,9 +273,19 @@ CREATE TABLE begun (
 ) STRICT, WITHOUT ROWID;
 ";
 
+/// The eleventh migration: what each fact counts in, of the measures over live facts.
+const COUNTED: &str = "
+CREATE TABLE counted (
+    space TEXT NOT NULL, measure TEXT NOT NULL, grouped TEXT NOT NULL, fact TEXT NOT NULL,
+    once TEXT NOT NULL, since INTEGER NOT NULL,
+    PRIMARY KEY (space, measure, grouped, fact, once)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX counted_fact ON counted (space, fact);
+";
+
 /// Every migration, in the order it is applied.
-const MIGRATIONS: [&str; 10] = [
-    LEDGER, BESIDE, APPENDED, CLOCK, CURSOR, COVER, DUE, SERVED, WORKED, BEGUN,
+const MIGRATIONS: [&str; 11] = [
+    LEDGER, BESIDE, APPENDED, CLOCK, CURSOR, COVER, DUE, SERVED, WORKED, BEGUN, COUNTED,
 ];
 
 /// Returns the version of the schema the store reads: the number of its migrations.
@@ -311,7 +330,7 @@ mod tests {
     /// A file keeps what its migrations made, so a migration that has landed never changes: a
     /// change to its text, a space or a comment included, changes its hash here and fails the
     /// test that holds it. A migration added at the end of the list adds its hash here.
-    const LANDED: [u64; 10] = [
+    const LANDED: [u64; 11] = [
         0x3636_16c9_c39b_01a5,
         0x1e41_0348_3bf9_ef81,
         0xb41e_309e_616f_44bf,
@@ -322,6 +341,7 @@ mod tests {
         0x66b6_99b1_3696_2b6c,
         0x3638_3661_bf1e_31f4,
         0x209e_428f_6730_19dd,
+        0x51d6_f563_8f9d_ddc0,
     ];
 
     /// How many migrations landed while the store had only been opened in memory; each after
@@ -380,8 +400,8 @@ mod tests {
     /// to make it again.
     ///
     /// Expected behavior:
-    /// - after the first, `user_version` is 10, the number of migrations;
-    /// - the second answers `unavailable`, and the version is still 10.
+    /// - after the first, `user_version` is 11, the number of migrations;
+    /// - the second answers `unavailable`, and the version is still 11.
     #[test]
     fn the_schema_s_version_is_the_number_of_migrations_and_a_schema_is_made_once() {
         let mut connection = Connection::open_in_memory().unwrap();
@@ -395,10 +415,10 @@ mod tests {
         let after_first = version(&connection);
         let second = make(&mut connection);
 
-        assert_eq!((first, after_first), (Ok(()), 10));
+        assert_eq!((first, after_first), (Ok(()), 11));
         assert_eq!(
             (second, version(&connection)),
-            (Err(Error::Unavailable), 10)
+            (Err(Error::Unavailable), 11)
         );
     }
 

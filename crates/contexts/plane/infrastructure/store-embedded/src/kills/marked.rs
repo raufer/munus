@@ -11,7 +11,7 @@ use kernel::shape::ledger::{
     Bookmark, Generation, Grouped, Id, Measure, Name, Revision, Space, Time, Window,
 };
 use kernel::shape::seats::{Region, Seat};
-use store::{Begun, By, Commit, Era, Error, Ledger, Read, SeatHead, Step, Summed, Work};
+use store::{Begun, By, Commit, Counted, Era, Error, Ledger, Read, SeatHead, Step, Summed, Work};
 
 use super::held::OneWrite;
 
@@ -133,6 +133,25 @@ impl Ledger for Marked {
             era: Era(4),
             head: HEAD,
             at: Some(Time(4)),
+        }))
+    }
+
+    fn counted(
+        &self,
+        space: &Space,
+        group: (&Measure, &[Grouped]),
+        window: Option<Window>,
+        now: Time,
+        without: Option<&Id>,
+    ) -> impl Future<Output = Result<Counted, Error>> + Send {
+        self.given(format!(
+            "counted {} {} {:?} {window:?} {} {without:?}",
+            space.0.0, group.0.name.0, group.1, now.0
+        ));
+        ready(Ok(Counted {
+            era: Era(6),
+            head: HEAD,
+            count: 6,
         }))
     }
 

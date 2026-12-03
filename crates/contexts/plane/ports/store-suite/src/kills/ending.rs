@@ -3,14 +3,15 @@
 
 use kernel::shape::ledger::Time;
 use kernel::shape::seats::Region;
-use store::{Begun, By, Capability, Era, Followers, Ledger, SeatHead, Store, Work};
+use store::{Begun, By, Capability, Counted, Era, Followers, Ledger, SeatHead, Store, Work};
 
 use super::{Acknowledges, Child, EARLY, Ends, Harness, Tally, Word, Workload};
 use crate::Ran;
 use crate::calls::{entries_read_back, fed_whole, read, unwritten};
 use crate::factory::{answered, fresh};
 use crate::fixture::{
-    carrier, entries_of, fed_of, head_after, ids, party, served_by, space, worked_under,
+    carried as carried_in, carrier, entries_of, fed_of, head_after, ids, measure, party, served_by,
+    space, worked_under,
 };
 use crate::judge::{self, last_said};
 
@@ -228,11 +229,11 @@ where
 }
 
 /// What a store gave back of what the carrying steps carried.
-type Carried = (SeatHead, Work, Begun);
+type Carried = (SeatHead, Work, Begun, Counted);
 
 /// Holds that the store gives back exactly what the carrying steps up to `k` carried: the item
-/// each served, in order, the work of step `k`, and a hold begun at the carrier's seat for each,
-/// every read at the head after step `k`; returns what it read.
+/// each served, in order, the work of step `k`, and a hold begun at the carrier's seat and a fact
+/// that counts for each, every read at the head after step `k`; returns what it read.
 async fn carried<L: Ledger>(store: &L, era: Era, k: u64) -> Result<Carried, String> {
     let (s, head) = (space("a"), head_after(k));
     let served = answered("served", store.served(&s, &carrier()).await)?;
@@ -268,7 +269,19 @@ async fn carried<L: Ledger>(store: &L, era: Era, k: u64) -> Result<Carried, Stri
             count: k,
         },
     )?;
-    Ok((served, worked, begun))
+    let (named, group) = (measure(), carried_in());
+    let counted = store.counted(&s, (&named, &group), None, Time(k), None);
+    let counted = answered("counted", counted.await)?;
+    judge::equal(
+        "what counts, after the kill",
+        &counted,
+        &Counted {
+            era,
+            head,
+            count: k,
+        },
+    )?;
+    Ok((served, worked, begun, counted))
 }
 
 #[cfg(test)]
