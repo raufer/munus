@@ -58,8 +58,9 @@ const ACKNOWLEDGES: &str = "MUNUS_STORE_CHILD_ACKNOWLEDGES";
 /// The variable that gives the count of kills of a long run, started by hand.
 const KILLS: &str = "MUNUS_STORE_KILLS";
 
-/// What each step of a child commits: this store refuses a step that serves or carries work until
-/// it builds their reads, so its children commit the plain steps.
+/// What each step of a child commits: this store refuses a step that serves, carries work, keys a
+/// fact at a region or states what a fact counts in until it builds their reads, so its children
+/// commit the plain steps.
 const WORKLOAD: Workload = Workload::Plain;
 
 /// The harness of each test of the run on every change: 20 kills on one place, at least half

@@ -266,7 +266,8 @@ impl Filled {
     ///
     /// [`Error::Unreadable`] when a record is not of its kind's shape, or an interval's first
     /// number is after its last; [`Error::NotBuilt`] when the records hold what a step served,
-    /// work under a hold or a hold begun at a region, which this store does not keep yet;
+    /// work under a hold, a hold begun at a region or what a fact counts in, which this store does
+    /// not keep yet;
     /// [`Error::Incomplete`] when they are of a store that does not keep a kind this one keeps.
     pub(super) fn of(records: &[Record]) -> Result<Self, Error> {
         export::complete(records, |kind| drained(kind).is_some())?;

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a step carries that this store does not keep until it builds its reads: what a step
-//! serves to a seat's head, the work under a hold, and the holds begun at a region. Each read
-//! answers not built, a step that serves or carries work, and an import that holds any of them,
-//! are refused as not built and write nothing. A step whose fact covers a region is taken, and no
-//! hold of it is counted, so an export and a backup say that this store keeps none of the three,
-//! and a store that does refuses them.
+//! serves to a seat's head, the work under a hold, the holds begun at a region, and what a fact
+//! counts in. Each read answers not built; a step that serves, carries work or states what a fact
+//! counts in, and an import that holds any of the four, are refused as not built and write nothing.
+//! A step whose fact covers a region is taken, and no hold of it is counted, so an export and a
+//! backup say that this store keeps none of the four, and a store that does refuses them.
 
 use kernel::shape::ledger::{Grouped, Id, Measure, Name, Time};
 use kernel::shape::parties::Party;

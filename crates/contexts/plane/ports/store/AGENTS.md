@@ -18,12 +18,13 @@ The crate `store`, a port of the plane: it imports `kernel` alone of the workspa
 
 Owns:
 
-- **step**: what one commit writes, `store::Step`: the specification's step (§9, clauses 2 and 9), the entries of an act and of what fell due with it, with their facts, measures, what they serve to heads, the work under a hold, and index rows.
+- **step**: what one commit writes, `store::Step`: the specification's step (§9, clauses 2 and 9), the entries of an act and of what fell due with it, with their facts, what each fact counts in, measures, what they serve to heads, the work under a hold, and index rows.
 - **commit**: the one conditional write of a step, `store::Ledger::commit`; it answers `store::Commit`.
 - **feed**: a space's entries after a cursor, in revision order, or the one answer that the cursor is too old, `store::Feed`.
 - **era**: the store's count of restores and promotions of a replica, `store::Era`; a step of an older era is refused.
 - **anchor**: the record kept outside what a backup restores, `store::Anchor`: the era, each space's generation, the last signed checkpoint, the counts of made ids and each space's highest revision issued.
 - **capability**: a clause of the contract that a store may lack, `store::Capability`.
+- **counts**: what a fact counts in, `store::Counts`: a group of a measure over live facts, the id it counts **once** there, so that two facts with one id count one, and **since**, when it began to count; a read of the group, `counted`, leaves out what the fact **without** counts in, the kernel's `Without`.
 
 Reads from below: space, ledger, entry, revision, generation, bookmark, time, id, signal, refusal, seat, head, served, work, the holds begun at a region, party, region, author, measure, as the kernel's types name them; checkpoint, as §10 has it.
 

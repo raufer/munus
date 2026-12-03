@@ -231,10 +231,9 @@ where
 /// What a store gave back of what the carrying steps carried.
 type Carried = (SeatHead, Work, Begun, Counted);
 
-////// Holds that the store gives back exactly what the carrying steps up to `k` carried: the item
-/// each served, in order, the work of step `k`, and a hold begun at the carrier's seat and a fact that counts
-/// for each,
-/// every read at the head after step `k`; returns what it read.
+/// Holds that the store gives back exactly what the carrying steps up to `k` carried: the item
+/// each served, in order, the work of step `k`, and a hold begun at the carrier's seat and a fact
+/// that counts for each, every read at the head after step `k`; returns what it read.
 async fn carried<L: Ledger>(store: &L, era: Era, k: u64) -> Result<Carried, String> {
     let (s, head) = (space("a"), head_after(k));
     let served = answered("served", store.served(&s, &carrier()).await)?;
