@@ -80,6 +80,9 @@ fn each_kind_of_an_export_is_its_byte_and_its_fields_as_these_literals() {
         ),
         (Kind::LastAble, Some(14), vec![Text, Number]),
         (Kind::Cursor, Some(15), vec![Text, Text, Number, Number]),
+        (Kind::Served, Some(16), vec![Text, Text, Number, Text, Text]),
+        (Kind::Worked, Some(17), vec![Text, Text, Number]),
+        (Kind::Begun, Some(18), vec![Text, Text, Text]),
     ];
     assert_eq!(found, kept);
 }
@@ -90,16 +93,16 @@ fn each_kind_of_an_export_is_its_byte_and_its_fields_as_these_literals() {
 /// Scenario: an export written of no record, then read back.
 ///
 /// Expected behavior:
-/// - its bytes are `munus export` and a line feed, the number 1 in 8 bytes, the end record's byte
+/// - its bytes are `munus export` and a line feed, the number 2 in 8 bytes, the end record's byte
 ///   255, the count 0 in 8 bytes, and the FNV-1a hash of every byte before it;
 /// - it reads back as no record.
 #[test]
 fn an_export_of_no_record_is_its_opening_its_number_and_its_end_and_reads_back_as_none() {
     let mut bytes = b"munus export\n".to_vec();
-    bytes.extend_from_slice(&1_u64.to_be_bytes());
+    bytes.extend_from_slice(&2_u64.to_be_bytes());
     bytes.push(0xff);
     bytes.extend_from_slice(&0_u64.to_be_bytes());
-    bytes.extend_from_slice(&0xfe6a_f5a1_8743_02f1_u64.to_be_bytes());
+    bytes.extend_from_slice(&0x7d95_ac65_0aef_5a16_u64.to_be_bytes());
 
     let given = written(&[]);
     let back = read(&bytes);
@@ -126,4 +129,24 @@ fn an_export_is_written_only_of_records_in_the_kinds_order() {
 
     assert_eq!(disordered, Err(crate::Error::Unreadable));
     assert_eq!(ordered, Ok(vec![time, head]));
+}
+
+/// An export of the first format, which held no item served, no work and no hold begun, is
+/// refused.
+///
+/// Scenario: the bytes of an export of no record in the first format, number 1, whole and with
+/// their own hash.
+///
+/// Expected behavior:
+/// - they read back as unreadable, so that an import never takes a store that held what the first
+///   format did not carry as one that held none of it.
+#[test]
+fn an_export_of_the_first_format_is_refused() {
+    let mut bytes = b"munus export\n".to_vec();
+    bytes.extend_from_slice(&1_u64.to_be_bytes());
+    bytes.push(0xff);
+    bytes.extend_from_slice(&0_u64.to_be_bytes());
+    bytes.extend_from_slice(&0xfe6a_f5a1_8743_02f1_u64.to_be_bytes());
+
+    assert_eq!(read(&bytes), Err(crate::Error::Unreadable));
 }

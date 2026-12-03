@@ -116,8 +116,8 @@ pub(crate) fn fact(id: &str, written: &[u8], keys: Keys) -> Fact {
     }
 }
 
-/// Returns a step of entries and facts on a head, which rests on no signal, adds to no measure
-/// and advances no seat's head.
+/// Returns a step of entries and facts on a head, which rests on no signal, adds to no measure,
+/// serves nothing and is no work.
 pub(crate) fn step(
     space: &Space,
     era: Era,
@@ -134,6 +134,7 @@ pub(crate) fn step(
         facts,
         measures: Vec::new(),
         heads: Vec::new(),
+        worked: None,
     }
 }
 
@@ -189,7 +190,8 @@ pub(crate) fn ids(k: u64) -> Vec<String> {
 
 /// Returns workload step `k`, from 1, on the head of step `k - 1`: its entries, each linked to
 /// the one before; the facts `steps` and `size`, which say `k` and its size and name the
-/// workload's party; one to the measure `steps`, for that party; and the workload seat's head.
+/// workload's party; and one to the measure `steps`, for that party. It serves nothing and is no
+/// work, so that a store that keeps neither yet runs every clause of the workload.
 pub(crate) fn workload(space: &Space, era: Era, k: u64) -> Step {
     let before = head_after(k.saturating_sub(1));
     // The first step's first entry follows no entry: step 0 is no step, and has no ids.
@@ -233,7 +235,6 @@ pub(crate) fn workload(space: &Space, era: Era, k: u64) -> Step {
         group: grouped(),
         amount: 1,
     }];
-    step.heads = vec![seat("workload")];
     step
 }
 

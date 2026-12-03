@@ -5,7 +5,7 @@ The crate `store`, a port of the plane: it imports `kernel` alone of the workspa
 
 ## Rules
 
-- **Every call is in one of five groups, each a trait of its own,** so that a crate is handed one group and no other. A step: `store::Ledger::read`, `store::Ledger::sum`, `store::Ledger::time`, `store::Ledger::commit`. What takes no revision: `store::Beside::keep`, `store::Beside::signal`, `store::Beside::count`, `store::Beside::keep_last_able`, `store::Beside::last_able`. The courier: `store::Courier::due`. Followers: `store::Followers::feed`, `store::Followers::save`, `store::Followers::cursor`. The operator: `store::Operator::backup`, `store::Operator::restore`, `store::Operator::export`, `store::Operator::import`. Held by `tests/store/groups.rs`.
+- **Every call is in one of five groups, each a trait of its own,** so that a crate is handed one group and no other. A step: `store::Ledger::read`, `store::Ledger::sum`, `store::Ledger::served`, `store::Ledger::begun`, `store::Ledger::worked`, `store::Ledger::time`, `store::Ledger::commit`. What takes no revision: `store::Beside::keep`, `store::Beside::signal`, `store::Beside::count`, `store::Beside::keep_last_able`, `store::Beside::last_able`. The courier: `store::Courier::due`. Followers: `store::Followers::feed`, `store::Followers::save`, `store::Followers::cursor`. The operator: `store::Operator::backup`, `store::Operator::restore`, `store::Operator::export`, `store::Operator::import`. Held by `tests/store/groups.rs`.
 - **One call writes the ledger: `store::Ledger::commit`, which lands a step only if its era is the store's, the space's head has not moved and each signal it rests on is unchanged, and says which moved,** so that a step lands whole or not at all and the store orders two writers. Held by the storage suite, which every adapter runs.
 - **No call holds a transaction open past its return:** no call gives back a handle, so that every backend meets the port in the same way. Held by the traits' signatures.
 - **The port carries the bytes the plane writes and the kernel's keys, never a type of the wire,** so that the store neither reads nor writes the published spelling. Held by MAP-001.
@@ -18,7 +18,7 @@ The crate `store`, a port of the plane: it imports `kernel` alone of the workspa
 
 Owns:
 
-- **step**: what one commit writes, `store::Step`: the specification's step (§9, clauses 2 and 9), the entries of an act and of what fell due with it, with their facts, measures, heads and index rows.
+- **step**: what one commit writes, `store::Step`: the specification's step (§9, clauses 2 and 9), the entries of an act and of what fell due with it, with their facts, measures, what they serve to heads, the work under a hold, and index rows.
 - **commit**: the one conditional write of a step, `store::Ledger::commit`; it answers `store::Commit`.
 - **feed**: a space's entries after a cursor, in revision order, or the one answer that the cursor is too old, `store::Feed`.
 - **era**: the store's count of restores and promotions of a replica, `store::Era`; a step of an older era is refused.

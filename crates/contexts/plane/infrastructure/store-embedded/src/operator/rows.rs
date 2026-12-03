@@ -60,6 +60,11 @@ const fn drained(kind: Kind) -> &'static str {
         Kind::Cursor => {
             "SELECT space, follower, generation, revision FROM cursor ORDER BY space, follower"
         }
+        Kind::Served => {
+            "SELECT space, seat, place, word, fact FROM served ORDER BY space, seat, place"
+        }
+        Kind::Worked => "SELECT space, hold, at FROM worked ORDER BY space, hold",
+        Kind::Begun => "SELECT space, region, fact FROM begun ORDER BY space, region, fact",
     }
 }
 
@@ -94,6 +99,11 @@ const fn filled(kind: Kind) -> Option<&'static str> {
         Kind::Cursor => {
             "INSERT INTO cursor (space, follower, generation, revision) VALUES (?1, ?2, ?3, ?4)"
         }
+        Kind::Served => {
+            "INSERT INTO served (space, seat, place, word, fact) VALUES (?1, ?2, ?3, ?4, ?5)"
+        }
+        Kind::Worked => "INSERT INTO worked (space, hold, at) VALUES (?1, ?2, ?3)",
+        Kind::Begun => "INSERT INTO begun (space, region, fact) VALUES (?1, ?2, ?3)",
     })
 }
 
@@ -217,7 +227,10 @@ fn covered(record: &Record) -> Result<(String, String, Cover), Error> {
         | Kind::Signal
         | Kind::Refusal
         | Kind::LastAble
-        | Kind::Cursor => return Err(Error::Unreadable),
+        | Kind::Cursor
+        | Kind::Served
+        | Kind::Worked
+        | Kind::Begun => return Err(Error::Unreadable),
     };
     Ok((space, fact, cover))
 }

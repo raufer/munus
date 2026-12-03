@@ -51,11 +51,6 @@ const APPENDED: &str =
         FROM unnest($4::bigint[], $5::bytea[], $6::bytea[], $7::bigint[])
             AS added (place, measure, grouped, amount)";
 
-/// Advances each seat's head by the times a step names it.
-const HEADS: &str = "INSERT INTO {s}.seat_head (space, seat, advanced)
-    SELECT $1, seat, count(*) FROM unnest($2::bytea[]) AS seat GROUP BY seat
-    ON CONFLICT (space, seat) DO UPDATE SET advanced = seat_head.advanced + excluded.advanced";
-
 /// Holds a step's entries as the statements take them, a column a list.
 #[derive(Default)]
 struct Entries {
@@ -103,8 +98,6 @@ struct Rest {
     group: Vec<Vec<u8>>,
     /// Each amount.
     amount: Vec<i64>,
-    /// Each seat whose head the step advances, once each time the step names it.
-    heads: Vec<Vec<u8>>,
 }
 
 /// Holds everything a landing step writes, and the keys every statement shares.
@@ -119,7 +112,7 @@ struct Writes {
     entries: Entries,
     /// The facts, each named twice at its last state in the step.
     facts: Facts,
-    /// The measures and the seats' heads.
+    /// The measures.
     rest: Rest,
 }
 
@@ -165,11 +158,6 @@ impl Writes {
             rest.group.push(keys::group(&added.group).into_bytes());
             rest.amount.push(added.amount);
         }
-        rest.heads = step
-            .heads
-            .iter()
-            .map(|seat| keys::seat(seat).into_bytes())
-            .collect();
         Ok(Self {
             space: keys::space(&step.space).as_bytes().to_vec(),
             revision: number(last.at.revision.0)?,
@@ -242,7 +230,7 @@ impl Writes {
         statements
     }
 
-    /// Returns the statements of the measures and the seats' heads, each its text and its
+    /// Returns the statements of the measures, each its text and its
     /// parameters: none for what the step does not name.
     fn rest(&self, store: &Postgres) -> Vec<(String, Parameters<'_>)> {
         let (space, rest) = (&self.space, &self.rest);
@@ -259,12 +247,6 @@ impl Writes {
                     (&rest.group, Type::BYTEA_ARRAY),
                     (&rest.amount, Type::INT8_ARRAY),
                 ],
-            ));
-        }
-        if !rest.heads.is_empty() {
-            statements.push((
-                store.sql(HEADS),
-                vec![(space, Type::BYTEA), (&rest.heads, Type::BYTEA_ARRAY)],
             ));
         }
         statements

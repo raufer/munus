@@ -8,6 +8,8 @@
 #[cfg(test)]
 mod anchor;
 #[cfg(test)]
+mod carried;
+#[cfg(test)]
 mod faults;
 #[cfg(test)]
 mod kills;

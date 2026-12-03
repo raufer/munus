@@ -3,8 +3,9 @@
 //! in a fixed order, and their bytes. It names no database, so that one store's export is
 //! another's import; each store fills it from its tables and builds them again from it.
 //!
-//! The bytes open with `munus export` and a line feed, then the format's number, 1, which may
-//! change until the first release, and hold the records of [`Kind::ALL`] in the port's form of
+//! The bytes open with `munus export` and a line feed, then the format's number, 2, which may
+//! change until the first release (2 added what a step serves, the work under a hold and the
+//! holds begun at a region, which 1 did not hold), and hold the records of [`Kind::ALL`] in the port's form of
 //! records' bytes, [`crate::records`]: their fields, and an end record with their count and a hash
 //! that finds an export torn, cut or changed by accident.
 
@@ -14,7 +15,7 @@ use crate::records::{self, Format, Shape};
 /// The opening of an export's bytes, and the number of its format.
 const EXPORT: Format = Format {
     opening: b"munus export\n",
-    number: 1,
+    number: 2,
 };
 
 /// Names a kind of record, in the order an export holds them; a key in its kept form is the form
@@ -57,11 +58,18 @@ pub enum Kind {
     LastAble,
     /// A follower's saved cursor: the space, the follower, a generation and a revision.
     Cursor,
+    /// An item served to a seat's head: the space, the seat in its kept form, its place on the
+    /// head from 1, its word in its kept form and the fact served.
+    Served,
+    /// The last work under a hold: the space, the hold and when the work came.
+    Worked,
+    /// A fact ever keyed at a region: the space, the region in its kept form and the fact.
+    Begun,
 }
 
 impl Kind {
     /// Every kind, in the order an export holds them.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 18] = [
         Self::Time,
         Self::Head,
         Self::Entry,
@@ -77,6 +85,9 @@ impl Kind {
         Self::Refusal,
         Self::LastAble,
         Self::Cursor,
+        Self::Served,
+        Self::Worked,
+        Self::Begun,
     ];
 }
 
@@ -92,15 +103,16 @@ impl records::Kind for Kind {
             Self::Head => &[Text, Number, Number, Number],
             Self::Entry => &[Text, Number, Number, Number, Text, Text, Bytes, Bytes],
             Self::Fact => &[Text, Text, Bytes, Number, Maybe],
-            Self::Party | Self::Every => &[Text, Text, Text],
+            Self::Party | Self::Every | Self::Begun => &[Text, Text, Text],
             Self::Seat | Self::Prefix => &[Text, Text, Text, Text],
             Self::Interval => &[Text, Text, Text, Text, Number, Number],
             Self::Appended => &[Text, Number, Number, Text, Text, Number, Amount],
-            Self::SeatHead => &[Text, Text, Number],
+            Self::SeatHead | Self::Worked => &[Text, Text, Number],
             Self::Signal => &[Text, Text, Text, Number, Bytes, Maybe],
             Self::Refusal => &[Text, Text, Text, Text, Number],
             Self::LastAble => &[Text, Number],
             Self::Cursor => &[Text, Text, Number, Number],
+            Self::Served => &[Text, Text, Number, Text, Text],
         }
     }
 }

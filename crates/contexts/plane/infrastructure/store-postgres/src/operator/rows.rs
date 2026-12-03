@@ -30,9 +30,10 @@ use crate::flight::Parameters;
 const BATCH: usize = 10_000;
 
 /// Returns the statement that reads every record of a kind, in its fields' order and the order
-/// of its key.
-pub(super) const fn drained(kind: Kind) -> &'static str {
-    match kind {
+/// of its key; none for what a step serves, the work under a hold and the holds begun at a region,
+/// which this store does not keep until it builds their reads, so an export of it holds none.
+pub(super) const fn drained(kind: Kind) -> Option<&'static str> {
+    Some(match kind {
         Kind::Time => "SELECT latest FROM {s}.clock",
         Kind::Head => "SELECT space, generation, revision, time FROM {s}.head ORDER BY space",
         Kind::Entry => {
@@ -73,11 +74,13 @@ pub(super) const fn drained(kind: Kind) -> &'static str {
             "SELECT space, follower, generation, revision FROM {s}.cursor
              ORDER BY space, follower"
         }
-    }
+        Kind::Served | Kind::Worked | Kind::Begun => return None,
+    })
 }
 
 /// Returns the statement that writes a batch of records of a kind, each field an array in the
-/// fields' order; none for the regions a fact covers, which `cover` writes.
+/// fields' order; none for the regions a fact covers, which `cover` writes, and for what this
+/// store does not keep yet, which an import refuses.
 const fn filled(kind: Kind) -> Option<&'static str> {
     Some(match kind {
         Kind::Time => {
@@ -107,7 +110,13 @@ const fn filled(kind: Kind) -> Option<&'static str> {
             "INSERT INTO {s}.fact_party (space, fact, party)
              SELECT * FROM unnest($1::bytea[], $2::bytea[], $3::bytea[])"
         }
-        Kind::Seat | Kind::Prefix | Kind::Interval | Kind::Every => return None,
+        Kind::Seat
+        | Kind::Prefix
+        | Kind::Interval
+        | Kind::Every
+        | Kind::Served
+        | Kind::Worked
+        | Kind::Begun => return None,
         Kind::Appended => {
             "INSERT INTO {s}.appended (space, revision, place, measure, grouped, time, amount)
              SELECT * FROM unnest($1::bytea[], $2::bigint[], $3::bigint[], $4::bytea[],
@@ -245,11 +254,18 @@ impl Filled {
     /// # Errors
     ///
     /// [`Error::Unreadable`] when a record is not of its kind's shape, or an interval's first
-    /// number is after its last.
+    /// number is after its last; [`Error::NotBuilt`] when the records hold what a step served,
+    /// work under a hold or a hold begun at a region, which this store does not keep yet.
     pub(super) fn of(records: &[Record]) -> Result<Self, Error> {
         let mut made = Self::default();
         for kind in Kind::ALL {
             let of_kind: Vec<&Record> = records.iter().filter(|each| each.kind == kind).collect();
+            if drained(kind).is_none() {
+                if of_kind.is_empty() {
+                    continue;
+                }
+                return Err(Error::NotBuilt);
+            }
             let Some(template) = filled(kind) else {
                 for record in of_kind {
                     made.cover(record)?;
@@ -331,7 +347,10 @@ impl Filled {
             | Kind::Signal
             | Kind::Refusal
             | Kind::LastAble
-            | Kind::Cursor => return Err(Error::Unreadable),
+            | Kind::Cursor
+            | Kind::Served
+            | Kind::Worked
+            | Kind::Begun => return Err(Error::Unreadable),
         };
         // jscpd:ignore-end
         self.covers

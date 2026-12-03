@@ -22,8 +22,7 @@
 //!
 //! The second flight writes the step, a statement a table over arrays: the entries and their
 //! content, the facts with their due times, a fact named twice at its last state, their rows by
-//! party and what each covers, what the step adds to each measure, and the seats whose head it
-//! advances; then `COMMIT`. A statement that fails aborts the transaction, so its `COMMIT` rolls it
+//! party and what each covers, and what the step adds to each measure; then `COMMIT`. A statement that fails aborts the transaction, so its `COMMIT` rolls it
 //! back, and the commit answers that the store is unavailable. A commit answers only once `COMMIT`
 //! has returned, which the settings read back at every connection make once the step is flushed.
 
@@ -78,7 +77,9 @@ const IDS: &str = "SELECT EXISTS (SELECT 1 FROM {s}.entry
     WHERE space = $1 AND (id, author) IN (SELECT * FROM unnest($2::bytea[], $3::bytea[])))";
 
 /// Commits a step if its numbers are below 2^63, its era is the store's, the space's head the one
-/// it expects and each signal it rests on unchanged.
+/// it expects and each signal it rests on unchanged. A step that
+/// serves or that carries work under a hold is refused as not built, and writes nothing: this
+/// store keeps neither yet.
 pub(crate) async fn commit(store: &Postgres, step: &Step) -> Result<Commit, Error> {
     committed(store, step, BEGIN, || ()).await
 }
@@ -94,6 +95,9 @@ pub(crate) async fn committed(
     point: impl FnOnce(),
 ) -> Result<Commit, Error> {
     bounded(step)?;
+    if step.worked.is_some() || !step.heads.is_empty() {
+        return Err(Error::NotBuilt);
+    }
     let regions = form::regions(step)?;
     let client = store.client().await;
     let mut open = Open::on(&client);
