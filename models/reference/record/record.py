@@ -53,6 +53,7 @@ HOLDERS = frozenset("tests/test_vectors.py::" + name for name in (
     "test_the_comparison_passes_what_the_page_calls_the_same",
     "test_the_report_accounts_for_every_test_of_the_suite",
     "test_every_section_of_the_text_carries_a_vector_or_a_mark",
+    "test_a_refusal_carries_the_values_the_kit_records_for_its_code_and_no_other",
 ))
 
 # The tests that walk the model for the replayer (`record/walk.py`): no scenarios, so never recorded.
