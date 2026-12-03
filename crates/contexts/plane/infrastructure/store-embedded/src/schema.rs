@@ -15,7 +15,7 @@
 //! | `fact` | each fact's present state |
 //! | `fact_party` | the index by party: one row for each party a fact's envelope names |
 //! | `measure` | what each step adds to a measure, which no call reads back yet |
-//! | `seat_head` | how far each seat's head has advanced, which no call reads back yet |
+//! | `seat_head` | how far each seat's head has advanced, the place of the last item served to it |
 //!
 //! The second adds what a fact is found by beside its parties, and what takes no revision:
 //!
@@ -97,6 +97,11 @@
 //! | Table | What it serves |
 //! |---|---|
 //! | `begun` | each fact ever keyed at a region, its key the space, the region and the fact, so that the count of a region reads the facts begun there and never every fact |
+//!
+//! A file at the seventh version moved forward would undercount: it holds no fact keyed before, and
+//! the count cannot be rebuilt, since a hold that ended keeps no region, so a hold taken after would
+//! be numbered as one before it. So no file of an older version is ever opened, by any path, and one
+//! that is moved forward some day must not be moved past the seventh by these migrations alone.
 //!
 //! A file holds the schema at the version it was made at, and a store opens only a file at the
 //! version it reads; moving a file forward is a command of the host's.

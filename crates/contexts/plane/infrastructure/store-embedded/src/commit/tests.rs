@@ -4,6 +4,8 @@
 //! advanced. Each is read from its table, so that a step that leaves one out is seen. And the two
 //! points inside the commit: a fault after the check of the era, and what each point sees.
 
+mod carried;
+
 use kernel::shape::ledger::{
     Bookmark, Generation, Grouped, Id, Measure, Name, Revision, Space, Time,
 };

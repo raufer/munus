@@ -316,3 +316,57 @@ fn handles_opened_at_once_on_one_file_are_each_taken_and_their_racing_commits_la
     assert_eq!(answers, due);
     remove(&file);
 }
+
+/// A file of the seventh version, which holds no count of the holds begun, is opened by no path and
+/// left as it was, so that no hold is ever numbered again.
+///
+/// Scenario: a store's file set back to the seventh version by a connection of the test's own, the
+/// three tables that version lacks taken away, with a hold's fact in it; a place opened before that
+/// is asked for a handle, and the file is asked to be opened again and to be made anew (§3.3, rule
+/// 3).
+///
+/// Expected behavior:
+/// - opened again, it is refused: the file holds version 7, and the store reads version 10;
+/// - the handle answers `unreadable`, and the making `unavailable`;
+/// - the file is still at version 7, and holds no table of the holds begun.
+#[test]
+fn a_file_of_the_seventh_version_is_opened_by_no_path_and_left_as_it_was() {
+    let seventh = path("seventh.db");
+    remove(&seventh);
+    let before = File::new(&seventh, Backward::default()).unwrap();
+    Connection::open(&seventh)
+        .unwrap()
+        .execute_batch(
+            "DROP TABLE served; DROP TABLE worked; DROP TABLE begun; PRAGMA user_version = 7;
+             INSERT INTO fact (space, id, written, revision) VALUES ('a', 'h', x'68', 1);",
+        )
+        .unwrap();
+
+    let again = File::at(&seventh, Backward::default()).err();
+    let handle = before.open().err();
+    let anew = File::new(&seventh, Backward::default()).err();
+
+    assert_eq!(
+        again.map(|refused| refused.to_string()),
+        Some(
+            "the file holds the store's schema at version 7, and the store reads version 10"
+                .to_owned()
+        )
+    );
+    assert_eq!(
+        (handle, anew),
+        (Some(Error::Unreadable), Some(Error::Unavailable))
+    );
+    let tables: i64 = Connection::open(&seventh)
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM sqlite_schema WHERE name = 'begun'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        (pragma(&seventh, "user_version"), tables),
+        ("7".to_owned(), 0)
+    );
+}
