@@ -24,7 +24,7 @@ Owns:
 - **era**: the store's count of restores and promotions of a replica, `store::Era`; a step of an older era is refused.
 - **anchor**: the record kept outside what a backup restores, `store::Anchor`: the era, each space's generation, the last signed checkpoint, the counts of made ids and each space's highest revision issued.
 - **capability**: a clause of the contract that a store may lack, `store::Capability`.
-- **counts**: what a fact counts in, `store::Counts`: a group of a measure over live facts, the id it counts **once** there, so that two facts with one id count one, and **since**, when it began to count; a read of the group, `counted`, leaves out what the fact **without** counts in, the kernel's `Without`.
+- **counts**: what a fact counts in, the kernel's `kernel::shape::ledger::Counts`, which the port re-exports: a group of a measure over live facts, the id it counts **once** there, so that two facts with one id count one, and **since**, when it began to count; a read of the group, `counted`, leaves out what the fact **without** counts in, the kernel's `Without`.
 
 Reads from below: space, ledger, entry, revision, generation, bookmark, time, id, signal, refusal, seat, head, served, work, the holds begun at a region, party, region, author, measure, as the kernel's types name them; checkpoint, as §10 has it.
 

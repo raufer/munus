@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The keys a fact is found by (§1.2, §1.4): the parties it names, the regions it covers, when it
+//! next falls due, and each group of a measure over live facts it counts in. Whoever keeps a fact
+//! keeps it under these, and every later decision reads it by them: a hold missing from a region
+//! lets a second take in, and a count missing from a group lets a repeat through.
+//!
+//! A key depends on the fact and on what [`With`] holds beside it, never on the clock or on
+//! whether a line stands: a measure's window is applied where it is read, so a line set later
+//! reads the facts kept before it.
+
+use alloc::vec;
+use alloc::vec::Vec;
+
+use crate::rules::guards;
+use crate::saying::task;
+use crate::seats::read;
+use crate::shape::act::{Gated, Opens};
+use crate::shape::envelope::Envelope;
+use crate::shape::ledger::{Fact, Keys};
+use crate::shape::parties::{Author, Party};
+use crate::shape::saying::{Message, Set};
+use crate::shape::seats::{Ending, Hold, Holder, Offering, Role};
+use crate::shape::task::Task;
+
+/// What a fact's keys need besides the fact: a hold's role, which says when it next falls due,
+/// and a task's message, whose content's digest `repeats` groups it by (§3.2, §6.7). Each other
+/// kind needs nothing.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct With<'a> {
+    /// The role of the hold, where the fact is one.
+    pub role: Option<&'a Role>,
+    /// The message of the task, where the fact is one.
+    pub message: Option<&'a Message>,
+}
+
+/// Returns the keys `fact` is found by, kind by kind (§1.2, §1.4):
+/// - a role, none: it is found by its name;
+/// - a hold, its holder where that is a seat; its region while it is live and after each of the
+///   five lapses (`Lease`, `Term`, `Revoke`, `Source` and `Restore`), whatever its role's
+///   `delay`, since a take holds a lapse to the delay in force (`seats::take::occupying`; §3.3,
+///   rule 2), and none after a release or a hand; due while it is live, at [`read::due`], and at
+///   no time once ended, a `delay` included;
+/// - a message, its envelope's parties;
+/// - a task, its envelope's parties; due at its envelope's deadline while it is open, but for a
+///   copy under a set, which its set's deadline stands for (§4.7); and what it counts in, by
+///   [`guards::counts`];
+/// - a gated act, the seat its author acts as and the seat it would send to; while it waits, due
+///   at its expiry, and what it counts in, by [`guards::counts_waiting`];
+/// - an offer, the seat it offers;
+/// - a set, its sender; due at its deadline while it is open.
+///
+/// An ended fact counts in nothing and falls due at no time.
+#[must_use]
+pub fn of(fact: &Fact, with: &With<'_>) -> Keys {
+    match fact {
+        Fact::Role(_) => Keys::default(),
+        Fact::Hold(hold) => held(hold, with.role),
+        Fact::Message(message) => Keys {
+            parties: parties(&message.envelope),
+            regions: Vec::new(),
+            due: None,
+            counts: Vec::new(),
+        },
+        Fact::Task(task) => owed(task, with.message),
+        Fact::Gated(gated) => waited(gated),
+        Fact::Offer(offer) => {
+            let Offering::Seat(seat) = &offer.of;
+            Keys {
+                parties: vec![Party::Seat(seat.clone())],
+                regions: Vec::new(),
+                due: None,
+                counts: Vec::new(),
+            }
+        }
+        Fact::Set(set) => {
+            let (sender, due) = match set {
+                Set::Open(open) => (&open.sender, Some(open.deadline)),
+                Set::Closed(closed) => (&closed.sender, None),
+            };
+            Keys {
+                parties: vec![Party::Seat(sender.clone())],
+                regions: Vec::new(),
+                due,
+                counts: Vec::new(),
+            }
+        }
+    }
+}
+
+/// The keys of a hold of `role`.
+fn held(hold: &Hold, role: Option<&Role>) -> Keys {
+    let (holder, region) = read::held(hold);
+    let parties = match holder {
+        Holder::Seat(seat) => vec![Party::Seat(seat.clone())],
+        Holder::Principal(_) => Vec::new(),
+    };
+    let (keeps, due) = match hold {
+        Hold::Live(live) => (true, role.and_then(|role| read::due(role, live))),
+        Hold::Ended(ended) => match ended.ending {
+            Ending::Lapse(_) => (true, None),
+            Ending::Release | Ending::Hand(_) => (false, None),
+        },
+    };
+    Keys {
+        parties,
+        regions: if keeps {
+            vec![region.clone()]
+        } else {
+            Vec::new()
+        },
+        due,
+        counts: Vec::new(),
+    }
+}
+
+/// The keys of a task whose message is `message`.
+fn owed(task: &Task, message: Option<&Message>) -> Keys {
+    let envelope = task::envelope(task);
+    let under_a_set = task::history(task).set.is_some();
+    let due = if task::open(task) && !under_a_set {
+        task::deadline(envelope)
+    } else {
+        None
+    };
+    Keys {
+        parties: parties(envelope),
+        regions: Vec::new(),
+        due,
+        counts: guards::counts(task, message),
+    }
+}
+
+/// The keys of a gated act.
+fn waited(gated: &Gated) -> Keys {
+    let (author, opens) = match gated {
+        Gated::Waiting(waiting) => (&waiting.author, &waiting.opens),
+        Gated::Passed(passed) => (&passed.author, &passed.opens),
+        Gated::Ended(ended) => (&ended.author, &ended.opens),
+    };
+    let Opens::Send(send) = opens;
+    let mut parties = match author {
+        Author::Principal {
+            principal: _,
+            seat,
+            capacity: _,
+            chain: _,
+        } => vec![Party::Seat(seat.clone())],
+        Author::Owner(_) | Author::Plane(_) => Vec::new(),
+    };
+    parties.push(Party::Seat(send.to.clone()));
+    let (due, counts) = match gated {
+        Gated::Waiting(waiting) => (Some(waiting.expires), guards::counts_waiting(waiting)),
+        Gated::Passed(_) | Gated::Ended(_) => (None, Vec::new()),
+    };
+    Keys {
+        parties,
+        regions: Vec::new(),
+        due,
+        counts,
+    }
+}
+
+/// The parties an envelope names, in its order.
+fn parties(envelope: &Envelope) -> Vec<Party> {
+    envelope
+        .parties
+        .iter()
+        .map(|(_, party)| party.clone())
+        .collect()
+}

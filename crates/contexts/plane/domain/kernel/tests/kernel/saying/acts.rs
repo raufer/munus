@@ -4,7 +4,7 @@
 //! copy each, in `copies`; and a line and its set, in `sets`.
 
 mod copies;
-mod sets;
+pub mod sets;
 
 use munus_kernel::acts::{Answering, Stated, Taking};
 use munus_kernel::saying::on::{Refuse, Report};
