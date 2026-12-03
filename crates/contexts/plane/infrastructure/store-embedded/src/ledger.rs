@@ -18,7 +18,10 @@
 //! The reads of what a step carries are each one transaction too: what a seat's head was served,
 //! in the order of its places; how many facts were ever keyed at exactly a region, counted by the
 //! index on the space and the region, so it costs the facts begun there and never every fact; and
-//! when the last work under a hold came.
+//! when the last work under a hold came. So is the read of one group of a measure over live facts,
+//! which reads what counts in the group and holds each to the window by the kernel's own function.
+
+use std::collections::BTreeSet;
 
 use kernel::ledger::measure;
 use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Space, Time, Window};
@@ -26,7 +29,9 @@ use kernel::shape::seats::{Region, Seat};
 use kernel::shape::turn::Served;
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
 use store::kept::{cover as kept_cover, form};
-use store::{Begun, By, Commit, Era, Error, Ledger, Read, Row, SeatHead, Step, Summed, Work};
+use store::{
+    Begun, By, Commit, Counted, Era, Error, Ledger, Read, Row, SeatHead, Step, Summed, Work,
+};
 
 use crate::commit::{self, era, head};
 use crate::fault::fault;
@@ -64,6 +69,18 @@ impl<C: Clock> Ledger for Embedded<C> {
 
     async fn worked(&self, space: &Space, hold: &Id) -> Result<Work, Error> {
         worked(&mut self.connection(), space, hold)
+    }
+
+    async fn counted(
+        &self,
+        space: &Space,
+        group: (&Measure, &[Grouped]),
+        window: Option<Window>,
+        now: Time,
+        besides: Option<&Id>,
+    ) -> Result<Counted, Error> {
+        let mut connection = self.connection();
+        counted(&mut connection, space, group, (window, now), besides)
     }
 
     async fn time(&self) -> Result<Time, Error> {
@@ -226,6 +243,45 @@ fn worked(connection: &mut Connection, space: &Space, hold: &Id) -> Result<Work,
     })?;
     let at = at.map(keys::natural).transpose()?.map(Time);
     Ok(Work { era, head, at })
+}
+
+/// Reads how many ids count in one group of a measure over live facts, those whose time the window
+/// holds at `now` by the kernel's own function, what one fact counts left out.
+fn counted(
+    connection: &mut Connection,
+    space: &Space,
+    (named, group): (&Measure, &[Grouped]),
+    (window, now): (Option<Window>, Time),
+    besides: Option<&Id>,
+) -> Result<Counted, Error> {
+    form::window(window.unwrap_or(Window::Rolling(now)), now)?;
+    let (era, head, stated) = at_head(connection, space, |at| {
+        let mut statement = at
+            .prepare(
+                "SELECT once, since, fact FROM counted
+                 WHERE space = ?1 AND measure = ?2 AND grouped = ?3",
+            )
+            .map_err(fault)?;
+        let found = statement
+            .query_map(
+                params![keys::space(space), named.name.0, keys::group(group)],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .map_err(fault)?;
+        found
+            .collect::<Result<Vec<(String, i64, String)>, _>>()
+            .map_err(fault)
+    })?;
+    let mut ids = BTreeSet::new();
+    for (once, since, fact) in stated {
+        let since = Time(keys::natural(since)?);
+        let inside = window.is_none_or(|window| measure::holds(window, now, since));
+        if inside && besides.is_none_or(|besides| besides.0 != fact) {
+            ids.insert(once);
+        }
+    }
+    let count = u64::try_from(ids.len()).map_err(|_| Error::TooLarge)?;
+    Ok(Counted { era, head, count })
 }
 
 /// Returns each fact of the space one of whose regions overlaps `region`, once, in the order of

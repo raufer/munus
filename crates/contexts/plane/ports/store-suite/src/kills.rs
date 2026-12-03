@@ -56,7 +56,7 @@ pub enum Workload {
     /// Its entries, its facts and what it adds to a measure, and nothing it carries beside them.
     Plain,
     /// The same, and one item served to a seat's head, work under one hold, and one new fact keyed
-    /// at one region, each read back after every kill.
+    /// at one region that counts in one group, each read back after every kill.
     Carrying,
 }
 

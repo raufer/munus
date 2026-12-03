@@ -65,6 +65,10 @@ const fn drained(kind: Kind) -> Option<&'static str> {
         }
         Kind::Worked => "SELECT space, hold, at FROM worked ORDER BY space, hold",
         Kind::Begun => "SELECT space, region, fact FROM begun ORDER BY space, region, fact",
+        Kind::Counted => {
+            "SELECT space, fact, measure, grouped, once, since FROM counted
+             ORDER BY space, fact, measure, grouped, once"
+        }
         Kind::Lacks => return None,
     })
 }
@@ -109,6 +113,10 @@ const fn filled(kind: Kind) -> Option<&'static str> {
             "INSERT INTO served (space, seat, place, word, fact) VALUES (?1, ?2, ?3, ?4, ?5)"
         }
         Kind::Worked => "INSERT INTO worked (space, hold, at) VALUES (?1, ?2, ?3)",
+        Kind::Counted => {
+            "INSERT INTO counted (space, fact, measure, grouped, once, since)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
+        }
         Kind::Begun => "INSERT INTO begun (space, region, fact) VALUES (?1, ?2, ?3)",
     })
 }
@@ -240,7 +248,8 @@ fn covered(record: &Record) -> Result<(String, String, Cover), Error> {
         | Kind::Served
         | Kind::Worked
         | Kind::Begun
-        | Kind::Lacks => return Err(Error::Unreadable),
+        | Kind::Lacks
+        | Kind::Counted => return Err(Error::Unreadable),
     };
     Ok((space, fact, cover))
 }

@@ -2,7 +2,8 @@
 //! The group of a step: a read by one of the four indexes, which also says the space's head
 //! as it was read; the read of one group of a measure over a window; the reads of what a step
 //! carries beside its entries and facts, what was served to a seat's head, the last work under a
-//! hold and how many holds began at a region; the store's time; and the one conditional commit,
+//! hold and how many holds began at a region; the read of one group of a measure over live facts;
+//! the store's time; and the one conditional commit,
 //! the only call that writes the ledger.
 //!
 //! An act and the reactions on the facts it names are one step (§9, clause 9), and the
@@ -113,6 +114,32 @@ pub trait Ledger {
         std::future::ready(Err(Error::NotBuilt))
     }
 
+    /// Reads one group of a measure over live facts at `now` (§1.4): how many ids the space's facts
+    /// count once in the group, as each fact's last step states what it counts in, and says the era
+    /// and the space's head it was read at. Where a window is given, a fact counts where the window
+    /// holds, at `now`, the time it began to count, as the kernel's `ledger::measure::holds` says;
+    /// where none is, every one counts. What the fact `besides` counts in is left out, and another
+    /// fact that counts the same id still counts it. A group in which nothing counts reads 0. Which
+    /// facts count, and in what, the store is told and never decides.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TooLarge`] when `now` or a time of the window is not below 2^63;
+    /// [`Error::Unavailable`] when the store does not answer; [`Error::Unreadable`] when what it
+    /// holds does not read back; [`Error::NotBuilt`] when the store has not built the call, which
+    /// is what a store answers that does not build it.
+    fn counted(
+        &self,
+        space: &Space,
+        group: (&Measure, &[Grouped]),
+        window: Option<Window>,
+        now: Time,
+        besides: Option<&Id>,
+    ) -> impl Future<Output = Result<Counted, Error>> + Send {
+        let _ = (space, group, window, now, besides);
+        std::future::ready(Err(Error::NotBuilt))
+    }
+
     /// Returns the store's time, which never runs back: the database's clock, or the one
     /// host's (§1.1).
     ///
@@ -140,7 +167,7 @@ pub trait Ledger {
     /// # Errors
     ///
     /// [`Error::TooLarge`] when the step names a generation, a revision, a time or an era not
-    /// below 2^63, its work's time or due time among them, or a fact of it covers an interval whose first or last point is not, before
+    /// below 2^63, its work's time or due time and the time a fact began to count among them, or a fact of it covers an interval whose first or last point is not, before
     /// any other check, a stale era and a moved head among them;
     /// [`Error::StaleEra`] when the step's era is not the store's; [`Error::EmptyStep`],
     /// [`Error::NotNext`], [`Error::TimeBehind`] and [`Error::IdRecorded`] when the step is
@@ -250,6 +277,18 @@ pub struct Begun {
     pub count: u64,
 }
 
+/// Holds how many ids count in one group of a measure over live facts, with the era and the head it
+/// was read at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Counted {
+    /// The store's era.
+    pub era: Era,
+    /// The space's head: the bookmark of its last entry.
+    pub head: Bookmark,
+    /// How many ids count.
+    pub count: u64,
+}
+
 /// Holds when the last work under one hold came, with the era and the head it was read at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Work {
@@ -326,6 +365,23 @@ pub struct Keys {
     /// When it next falls due, or none: the step makes, moves or removes the fact's one due
     /// time by it, whatever signals moved it before.
     pub due: Option<Time>,
+    /// Each group of a measure over live facts it counts in, in place of the ones before (§1.4).
+    pub counts: Vec<Counts>,
+}
+
+/// Names one group of a measure over live facts that a fact counts in, what it counts there once,
+/// and since when.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Counts {
+    /// The measure.
+    pub measure: Measure,
+    /// The values of the group it counts in, in the kernel's terms.
+    pub group: Vec<Grouped>,
+    /// The id counted once, whatever facts count it: a message, for its copies.
+    pub once: Id,
+    /// When it began to count, which a window holds or does not; where one fact states one id in
+    /// one group twice, the later.
+    pub since: Time,
 }
 
 /// Says what a commit did: landed at a head, or found what moved.

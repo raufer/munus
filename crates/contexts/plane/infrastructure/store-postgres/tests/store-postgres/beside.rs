@@ -36,6 +36,7 @@ fn a_fact_named_twice_in_one_step_stands_at_its_last_state_found_by_its_last_key
             parties: vec![Party::Seat(seat("member", party))],
             regions: vec![Region::Seat(seat("lock", point))],
             due: None,
+            counts: Vec::new(),
         };
         let mut moves = step(0, &["moves"]);
         moves.facts = vec![

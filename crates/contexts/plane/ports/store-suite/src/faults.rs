@@ -17,8 +17,8 @@ use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
-    Begun, Beside, By, Capability, Commit, Courier, Due, Era, Error, Feed, Followers, Kept, Ledger,
-    Operator, Read, SeatHead, Sink, Step, Store, Summed, Supply, Work,
+    Begun, Beside, By, Capability, Commit, Counted, Courier, Due, Era, Error, Feed, Followers,
+    Kept, Ledger, Operator, Read, SeatHead, Sink, Step, Store, Summed, Supply, Work,
 };
 
 /// Names where the wrapper injects a fault into a commit.
@@ -106,6 +106,19 @@ impl<S: Ledger + Sync> Ledger for Faults<S> {
     fn worked(&self, space: &Space, hold: &Id) -> impl Future<Output = Result<Work, Error>> + Send {
         self.store.worked(space, hold)
     }
+
+    // jscpd:ignore-start: a wrapper names each call as the port states it, and passes it through
+    fn counted(
+        &self,
+        space: &Space,
+        group: (&Measure, &[Grouped]),
+        window: Option<Window>,
+        now: Time,
+        besides: Option<&Id>,
+    ) -> impl Future<Output = Result<Counted, Error>> + Send {
+        self.store.counted(space, group, window, now, besides)
+    }
+    // jscpd:ignore-end
 
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {
         self.store.time()
