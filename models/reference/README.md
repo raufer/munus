@@ -1,11 +1,11 @@
 # A reference model of the kernel
 
-A small executable model of the kernel specification, version 6 (`../../docs/spec/kernel.md`), written by the specification's author. A second model, built by an independent implementer from the first draft alone, is in `../rebuild-1/`. This one runs the final forms: joining, copies under a set, and the rule on a seat that parties hold. The second one does not, because it was built before they were written.
+A small executable model of the kernel specification (`../../docs/spec/kernel.md`), written by the specification's author. A second model, built by an independent implementer from the first draft alone, is in `../rebuild-1/`. This one runs the final forms: joining, copies under a set, and the rule on a seat that parties hold. The second one does not, because it was built before they were written.
 
 The specification's page, [`../../docs/spec/index.md`](../../docs/spec/index.md), says:
 
 <!-- begin generated notice -->
-This is version 6 of the specification. A rule that the reference model does not yet run is marked `[awaits the model]` where the text states it, and belongs to no conformance claim until the model runs it; §13 says what conforms.
+This is version 6 of the specification, with version 7's changes being brought in. A rule that the reference model does not yet run is marked `[awaits the model]` where the text states it, and belongs to no conformance claim until the model runs it; §13 says what conforms.
 <!-- end generated notice -->
 
 It is a pure state machine: every event returns a new `World`, and time is an input. Nothing here is product code.
@@ -83,7 +83,7 @@ uv run pytest -q -s       # also prints the table of facts and entries
 2. `distinct_from` has to be judged both ways. A party that witnesses an open task and then performs it would verify its own work, so its record stops counting when it takes custody (`distinct_later`).
 3. After an interruption only a lease that had not run out starts again. Otherwise an outage brings back a hold that was dead by the clock (`restart_live_only`).
 
-The text of the specification is `../../docs/spec/kernel.md` (version 6).
+The text of the specification is `../../docs/spec/kernel.md`.
 
 ## Judged records
 

@@ -9,7 +9,7 @@ import pytest
 from kernel import holds as H, surface as S
 from kernel.props import check
 from kernel.world import Refused, World
-from record.walk import NO_LINES
+from record.driver import NO_LINES
 from seats import hold_seat, set_lines
 
 K1, K2, K3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")
@@ -518,20 +518,25 @@ def test_an_interval_of_seats_is_over_numbers_up_to_its_last():
 def test_a_crossing_is_told_to_the_two_holders_alone():
     """A take that crosses another hold is told to the two holders and to no other seat.
 
-    Scenario: `charting` is an advisory claim, with no upper end to its places. bo's seat takes `charting/p1`, then
-    cy's seat takes it too (§3.2, §3.3 rule 6, §4.6).
+    Scenario: under the settings of `NO_LINES`, `charting` is an advisory claim, with no upper end to its places. bo's
+    seat sends ana's seat a task, so that ana's head holds an item before anything crosses; then bo's seat takes
+    `charting/p1`, and cy's seat takes it too (§3.2, §3.3 rule 6, §4.6).
 
     Expected behavior:
     - `agent/bo`'s head holds one `crossing`, naming cy's hold;
     - `agent/cy`'s head holds one `crossing`, naming bo's hold;
-    - `agent/ana`'s head holds nothing.
+    - `agent/ana`'s head holds the task bo sent it, and no `crossing`.
     """
-    w = S.rule(agents("ana", "bo", "cy"), "owner", "role", "charting", places=None, eligible="any")
+    w = S.rule(S.space(**NO_LINES), "owner", "role", "agent", scope="key", eligible="any", places=1)
+    for p in ("ana", "bo", "cy"):
+        w, _ = S.take(w, p, "agent", p)
+    w = S.rule(w, "owner", "role", "charting", places=None, eligible="any")
+    w, sent = S.send(w, "bo", BO, ANA, "a")
     w, bos = S.take(w, "bo", "charting", "p1", as_seat=BO)
     w, cys = S.take(w, "cy", "charting", "p1", as_seat=CY)
     assert S.read(w, {"head": BO}) == [{"word": "crossing", "fact": cys}]
     assert S.read(w, {"head": CY}) == [{"word": "crossing", "fact": bos}]
-    assert S.read(w, {"head": ANA}) == []
+    assert S.read(w, {"head": ANA}) == [{"word": "task", "fact": sent}]
 
 
 def test_a_presence_leases_silence_reads_its_own_seat_and_no_other():
@@ -722,3 +727,65 @@ def test_a_refused_act_on_a_task_renews_nothing():
     assert refused.value.code == "reason_class"
     read = S.read(S.courier(S.tick(w, 70)), {"hold": b})
     assert (read["live"], read["ended"], read["ended_at"]) == (False, "lapsed", 100)
+
+
+def registered(plan=False):
+    """Under the settings of `NO_LINES`, `agent` declared with a lease of 30; p1 and p2 attend `agent/k1` and
+    `agent/k2`, and where `plan`, p1 plans a send to `agent/k2`. Returns the space 100 seconds later, with no
+    heartbeat, p1's registration, and the plan or none."""
+    w = S.space(**NO_LINES)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", lease=30)
+    w, registration = S.take(w, "p1", "agent", "k1")
+    w, _ = S.take(w, "p2", "agent", "k2")
+    planned = None
+    if plan:
+        w, planned = S.send(w, "p1", K1, [K2], "planned", plan=True)
+    return S.tick(w, 100), registration, planned
+
+
+def refused_late(act, registration):
+    """The code `act` is refused with, and how p1's registration reads in the space the refusal leaves."""
+    with pytest.raises(Refused) as r:
+        act()
+    read = S.read(r.value.world, {"hold": registration})
+    return r.value.code, read["ended"], read["ended_at"]
+
+
+@pytest.mark.parametrize("act", ["selection", "ask"])
+def test_a_selection_and_an_ask_are_refused_once_the_registration_they_are_made_under_has_ended(act):
+    """A selection and an ask each bring up to date the registration by which their author attends the seat they are
+    made as, and are refused once it has ended.
+
+    Scenario: under the settings of `NO_LINES`, `agent` declared with a lease of 30; p1 and p2 attend `agent/k1` and
+    `agent/k2`; at 100, past the lease of p1's registration, with no heartbeat, p1 makes one act as `agent/k1` (§2:
+    each link of the chain must be live when the act is admitted; §3.3, rule 3; §8.1, step 4). What varies is the act:
+    a selection of `agent/k2`, or an ask of it.
+
+    Expected behavior:
+    - the act is refused `not_holder`;
+    - the space it leaves holds p1's registration ended `lapsed`, at 30, the end its way recorded.
+    """
+    late, registration, _ = registered()
+    acts = {"selection": lambda: S.send(late, "p1", K1, [K2], "each"),
+            "ask": lambda: S.ask(late, "p1", K1, K2, "agree?", expected=[K2], line={"n": "all"}, deadline=1000)}
+    assert refused_late(acts[act], registration) == ("not_holder", "lapsed", 30)
+
+
+@pytest.mark.parametrize("act", ["plan", "apply"])
+def test_a_plan_and_an_apply_are_refused_once_the_registration_they_are_made_under_has_ended(act):
+    """A plan and an apply each bring up to date the registration by which their author attends the seat they are made
+    as, and are refused once it has ended.
+
+    Scenario: under the settings of `NO_LINES`, `agent` declared with a lease of 30; p1 and p2 attend `agent/k1` and
+    `agent/k2`, and p1 plans a send to `agent/k2`; at 100, past the lease of p1's registration, with no heartbeat, p1
+    makes one act as `agent/k1` (§2: each link of the chain must be live when the act is admitted; §3.3, rule 3; §8.1,
+    step 4). What varies is the act: a plan of another send to `agent/k2`, or the apply of the plan made before.
+
+    Expected behavior:
+    - the act is refused `not_holder`;
+    - the space it leaves holds p1's registration ended `lapsed`, at 30, the end its way recorded.
+    """
+    late, registration, plan = registered(plan=True)
+    acts = {"plan": lambda: S.send(late, "p1", K1, [K2], "late", plan=True),
+            "apply": lambda: S.apply(late, "p1", K1, plan["plan"])}
+    assert refused_late(acts[act], registration) == ("not_holder", "lapsed", 30)

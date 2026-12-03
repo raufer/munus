@@ -8,7 +8,7 @@ from kernel import holds as H, surface as S, tasks as T
 from kernel.entry import brief
 from kernel.props import check
 from kernel.world import Refused, World
-from record.walk import NO_LINES
+from record.driver import NO_LINES
 from seats import attended, seat_of
 
 SEAT, ASKER = ("review", "space"), ("agent", "asker")

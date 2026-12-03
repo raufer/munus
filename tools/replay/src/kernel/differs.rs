@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Where the text forbids what the model does and the kernel follows the text: the driver stops
-//! the step as not built, in words that name the clause, so that no vector passes or fails by it.
+//! Where the kernel follows the text against the model, or has not yet built the order in which
+//! the text and the model refuse an act: the driver stops the step as not built, in words that
+//! name the clause, so that no vector passes or fails by it.
 
 use kernel::acts::{Answering, Made, Releasing, Stated, Taking};
 use kernel::shape::ledger::{Fact, Name};
 
 use crate::kernel::Kernel;
 
-/// Returns why the vector stops where the text forbids what the model does and the kernel follows
-/// the text, in words that name the clause; none elsewhere.
+/// Returns why the vector stops where the kernel follows the text against the model, or has not
+/// built the text's order, in words that name the clause; none elsewhere.
 ///
 /// An `attend` made as a seat that parties hold: a principal acts only as a seat it attends, and
 /// the act is refused `not_holder` (§2); the model finds the agent's seat whose turn it is by
@@ -16,11 +17,10 @@ use crate::kernel::Kernel;
 /// other than the one it is made as, which its principal also attends: the act is made as the seat
 /// it names (§2), which neither holds the task nor binds its seat, and is refused; the model makes
 /// it as the task's own seat, and records it admitted there. And an answer naming a set, made as a
-/// seat of which its principal holds no live registration, which the kernel refuses at §8.1's
-/// step 3, before anything is brought up to date: of a set of copies, or of an ask as a seat that
-/// is no member of its expected set, `not_holder`, where the model refuses the first
-/// `answer_a_copy` and the second `not_asked`; and of an ask as a member at its deadline,
-/// `not_asked` with the ask's close not recorded, where the model records the close first.
+/// seat of which its principal holds no live registration, of a set of copies or of an ask as a
+/// seat that is no member of its expected set: the text checks what the set is before §8.1's
+/// step 3, and the model refuses the first `answer_a_copy` and the second `not_asked`, where the
+/// kernel refuses both `not_holder` at step 3, before anything is brought up to date.
 ///
 /// It stops nothing else of an answer of a set, and two differences still open are left to fail
 /// where a vector holds them: an answer that states no seat, which the kernel refuses
@@ -49,17 +49,13 @@ pub fn clause(space: &Kernel, made: &Made) -> Option<&'static str> {
                 .facts
                 .get(&answer.set)
                 .and_then(kernel::saying::set::of)
-                .is_some_and(|found| {
-                    kernel::saying::ask::member(found, seat)
-                        && kernel::saying::set::due(found, space.now).is_none()
-                });
+                .is_some_and(|found| kernel::saying::ask::member(found, seat));
             return (!asked).then_some(
                 "an answer naming a set, made as a seat of which its author holds no live \
-                 registration, which the kernel refuses at §8.1's step 3 before anything is \
-                 brought up to date: of copies or as no member of an ask `not_holder`, where the \
-                 model refuses `answer_a_copy` or `not_asked`, and as a member of an ask at its \
-                 deadline `not_asked` with no close recorded, where the model records the ask's \
-                 close first",
+                 registration, of copies or as no member of an ask, which the kernel refuses \
+                 `not_holder` at §8.1's step 3 before anything is brought up to date, where the \
+                 text and the model check what the set is first and refuse `answer_a_copy` or \
+                 `not_asked`",
             );
         }
         Stated::Take(Taking::Task(task) | Taking::Amendment(task))
