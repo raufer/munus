@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 use crate::context::{Change, Context};
 use crate::finding::{Outcome, ToolFailure};
 use crate::map::workspace::{self, Member, Section};
-use crate::stage::tool::{CARGO_INSTALL, Tool, cargo};
+use crate::stage::tool::{CARGO_INSTALL, Tool, description};
 use crate::system::System;
 
 /// The lockfile, from the root.
@@ -60,7 +60,7 @@ impl Members {
     /// Returns cargo's failure when the metadata cannot be read, or this
     /// tool's when a manifest cannot be read.
     pub fn read(context: &Context, system: &dyn System) -> Result<Self, Outcome> {
-        let invocation = cargo(context, &["metadata", "--format-version", "1", "--no-deps"]);
+        let invocation = description(context);
         let output = Tool::new("cargo", CARGO_INSTALL).launch(system, &invocation)?;
         let fix = "Run `cargo metadata --format-version 1 --no-deps` alone, and correct the manifest that it names.";
         let failed = |message: String| Outcome::failed(ToolFailure::new("cargo", &message, fix));

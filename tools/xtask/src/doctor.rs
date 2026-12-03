@@ -17,6 +17,9 @@
 //! A program that a command runs and no pin fixes is [`programs`]'s:
 //! `doctor --land` checks that `gh`, which `cargo xtask land` runs, starts
 //! and says a version, and checks no pin.
+//!
+//! `Cargo.lock`, the pin of every dependency, is [`lockfile`]'s: `verify`
+//! asserts it before any stage starts.
 
 use crate::context::Context;
 use crate::finding::lints::House;
@@ -25,6 +28,7 @@ use crate::system::{Invocation, System};
 use pins::ENGINES;
 
 mod fix;
+pub mod lockfile;
 pub mod pins;
 pub mod programs;
 pub mod toolchain;

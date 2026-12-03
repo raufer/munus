@@ -32,7 +32,8 @@ pub fn recorded(case: &str) -> (Fake, String, Vec<String>) {
             args = header
                 .split('`')
                 .nth(1)
-                .and_then(|line| line.strip_prefix("cargo xtask "))
+                .map(|line| line.strip_prefix("cargo ").unwrap_or(line))
+                .and_then(|line| line.strip_prefix("xtask "))
                 .map(str::to_owned);
         } else if title == "verify" {
             printed = body.lines().map(str::to_owned).collect();

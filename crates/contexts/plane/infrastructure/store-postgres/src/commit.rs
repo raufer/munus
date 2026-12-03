@@ -78,8 +78,8 @@ const IDS: &str = "SELECT EXISTS (SELECT 1 FROM {s}.entry
 
 /// Commits a step if its numbers are below 2^63, its era is the store's, the space's head the one
 /// it expects and each signal it rests on unchanged. A step that
-/// serves or that carries work under a hold is refused as not built, and writes nothing: this
-/// store keeps neither yet.
+/// serves, that carries work under a hold or whose fact counts in a measure is refused as not built, and writes nothing: this
+/// store keeps none of them yet.
 pub(crate) async fn commit(store: &Postgres, step: &Step) -> Result<Commit, Error> {
     committed(store, step, BEGIN, || ()).await
 }
@@ -95,7 +95,8 @@ pub(crate) async fn committed(
     point: impl FnOnce(),
 ) -> Result<Commit, Error> {
     bounded(step)?;
-    if step.worked.is_some() || !step.heads.is_empty() {
+    let counts = step.facts.iter().any(|fact| !fact.keys.counts.is_empty());
+    if step.worked.is_some() || !step.heads.is_empty() || counts {
         return Err(Error::NotBuilt);
     }
     let regions = form::regions(step)?;

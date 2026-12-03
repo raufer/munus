@@ -163,7 +163,8 @@ questions! {
     Rules, rules: (crate::shape::rules::Scope, crate::shape::act::Act)
         => alloc::vec::Vec<crate::shape::rules::Clause>;
     /// One group of a measure over live facts, by the values it is grouped by, read at a time:
-    /// a count of the facts it selects there, which an index keeps and no verdict appends to;
+    /// a count of the distinct ids that the facts it selects there count, each id once, so that a
+    /// message's copies count once (§6.7), which an index keeps and no verdict appends to;
     /// a measure over a window is a `Sum` (§1.4).
     Measure, measure: (crate::shape::ledger::Measure, alloc::vec::Vec<crate::shape::ledger::Grouped>, crate::shape::ledger::Time)
         => i64;

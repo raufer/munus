@@ -6,9 +6,9 @@ use std::future::ready;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
-use kernel::shape::ledger::{Id, Space, Time};
+use kernel::shape::ledger::{Grouped, Id, Measure, Space, Time, Window};
 use kernel::shape::seats::{Region, Seat};
-use store::{Begun, By, Commit, Era, Error, Ledger, Read, SeatHead, Step, Work};
+use store::{Begun, By, Commit, Counted, Era, Error, Ledger, Read, SeatHead, Step, Work};
 
 use super::{Carried, carried};
 use crate::fixture::{head_after, served_by};
@@ -31,6 +31,17 @@ impl Ledger for Answers {
 
     fn worked(&self, _: &Space, _: &Id) -> impl Future<Output = Result<Work, Error>> + Send {
         ready(Ok(self.0.1))
+    }
+
+    fn counted(
+        &self,
+        _: &Space,
+        _: (&Measure, &[Grouped]),
+        _: Option<Window>,
+        _: Time,
+        _: Option<&Id>,
+    ) -> impl Future<Output = Result<Counted, Error>> + Send {
+        ready(Ok(self.0.3))
     }
 
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {
@@ -57,6 +68,11 @@ fn right(k: u64) -> Carried {
             at: (k > 0).then_some(Time(k)),
         },
         Begun {
+            era,
+            head,
+            count: k,
+        },
+        Counted {
             era,
             head,
             count: k,
@@ -95,12 +111,13 @@ type Fault = fn(&mut Carried);
 ///
 /// Scenario: what a right store gives back after the third step, with one thing wrong in each case:
 /// an item short, an item too many, two items in each other's place, another fact served, the work
-/// of the second step, of the fourth, or none, a hold begun too few or too many, and each read made
+/// of the second step, of the fourth, or none, a hold begun too few or too many, a count too few or too
+/// many, and each read made
 /// at another head or another era. What varies is the fault.
 ///
 /// Expected behavior:
-/// - each is broken, and says which read after the kill: what was served, the work, or the holds
-///   begun.
+/// - each is broken, and says which read after the kill: what was served, the work, the holds
+///   begun, or what counts.
 #[test]
 fn what_a_wrong_store_gives_back_of_what_the_steps_carried_is_broken() {
     let with = |wrong: Fault| {
@@ -108,7 +125,7 @@ fn what_a_wrong_store_gives_back_of_what_the_steps_carried_is_broken() {
         wrong(&mut answers);
         judged(answers, 3)
     };
-    let faults: [(&str, Fault); 16] = [
+    let faults: [(&str, Fault); 19] = [
         ("served", |all| drop(all.0.served.pop())),
         ("served", |all| all.0.served.push(served_by(4))),
         ("served", |all| all.0.served.swap(0, 1)),
@@ -125,6 +142,9 @@ fn what_a_wrong_store_gives_back_of_what_the_steps_carried_is_broken() {
         ("begun", |all| all.2.count = 0),
         ("begun", |all| all.2.head = head_after(2)),
         ("begun", |all| all.2.era = Era(2)),
+        ("counts", |all| all.3.count = 2),
+        ("counts", |all| all.3.count = 4),
+        ("counts", |all| all.3.era = Era(2)),
     ];
 
     for (n, (read, wrong)) in faults.into_iter().enumerate() {
@@ -132,6 +152,7 @@ fn what_a_wrong_store_gives_back_of_what_the_steps_carried_is_broken() {
         let opens = match read {
             "served" => "after the kill the steps served ",
             "work" => "the last work, after the kill is ",
+            "counts" => "what counts, after the kill is ",
             _ => "the holds begun, after the kill is ",
         };
         assert!(found.starts_with(opens), "fault {n}: {found:?}");
