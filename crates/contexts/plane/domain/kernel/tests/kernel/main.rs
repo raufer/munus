@@ -7,6 +7,8 @@
 //! the round trip of what the kernel reads.
 
 #[cfg(test)]
+mod acts;
+#[cfg(test)]
 mod bind;
 #[cfg(test)]
 mod fold;
