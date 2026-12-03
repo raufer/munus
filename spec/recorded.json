@@ -1894,7 +1894,7 @@
   "test": "tests/test_holds.py::test_a_crossing_is_told_to_the_two_holders_alone",
   "status": "recorded",
   "vectors": {
-   "test_holds__test_a_crossing_is_told_to_the_two_holders_alone": 10
+   "test_holds__test_a_crossing_is_told_to_the_two_holders_alone": 8
   }
  },
  {
@@ -2040,6 +2040,13 @@
   "status": "recorded",
   "vectors": {
    "test_holds__test_a_seats_take_of_a_hold_it_already_has_renews_its_lease_and_moves_no_generation_and_no_token": 10
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_selection_an_ask_a_plan_and_an_apply_are_refused_once_the_registration_they_are_made_under_has_ended",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_selection_an_ask_a_plan_and_an_apply_are_refused_once_the_registration_they_are_made_under_has_ended": 9
   }
  },
  {
@@ -7353,6 +7360,11 @@
   "reason": "calls `wakes.serve_notice`: serves a subscription's notice the model has no subscription for"
  },
  {
+  "test": "tests/test_walk.py::test_a_completion_report_made_as_another_seat_its_principal_attends_is_known",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
   "test": "tests/test_walk.py::test_a_heartbeat_on_a_binding_from_one_that_attends_its_seat_and_did_not_take_it_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
@@ -7369,6 +7381,11 @@
  },
  {
   "test": "tests/test_walk.py::test_a_recorded_walk_is_what_its_seed_gives_today",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
+  "test": "tests/test_walk.py::test_a_release_of_a_task_made_as_another_seat_its_principal_attends_is_known",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -7413,7 +7430,22 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
+  "test": "tests/test_walk.py::test_a_take_of_a_task_made_as_another_seat_its_principal_attends_is_known",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
   "test": "tests/test_walk.py::test_a_take_that_ends_a_hold_whose_term_ran_out_before_its_lease_is_walked",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
+  "test": "tests/test_walk.py::test_an_act_is_not_known_where_the_courier_s_pass_fails",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
+  "test": "tests/test_walk.py::test_an_act_on_a_task_at_a_seat_whose_role_s_seats_are_no_longer_keys_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
@@ -7448,12 +7480,22 @@
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
+  "test": "tests/test_walk.py::test_an_answer_of_a_task_made_as_another_seat_its_principal_attends_is_known",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
   "test": "tests/test_walk.py::test_an_end_of_a_task_under_a_hold_whose_lease_work_breaks_is_walked_as_a_take_and_a_report_on_work_are",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },
  {
-  "test": "tests/test_walk.py::test_the_walk_gives_a_step_as_known_under_release_and_other_seat_alone",
+  "test": "tests/test_walk.py::test_every_step_the_walk_gives_as_known_is_under_release_or_other_seat",
+  "status": "excluded",
+  "reason": "walks the model for the replayer: it is no scenario"
+ },
+ {
+  "test": "tests/test_walk.py::test_no_answer_that_known_can_return_is_a_clause_but_release_and_other_seat",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },

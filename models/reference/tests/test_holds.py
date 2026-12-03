@@ -518,23 +518,25 @@ def test_an_interval_of_seats_is_over_numbers_up_to_its_last():
 def test_a_crossing_is_told_to_the_two_holders_alone():
     """A take that crosses another hold is told to the two holders and to no other seat.
 
-    Scenario: `charting` is an advisory claim, with no upper end to its places. ana's seat and di's take
-    `charting/p2`, so that each of their heads holds a crossing before the next; then bo's seat takes `charting/p1`,
-    and cy's seat takes it too (§3.2, §3.3 rule 6, §4.6).
+    Scenario: under the settings of `NO_LINES`, `charting` is an advisory claim, with no upper end to its places. bo's
+    seat sends ana's seat a task, so that ana's head holds an item before anything crosses; then bo's seat takes
+    `charting/p1`, and cy's seat takes it too (§3.2, §3.3 rule 6, §4.6).
 
     Expected behavior:
     - `agent/bo`'s head holds one `crossing`, naming cy's hold;
     - `agent/cy`'s head holds one `crossing`, naming bo's hold;
-    - `agent/ana`'s head holds its own crossing alone, naming di's hold, and nothing of bo's and cy's.
+    - `agent/ana`'s head holds the task bo sent it, and no `crossing`.
     """
-    w = S.rule(agents("ana", "bo", "cy", "di"), "owner", "role", "charting", places=None, eligible="any")
-    w, _ = S.take(w, "ana", "charting", "p2", as_seat=ANA)
-    w, dis = S.take(w, "di", "charting", "p2", as_seat=("agent", "di"))
+    w = S.rule(S.space(**NO_LINES), "owner", "role", "agent", scope="key", eligible="any", places=1)
+    for p in ("ana", "bo", "cy"):
+        w, _ = S.take(w, p, "agent", p)
+    w = S.rule(w, "owner", "role", "charting", places=None, eligible="any")
+    w, sent = S.send(w, "bo", BO, ANA, "a")
     w, bos = S.take(w, "bo", "charting", "p1", as_seat=BO)
     w, cys = S.take(w, "cy", "charting", "p1", as_seat=CY)
     assert S.read(w, {"head": BO}) == [{"word": "crossing", "fact": cys}]
     assert S.read(w, {"head": CY}) == [{"word": "crossing", "fact": bos}]
-    assert S.read(w, {"head": ANA}) == [{"word": "crossing", "fact": dis}]
+    assert S.read(w, {"head": ANA}) == [{"word": "task", "fact": sent}]
 
 
 def test_a_presence_leases_silence_reads_its_own_seat_and_no_other():
@@ -725,3 +727,32 @@ def test_a_refused_act_on_a_task_renews_nothing():
     assert refused.value.code == "reason_class"
     read = S.read(S.courier(S.tick(w, 70)), {"hold": b})
     assert (read["live"], read["ended"], read["ended_at"]) == (False, "lapsed", 100)
+
+
+def test_a_selection_an_ask_a_plan_and_an_apply_are_refused_once_the_registration_they_are_made_under_has_ended():
+    """A selection, an ask, a plan and an apply each bring up to date the registration by which their author attends
+    the seat they are made as, and are refused once it has ended.
+
+    Scenario: under the settings of `NO_LINES`, `agent` declared with a lease of 30; p1 and p2 attend `agent/k1` and
+    `agent/k2`, and p1 plans a send to `agent/k2`; at 100, past the lease of p1's registration, with no heartbeat, p1
+    makes each of the four as `agent/k1`, the apply that of its plan (§2: each link of the chain must be live when the
+    act is admitted; §3.3, rule 3; §8.1, step 4).
+
+    Expected behavior:
+    - each is refused `not_holder`;
+    - the space each leaves holds p1's registration ended `lapsed`, at 30, the end its way recorded.
+    """
+    w = S.space(**NO_LINES)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", lease=30)
+    w, registration = S.take(w, "p1", "agent", "k1")
+    w, _ = S.take(w, "p2", "agent", "k2")
+    w, plan = S.send(w, "p1", K1, [K2], "planned", plan=True)
+    late = S.tick(w, 100)
+    for act in (lambda: S.send(late, "p1", K1, [K2], "each"),
+                lambda: S.ask(late, "p1", K1, K2, "agree?", expected=[K2], line={"n": "all"}, deadline=1000),
+                lambda: S.send(late, "p1", K1, [K2], "late", plan=True),
+                lambda: S.apply(late, "p1", K1, plan["plan"])):
+        with pytest.raises(Refused) as r:
+            act()
+        read = S.read(r.value.world, {"hold": registration})
+        assert (r.value.code, read["ended"], read["ended_at"]) == ("not_holder", "lapsed", 30)
