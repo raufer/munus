@@ -210,10 +210,11 @@ impl Reader<'_> {
     }
 
     fn tool(&mut self, entry: Entry<'_>) -> Option<Tool> {
-        let keys = self.keys(entry, &["may_import"])?;
+        let keys = self.keys(entry, &["may_import", "tests_may_import"])?;
         Some(Tool {
             name: entry.0.get_ref().to_string(),
             may_import: self.list_of(entry, keys, "may_import")?,
+            tests_may_import: self.optional_list(keys, "tests_may_import"),
         })
     }
 

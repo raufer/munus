@@ -5,8 +5,9 @@
 //! 1. `MAP-004`: a crate that imports nothing has any dependency at all.
 //! 2. `MAP-005`: a crate that imports nothing of the workspace has a
 //!    dependency on a member.
-//! 3. `MAP-002`: a tool imports what the map does not list for it, or a crate
-//!    imports a tool.
+//! 3. `MAP-002`: a tool imports what the map does not list for it, or what it
+//!    lists for the tool's tests alone outside them; or a crate imports a
+//!    tool.
 //! 4. `MAP-007`: a crate outside a host imports a layer that hosts alone
 //!    import, save the one exception in tests.
 //! 5. `MAP-003`: a row imports a row that it never imports.
@@ -104,7 +105,7 @@ pub fn judge(
         });
     }
     for verdict in [
-        tools(table, from, to, verb),
+        tools(table, from, to, dependency.section),
         hosts_alone(table, from, to, dependency),
     ] {
         match verdict {
@@ -204,8 +205,10 @@ const fn verb(section: Section) -> &'static str {
     }
 }
 
-/// `MAP-002` for an import of a tool, or a tool's import.
-fn tools(table: &Table, from: &Placed<'_>, to: &Placed<'_>, verb: &str) -> Verdict {
+/// `MAP-002` for an import of a tool, or a tool's import: what its `may_import` lists, and in
+/// its tests what its `tests_may_import` lists too.
+fn tools(table: &Table, from: &Placed<'_>, to: &Placed<'_>, section: Section) -> Verdict {
+    let verb = verb(section);
     let (a, b) = (&from.member.word, &to.member.word);
     if let Place::Tool(_) = to.place {
         return Verdict::Breaks(Breach {
@@ -222,23 +225,36 @@ fn tools(table: &Table, from: &Placed<'_>, to: &Placed<'_>, verb: &str) -> Verdi
     let Place::Tool(tool) = &from.place else {
         return Verdict::Silent;
     };
-    let may_import = table
+    let (may_import, tests_may_import) = table
         .tools
         .iter()
         .find(|known| &known.name == tool)
-        .map_or_else(Vec::new, |known| known.may_import.clone());
-    if may_import.contains(b) {
+        .map_or_else(Default::default, |known| {
+            (known.may_import.clone(), known.tests_may_import.clone())
+        });
+    if may_import.contains(b) || (section == Section::Tests && tests_may_import.contains(b)) {
         return Verdict::Holds;
     }
+    let tests = if tests_may_import.is_empty() {
+        String::new()
+    } else {
+        format!(", and in its tests {} too", quoted(&tests_may_import))
+    };
     Verdict::Breaks(Breach {
         lint: place::LINT,
         message: format!(
-            "The tool `{a}` {verb} `{b}`, and the tool `{a}` {}.",
+            "The tool `{a}` {verb} `{b}`, and the tool `{a}` {}{tests}.",
             may(&may_import)
         ),
-        fix: format!(
-            "Remove the dependency: `[tool.{tool}]` in `crates/map.toml` lists what `{a}` may import."
-        ),
+        fix: if tests_may_import.contains(b) {
+            format!(
+                "Move the dependency to `[dev-dependencies]`: `tests_may_import` of `[tool.{tool}]` in `crates/map.toml` lists `{b}` for the tests of `{a}` alone."
+            )
+        } else {
+            format!(
+                "Remove the dependency: `[tool.{tool}]` in `crates/map.toml` lists what `{a}` may import."
+            )
+        },
     })
 }
 

@@ -112,9 +112,12 @@ imports = "nothing of the workspace"
 tests_of = ["plane.application", "plane.api", "search"]
 
 # The members outside the rows, in `tools/<name>`. Nothing imports either.
+# `tests_may_import` names what a tool's tests alone may import, and never its
+# library or a program of it.
 
 [tool.xtask]
 may_import = []
 
 [tool.replay]
-may_import = ["kernel", "cel", "wire", "machine", "store", "store-embedded"]
+may_import = ["kernel", "cel", "wire", "machine", "store"]
+tests_may_import = ["store-embedded"]
