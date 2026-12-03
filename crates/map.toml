@@ -117,4 +117,4 @@ tests_of = ["plane.application", "plane.api", "search"]
 may_import = []
 
 [tool.replay]
-may_import = ["kernel", "cel", "wire"]
+may_import = ["kernel", "cel", "wire", "machine", "store", "store-embedded"]

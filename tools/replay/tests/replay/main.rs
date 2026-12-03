@@ -24,6 +24,8 @@ mod kernel;
 #[cfg(test)]
 mod keys;
 #[cfg(test)]
+mod machine;
+#[cfg(test)]
 mod said;
 #[cfg(test)]
 mod stand_in;

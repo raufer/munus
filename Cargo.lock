@@ -1742,6 +1742,9 @@ version = "0.1.0"
 dependencies = [
  "jsonschema",
  "munus-kernel",
+ "munus-machine",
+ "munus-store",
+ "munus-store-embedded",
  "schemars",
  "serde",
  "serde_json",
