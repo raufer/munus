@@ -125,7 +125,7 @@ def send(w, principal, as_seat, to, content, wake=False, budget=None, plan=False
         own = {k: kw[k] for k in ("turn", "parent", "expires") if k in kw}   # the plan's own, read when it is made
         # §5: a plan of a selection keeps the whole of what the selection states; `asserted` is the identity seam's
         stated = {k: v for k, v in kw.items() if k not in own and k != "asserted"}
-        w, made = T.plan_send(w, principal, as_seat, seats, content, budget=budget, **own, **stated)
+        w, made = T.plan_send(w, principal, as_seat, seats, content, budget=budget, grant=grant, **own, **stated)
         if g is not None:                              # §10: its entry records for whom; its act keeps its grant
             GR.made_for(w, g, grant, next(e for e in reversed(w.entries) if e["author"] != "plane"),
                         w.plans[(as_seat, made["plan"])]["gid"])
