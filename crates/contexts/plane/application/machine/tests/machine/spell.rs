@@ -233,3 +233,64 @@ fn a_field_too_many_and_a_number_past_its_type_are_refused() {
         Err(Unread("units: 4294967296, past 2^32".to_owned()))
     );
 }
+
+/// A value the spelling does not hold is refused, each where it is wrong, and none is read: a case
+/// named twice, a bare case that carries something, a truth where nothing is carried, a list of
+/// one item too few or too many for its pair, and a string for a number.
+///
+/// Scenario: the bytes of the role and of the message above, each changed in one place: the role's
+/// `eligible` naming `Any` beside `Principals`; its `matching` carrying `null`; the message's
+/// party `Plane` carrying `true`; its first party, a pair of a label and a party, written as a list
+/// of one and of three; and the role's `term` written as a string.
+///
+/// Expected behavior:
+/// - each is refused, its `Unread` naming the field and what is wrong there.
+#[test]
+fn a_value_the_spelling_does_not_hold_is_refused_where_it_is_wrong() {
+    let lines = spelled();
+    let message = 1 + holds().len();
+    let bad = |line: usize, from: &str, to: &str| {
+        let text = lines.get(line).map_or("", String::as_str);
+        assert!(text.contains(from), "no `{from}` in line {line}");
+        text.replacen(from, to, 1).into_bytes()
+    };
+    let pair =
+        "[\"Creditor\",{\"Seat\":{\"space\":\"work\",\"role\":\"agent\",\"point\":\"ana\"}}]";
+    let rows = [
+        bad(
+            0,
+            "\"eligible\":{\"Principals\":[\"ana\",\"bo\"]}",
+            "\"eligible\":{\"Principals\":[\"ana\",\"bo\"],\"Any\":null}",
+        ),
+        bad(
+            0,
+            "\"matching\":\"Interval\"",
+            "\"matching\":{\"Interval\":null}",
+        ),
+        bad(message, "\"Plane\":null", "\"Plane\":true"),
+        bad(message, pair, "[\"Creditor\"]"),
+        bad(
+            message,
+            pair,
+            &format!("{},\"Witness\"]", pair.trim_end_matches(']')),
+        ),
+        bad(0, "\"term\":40", "\"term\":\"40\""),
+    ];
+
+    let read: Vec<Result<Fact, Unread>> =
+        rows.iter().map(|bytes| spell::read_fact(bytes)).collect();
+
+    assert_eq!(
+        read,
+        [
+            "eligible: a `Eligible` that names no case",
+            "matching: a `Match` whose case `Interval` carries what it holds not",
+            "envelope: parties: a `Plane` that is not `null`",
+            "envelope: parties: a `pair` whose case carries no list of 2",
+            "envelope: parties: a `pair` whose case carries no list of 2",
+            "term: a number that is no whole number from 0",
+        ]
+        .map(|what| Err(Unread(what.to_owned())))
+        .to_vec()
+    );
+}
