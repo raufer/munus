@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Acting in a person's name under a grant, and who may approve what a delegate does (§6.3)."""
+import copy
+
 import pytest
 
 from kernel import grants as G, holds as H, surface as S
@@ -60,14 +62,16 @@ def test_a_plan_under_a_grant_is_read_again_at_its_pass_and_applied_in_the_grant
     one seat under a grant expires at the deadline it states.
 
     Scenario: ana granted eli `send`; eli, as `agent/eli` under that grant, plans a send to `agent/run` and `agent/bo`.
-    From that state ana revokes the grant and eli applies the plan, and, apart, eli applies it with the grant live.
-    From the first state eli plans a send to `agent/run` alone under the grant, stating a deadline of 500 (§5: at the
-    pass the plane reads again the capacity the act was made in, a hold or a grant, and one that has ended ends the act
-    `capacity_gone`; its tasks open in its author's `send`, in that capacity; §1.1: an entry under a grant declares
-    last for whom it is made; §10).
+    From that state ana revokes the grant and eli applies the plan, then applies it again; and, apart, eli applies it
+    with the grant live. From the first state eli plans a send to `agent/run` alone under the grant, stating a deadline
+    of 500 (§5: at the pass the plane reads again the capacity the act was made in, a hold or a grant, and one that has
+    ended ends the act `capacity_gone`; an apply of a plan that no longer waits is refused `plan_ended`, saying how it
+    stopped; its tasks open in its author's `send`, in that capacity; §1.1: an entry under a grant declares last for
+    whom it is made; §10).
 
     Expected behavior:
     - applied after the revoke, the plan opens nothing, and records the plane's end of it, stating `capacity_gone`;
+      applied again after that, it is refused `plan_ended`, stating how it stopped waiting, `capacity_gone`;
     - applied with the grant live, it records one entry, its `send`, by eli as `agent/eli` in the grant's capacity,
       declaring last `[for, ana]`;
     - the plan to `agent/run` alone reads as expiring at 500.
@@ -78,6 +82,9 @@ def test_a_plan_under_a_grant_is_read_again_at_its_pass_and_applied_in_the_grant
     revoked = S.revoke(planned, "ana", g, as_seat=("agent", "ana"))
     ended, opened = S.apply(revoked, "eli", ELI, plan["plan"])
     assert (opened, [brief(e) for e in ended.entries[len(revoked.entries):]]) == (None, [("end", gid, "capacity_gone")])
+    with pytest.raises(Refused) as again:
+        S.apply(ended, "eli", ELI, plan["plan"])
+    assert (again.value.code, again.value.details) == ("plan_ended", {"state": "capacity_gone"})
     applied, _ = S.apply(planned, "eli", ELI, plan["plan"])
     (sent,) = applied.entries[len(planned.entries):]
     assert (sent["act"], sent["author"], sent["declared"][-1]) == \
@@ -126,8 +133,9 @@ def test_an_entry_declares_for_whom_exactly_when_its_capacity_is_a_grant():
     - the `send` at the gated act's pass, the plan's entry and the apply's `send` under the grant each declare last
       `[for, ana]`, and once;
     - the apply's `send` in the hold's capacity declares no `[for]`;
-    - the law holds of each state; it fails where the apply's `[for]` is taken off the entry under the grant, and where
-      `[for, ana]` is put on the entry in the hold's capacity.
+    - the law holds of each state; it fails where the apply's `[for]` is taken off the entry under the grant, where
+      `[for, ana]` is put on the entry in the hold's capacity, where the plan's entry declares `[for, ana]` before its
+      `[waits, apply]` and so not last, and where it declares `[for, bo]`, a grantor that is not the grant's.
     """
     w, g = space()
     w = S.rule(w, "owner", "role", "lock", eligible="any")
@@ -144,6 +152,10 @@ def test_an_entry_declares_for_whom_exactly_when_its_capacity_is_a_grant():
             for e in made] == [("send", ["for", "ana"], 1)] * 3
     assert [d for d in in_hold.entries[-1]["declared"] if isinstance(d, list) and d[:1] == ["for"]] == []
     assert [for_whom(x) for x in (passed, applied, in_hold)] == [[], [], []]
+    not_last, wrong = copy.deepcopy(planned), copy.deepcopy(planned)
+    declared = not_last.entries[-1]["declared"]
+    declared.insert(-2, declared.pop())                  # `[for, ana]` before `[waits, apply]`
+    wrong.entries[-1]["declared"][-1] = ["for", "bo"]
     applied.entries[-1]["declared"].pop()
     in_hold.entries[-1]["declared"].append(["for", "ana"])
-    assert [len(for_whom(x)) for x in (applied, in_hold)] == [1, 1]
+    assert [len(for_whom(x)) for x in (applied, in_hold, not_last, wrong)] == [1, 1, 1, 1]

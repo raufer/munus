@@ -269,17 +269,19 @@ def test_every_section_of_the_text_carries_a_vector_or_a_mark():
 
 
 def test_a_refusal_carries_the_values_the_kit_records_for_its_code_and_no_other(monkeypatch):
-    """A refusal the driver observes holds the keys the kit records for its code, and no other: `plan_ended` carries
-    `state`, how the plan stopped waiting, and `closed` does not, though the model gives one with it. A replay compares
-    only the keys a vector lists, so this compares them whole.
+    """The kit records `state` on a refusal `plan_ended`, how the plan stopped waiting, and on no refusal `closed`,
+    though the model gives one with it; and a refusal the driver observes holds exactly the keys the kit records. A
+    replay compares only the keys a vector lists, so the second compares them whole; the first holds the kit itself, so
+    that a driver that drops `state` is found even after the kit is recorded again with it.
 
-    Scenario: every committed vector that records a refusal `closed` or `plan_ended`, replayed through the recorder's
-    driver as the replay test does; the keys of each refusal the driver observes are compared with those the vector
-    recorded at that step (§5, §8.1, §13; `docs/kit.md`: a refusal's code and, where §5 and §8.1 ask for them, its
-    values).
+    Scenario: every committed vector that records a refusal `closed` or `plan_ended`. The refusals each records are
+    read; and each vector is replayed through the recorder's driver as the replay test does, the keys of each refusal
+    the driver observes compared with those the vector recorded at that step (§5, §8.1, §13; `docs/kit.md`: a
+    refusal's code and, where §5 and §8.1 ask for them, its values).
 
     Expected behavior:
     - there are such vectors of both codes;
+    - every recorded refusal `plan_ended` holds `state`, and no recorded refusal `closed` does;
     - at every step of each, the refusal observed holds exactly the keys recorded.
     """
     from record import driver
@@ -290,15 +292,17 @@ def test_a_refusal_carries_the_values_the_kit_records_for_its_code_and_no_other(
         observed.append(sorted(seen.get("refusal", {})))
         return w2, seen
     monkeypatch.setattr(driver, "step", step)
-    codes, differ = set(), []
+    codes, differ, wrong_state = set(), [], []
     for name, lines in vectors().items():
         refusals = [line["expect"].get("refusal", {}) for line in lines[1:]]
         held = {r.get("code") for r in refusals} & {"closed", "plan_ended"}
         if not held:
             continue
         codes |= held
+        wrong_state += [name for r in refusals if (r.get("code") == "plan_ended") != ("state" in r)
+                      and r.get("code") in ("closed", "plan_ended")]
         observed.clear()
         check.vector(lines)
         if observed != [sorted(r) for r in refusals]:
             differ.append(name)
-    assert (codes, differ) == ({"closed", "plan_ended"}, [])
+    assert (codes, wrong_state, differ) == ({"closed", "plan_ended"}, [], [])
