@@ -729,30 +729,63 @@ def test_a_refused_act_on_a_task_renews_nothing():
     assert (read["live"], read["ended"], read["ended_at"]) == (False, "lapsed", 100)
 
 
-def test_a_selection_an_ask_a_plan_and_an_apply_are_refused_once_the_registration_they_are_made_under_has_ended():
-    """A selection, an ask, a plan and an apply each bring up to date the registration by which their author attends
-    the seat they are made as, and are refused once it has ended.
-
-    Scenario: under the settings of `NO_LINES`, `agent` declared with a lease of 30; p1 and p2 attend `agent/k1` and
-    `agent/k2`, and p1 plans a send to `agent/k2`; at 100, past the lease of p1's registration, with no heartbeat, p1
-    makes each of the four as `agent/k1`, the apply that of its plan (§2: each link of the chain must be live when the
-    act is admitted; §3.3, rule 3; §8.1, step 4).
-
-    Expected behavior:
-    - each is refused `not_holder`;
-    - the space each leaves holds p1's registration ended `lapsed`, at 30, the end its way recorded.
-    """
+def registered(plan=False):
+    """Under the settings of `NO_LINES`, `agent` declared with a lease of 30; p1 and p2 attend `agent/k1` and
+    `agent/k2`, and where `plan`, p1 plans a send to `agent/k2`. Returns the space 100 seconds later, with no
+    heartbeat, p1's registration, and the plan or none."""
     w = S.space(**NO_LINES)
     w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", lease=30)
     w, registration = S.take(w, "p1", "agent", "k1")
     w, _ = S.take(w, "p2", "agent", "k2")
-    w, plan = S.send(w, "p1", K1, [K2], "planned", plan=True)
-    late = S.tick(w, 100)
-    for act in (lambda: S.send(late, "p1", K1, [K2], "each"),
-                lambda: S.ask(late, "p1", K1, K2, "agree?", expected=[K2], line={"n": "all"}, deadline=1000),
-                lambda: S.send(late, "p1", K1, [K2], "late", plan=True),
-                lambda: S.apply(late, "p1", K1, plan["plan"])):
-        with pytest.raises(Refused) as r:
-            act()
-        read = S.read(r.value.world, {"hold": registration})
-        assert (r.value.code, read["ended"], read["ended_at"]) == ("not_holder", "lapsed", 30)
+    planned = None
+    if plan:
+        w, planned = S.send(w, "p1", K1, [K2], "planned", plan=True)
+    return S.tick(w, 100), registration, planned
+
+
+def refused_late(act, registration):
+    """The code `act` is refused with, and how p1's registration reads in the space the refusal leaves."""
+    with pytest.raises(Refused) as r:
+        act()
+    read = S.read(r.value.world, {"hold": registration})
+    return r.value.code, read["ended"], read["ended_at"]
+
+
+@pytest.mark.parametrize("act", ["selection", "ask"])
+def test_a_selection_and_an_ask_are_refused_once_the_registration_they_are_made_under_has_ended(act):
+    """A selection and an ask each bring up to date the registration by which their author attends the seat they are
+    made as, and are refused once it has ended.
+
+    Scenario: under the settings of `NO_LINES`, `agent` declared with a lease of 30; p1 and p2 attend `agent/k1` and
+    `agent/k2`; at 100, past the lease of p1's registration, with no heartbeat, p1 makes one act as `agent/k1` (§2:
+    each link of the chain must be live when the act is admitted; §3.3, rule 3; §8.1, step 4). What varies is the act:
+    a selection of `agent/k2`, or an ask of it.
+
+    Expected behavior:
+    - the act is refused `not_holder`;
+    - the space it leaves holds p1's registration ended `lapsed`, at 30, the end its way recorded.
+    """
+    late, registration, _ = registered()
+    acts = {"selection": lambda: S.send(late, "p1", K1, [K2], "each"),
+            "ask": lambda: S.ask(late, "p1", K1, K2, "agree?", expected=[K2], line={"n": "all"}, deadline=1000)}
+    assert refused_late(acts[act], registration) == ("not_holder", "lapsed", 30)
+
+
+@pytest.mark.parametrize("act", ["plan", "apply"])
+def test_a_plan_and_an_apply_are_refused_once_the_registration_they_are_made_under_has_ended(act):
+    """A plan and an apply each bring up to date the registration by which their author attends the seat they are made
+    as, and are refused once it has ended.
+
+    Scenario: under the settings of `NO_LINES`, `agent` declared with a lease of 30; p1 and p2 attend `agent/k1` and
+    `agent/k2`, and p1 plans a send to `agent/k2`; at 100, past the lease of p1's registration, with no heartbeat, p1
+    makes one act as `agent/k1` (§2: each link of the chain must be live when the act is admitted; §3.3, rule 3; §8.1,
+    step 4). What varies is the act: a plan of another send to `agent/k2`, or the apply of the plan made before.
+
+    Expected behavior:
+    - the act is refused `not_holder`;
+    - the space it leaves holds p1's registration ended `lapsed`, at 30, the end its way recorded.
+    """
+    late, registration, plan = registered(plan=True)
+    acts = {"plan": lambda: S.send(late, "p1", K1, [K2], "late", plan=True),
+            "apply": lambda: S.apply(late, "p1", K1, plan["plan"])}
+    assert refused_late(acts[act], registration) == ("not_holder", "lapsed", 30)

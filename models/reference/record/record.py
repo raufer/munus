@@ -83,7 +83,6 @@ WALKERS = frozenset("tests/test_walk.py::" + name for name in (
     "test_an_answer_of_a_task_made_as_another_seat_its_principal_attends_is_known",
     "test_a_completion_report_made_as_another_seat_its_principal_attends_is_known",
     "test_a_release_of_a_task_made_as_another_seat_its_principal_attends_is_known",
-    "test_an_act_on_a_task_at_a_seat_whose_role_s_seats_are_no_longer_keys_is_walked",
     "test_an_act_is_not_known_where_the_courier_s_pass_fails",
 ))
 

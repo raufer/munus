@@ -1973,6 +1973,20 @@
   }
  },
  {
+  "test": "tests/test_holds.py::test_a_plan_and_an_apply_are_refused_once_the_registration_they_are_made_under_has_ended[apply]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_plan_and_an_apply_are_refused_once_the_registration_they_are_made_under_has_ended_apply_": 6
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_plan_and_an_apply_are_refused_once_the_registration_they_are_made_under_has_ended[plan]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_plan_and_an_apply_are_refused_once_the_registration_they_are_made_under_has_ended_plan_": 6
+  }
+ },
+ {
   "test": "tests/test_holds.py::test_a_pool_whose_seat_holds_a_claim_of_one_place_shows_one_token_and_a_restart_moves_none",
   "status": "recorded",
   "vectors": {
@@ -2043,10 +2057,17 @@
   }
  },
  {
-  "test": "tests/test_holds.py::test_a_selection_an_ask_a_plan_and_an_apply_are_refused_once_the_registration_they_are_made_under_has_ended",
+  "test": "tests/test_holds.py::test_a_selection_and_an_ask_are_refused_once_the_registration_they_are_made_under_has_ended[ask]",
   "status": "recorded",
   "vectors": {
-   "test_holds__test_a_selection_an_ask_a_plan_and_an_apply_are_refused_once_the_registration_they_are_made_under_has_ended": 9
+   "test_holds__test_a_selection_and_an_ask_are_refused_once_the_registration_they_are_made_under_has_ended_ask_": 5
+  }
+ },
+ {
+  "test": "tests/test_holds.py::test_a_selection_and_an_ask_are_refused_once_the_registration_they_are_made_under_has_ended[selection]",
+  "status": "recorded",
+  "vectors": {
+   "test_holds__test_a_selection_and_an_ask_are_refused_once_the_registration_they_are_made_under_has_ended_selection_": 5
   }
  },
  {
@@ -7441,11 +7462,6 @@
  },
  {
   "test": "tests/test_walk.py::test_an_act_is_not_known_where_the_courier_s_pass_fails",
-  "status": "excluded",
-  "reason": "walks the model for the replayer: it is no scenario"
- },
- {
-  "test": "tests/test_walk.py::test_an_act_on_a_task_at_a_seat_whose_role_s_seats_are_no_longer_keys_is_walked",
   "status": "excluded",
   "reason": "walks the model for the replayer: it is no scenario"
  },

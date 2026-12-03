@@ -826,26 +826,6 @@ def test_a_release_of_a_task_made_as_another_seat_its_principal_attends_is_known
     assert WALK.known(w, dict(raw, **{"as": "agent/k2"})) is None
 
 
-def test_an_act_on_a_task_at_a_seat_whose_role_s_seats_are_no_longer_keys_is_walked():
-    """An act on a task at a seat of a role that declares its seats as keys no more is walked, made as another seat its
-    principal attends too.
-
-    Scenario: p1 attends `agent/k1` and `agent/k2`, and a task stands at `agent/k2`; the owner declares `agent` again,
-    with its `scope` a path, and p1, whose registrations stand, refuses the task as `agent/k1` (§2, §3.2).
-
-    Expected behavior:
-    - before the declaration p1's refusal is known, by the clause of §2;
-    - after it p1 still attends `agent/k2`, and the refusal is not known.
-    """
-    w, task = other_seat()
-    refuse = {"do": "act", "act": "refuse", "by": "p1", "as": "agent/k1", "task": task}
-    after, _ = DM.step(w, rule("agent", {"scope": "path", "eligible": "any"}))
-
-    assert WALK.known(w, refuse) == WALK.OTHER_SEAT
-    assert DM.H.acts_as(after, "p1", ("agent", "k2"))
-    assert WALK.known(after, refuse) is None
-
-
 def test_an_act_is_not_known_where_the_courier_s_pass_fails(monkeypatch):
     """An act the model brings nothing up to date for is not known where the courier's pass, by which the walk reads
     what is due, fails.

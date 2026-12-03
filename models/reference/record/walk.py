@@ -133,6 +133,9 @@ RELEASE = ("§8.1, step 4: a release, a refuse, a cancel, an amend, a report on 
            "due on the fact they name and on their author's own chain, which the model does not")
 OTHER_SEAT = ("§2: an act on a task at another agent's seat its principal attends, made as the seat it names, which "
               "the text refuses and the model makes as the task's seat")
+# `known` gives it only where the task's role declares its seats as keys, as the replayer's `differs.rs` does. A seat
+# held of a role whose seats are keys no more is reached only through that role declared again, and what that does
+# to the holds that stand awaits the model.
 # The acts on a task the walk draws, by the field that names the task.
 ON_A_TASK = {"take": "task", "answer": "to", "report": "task", "release": "task", "refuse": "task"}
 
