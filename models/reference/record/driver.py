@@ -40,8 +40,9 @@ MODEL_KEY = {"rate": "rate", "burst": "burst", "limit for a pair": "pair", "hops
              "fold": "fold", "wakes share": "wake_share", "repeats": "repeats", "task deadline": "task_deadline",
              "attribute": "count_by"}
 SPEC_NAME = {v: k for k, v in MODEL_KEY.items()}
-# The guards of §6.7 that the model leaves without a line when nothing sets them: a space that sets each to none has
-# no guard but repeats.
+# No line on the rate, the burst, the limit for a pair, hops, the caps of unattended and of gated tasks, and a
+# principal's share of one. Every other setting keeps the value it has when nothing sets it: the limit on a selection's
+# size, the repeats guard, the guards on wakes and the rest of `MODEL_ABSENT` below.
 NO_LINES = {"rate": None, "burst": None, "limit for a pair": None, "hops": None, "unattended": None, "gated": None,
             "share": None}
 # what the model does when a key is absent: None is "no line"

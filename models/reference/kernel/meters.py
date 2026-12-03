@@ -143,7 +143,7 @@ def send_under(w, principal, as_seat, to, content, budget, parent=None, clause=N
     m = _m(w)
     from .holds import admitted
     from .tasks import commit_send, judge_send, made_as_unless_retried
-    made_as_unless_retried(w, principal, as_seat, kw)   # §8.1: a retry first, then the seat, then step 4
+    made_as_unless_retried(w, principal, as_seat, kw)   # the seat, but for a retry, then what is due
     # §8.1: every other check first, in the order every send keeps; the budget last
     v = judge_send(w, principal, as_seat, to, content, parent=parent, budgeted=True,
                    budget_part=tuple(sorted(budget.items())), **kw)

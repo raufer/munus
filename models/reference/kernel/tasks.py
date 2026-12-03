@@ -104,8 +104,9 @@ def recorded_under(w, principal, as_seat, id):
 
 
 def made_as_unless_retried(w, principal, as_seat, kw):
-    """§8.1, steps 2 to 4, as a send with a budget or under a judged clause takes them: a retry under its id skips the
-    seat it is made as, and what has fallen due on its author's own chain and on what it names is recorded."""
+    """What a send with a budget, or one under a judged clause, does first: it checks the seat it is made as, but for
+    a retry under its id, and then records what has fallen due on its author's own chain and on what it names. It
+    records that for a retry too, where a plain send's retry is answered and records nothing (`send`)."""
     if not recorded_under(w, principal, as_seat, kw.get("id")):
         attends(w, principal, as_seat)
     apply_due(w, {("principal", principal)} | {x for x in (kw.get("about"), kw.get("capacity")) if x})

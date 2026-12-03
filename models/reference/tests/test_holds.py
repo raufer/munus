@@ -9,7 +9,7 @@ import pytest
 from kernel import holds as H, surface as S
 from kernel.props import check
 from kernel.world import Refused, World
-from record.walk import NO_LINES
+from record.driver import NO_LINES
 from seats import hold_seat, set_lines
 
 K1, K2, K3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")

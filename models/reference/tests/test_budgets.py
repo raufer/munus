@@ -8,7 +8,7 @@ from kernel import door as D, holds as H, meters as M, surface as S, tasks as T
 from kernel.entry import brief
 from kernel.props import check
 from kernel.world import Refused, World
-from record.walk import NO_LINES
+from record.driver import NO_LINES
 from seats import seat_of, set_lines
 
 K1, K2, K3 = ("agent", "k1"), ("agent", "k2"), ("agent", "k3")

@@ -5,7 +5,7 @@ import pytest
 
 from kernel import surface as S
 from kernel.world import Refused
-from record.walk import NO_LINES
+from record.driver import NO_LINES
 
 import spec
 

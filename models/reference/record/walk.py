@@ -20,8 +20,8 @@ next walk. A model is a
 pure state machine, so a step withdrawn leaves the state as it was; the seed alone fixes every draw, so the same seed
 against the same replayer walks the same way.
 
-The draws reach every input that the driver takes, and the settings start at the specification's defaults or with
-no guard but repeats, one seed in two. What a replayer has not built it withdraws, so the walk keeps to what it has
+The draws reach every input that the driver takes, and the settings start at the specification's defaults or at
+the driver's `NO_LINES`, one seed in two. What a replayer has not built it withdraws, so the walk keeps to what it has
 built, and goes further as it builds more.
 """
 import copy
@@ -35,7 +35,6 @@ MODEL = os.path.dirname(HERE)
 sys.path[:] = [MODEL] + [p for p in sys.path if os.path.abspath(p or os.curdir) not in (HERE, MODEL)]
 
 from record import driver as DM  # noqa: E402
-from record.driver import NO_LINES  # noqa: E402
 from record import places as P  # noqa: E402
 from record import record as RC  # noqa: E402
 from kernel import holds as H  # noqa: E402
@@ -216,7 +215,7 @@ class Walk:
     def __init__(self, seed, steps):
         self.rng = random.Random(seed)
         self.steps, self.made, self.draws = steps, 0, 0
-        self.settings = {} if self.rng.random() < 0.5 else dict(NO_LINES)
+        self.settings = {} if self.rng.random() < 0.5 else dict(DM.NO_LINES)
         self.w = DM.new(self.settings)
         self.namer = RC.Namer()
         self.principals = set(PRINCIPALS) | {"owner"}

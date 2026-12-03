@@ -161,7 +161,7 @@ def override(w, principal, as_seat, kind, digest, passes, reason):
 def send(w, principal, as_seat, to, content, clause, **kw):
     """A send that a judged clause covers. Every other rule is judged first: the clause only adds a check."""
     w = w.clone()
-    made_as_unless_retried(w, principal, as_seat, kw)   # §8.1: a retry first, then the seat, then step 4
+    made_as_unless_retried(w, principal, as_seat, kw)   # the seat, but for a retry, then what is due
     v = judge_send(w, principal, as_seat, to, content, **kw)
     if "known" in v:
         return admitted(w), commit_send(w, v)
