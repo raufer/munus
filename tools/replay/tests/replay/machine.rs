@@ -52,12 +52,24 @@ pub struct Space {
     folded: Kernel,
 }
 
-/// The kit through the machine.
-#[derive(Debug, Default)]
-pub struct MachineDriver;
+/// The kit through the machine. Each space's store in memory is named for the driver and the
+/// count of the spaces it has made, since a name is one store's while it stands: drivers that run
+/// at once in one process are given names of their own.
+#[derive(Debug)]
+pub struct MachineDriver {
+    name: String,
+    made: u64,
+}
 
-/// The names of the stores in memory, one for each space made in this process.
-static STORES: AtomicU64 = AtomicU64::new(0);
+impl MachineDriver {
+    /// A driver whose stores are named for `name`.
+    pub fn named(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            made: 0,
+        }
+    }
+}
 
 impl Driver for MachineDriver {
     type State = Space;
@@ -68,7 +80,8 @@ impl Driver for MachineDriver {
             Built::NotBuilt(what) => return Ok(Built::NotBuilt(what)),
         };
         let hands = Hands::default();
-        let named = format!("kit-{}", STORES.fetch_add(1, Ordering::SeqCst));
+        self.made = self.made.saturating_add(1);
+        let named = format!("{}-{}", self.name, self.made);
         let place = Memory::new(&named, hands.clone()).map_err(fault)?;
         let anchor = MemoryAnchor::default();
         let first = Advance {

@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kit through the machine: each vector of the floor `spec/passed.txt`, which the kernel's
-//! driver passes, replayed through `MachineDriver`. None fails but those [`KNOWN`] names, each as
-//! it says: each passes or stops as not built, in its own words. So the machine's passes are among
-//! the kernel's. The vectors the
-//! machine must pass are named, the journey of one message from its send to its ending first, so
-//! that a machine that stops every vector does not hold the rest in silence. How many pass is
-//! held as no floor; the workspace's tests print nothing, so a failure of that hold names it.
+//! driver passes (the stage `replay` of `cargo xtask verify` holds it), replayed through
+//! `MachineDriver`. None fails but those [`KNOWN`] names, each as it says: each passes or stops as
+//! not built, in its own words, so the machine's passes are among the kernel's. The floor is
+//! replayed in eight parts, every eighth vector a part, so that each test is quick. The journey
+//! of one message from its send to its ending must pass, so that a machine that stops every
+//! vector does not hold the rest in silence. How many pass is held as no floor.
 
 use std::path::Path;
 
-use replay::form;
-use replay::kernel::KernelDriver;
+use replay::form::{self, Vector};
 use replay::replay::{Replayed, vector};
 
 use super::MachineDriver;
 
-/// The vectors the machine passes, which a machine that stops them fails.
+/// The parts the floor is replayed in.
+const PARTS: usize = 8;
+
+/// The vector the machine must pass, which a machine that stops it fails.
 const MUST_PASS: [&str; 1] = [
     "test_deliberate_mistakes__test_the_same_scenario_without_the_mistake_is_clean_p2_an_ending_that_leaves_the_task_open_",
 ];
@@ -48,15 +50,6 @@ fn file(path: &str) -> String {
     std::fs::read_to_string(root.join(path)).unwrap_or_default()
 }
 
-/// Whether the vector `name` fails at `line` as [`KNOWN`] says, the store refusing its act.
-fn known(name: &str, line: usize, why: &str) -> bool {
-    KNOWN.iter().any(|(named, at, act)| {
-        *named == name
-            && *at == line
-            && why == format!("the driver raised: {act}: Store(IdRecorded)")
-    })
-}
-
 /// The names the floor holds, one a line, past its header.
 fn floor() -> Vec<String> {
     file("spec/passed.txt")
@@ -66,60 +59,166 @@ fn floor() -> Vec<String> {
         .collect()
 }
 
-/// The vector `name` of the kit, replayed through the driver of the kernel and of the machine.
-fn both(name: &str) -> (Replayed, Replayed) {
-    let text = file(&format!("spec/vectors/{name}.jsonl"));
-    let read = form::read(&text).unwrap();
-    (
-        vector(&mut KernelDriver, &read),
-        vector(&mut MachineDriver, &read),
-    )
+/// The vector `name` of the kit.
+fn kit(name: &str) -> Vector {
+    form::read(&file(&format!("spec/vectors/{name}.jsonl"))).unwrap()
 }
 
-/// Scenario: every vector of the floor, which the kernel's driver passes, is replayed through the
-/// machine. A vector the machine fails, or passes where the kernel does not, is named with what
-/// came of it on each.
-#[test]
-fn no_vector_the_kernel_passes_fails_through_the_machine() {
+/// What came of each vector of the floor's part `part` through the machine that is neither a pass
+/// nor a stop, but those [`KNOWN`] names: none, where the part holds.
+fn wrong(part: usize) -> Vec<String> {
     let names = floor();
     assert!(names.len() > 400, "the floor holds {} names", names.len());
-    let mut wrong = Vec::new();
-    let mut passed = Vec::new();
-    let mut met = Vec::new();
-    for name in &names {
-        let (kernel, machine) = both(name);
-        match (&kernel, &machine) {
-            (Replayed::Passed { .. }, Replayed::Passed { .. }) => passed.push(name.clone()),
-            (_, Replayed::Failed { line, mismatch }) if known(name, *line, &mismatch.why) => {
-                met.push(name.as_str());
-            }
-            (_, Replayed::OutOfScope { .. }) => {}
-            (Replayed::Failed { .. } | Replayed::OutOfScope { .. }, Replayed::Passed { .. })
-            | (_, Replayed::Failed { .. }) => {
-                wrong.push(format!("{name}: {kernel:?} / {machine:?}"));
-            }
-        }
-    }
-    assert_eq!(wrong, Vec::<String>::new());
-    assert_eq!(met, KNOWN.map(|(name, _, _)| name));
-    for name in MUST_PASS {
-        assert!(
-            passed.iter().any(|named| named == name),
-            "{name}, not among the {} the machine passes",
-            passed.len()
+    let mut driver = MachineDriver::named(&format!("floor-{part}"));
+    names
+        .iter()
+        .skip(part)
+        .step_by(PARTS)
+        .filter(|name| !KNOWN.iter().any(|(known, _, _)| known == name))
+        .filter_map(|name| match vector(&mut driver, &kit(name)) {
+            Replayed::Passed { .. } | Replayed::OutOfScope { .. } => None,
+            failed @ Replayed::Failed { .. } => Some(format!("{name}: {failed:?}")),
+        })
+        .collect()
+}
+
+/// No vector of the floor's first part fails through the machine.
+///
+/// Scenario: the first of every eight vectors of `spec/passed.txt`, each replayed through the
+/// machine, but those [`KNOWN`] names.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks.
+#[test]
+fn no_vector_of_the_floor_fails_through_the_machine_part_1() {
+    assert_eq!(wrong(0), Vec::<String>::new());
+}
+
+/// No vector of the floor's second part fails through the machine.
+///
+/// Scenario: the second of every eight vectors of `spec/passed.txt`, each replayed through the
+/// machine, but those [`KNOWN`] names.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks.
+#[test]
+fn no_vector_of_the_floor_fails_through_the_machine_part_2() {
+    assert_eq!(wrong(1), Vec::<String>::new());
+}
+
+/// No vector of the floor's third part fails through the machine.
+///
+/// Scenario: the third of every eight vectors of `spec/passed.txt`, each replayed through the
+/// machine, but those [`KNOWN`] names.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks.
+#[test]
+fn no_vector_of_the_floor_fails_through_the_machine_part_3() {
+    assert_eq!(wrong(2), Vec::<String>::new());
+}
+
+/// No vector of the floor's fourth part fails through the machine.
+///
+/// Scenario: the fourth of every eight vectors of `spec/passed.txt`, each replayed through the
+/// machine, but those [`KNOWN`] names.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks.
+#[test]
+fn no_vector_of_the_floor_fails_through_the_machine_part_4() {
+    assert_eq!(wrong(3), Vec::<String>::new());
+}
+
+/// No vector of the floor's fifth part fails through the machine.
+///
+/// Scenario: the fifth of every eight vectors of `spec/passed.txt`, each replayed through the
+/// machine, but those [`KNOWN`] names.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks.
+#[test]
+fn no_vector_of_the_floor_fails_through_the_machine_part_5() {
+    assert_eq!(wrong(4), Vec::<String>::new());
+}
+
+/// No vector of the floor's sixth part fails through the machine.
+///
+/// Scenario: the sixth of every eight vectors of `spec/passed.txt`, each replayed through the
+/// machine, but those [`KNOWN`] names.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks.
+#[test]
+fn no_vector_of_the_floor_fails_through_the_machine_part_6() {
+    assert_eq!(wrong(5), Vec::<String>::new());
+}
+
+/// No vector of the floor's seventh part fails through the machine.
+///
+/// Scenario: the seventh of every eight vectors of `spec/passed.txt`, each replayed through the
+/// machine, but those [`KNOWN`] names.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks.
+#[test]
+fn no_vector_of_the_floor_fails_through_the_machine_part_7() {
+    assert_eq!(wrong(6), Vec::<String>::new());
+}
+
+/// No vector of the floor's eighth part fails through the machine.
+///
+/// Scenario: the eighth of every eight vectors of `spec/passed.txt`, each replayed through the
+/// machine, but those [`KNOWN`] names.
+///
+/// Expected behavior:
+/// - each passes, or stops where the machine has not built what it asks.
+#[test]
+fn no_vector_of_the_floor_fails_through_the_machine_part_8() {
+    assert_eq!(wrong(7), Vec::<String>::new());
+}
+
+/// The vectors the floor holds that the store refuses fail through the machine as [`KNOWN`] says.
+///
+/// Scenario: each vector [`KNOWN`] names, which the floor holds, replayed through the machine.
+/// In each, the act lands a take on its way, and the kernel writes both entries under the act's
+/// own id, which the store refuses for one author twice (`id_recorded`).
+///
+/// Expected behavior:
+/// - each fails at its line, where the driver raises the store's refusal of its act;
+/// - so a vector that passes leaves the list, and none leaves it in silence.
+#[test]
+fn the_vectors_the_store_refuses_fail_through_the_machine_at_their_step() {
+    let names = floor();
+    let mut driver = MachineDriver::named("known");
+    for (name, line, act) in KNOWN {
+        assert!(names.iter().any(|named| named == name), "{name}");
+        let Replayed::Failed { line: at, mismatch } = vector(&mut driver, &kit(name)) else {
+            panic!("{name} does not fail");
+        };
+        assert_eq!(
+            (at, mismatch.why),
+            (line, format!("the driver raised: {act}: Store(IdRecorded)")),
+            "{name}"
         );
     }
 }
 
-/// Scenario: the journey of one message, from its send to its ending, replayed through the
-/// machine, passes each of its steps.
+/// The journey of one message, from its send to its ending, passes through the machine.
+///
+/// Scenario: the vector of the floor in which the owner declares `agent`, three principals take a
+/// seat each, one sends to another, who takes and answers it, and the plane ends the task,
+/// replayed through the machine.
+///
+/// Expected behavior:
+/// - it passes, at every one of its steps.
 #[test]
 fn the_journey_of_one_message_passes_through_the_machine() {
-    let (kernel, machine) = both(MUST_PASS[0]);
+    let journey = kit(MUST_PASS[0]);
+    let steps = journey.steps.len();
 
-    assert_eq!(machine, kernel);
-    assert!(
-        matches!(machine, Replayed::Passed { steps } if steps > 4),
-        "{machine:?}"
-    );
+    let came = vector(&mut MachineDriver::named("journey"), &journey);
+
+    assert!(steps > 4, "{steps}");
+    assert_eq!(came, Replayed::Passed { steps });
 }
