@@ -11,15 +11,15 @@ def approve(w, principal, gid):
     w = w.clone()
     apply_due(w, {("principal", principal), gid})
     g = w.gated[gid]
-    if g["state"] != "waiting":
-        w.refuse("closed", state=g["state"])          # nothing to let pass: refused, never silent
-    gate = g.get("gate")
-    if principal == g.get("principal"):
+    gate = g.get("gate")                              # §8.1: whose before what state; only its author and its
+    if principal == g.get("principal"):               # witnesses may see a gated act (§5)
         w.refuse("not_distinct")                      # §5, §6.3: an act's author never witnesses its own act
     witnesses = gate[1] if isinstance(gate, tuple) and gate[0] == "approval" else {"owner"}   # none named: the owner
     if g.get("kind") == "plan" or (isinstance(gate, tuple) and gate[0] != "approval") or principal not in witnesses:
         w.refuse("no_power")                          # §5: a plan passes by its apply, a condition by the acts; a rule's
                                                       # gate by the witnesses it names, and this is none of them
+    if g["state"] != "waiting":
+        w.refuse("closed", state=g["state"])          # nothing to let pass: refused, never silent
     w.entry(principal, ("witness", gid, "approved"))
     if not read_again(w, g, gid):                       # §5: its capacity, then repeats, the act itself left out
         return w
@@ -73,7 +73,7 @@ def hand_task(w, principal, tid, to_seat, taker):
     w = w.clone()
     t = w.tasks[tid]
     mine = _custodian(t)
-    if not mine or mine["principal"] != principal or to_seat != t["to"]:
+    if not mine or mine["principal"] != principal or to_seat != t["to"] or taker == principal:
         w.refuse("cannot_hand")
     w.entry(t["to"], ("transfer", tid, taker))        # §3.3 rule 1: the offer; it moves nothing until it is taken
     t.setdefault("offers", set()).add(taker)           # and it makes the one it names eligible to take the task

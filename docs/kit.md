@@ -65,7 +65,7 @@ Every step has `"step"`, its number from 1, and `"do"`. The rest depends on `do`
 | `do` | Fields | What it is |
 |---|---|---|
 | `act` | `act`, `by`, `as`, and the act's fields | an act of §7, by the principal `by`, made as the seat `as` |
-| `signal` | `signal`, `by`, and the signal's fields | a signal of §1.3: `heartbeat` (`hold`), `pull` (`as`, `turn`, `fetch`) or `cursor` (`shown`) |
+| `signal` | `signal`, `by`, and the signal's fields | a signal of §1.3: `heartbeat` (`hold`), `pull` (`as`, the agent's seat it is made as; `seat`, the seat it pulls at, only where that is another seat; `turn`, `fetch`) or `cursor` (`shown`) |
 | `time` | `advance` | the clock moves on by that many seconds |
 | `courier` | | one pass of the courier (§8.2) |
 | `reply` | `door`, `task` or `wake`, `answer` | a door's reply to a hand, or its answer to a wake (§8.4) |

@@ -56,10 +56,15 @@ def _digest(*parts):
 def _binding(w, principal, seat):
     """The live hold that covers a seat and under which this principal acts: the seat itself, or a region of its role
     that holds it (§3.1). A hold held by a seat is acted under by whichever principal attends that seat now, and no
-    longer by the principal that took it (§3.1: "the next principal to attend that seat acts under it")."""
+    longer by the principal that took it (§3.1: "the next principal to attend that seat acts under it"). An act on a
+    task is made as the agent's seat it names (§2): at that seat, under the principal's own registration; elsewhere,
+    under a hold that seat holds; never under one that another of the principal's seats holds."""
     from .holds import covers
+    acting = w.__dict__.get("_agent_seat")
 
     def mine(b):
+        if acting is not None:
+            return b["holder"] == (principal if acting == seat else acting)
         return b["holder"] == principal or (not isinstance(b["holder"], str) and acts_as(w, principal, b["holder"]))
     for b in w.bindings.values():
         if b["live"] and mine(b) and (b["role"], b["region"]) == seat:
@@ -74,6 +79,27 @@ def _binding(w, principal, seat):
 def _custodian(t):
     live = [c for c in t["custody"] if c["outcome"] is None]
     return live[0] if live else None
+
+
+def _is_custodian(w, t, c, principal):
+    """Is the custody `c` of task `t` this principal's, as the seat the act is made as? Custody is counted by seat
+    (§2, §4.4): it was taken as the agent's seat that holds the hold it was taken under, or, at an agent's seat, as
+    that seat. An act that names no agent's seat, a door's reply, counts it by principal."""
+    if c is None or c["principal"] != principal:
+        return False
+    acting = w.__dict__.get("_agent_seat")
+    if acting is None:
+        return True
+    return acting == custody_seat(w, t, c)
+
+
+def custody_seat(w, t, c):
+    """The agent's seat a custody is held as (§2, §4.4): the seat its take was made as. At the task's own seat that
+    seat; under a hold that an agent's seat holds, that agent's seat; a successor's, the agent's seat it named."""
+    if c.get("seat") is not None:
+        return c["seat"]
+    holder = w.bindings[c["binding"]]["holder"]
+    return t["to"] if isinstance(holder, str) else holder
 
 
 def _party(w, t, principal, as_seat):
@@ -226,8 +252,9 @@ def _registration(w, principal, seat):
 
 def _open_turns(w, reg, seat):
     line = w.counts.get("turn_line", 3600)
+    from .holds import _covers_seat                  # §4.6: open at the registration's seat and every seat it covers
     return [k for k, tu in w.__dict__.get("turns", {}).items() if k[0] == (reg["id"], reg["gen"]) and tu["open"]
-            and w.now < tu["opened"] + line and tu.get("seat") == seat]
+            and w.now < tu["opened"] + line and _covers_seat(w, reg, seat)]
 
 
 def _parent(w, principal, as_seat, parent, turn, budget=False):
@@ -285,8 +312,7 @@ def _parent(w, principal, as_seat, parent, turn, budget=False):
 def _holds_parent(w, principal, as_seat, parent):
     t = w.tasks[parent]
     c = _custodian(t)
-    held_by = w.bindings[c["binding"]]["holder"] if c else None
-    seat = t["to"] if c is None or isinstance(held_by, str) else held_by
+    seat = custody_seat(w, t, c) if c else t["to"]
     if not t["open"] or c is None or c["principal"] != principal or as_seat != seat:
         w.refuse("not_custodian", task=parent)        # the runtime that took it, acting as the seat that holds it
 
@@ -717,28 +743,29 @@ def take_task(w, principal, tid, via="door", as_seat=None):
     t = w.tasks[tid]
     b = _binding(w, principal, t["to"])
     t["noes"], t["round"] = {}, set()                 # §8.4 rule 2: a take ends the round of hands and its noes
+    if b is None and principal not in t.get("offers", ()):
+        w.refuse("not_holder", task=tid)              # §8.1: whose before what state; a stranger learns no seat
     if not t["open"]:
         w.refuse("closed", ending=t["ending"])
     if t.get("gated"):
         w.refuse("gated", line=t["gated"])            # it has not started (§4.5)
-    if b is None and principal not in t.get("offers", ()):
-        w.refuse("not_holder", seat=t["to"])
     c = _custodian(t)
-    if c and c["principal"] == principal:
+    if _is_custodian(w, t, c, principal):
         return admitted(w)                             # a repeated hand: taken once
     if c and principal in t.get("offers", ()):         # §3.3 rule 1: a transfer's offer, landed by its taker's take
         c["outcome"] = "handed"
         t["offers"].discard(principal)
-        b = b or next((x for x in w.bindings.values() if x["live"] and x["principal"] == principal), None)
+        seat = None
+        if b is None:                                  # no place at the task's seat: held as the seat it names,
+            seat = as_seat                             # which the surface has checked it attends
+            b = _binding(w, principal, as_seat)
         w.entry(t["to"], ("take", tid, principal))
-        t["custody"].append(dict(principal=principal, binding=b["id"], shown=False, taken_on=c["taken_on"], outcome=None))
+        t["custody"].append(dict(principal=principal, binding=b["id"], shown=False, taken_on=c["taken_on"], outcome=None,
+                                 seat=seat))
         _void_records(w, t, principal)
         return w
     if c:
         w.refuse("taken", by=c["principal"])
-    if w.sw["own_act_only"] and not isinstance(b["holder"], str) and via == "door":
-        w.refuse("own_act_only")                       # only a registration has a door: at a seat that parties hold,
-                                                       # a task is taken by a holder's own act
     _one_copy_each(w, t, principal)
     w.entry(t["to"], ("take", tid, principal))
     on = via == "agent" and not isinstance(b["holder"], str)   # §4.4: only a take at a seat that parties hold takes on
@@ -755,7 +782,7 @@ def _landed(w, t, principal):
     step. Returns the custody, or None where the principal holds neither the task nor its seat."""
     c = _custodian(t)
     if c is not None:
-        return c if c["principal"] == principal else None
+        return c if _is_custodian(w, t, c, principal) else None
     b = _binding(w, principal, t["to"])
     if b is not None and t["open"] and t.get("gated"):
         w.refuse("gated", line=t["gated"])            # §4.5, §8.1: any act on a task that waits at a cap, one code
@@ -774,7 +801,8 @@ def _landed(w, t, principal):
 def _acted(w, t, principal):
     """The custodian's own act on the task (§4.5: `answer`, `refuse`, `release`, a report, a message about it), kept
     with the registration it was made under, so that only the turn's own runtime finishes a turn for the task."""
-    b = _registration(w, principal, t["to"])
+    c = _custodian(t)
+    b = _registration(w, principal, custody_seat(w, t, c) if c and c["principal"] == principal else t["to"])
     if b is not None:
         t.setdefault("acts", []).append(dict(rev=w.rev, time=w.now, reg=(b["id"], b["gen"])))
 
@@ -830,12 +858,11 @@ def answer(w, principal, ref, kind="answer", as_seat=None):
         (w.sets[t["parent"]]["late"] if t["parent"] else t.setdefault("late", [])).append(principal)
         return w
     c = _custodian(t)
+    if not _is_custodian(w, t, c, principal) and (c or _binding(w, principal, t["to"]) is None):
+        w.refuse("not_custodian")                     # §8.1: whose before what state
     if t.get("gated"):
         w.refuse("gated", line=t["gated"])
-    if not c or c["principal"] != principal:           # an act by a holder on a task handed to it lands the take
-        b = _binding(w, principal, t["to"])
-        if b is None or c:
-            w.refuse("not_custodian")
+    if not _is_custodian(w, t, c, principal):         # an act by a holder on a task handed to it lands the take
         c = _landed(w, t, principal)                  # the take, an entry of its own before the act, as for any act
         c["shown"] = True
     e = w.entry(t["to"], ("answer", ref, kind))
@@ -920,7 +947,8 @@ def refuse_task(w, principal, tid, reason="declined", via="act"):
     c = _custodian(t)
     b = _binding(w, principal, t["to"])
     at_its_own_seat = b is not None and isinstance(b["holder"], str)   # an agent's seat: the refusal lands the take
-    may = t["open"] and not t.get("gated") and ((c and c["principal"] == principal) or (not c and at_its_own_seat))
+    whose = _is_custodian(w, t, c, principal) or (not c and at_its_own_seat)
+    may = t["open"] and not t.get("gated") and whose
     if may:
         if not c and via == "act":                    # §4.5: the act lands the take first
             _one_copy_each(w, t, principal)           # §4.7: however its take lands
@@ -930,7 +958,7 @@ def refuse_task(w, principal, tid, reason="declined", via="act"):
             work(w, (c or t["custody"][-1])["binding"])
         _end(w, t, "refused", reason, t["to"] if via == "act" else PLANE)   # §8.4: a door's reply is no act
     elif via == "act":                                # a door's reply is the plane's; an act that would do nothing is refused
-        w.refuse("gated" if t["open"] and t.get("gated") else "not_custodian", task=tid)
+        w.refuse("gated" if whose and t["open"] and t.get("gated") else "not_custodian", task=tid)   # §8.1
     return w
 
 
@@ -1162,7 +1190,7 @@ def take_amend(w, principal, tid):
     w = w.clone()
     t = w.tasks[tid]
     c = _custodian(t)
-    if c is None or c["principal"] != principal or "offer" not in t:
+    if not _is_custodian(w, t, c, principal) or "offer" not in t:
         w.refuse("no_offer")
     t["deadline"], t["gen"] = t.pop("offer"), t.get("gen", 1) + 1
     w.entry(t["to"], ("take", tid, "amend"))

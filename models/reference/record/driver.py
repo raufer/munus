@@ -360,7 +360,7 @@ def _act_body(w, a, by, at, f):
         return _rule(w, by, f, at)
     if a == "take":
         if "task" in f:
-            return S.take(w, by, f["task"], as_seat=at)
+            return S.take(w, by, f["task"], as_seat=at, task=True)
         if "amend" in f:
             return S.take(w, by, f["amend"], amend=True, as_seat=at)
         role, region = seat_t(f["seat"]) if isinstance(f["seat"], str) else (f["seat"]["role"], tuple(f["seat"]["interval"]))
@@ -450,7 +450,8 @@ def _do(w, s):
         if sig == "heartbeat":
             return _done(S.heartbeat(w, s["by"], s["hold"]))
         if sig == "pull":
-            return _done(S.pull(w, s["by"], seat_t(s["as"]), s["turn"], fetch=list(s["fetch"])))
+            return _done(S.pull(w, s["by"], seat_t(s.get("seat", s["as"])), s["turn"], fetch=list(s["fetch"]),
+                                as_seat=seat_t(s["as"])))
         if sig == "cursor":
             return _done(S.cursor(w, s["by"], tid=s["shown"]))
         raise ValueError(sig)

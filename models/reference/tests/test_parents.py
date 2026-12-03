@@ -202,7 +202,7 @@ def test_where_a_turn_must_be_named_saying_none_with_a_turn_open_is_refused():
     assert code(T.send, w, "bo", BO, CY, "under none", turn="none") == "turn_unnamed"
 
 
-def test_where_a_turn_must_be_named_a_turn_open_at_one_seat_does_not_bind_another_seat():
+def test_where_a_turn_must_be_named_a_turn_open_at_a_region_binds_every_seat_it_covers():
     w = World()
     w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", match="prefix")
     w, _ = H.take(w, "ana", "agent", "ana")
@@ -211,8 +211,7 @@ def test_where_a_turn_must_be_named_a_turn_open_at_one_seat_does_not_bind_anothe
     w, t = T.send(w, "ana", ANA, ("agent", "fleet/a"), "for a")
     w = D.pull(T.take_task(w, "eng", t, via="agent"), "eng", ("agent", "fleet/a"), "work", fetch=[t])
     assert code(T.send, w, "eng", ("agent", "fleet/a"), ANA, "unnamed at a") == "turn_unnamed"
-    w, c = T.send(w, "eng", ("agent", "fleet/b"), ANA, "unnamed at b")
-    assert w.tasks[c]["cause"] is None
+    assert code(T.send, w, "eng", ("agent", "fleet/b"), ANA, "unnamed at b") == "turn_unnamed"
 
 
 # ---- an act that opens a task takes its parent so: an ask, a selection, a plan, a send at a seat that parties hold (§4.6, §10) ----
@@ -232,7 +231,7 @@ def test_a_task_at_a_seat_that_parties_hold_is_the_parent_of_a_send_in_the_turn_
     w, _ = H.take(w, "p1", "review", "space", as_seat=("agent", "k1"))
     w, t = T.send(w, "ana", ANA, ("review", "space"), "review this")
     w = T.take_task(w, "p1", t, via="agent")
-    w = D.pull(w, "p1", ("review", "space"), "T1", fetch=[t])
+    w = D.pull(w, "p1", ("review", "space"), "T1", fetch=[t], as_seat=("agent", "k1"))
     w, c = T.send(w, "p1", ("agent", "k1"), ANA, "a part of the review", turn="T1")
     assert w.tasks[c]["cause"] == t
 

@@ -21,11 +21,11 @@ SECTION = {
     "line_over_one_copy": "§4.7", "line_past_copies": "§4.7", "more_copies_than_places": "§4.7", "negative_cost": "§1.5",
     "no_change": "§8.1", "no_copies": "§4.7",
     "no_offer": "§7", "no_power": "§8.1, §12", "no_such_call": "§8.4", "no_such_fact": "§4.3", "no_such_turn": "§4.6, §10",
-    "not_a_thread": "§4.3", "not_an_ask": "§4.7",
+    "not_a_registration": "§3.4", "not_a_thread": "§4.3", "not_an_ask": "§4.7",
     "not_asked": "§4.7, §8.1", "not_custodian": "§1.5, §8.1, §10", "not_distinct": "§6.3", "not_eligible": "§3.1, §3.2",
     "not_fetched": "§10", "not_granted": "§10", "not_held": "§4.6", "not_holder": "§2, §8.1", "not_owed": "§7",
     "not_set_aside": "§4.5", "not_the_grantor": "§6.3", "one_copy_each": "§4.7", "over_budget": "§1.5",
-    "overrun": "§1.5", "own_act_only": "§4.4", "pair": "§6.7", "parent_unnamed": "§10", "parent_without_turn": "§10",
+    "overrun": "§1.5", "pair": "§6.7", "parent_unnamed": "§10", "parent_without_turn": "§10",
     "plan_digest": "§5", "plan_ended": "§5", "planted_case_fails": "§6.4", "planted_cases_needed": "§6.4",
     "reason_class": "§4.5", "reason_needed": "§6.4", "repeat": "§6.7", "revoked": "§10", "selection_cap": "§6.7",
     "selection_repeats": "§4.7", "superseded": "§3.3", "synopsis_malformed": "§1.2", "synopsis_required": "§1.2",
@@ -88,7 +88,8 @@ def scan():
 CASE = {                                               # the codes that no sentence ties to a case, and theirs
     "absence_unstated": "no act: a read of a measure grouped by a field that states no `absent`, where an open task "
                         "of the kind lacks the field",
-    "cannot_hand": "a `transfer` by a party that is not the task's custodian, or to another seat",
+    "cannot_hand": "a `transfer` by a principal that is not the task's custodian, to another seat, or to its own "
+                   "principal",
     "unknown_effect": "a judged clause whose `reads_for` is none of `gate`, `log` or `objective`",
     "field_required": "a send of a declared kind that leaves out a field the kind requires at its epoch",
 }

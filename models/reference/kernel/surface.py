@@ -78,8 +78,15 @@ def space(**settings):
 
 # ---------------------------------------------------------------- the acts of §7
 @_with_id
-def take(w, principal, what, region=None, as_seat=None, amend=False, presenting=None, units=1):
-    """`take`: of a seat (§3.1, §3.3), of a task (§4.4), or of an amendment offered (§7)."""
+def take(w, principal, what, region=None, as_seat=None, amend=False, presenting=None, units=1, task=False):
+    """`take`: of a seat (§3.1, §3.3), of a task (§4.4), or of an amendment offered (§7). Which it is, is the form's
+    (§1.1: `task` or `seat`), and not what the plane holds: a take of a task that names no task is refused
+    `not_holder`, as a take of a task its author is no party to is, so that it tells nothing of which ids exist (§8.1)."""
+    if task and what not in w.tasks and not amend:
+        _attends(w, principal, as_seat)
+        w = w.clone()
+        T.apply_due(w, {("principal", principal)})
+        w.refuse("not_holder", task=what)              # §8.1: whose before what state, an id that names nothing included
     if what in w.tasks:
         w = _on_task(w, principal, what, as_seat)
         if amend:
@@ -356,8 +363,9 @@ def heartbeat(w, principal, bid):
     return H.heartbeat(w, principal, bid)
 
 
-def pull(w, principal, seat, turn, fetch=None):
-    return D.pull(_as(w, principal, seat), principal, seat, turn, fetch=fetch)
+def pull(w, principal, seat, turn, fetch=None, as_seat=None):
+    """A pull at `seat`, made as `as_seat` (§4.6): by default the seat itself, an agent's seat."""
+    return D.pull(_as(w, principal, as_seat or seat), principal, seat, turn, fetch=fetch, as_seat=as_seat)
 
 
 def cursor(w, principal, tid=None, seat=None):

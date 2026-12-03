@@ -290,7 +290,8 @@ def to_step(mod, fn, a):
     if key == "door.wake_reply":
         return dict(do="reply", door=a["bid"], wake=a["ref"], answer=a["answer"])
     if key == "door.pull":
-        return dict(do="signal", signal="pull", by=a["principal"], **{"as": s(a["seat"])}, turn=a["turn"],
+        return dict(do="signal", signal="pull", by=a["principal"], **{"as": s(a.get("as_seat") or a["seat"])},
+                    **({"seat": s(a["seat"])} if a.get("as_seat") not in (None, a["seat"]) else {}), turn=a["turn"],
                     fetch=list(a["fetch"]) if a.get("fetch") is not None else [])
     if key == "door.release":
         return act("release", a["principal"], task=a["tid"])
@@ -391,6 +392,8 @@ def _surface_step(fn, a, act, s):
         step["id"] = a["id"]
     if fn == "witness" and "as" not in step:
         step["as"] = None                               # the surface's witness takes the seat as the call names it,
+    if step.get("do") == "act" and "as" not in step and fn != "rule":
+        step["as"] = None                               # any act as its call names its seat, none included
     return step                                         # none included: never guessed
 
 
@@ -404,8 +407,10 @@ def _surface_step_body(fn, a, act, s):
     w = CURRENT["w"]
     kw = dict(a.get("kw", {}))
     if fn == "take":
-        if a["what"] in w.tasks:
-            return act("take", a["principal"], **({"amend": a["what"]} if a.get("amend") else {"task": a["what"]}))
+        if a["what"] in w.tasks or a.get("task"):
+            step = act("take", a["principal"], **({"amend": a["what"]} if a.get("amend") else {"task": a["what"]}))
+            step["as"] = s(a["as_seat"]) if a.get("as_seat") is not None else None   # the seat its call named
+            return step
         f = {"seat": s((a["what"], a["region"]))}
         units, presenting = a.get("units", kw.get("units", 1)), a.get("presenting", kw.get("presenting"))
         if units != 1:
@@ -572,7 +577,9 @@ def _surface_step_body(fn, a, act, s):
     if fn == "heartbeat":
         return dict(do="signal", signal="heartbeat", by=a["principal"], hold=a["bid"])
     if fn == "pull":
-        return dict(do="signal", signal="pull", by=a["principal"], **{"as": s(a["seat"])}, turn=a["turn"], fetch=list(a["fetch"] or []))
+        return dict(do="signal", signal="pull", by=a["principal"], **{"as": s(a.get("as_seat") or a["seat"])},
+                    **({"seat": s(a["seat"])} if a.get("as_seat") not in (None, a["seat"]) else {}), turn=a["turn"],
+                    fetch=list(a["fetch"] or []))
     if fn == "cursor":
         if a.get("tid") is None:
             raise Unrecordable("a cursor for a seat's head: it moves a runtime's memory, which no read shows")

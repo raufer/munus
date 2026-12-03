@@ -190,13 +190,11 @@ def record_cost(w, principal, tid, meter, amount):
         w.refuse("undeclared_meter", name=meter)       # §6.6: a name declared before it is used
     from .tasks import _custodian
     t = w.tasks.get(tid)
-    if t is None:
-        w.refuse("no_such_fact", fact=tid)               # §8.1 step 4: a lookup the act needs, before any power
     from .holds import acts_as
     held = []                                             # §1.5: the party that held custody, acting as the seat it held it at
     for x in (t["custody"] if t is not None else []):
-        b = w.bindings[x["binding"]]
-        seat = b["holder"] if not isinstance(b["holder"], str) else t["to"]
+        from .tasks import custody_seat
+        seat = custody_seat(w, t, x)
         if x["principal"] == principal and acts_as(w, principal, seat):
             held.append(principal)
     if principal in held:
@@ -204,7 +202,9 @@ def record_cost(w, principal, tid, meter, amount):
     elif principal in m["declared"][meter]["recorders"]:
         by = "witness"                                    # a party with the power to witness cost in the scope
     else:
-        w.refuse("no_power", meter=meter)
+        w.refuse("no_power", meter=meter)               # §8.1: whose before what is there, an unknown id included
+    if t is None:
+        w.refuse("no_such_fact", fact=tid)               # a lookup, for a party with the power to witness cost
     if amount < 0:
         w.refuse("negative_cost", amount=amount)        # a cost is an amount spent: at least 0 (§1.5)
     w.entry(principal, ("witness", "cost", tid), meter=meter, amount=amount, by=by)
