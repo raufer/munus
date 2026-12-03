@@ -5,7 +5,7 @@
 //! 1. `MAP-004`: a crate that imports nothing has any dependency at all.
 //! 2. `MAP-005`: a crate that imports nothing of the workspace has a
 //!    dependency on a member.
-//! 3. `MAP-002` ([`tools`]): a tool imports what the map does not list for it, or what it
+//! 3. `MAP-002`, in the module `tools`: a tool imports what the map does not list for it, or what it
 //!    lists for the tool's tests alone outside them; or a crate imports a
 //!    tool.
 //! 4. `MAP-007`: a crate outside a host imports a layer that hosts alone
