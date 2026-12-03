@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The harness's run: each kill aimed, the child ended, and the place checked after it.
 
-use store::{By, Capability, Followers, Ledger, Store};
+use kernel::shape::ledger::Time;
+use kernel::shape::seats::Region;
+use store::{Begun, By, Capability, Era, Followers, Ledger, SeatHead, Store, Work};
 
-use super::{Acknowledges, Child, EARLY, Ends, Harness, Tally, Word};
+use super::{Acknowledges, Child, EARLY, Ends, Harness, Tally, Word, Workload};
 use crate::Ran;
 use crate::calls::{entries_read_back, fed_whole, read, unwritten};
 use crate::factory::{answered, fresh};
-use crate::fixture::{entries_of, fed_of, ids, party, space};
+use crate::fixture::{
+    carrier, entries_of, fed_of, head_after, ids, party, served_by, space, worked_under,
+};
 use crate::judge::{self, last_said};
 
 /// How many kills, of every eight, spin from the child's start without waiting for a word, so
@@ -94,13 +98,14 @@ where
             )
         };
         let said = said.map_err(|(found, said)| named(found, &said))?;
-        standing = checked(factory, &place, &said, standing)
+        standing = checked(factory, &place, &said, (standing, harness.workload))
             .await
             .map_err(|found| named(found, &said))?;
         tally.kills += 1;
         tally.at_start += u64::from(aim == 0);
         tally.inside += u64::from(judge::inside(&said, acknowledges));
         tally.landed_unacknowledged += u64::from(standing.landed > standing.acked);
+        tally.carried += u64::from(harness.workload == Workload::Carrying);
     }
     judge::enough(tally.inside, harness.kills, harness.inside)?;
     Ok(Ran::Held)
@@ -186,13 +191,13 @@ async fn holds<C: Child>(child: &mut C, said: &mut Vec<Word>) -> Result<(), Stri
 }
 
 /// Checks the place after a kill: the store's own check, then on a new handle a whole workload
-/// step within what the child said, its whole feed, its last entries by id and nothing of the
-/// step after; returns what stands for the next kill.
+/// step within what the child said, its whole feed, its last entries by id, nothing of the step
+/// after and what its workload carried; returns what stands for the next kill.
 async fn checked<F: Ends>(
     factory: &F,
     place: &F::Place,
     said: &[Word],
-    before: Standing,
+    (before, workload): (Standing, Workload),
 ) -> Result<Standing, String>
 where
     F::Opened: Ledger + Followers,
@@ -213,5 +218,49 @@ where
         entries_read_back(&store, &s, era, k.saturating_sub(1).max(1), k).await?;
     }
     unwritten(&store, &s, &ids(k + 1)).await?;
+    match workload {
+        Workload::Plain => {}
+        Workload::Carrying => carried(&store, era, k).await?,
+    }
     Ok(Standing { acked, landed: k })
+}
+
+/// Holds that the store gives back exactly what the carrying steps up to `k` carried: the item
+/// each served, in order, the work of step `k`, and a hold begun at the carrier's seat for each,
+/// every read at the head after step `k`.
+async fn carried<L: Ledger>(store: &L, era: Era, k: u64) -> Result<(), String> {
+    let (s, head) = (space("a"), head_after(k));
+    let served = answered("served", store.served(&s, &carrier()).await)?;
+    let given = SeatHead {
+        era,
+        head,
+        served: (1..=k).map(served_by).collect(),
+    };
+    if served != given {
+        return Err(format!(
+            "after the kill the steps served {} items, the last {:?}, at {:?}, where {k} were due, \
+             the last {:?}, each in its order, at {head:?}",
+            served.served.len(),
+            served.served.last(),
+            served.head,
+            given.served.last()
+        ));
+    }
+    let worked = answered("worked", store.worked(&s, &worked_under()).await)?;
+    let at = (k > 0).then_some(Time(k));
+    judge::equal(
+        "the last work, after the kill",
+        &worked,
+        &Work { era, head, at },
+    )?;
+    let begun = answered("begun", store.begun(&s, &Region::Seat(carrier())).await)?;
+    judge::equal(
+        "the holds begun, after the kill",
+        &begun,
+        &Begun {
+            era,
+            head,
+            count: k,
+        },
+    )
 }
