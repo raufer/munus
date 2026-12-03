@@ -15,7 +15,7 @@
 //! | `fact` | each fact's present state |
 //! | `fact_party` | the index by party: one row for each party a fact's envelope names |
 //! | `measure` | what each step adds to a measure, which no call reads back yet |
-//! | `seat_head` | how far each seat's head has advanced, which no call reads back yet |
+//! | `seat_head` | how far each seat's head has advanced, the place of the last item served to it |
 //!
 //! The second adds what a fact is found by beside its parties, and what takes no revision:
 //!
@@ -75,6 +75,33 @@
 //!
 //! A file at the sixth version holds each fact's due time as its last step stated it; the
 //! seventh builds the index over that column and moves no due time, whatever signals were kept.
+//!
+//! The eighth keeps what each step serves to a seat's head, item by item:
+//!
+//! | Table | What it serves |
+//! |---|---|
+//! | `served` | each item served to a seat's head, at its place on the head from 1, which `seat_head`'s count gives as the step advances it: the read of a seat's head |
+//!
+//! A file at the seventh version holds the count of each seat's head and no item served, which no
+//! read gave back; the eighth serves those heads from the first item served after it.
+//!
+//! The ninth keeps the last work under each hold, which the commit of the step that is the work
+//! writes:
+//!
+//! | Table | What it serves |
+//! |---|---|
+//! | `worked` | when the last work under each hold came: the read of a hold's work |
+//!
+//! The tenth keeps each fact ever keyed at a region, each once, by the region's exact kept form:
+//!
+//! | Table | What it serves |
+//! |---|---|
+//! | `begun` | each fact ever keyed at a region, its key the space, the region and the fact, so that the count of a region reads the facts begun there and never every fact |
+//!
+//! A file at the seventh version moved forward would undercount: it holds no fact keyed before, and
+//! the count cannot be rebuilt, since a hold that ended keeps no region, so a hold taken after would
+//! be numbered as one before it. So no file of an older version is ever opened, by any path, and one
+//! that is moved forward some day must not be moved past the seventh by these migrations alone.
 //!
 //! A file holds the schema at the version it was made at, and a store opens only a file at the
 //! version it reads; moving a file forward is a command of the host's.
@@ -212,8 +239,35 @@ CREATE INDEX fact_due ON fact (due) WHERE due IS NOT NULL;
 CREATE INDEX fact_space_due ON fact (space, due) WHERE due IS NOT NULL;
 ";
 
+/// The eighth migration: each item served to a seat's head, at its place on the head.
+const SERVED: &str = "
+CREATE TABLE served (
+    space TEXT NOT NULL, seat TEXT NOT NULL, place INTEGER NOT NULL, word TEXT NOT NULL,
+    fact TEXT NOT NULL,
+    PRIMARY KEY (space, seat, place)
+) STRICT, WITHOUT ROWID;
+";
+
+/// The ninth migration: the last work under each hold.
+const WORKED: &str = "
+CREATE TABLE worked (
+    space TEXT NOT NULL, hold TEXT NOT NULL, at INTEGER NOT NULL,
+    PRIMARY KEY (space, hold)
+) STRICT, WITHOUT ROWID;
+";
+
+/// The tenth migration: each fact ever keyed at a region, by the region's exact kept form.
+const BEGUN: &str = "
+CREATE TABLE begun (
+    space TEXT NOT NULL, region TEXT NOT NULL, fact TEXT NOT NULL,
+    PRIMARY KEY (space, region, fact)
+) STRICT, WITHOUT ROWID;
+";
+
 /// Every migration, in the order it is applied.
-const MIGRATIONS: [&str; 7] = [LEDGER, BESIDE, APPENDED, CLOCK, CURSOR, COVER, DUE];
+const MIGRATIONS: [&str; 10] = [
+    LEDGER, BESIDE, APPENDED, CLOCK, CURSOR, COVER, DUE, SERVED, WORKED, BEGUN,
+];
 
 /// Returns the version of the schema the store reads: the number of its migrations.
 pub(crate) fn version() -> i64 {
@@ -257,7 +311,7 @@ mod tests {
     /// A file keeps what its migrations made, so a migration that has landed never changes: a
     /// change to its text, a space or a comment included, changes its hash here and fails the
     /// test that holds it. A migration added at the end of the list adds its hash here.
-    const LANDED: [u64; 7] = [
+    const LANDED: [u64; 10] = [
         0x3636_16c9_c39b_01a5,
         0x1e41_0348_3bf9_ef81,
         0xb41e_309e_616f_44bf,
@@ -265,6 +319,9 @@ mod tests {
         0xe705_84a6_59a5_6c0e,
         0x1eca_2071_c627_52f3,
         0xa14a_d2db_2f5d_b07a,
+        0x66b6_99b1_3696_2b6c,
+        0x3638_3661_bf1e_31f4,
+        0x209e_428f_6730_19dd,
     ];
 
     /// How many migrations landed while the store had only been opened in memory; each after
@@ -323,8 +380,8 @@ mod tests {
     /// to make it again.
     ///
     /// Expected behavior:
-    /// - after the first, `user_version` is 7, the number of migrations;
-    /// - the second answers `unavailable`, and the version is still 7.
+    /// - after the first, `user_version` is 10, the number of migrations;
+    /// - the second answers `unavailable`, and the version is still 10.
     #[test]
     fn the_schema_s_version_is_the_number_of_migrations_and_a_schema_is_made_once() {
         let mut connection = Connection::open_in_memory().unwrap();
@@ -338,8 +395,11 @@ mod tests {
         let after_first = version(&connection);
         let second = make(&mut connection);
 
-        assert_eq!((first, after_first), (Ok(()), 7));
-        assert_eq!((second, version(&connection)), (Err(Error::Unavailable), 7));
+        assert_eq!((first, after_first), (Ok(()), 10));
+        assert_eq!(
+            (second, version(&connection)),
+            (Err(Error::Unavailable), 10)
+        );
     }
 
     /// An entry is never updated nor removed, whatever asks it of the database.

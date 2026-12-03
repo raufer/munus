@@ -10,8 +10,9 @@
 //! step's form, one check at a time over the whole step: an entry, each entry next, no time
 //! behind, no id recorded (§9, clauses 2, 3 and 9). Then it writes the entries and their content,
 //! the facts with their due times, their rows by party and what each covers (`cover`), what the
-//! step adds to each measure, the seats whose head it advances, and last the space's head, and
-//! commits. The bound, the rows a fact covers, the head as a store keeps it and the checks of the
+//! step adds to each measure, what it serves to each seat's head, the work under a hold it is,
+//! which moves the hold's due time, the regions its facts are first keyed at, and last the space's
+//! head, and commits. The bound, the rows a fact covers, the head as a store keeps it and the checks of the
 //! step's form but the id recorded are the port's `kept::form`, which every store shares.
 //!
 //! This store needs no fence in the statement that moves the head, because the write lock is
@@ -157,7 +158,8 @@ fn recorded(commit: &Transaction<'_>, space: &Space, entries: &[Recorded]) -> Re
 }
 
 /// Writes what a step holds but the head: its entries and their content, its facts with their
-/// rows, what it adds to each measure and the seats whose head it advances.
+/// rows, what it adds to each measure, what it serves, the work it is and the regions its facts
+/// are first keyed at.
 fn write(
     commit: &Transaction<'_>,
     step: &Step,
@@ -194,16 +196,80 @@ fn write(
     }
     facts(commit, step, revision, regions)?;
     appended(commit, step, revision, time)?;
+    served(commit, step)?;
+    worked(commit, step, revision)?;
+    begun(commit, step)
+}
+
+/// Writes what the step serves, each item at the next place of its seat's head, which the seat's
+/// count gives as the step advances it, in the order the step serves them.
+fn served(commit: &Transaction<'_>, step: &Step) -> Result<(), Error> {
+    let space = keys::space(&step.space);
     let mut advanced = commit
         .prepare(
             "INSERT INTO seat_head (space, seat, advanced) VALUES (?1, ?2, 1)
-             ON CONFLICT (space, seat) DO UPDATE SET advanced = advanced + 1",
+             ON CONFLICT (space, seat) DO UPDATE SET advanced = advanced + 1
+             RETURNING advanced",
         )
         .map_err(fault)?;
-    for seat in &step.heads {
-        advanced
-            .execute(params![space, keys::seat(seat)])
+    let mut item = commit
+        .prepare("INSERT INTO served (space, seat, place, word, fact) VALUES (?1, ?2, ?3, ?4, ?5)")
+        .map_err(fault)?;
+    for given in &step.heads {
+        let seat = keys::seat(&given.seat);
+        let place: i64 = advanced
+            .query_row(params![space, seat], |row| row.get(0))
             .map_err(fault)?;
+        item.execute(params![
+            space,
+            seat,
+            place,
+            keys::item(given.word),
+            given.fact.0
+        ])
+        .map_err(fault)?;
+    }
+    Ok(())
+}
+
+/// Writes the work the step is, in place of the last under its hold; where the space holds the
+/// hold as a fact, its due time becomes the work's and the step becomes its last move, after the
+/// step's own facts are written (§3.2).
+fn worked(commit: &Transaction<'_>, step: &Step, revision: i64) -> Result<(), Error> {
+    let Some(work) = &step.worked else {
+        return Ok(());
+    };
+    let space = keys::space(&step.space);
+    commit
+        .execute(
+            "INSERT INTO worked (space, hold, at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (space, hold) DO UPDATE SET at = excluded.at",
+            params![space, work.hold.0, number(work.at.0)?],
+        )
+        .map_err(fault)?;
+    let due = work.due.map(|due| number(due.0)).transpose()?;
+    commit
+        .execute(
+            "UPDATE fact SET due = ?3, revision = ?4 WHERE space = ?1 AND id = ?2",
+            params![space, work.hold.0, due, revision],
+        )
+        .map_err(fault)?;
+    Ok(())
+}
+
+/// Writes each region a fact of the step is keyed at, for that fact, once: a fact keyed again at
+/// a region it was keyed at before adds nothing.
+fn begun(commit: &Transaction<'_>, step: &Step) -> Result<(), Error> {
+    let space = keys::space(&step.space);
+    let mut keyed = commit
+        .prepare("INSERT OR IGNORE INTO begun (space, region, fact) VALUES (?1, ?2, ?3)")
+        .map_err(fault)?;
+    for fact in &step.facts {
+        for region in &fact.keys.regions {
+            keyed
+                .execute(params![space, keys::region(region), fact.id.0])
+                .map_err(fault)?;
+        }
     }
     Ok(())
 }

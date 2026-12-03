@@ -3,9 +3,10 @@
 //! inside it, a restore that fails inside its transaction, the triggers after a restore, what a
 //! restore and an import refuse, a write-ahead image, the bytes of an export, and a signal decided
 //! at a revision a restore lost and the plane issued again; in `after`, what a store does after a
-//! copy; and, in `records`, what an export's records hold, field by field.
+//! copy; in `lacks`, an export of a store that keeps less; and, in `records`, what an export's records hold, field by field.
 
 mod after;
+mod lacks;
 mod records;
 
 use std::sync::Arc;
@@ -57,6 +58,7 @@ fn step(era: u64, on: Bookmark, place: Bookmark, due: Option<u64>) -> Step {
         facts,
         measures: Vec::new(),
         heads: Vec::new(),
+        worked: None,
     }
 }
 
@@ -323,13 +325,14 @@ fn rehashed(export: &[u8], from: usize, number: u64) -> Vec<u8> {
 ///
 /// Scenario: a store in memory holds two steps and is exported and backed up; the export's bytes
 /// are read as an import reads them: its first half, all but its last byte, one byte changed in
-/// its middle, the format's number 2 and the count of records one more, each with its hash made
+/// its middle, the format's number 3 and the count of records one more, each with its hash made
 /// again, the backup, an export whose head comes before its time, one with a byte after its end
 /// record's count, and one whose interval's first number is after its last, each hash right. What
 /// varies is the bytes.
 ///
 /// Expected behavior:
-/// - each is unreadable;
+/// - the one in another format is refused as of that format, number 3, and each other is
+///   unreadable;
 /// - the export as written reads back.
 #[test]
 fn an_import_refuses_an_export_cut_changed_of_another_format_or_counted_otherwise_and_a_backup() {
@@ -345,7 +348,7 @@ fn an_import_refuses_an_export_cut_changed_of_another_format_or_counted_otherwis
         export[..export.len() / 2].to_vec(),
         export[..export.len() - 1].to_vec(),
         flipped,
-        rehashed(&export, 13, 2),
+        rehashed(&export, 13, 3),
         rehashed(&export, counted, u64::try_from(records).unwrap() + 1),
         bytes,
         disordered(),
@@ -355,7 +358,9 @@ fn an_import_refuses_an_export_cut_changed_of_another_format_or_counted_otherwis
 
     let answers: Vec<_> = cases.iter().map(|case| import_of(case)).collect();
 
-    assert_eq!(answers, vec![Some(Error::Unreadable); 9]);
+    let mut due = vec![Some(Error::Unreadable); 9];
+    due[3] = Some(Error::OtherFormat(3));
+    assert_eq!(answers, due);
     assert_eq!(
         super::export::read(&export).map(|read| read.len()),
         Ok(records)
@@ -390,7 +395,7 @@ fn backwards() -> Vec<u8> {
         bytes.extend_from_slice(value.as_bytes());
     };
     let mut bytes = b"munus export\n".to_vec();
-    number(&mut bytes, 1);
+    number(&mut bytes, 2);
     bytes.push(1);
     number(&mut bytes, 0);
     bytes.push(8);
@@ -411,7 +416,7 @@ fn backwards() -> Vec<u8> {
 fn disordered() -> Vec<u8> {
     let number = |bytes: &mut Vec<u8>, value: u64| bytes.extend_from_slice(&value.to_be_bytes());
     let mut bytes = b"munus export\n".to_vec();
-    number(&mut bytes, 1);
+    number(&mut bytes, 2);
     bytes.push(2);
     number(&mut bytes, 1);
     bytes.push(b'a');
@@ -433,13 +438,13 @@ fn disordered() -> Vec<u8> {
 /// its number, the store's time, the end record and the hash over every byte before it.
 ///
 /// Expected behavior:
-/// - the bytes are `munus export`, a line feed, the number 1, the time record (kind 1) of 0, the
+/// - the bytes are `munus export`, a line feed, the number 2, the time record (kind 1) of 0, the
 ///   end record (byte 255) counting one record, and the hash.
 #[test]
 fn the_export_of_a_store_that_holds_nothing_is_these_bytes() {
     let store = memory("an empty export");
     let mut due = b"munus export\n".to_vec();
-    due.extend_from_slice(&1_u64.to_be_bytes());
+    due.extend_from_slice(&2_u64.to_be_bytes());
     due.push(1);
     due.extend_from_slice(&0_u64.to_be_bytes());
     due.push(0xff);

@@ -14,13 +14,19 @@
 //! The read of one group over a window takes every amount appended to the group, each at the
 //! time of its step's last entry and in the order of the steps, and sums them by the kernel's own
 //! function, so that what a window holds is said in one place, the kernel's.
+//!
+//! The reads of what a step carries are each one transaction too: what a seat's head was served,
+//! in the order of its places; how many facts were ever keyed at exactly a region, counted by the
+//! index on the space and the region, so it costs the facts begun there and never every fact; and
+//! when the last work under a hold came.
 
 use kernel::ledger::measure;
-use kernel::shape::ledger::{Grouped, Id, Measure, Space, Time, Window};
-use kernel::shape::seats::Region;
-use rusqlite::{Connection, Params, TransactionBehavior, params};
-use store::kept::form;
-use store::{By, Commit, Error, Ledger, Read, Row, Step, Summed};
+use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Space, Time, Window};
+use kernel::shape::seats::{Region, Seat};
+use kernel::shape::turn::Served;
+use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
+use store::kept::{cover as kept_cover, form};
+use store::{Begun, By, Commit, Era, Error, Ledger, Read, Row, SeatHead, Step, Summed, Work};
 
 use crate::commit::{self, era, head};
 use crate::fault::fault;
@@ -46,6 +52,18 @@ impl<C: Clock> Ledger for Embedded<C> {
         now: Time,
     ) -> Result<Summed, Error> {
         sum(&mut self.connection(), space, (measure, group), window, now)
+    }
+
+    async fn served(&self, space: &Space, seat: &Seat) -> Result<SeatHead, Error> {
+        served(&mut self.connection(), space, seat)
+    }
+
+    async fn begun(&self, space: &Space, region: &Region) -> Result<Begun, Error> {
+        begun(&mut self.connection(), space, region)
+    }
+
+    async fn worked(&self, space: &Space, hold: &Id) -> Result<Work, Error> {
+        worked(&mut self.connection(), space, hold)
     }
 
     async fn time(&self) -> Result<Time, Error> {
@@ -133,6 +151,81 @@ fn sum(
     at.commit().map_err(fault)?;
     let sum = measure::summed(&rows, window, now);
     Ok(Summed { era, head, sum })
+}
+
+/// Runs `read` in one transaction, and returns what it gave with the era and the head it was read
+/// at.
+fn at_head<T>(
+    connection: &mut Connection,
+    space: &Space,
+    read: impl FnOnce(&Transaction<'_>) -> Result<T, Error>,
+) -> Result<(Era, Bookmark, T), Error> {
+    let at = connection
+        .transaction_with_behavior(TransactionBehavior::Deferred)
+        .map_err(fault)?;
+    let era = era(&at)?;
+    let head = head(&at, space)?.at;
+    let found = read(&at)?;
+    at.commit().map_err(fault)?;
+    Ok((era, head, found))
+}
+
+/// Reads what a seat's head was served, in the order of its places.
+fn served(connection: &mut Connection, space: &Space, seat: &Seat) -> Result<SeatHead, Error> {
+    let (era, head, served) = at_head(connection, space, |at| {
+        let mut items = at
+            .prepare("SELECT word, fact FROM served WHERE space = ?1 AND seat = ?2 ORDER BY place")
+            .map_err(fault)?;
+        let found = items
+            .query_map(params![keys::space(space), keys::seat(seat)], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(fault)?;
+        found
+            .map(|row| {
+                let (word, fact) = row.map_err(fault)?;
+                Ok(Served {
+                    seat: seat.clone(),
+                    word: keys::item_of(&word)?,
+                    fact: Id(fact),
+                })
+            })
+            .collect::<Result<Vec<_>, Error>>()
+    })?;
+    Ok(SeatHead { era, head, served })
+}
+
+/// Reads how many facts were ever keyed at exactly a region.
+fn begun(connection: &mut Connection, space: &Space, region: &Region) -> Result<Begun, Error> {
+    kept_cover::cover(region)?;
+    let (era, head, count) = at_head(connection, space, |at| {
+        at.query_row(
+            "SELECT count(*) FROM begun WHERE space = ?1 AND region = ?2",
+            params![keys::space(space), keys::region(region)],
+            |row| row.get::<_, i64>(0),
+        )
+        .map_err(fault)
+    })?;
+    Ok(Begun {
+        era,
+        head,
+        count: keys::natural(count)?,
+    })
+}
+
+/// Reads when the last work under a hold came.
+fn worked(connection: &mut Connection, space: &Space, hold: &Id) -> Result<Work, Error> {
+    let (era, head, at) = at_head(connection, space, |at| {
+        at.query_row(
+            "SELECT at FROM worked WHERE space = ?1 AND hold = ?2",
+            params![keys::space(space), hold.0],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()
+        .map_err(fault)
+    })?;
+    let at = at.map(keys::natural).transpose()?.map(Time);
+    Ok(Work { era, head, at })
 }
 
 /// Returns each fact of the space one of whose regions overlaps `region`, once, in the order of
