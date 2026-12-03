@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An act decided again from the store's time, where another writer moved what it was decided
 //! on: a read at a moved head, a writer between the time and the first read, an advance of the
-//! anchor that another writer passed; an advance the anchor refuses otherwise, which fails; and
-//! an act that stops, where the store is not the one the anchor vouches for: restored under
-//! another era, or a space the anchor holds no generation of.
+//! anchor that another writer passed; an advance the anchor refuses otherwise, and a commit the
+//! store refuses as of a stale era, which fail; and an act that stops, where the store is not the
+//! one the anchor vouches for: restored under another era, or a space the anchor holds no
+//! generation of.
 
 use kernel::project::Thing;
 use kernel::shape::ledger::{Id, Time};
@@ -153,6 +154,27 @@ fn an_advance_the_anchor_refuses_otherwise_fails_as_the_store_s() {
     let sent = world.act("ana", Some(agent("ana")), send(agent("bo"), "status?"));
 
     assert_eq!(sent, Err(Failed::Store(Error::Unavailable)));
+    assert_eq!(world.ledger(), before);
+}
+
+/// A commit the store refuses as of a stale era fails as the store's refusal: only a step another
+/// writer moved, or one behind in time, decides again.
+///
+/// Scenario: as `ana` sends `status?` to `agent/bo`, the store is backed up and restored under the
+/// era 5 after her conversation and before her commit.
+///
+/// Expected behavior:
+/// - the send fails as the store's refusal of a stale era;
+/// - the ledger reads as before.
+#[test]
+fn a_restore_before_the_commit_fails_as_the_store_s_refusal_of_a_stale_era() {
+    let mut world = seated("stale");
+    let before = world.ledger();
+    world.machine.store().arm(Point::Commit, world.restorer(5));
+
+    let sent = world.act("ana", Some(agent("ana")), send(agent("bo"), "status?"));
+
+    assert_eq!(sent, Err(Failed::Store(Error::StaleEra)));
     assert_eq!(world.ledger(), before);
 }
 
