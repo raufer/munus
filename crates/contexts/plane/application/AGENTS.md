@@ -6,5 +6,5 @@ The layer `application` of the plane: it imports `ports`, `domain`, `mechanisms`
 ## Map
 
 <!-- begin generated map -->
-- [`machine/`](machine/AGENTS.md): the machine: what admits an act and makes a read through a store, deciding nothing, and how
+- [`machine/`](machine/AGENTS.md): the machine admits an act and makes a read through a store, deciding nothing.
 <!-- end generated map -->

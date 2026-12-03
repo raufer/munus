@@ -7,14 +7,17 @@ use kernel::acts::{Assigned, Stated};
 use kernel::project::{Seen, Thing};
 use kernel::saying::send::{Addressed, Send};
 use kernel::seats::offer::Assign;
-use kernel::shape::ledger::{Digest, Id, Space};
+use kernel::shape::ledger::{Bookmark, Digest, Generation, Id, Revision, Space, Time};
 use kernel::shape::machine::Referred;
-use munus_machine::{Admitted, Failed};
-use store::Error;
+use kernel::shape::parties::Author;
+use munus_machine::{Admission, Failed};
+use store::{Anchor, Beside, Error};
 use store_suite::Point as Lost;
 
 use crate::moving::Point;
-use crate::space::{World, agent, answered, declare, lines, made, name, principal, register, send};
+use crate::space::{
+    World, agent, answered, declare, lines, made, name, principal, register, send, take,
+};
 
 /// A space where the owner declared `agent` and `bo` and `ana` each took a seat of it.
 fn seated(name: &str) -> World {
@@ -26,24 +29,24 @@ fn seated(name: &str) -> World {
     ] {
         assert!(matches!(
             world.act(who, None, stated),
-            Ok(Admitted::Landed { .. })
+            Ok(Admission::Landed { .. })
         ));
     }
     world
 }
 
 /// `ana`'s send of `status?` to `agent/bo`.
-fn status(world: &mut World) -> Result<Admitted, Failed> {
+fn status(world: &mut World) -> Result<Admission, Failed> {
     world.act("ana", Some(agent("ana")), send(agent("bo"), "status?"))
 }
 
 /// The fact an act that landed opened or holds, by its receipt.
-fn opened(came: &Result<Admitted, Failed>) -> Option<Referred> {
+fn opened(came: &Result<Admission, Failed>) -> Option<Referred> {
     match came {
-        Ok(Admitted::Landed { verdict, .. }) => {
+        Ok(Admission::Landed { verdict, .. }) => {
             verdict.receipt.clone().map(|receipt| receipt.refers)
         }
-        Ok(Admitted::Refused { .. }) | Err(_) => None,
+        Ok(Admission::Refused { .. }) | Err(_) => None,
     }
 }
 
@@ -67,7 +70,7 @@ fn a_refused_act_writes_nothing_and_is_counted() {
 
     let counts: Vec<_> = (0..2)
         .map(|_| match status(&mut world) {
-            Ok(Admitted::Refused { at, counted, .. }) => (at, counted),
+            Ok(Admission::Refused { at, counted, .. }) => (at, counted),
             other => panic!("not refused: {other:?}"),
         })
         .collect();
@@ -164,7 +167,7 @@ fn a_commit_that_finds_the_head_moved_decides_again() {
         let made = crate::space::made("cy", None, "cy's take", register("cy"));
         assert!(matches!(
             answered(another.admit(&principal("cy"), &made, b"")),
-            Ok(Admitted::Landed { .. })
+            Ok(Admission::Landed { .. })
         ));
     });
 
@@ -208,7 +211,7 @@ fn a_read_at_a_moved_head_starts_the_conversation_again() {
         );
         assert!(matches!(
             answered(another.admit(&principal("ana"), &made, b"")),
-            Ok(Admitted::Landed { .. })
+            Ok(Admission::Landed { .. })
         ));
     });
 
@@ -258,7 +261,7 @@ fn an_act_as_a_seat_its_principal_does_not_attend_is_refused() {
     let came = world.act("ana", Some(agent("bo")), send(agent("ana"), "status?"));
 
     let refusal = match came {
-        Ok(Admitted::Refused {
+        Ok(Admission::Refused {
             verdict, at: None, ..
         }) => verdict.act.err().map(|refusal| refusal.code.0),
         other => panic!("not refused with nothing committed: {other:?}"),
@@ -304,4 +307,123 @@ fn an_act_in_a_space_the_machine_does_not_serve_is_its_fault_and_writes_nothing(
     assert_eq!(world.ledger(), before);
     let next = status(&mut world);
     assert_eq!(opened(&next), Some(Referred::One(Id("task-1".to_owned()))));
+}
+
+/// A refused act on whose way something fell due commits what fell due, alone, and is counted:
+/// the plane's entries stay when the act is refused (§1.1, §8.1, step 4).
+///
+/// Scenario: `ana` sends `status?` to `agent/bo` with the deadline 60; at 61, `bo` takes the task.
+///
+/// Expected behavior:
+/// - the take is refused `closed`, counted once, at the head after what fell due: revision 5;
+/// - the ledger's last entry, at 5, is the plane's `end` of the task, expired at its deadline.
+#[test]
+fn a_refused_act_commits_what_fell_due_on_its_way() {
+    let mut world = seated("fell-due");
+    let mut asked = send(agent("bo"), "status?");
+    if let Stated::Send(sent) = &mut asked {
+        sent.deadline = Some(Time(60));
+    }
+    assert!(matches!(
+        world.act("ana", Some(agent("ana")), asked),
+        Ok(Admission::Landed { .. })
+    ));
+    world.at(61);
+
+    let came = world.act("bo", Some(agent("bo")), take("task-1"));
+
+    let Ok(Admission::Refused {
+        verdict,
+        at,
+        counted,
+    }) = came
+    else {
+        panic!("not refused: {came:?}");
+    };
+    assert_eq!(
+        verdict.act.err().map(|refusal| refusal.code.0),
+        Some("closed".to_owned())
+    );
+    assert_eq!(
+        (at, counted),
+        (
+            Some(Bookmark {
+                generation: Generation(1),
+                revision: Revision(5),
+            }),
+            1
+        )
+    );
+    let last = world
+        .ledger()
+        .pop()
+        .map(|entry| (entry.id.0, entry.revision.0));
+    assert_eq!(last, Some(("end:task-1/expired:1:1".to_owned(), 5)));
+}
+
+/// A refusal is counted under the act's author as the kernel names it, never under one the
+/// machine chooses: a take made as no seat is the seat it takes.
+///
+/// Scenario: `cy`, who holds no seat, takes `agent/bo`, which `bo` holds, in his own name and as
+/// no seat; then the store is asked to count the same refusal again, under `cy` at `agent/bo` and
+/// under `cy` as the scope's owner.
+///
+/// Expected behavior:
+/// - the take is refused, counted once;
+/// - counted again under `cy` at `agent/bo` it is the second; under `cy` as owner, the first.
+#[test]
+fn a_refusal_is_counted_under_the_author_the_kernel_names() {
+    let mut world = seated("refused-by");
+
+    let came = world.act("cy", None, register("bo"));
+
+    let Ok(Admission::Refused {
+        verdict, counted, ..
+    }) = came
+    else {
+        panic!("not refused: {came:?}");
+    };
+    let refusal = verdict.act.err().unwrap();
+    let as_seat = Author::Principal {
+        principal: principal("cy"),
+        seat: agent("bo"),
+        capacity: None,
+        chain: Vec::new(),
+    };
+    let store = world.machine.store();
+    let again = answered(store.count(&crate::space::space(), &refusal, &as_seat));
+    let as_owner = answered(store.count(
+        &crate::space::space(),
+        &refusal,
+        &Author::Owner(principal("cy")),
+    ));
+    assert_eq!((counted, again, as_owner), (1, Ok(2), Ok(1)));
+}
+
+/// The anchor's highest revision issued moves past each step before it is committed, so that
+/// after a restore the plane's own entry goes past every revision issued (§1.1).
+///
+/// Scenario: the space where the owner declared `agent` and `bo` and `ana` took a seat, three
+/// entries; then `ana`'s send of `status?` to `agent/bo`.
+///
+/// Expected behavior:
+/// - the anchor holds the space's revision issued at 3, and at 4 after the send.
+#[test]
+fn the_anchor_issues_each_revision_a_step_lands_at() {
+    let mut world = seated("issued");
+    let issued = |world: &World| {
+        answered(world.anchor().read())
+            .unwrap()
+            .issued
+            .get(&crate::space::space())
+            .copied()
+    };
+    let before = issued(&world);
+
+    assert!(matches!(status(&mut world), Ok(Admission::Landed { .. })));
+
+    assert_eq!(
+        (before, issued(&world)),
+        (Some(Revision(3)), Some(Revision(4)))
+    );
 }

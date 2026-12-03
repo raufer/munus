@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: Apache-2.0
+//! An act decided again from the store's time, where another writer moved what it was decided
+//! on: a read at a moved head, an advance of the anchor that another writer passed; and an act
+//! that stops, where the store is not the one the anchor vouches for: restored under another
+//! era, or a space the anchor holds no generation of.
+
+use kernel::project::Thing;
+use kernel::shape::ledger::{Id, Time};
+use kernel::shape::machine::Referred;
+use munus_machine::{Admission, Failed};
+
+use crate::moving::Point;
+use crate::space::{World, agent, answered, declare, lines, made, principal, register, send};
+
+/// A space where the owner declared `agent` and `bo` and `ana` each took a seat of it.
+fn seated(name: &str) -> World {
+    let mut world = World::new(name, lines());
+    for (who, stated) in [
+        ("owner", declare()),
+        ("bo", register("bo")),
+        ("ana", register("ana")),
+    ] {
+        assert!(matches!(
+            world.act(who, None, stated),
+            Ok(Admission::Landed { .. })
+        ));
+    }
+    world
+}
+
+/// A read at a moved head decides the act again from the store's time, read anew: the step is
+/// never decided at a time older than the head it lands after.
+///
+/// Scenario: at 100, as `ana` sends `status?` to `agent/bo`, another machine, at 200, commits
+/// `cy`'s take of `agent/cy` after her conversation's first read.
+///
+/// Expected behavior:
+/// - the send lands, after the take, and its entry records the time 200.
+#[test]
+fn a_read_at_a_moved_head_decides_again_at_the_time_after_it() {
+    let mut world = seated("later");
+    world.at(100);
+    let another = world.another();
+    let hand = world.hand();
+    world.machine.store().arm(Point::Read(1), move || {
+        hand(200);
+        let take = made("cy", None, "cy's take", register("cy"));
+        assert!(matches!(
+            answered(another.admit(&principal("cy"), &take, b"")),
+            Ok(Admission::Landed { .. })
+        ));
+    });
+
+    let sent = world.act("ana", Some(agent("ana")), send(agent("bo"), "status?"));
+
+    let Ok(Admission::Landed { verdict, .. }) = sent else {
+        panic!("not landed: {sent:?}");
+    };
+    let entry = verdict.act.unwrap();
+    assert_eq!((entry.revision.0, entry.time), (5, Time(200)));
+}
+
+/// An advance of the anchor that another writer passed decides the act again: the other's step
+/// has landed under it, or is landing.
+///
+/// Scenario: as `ana` sends `status?` to `agent/bo`, another machine commits `bo`'s send of
+/// `hello` to `agent/ana`, which opens `task-1`, between her conversation and her advance of the
+/// anchor.
+///
+/// Expected behavior:
+/// - her send lands after his, and opens `task-2`.
+#[test]
+fn an_advance_another_writer_passed_decides_again() {
+    let mut world = seated("passed");
+    let another = world.another();
+    world.anchor().arm(move || {
+        let hello = made(
+            "bo",
+            Some(agent("bo")),
+            "bo's send",
+            send(agent("ana"), "hello"),
+        );
+        assert!(matches!(
+            answered(another.admit(&principal("bo"), &hello, b"")),
+            Ok(Admission::Landed { .. })
+        ));
+    });
+
+    let sent = world.act("ana", Some(agent("ana")), send(agent("bo"), "status?"));
+
+    let Ok(Admission::Landed { verdict, .. }) = sent else {
+        panic!("not landed: {sent:?}");
+    };
+    assert_eq!(
+        (
+            verdict.act.map(|entry| entry.revision.0),
+            verdict.receipt.map(|receipt| receipt.refers)
+        ),
+        (Ok(5), Some(Referred::One(Id("task-2".to_owned()))))
+    );
+}
+
+/// A store restored under another era than the anchor's stops each act and each read as not
+/// built, and writes nothing: the restore's own entry is not built.
+///
+/// Scenario: the store is backed up and restored at once under the era 5, the anchor holding 0;
+/// then `ana` sends `status?` to `agent/bo`, and `bo` reads his seat.
+///
+/// Expected behavior:
+/// - each stops as not built, naming both eras;
+/// - the ledger reads as before.
+#[test]
+fn a_store_restored_under_another_era_stops_as_not_built() {
+    let mut world = seated("restored");
+    let before = world.ledger();
+    world.restored(5);
+
+    let sent = world.act("ana", Some(agent("ana")), send(agent("bo"), "status?"));
+    let seen = world.read("bo", agent("bo"), Thing::Seat(agent("bo")));
+
+    let stopped = Failed::NotBuilt(
+        "the store reads at the era 5, and the anchor holds 0: the space was restored, and the \
+         machine has not built a restore's own entry"
+            .to_owned(),
+    );
+    assert_eq!(sent, Err(stopped.clone()));
+    assert_eq!(seen, Err(stopped));
+    assert_eq!(world.ledger(), before);
+}
+
+/// An act in a space with no entry, whose generation the anchor does not hold, stops as not
+/// built: no generation is the machine's to guess.
+///
+/// Scenario: the owner declares `agent` in a space the anchor names no generation of.
+///
+/// Expected behavior:
+/// - the declaration stops as not built, naming the space, and the ledger stays empty.
+#[test]
+fn a_space_the_anchor_holds_no_generation_of_stops_as_not_built() {
+    let mut world = World::unanchored("unanchored", lines());
+
+    let declared = world.act("owner", None, declare());
+
+    assert_eq!(
+        declared,
+        Err(Failed::NotBuilt(
+            "the anchor holds no generation of the space `work`, which has no entry".to_owned()
+        ))
+    );
+    assert_eq!(world.ledger(), Vec::new());
+}
