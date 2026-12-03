@@ -29,6 +29,17 @@ def _forms():
     return sorted({k for keys in sites().values() for k in keys})
 
 
+def _splatted(value):
+    """The names a `**` keyword of an entry states: `_said`'s, what it said of its turn; or the keys of a dict stated
+    where a condition holds (`**({"name": …} if … else {})`)."""
+    if isinstance(value, ast.Call) and getattr(value.func, "id", None) == "_said":
+        return ["turn"]
+    if isinstance(value, ast.IfExp) and isinstance(value.body, ast.Dict) \
+            and all(isinstance(k, ast.Constant) for k in value.body.keys):
+        return [k.value for k in value.body.keys]
+    raise ValueError("an entry's `**` keyword the table cannot name: %s" % ast.unparse(value))
+
+
 def sites():
     """Each place in the model's code that records an entry, (module, first line, last line), with its forms."""
     sys.path.insert(0, str(MODEL))
@@ -61,8 +72,7 @@ def sites():
                     stated.append(NAMES.get(x, x))
             bare = len(stated)                          # §1.1: what the act states bare, in its own order; the rest are
             stated += [k.arg for k in node.keywords if k.arg and k.arg not in ("due", "outcome")]   # named pairs
-            stated += ["turn" if isinstance(k.value, ast.Call) and getattr(k.value.func, "id", None) == "_said"
-                       else "selection" for k in node.keywords if k.arg is None]   # `_said`: what it said of its turn
+            stated += [n for k in node.keywords if k.arg is None for n in _splatted(k.value)]
             shown = ", ".join(stated[:bare] + ["[%s, …]" % n for n in sorted(stated[bare:])]) or "nothing"
             if p.stem == "grants" and word in ("grant", "revoke"):
                 facts = ["grant" if f == "gated act" else f for f in facts]

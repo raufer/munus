@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["specification", "kit"]
+text = "A plan's digest covers the capacity it is made in, a grant as well as a hold: the same send planned under a grant and then in another capacity, or in none, is two plans, and an `apply` of the first one's digest is refused `plan_ended` and never passes the second. The grant is still read again at the plan's pass."

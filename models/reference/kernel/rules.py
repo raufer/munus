@@ -49,7 +49,7 @@ def revoke_principal(w, by, principal, since=0):
     for b in list(w.bindings.values()):
         if b["live"] and b["holder"] == principal:
             end_binding(w, b, "revoked", by)
-    from .tasks import _custodian
+    from .tasks import _custodian, ended_with
     for t in w.tasks.values():                         # every task it held, at a seat that parties hold too (§10):
         c = _custodian(t)                              # the binding stays with its seat, and the task returns there
         if t["open"] and c is not None and c["principal"] == principal:
@@ -59,6 +59,7 @@ def revoke_principal(w, by, principal, since=0):
             g["state"] = "ended"
             w.entry(PLANE, ("end", gid, "revoked"))
             w.serve(g["as_seat"], "ending", gid)        # §5: every ending that is not a pass tells its author
+            ended_with(w, gid, "revoked")
     for f in w.evidence:
         if (f["kind"] == "record" and f["witness"] == principal and f.get("rev", 0) >= since   # since that entry
                 and w.tasks[f["task"]]["open"]):

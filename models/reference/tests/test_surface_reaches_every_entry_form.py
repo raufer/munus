@@ -318,7 +318,13 @@ def runs():
         w, s = S.send(w, "ana", ANA, REVIEW, "two", copies=2, line={"n": 2})
         return S.cancel(w, "ana", w.sets[s]["message"], as_seat=ANA)
     r["a_cancel_naming_the_message_of_a_set"] = a_cancel_naming_the_message_of_a_set
-    r.update(CODES.misstated())                    # last, so that each run above keeps its place in the kit
+    r.update(CODES.misstated())                    # after the runs above, so that each keeps its place in the kit
+
+    def a_plan_that_passes_at_its_apply():         # after those too, for the same reason
+        w = space()
+        w, p = S.send(w, "ana", ANA, [BO, CY], "planned", plan=True)
+        return S.apply(w, "ana", ANA, p["plan"])
+    r["a_plan_that_passes_at_its_apply"] = a_plan_that_passes_at_its_apply
     return r
 
 
