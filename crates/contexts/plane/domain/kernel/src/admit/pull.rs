@@ -2,20 +2,22 @@
 //! A pull (§4.6): a runtime fetches what it will show as a turn opens. It is a signal: it takes no
 //! revision and lands no take, and its place in the order is the revision it saw. Its checks come
 //! in the order that §8.1's table gives a pull: `fetch_unnamed`, `not_holder`, `turn_ended`,
-//! `not_held`. What it keeps is the turn, opened or added to; a task that met the line of
-//! showings is set aside in place of being shown. At a seat that parties hold, the turn is the
-//! puller's registration's of the agent's seat that holds it (`task::holding`), and the tasks it
-//! holds there are held as that agent's seat.
+//! `not_held`. A pull is made as the agent's seat it names, as every act is (§2): its turn is that
+//! seat's registration's, and a task it fetches is held where it is at the seat pulled at, in the
+//! puller's custody, as a seat that registration covers. What it keeps is the turn, opened or added
+//! to, with the tasks in the order of the seat's head; a task that met the line of showings is set
+//! aside in place of being shown.
 
 use alloc::vec::Vec;
 
-use crate::admit::task::{self, holding};
-use crate::saying::on;
+use crate::admit::task;
 use crate::saying::task as read;
 use crate::saying::turn::{self, Pull, Pulling};
+use crate::seats::region;
 use crate::shape::ask::{Decider, Heard, NotBuilt, Round, Stop, kind};
 use crate::shape::ledger::{Kept, Name, Signalled, Time};
 use crate::shape::machine::{Refusal, Values};
+use crate::shape::task::Custodian;
 
 /// The decider of a pull (§4.6, §8.1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -30,20 +32,13 @@ impl Decider for Fetch {
             return;
         };
         let chain = round.read::<kind::Chain>((principal.clone(), pull.seat.clone(), None));
-        let role = round.read::<kind::Role>(pull.seat.role.clone());
+        round.read::<kind::Role>(pull.seat.role.clone());
         round.read::<kind::Revision>(());
-        let registration = match role {
-            Some(Some(role)) if !role.keys => {
-                holding::reads(principal, &pull.seat, round).map(|holding| holding.registration)
-            }
-            Some(Some(_) | None) | None => chain
-                .and_then(Option::as_ref)
-                .map(|chain| &chain.registration),
-        };
-        if let Some(registration) = registration {
+        round.read::<kind::Head>(pull.at.clone());
+        if let Some(Some(chain)) = chain {
             let key = (
-                registration.id.clone(),
-                registration.generation,
+                chain.registration.id.clone(),
+                chain.registration.generation,
                 pull.turn.clone(),
             );
             round.read::<kind::Turn>(key);
@@ -58,22 +53,18 @@ impl Decider for Fetch {
         if pull.fetch.is_empty() {
             return Ok(refused(turn::Unpulled::FetchUnnamed.code()));
         }
+        // A pull is made as an agent's seat its author attends (§2, §4.6): a seat that parties hold
+        // is never made as, and its turn is that seat's registration's.
         let Some(role) = round.need::<kind::Role>(pull.seat.role.clone())? else {
             return Ok(refused("not_holder"));
         };
-        // At a seat that parties hold the pull is made under the puller's registration of the
-        // agent's seat that holds it, and holds its tasks as that seat (§4.6).
-        let (registration, acting) = if role.keys {
-            let Some(attending) = task::attends(principal, &pull.seat, round)? else {
-                return Ok(refused("not_holder"));
-            };
-            (attending.registration(), &pull.seat)
-        } else {
-            let Some(held) = holding::holding(principal, &pull.seat, round)? else {
-                return Ok(refused("not_holder"));
-            };
-            (held.registration, held.seat)
+        if !role.keys {
+            return Ok(refused("not_holder"));
+        }
+        let Some(attending) = task::attends(principal, &pull.seat, round)? else {
+            return Ok(refused("not_holder"));
         };
+        let registration = attending.registration();
         let key = (
             registration.id.clone(),
             registration.generation,
@@ -88,9 +79,14 @@ impl Decider for Fetch {
                 // A task set aside waits with the plane and has no custodian
                 // (`saying::custody::aside`), so it is never held.
                 Some(task) => {
-                    read::to(task) == &pull.seat
-                        && read::custody(task)
-                            .is_some_and(|custody| on::is(&custody.custodian, principal, acting))
+                    read::to(task) == &pull.at
+                        && read::custody(task).is_some_and(|custody| {
+                            let (taker, seat) = match &custody.custodian {
+                                Custodian::Runtime(runtime) => (&runtime.principal, &runtime.seat),
+                                Custodian::Seat { seat, principal } => (principal, seat),
+                            };
+                            taker == principal && region::covers(&registration.region, seat)
+                        })
                 }
                 None => false,
             };
@@ -101,11 +97,16 @@ impl Decider for Fetch {
             fetch.push((id.clone(), held, showings));
         }
         let at = round.need::<kind::Revision>(())?.revision;
-        let pulling = Pulling { turn: found, fetch };
+        let head = round.need::<kind::Head>(pull.at.clone())?;
+        let pulling = Pulling {
+            turn: found,
+            fetch,
+            head,
+        };
         let pulled = match turn::pulled(
             &pulling,
             (&registration.id, registration.generation),
-            (&pull.turn, &pull.seat),
+            &pull.turn,
             at,
             now,
         ) {

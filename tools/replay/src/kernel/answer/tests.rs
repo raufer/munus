@@ -9,7 +9,7 @@ use kernel::shape::seats::{Ending, Hold, Holder, Live, Region, Seat, Token};
 use serde_json::Map;
 
 use super::{Handed, answer};
-use crate::driver::Built;
+use crate::driver::{Built, Fault};
 use crate::kernel::{Kernel, new};
 
 /// Returns the seat of `role` at `point`, in the kit's space.
@@ -39,6 +39,23 @@ fn live(id: &str, holder: Holder, at: Seat) -> Live {
         renewed: Time(0),
         source: None,
     }
+}
+
+/// The driver's answer to the turn `hold-1` has open at `at`, which it must answer.
+fn open_turn_of_hold_1(space: &Kernel, at: &Seat) -> Result<Option<Name>, Fault> {
+    let key = (Id("hold-1".to_owned()), at.clone());
+    let mut into = Answers::default();
+    answer(
+        space,
+        &mut Handed::new(),
+        &Question::OpenTurn(key.clone()),
+        &mut into,
+    )
+    .map(|()| {
+        into.get::<kind::OpenTurn>(&key)
+            .cloned()
+            .expect("the question answered")
+    })
 }
 
 /// The chain in a capacity names the binding of the seat acted as that is the capacity, and
@@ -138,15 +155,17 @@ fn principal() -> Principal {
 }
 
 /// The turn a registration has open at a seat is one of its incarnation now, within its hour, at
-/// that seat; a turn of another incarnation, an ended one or one at another seat is none.
+/// a seat the registration covers; a turn of another incarnation or an ended one is none, and no
+/// turn is open at a seat the registration does not cover.
 ///
 /// Scenario: a space where ana registers `agent/ana` by `hold-1` at incarnation 1, and turns are
-/// kept under `hold-1`: `old` at incarnation 0, `there` at `agent/bo`, and `done`, ended by its
-/// `attend`; then `now`, open at `agent/ana` at incarnation 1 (§4.6, §10).
+/// kept under `hold-1`: `old` at incarnation 0 and `done`, ended by its `attend`; then `now`, open
+/// at incarnation 1 (§4.6, §10).
 ///
 /// Expected behavior:
 /// - before `now` is kept, the driver answers that `hold-1` has no turn open at `agent/ana`;
-/// - once it is, it answers `now`.
+/// - once it is, it answers `now` at `agent/ana`, and none at `agent/bo`, which `hold-1` does not
+///   cover.
 #[test]
 fn the_turn_open_at_a_seat_is_one_of_its_registration_s_incarnation_now() {
     use kernel::shape::turn::{By, Ended, Open, Turn};
@@ -159,11 +178,10 @@ fn the_turn_open_at_a_seat_is_one_of_its_registration_s_incarnation_now() {
         Id("hold-1".to_owned()),
         Fact::Hold(Hold::Live(registration)),
     );
-    let open = |named: &str, incarnation: u64, at: &Seat| Open {
+    let open = |named: &str, incarnation: u64| Open {
         name: Name(named.to_owned()),
         registration: Id("hold-1".to_owned()),
         incarnation: Generation(incarnation),
-        seat: at.clone(),
         opened: Time(0),
         fetched: Vec::new(),
     };
@@ -171,44 +189,84 @@ fn the_turn_open_at_a_seat_is_one_of_its_registration_s_incarnation_now() {
         name: Name("done".to_owned()),
         registration: Id("hold-1".to_owned()),
         incarnation: Generation(1),
-        seat: ana.clone(),
         opened: Time(0),
         fetched: Vec::new(),
         ended: Time(0),
         by: By::Attend(kernel::shape::ledger::Revision(1)),
     });
-    for turn in [
-        Turn::Open(open("old", 0, &ana)),
-        Turn::Open(open("there", 1, &seat("agent", "bo"))),
-        done,
-    ] {
+    for turn in [Turn::Open(open("old", 0)), done] {
         space
             .state
             .turns
             .insert(kernel::saying::turn::key(&turn), turn);
     }
-    let asked = |space: &Kernel| {
-        let key = (Id("hold-1".to_owned()), ana.clone());
-        let mut into = Answers::default();
-        answer(
-            space,
-            &mut Handed::new(),
-            &Question::OpenTurn(key.clone()),
-            &mut into,
-        )
-        .map(|()| into.get::<kind::OpenTurn>(&key).cloned())
-    };
+    let asked = |space: &Kernel, at: &Seat| open_turn_of_hold_1(space, at);
 
-    let before = asked(&space);
-    let now = Turn::Open(open("now", 1, &ana));
+    let before = asked(&space, &ana);
+    let now = Turn::Open(open("now", 1));
     space
         .state
         .turns
         .insert(kernel::saying::turn::key(&now), now);
-    let after = asked(&space);
+    let after = asked(&space, &ana);
+    let elsewhere = asked(&space, &seat("agent", "bo"));
 
-    assert_eq!(before, Ok(Some(None)));
-    assert_eq!(after, Ok(Some(Some(Name("now".to_owned())))));
+    assert_eq!(before, Ok(None));
+    assert_eq!(after, Ok(Some(Name("now".to_owned()))));
+    assert_eq!(elsewhere, Ok(None));
+}
+
+/// The prefix `a` of `agent` in the space `kit`.
+fn prefix_a() -> Region {
+    Region::Prefix {
+        space: kernel::shape::ledger::Space(Name("kit".to_owned())),
+        role: Name("agent".to_owned()),
+        prefix: Name("a".to_owned()),
+    }
+}
+
+/// A turn of a registration of a region is open at every seat the region covers, and at no other.
+///
+/// Scenario: a space where ana registers the prefix `a` of `agent` by `hold-1`, at incarnation 1,
+/// and the turn `u` is kept open under it; the driver is asked for the turn open at `agent/a`,
+/// `agent/a/one`, `agent/a/two` and `agent/b` (§4.6, §10).
+///
+/// Expected behavior:
+/// - it answers `u` at `agent/a`, `agent/a/one` and `agent/a/two`, and none at `agent/b`.
+#[test]
+fn a_turn_of_a_region_s_registration_is_open_at_every_seat_the_region_covers() {
+    use kernel::shape::turn::{Open, Turn};
+    let Ok(Built::Answered(mut space)) = new(&Map::new()) else {
+        panic!("no space");
+    };
+    let region = prefix_a();
+    let registration = Live {
+        region,
+        ..live("hold-1", Holder::Principal(principal()), seat("agent", "a"))
+    };
+    space.state.facts.insert(
+        Id("hold-1".to_owned()),
+        Fact::Hold(Hold::Live(registration)),
+    );
+    let turn = Turn::Open(Open {
+        name: Name("u".to_owned()),
+        registration: Id("hold-1".to_owned()),
+        incarnation: Generation(1),
+        opened: Time(0),
+        fetched: Vec::new(),
+    });
+    space
+        .state
+        .turns
+        .insert(kernel::saying::turn::key(&turn), turn);
+
+    let open: Vec<_> = ["a", "a/one", "a/two", "b"]
+        .into_iter()
+        .map(|point| open_turn_of_hold_1(&space, &seat("agent", point)))
+        .collect();
+
+    let u = Some(Name("u".to_owned()));
+    assert_eq!(open, [Ok(u.clone()), Ok(u.clone()), Ok(u), Ok(None)]);
 }
 
 /// The driver answers the store's read by overlap of regions with every live hold and every
@@ -227,11 +285,7 @@ fn the_holds_a_region_meets_keep_each_lapse_and_a_count_is_of_one_exact_region()
     let Ok(Built::Answered(mut space)) = new(&Map::new()) else {
         panic!("no space");
     };
-    let prefix = Region::Prefix {
-        space: kernel::shape::ledger::Space(Name("kit".to_owned())),
-        role: Name("agent".to_owned()),
-        prefix: Name("a".to_owned()),
-    };
+    let prefix = prefix_a();
     let who = |name: &str| Holder::Principal(Principal(Name(name.to_owned())));
     let gone = |id: &str, name: &str, point: &str, ending: Ending| {
         Hold::Ended(kernel::shape::seats::Ended {

@@ -451,7 +451,6 @@ fn a_turn_a_verdict_carries_is_put_at_its_new_value_under_its_key() {
         name: name("u"),
         registration: Id("r1".to_owned()),
         incarnation: Generation(incarnation),
-        seat: seat("agent", "ana"),
         opened: Time(0),
         fetched: fetched(),
     };
@@ -459,7 +458,6 @@ fn a_turn_a_verdict_carries_is_put_at_its_new_value_under_its_key() {
         name: name("u"),
         registration: Id("r1".to_owned()),
         incarnation: Generation(1),
-        seat: seat("agent", "ana"),
         opened: Time(0),
         fetched: fetched(),
         ended: Time(4),

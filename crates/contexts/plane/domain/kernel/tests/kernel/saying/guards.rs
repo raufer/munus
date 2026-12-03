@@ -31,19 +31,9 @@ fn changed(world: &mut World, change: impl FnOnce(Waiting) -> Task) {
     world.state.facts.insert(one(), Fact::Task(task));
 }
 
-/// An act on a task that waits at a cap is refused `gated`, and a take of one set aside stops as
-/// not built.
-///
-/// Scenario: ana sends `x` to bo, and the task is put as waiting at a cap of bo's seat (§4.4,
-/// §4.5); bo takes it, reports on it and answers it. Then it is put as set aside, and bo takes it.
-///
-/// Expected behavior:
-/// - the take, the report and the answer are each refused `gated`;
-/// - the take of the task set aside stops as not built.
-#[test]
-fn an_act_on_a_task_at_a_cap_is_refused_gated_and_a_take_of_one_set_aside_is_not_built() {
-    let mut world = sent(&seat("agent", "bo"));
-    changed(&mut world, |waiting| {
+/// Puts `task-1` back in `world` as waiting at a cap, as it waited.
+pub fn at_a_cap(world: &mut World) {
+    changed(world, |waiting| {
         Task::Gated(Gated {
             id: waiting.id,
             envelope: waiting.envelope,
@@ -52,15 +42,43 @@ fn an_act_on_a_task_at_a_cap_is_refused_gated_and_a_take_of_one_set_aside_is_not
             history: waiting.history,
         })
     });
+}
+
+/// An act on a task that waits at a cap is refused `gated` where its author may act on it, whose
+/// before what state; and a take of one set aside stops as not built.
+///
+/// Scenario: ana sends `x` to bo, and the task is put as waiting at a cap of bo's seat (§4.4,
+/// §4.5, §8.1); cy, holding neither the task nor its seat, takes it, reports on it and answers it;
+/// then bo does each. Then it is put as set aside, and bo takes it.
+///
+/// Expected behavior:
+/// - cy's take is refused `not_holder`, and its report and answer `not_custodian`;
+/// - bo's take, report and answer are each refused `gated`;
+/// - the take of the task set aside stops as not built.
+#[test]
+fn an_act_on_a_task_at_a_cap_is_refused_gated_and_a_take_of_one_set_aside_is_not_built() {
+    let mut world = sent(&seat("agent", "bo"));
+    at_a_cap(&mut world);
     let report = Stated::Report(Report {
         task: one(),
         completion: false,
     });
-    for stated in [
-        Stated::Take(Taking::Task(one())),
-        report,
-        Stated::Answer(Answering::Task(one())),
-    ] {
+    let acts = || {
+        [
+            Stated::Take(Taking::Task(one())),
+            report.clone(),
+            Stated::Answer(Answering::Task(one())),
+        ]
+    };
+    let stranger: Vec<_> = acts()
+        .into_iter()
+        .map(|stated| by(&mut world, "cy", stated))
+        .collect();
+    assert_eq!(
+        stranger,
+        ["not_holder", "not_custodian", "not_custodian"].map(|code| Ok(Err(refusal(code))))
+    );
+    for stated in acts() {
         assert_eq!(by(&mut world, "bo", stated), Ok(Err(refusal("gated"))));
     }
     let mut world = sent(&seat("agent", "bo"));

@@ -421,6 +421,7 @@ fn a_pull_reads_a_task_past_its_deadline_as_it_stands() {
     let pull = Pull {
         credential: Credential("bo".to_owned()),
         seat: seat("agent", "bo"),
+        at: seat("agent", "bo"),
         turn: name("u"),
         fetch: vec![one()],
     };

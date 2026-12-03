@@ -2,10 +2,11 @@
 //! An approval of a gated act (§5, §8.1): a witness's record, `approved`, that lets it pass. Its
 //! checks in §8.1's order: the seat it is made as, attended, or none for the scope's owner
 //! (`not_holder`); what falls due on its own chain and on the gated act it names, recorded first,
-//! the act's expiry among it (step 4); then an approval's own, in §8.1's table: the act still waits
-//! (`closed`), its witness is not its author's principal (`not_distinct`), and it is a witness the
-//! gate names, or the scope's owner where it names none (`no_power`). Once admitted, the act passes
-//! in the same step, read again as §5 says.
+//! the act's expiry among it (step 4); then an approval's own, in §8.1's table, whose before what
+//! state, since only the act's author and its witnesses may see a gated act (§5): its witness is
+//! not its author's principal (`not_distinct`), it is a witness the gate names, or the scope's
+//! owner where it names none (`no_power`), and the act still waits (`closed`). Once admitted, the
+//! act passes in the same step, read again as §5 says.
 
 use alloc::vec;
 
@@ -73,16 +74,21 @@ pub fn checks(
     {
         return Ok(fallen.carried(refused("not_holder", None)));
     }
+    let (by, waits) = match &found {
+        Gated::Waiting(act) => (&act.author, &act.waits),
+        Gated::Passed(act) => (&act.author, &act.waits),
+        Gated::Ended(act) => (&act.author, &act.waits),
+    };
+    let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
+    if let Err(why) = witness::may(by, waits, principal, owner.as_ref()) {
+        return Ok(fallen.carried(refused(why.code(), None)));
+    }
     let waiting = match found {
         Gated::Waiting(waiting) => waiting,
         Gated::Passed(_) | Gated::Ended(_) => return Ok(fallen.carried(refused("closed", None))),
     };
     // From here nothing has fallen due on the approval's way: an end of its chain refused it
     // `not_holder`, and the act's expiry `closed`.
-    let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
-    if let Err(why) = witness::may(&waiting, principal, owner.as_ref()) {
-        return Ok(refused(why.code(), None));
-    }
     let mut order = Order(at);
     let approved = Declared {
         said: vec![Said::Name(Name("approved".into()))],

@@ -14,20 +14,23 @@ use munus_kernel::shape::turn::{Item, Served};
 use crate::talk::{converse, name, principal, refused_whole, seat};
 use crate::time::waits::{approval, approving, converse_at, waiting};
 
-/// An approval's checks come in §8.1's order: the act still waits, then its witness is not its
-/// author's principal, then it is a witness the gate names, or the owner where it names none.
+/// An approval's checks come in §8.1's order, whose before what state: its witness is not its
+/// author's principal, then it is a witness the gate names, or the owner where it names none, and
+/// only then the act still waits; one that may not see the act is never told its state.
 ///
 /// Scenario: the gated act `gated-1`, ana's send to bo, waits on an approval, in turn naming no
 /// witness and naming cy alone; then it has passed. ana, its author, bo, cy and the scope's owner
-/// each approve it (§5, §6.1, §6.3; §8.1's table: `closed`, `not_distinct`, `no_power`).
+/// each approve it (§5: only the act's author and its witnesses may see it; §6.1, §6.3; §8.1's
+/// table: `not_distinct`, `no_power`, `closed`).
 ///
 /// Expected behavior:
 /// - where its gate names none, ana's is refused `not_distinct` and bo's `no_power`, each whole;
 /// - where it names cy, the owner's is refused `no_power` and ana's `not_distinct`, each whole,
 ///   and cy's is admitted;
-/// - once it has passed, ana's and the owner's are each refused `closed`, whole.
+/// - once it has passed, ana's is still refused `not_distinct` and bo's `no_power`, and only the
+///   owner's, its witness, `closed`, each whole.
 #[test]
-fn an_approval_is_refused_closed_then_not_distinct_then_no_power() {
+fn an_approval_is_refused_not_distinct_then_no_power_then_closed() {
     let (ana, bo, cy) = (
         seat("agent", "ana"),
         seat("agent", "bo"),
@@ -69,7 +72,11 @@ fn an_approval_is_refused_closed_then_not_distinct_then_no_power() {
     );
     assert_eq!(
         decide("ana", Some(ana), passed()),
-        Ok(refused_whole("closed", None))
+        Ok(refused_whole("not_distinct", None))
+    );
+    assert_eq!(
+        decide("bo", Some(seat("agent", "bo")), passed()),
+        Ok(refused_whole("no_power", None))
     );
     assert_eq!(
         decide("owner", None, passed()),

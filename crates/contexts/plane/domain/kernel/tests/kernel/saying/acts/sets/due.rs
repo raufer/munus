@@ -88,7 +88,8 @@ fn a_set_whose_deadline_came_closes_expired_on_an_act_s_way_and_ends_its_copies(
 /// §4.7; §8.1, step 4).
 ///
 /// Expected behavior:
-/// - the take is refused `closed`;
+/// - the take is refused `not_holder`: ana's binding ended on its way, whose before what state
+///   (§8.1);
 /// - `task-2` ended `canceled` at the close, its custody under ana's binding ended by the return,
 ///   and none by the ending.
 #[test]
@@ -133,7 +134,7 @@ fn a_copy_returned_on_the_act_s_way_is_ended_at_the_close_as_its_return_left_it(
         Stated::Take(Taking::Task(id("task-1"))),
     );
 
-    assert_eq!(took, Ok(Err(refusal("closed"))));
+    assert_eq!(took, Ok(Err(refusal("not_holder"))));
     let found = world.task(&id("task-2")).unwrap();
     assert_eq!(
         ended(&world, &id("task-2")),

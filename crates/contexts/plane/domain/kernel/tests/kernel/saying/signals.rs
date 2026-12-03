@@ -9,7 +9,7 @@ use munus_kernel::saying::task;
 use munus_kernel::saying::turn::{self, Pull, Show};
 use munus_kernel::seats::end;
 use munus_kernel::shape::act::Act;
-use munus_kernel::shape::ask::{Answers, Asked, Fault, Heard, NotBuilt, Question, decide, kind};
+use munus_kernel::shape::ask::{Heard, NotBuilt};
 use munus_kernel::shape::ledger::{Fact, Generation, Id, Revision, Signalled, Time};
 use munus_kernel::shape::machine::Refusal;
 use munus_kernel::shape::parties::{Credential, Runtime};
@@ -19,13 +19,17 @@ use munus_kernel::shape::turn::{Head, Turn};
 
 use crate::saying::acts::{AGENTS, by, one, refusal, send, sent, words};
 use crate::saying::world::World;
+
 use crate::talk::{name, principal, seat};
 
-/// `who`'s pull of the turn `named` at its own agent's seat, fetching `fetch`.
+mod pulls;
+
+/// `who`'s pull of the turn `named` at its own agent's seat, made as that seat, fetching `fetch`.
 fn pull(who: &str, named: &str, fetch: &[&str]) -> Pull {
     Pull {
         credential: Credential(who.to_owned()),
         seat: seat("agent", who),
+        at: seat("agent", who),
         turn: name(named),
         fetch: fetch.iter().map(|id| Id((*id).to_owned())).collect(),
     }
@@ -78,6 +82,7 @@ fn a_pull_opens_and_adds_to_a_turn_and_is_refused_in_order() {
     );
     let mut stranger = pull("cy", "u", &[]);
     stranger.seat = seat("agent", "bo");
+    stranger.at = seat("agent", "bo");
     assert_eq!(
         code(&world.signal::<Fetch>(&stranger)),
         Some("fetch_unnamed".to_owned())
@@ -150,113 +155,6 @@ fn a_pull_of_a_task_at_the_line_of_showings_is_not_built() {
         Err(NotBuilt(
             "a pull of a task at the line of showings: its `aside` served to the scope's `owner` seat"
         ))
-    );
-}
-
-/// A pull at a seat that parties hold is made under the puller's registration of the agent's seat
-/// that holds it, and fetches only what it holds there as that agent's seat.
-///
-/// Scenario: ana sends `x` to `review/space`, which ana and bo each hold by a binding of their
-/// agent's seat, and bo takes it as `agent/bo` (§4.4, §4.6). cy, who holds no binding of
-/// `review/space`, pulls there; ana pulls `u` there fetching the task; bo pulls `u` there fetching
-/// it.
-///
-/// Expected behavior:
-/// - cy's pull is refused `not_holder`;
-/// - ana's is refused `not_held`, the task being bo's, and keeps no turn;
-/// - bo's keeps the turn `u`, open, under bo's registration of `agent/bo` at incarnation 1, at
-///   `review/space`, fetching the task.
-#[test]
-fn a_pull_at_a_seat_that_parties_hold_is_made_under_the_registration_of_the_agent_s_seat_holding_it()
- {
-    let mut world = sent(&seat("review", "space"));
-    world.must(
-        "bo",
-        Some(seat("agent", "bo")),
-        Stated::Take(Taking::Task(one())),
-    );
-    let at_review = |who: &str| {
-        let mut made = pull(who, "u", &["task-1"]);
-        made.seat = seat("review", "space");
-        made
-    };
-
-    let stranger = world.signal::<Fetch>(&at_review("cy"));
-    let other = world.signal::<Fetch>(&at_review("ana"));
-    let turns = world.state.turns.len();
-    world.signal::<Fetch>(&at_review("bo")).unwrap();
-
-    assert_eq!(code(&stranger), Some("not_holder".to_owned()));
-    assert_eq!(code(&other), Some("not_held".to_owned()));
-    assert_eq!(turns, 0);
-    let key = (Id("hold-2".to_owned()), Generation(1), name("u"));
-    let opened_at = match world.state.turns.get(&key) {
-        Some(Turn::Open(open)) => Some(open.seat.clone()),
-        Some(Turn::Ended(_)) | None => None,
-    };
-    assert_eq!(opened_at, Some(seat("review", "space")));
-    assert_eq!(
-        turn::fetched(world.state.turns.get(&key).unwrap())
-            .iter()
-            .map(|fetched| fetched.task.clone())
-            .collect::<Vec<_>>(),
-        [one()]
-    );
-}
-
-/// A chain at an agent's seat holding a seat that parties hold, answered with another principal's
-/// registration, is a fault of whoever answered.
-///
-/// Scenario: ana sends `x` to `review/space`, which ana and bo each hold by a binding of their
-/// agent's seat, and bo takes it as `agent/bo`; bo pulls at `review/space`, and the chain asked at
-/// each agent's seat in the capacity of `review/space` is answered with ana's registration (§4.6,
-/// §2).
-///
-/// Expected behavior:
-/// - the pull is the fault of a chain whose registration is another principal's.
-#[test]
-fn a_chain_of_another_principal_answered_to_a_pull_at_a_seat_that_parties_hold_is_a_fault() {
-    let mut world = sent(&seat("review", "space"));
-    world.must(
-        "bo",
-        Some(seat("agent", "bo")),
-        Stated::Take(Taking::Task(one())),
-    );
-    let mut made = pull("bo", "u", &["task-1"]);
-    made.seat = seat("review", "space");
-    let ana = world.state.facts.get(&Id("hold-1".to_owned())).cloned();
-    let Some(Fact::Hold(Hold::Live(ana))) = ana else {
-        panic!("no registration of ana: {ana:?}");
-    };
-
-    let mut known = Answers::default();
-    let mut handed = std::collections::BTreeMap::new();
-    let mut fault = None;
-    for _ in 0..16 {
-        match decide::<Fetch>(&made, world.now, &known) {
-            Ok(Asked::Questions(questions)) => {
-                for question in &questions {
-                    world.answer(question, &mut handed, &mut known);
-                    if let Question::Chain(key) = question
-                        && key.2.is_some()
-                        && let Some(Some(mut chain)) = known.get::<kind::Chain>(key).cloned()
-                    {
-                        chain.registration = ana.clone();
-                        known.put::<kind::Chain>(key.clone(), Some(chain));
-                    }
-                }
-            }
-            Ok(Asked::Output(_) | Asked::NotBuilt(_)) => break,
-            Err(found) => {
-                fault = Some(found);
-                break;
-            }
-        }
-    }
-
-    assert_eq!(
-        fault,
-        Some(Fault("a chain whose registration is another principal's"))
     );
 }
 
