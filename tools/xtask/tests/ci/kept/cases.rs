@@ -157,7 +157,7 @@ fn a_renamed_test_is_answered_by_the_rule_on_sources_own_trailer() {
 /// Expected behavior:
 /// - each file of `/t/lists/base` was written by a line of the base's step,
 ///   and each of `/t/lists/change` by a line of the change's;
-/// - every case holds a list of nextest and the base holds three models;
+/// - every case holds a list of nextest and the base holds the one model;
 /// - the base's `cargo nextest --version` names the pin of `cargo-nextest`.
 #[test]
 fn each_recorded_list_was_written_by_a_line_of_the_job_and_the_pinned_nextest() {
@@ -214,7 +214,7 @@ fn each_recorded_list_was_written_by_a_line_of_the_job_and_the_pinned_nextest() 
             .iter()
             .filter(|(path, _)| path.starts_with("/t/lists/base/models/"))
             .count(),
-        3
+        1
     );
     assert_eq!(
         version

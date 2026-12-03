@@ -75,7 +75,7 @@ pub(super) const fn drained(kind: Kind) -> Option<&'static str> {
             "SELECT space, follower, generation, revision FROM {s}.cursor
              ORDER BY space, follower"
         }
-        Kind::Served | Kind::Worked | Kind::Begun | Kind::Lacks => return None,
+        Kind::Served | Kind::Worked | Kind::Begun | Kind::Lacks | Kind::Counted => return None,
     })
 }
 
@@ -126,7 +126,8 @@ const fn filled(kind: Kind) -> Option<&'static str> {
         | Kind::Served
         | Kind::Worked
         | Kind::Begun
-        | Kind::Lacks => return None,
+        | Kind::Lacks
+        | Kind::Counted => return None,
         Kind::Appended => {
             "INSERT INTO {s}.appended (space, revision, place, measure, grouped, time, amount)
              SELECT * FROM unnest($1::bytea[], $2::bigint[], $3::bigint[], $4::bytea[],
@@ -265,7 +266,8 @@ impl Filled {
     ///
     /// [`Error::Unreadable`] when a record is not of its kind's shape, or an interval's first
     /// number is after its last; [`Error::NotBuilt`] when the records hold what a step served,
-    /// work under a hold or a hold begun at a region, which this store does not keep yet;
+    /// work under a hold, a hold begun at a region or what a fact counts in, which this store does
+    /// not keep yet;
     /// [`Error::Incomplete`] when they are of a store that does not keep a kind this one keeps.
     pub(super) fn of(records: &[Record]) -> Result<Self, Error> {
         export::complete(records, |kind| drained(kind).is_some())?;
@@ -363,7 +365,8 @@ impl Filled {
             | Kind::Served
             | Kind::Worked
             | Kind::Begun
-            | Kind::Lacks => return Err(Error::Unreadable),
+            | Kind::Lacks
+            | Kind::Counted => return Err(Error::Unreadable),
         };
         // jscpd:ignore-end
         self.covers

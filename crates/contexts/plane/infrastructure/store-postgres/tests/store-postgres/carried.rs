@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a step carries that this store does not keep until it builds its reads: what a step
-//! serves to a seat's head, the work under a hold, and the holds begun at a region. Each read
-//! answers not built, a step that serves or carries work, and an import that holds any of them,
-//! are refused as not built and write nothing. A step whose fact covers a region is taken, and no
-//! hold of it is counted, so an export and a backup say that this store keeps none of the three,
-//! and a store that does refuses them.
+//! serves to a seat's head, the work under a hold, the holds begun at a region, and what a fact
+//! counts in. Each read answers not built; a step that serves, carries work or states what a fact
+//! counts in, and an import that holds any of the four, are refused as not built and write nothing.
+//! A step whose fact covers a region is taken, and no hold of it is counted, so an export and a
+//! backup say that this store keeps none of the four, and a store that does refuses them.
 
-use kernel::shape::ledger::{Id, Time};
+use kernel::shape::ledger::{Grouped, Id, Measure, Name, Time};
+use kernel::shape::parties::Party;
 use kernel::shape::seats::{Region, Worked};
 use kernel::shape::turn::{Item, Served};
 use store::kept::export::{self, Kind, Record};
 use store::records::Field;
-use store::{By, Commit, Era, Error, Keys, Ledger, Operator, Sink, Supply};
+use store::{By, Commit, Counts, Era, Error, Keys, Ledger, Operator, Sink, Supply};
 
 use crate::factory::{opened, runtime};
 use crate::fixture::{fact, head, home, seat, step};
@@ -160,7 +161,8 @@ fn an_import_that_holds_work_or_a_hold_begun_is_refused_as_not_built_and_writes_
 /// backup restored into a third (§3.3, rule 3; §9, clause 4).
 ///
 /// Expected behavior:
-/// - the export ends with what this store lacks, the items served, the work and the holds begun,
+/// - the export ends with what this store lacks, the items served, the work, the holds begun and
+///   what facts count in,
 ///   and says so to a store that keeps each, which refuses it as incomplete;
 /// - the export holds no fact begun;
 /// - the second store takes the export and the third the backup, each at the head of the step.
@@ -186,11 +188,86 @@ fn an_export_and_a_backup_say_what_is_not_kept_and_this_store_takes_them_back() 
         let taken = into.import(&mut exported, Era(1)).await;
         let restored = back.restore(&mut backed, Era(1)).await;
 
-        let lacked = export::lacking(&[Kind::Served, Kind::Worked, Kind::Begun]);
+        let lacked = [Kind::Served, Kind::Worked, Kind::Begun, Kind::Counted];
+        let lacked = export::lacking(&lacked);
         assert!(records.ends_with(&lacked), "{records:?}");
         assert!(records.iter().all(|record| record.kind != Kind::Begun));
         assert_eq!(refused, Err(Error::Incomplete(Kind::Served)));
         assert_eq!(taken, Ok(vec![(home(), head(1))]));
         assert_eq!(restored, Ok(vec![(home(), head(1))]));
+    });
+}
+
+/// What a fact counts in is not kept here yet: its read answers not built, and a step that states
+/// it and an import that holds it are refused as not built, writing nothing.
+///
+/// Scenario: on a store with no entry, one group of a measure over live facts is read; a step whose
+/// fact counts in a group is committed on the empty head, and then the same step with nothing
+/// counted; an export of the store's time and a fact's count is imported into a second store (§1.4).
+///
+/// Expected behavior:
+/// - the read answers `not_built`;
+/// - the step that counts answers `not_built`, and the step that does not lands at revision 1;
+/// - the import answers `not_built`, and the second store's head stays empty.
+#[test]
+fn what_a_fact_counts_in_is_not_kept_here_yet_and_is_refused_as_not_built() {
+    runtime().block_on(async {
+        let (_place, store) = opened("counts").await;
+        let (_other, into) = opened("counts into").await;
+        let measure = Measure {
+            name: Name("unattended".to_owned()),
+        };
+        let group = [Grouped::Party(Party::Seat(seat("agent", "s1")))];
+        let read = store
+            .counted(&home(), (&measure, &group), None, Time(1), None)
+            .await
+            .err();
+        let counts = Counts {
+            measure: measure.clone(),
+            group: group.to_vec(),
+            once: Id("t".to_owned()),
+            since: Time(1),
+        };
+        let keys = Keys {
+            counts: vec![counts],
+            ..Keys::default()
+        };
+        let mut counting = step(0, &["counts"]);
+        counting.facts = vec![fact("t", "t", keys)];
+        let refused = store.commit(counting).await;
+        let mut plain = step(0, &["counts"]);
+        plain.facts = vec![fact("t", "t", Keys::default())];
+        let landed = store.commit(plain).await;
+        let text = |value: &str| Field::Text(value.to_owned());
+        let records = [
+            Record {
+                kind: Kind::Time,
+                fields: vec![Field::Number(1)],
+            },
+            Record {
+                kind: Kind::Counted,
+                fields: vec![
+                    text("a"),
+                    text("t"),
+                    text("unattended"),
+                    text("1*party(seat(1:a5:agent2:s1))"),
+                    text("t"),
+                    Field::Number(1),
+                ],
+            },
+        ];
+        let bytes = export::written(&records).unwrap();
+        let imported = into.import(&mut Bytes(bytes, false), Era(1)).await;
+        let into_head = into
+            .read(&home(), By::Fact(Id("t".to_owned())))
+            .await
+            .map(|read| read.head);
+
+        assert_eq!(read, Some(Error::NotBuilt));
+        assert_eq!(
+            (refused, landed),
+            (Err(Error::NotBuilt), Ok(Commit::Landed(head(1))))
+        );
+        assert_eq!((imported, into_head), (Err(Error::NotBuilt), Ok(head(0))));
     });
 }

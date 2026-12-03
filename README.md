@@ -15,7 +15,7 @@ This is version 6 of the specification, with version 7's changes being brought i
 The repository holds:
 
 - the kernel specification, in [`docs/spec/kernel.md`](docs/spec/kernel.md), which marks `[awaits the model]` each rule that the reference model does not yet run, and its page, [`docs/spec/index.md`](docs/spec/index.md);
-- three executable models of the kernel, in Python: [`models/reference`](models/reference), and two rebuilt from the text alone, [`models/rebuild-1`](models/rebuild-1) and [`models/rebuild-2`](models/rebuild-2);
+- the executable model of the kernel, in Python: [`models/reference`](models/reference);
 - the conformance kit, the reference model's scenarios as data, in [`spec/vectors`](spec/vectors), and how it is replayed, in [`docs/kit.md`](docs/kit.md);
 - the kernel, in Rust, [`crates/contexts/plane/domain/kernel`](crates/contexts/plane/domain/kernel): pure functions that decide the acts and signals of the specification's sections it has built, each section in a folder of its own, which [its hub](crates/contexts/plane/domain/kernel/AGENTS.md) maps; a check it has not built stops it as not built (§13), never passing;
 - the store: its port, [`crates/contexts/plane/ports/store`](crates/contexts/plane/ports/store), which states in code what [`docs/store.md`](docs/store.md) says a store must give; the storage suite that holds every store to it, [`crates/contexts/plane/ports/store-suite`](crates/contexts/plane/ports/store-suite); two stores, one embedded on SQLite and one on Postgres, and the anchor kept as a file or as an object, all under [`crates/contexts/plane/infrastructure`](crates/contexts/plane/infrastructure);
@@ -47,12 +47,10 @@ cargo xtask gen
 cargo xtask doctor
 ```
 
-Each model also runs its own tests with uv:
+The model also runs its own tests with uv:
 
 ```sh
 (cd models/reference && uv run pytest -q)
-(cd models/rebuild-1 && uv run pytest -q)
-(cd models/rebuild-2 && uv run pytest -q)
 ```
 
 ## How a change is made

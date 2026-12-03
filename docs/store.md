@@ -25,7 +25,7 @@ Each group is a trait of its own, so a part of the plane is given one group and 
 
 | Group | Trait | Calls |
 |---|---|---|
-| a step | `Ledger` | `read`, by one of the four indexes, which also says the era and the space's head it was read at; `sum`, one group of a measure over a window, read at a time; `served`, what a seat's head was served; `begun`, how many facts were ever keyed at a region; `worked`, the last work under a hold; `time`, the store's time; `commit`, the one conditional commit |
+| a step | `Ledger` | `read`, by one of the four indexes, which also says the era and the space's head it was read at; `sum`, one group of a measure over a window, read at a time; `served`, what a seat's head was served; `begun`, how many facts were ever keyed at a region; `worked`, the last work under a hold; `counted`, one group of a measure over live facts; `time`, the store's time; `commit`, the one conditional commit |
 | what takes no revision | `Beside` | `keep` and `signal`, a signal's last value kept and read; `count`, a refusal counted by its code, its rule and its author; `keep_last_able` and `last_able`, the last time the plane could admit anything for a space, kept and read |
 | the courier | `Courier` | `due`, what is due by a time, in every space, the earliest first |
 | followers | `Followers` | `feed`, a space's entries after a cursor; `save` and `cursor`, a follower's cursor saved and read |
@@ -36,6 +36,8 @@ No call holds a transaction open after it returns. A store also says, through `S
 `sum` reads one group of a measure over a window as the kernel's own function sums it: each amount a step appended, at the time of the step's last entry, in the order of the steps and, within a step, in the order the step names them. A window holds nothing recorded after the time it is read at; a rolling one what was recorded less than its length before, a fixed one what was recorded from its start and before its end.
 
 `served` gives every item the space's steps served to a seat's head, in the order served. `begun` gives how many facts the space's steps ever keyed at exactly a region, each fact once, whatever later steps key it by, a prefix apart from a seat inside it: the holds begun there, which a hold's generation counts; it is a count the store keeps, and costs the facts begun at that region, never every fact. `worked` gives when the last work under a hold came. Each says the era and the space's head it was read at, as `read` and `sum` do. A store that has not built one answers `not_built`: the store on Postgres builds none of the three yet, and refuses as `not_built`, writing nothing, a step that serves or that carries work and an import that holds any of the three, which is nearly every export of a store that keeps them. It takes a step whose fact covers a region and counts nothing of it, so its export and its backup say that it keeps none of the three, and a store that does refuses them.
+
+`counted` gives how many ids count in one group of a measure over live facts (§1.4): each fact's last step states each group it counts in, the id it counts once there, and since when; a read counts each id once, leaves out what one fact counts where it is told to, and, where it is given a window, counts only what began to count where the window holds it, read at the time read, as the reference model holds it (`kept::count::within`), what began after that time included. Which facts count, in what and since when, the store is told and never decides, and it ends nothing by itself: what a fact counted stands until the fact's next step. The store on Postgres does not build it, and refuses as `not_built` a step whose fact counts in a group, and an import that holds a count.
 
 A read by overlap of regions answers each fact one of whose regions overlaps the region asked, one seat, the seats under a prefix by whole segments, the numbered points of a type in an interval, or every seat of a role, as the kernel's `seats::region::overlaps` says; an interval that holds no seat overlaps nothing.
 
@@ -72,11 +74,11 @@ A copy taken beside a writer is at one revision on every store, but the storage 
 
 A backup is the store's own, and comes back only into a store of the same kind. On the embedded store it is a database file of SQLite with the store's schema. A restore refuses as unreadable bytes that are not SQLite's, whose length is not the one their header states, that fail SQLite's own check, whose schema's version is another than the store's, or whose schema is not the store's own. A byte changed inside a value is not found by these checks; the hash chain over the entries finds it there. On Postgres it is an export's records under the opening `munus postgres backup` and a line feed, at format 1, read in one snapshot, so that only the port's restore begins an era, and a restore refuses any other bytes as unreadable; it turns the entries' trigger off inside its own transaction, which only the role that owns the store's tables may do, and with any other role it answers that the store is unavailable.
 
-An export is one format for every store, number 2, which may change until the first release:
+An export is one format for every store, number 3, which may change until the first release:
 
 - it opens with `munus export` and a line feed, then the format's number;
 - a number is 8 bytes, big-endian, below 2^63; an amount is 8 bytes of a signed integer; a text or bytes is its length as a number, then its bytes; a number that may be none is a byte 0, or a byte 1 and the number;
-- then its records, each a byte for its kind and its fields, the kinds in this order, from 1: the store's time; each space's head; each entry with its content; each fact with its last step's revision and its due time; each party a fact names; each seat, prefix, interval and every seat of a role a fact covers, a kind each; each amount a step appended; each seat's head; each signal's last value; each count of refusals; each last time the plane could admit; each follower's saved cursor; each item served to a seat's head, at its place on the head; each last work under a hold; each fact ever keyed at a region, by the region's exact kept form; each kind of record the store does not keep;
+- then its records, each a byte for its kind and its fields, the kinds in this order, from 1: the store's time; each space's head; each entry with its content; each fact with its last step's revision and its due time; each party a fact names; each seat, prefix, interval and every seat of a role a fact covers, a kind each; each amount a step appended; each seat's head; each signal's last value; each count of refusals; each last time the plane could admit; each follower's saved cursor; each item served to a seat's head, at its place on the head; each last work under a hold; each fact ever keyed at a region, by the region's exact kept form; each kind of record the store does not keep; what each fact counts in;
 - a key is kept in the form the embedded store writes it;
 - it ends with a byte 255, the count of records before it, and the 64-bit FNV-1a hash of every byte before the hash.
 
@@ -107,7 +109,7 @@ A step carries:
 - the space's head as the read saw it;
 - each signal it rests on, with the time of the value that was read;
 - the entries of what fell due and then the act's entry, in the order of their revisions, each with its content kept apart;
-- each fact it made or moved, with the keys it is found by;
+- each fact it made or moved, with the keys it is found by and what it counts in;
 - what it adds to each measure, in the order a read sums it;
 - what it serves to each seat's head, in order;
 - the work under a hold it is, where it is one, which changes no fact.

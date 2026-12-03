@@ -21,8 +21,10 @@
 //! | `reads` | the reads by id, by party and by overlap of regions |
 //! | `sums` | the read of one group of a measure over a window |
 //! | [`carried`] | what a step carries beside its entries and facts, and the reads that give it back: a group of its own |
+//! | [`counted`] | a measure over live facts: a group of its own |
 
 pub mod carried;
+pub mod counted;
 mod ids;
 mod kept;
 mod order;

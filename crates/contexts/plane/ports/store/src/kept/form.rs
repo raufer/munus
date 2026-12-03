@@ -17,8 +17,8 @@ use crate::kept::keys::{self, natural, number};
 use crate::{Error, Recorded, Step};
 
 /// Holds each number a step names below 2^63: its era, the head it expects, each entry's
-/// generation, revision and time, each guard's time, each fact's due time, and its work's time
-/// and due time.
+/// generation, revision and time, each guard's time, each fact's due time and the time it began
+/// to count, and its work's time and due time.
 ///
 /// # Errors
 ///
@@ -38,6 +38,10 @@ pub fn bounded(step: &Step) -> Result<(), Error> {
         .facts
         .iter()
         .filter_map(|fact| fact.keys.due.map(|due| due.0));
+    let counts = step
+        .facts
+        .iter()
+        .flat_map(|fact| fact.keys.counts.iter().map(|counts| counts.since.0));
     let worked = step
         .worked
         .iter()
@@ -48,6 +52,7 @@ pub fn bounded(step: &Step) -> Result<(), Error> {
         .chain(entries)
         .chain(guards)
         .chain(dues)
+        .chain(counts)
         .chain(worked)
     {
         number(each)?;

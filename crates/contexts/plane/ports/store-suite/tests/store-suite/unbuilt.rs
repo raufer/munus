@@ -17,9 +17,9 @@ use kernel::shape::seats::{Region, Seat};
 use munus_store_suite::Factory;
 use munus_store_suite::kills::{Acknowledges, Child, Ended, Ends, Word};
 use store::{
-    Advance, Anchor, Anchored, Begun, Beside, By, Capability, Checkpoint, Commit, Courier, Due,
-    Era, Error, Feed, Followers, Kept, Ledger, Operator, Read, SeatHead, Sink, Step, Store, Summed,
-    Supply, Work,
+    Advance, Anchor, Anchored, Begun, Beside, By, Capability, Checkpoint, Commit, Counted, Courier,
+    Due, Era, Error, Feed, Followers, Kept, Ledger, Operator, Read, SeatHead, Sink, Step, Store,
+    Summed, Supply, Work,
 };
 
 /// The names of the calls a store was asked, in their order, shared with whoever reads them.
@@ -214,6 +214,17 @@ impl Ledger for Nothing {
 
     fn worked(&self, _: &Space, _: &Id) -> impl Future<Output = Result<Work, Error>> + Send {
         self.not_built("worked")
+    }
+
+    fn counted(
+        &self,
+        _: &Space,
+        _: (&Measure, &[Grouped]),
+        _: Option<Window>,
+        _: Time,
+        _: Option<&Id>,
+    ) -> impl Future<Output = Result<Counted, Error>> + Send {
+        self.not_built("counted")
     }
 
     fn time(&self) -> impl Future<Output = Result<Time, Error>> + Send {

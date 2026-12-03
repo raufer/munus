@@ -84,6 +84,11 @@ fn each_kind_of_an_export_is_its_byte_and_its_fields_as_these_literals() {
         (Kind::Worked, Some(17), vec![Text, Text, Number]),
         (Kind::Begun, Some(18), vec![Text, Text, Text]),
         (Kind::Lacks, Some(19), vec![Number]),
+        (
+            Kind::Counted,
+            Some(20),
+            vec![Text, Text, Text, Text, Text, Number],
+        ),
     ];
     assert_eq!(found, kept);
 }
@@ -94,16 +99,16 @@ fn each_kind_of_an_export_is_its_byte_and_its_fields_as_these_literals() {
 /// Scenario: an export written of no record, then read back.
 ///
 /// Expected behavior:
-/// - its bytes are `munus export` and a line feed, the number 2 in 8 bytes, the end record's byte
+/// - its bytes are `munus export` and a line feed, the number 3 in 8 bytes, the end record's byte
 ///   255, the count 0 in 8 bytes, and the FNV-1a hash of every byte before it;
 /// - it reads back as no record.
 #[test]
 fn an_export_of_no_record_is_its_opening_its_number_and_its_end_and_reads_back_as_none() {
     let mut bytes = b"munus export\n".to_vec();
-    bytes.extend_from_slice(&2_u64.to_be_bytes());
+    bytes.extend_from_slice(&3_u64.to_be_bytes());
     bytes.push(0xff);
     bytes.extend_from_slice(&0_u64.to_be_bytes());
-    bytes.extend_from_slice(&0x7d95_ac65_0aef_5a16_u64.to_be_bytes());
+    bytes.extend_from_slice(&0xb6f9_3116_2267_305f_u64.to_be_bytes());
 
     let given = written(&[]);
     let back = read(&bytes);
@@ -223,7 +228,7 @@ fn a_record_that_names_no_kind_a_store_can_lack_is_unreadable() {
         fields: vec![Field::Number(place)],
     };
 
-    let answers = [0, 20, 19].map(|place| complete(&[naming(place)], |_| false));
+    let answers = [0, 21, 19].map(|place| complete(&[naming(place)], |_| false));
 
     assert_eq!(answers, [Err(crate::Error::Unreadable); 3]);
 }

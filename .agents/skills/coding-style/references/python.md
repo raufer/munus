@@ -1,7 +1,7 @@
 # Python: the models
 
-The Python on `main` is the three models under `models/`. `models/AGENTS.md`
-holds their rules and their words.
+The Python on `main` is the model under `models/`. `models/AGENTS.md`
+holds its rules and its words.
 This file says how a change to a model is written. No linter of Python style
 runs here: a model is held by its own tests, which `verify` runs as one stage
 for each model.
