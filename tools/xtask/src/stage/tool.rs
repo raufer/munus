@@ -119,11 +119,12 @@ pub const LOCKED: &str = "--locked";
 
 /// Returns an invocation of cargo at the repository's root that asserts the
 /// lockfile, [`LOCKED`] at the end of `args`, so that cargo stops where it
-/// would write `Cargo.lock` (`PIN-002`). Where `args` hold `--`, the end is
-/// another program's and nothing is added; where they hold [`LOCKED`], it
-/// stands once. `verify` asserts the lockfile before any stage starts
-/// (`doctor::lockfile`), so a command started without it meets a
-/// fitting lockfile all the same; its module says why it goes without.
+/// would write `Cargo.lock` (`PIN-002`); where they hold [`LOCKED`], it
+/// stands once. Where `args` hold `--`, the end is another program's and
+/// nothing is added: Clippy, the replayer and the generators start as they
+/// are. What covers them is the early assertion: `verify` asserts the
+/// lockfile before any stage starts (`doctor::lockfile`), so a command
+/// started without [`LOCKED`] meets a fitting lockfile all the same.
 #[must_use]
 pub fn cargo(context: &Context, args: &[&str]) -> Invocation {
     let mut words = args.to_vec();

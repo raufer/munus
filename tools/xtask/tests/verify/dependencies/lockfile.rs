@@ -57,6 +57,39 @@ fn a_lockfile_that_does_not_fit_is_pin_002_at_the_root_manifest_and_no_stage_run
     );
 }
 
+/// `PIN-002` keeps the format asked.
+///
+/// Scenario: the same recorded change as the case above, judged with
+/// `verify --fast --format json`.
+///
+/// Expected behavior:
+/// - it exits 1 and prints one line, a JSON object: lint `PIN-002`, path
+///   `Cargo.toml`, line 1, and the fix the text form gives.
+#[test]
+fn a_lockfile_that_does_not_fit_is_given_in_the_format_asked() {
+    let (fake, args, _) = recorded(include_str!("../cases/lockfile/stale.txt"));
+
+    let run = run(&format!("{args} --format json"), &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    let objects: Vec<serde_json::Value> = run
+        .out
+        .iter()
+        .map(|line| serde_json::from_str(line).unwrap_or_default())
+        .collect();
+    assert_eq!(objects.len(), 1);
+    assert_eq!(objects[0]["lint"], "PIN-002");
+    assert_eq!(objects[0]["path"], "Cargo.toml");
+    assert_eq!(objects[0]["line"], 1);
+    assert_eq!(
+        objects[0]["fix"],
+        format!(
+            "Cargo says `help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.` {}",
+            House::Pin002.entry().fix.text()
+        )
+    );
+}
+
 /// A workspace that cargo cannot resolve is cargo's failure, and no stage runs.
 ///
 /// Scenario: on the clean machine, the assertion of the lockfile exits 101

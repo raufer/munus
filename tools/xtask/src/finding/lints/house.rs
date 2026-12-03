@@ -220,10 +220,10 @@ registered! {
         /// `PIN-002`.
         Pin002 => Entry {
             id: "PIN-002",
-            rule: "`Cargo.lock` fits every manifest of the workspace, and `cargo xtask verify` never writes it: where it does not fit, `cargo xtask` stops with cargo's own error before the tool starts, and the built tool's `verify` with this finding.",
+            rule: "`Cargo.lock` fits every manifest of the workspace, and `cargo xtask verify` never writes it: where it does not fit, `cargo xtask` stops with cargo's own error before the tool starts, and the built tool's `verify` and the stop hook with this finding.",
             reason: "so that what is built and tested is what the lockfile names",
             fix: Fix::Said("Run `cargo metadata --format-version 1 --offline` at the root; where a crate it needs is not on the machine, run the same command without `--offline`. Then commit the `Cargo.lock` it writes."),
-            held: &["tools/xtask/src/doctor/lockfile.rs", ".cargo/config.toml"],
+            held: &["tools/xtask/src/doctor/lockfile.rs", ".cargo/config.toml", "tools/xtask/src/args/hook/stop.rs"],
             case: case!("lockfile/stale.txt"),
             shown: None,
         },

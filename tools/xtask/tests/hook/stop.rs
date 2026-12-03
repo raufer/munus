@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The stop: the states in which it runs nothing, what it answers to
-//! findings, to a failed tool and to the limit, what it remembers of a
-//! tree, and the next step it says of a green one.
+//! findings, to cargo's stop at a lockfile that does not fit, to a failed
+//! tool and to the limit, what it remembers of a tree, and the next step it
+//! says of a green one.
 //!
 //! What `verify` prints here is what it printed in real runs of
 //! `cargo xtask verify --fast` on a branch of the tree: a finding of
-//! Clippy's and one of the guides', and the line of a tool that is not on
-//! the machine.
+//! Clippy's and one of the guides', the line of a tool that is not on the
+//! machine, and cargo's error at a stale `Cargo.lock`, as the door printed it.
+
+use xtask::finding::lints::House;
 
 use crate::fake::{Answer, exits};
 use crate::{BLOB, CHANGED, HEAD, Machine, Turn, blocked, hook, root, stopping, told};
@@ -326,6 +329,48 @@ fn a_failed_tool_is_a_line_for_the_person_and_the_tree_is_not_remembered() {
         assert_eq!(hook("stop", &machine), [told(line)]);
         assert_eq!(machine.written(), []);
     }
+}
+
+/// Cargo's stop at a `Cargo.lock` that does not fit is the change's
+/// `PIN-002`: one more round, and the tree is remembered as red.
+///
+/// Scenario: a branch with one changed file whose manifest no longer fits
+/// `Cargo.lock`; `cargo xtask verify --fast` exits 101 before the tool
+/// starts, with cargo's error and `help:` line as cargo printed them at the
+/// door, `run --locked`.
+///
+/// Expected behavior:
+/// - the stop continues the turn with one round for the agent: the opening
+///   line, which counts one finding, and the `PIN-002` line at
+///   `Cargo.toml:1`, whose fix quotes cargo's `help:` line and then says the
+///   registry's;
+/// - the tree's identity is written with `red 1`.
+#[test]
+fn cargo_s_stop_at_a_lockfile_that_does_not_fit_is_pin_002_for_the_agent_and_the_tree_is_red() {
+    let stopped = format!(
+        "error: cannot update the lock file {}/Cargo.lock because --locked was passed to prevent this\nhelp: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.\n",
+        root()
+    );
+    let machine = Machine::on_branch(TRACKED)
+        .given(&stopping(Turn::First))
+        .answering(LINTS, Answer::Exits(101, String::new(), stopped));
+
+    let printed = hook("stop", &machine);
+
+    assert_eq!(
+        printed,
+        [blocked(&format!(
+            "`cargo xtask verify --fast` found 1 finding(s) in what this branch changes. Mend each as its `fix:` says, then run `cargo xtask verify --fast` yourself: the next stop of this turn judges nothing.\n[PIN-002] Cargo.toml:1: `Cargo.lock` does not fit the manifests of the workspace, so cargo would write it; `verify` asks cargo with `--locked`, which stopped it, and no stage ran. — fix: Cargo says `help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.` {}",
+            House::Pin002.entry().fix.text()
+        ))]
+    );
+    assert_eq!(
+        machine.written(),
+        [(
+            "target/xtask/hook/judged".to_owned(),
+            format!("{}\nsaid red 1\n", identity())
+        )]
+    );
 }
 
 /// Lints that pass their limit are a line for the person, and the tree is

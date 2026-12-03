@@ -14,7 +14,8 @@
 //!
 //! It is seen where the built tool is started directly. `cargo xtask` is
 //! cargo's own `run --locked` (`.cargo/config.toml`), so there cargo stops
-//! first, with its own error, and the tool never starts.
+//! first, with its own error, and the tool never starts; the stop hook reads
+//! that error as this finding ([`found`]).
 
 use crate::context::Context;
 use crate::finding::lints::House;
@@ -29,7 +30,7 @@ pub const LINT: House = House::Pin002;
 const MANIFEST: &str = "Cargo.toml";
 
 /// What cargo says when `--locked` stopped it from writing the lockfile.
-const STOPPED: &str = "--locked was passed";
+pub const STOPPED: &str = "--locked was passed";
 
 /// Returns the outcome of asserting the lockfile: nothing where it fits,
 /// `PIN-002` where cargo would write it, and cargo's failure where cargo
@@ -57,13 +58,20 @@ pub fn fits(context: &Context, system: &dyn System) -> Outcome {
     if !output.stderr.contains(STOPPED) {
         return tool.judge(&invocation, &output, Vec::new());
     }
-    Outcome::found(vec![Finding::new(
+    Outcome::found(vec![found(&output.stderr)])
+}
+
+/// Returns the finding where cargo, asked with `--locked`, stopped at a
+/// lockfile that does not fit, as its `stderr` says ([`STOPPED`]).
+#[must_use]
+pub fn found(stderr: &str) -> Finding {
+    Finding::new(
         LINT,
         MANIFEST,
         1,
         "`Cargo.lock` does not fit the manifests of the workspace, so cargo would write it; `verify` asks cargo with `--locked`, which stopped it, and no stage ran",
-        &fix(&output.stderr),
-    )])
+        &fix(stderr),
+    )
 }
 
 /// Returns the fix: cargo's own `help:` line as cargo printed it, then the
