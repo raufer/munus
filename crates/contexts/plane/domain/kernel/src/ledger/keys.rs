@@ -41,9 +41,11 @@ pub struct With<'a> {
 ///   rule 2), and none after a release or a hand; due while it is live, at [`read::due`], and at
 ///   no time once ended, a `delay` included;
 /// - a message, its envelope's parties;
-/// - a task, its envelope's parties; due at its envelope's deadline while it is open, but for a
-///   copy under a set, which its set's deadline stands for (§4.7); and what it counts in, by
-///   [`guards::counts`];
+/// - a task, its envelope's parties; while it is open, due at the earlier of its envelope's
+///   deadline, a copy's under a set being its set's, which no `amend` moves (§4.7), and the time to
+///   reply by of a question that stops its clock (§4.3, §5); a task gated at a cap, from its
+///   opening, since it starts wherever a place is free (§6.7; §8.2, step 7); and what it counts
+///   in, by [`guards::counts`];
 /// - a gated act, the seat its author acts as and the seat it would send to; while it waits, due
 ///   at its expiry, and what it counts in, by [`guards::counts_waiting`];
 /// - an offer, the seat it offers;
@@ -116,11 +118,14 @@ fn held(hold: &Hold, role: Option<&Role>) -> Keys {
 /// The keys of a task whose message is `message`.
 fn owed(task: &Task, message: Option<&Message>) -> Keys {
     let envelope = task::envelope(task);
-    let under_a_set = task::history(task).set.is_some();
-    let due = if task::open(task) && !under_a_set {
-        task::deadline(envelope)
-    } else {
-        None
+    let reply = task::history(task).pause.reply.map(|open| open.by);
+    let due = match task {
+        Task::Gated(_) => Some(envelope.lifetime.started),
+        Task::Waiting(_) | Task::Taken(_) | Task::Working(_) => [task::deadline(envelope), reply]
+            .into_iter()
+            .flatten()
+            .min(),
+        Task::Closed(_) => None,
     };
     Keys {
         parties: parties(envelope),

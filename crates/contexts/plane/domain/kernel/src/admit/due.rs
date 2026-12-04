@@ -16,7 +16,7 @@ use crate::saying::task;
 use crate::seats::end;
 use crate::seats::read::Broken;
 use crate::shape::act::Act;
-use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
+use crate::shape::ask::{Fault, NotBuilt, Reacted, Round, Stop, Verdict, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{
     Bookmark, Carried, Digest, Effect, Entry, Fact, Id, Name, Outcome, Revision, Signal, Time,
@@ -24,7 +24,7 @@ use crate::shape::ledger::{
 use crate::shape::machine::Reaction;
 use crate::shape::parties::{Author, Plane, Principal};
 use crate::shape::saying::Set;
-use crate::shape::seats::{Breaks, Ending, Hold, Holder, Live, Role, Seat};
+use crate::shape::seats::{Breaks, Ending, Hold, Holder, Lapse, Live, Role, Seat};
 use crate::shape::task::Task;
 use crate::shape::turn::Served;
 
@@ -150,11 +150,22 @@ impl Fallen {
         }
     }
 
-    /// Returns `verdict` with all that fell due on its way, as [`Fallen::carried`] lists it.
-    fn carry(&self, mut verdict: Verdict) -> Verdict {
-        if self.due.is_empty() {
-            return verdict;
+    /// Returns what fell due as the courier's pass records it, with no act after it (§8.2): the
+    /// plane's entries, the facts they make or move as [`Fallen::carried`] lists them, what they
+    /// serve and what they move of each budget.
+    #[must_use]
+    pub fn reacted(self) -> Reacted {
+        Reacted {
+            facts: self.facts(),
+            due: self.due,
+            heads: self.served,
+            budgets: self.budgets,
         }
+    }
+
+    /// The facts what fell due makes or moves: each hold its entries ended, each task their ends
+    /// returned, and then each task, gated act or set an expiry moved.
+    fn facts(&self) -> Vec<Fact> {
         let ended = self.holds.iter().filter(|hold| match hold {
             Hold::Ended(ended) => self.ended(&ended.id),
             Hold::Live(_) => false,
@@ -162,6 +173,15 @@ impl Fallen {
         let mut facts: Vec<Fact> = ended.cloned().map(Fact::Hold).collect();
         facts.extend(self.returned.iter().cloned().map(Fact::Task));
         facts.extend(self.expired.iter().cloned());
+        facts
+    }
+
+    /// Returns `verdict` with all that fell due on its way, as [`Fallen::carried`] lists it.
+    fn carry(&self, mut verdict: Verdict) -> Verdict {
+        if self.due.is_empty() {
+            return verdict;
+        }
+        let mut facts = self.facts();
         facts.append(&mut verdict.facts);
         verdict.facts = facts;
         let mut due = self.due.clone();
@@ -263,21 +283,7 @@ pub fn fallen(
         }
     }
     for live in lives {
-        let beat = if role.lease.is_some() && role.keepalive {
-            *round.need::<kind::Signal>((Signal::Heartbeat, live.id.clone()))?
-        } else {
-            None
-        };
-        let work = match role.lease {
-            Some(lease) if lease.breaks == Breaks::Work => {
-                *round.need::<kind::Worked>(live.id.clone())?
-            }
-            Some(_) | None => None,
-        };
-        let attended = attended(role, live, &fallen, round)?;
-        let lapsed = end::due(role, live, Broken { beat, work }, attended, now)
-            .map_err(|what| Stop::NotBuilt(NotBuilt(what)))?;
-        let Some((when, lapse)) = lapsed else {
+        let Some((when, lapse)) = lapsed(role, live, &fallen, now, round)? else {
             fallen.holds.push(Hold::Live(live.clone()));
             continue;
         };
@@ -305,6 +311,45 @@ pub fn fallen(
             .extend(returned(held, when).map_err(Stop::Fault)?);
     }
     Ok(fallen)
+}
+
+/// Names the read of the tasks held under a live hold of `role` whose end has come by `now`, as
+/// what is known so far decides it: where it ends, they are asked beside the rest, and not one
+/// round after its end is decided. What it cannot decide yet names nothing.
+pub fn sourced(role: &Role, live: &Live, now: Time, round: &mut Round<'_>) {
+    if let Ok(Some(_)) = lapsed(role, live, &Fallen::default(), now, round) {
+        round.read::<kind::Sourced>(live.id.clone());
+    }
+}
+
+/// Returns when and how a live hold of `role` has ended by `now`, after what `fallen` holds, by
+/// `end::due` over its last heartbeat, its last work and whether its seat is attended; none where
+/// it has not.
+///
+/// # Errors
+///
+/// As [`fallen`], but for the tasks held under it, which it does not read.
+fn lapsed(
+    role: &Role,
+    live: &Live,
+    fallen: &Fallen,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Option<(Time, Lapse)>, Stop> {
+    let beat = if role.lease.is_some() && role.keepalive {
+        *round.need::<kind::Signal>((Signal::Heartbeat, live.id.clone()))?
+    } else {
+        None
+    };
+    let work = match role.lease {
+        Some(lease) if lease.breaks == Breaks::Work => {
+            *round.need::<kind::Worked>(live.id.clone())?
+        }
+        Some(_) | None => None,
+    };
+    let attended = attended(role, live, fallen, round)?;
+    end::due(role, live, Broken { beat, work }, attended, now)
+        .map_err(|what| Stop::NotBuilt(NotBuilt(what)))
 }
 
 /// Returns whether the seat that holds a binding whose lease presence breaks is attended, by the

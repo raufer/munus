@@ -322,6 +322,7 @@ impl Walk {
             | Question::Shown(_)
             | Question::Cursor(_)
             | Question::Due(_)
+            | Question::Entries(_)
             | Question::Door(_)
             | Question::Hands(_)
             | Question::Live(_)

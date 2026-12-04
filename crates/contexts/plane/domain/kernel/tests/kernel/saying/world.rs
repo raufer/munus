@@ -21,8 +21,9 @@ use munus_kernel::shape::task::Task;
 
 use crate::talk::{declaration, line, name, principal, scope, seat, space};
 
-mod facts;
+pub mod facts;
 mod measures;
+mod passes;
 mod rounds;
 mod turns;
 
@@ -430,12 +431,18 @@ impl World {
                 known.put::<kind::Made>(key.clone(), Id(format!("{}-{}", key.0.0, count + key.1)));
             }
             Question::Digest(seats) => known.put::<kind::Digest>(seats.clone(), digest(seats)),
+            Question::Due(at) => {
+                known.put::<kind::Due>(*at, munus_kernel::ledger::state::due(state, *at));
+            }
+            Question::Entries(id) => {
+                let recorded = state.entries.iter().filter(|entry| entry.id == *id);
+                known.put::<kind::Entries>(id.clone(), recorded.cloned().collect());
+            }
             Question::Epochs(_)
             | Question::Authorization(_)
             | Question::Members(_)
             | Question::Grant(_)
             | Question::Without(_)
-            | Question::Due(_)
             | Question::Hands(_)
             | Question::Live(_)
             | Question::Nearest(_)

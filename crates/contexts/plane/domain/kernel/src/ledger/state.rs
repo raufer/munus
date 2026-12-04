@@ -9,7 +9,7 @@ use alloc::vec::Vec;
 
 use crate::ledger::signal::kept;
 use crate::saying::task;
-use crate::shape::ask::{Heard, Verdict};
+use crate::shape::ask::{Heard, Reacted, Verdict};
 use crate::shape::ledger::{
     Carried, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name, Signal, Signalled,
     Time, Window,
@@ -68,12 +68,7 @@ pub fn apply(mut state: State, verdict: &Verdict) -> State {
     for fact in &verdict.facts {
         state = put(state, fact);
     }
-    for carried in &verdict.budgets {
-        state.budgets.insert(
-            (carried.carrier.clone(), carried.budget.meter.clone()),
-            carried.clone(),
-        );
-    }
+    state = carried(state, &verdict.budgets);
     if let Some(at) = stepped {
         for appended in &verdict.measures {
             state
@@ -109,17 +104,7 @@ pub fn apply(mut state: State, verdict: &Verdict) -> State {
 /// no order of entries to keep beside a verdict's.
 #[must_use]
 pub fn heard(mut state: State, heard: &Heard) -> State {
-    state.entries.extend(heard.due.iter().cloned());
-    for fact in &heard.facts {
-        state = put(state, fact);
-    }
-    for served in &heard.heads {
-        state
-            .heads
-            .entry(served.seat.clone())
-            .or_default()
-            .push(served.clone());
-    }
+    state = followed(state, &heard.due, &heard.facts, &heard.heads);
     if let Ok(Some(signalled)) = &heard.kept {
         state = kept(state, signalled);
         match signalled {
@@ -144,6 +129,44 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
                 *furthest = (*furthest).max(*position);
             }
         }
+    }
+    state
+}
+
+/// Returns `state` with what the courier's decider decided folded in, as a verdict is (§8.2): the
+/// plane's entries appended in order, each fact they move put at its new value, each budget put at
+/// its new numbers, and what they serve appended to each head. A pass has no act and appends to
+/// no measure.
+#[must_use]
+pub fn reacted(mut state: State, reacted: &Reacted) -> State {
+    state = followed(state, &reacted.due, &reacted.facts, &reacted.heads);
+    carried(state, &reacted.budgets)
+}
+
+/// Returns `state` with each budget of `budgets` put at its new numbers (§1.5).
+fn carried(mut state: State, budgets: &[Carried]) -> State {
+    for carried in budgets {
+        state.budgets.insert(
+            (carried.carrier.clone(), carried.budget.meter.clone()),
+            carried.clone(),
+        );
+    }
+    state
+}
+
+/// Returns `state` with the plane's entries `due` appended, each of `facts` put at its value and
+/// what `heads` serves appended to each head: what a signal's and a pass's outcomes share.
+fn followed(mut state: State, due: &[Entry], facts: &[Fact], heads: &[Served]) -> State {
+    state.entries.extend(due.iter().cloned());
+    for fact in facts {
+        state = put(state, fact);
+    }
+    for served in heads {
+        state
+            .heads
+            .entry(served.seat.clone())
+            .or_default()
+            .push(served.clone());
     }
     state
 }
@@ -206,6 +229,51 @@ pub fn summed(state: &State, key: &(Measure, Vec<Grouped>, Window, Time)) -> i64
         .get(&(measure.clone(), group.clone()))
         .map_or(&[][..], Vec::as_slice);
     crate::ledger::measure::summed(rows, *window, *now)
+}
+
+/// Returns each fact of `state` whose one due time has come by `at`, by its keys
+/// (`ledger::keys::of`), in the order of their ids: what a store's read by due time finds where no
+/// signal has moved a due time later (§8.2). A hold's lease is counted from its last renewal alone,
+/// so a hold whose silence a heartbeat or work broke since is among them: the courier decides
+/// what has come.
+#[must_use]
+pub fn due(state: &State, at: Time) -> Vec<Fact> {
+    state
+        .facts
+        .values()
+        .filter(|fact| {
+            let role = match fact {
+                Fact::Hold(hold) => {
+                    let (_, region) = crate::seats::read::held(hold);
+                    state.roles.get(crate::seats::region::of(region).1)
+                }
+                Fact::Role(_)
+                | Fact::Message(_)
+                | Fact::Task(_)
+                | Fact::Gated(_)
+                | Fact::Offer(_)
+                | Fact::Set(_)
+                | Fact::Clause(_) => None,
+            };
+            let message = crate::saying::task::of(fact)
+                .and_then(|found| state.facts.get(task::message(found)))
+                .and_then(|fact| match fact {
+                    Fact::Message(message) => Some(message),
+                    Fact::Role(_)
+                    | Fact::Hold(_)
+                    | Fact::Task(_)
+                    | Fact::Gated(_)
+                    | Fact::Offer(_)
+                    | Fact::Set(_)
+                    | Fact::Clause(_) => None,
+                });
+            let with = crate::ledger::keys::With { role, message };
+            crate::ledger::keys::of(fact, &with)
+                .due
+                .is_some_and(|due| due <= at)
+        })
+        .cloned()
+        .collect()
 }
 
 /// Returns a hold's id.
