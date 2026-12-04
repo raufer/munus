@@ -37,14 +37,22 @@ pub struct Sent<'a> {
     pub reach: u32,
 }
 
-/// Returns the code of the refusal of a message past `guard`, or none for a guard that counts no
-/// message (§6.7, §8.1).
-#[must_use]
-pub const fn code(guard: Guard) -> Option<&'static str> {
+/// What a guard on messages groups the messages it counts by (§6.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum By {
+    /// The principal that says a message, counted once for each party it reaches.
+    Principal,
+    /// The seat it is said as and each party it is sent to, counted once.
+    Pair,
+}
+
+/// Returns the code of the refusal of a message past `guard` and what it groups by, or none for a
+/// guard that counts no message (§6.7, §8.1).
+const fn counts(guard: Guard) -> Option<(&'static str, By)> {
     match guard {
-        Guard::Rate => Some("rate"),
-        Guard::Burst => Some("burst"),
-        Guard::Pair => Some("pair"),
+        Guard::Rate => Some(("rate", By::Principal)),
+        Guard::Burst => Some(("burst", By::Principal)),
+        Guard::Pair => Some(("pair", By::Pair)),
         Guard::Hops
         | Guard::Repeats
         | Guard::Unattended
@@ -59,6 +67,16 @@ pub const fn code(guard: Guard) -> Option<&'static str> {
         | Guard::Fold
         | Guard::WakesShare
         | Guard::SpendOnWakes => None,
+    }
+}
+
+/// Returns the code of the refusal of a message past `guard`, or none for a guard that counts no
+/// message (§6.7, §8.1).
+#[must_use]
+pub const fn code(guard: Guard) -> Option<&'static str> {
+    match counts(guard) {
+        Some((code, _)) => Some(code),
+        None => None,
     }
 }
 
@@ -131,23 +149,10 @@ pub fn counted(sent: &Sent<'_>) -> Vec<Appended> {
 ///
 /// [`Stop::Fault`] for a guard that counts no message.
 fn groups(sent: &Sent<'_>, guard: Guard) -> Result<Vec<(Vec<Grouped>, u32)>, Stop> {
-    match guard {
-        Guard::Rate | Guard::Burst => Ok(vec![(by(sent.principal), sent.reach)]),
-        Guard::Pair => Ok(sent.to.iter().map(|to| (pair(sent.from, to), 1)).collect()),
-        Guard::Hops
-        | Guard::Repeats
-        | Guard::Unattended
-        | Guard::Gated
-        | Guard::Share
-        | Guard::Selections
-        | Guard::Showings
-        | Guard::Releases
-        | Guard::Turns
-        | Guard::Unfetched
-        | Guard::Wakes
-        | Guard::Fold
-        | Guard::WakesShare
-        | Guard::SpendOnWakes => Err(Stop::Fault(Fault("a guard that counts no message"))),
+    match counts(guard) {
+        Some((_, By::Principal)) => Ok(vec![(by(sent.principal), sent.reach)]),
+        Some((_, By::Pair)) => Ok(sent.to.iter().map(|to| (pair(sent.from, to), 1)).collect()),
+        None => Err(Stop::Fault(Fault("a guard that counts no message"))),
     }
 }
 
