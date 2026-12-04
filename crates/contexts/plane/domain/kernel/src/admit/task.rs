@@ -351,7 +351,9 @@ pub fn closing(
 
 /// Returns what ending `found` as `closed` makes of itself and the budgets above it, as
 /// [`closing`] says, and nothing of a set it is a copy under: its overruns, and an `ending` to its
-/// sender where it is owed to a seat.
+/// sender where it is owed to a seat. Each task whose budget records an overrun is carried as it
+/// stands, and none is `found` itself: an ending reaches only the budgets above its task
+/// (`budgets::ending`), and `found`'s own overrun is recorded at the cost that passes it.
 ///
 /// # Errors
 ///
@@ -366,18 +368,12 @@ pub fn alone(
 ) -> Result<Ends, Stop> {
     let step = budgets::ending(task::id(found), &ending::budgeted(found), moved, round)?;
     let entries = overruns(&step.overruns, now, order);
-    let above: Vec<Carried> = step
-        .overruns
-        .iter()
-        .filter(|carried| carried.carrier != *task::id(found))
-        .cloned()
-        .collect();
     Ok(Ends {
         served: ending::served(&closed).into_iter().collect(),
         task: closed,
         budgets: step.budgets,
         follows: entries,
-        facts: carriers(&above, round)?,
+        facts: carriers(&step.overruns, round)?,
     })
 }
 
