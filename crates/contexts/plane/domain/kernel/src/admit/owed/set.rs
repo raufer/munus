@@ -9,7 +9,7 @@ use crate::acts::Made;
 use crate::admit::custody;
 use crate::admit::due;
 use crate::admit::entry::{refused, stating};
-use crate::admit::owed::{Rooting, owner, rooting};
+use crate::admit::owed::{Rooting, rooting};
 use crate::admit::task::Order;
 use crate::admit::task::set::{self, Recorded};
 use crate::parties::acting::Attending;
@@ -150,14 +150,7 @@ pub fn cancel(
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     if made.seat.is_none() {
-        return owner::unrooted(
-            made,
-            principal,
-            id,
-            sender,
-            "a cancel of a set made as no seat by the scope's owner, who sent it as a seat",
-            round,
-        );
+        return by_the_owner_of_the_set(made, principal, id, round);
     }
     let Named {
         attending,
@@ -215,4 +208,26 @@ fn sender<'r>(id: &Id, round: &mut Round<'r>) -> Result<Option<&'r Principal>, S
         )));
     };
     Ok(Some(owing::sender(found).1))
+}
+
+/// Returns the refusal of a cancel of the set `id` made as no seat, as the scope's owner's acts
+/// as no seat are decided (`owner::unrooted`).
+///
+/// # Errors
+///
+/// As `owner::unrooted`.
+fn by_the_owner_of_the_set(
+    made: &Made,
+    principal: &Principal,
+    id: &Id,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
+    super::owner::unrooted(
+        made,
+        principal,
+        id,
+        sender,
+        "a cancel of a set made as no seat by the scope's owner, who sent it as a seat",
+        round,
+    )
 }

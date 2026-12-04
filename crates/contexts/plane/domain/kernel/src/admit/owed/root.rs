@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 use crate::acts::Made;
 use crate::admit::custody::named;
 use crate::admit::entry::{admitted, refused, stating};
-use crate::admit::owed::{Rooting, owner, rooting, sent};
+use crate::admit::owed::{Rooting, rooting, sent};
 use crate::admit::task::{self, Order, fallen};
 use crate::parties::capacity::InCapacity;
 use crate::saying::ending;
@@ -58,14 +58,7 @@ pub fn cancel(
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     if made.seat.is_none() {
-        return owner::unrooted(
-            made,
-            principal,
-            id,
-            sender,
-            "a cancel of a message made as no seat by the scope's owner, who sent it as a seat",
-            round,
-        );
+        return by_the_owner_of_the_message(made, principal, id, round);
     }
     let Rooting {
         attending,
@@ -152,4 +145,26 @@ fn sender<'r>(id: &Id, round: &mut Round<'r>) -> Result<Option<&'r Principal>, S
     Ok(opened
         .first()
         .and_then(|copy| crate::parties::principal(&read::envelope(copy).source.author)))
+}
+
+/// Returns the refusal of a cancel of the message `id` made as no seat, as the scope's owner's acts
+/// as no seat are decided (`owner::unrooted`).
+///
+/// # Errors
+///
+/// As `owner::unrooted`.
+fn by_the_owner_of_the_message(
+    made: &Made,
+    principal: &Principal,
+    id: &Id,
+    round: &mut Round<'_>,
+) -> Result<Verdict, Stop> {
+    super::owner::unrooted(
+        made,
+        principal,
+        id,
+        sender,
+        "a cancel of a message made as no seat by the scope's owner, who sent it as a seat",
+        round,
+    )
 }
