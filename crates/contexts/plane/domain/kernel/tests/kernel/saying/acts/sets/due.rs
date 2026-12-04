@@ -9,7 +9,7 @@ use munus_kernel::shape::act::{Gated, Waits};
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Fact, Outcome, Time};
 use munus_kernel::shape::machine::Reaction;
-use munus_kernel::shape::saying::{Counted, Ending, Line, Rest, Set, SetDefault};
+use munus_kernel::shape::saying::{ClosingRule, Counted, Ending, Rest, Set, SetDefault};
 use munus_kernel::shape::task::{Canceled, Ending as Ended};
 
 use super::{completes, ended, id, lined, review, set, takes, under};
@@ -46,7 +46,7 @@ fn a_set_whose_deadline_came_closes_expired_on_an_act_s_way_and_ends_its_copies(
         ),
         (Rest::Detach, Ended::Expired, "expired", Time(1_000)),
     ] {
-        let mut world = under(Line::One, rest);
+        let mut world = under(ClosingRule::One, rest);
         world.now = Time(1_200);
 
         let before = world.state.entries.len();
@@ -127,7 +127,7 @@ fn a_copy_returned_on_a_refused_act_s_way_stays_with_its_seat_as_its_return_left
     world.must(
         "cy",
         Some(seat("agent", "cy")),
-        lined(&space, 2, Line::One, Rest::Cancel),
+        lined(&space, 2, ClosingRule::One, Rest::Cancel),
     );
     takes(&mut world, "ana", "task-2");
     world.now = Time(1_000);
@@ -160,7 +160,7 @@ fn a_copy_returned_on_a_refused_act_s_way_stays_with_its_seat_as_its_return_left
 /// - `set-1` keeps bo as late, counted ana alone, and is still closed `completed`.
 #[test]
 fn a_late_answer_of_a_copy_is_kept_in_its_set_s_late() {
-    let mut world = under(Line::One, Rest::Cancel);
+    let mut world = under(ClosingRule::One, Rest::Cancel);
     takes(&mut world, "ana", "task-1");
     completes(&mut world, "ana", "task-1").unwrap().unwrap();
 
@@ -199,7 +199,7 @@ fn a_late_answer_of_a_copy_is_kept_in_its_set_s_late() {
 /// - `set-1` is closed `expired` with bo late.
 #[test]
 fn a_refused_answer_keeps_nothing_and_one_late_on_the_close_s_way_is_kept_as_the_close_left_it() {
-    let mut world = under(Line::One, Rest::Cancel);
+    let mut world = under(ClosingRule::One, Rest::Cancel);
 
     let stranger = world.act(
         "di",
@@ -259,7 +259,7 @@ fn a_refused_answer_keeps_nothing_and_one_late_on_the_close_s_way_is_kept_as_the
 #[test]
 fn a_cancel_of_a_set_whose_deadline_came_is_refused_closed_recording_nothing_and_another_seat_s_stops()
  {
-    let mut world = under(Line::One, Rest::Cancel);
+    let mut world = under(ClosingRule::One, Rest::Cancel);
     let cy2 = seat("agent", "cy2");
     world.must(
         "cy",
@@ -298,7 +298,7 @@ fn a_cancel_of_a_set_whose_deadline_came_is_refused_closed_recording_nothing_and
 /// - `set-1` stays open.
 #[test]
 fn a_close_of_a_set_on_which_an_act_waits_stops_as_not_built() {
-    let mut world = under(Line::One, Rest::Cancel);
+    let mut world = under(ClosingRule::One, Rest::Cancel);
     let mut waiting = match gated("gated-1") {
         Gated::Waiting(waiting) => waiting,
         Gated::Passed(_) | Gated::Ended(_) => panic!("no gated act waiting"),
@@ -330,7 +330,7 @@ fn a_close_of_a_set_on_which_an_act_waits_stops_as_not_built() {
 /// - cy sees `set-1` whole, as the space holds it.
 #[test]
 fn a_set_is_read_by_its_sender() {
-    let world = under(Line::One, Rest::Cancel);
+    let world = under(ClosingRule::One, Rest::Cancel);
 
     let seen = world.seen("cy", &seat("agent", "cy"), Thing::Set(id("set-1")));
 
@@ -347,7 +347,7 @@ fn a_set_is_read_by_its_sender() {
 #[test]
 #[should_panic(expected = "a reader that reads a seat other than its own")]
 fn a_set_is_read_by_no_seat_but_its_sender_s() {
-    let world = under(Line::One, Rest::Cancel);
+    let world = under(ClosingRule::One, Rest::Cancel);
 
     world.seen("ana", &seat("agent", "ana"), Thing::Set(id("set-1")));
 }
@@ -371,9 +371,9 @@ fn a_send_under_a_line_and_an_act_on_a_copy_name_the_set_s_reads_in_their_first_
     let sending = fresh.rounds(
         "cy",
         Some(seat("agent", "cy")),
-        lined(&review(), 2, Line::One, Rest::Cancel),
+        lined(&review(), 2, ClosingRule::One, Rest::Cancel),
     );
-    let sent = under(Line::One, Rest::Cancel);
+    let sent = under(ClosingRule::One, Rest::Cancel);
     let taking = sent.rounds(
         "ana",
         Some(seat("agent", "ana")),

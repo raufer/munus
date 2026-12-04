@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A space as the driver makes it: its owner, and the lines of §6.7 in force, the
-//! specification's defaults overlaid by a vector's settings. The lines are the grammar's
-//! clauses, which the driver gives the kernel when it asks for the rules that may match; a line
-//! set to `null` is no clause at all. Neither is a fold of verdicts: they are where the space
-//! starts.
+//! specification's defaults overlaid by a vector's settings. The lines a send or an ask meets at
+//! admission are the grammar's clauses, each reading its line at its bound with the grammar's
+//! effect, which the driver gives the kernel when it asks for the rules that may match; a line
+//! set to `null` is no clause at all, and a line by the clock is given with its piece. Neither is a
+//! fold of verdicts: they are where the space starts.
 
+use kernel::rules::guards::{self, Guard};
 use kernel::shape::ledger::{Name, Space, Time};
 use kernel::shape::parties::Principal;
-use kernel::shape::rules::{Clause, Gate, Layer, Modal, RolloutState, Scope};
+use kernel::shape::rules::{
+    Bound, Clause, Effect, Gate, Layer, Line, Modal, Reads, RolloutState, Scope,
+};
 use serde_json::{Map, Value};
 
 use crate::driver::Built;
+use crate::kernel::spell::line::bound;
 
 /// The one space a vector is replayed in.
 pub const SPACE: &str = "kit";
@@ -60,14 +65,18 @@ pub struct Start {
     pub owner: Principal,
     /// Each line in force, by its name, with its value.
     pub lines: Vec<(String, Value)>,
+    /// Each line in force that a send or an ask meets at admission, in admission's order, at its
+    /// bound.
+    pub standing: Vec<(Guard, Bound)>,
 }
 
 impl Start {
     /// Returns where a space starts under `settings`: the defaults overlaid by them.
     ///
     /// A setting that the kit does not name, a deadline a task has where nothing states one
-    /// other than fourteen days, an attribute the guards count by, and a line on a selection's
-    /// size other than 10,000 are not built.
+    /// other than fourteen days, an attribute the guards count by, a line on a selection's size
+    /// other than 10,000, and a line a send meets whose value has another shape than its guard's
+    /// are not built.
     #[must_use]
     pub fn new(settings: &Map<String, Value>) -> Built<Self> {
         let mut lines = Vec::new();
@@ -90,25 +99,40 @@ impl Start {
         {
             return Built::NotBuilt(format!("new: the setting `{name}`"));
         }
+        let mut standing = Vec::new();
+        for guard in guards::SEND {
+            if let Some((_, value)) = lines.iter().find(|(name, _)| name == guard.name()) {
+                match bound(guard, value) {
+                    Built::Answered(bound) => standing.push((guard, bound)),
+                    Built::NotBuilt(what) => return Built::NotBuilt(what),
+                }
+            }
+        }
         Built::Answered(Self {
             space: Space(Name(SPACE.to_owned())),
             owner: Principal(Name(OWNER.to_owned())),
             lines,
+            standing,
         })
     }
 
-    /// Returns each line in force as a clause of the grammar, named for its guard, in the space.
+    /// Returns each line in force that a send or an ask meets at admission as a clause of the
+    /// grammar, named for its guard, in the space: it reads the line at its bound, with the
+    /// grammar's effect.
     #[must_use]
     pub fn clauses(&self) -> Vec<Clause> {
-        self.lines
+        self.standing
             .iter()
-            .map(|(name, _)| Clause {
-                name: Name(name.clone()),
+            .map(|(guard, bound)| Clause {
+                name: Name(guard.name().to_owned()),
                 scope: Scope::Space(self.space.clone()),
                 layer: Layer::Grammar,
                 modal: Modal::MustNot,
                 rollout: RolloutState::Enforce,
-                gate: None,
+                reads: Reads::Line(Line {
+                    bound: bound.clone(),
+                }),
+                effect: guards::effect(*guard).unwrap_or(Effect::Refuse),
             })
             .collect()
     }
@@ -125,7 +149,8 @@ impl Start {
             layer: Layer::Charter,
             modal: Modal::Must,
             rollout: RolloutState::Enforce,
-            gate: Some(gate),
+            reads: Reads::Nothing,
+            effect: Effect::Gate(gate),
         });
         clauses
     }
@@ -134,10 +159,11 @@ impl Start {
     /// counts (§6.2); none where the guard has no line.
     #[must_use]
     pub fn repeats(&self) -> Option<Time> {
-        self.lines
+        self.standing
             .iter()
-            .find(|(name, _)| name == "repeats")
-            .and_then(|(_, value)| value.as_u64())
-            .map(Time)
+            .find_map(|(guard, bound)| match (guard, bound) {
+                (Guard::Repeats, Bound::Length(window)) => Some(*window),
+                _ => None,
+            })
     }
 }

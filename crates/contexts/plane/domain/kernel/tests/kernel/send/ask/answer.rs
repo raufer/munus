@@ -11,7 +11,7 @@ use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ledger::{Digest, Fact, Outcome, Time};
 use munus_kernel::shape::machine::Reaction;
 use munus_kernel::shape::parties::{Author, Plane};
-use munus_kernel::shape::saying::{Counted, Ending, Line, Rest, Set, SetDefault};
+use munus_kernel::shape::saying::{ClosingRule, Counted, Ending, Rest, Set, SetDefault};
 use munus_kernel::shape::seats::Seat;
 use munus_kernel::shape::turn::{Item, Served};
 
@@ -31,7 +31,7 @@ fn answer(kind: &str) -> Stated {
 /// A space of the agents ana, bo, cy and di, in which engine attends `agent/k1` and `agent/k2`, a
 /// registration of each, and ana has asked `agent/bo`, expecting `agent/k1`, `agent/k2` and
 /// `agent/cy`, under `line`, its deadline at 100.
-fn asked(line: Line) -> World {
+fn asked(line: ClosingRule) -> World {
     let mut world = World::new(&AGENTS, &[]);
     for point in ["k1", "k2"] {
         let take = Take {
@@ -75,7 +75,7 @@ fn counted(world: &World) -> Counted {
 /// - the set is open, counting engine once, with `yes`.
 #[test]
 fn an_answer_counts_its_principal_once_with_its_latest_kind_and_leaves_no_message() {
-    let mut world = asked(Line::KOfN(2));
+    let mut world = asked(ClosingRule::KOfN(2));
     let k2 = seat("agent", "k2");
     answered(&mut world, "engine", &seat("agent", "k1"), "no")
         .unwrap()
@@ -139,7 +139,7 @@ fn an_answer_counts_its_principal_once_with_its_latest_kind_and_leaves_no_messag
 /// - the set is closed `completed`, counting engine with `yes` and cy with `answer`.
 #[test]
 fn the_answer_that_meets_the_line_closes_the_set_and_tells_the_asker() {
-    let mut world = asked(Line::KOfN(2));
+    let mut world = asked(ClosingRule::KOfN(2));
     for (point, kind) in [("k1", "no"), ("k2", "yes")] {
         answered(&mut world, "engine", &seat("agent", point), kind)
             .unwrap()
@@ -203,7 +203,7 @@ fn the_answer_that_meets_the_line_closes_the_set_and_tells_the_asker() {
 /// - the set counts cy alone, and holds engine as late.
 #[test]
 fn an_answer_after_the_close_is_late_and_counts_for_nothing() {
-    let mut world = asked(Line::One);
+    let mut world = asked(ClosingRule::One);
     answered(&mut world, "cy", &seat("agent", "cy"), "answer")
         .unwrap()
         .unwrap();
@@ -239,7 +239,7 @@ fn an_answer_after_the_close_is_late_and_counts_for_nothing() {
 /// - the set is closed `expired` with its default, `stop`.
 #[test]
 fn an_ask_its_principals_cannot_meet_is_never_refused_and_expires_at_its_deadline() {
-    let mut world = asked(Line::All);
+    let mut world = asked(ClosingRule::All);
     for (who, point) in [("engine", "k1"), ("engine", "k2"), ("cy", "cy")] {
         answered(&mut world, who, &seat("agent", point), "answer")
             .unwrap()
@@ -312,7 +312,7 @@ fn an_ask_its_principals_cannot_meet_is_never_refused_and_expires_at_its_deadlin
 ///   `answer_a_copy` too: the set is one of copies.
 #[test]
 fn an_answer_of_a_set_is_refused_in_the_text_s_order() {
-    let mut world = asked(Line::One);
+    let mut world = asked(ClosingRule::One);
     let mut copies = World::new(&AGENTS, &[]);
     let send = Send {
         to: Addressed::Selection(vec![seat("agent", "bo"), seat("agent", "cy")]),
@@ -326,7 +326,7 @@ fn an_answer_of_a_set_is_refused_in_the_text_s_order() {
         reply_by: None,
         copies: 1,
         set: Some(Closing {
-            line: Line::All,
+            line: ClosingRule::All,
             rest: Rest::Cancel,
             default: SetDefault::Stop,
         }),
@@ -362,7 +362,7 @@ fn an_answer_of_a_set_is_refused_in_the_text_s_order() {
 ///   deadline is not recorded.
 #[test]
 fn an_answer_as_a_member_seat_its_author_does_not_attend_is_not_asked() {
-    let mut world = asked(Line::One);
+    let mut world = asked(ClosingRule::One);
     world.now = Time(100);
     let before = world.state.entries.len();
 
@@ -386,7 +386,7 @@ fn an_answer_as_a_member_seat_its_author_does_not_attend_is_not_asked() {
 ///   `Revision`, then the chain's what falls due, and no `Copies` in any round.
 #[test]
 fn an_answer_of_an_ask_names_its_reads_and_asks_no_copies() {
-    let mut world = asked(Line::One);
+    let mut world = asked(ClosingRule::One);
     world.now = Time(100);
 
     let rounds = world.rounds("cy", Some(seat("agent", "cy")), answer("answer"));
@@ -411,7 +411,10 @@ fn an_answer_of_an_ask_names_its_reads_and_asks_no_copies() {
 /// - after di's it is closed `completed`.
 #[test]
 fn an_ask_s_line_counts_over_its_expected_set_alone_and_not_its_escalation() {
-    for (line, escalation) in [(Line::All, vec!["bo"]), (Line::Majority, vec!["bo", "ana"])] {
+    for (line, escalation) in [
+        (ClosingRule::All, vec!["bo"]),
+        (ClosingRule::Majority, vec!["bo", "ana"]),
+    ] {
         let mut world = World::new(&AGENTS, &[]);
         let mut ask = asking(&seat("agent", "bo"), &members(&["cy", "di"]), line);
         ask.escalation = members(&escalation);
@@ -446,7 +449,7 @@ fn an_ask_s_line_counts_over_its_expected_set_alone_and_not_its_escalation() {
 #[test]
 fn an_answer_as_a_seat_of_the_escalation_is_not_asked() {
     let mut world = World::new(&AGENTS, &[]);
-    let mut ask = asking(&seat("agent", "bo"), &members(&["cy"]), Line::One);
+    let mut ask = asking(&seat("agent", "bo"), &members(&["cy"]), ClosingRule::One);
     ask.escalation = members(&["di"]);
     world.must("ana", Some(seat("agent", "ana")), stated(ask));
 
@@ -469,7 +472,7 @@ fn an_answer_as_a_seat_of_the_escalation_is_not_asked() {
 #[test]
 fn an_answer_as_a_seat_of_the_escalation_its_author_does_not_attend_is_not_asked() {
     let mut world = World::new(&AGENTS, &[]);
-    let mut ask = asking(&seat("agent", "bo"), &members(&["cy"]), Line::One);
+    let mut ask = asking(&seat("agent", "bo"), &members(&["cy"]), ClosingRule::One);
     ask.escalation = members(&["di"]);
     world.must("ana", Some(seat("agent", "ana")), stated(ask));
 

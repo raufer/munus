@@ -19,7 +19,7 @@ use crate::saying::task;
 use crate::shape::ask::Fault;
 use crate::shape::ledger::{Fact, Id, Time};
 use crate::shape::parties::Principal;
-use crate::shape::saying::{Closed, Counted, Ending, Line, Of, Open, Rest, Set, Tally};
+use crate::shape::saying::{Closed, ClosingRule, Counted, Ending, Of, Open, Rest, Set, Tally};
 use crate::shape::seats::Seat;
 use crate::shape::task::{Changed, Ending as Ended, Task};
 
@@ -27,14 +27,18 @@ use crate::shape::task::{Changed, Ending as Ended, Task};
 /// refused (§4.7; §8.1, the act's shape): a line over a single copy first, then its number, above
 /// the copies (`line_past_copies`) or below one (`line_below_one`).
 #[must_use]
-pub const fn refused(line: Line, copies: u32) -> Option<&'static str> {
+pub const fn refused(line: ClosingRule, copies: u32) -> Option<&'static str> {
     if copies == 1 {
         return Some("line_over_one_copy");
     }
     match line {
-        Line::KOfN(k) if k > copies => Some("line_past_copies"),
-        Line::KOfN(0) => Some("line_below_one"),
-        Line::KOfN(_) | Line::One | Line::Majority | Line::All | Line::None => None,
+        ClosingRule::KOfN(k) if k > copies => Some("line_past_copies"),
+        ClosingRule::KOfN(0) => Some("line_below_one"),
+        ClosingRule::KOfN(_)
+        | ClosingRule::One
+        | ClosingRule::Majority
+        | ClosingRule::All
+        | ClosingRule::None => None,
     }
 }
 
@@ -42,13 +46,13 @@ pub const fn refused(line: Line, copies: u32) -> Option<&'static str> {
 /// `one`, k for `k_of_n(k)`, more than half of them for `majority` and all of them for `all`; none
 /// for `none`, which closes on no number, so that its set runs to its deadline (§4.7).
 #[must_use]
-pub fn needed(line: Line, copies: usize) -> Option<usize> {
+pub fn needed(line: ClosingRule, copies: usize) -> Option<usize> {
     match line {
-        Line::One => Some(1),
-        Line::KOfN(k) => Some(usize::try_from(k).unwrap_or(usize::MAX)),
-        Line::Majority => Some(copies / 2 + 1),
-        Line::All => Some(copies),
-        Line::None => None,
+        ClosingRule::One => Some(1),
+        ClosingRule::KOfN(k) => Some(usize::try_from(k).unwrap_or(usize::MAX)),
+        ClosingRule::Majority => Some(copies / 2 + 1),
+        ClosingRule::All => Some(copies),
+        ClosingRule::None => None,
     }
 }
 

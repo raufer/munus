@@ -7,7 +7,7 @@ use kernel::shape::act::{Act, Gated};
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{Digest, Grouped, Id, Measure, Name, Space, Time};
 use kernel::shape::parties::{Party, Principal};
-use kernel::shape::rules::{Gate, Layer, RolloutState, Scope};
+use kernel::shape::rules::{Effect, Gate, Layer, Reads, RolloutState, Scope};
 use kernel::shape::seats::Seat;
 use serde_json::{Value, json};
 
@@ -125,7 +125,8 @@ fn a_gated_act_is_answered_by_its_id_and_read_by_its_author() {
 ///
 /// Expected behavior:
 /// - with the gate, the table answers the rules of a send in the space: the lines in force as the
-///   space started, then the charter's clause `gate`, enforced, gating on an approval by cy;
+///   space started, then the charter's clause `gate`, enforced, reading nothing and gating on an
+///   approval by cy;
 /// - with none, the table answers nothing.
 #[test]
 fn a_step_that_states_a_gate_is_answered_with_one_charter_s_clause_that_gates_so() {
@@ -140,8 +141,18 @@ fn a_step_that_states_a_gate_is_answered_with_one_charter_s_clause_that_gates_so
     assert_eq!(lines, space.start.clauses().as_slice());
     assert_eq!(charter.name.0, "gate");
     assert_eq!(
-        (charter.layer, charter.rollout, charter.gate.clone()),
-        (Layer::Charter, RolloutState::Enforce, Some(gate))
+        (
+            charter.layer,
+            charter.rollout,
+            charter.reads.clone(),
+            charter.effect.clone()
+        ),
+        (
+            Layer::Charter,
+            RolloutState::Enforce,
+            Reads::Nothing,
+            Effect::Gate(gate)
+        )
     );
     assert_eq!(super::ruled(&space, None), Answers::default());
 }

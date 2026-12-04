@@ -6,7 +6,7 @@ use munus_kernel::acts::{Answering, Canceling, Releasing, Stated, Taking};
 use munus_kernel::saying::on::{Refuse, Report};
 use munus_kernel::saying::task;
 use munus_kernel::shape::ledger::{Fact, Id, Time};
-use munus_kernel::shape::saying::{Ending, Line, Rest, Set};
+use munus_kernel::shape::saying::{ClosingRule, Ending, Rest, Set};
 
 use super::{id, lined, review};
 use crate::ledger::seeded::Seeded;
@@ -20,13 +20,13 @@ const WALKS: u64 = 120;
 const STEPS: usize = 30;
 
 /// The lines a send is drawn under.
-const LINES: [Line; 6] = [
-    Line::One,
-    Line::KOfN(1),
-    Line::KOfN(2),
-    Line::Majority,
-    Line::All,
-    Line::None,
+const LINES: [ClosingRule; 6] = [
+    ClosingRule::One,
+    ClosingRule::KOfN(1),
+    ClosingRule::KOfN(2),
+    ClosingRule::Majority,
+    ClosingRule::All,
+    ClosingRule::None,
 ];
 
 /// Makes one act drawn from `seeded` in `world`, after the clock moves on by up to 150: a send of
@@ -52,7 +52,7 @@ fn step(world: &mut World, seeded: &mut Seeded) {
     let task = seeded.pick(&tasks).cloned().unwrap_or_else(|| id("task-0"));
     let stated = match seeded.below(12) {
         0 | 1 => {
-            let line = *seeded.pick(&LINES).unwrap_or(&Line::One);
+            let line = *seeded.pick(&LINES).unwrap_or(&ClosingRule::One);
             let rest = if seeded.one_in(3) {
                 Rest::Detach
             } else {

@@ -3,10 +3,14 @@
 //! the space it serves, with its owner and the lines that stand in it (§5; §6.7). What it answers
 //! an act and a read, and how it fails.
 
+use kernel::rules::guards::{self, Guard};
 use kernel::shape::ask::Verdict;
-use kernel::shape::ledger::{Bookmark, Measure, Name, Space, Time, Window};
+use kernel::shape::ledger::{Bookmark, Measure, Name, Space, Window};
 use kernel::shape::parties::Principal;
-use kernel::shape::rules::{Clause, Layer, Modal, RolloutState, Scope};
+use kernel::shape::rules::{Bound, Clause, Effect, Layer, Line, Modal, Reads, RolloutState, Scope};
+
+#[cfg(test)]
+mod tests;
 
 /// The machine: it admits an act through a store ([`Machine::admit`]) and reads as a reader
 /// ([`Machine::read`]), and decides nothing of its own. It holds no clock: its time is the
@@ -53,21 +57,20 @@ pub struct Setting {
     pub standing: Vec<Standing>,
 }
 
-/// One line of §6.7 that stands in a space: its guard's name and, for a guard that counts over a
-/// window, the window's length.
+/// One line of §6.7 that stands in a space: its guard's name and the line, at its bound.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Standing {
     /// The guard's name, which the kernel's clause and its measure share.
     pub guard: Name,
-    /// The length of the rolling window it counts over, where it counts over one.
-    pub window: Option<Time>,
+    /// The line, at its bound.
+    pub line: Line,
 }
 
 impl Setting {
     // jscpd:ignore-start: a line of §6.7 as a clause of the grammar, as the replayer's driver
     // makes one from the kit's lines
     /// The clauses of the lines that stand, one for each, as the kernel's `Rules` question takes
-    /// them.
+    /// them: each reads its line, with the grammar's effect for its guard.
     pub(crate) fn clauses(&self) -> Vec<Clause> {
         self.standing
             .iter()
@@ -77,19 +80,34 @@ impl Setting {
                 layer: Layer::Grammar,
                 modal: Modal::MustNot,
                 rollout: RolloutState::Enforce,
-                gate: None,
+                reads: Reads::Line(standing.line.clone()),
+                effect: Guard::named(&standing.guard.0)
+                    .and_then(guards::effect)
+                    .unwrap_or(Effect::Refuse),
             })
             .collect()
     }
     // jscpd:ignore-end
 
-    /// The window a measure over live facts is read over: the rolling window of the line of its
-    /// name where that line stands and counts over one, and none else.
+    /// The window a measure over live facts is read over: the rolling window of the repeats
+    /// guard's line, a length, where it stands (§6.2: "less than that length before"); none for
+    /// any other measure. A guard that counts over a window of its own adds it with its piece.
     pub(crate) fn window(&self, measure: &Measure) -> Option<Window> {
+        if Guard::named(&measure.name.0) != Some(Guard::Repeats) {
+            return None;
+        }
         self.standing
             .iter()
             .find(|standing| standing.guard == measure.name)
-            .and_then(|standing| standing.window)
+            .and_then(|standing| match standing.line.bound {
+                Bound::Length(window) => Some(window),
+                Bound::PerWindow {
+                    count: _,
+                    window: _,
+                }
+                | Bound::Count(_)
+                | Bound::Share(_) => None,
+            })
             .map(Window::Rolling)
     }
 }

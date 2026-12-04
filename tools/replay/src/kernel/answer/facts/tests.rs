@@ -7,7 +7,7 @@ use kernel::shape::act::{Gated, Opens, Send, Waiting, Waits};
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{Digest, Fact, Id, Name, Space, Time};
 use kernel::shape::parties::{Author, Plane, Principal};
-use kernel::shape::saying::{Line, Rest, SetDefault};
+use kernel::shape::saying::{ClosingRule, Rest, SetDefault};
 use kernel::shape::seats::Seat;
 use kernel::shape::task::Stamp;
 use serde_json::Map;
@@ -68,7 +68,7 @@ fn a_set_and_what_waits_on_its_close_are_answered_from_the_state() {
         to: Addressed::Seat(seat("agent/bo")),
     };
     let closing = Closing {
-        line: Line::One,
+        line: ClosingRule::One,
         rest: Rest::Cancel,
         default: SetDefault::Stop,
     };

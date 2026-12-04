@@ -15,7 +15,7 @@ use crate::shape::ledger::{Amount, Budget, Digest, Generation, Id, Meter, Name, 
 use crate::shape::machine::{Audience, Grade, Timing};
 use crate::shape::parties::{Author, Party};
 use crate::shape::rules::Scope;
-use crate::shape::saying::{Line, Message, Rest, SetDefault};
+use crate::shape::saying::{ClosingRule, Message, Rest, SetDefault};
 use crate::shape::seats::Seat;
 use crate::shape::task::{History, Pause, Stamp, Task, Waiting};
 use crate::shape::turn::{Item, Served};
@@ -90,7 +90,7 @@ pub fn tasks(send: &Send) -> u32 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Closing {
     /// Its line.
-    pub line: Line,
+    pub line: ClosingRule,
     /// What the close does to the copies still open: `cancel` by default.
     pub rest: Rest,
     /// What follows for an act gated after the close where the set ends `refused` or `expired`:

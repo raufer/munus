@@ -4,7 +4,7 @@
 
 use kernel::saying::set as owing;
 use kernel::saying::task::{self, Position};
-use kernel::shape::saying::{Counted, Ending as Closed, Line, Of, Rest, Set, SetDefault};
+use kernel::shape::saying::{ClosingRule, Counted, Ending as Closed, Of, Rest, Set, SetDefault};
 use kernel::shape::seats::{Ending, Hold, Holder, Lapse, Region};
 use kernel::shape::task::{By, Canceled, Custodian, Ending as Ended, Reason, Task};
 use serde_json::{Map, Value, json};
@@ -181,11 +181,11 @@ pub fn set_read(found: &Set) -> Value {
     };
     let closing = owing::closing(found);
     let line = match closing.line {
-        Line::One => json!(1),
-        Line::KOfN(k) => json!(k),
-        Line::Majority => json!("majority"),
-        Line::All => json!("all"),
-        Line::None => json!("none"),
+        ClosingRule::One => json!(1),
+        ClosingRule::KOfN(k) => json!(k),
+        ClosingRule::Majority => json!("majority"),
+        ClosingRule::All => json!("all"),
+        ClosingRule::None => json!("none"),
     };
     let tally = owing::tally(found);
     let mut counted: Vec<Value> = match &tally.counted {

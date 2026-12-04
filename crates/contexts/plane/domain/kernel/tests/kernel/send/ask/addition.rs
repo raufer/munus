@@ -10,7 +10,7 @@ use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Digest, Time};
 use munus_kernel::shape::machine::{Receipt, Referred, Refusal, Values};
-use munus_kernel::shape::saying::{Asked, Ending, Line, Of, Rest, Set, SetDefault};
+use munus_kernel::shape::saying::{Asked, ClosingRule, Ending, Of, Rest, Set, SetDefault};
 use munus_kernel::shape::seats::Seat;
 
 use super::{asking, id, members, set, stated};
@@ -36,7 +36,7 @@ fn answering() -> Stated {
 
 /// A space of the agents ana, bo, cy and di in which ana has asked `agent/bo`, expecting
 /// `agent/cy`, under `line`, its deadline at 100.
-fn asked(line: Line) -> World {
+fn asked(line: ClosingRule) -> World {
     let mut world = World::new(&AGENTS, &[]);
     let mut ask = asking(&seat("agent", "bo"), &members(&["cy"]), line);
     ask.deadline = Some(Time(100));
@@ -73,7 +73,7 @@ fn expected(world: &World) -> Vec<Seat> {
 /// - after cy's answer the set is open, and after di's it is closed `completed`.
 #[test]
 fn an_addition_appends_its_members_to_the_expected_set_and_the_line_counts_over_them() {
-    let mut world = asked(Line::All);
+    let mut world = asked(ClosingRule::All);
 
     let added = by(&mut world, "ana", adding(members(&["di"])));
     let after_cy = {
@@ -127,7 +127,7 @@ fn an_addition_appends_its_members_to_the_expected_set_and_the_line_counts_over_
 /// - after cy's answer the set is still open.
 #[test]
 fn an_addition_of_a_seat_already_expected_holds_it_twice_as_the_model_does() {
-    let mut world = asked(Line::All);
+    let mut world = asked(ClosingRule::All);
 
     let added = by(&mut world, "ana", adding(members(&["cy"])));
     by(&mut world, "cy", answering()).unwrap().unwrap();
@@ -178,13 +178,13 @@ fn an_addition_is_refused_in_the_text_s_order() {
         ),
     ];
     for (who, point, added, refused) in cases {
-        let mut world = asked(Line::One);
+        let mut world = asked(ClosingRule::One);
 
         let came = world.act(who, Some(seat("agent", point)), adding(added));
 
         assert_eq!(came, Ok(Err(refused)), "{who} as {point}");
     }
-    let mut world = asked(Line::One);
+    let mut world = asked(ClosingRule::One);
     by(&mut world, "cy", answering()).unwrap().unwrap();
 
     let after = by(&mut world, "ana", adding(di()));
@@ -204,7 +204,7 @@ fn an_addition_is_refused_in_the_text_s_order() {
 /// - the set still stands open, its expected set `agent/cy` alone.
 #[test]
 fn an_addition_at_the_deadline_is_refused_closed_and_leaves_the_close_to_the_plane() {
-    let mut world = asked(Line::One);
+    let mut world = asked(ClosingRule::One);
     world.now = Time(100);
     let before = world.state.entries.len();
 
@@ -229,7 +229,7 @@ fn an_addition_at_the_deadline_is_refused_closed_and_leaves_the_close_to_the_pla
 /// - the addition to the set of copies stops on an addition to a set of copies.
 #[test]
 fn an_addition_as_another_seat_or_to_a_set_of_copies_stops_as_not_built() {
-    let mut world = asked(Line::One);
+    let mut world = asked(ClosingRule::One);
     let take = Take {
         seat: seat("agent", "ana2"),
         incarnation: None,
@@ -248,7 +248,7 @@ fn an_addition_as_another_seat_or_to_a_set_of_copies_stops_as_not_built() {
         reply_by: None,
         copies: 1,
         set: Some(Closing {
-            line: Line::All,
+            line: ClosingRule::All,
             rest: Rest::Cancel,
             default: SetDefault::Stop,
         }),
@@ -283,7 +283,7 @@ fn an_addition_as_another_seat_or_to_a_set_of_copies_stops_as_not_built() {
 /// - bo's addition is refused `not_owed`.
 #[test]
 fn an_addition_by_another_principal_to_a_closed_ask_is_refused_not_owed() {
-    let mut world = asked(Line::One);
+    let mut world = asked(ClosingRule::One);
     by(&mut world, "cy", answering()).unwrap().unwrap();
 
     let stranger = by(&mut world, "bo", adding(members(&["di"])));
@@ -305,7 +305,7 @@ fn an_addition_by_another_principal_to_a_closed_ask_is_refused_not_owed() {
 fn an_addition_and_a_cancel_as_a_member_seat_not_attended_are_not_holder() {
     let cancel = Stated::Cancel(munus_kernel::acts::Canceling::Set(id("set-1")));
     for act in [adding(members(&["di"])), cancel] {
-        let mut world = asked(Line::One);
+        let mut world = asked(ClosingRule::One);
         let said = format!("{act:?}");
 
         let came = world.act("di", Some(seat("agent", "cy")), act);

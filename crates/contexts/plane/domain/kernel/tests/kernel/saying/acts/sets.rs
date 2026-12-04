@@ -14,7 +14,7 @@ use munus_kernel::saying::send::{Addressed, Closing, Send};
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ledger::{Digest, Fact, Id, Time};
 use munus_kernel::shape::machine::{Reaction, Receipt, Referred};
-use munus_kernel::shape::saying::{Counted, Ending, Line, Of, Rest, Set, SetDefault};
+use munus_kernel::shape::saying::{ClosingRule, Counted, Ending, Of, Rest, Set, SetDefault};
 use munus_kernel::shape::seats::Seat;
 use munus_kernel::shape::task::{Canceled, Ending as Ended, Task};
 use munus_kernel::shape::turn::{Item, Served};
@@ -34,7 +34,7 @@ pub fn id(text: &str) -> Id {
 }
 
 /// A send of `x` to `to` in `copies` copies under `line`, with `rest`, its default `stop`.
-pub fn lined(to: &Seat, copies: u32, line: Line, rest: Rest) -> Stated {
+pub fn lined(to: &Seat, copies: u32, line: ClosingRule, rest: Rest) -> Stated {
     Stated::Send(Send {
         to: Addressed::Seat(to.clone()),
         content: Digest("x".to_owned()),
@@ -56,7 +56,7 @@ pub fn lined(to: &Seat, copies: u32, line: Line, rest: Rest) -> Stated {
 
 /// A space where ana and bo bind `review/space`, and cy sent `x` there in two copies under `line`
 /// with `rest`, its deadline 1000: `task-1` and `task-2`, and their set `set-1`.
-pub fn under(line: Line, rest: Rest) -> World {
+pub fn under(line: ClosingRule, rest: Rest) -> World {
     let mut world = World::new(&AGENTS, &AGENTS[..2]);
     world.must(
         "cy",
@@ -137,7 +137,7 @@ fn a_send_under_a_line_opens_its_set_beside_its_copies_and_its_receipt_names_the
     let sent = world.must(
         "cy",
         Some(seat("agent", "cy")),
-        lined(&review(), 2, Line::One, Rest::Cancel),
+        lined(&review(), 2, ClosingRule::One, Rest::Cancel),
     );
 
     let entry = sent.act.as_ref().unwrap();
@@ -173,7 +173,7 @@ fn a_send_under_a_line_opens_its_set_beside_its_copies_and_its_receipt_names_the
             id("message-1"),
             seat("agent", "cy"),
             principal("cy"),
-            Line::One,
+            ClosingRule::One,
             Rest::Cancel,
             SetDefault::Stop,
             Time(1_000),
@@ -221,7 +221,7 @@ fn a_send_under_a_line_opens_its_set_beside_its_copies_and_its_receipt_names_the
 /// - cy's head was served one thing, the `ending` of `set-1`, and nothing of either copy.
 #[test]
 fn a_copy_s_ending_that_meets_the_line_closes_the_set_and_ends_the_rest_at_the_close() {
-    let mut world = under(Line::One, Rest::Cancel);
+    let mut world = under(ClosingRule::One, Rest::Cancel);
     takes(&mut world, "ana", "task-1");
 
     let report = completes(&mut world, "ana", "task-1");
@@ -271,7 +271,7 @@ fn a_copy_s_ending_that_meets_the_line_closes_the_set_and_ends_the_rest_at_the_c
 /// - cy was told one ending, the set's.
 #[test]
 fn under_detach_the_close_leaves_the_rest_open_and_a_later_ending_counts_nothing() {
-    let mut world = under(Line::One, Rest::Detach);
+    let mut world = under(ClosingRule::One, Rest::Detach);
     takes(&mut world, "ana", "task-1");
     completes(&mut world, "ana", "task-1").unwrap().unwrap();
     let after_close = set(&world, &id("set-1"));
@@ -310,7 +310,7 @@ fn under_detach_the_close_leaves_the_rest_open_and_a_later_ending_counts_nothing
 /// - after bo's it is closed `completed`, with ana and bo counted, each once.
 #[test]
 fn a_line_counts_distinct_principals_and_all_needs_every_copy() {
-    let mut world = under(Line::All, Rest::Cancel);
+    let mut world = under(ClosingRule::All, Rest::Cancel);
     takes(&mut world, "ana", "task-1");
     completes(&mut world, "ana", "task-1").unwrap().unwrap();
     let after_one = set(&world, &id("set-1"));
@@ -347,7 +347,7 @@ fn a_line_counts_distinct_principals_and_all_needs_every_copy() {
 /// - after bo's it is closed `completed`, with ana and bo counted.
 #[test]
 fn a_majority_of_an_even_number_of_copies_holds_open_at_half_and_closes_at_one_more() {
-    let mut world = under(Line::Majority, Rest::Detach);
+    let mut world = under(ClosingRule::Majority, Rest::Detach);
     takes(&mut world, "ana", "task-1");
     completes(&mut world, "ana", "task-1").unwrap().unwrap();
     let at_half = set(&world, &id("set-1")).unwrap();
@@ -393,7 +393,7 @@ fn every_copy_ended_with_the_line_unmet_refuses_the_set_and_under_none_it_runs_o
         })
     };
     let mut ends = Vec::new();
-    for line in [Line::All, Line::None] {
+    for line in [ClosingRule::All, ClosingRule::None] {
         let mut world = under(line, Rest::Cancel);
         takes(&mut world, "ana", "task-1");
         world.must("ana", Some(seat("agent", "ana")), refuse("task-1"));
@@ -427,7 +427,7 @@ fn every_copy_ended_with_the_line_unmet_refuses_the_set_and_under_none_it_runs_o
 /// - both copies were served to the set's tally.
 #[test]
 fn a_set_counts_a_principal_once_however_many_of_its_copies_it_completed() {
-    let mut world = under(Line::All, Rest::Cancel);
+    let mut world = under(ClosingRule::All, Rest::Cancel);
     takes(&mut world, "ana", "task-1");
     completes(&mut world, "ana", "task-1").unwrap().unwrap();
     let mut second = world.task(&id("task-1")).cloned().unwrap();
@@ -463,7 +463,7 @@ fn the_copies_a_close_ends_move_the_budget_above_as_the_ending_that_closed_it_le
     world.must("ana", Some(seat("agent", "ana")), Stated::Send(given));
     takes(&mut world, "bo", "task-1");
     world.pull("bo", &bo, "u", &[&id("task-1")]);
-    let mut copies = lined(&review(), 2, Line::One, Rest::Cancel);
+    let mut copies = lined(&review(), 2, ClosingRule::One, Rest::Cancel);
     if let Stated::Send(send) = &mut copies {
         send.turn = Some(Turned::Turn(crate::talk::name("u")));
         send.budget = vec![(money(), Amount(4))];
