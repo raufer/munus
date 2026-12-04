@@ -218,6 +218,37 @@ fn a_selection_its_shape_refuses_names_no_address_s_own_reads() {
     );
 }
 
+/// A selection of more seats than the grammar's line on its size names no address's own reads,
+/// while the rules are not known nor after: its rounds read no seat of it.
+///
+/// Scenario: in a space of the agents ana, bo, cy and di, under the grammar's line on a
+/// selection's size, the rounds of ana's send of `x` to a selection of 10,001 agents' seats,
+/// refused for its size (§4.7, §6.7; `guards::READ_AHEAD`).
+///
+/// Expected behavior:
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Rules`,
+///   `Revision`, `Made` and `Made`, after which it is decided: no `Measure`, `Holders`, `Door` or
+///   `Digest` is named.
+#[test]
+fn a_selection_past_the_grammar_s_line_names_no_address_s_own_reads() {
+    let mut world = World::new(&AGENTS, &[]);
+    world.lines = vec![line("selections")];
+    let many: Vec<Seat> = (0..=10_000)
+        .map(|n| seat("agent", &format!("s{n}")))
+        .collect();
+
+    let rounds = world.rounds(
+        "ana",
+        Some(seat("agent", "ana")),
+        selected(&many, None, 0, None),
+    );
+
+    assert_eq!(
+        kinds(&rounds),
+        ["Principal", "Entry", "Chain Role Rules Revision Made Made"]
+    );
+}
+
 /// A selection of one seat opens one task, and what it opened records no outcome.
 ///
 /// Scenario: in a space of the agents ana, bo, cy and di, ana sends `x` to the selection of
@@ -287,24 +318,26 @@ fn a_selection_is_refused_at_the_first_address_whose_role_is_not_declared_before
 }
 
 /// A selection's repeated seats come before its size, and its size before its line; the line on its
-/// size holds as many seats as it counts and refuses one more.
+/// size holds ten thousand seats and refuses one more.
 ///
-/// Scenario: in a space of the agents ana, bo, cy and di, under a line on a selection's size of 2,
-/// ana sends `x` under the line `k_of_n(0)` to the selection of `agent/bo` twice; and to the
-/// selection of bo, cy and di under the same line; apart, the grammar's line on a selection's size
+/// Scenario: in a space of the agents ana, bo, cy and di, under the grammar's line on a selection's
+/// size, ana sends `x` under the line `k_of_n(0)` to the selection of `agent/bo` twice; and to a
+/// selection of 10,001 agents' seats under the same line; apart, the line on a selection's size
 /// read at 10,000 and at 10,001 seats (§4.7; §6.7; §8.1, "a selection's repeated seats, then its
 /// size; ... then its line").
 ///
 /// Expected behavior:
 /// - the seat named twice is refused `selection_repeats`, under no guard;
-/// - the three seats are refused `selection_cap`, under the guard `selections`;
-/// - 10,000 seats are within the grammar's line, and 10,001 past it.
+/// - the 10,001 seats are refused `selection_cap`, under the guard `selections`;
+/// - 10,000 seats are within the line, and 10,001 past it.
 #[test]
 fn a_selection_s_repeated_seats_come_before_its_size_and_its_size_before_its_line() {
     let mut world = World::new(&AGENTS, &[]);
-    world.lines = vec![crate::talk::lined("selections", rules::Bound::Count(2))];
+    world.lines = vec![line("selections")];
     let below = Some(ClosingRule::KOfN(0));
-    let many = seats(&["bo", "cy", "di"]);
+    let many: Vec<Seat> = (0..=10_000)
+        .map(|n| seat("agent", &format!("s{n}")))
+        .collect();
 
     let twice = by(
         &mut world,

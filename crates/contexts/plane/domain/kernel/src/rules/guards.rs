@@ -129,6 +129,22 @@ pub fn names() -> impl Iterator<Item = &'static str> {
     NAMES.iter().map(|(_, name)| *name)
 }
 
+/// Returns each guard whose line an admission reads, in §6.7's order: those with a [`shape`], the
+/// lines a send, an ask or a selection meets. A line by the clock and the spend on wakes are left
+/// out. The machine reads an owner's clause for each, and the replayer starts a space with each
+/// line its settings give.
+pub fn read() -> impl Iterator<Item = Guard> {
+    NAMES
+        .iter()
+        .map(|(guard, _)| *guard)
+        .filter(|guard| shaped(*guard).is_some())
+}
+
+/// The most seats of a selection whose own reads a send names before it knows the rules: the
+/// grammar's line on a selection's size (§6.7, `selections`). A larger selection waits for the
+/// rules, so that one its line refuses costs no read for each of its seats.
+pub const READ_AHEAD: usize = 10_000;
+
 /// Returns the guards in force among `clauses` that a send to one seat meets, in admission's
 /// order; a guard it never meets at its admission, such as the line on a selection's size, or
 /// one that bounds wakes, is left out, and so is a clause that gates the act on an approval,

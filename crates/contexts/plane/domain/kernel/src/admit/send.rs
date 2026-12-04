@@ -101,15 +101,17 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
 /// Returns the addresses whose own reads a send names in its first half: its one seat, or each
 /// seat of a selection that names none twice and is not past the line on its size among `rules`;
 /// none of a selection that is refused, or stops, before any address's own check (§4.7, §8.1).
-/// While the rules are not known, a selection that names no seat twice names every seat, so that
-/// the round that names the rules names the addresses' own reads beside them: waiting for the
-/// rules would add a round to every send to a selection, where reading ahead costs only a
-/// selection the line refuses, in that one round.
+/// While the rules are not known, a selection that names no seat twice, of no more seats than the
+/// grammar's line on its size ([`guards::READ_AHEAD`]), names every seat, so that the round that
+/// names the rules names the addresses' own reads beside them: waiting for the rules would add a
+/// round to every send to a selection. A larger one waits for them, so that reading ahead costs
+/// at most that many reads, for a selection an owner's narrower line refuses.
 fn apart<'s>(to: &'s Addressed, rules: Option<&Vec<Clause>>) -> &'s [Seat] {
     match to {
         Addressed::Seat(seat) => core::slice::from_ref(seat),
         Addressed::Selection(seats) if selection::repeated(seats) => &[],
         Addressed::Selection(seats) => match rules.map(|rules| guards::selections(rules)) {
+            None if seats.len() > guards::READ_AHEAD => &[],
             None | Some(Ok(None)) => seats,
             Some(Ok(Some(line))) if !guards::past_selections(seats.len(), line) => seats,
             Some(Ok(Some(_)) | Err(_)) => &[],
