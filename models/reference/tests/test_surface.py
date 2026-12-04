@@ -98,3 +98,24 @@ def test_a_refusal_by_act_lands_the_take_and_a_doors_refusal_lands_none():
     w, t = S.send(w, "ana", ANA, BO, "x")
     w = S.refuse(w, "bo", t, as_seat=("agent", "bo"))
     assert S.read(w, {"task": t})["custodian"] is None and w.tasks[t]["custody"][-1]["principal"] == "bo"
+
+
+def test_one_author_and_id_name_one_act_whatever_its_word_and_two_seats_are_two_authors():
+    w = space()
+    w, _ = S.take(w, "runtime", "agent", "run")
+    sent, t = S.send(w, "ana", ANA, RUN, "hello", id="x")
+    with pytest.raises(Refused) as r:
+        S.post(sent, "ana", ANA, [RUN], "another act under x", id="x")
+    assert r.value.code == "id_conflict" and r.value.details["recorded"] == t
+    granted, g = S.grant(w, "ana", "bo", ["send"], as_seat=ANA, id="y")
+    with pytest.raises(Refused) as r:
+        S.post(granted, "ana", ANA, [RUN], "another act under y", id="y")
+    assert r.value.code == "id_conflict" and r.value.details["recorded"] == g
+    w, t = S.send(w, "ana", ANA, BO, "taken, then let go")
+    w, _ = S.take(w, "bo", t, as_seat=BO)
+    released = S.release(w, "bo", t, as_seat=BO, id="v")
+    assert code(S.refuse, released, "bo", t, as_seat=BO, id="v") == "id_conflict"   # the same inputs, another word
+    w, _ = S.take(w, "ana", "agent", "ana-2")
+    w, p1 = S.post(w, "ana", ANA, [RUN], "one", id="z")
+    w, p2 = S.post(w, "ana", ("agent", "ana-2"), [RUN], "two", id="z")
+    assert p1 != p2
