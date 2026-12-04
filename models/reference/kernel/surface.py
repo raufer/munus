@@ -29,6 +29,7 @@ def _done(out):
     """Who acted is the act's alone (§1.1, §2): once it is recorded, nothing later is authored by it."""
     w = out[0] if isinstance(out, tuple) else out
     w._author = w._seat = w._capacity = w._agent_seat = None
+    w.__dict__.pop("after_due", None)                 # what a step kept, were it refused, is that step's alone
     return out
 
 
@@ -108,9 +109,12 @@ def take(w, principal, what, region=None, as_seat=None, amend=False, presenting=
 
 def _on_task(w, principal, tid, as_seat):
     """§2: an act on a task names the agent's seat it is made as, which its author attends; at a seat that parties
-    hold, the task's seat is then its capacity (§1.1)."""
+    hold, the task's seat is then its capacity (§1.1). Then, for every act on a task alike, what is due on the facts it
+    names is recorded before it is judged (§8.1, step 4): its author's chain, the task, and the hold it acts under."""
     _attends(w, principal, as_seat)
-    return _as(w, principal, w.tasks[tid]["to"], agent_seat=as_seat)
+    w = _as(w, principal, w.tasks[tid]["to"], agent_seat=as_seat)
+    T.apply_due(w, {("principal", principal), tid})
+    return w
 
 
 @_with_id
@@ -193,6 +197,7 @@ def answer(w, principal, ref, as_seat=None, kind="answer"):
     """`answer` (§4.3, §4.7): of a task, as the seat it is made as, or of an ask as a member seat."""
     if ref in w.tasks:
         return T.answer(_on_task(w, principal, ref, as_seat), principal, ref, kind=kind, as_seat=as_seat)
+    _attends(w, principal, as_seat)                   # §8.1, step 3: the seat first, whatever the id names
     return T.answer(_as(w, principal, as_seat), principal, ref, kind=kind, as_seat=as_seat)
 
 

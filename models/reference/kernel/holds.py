@@ -246,7 +246,7 @@ def apply_due(w, names=None):
     commits depends only on what its author may see, and what fell due on what it acts on is the plane's own step to
     record. Of the holds of a place a take would take, its own are those held as exactly what the take is made as,
     the seat it names or, naming none, its principal: a hold of another seat of the same principal is not."""
-    w.__dict__.pop("after_due", None)
+    prior = w.__dict__.pop("after_due", None)        # what an earlier pass of the same step kept, were it refused
     principal = None
     for n in names or ():                             # §1.1: a refusal is counted by its author
         if isinstance(n, tuple) and n[0] == "principal":
@@ -267,6 +267,8 @@ def apply_due(w, names=None):
         _apply_due(w, names)
     if kept is not None:
         w.after_due = kept
+    elif prior is not None:
+        w.after_due = prior                           # nothing more fell due: what the step kept stands
 
 
 def _last_attended(w, b):

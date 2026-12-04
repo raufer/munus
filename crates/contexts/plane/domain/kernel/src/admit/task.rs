@@ -237,7 +237,10 @@ pub fn attends<'a, 'r: 'a>(
 /// # Errors
 ///
 /// [`Stop::Ask`] where it is not known; [`Stop::Fault`] for a seat whose role is not declared.
-fn declared<'r>(seat: &Seat, round: &mut Round<'r>) -> Result<&'r crate::shape::seats::Role, Stop> {
+pub(crate) fn declared<'r>(
+    seat: &Seat,
+    round: &mut Round<'r>,
+) -> Result<&'r crate::shape::seats::Role, Stop> {
     round
         .need::<kind::Role>(seat.role.clone())?
         .as_ref()
@@ -253,7 +256,7 @@ fn declared<'r>(seat: &Seat, round: &mut Round<'r>) -> Result<&'r crate::shape::
 ///
 /// [`Stop::Ask`] where the chain is not known; [`Stop::Fault`] for a chain that is another
 /// principal's, or a binding found that is not the seat's or does not cover `to`.
-fn bound<'r>(
+pub(crate) fn bound<'r>(
     principal: &Principal,
     seat: &Seat,
     to: &Seat,

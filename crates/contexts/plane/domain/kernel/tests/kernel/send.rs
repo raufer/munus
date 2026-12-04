@@ -29,6 +29,7 @@ mod copies;
 pub(crate) mod hops;
 pub(crate) mod messages;
 pub(crate) mod selection;
+mod sight;
 
 /// ana's send to bo, under the id `s1`.
 pub fn send() -> munus_kernel::acts::Made {

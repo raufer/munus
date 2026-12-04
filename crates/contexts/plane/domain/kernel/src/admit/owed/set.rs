@@ -29,10 +29,12 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
     let found = round.read::<kind::Set>(id.clone());
     round.read::<kind::Waiting>(id.clone());
     round.read::<kind::Revision>(());
-    if let Some(Some(found)) = found
-        && crate::saying::ask::asked(found).is_none()
-    {
-        round.read::<kind::Copies>(owing::root(found).clone());
+    if let Some(Some(found)) = found {
+        if crate::saying::ask::asked(found).is_none() {
+            round.read::<kind::Copies>(owing::root(found).clone());
+        } else {
+            crate::admit::send::sight::reads(made, principal, &found.clone(), round);
+        }
     }
 }
 
@@ -50,33 +52,10 @@ pub struct Named<'a> {
     pub found: Set,
 }
 
-/// What an act that names a set is refused where its author does not attend the seat it is made
-/// as (§12, **attends**), at step 3 or once its registration has ended on the way.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NotAttending {
-    /// `not_holder`, whatever the set (§2; §8.1, step 3): a cancel and an addition.
-    Holder,
-    /// What the set is decides, before the seat (§8.1): `answer_a_copy` for a set of copies, and
-    /// `not_asked` for an ask, made as a member of its expected set, as no member or as no seat,
-    /// as §13's table of the sentences that read two ways has it for a member: an answer.
-    Answer,
-}
-
-/// Returns the code of an act which its author does not attend the seat of, on `found`, as
-/// `not_attending` says.
-fn refused_as(not_attending: NotAttending, found: &Set) -> &'static str {
-    match not_attending {
-        NotAttending::Answer if crate::saying::ask::asked(found).is_none() => "answer_a_copy",
-        NotAttending::Answer => "not_asked",
-        NotAttending::Holder => "not_holder",
-    }
-}
-
 /// Returns what an act that names the set `id` finds, in §8.1's order, or its refusal: the seat it
-/// is made as, attended (step 3; refused as `not_attending` says, the set looked up only for its
-/// code); what falls due on its registration, and the set's close at its deadline where that has
-/// come (step 4), an author whose registration ended on the way refused as `not_attending` says, with
-/// what fell due.
+/// is made as, attended (step 3, `not_holder`, whatever the set); what falls due on its
+/// registration, and the set's close at its deadline where that has come (step 4), an author whose
+/// registration ended on the way refused `not_holder`, with what fell due.
 ///
 /// # Errors
 ///
@@ -87,7 +66,6 @@ pub fn named<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
     id: &Id,
-    not_attending: NotAttending,
     now: Time,
     round: &mut Round<'r>,
 ) -> Result<Result<Named<'a>, Verdict>, Stop> {
@@ -97,13 +75,7 @@ pub fn named<'a, 'r: 'a>(
         fallen,
     } = match rooting(made, principal, now, round)? {
         Ok(rooting) => rooting,
-        Err(refusal) => {
-            let Some(found) = round.need::<kind::Set>(id.clone())? else {
-                return Ok(Err(refusal));
-            };
-            let code = refused_as(not_attending, found);
-            return Ok(Err(refused(code, None)));
-        }
+        Err(refusal) => return Ok(Err(refusal)),
     };
     if round.need::<kind::Set>(id.clone())?.is_none() {
         return Err(Stop::NotBuilt(NotBuilt(
@@ -113,8 +85,7 @@ pub fn named<'a, 'r: 'a>(
     let returned = fallen.returned.clone();
     let (found, fallen) = set::expired(id, &returned, fallen, at, now, round)?;
     if fallen.ended(&attending.registration().id) {
-        let code = refused_as(not_attending, &found);
-        return Ok(Err(fallen.carried(refused(code, None))));
+        return Ok(Err(fallen.carried(refused("not_holder", None))));
     }
     Ok(Ok(Named {
         attending,
@@ -150,7 +121,7 @@ pub fn cancel(
         at,
         fallen,
         found,
-    } = match named(made, principal, id, NotAttending::Holder, now, round)? {
+    } = match named(made, principal, id, now, round)? {
         Ok(found) => found,
         Err(refusal) => return Ok(refusal),
     };

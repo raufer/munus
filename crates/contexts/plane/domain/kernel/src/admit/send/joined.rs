@@ -20,6 +20,7 @@ use crate::acts::Made;
 use crate::admit::custody::{self, Lands};
 use crate::admit::entry::{missed, refused, stating};
 use crate::admit::nearest::nearest;
+use crate::admit::send::sight::{Seated, Seer};
 use crate::admit::task::{self, On, Order};
 use crate::rules::gate;
 use crate::rules::guards;
@@ -64,7 +65,8 @@ pub fn reads(made: &Made, about: &Id, principal: &Principal, round: &mut Round<'
 /// none where it opens a task of its own, as any send to one seat does (§4.3; §8.1): the seat it is
 /// made as, attended
 /// (`not_holder`); what falls due on its chain and on the task, recorded first (step 4); the
-/// address's role (`undeclared`); the fact (`no_such_fact`); then, where it joins, its own checks.
+/// address's role (`undeclared`); the fact, and a task its author does not see as that seat, as no
+/// fact (`no_such_fact`); then, where it joins, its own checks.
 ///
 /// # Errors
 ///
@@ -93,10 +95,8 @@ pub fn checks(
         Ok(on) => on,
         Err(refusal) => return Ok(Some(refusal)),
     };
-    if round.need::<kind::Role>(to.role.clone())?.is_none() {
-        let roles = round.need::<kind::Roles>(())?;
-        let refusal = missed("undeclared", nearest(&to.role, roles));
-        return Ok(Some(on.fallen.carried(refusal)));
+    if let Some(refusal) = unseen(&on, to, now, round)? {
+        return Ok(Some(refusal));
     }
     let Some(side) = joined::side(&on.task, on.seat, on.hold, to) else {
         if on.fallen.task(about).is_some() {
@@ -162,11 +162,47 @@ struct Joining<'a> {
     about: &'a Id,
 }
 
+/// Returns the refusal of a send to `to` about the task `on` found, before it is known whether it
+/// joins: the address's role, not declared (`undeclared`); then a task its author does not see as
+/// the seat it is made as, as no fact (`no_such_fact`, §8.3); none where neither refuses.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where an answer it rests on is not known.
+fn unseen(
+    on: &On<'_>,
+    to: &Seat,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Option<Verdict>, Stop> {
+    if round.need::<kind::Role>(to.role.clone())?.is_none() {
+        let roles = round.need::<kind::Roles>(())?;
+        let refusal = missed("undeclared", nearest(&to.role, roles));
+        return Ok(Some(on.fallen.carried(refusal)));
+    }
+    let seer = Seer {
+        principal: on.principal,
+        seat: on.seat,
+        at: *round.need::<kind::Revision>(())?,
+        now,
+    };
+    let seated = if read::to(&on.task) == on.seat || on.hold.is_some() {
+        Seated::At
+    } else {
+        Seated::Away
+    };
+    if seer.task_by(&on.task, seated, round)? {
+        return Ok(None);
+    }
+    Ok(Some(on.fallen.carried(refused("no_such_fact", None))))
+}
+
 /// Returns the verdict of a send to `to` about `about` where no task has that id, or none where it
 /// opens a task of its own (§4.3): the seat it is made as, attended, and what falls due on its
 /// chain, recorded first, an author whose registration ended on the way refused `not_holder`; the
-/// address's role (`undeclared`); a message or a set it is about opens a task of its own; a fact
-/// of another kind stops as not built; and no fact at all is `no_such_fact`.
+/// address's role (`undeclared`); a message or a set it is about opens a task of its own where
+/// its author sees it as that seat, and is refused as no fact where it does not; a fact of another
+/// kind stops as not built; and no fact at all is `no_such_fact`.
 ///
 /// # Errors
 ///
@@ -185,7 +221,7 @@ fn other(
         Err(refusal) => return Ok(Some(refusal)),
     };
     let at = *round.need::<kind::Revision>(())?;
-    let fallen = task::fallen::chained(&attending, at, now, round)?;
+    let mut fallen = task::fallen::chained(&attending, at, now, round)?;
     if fallen.ended(&attending.registration().id) {
         return Ok(Some(fallen.carried(refused("not_holder", None))));
     }
@@ -194,10 +230,23 @@ fn other(
         let refusal = missed("undeclared", nearest(&to.role, roles));
         return Ok(Some(fallen.carried(refusal)));
     }
-    if round.need::<kind::Message>(about.clone())?.is_some()
-        || round.need::<kind::Set>(about.clone())?.is_some()
-    {
-        return Ok(None);
+    let seer = Seer {
+        principal,
+        seat: attending.seat(),
+        at,
+        now,
+    };
+    if let Some(message) = round.need::<kind::Message>(about.clone())?.clone() {
+        if seer.message(&message, &mut fallen, round)? {
+            return Ok(None);
+        }
+        return Ok(Some(fallen.carried(refused("no_such_fact", None))));
+    }
+    if let Some(found) = round.need::<kind::Set>(about.clone())?.clone() {
+        if seer.set(&found, &mut fallen, round)? {
+            return Ok(None);
+        }
+        return Ok(Some(fallen.carried(refused("no_such_fact", None))));
     }
     if round.need::<kind::Hold>(about.clone())?.is_some()
         || round.need::<kind::Gated>(about.clone())?.is_some()
