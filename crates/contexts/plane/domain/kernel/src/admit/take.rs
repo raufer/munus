@@ -169,8 +169,10 @@ fn first_register(take: &Take, principal: &Principal) -> Role {
 /// Returns what fell due on a take's way, on the chain at the seat it is made as and then on the
 /// holds its place meets, each hold that ended among them; the holds its place meets as they
 /// stand after, which alone decide whether a place is free (§8.1, step 4; §8.2); and what fell due
-/// on the taker's own facts, the chain and the holds of the place it holds itself, which is all a
-/// refused take carries: the place's other holds are what it acts on (§8.1, "Whose before what").
+/// on the taker's own facts, the chain and the holds of the place held as exactly what the take is
+/// made as, the seat it names or, naming none, its principal, which is all a refused take carries:
+/// the place's other holds, another seat's of the same principal among them, are what it acts on
+/// (§8.1, "Whose before what").
 ///
 /// # Errors
 ///

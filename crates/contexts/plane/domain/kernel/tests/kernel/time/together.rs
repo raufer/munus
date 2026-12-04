@@ -8,6 +8,7 @@ use munus_kernel::saying::cost::Cost;
 use munus_kernel::saying::on::Report;
 use munus_kernel::saying::parent::Said as Turned;
 use munus_kernel::saying::task::{self, Position};
+use munus_kernel::seats::take::Take;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{Amount, Digest, Effect, Fact, Id, Meter, Outcome, Time};
@@ -90,6 +91,85 @@ fn ends_from(world: &World, from: usize) -> Vec<(Said, Outcome, Vec<Effect>)> {
             )
         })
         .collect()
+}
+
+/// A take refused records the end of its author's own registration and gives back no task that
+/// another's hold of its place held: the task that hold's end returns is what the take acts on,
+/// left to the plane with the end (§8.1, "Whose before what").
+///
+/// Scenario: cy bound `review/space` as `agent/cy`, and took `task-1`, which ana sent there, under
+/// that binding, at 0; `agent` and `review` then each state a term of 5. At 5, when bo's
+/// registration and cy's binding have both run out, bo takes `review/space` as `agent/bo` (§3.3,
+/// rule 5; §8.1, step 4).
+///
+/// Expected behavior:
+/// - the take is refused `not_holder`, bo's registration having ended on its way;
+/// - the plane records the end of bo's registration alone, `expired` and due at 5;
+/// - `task-1` is still in cy's hand, taken on, under a binding still live.
+#[test]
+fn a_refused_take_gives_back_no_task_that_another_s_hold_of_its_place_held() {
+    let mut world = World::new(&AGENTS, &["cy"]);
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Send(send(&seat("review", "space"), Vec::new())),
+    );
+    world.must(
+        "cy",
+        Some(seat("agent", "cy")),
+        Stated::Take(Taking::Task(one())),
+    );
+    for role in ["agent", "review"] {
+        if let Some(role) = world.state.roles.get_mut(&name(role)) {
+            role.term = Some(Time(5));
+        }
+    }
+    let registration = live_hold(
+        &world,
+        &Holder::Principal(Principal(name("bo"))),
+        &seat("agent", "bo"),
+    );
+    let binding = live_hold(
+        &world,
+        &Holder::Seat(seat("agent", "cy")),
+        &seat("review", "space"),
+    );
+    world.now = Time(5);
+    let before = world.state.entries.len();
+
+    let came = world.act(
+        "bo",
+        Some(seat("agent", "bo")),
+        Stated::Take(Taking::Seat(Take {
+            seat: seat("review", "space"),
+            incarnation: None,
+        })),
+    );
+
+    assert!(
+        matches!(&came, Ok(Err(refusal)) if refusal.code == name("not_holder")),
+        "{came:?}"
+    );
+    assert_eq!(
+        ends_from(&world, before),
+        vec![(
+            bare("expired"),
+            Outcome::Applied { due: Time(5) },
+            vec![Effect::from(registration)]
+        )]
+    );
+    assert_eq!(
+        world.task(&one()).map(task::position),
+        Some(Position::Working)
+    );
+    assert_eq!(
+        live_hold(
+            &world,
+            &Holder::Seat(seat("agent", "cy")),
+            &seat("review", "space")
+        ),
+        binding
+    );
 }
 
 /// An act on a task whose hold ends on its way, refused, records the hold's end, its author's own
