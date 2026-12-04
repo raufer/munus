@@ -186,3 +186,70 @@ fn a_pass_names_every_read_it_can_at_once() {
         ]
     );
 }
+
+/// A task a hold's end returns in a pass expires in that pass from where the end left it, as it
+/// would in a pass after.
+///
+/// Scenario: under a lease of 10 that work breaks, ana and bo registered at 0; ana sent bo
+/// `task-1` with a deadline of 12 and bo took it, both at 0. In one space the courier passes at
+/// 13; in another, at 11 and then at 13 (§8.2, steps 1 and 4).
+///
+/// Expected behavior:
+/// - `task-1` is closed `expired` in both, and the same in both.
+#[test]
+fn a_task_a_hold_s_end_returns_expires_from_where_the_end_left_it() {
+    let mut once = leased(10, None, &["ana", "bo"]);
+    sent(&mut once, "bo", "x", 12, Vec::new());
+    once.must(
+        "bo",
+        Some(seat("agent", "bo")),
+        Stated::Take(Taking::Task(one())),
+    );
+    let mut twice = once.clone();
+    once.now = Time(13);
+    twice.now = Time(11);
+
+    once.react().expect("a pass built");
+    twice.react().expect("a pass built");
+    twice.now = Time(13);
+    twice.react().expect("a pass built");
+
+    assert!(
+        matches!(once.task(&one()), Some(Task::Closed(closed)) if closed.ending == Ending::Expired)
+    );
+    assert_eq!(once.task(&one()), twice.task(&one()));
+}
+
+/// Copies one send opened end in the order its entry names them, whatever the order of their
+/// ids.
+///
+/// Scenario: ana and bo bind `review/space`; ana sent bo eight tasks at 0, `task-1` to `task-8`,
+/// each with a deadline of 100; then cy sent `x` to `review/space` in two copies, `task-9` and
+/// `task-10`, with a deadline of 5, which the ids' order puts the other way about; the courier
+/// passes at 6 (§4.7; §8.2).
+///
+/// Expected behavior:
+/// - the pass ends `task-9` and then `task-10`, each `expired` due at 5.
+#[test]
+fn copies_one_send_opened_end_in_the_order_its_entry_names_them() {
+    let mut world = World::new(&AGENTS, &AGENTS[..2]);
+    for n in 1..=8 {
+        sent(&mut world, "bo", &format!("x{n}"), 100, Vec::new());
+    }
+    let mut copies = send(&crate::saying::acts::sets::review(), Vec::new());
+    copies.copies = 2;
+    copies.deadline = Some(Time(5));
+    world.must("cy", Some(seat("agent", "cy")), Stated::Send(copies));
+    let before = world.state.entries.len();
+    world.now = Time(6);
+
+    world.react().expect("a pass built");
+
+    assert_eq!(
+        ends(&world, before),
+        [
+            end("expired", 5, 6, &task(9)),
+            end("expired", 5, 6, &task(10))
+        ]
+    );
+}

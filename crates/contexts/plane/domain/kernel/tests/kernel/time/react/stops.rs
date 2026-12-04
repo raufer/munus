@@ -74,8 +74,9 @@ const fn kept(found: Task) -> Task {
 /// question on `task-1` waits since 0 for a reply by 3 (§5, step 3); `task-1` is a copy under a
 /// line (steps 5 and 6); `task-1` is gated at a cap (§6.7, step 7); ana's registration names a
 /// source (§5, step 1); a send of ana's that a charter's clause gates waits, past its expiry of 24
-/// hours (§5, step 2). And, in a space where cy sent `review/space` two copies under a line, the
-/// courier passes past their set's deadline of 1,000 (§4.7, step 5). What varies is the reaction.
+/// hours (§5, step 2). And, in a space where cy sent `review/space` two copies under a line, whose
+/// copies are then taken out of the state so that the set alone falls due, the courier passes past
+/// their set's deadline of 1,000 (§4.7, step 5). What varies is the reaction.
 ///
 /// Expected behavior:
 /// - each pass stops as not built, in words that name its step, and the ledger
@@ -92,7 +93,10 @@ fn each_reaction_a_pass_has_not_built_stops_it_whole_and_it_records_nothing() {
     let mut waits = send(&seat("agent", "bo"), Vec::new());
     waits.content = Digest("y".to_owned());
     gated.must("ana", Some(seat("agent", "ana")), Stated::Send(waits));
-    let set = under(ClosingRule::One, Rest::Cancel);
+    let mut set = under(ClosingRule::One, Rest::Cancel);
+    for copy in ["task-1", "task-2"] {
+        set.state.facts.remove(&Id(copy.to_owned()));
+    }
     let cases = [
         (sent(asked), "step 3"),
         (sent(copied), "steps 5 and 6"),
@@ -131,4 +135,34 @@ fn a_pass_with_nothing_due_asks_what_is_due_and_records_nothing() {
     assert_eq!(crate::talk::kinds(&rounds), ["Revision Due"]);
     assert_eq!(reacted, munus_kernel::shape::ask::Reacted::default());
     assert_eq!(world.state.entries.len(), before);
+}
+
+/// A fact answered as due that falls due at no time is a fault of the answers, not a reaction.
+///
+/// Scenario: the pass is decided at 5 on answers that give the revision and, as due, the role
+/// `agent`, which falls due at no time (§8.2).
+///
+/// Expected behavior:
+/// - the decision is a fault, in words that say the fact falls due at no time.
+#[test]
+fn a_fact_answered_as_due_that_falls_due_at_no_time_is_a_fault() {
+    use munus_kernel::react::React;
+    use munus_kernel::shape::ask::{Answers, decide, kind};
+    use munus_kernel::shape::ledger::{Bookmark, Generation, Revision};
+    let mut known = Answers::default();
+    known.put::<kind::Revision>(
+        (),
+        Bookmark {
+            generation: Generation(1),
+            revision: Revision(1),
+        },
+    );
+    known.put::<kind::Due>(Time(5), vec![Fact::Role(crate::talk::agent())]);
+
+    let decided = decide::<React>(&crate::talk::space(), Time(5), &known);
+
+    assert!(
+        matches!(&decided, Err(fault) if fault.0 == "a fact answered as due that falls due at no time"),
+        "{decided:?}"
+    );
 }
