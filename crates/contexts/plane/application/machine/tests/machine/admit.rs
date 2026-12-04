@@ -7,7 +7,7 @@ use kernel::acts::{Assigned, Stated};
 use kernel::project::{Seen, Thing};
 use kernel::saying::send::{Addressed, Send};
 use kernel::seats::offer::Assign;
-use kernel::shape::ledger::{Bookmark, Digest, Generation, Id, Revision, Space, Time};
+use kernel::shape::ledger::{Digest, Id, Revision, Space, Time};
 use kernel::shape::machine::Referred;
 use kernel::shape::parties::Author;
 use munus_machine::{Admission, Failed};
@@ -309,16 +309,16 @@ fn an_act_in_a_space_the_machine_does_not_serve_is_its_fault_and_writes_nothing(
     assert_eq!(opened(&next), Some(Referred::One(Id("task-1".to_owned()))));
 }
 
-/// A refused act on whose way something fell due commits what fell due, alone, and is counted:
-/// the plane's entries stay when the act is refused (§1.1, §8.1, step 4).
+/// A refused act is counted and commits nothing of what fell due on what it acts on: that is left
+/// to the plane's own step (§1.1, §8.1 "Whose before what", step 4).
 ///
 /// Scenario: `ana` sends `status?` to `agent/bo` with the deadline 60; at 61, `bo` takes the task.
 ///
 /// Expected behavior:
-/// - the take is refused `closed`, counted once, at the head after what fell due: revision 5;
-/// - the ledger's last entry, at 5, is the plane's `end` of the task, expired at its deadline.
+/// - the take is refused `closed` and counted once, committing nothing, so it names no bookmark;
+/// - the ledger is as it was before the take: no entry ends the task.
 #[test]
-fn a_refused_act_commits_what_fell_due_on_its_way() {
+fn a_refused_act_commits_nothing_of_what_fell_due_on_what_it_acts_on() {
     let mut world = seated("fell-due");
     let mut asked = send(agent("bo"), "status?");
     if let Stated::Send(sent) = &mut asked {
@@ -329,6 +329,7 @@ fn a_refused_act_commits_what_fell_due_on_its_way() {
         Ok(Admission::Landed { .. })
     ));
     world.at(61);
+    let before = world.ledger();
 
     let came = world.act("bo", Some(agent("bo")), take("task-1"));
 
@@ -344,21 +345,8 @@ fn a_refused_act_commits_what_fell_due_on_its_way() {
         verdict.act.err().map(|refusal| refusal.code.0),
         Some("closed".to_owned())
     );
-    assert_eq!(
-        (at, counted),
-        (
-            Some(Bookmark {
-                generation: Generation(1),
-                revision: Revision(5),
-            }),
-            1
-        )
-    );
-    let last = world
-        .ledger()
-        .pop()
-        .map(|entry| (entry.id.0, entry.revision.0));
-    assert_eq!(last, Some(("end:task-1/expired:1:1".to_owned(), 5)));
+    assert_eq!((at, counted), (None, 1));
+    assert_eq!(world.ledger(), before);
 }
 
 /// A refusal is counted under the act's author as the kernel names it, never under one the
