@@ -4743,6 +4743,13 @@
   }
  },
  {
+  "test": "tests/test_restores.py::test_an_act_a_restore_lost_made_again_under_its_id_is_a_new_act",
+  "status": "recorded",
+  "vectors": {
+   "test_restores__test_an_act_a_restore_lost_made_again_under_its_id_is_a_new_act": 15
+  }
+ },
+ {
   "test": "tests/test_restores.py::test_the_checker_catches_a_second_ending_within_one_generation",
   "status": "excluded",
   "reason": "runs with the switch `restore_advances_G` off"
@@ -5819,10 +5826,31 @@
   "reason": "changes the model's state directly (judged)"
  },
  {
+  "test": "tests/test_surface.py::test_a_take_in_its_principals_own_name_is_authored_by_the_seat_it_takes",
+  "status": "recorded",
+  "vectors": {
+   "test_surface__test_a_take_in_its_principals_own_name_is_authored_by_the_seat_it_takes": 8
+  }
+ },
+ {
   "test": "tests/test_surface.py::test_a_take_of_a_task_at_an_agents_own_seat_takes_nothing_on",
   "status": "recorded",
   "vectors": {
    "test_surface__test_a_take_of_a_task_at_an_agents_own_seat_takes_nothing_on": 6
+  }
+ },
+ {
+  "test": "tests/test_surface.py::test_an_act_retried_under_its_id_with_another_keyword_is_another_act",
+  "status": "recorded",
+  "vectors": {
+   "test_surface__test_an_act_retried_under_its_id_with_another_keyword_is_another_act": 8
+  }
+ },
+ {
+  "test": "tests/test_surface.py::test_an_attend_is_authored_by_the_seat_it_attends",
+  "status": "recorded",
+  "vectors": {
+   "test_surface__test_an_attend_is_authored_by_the_seat_it_attends": 11
   }
  },
  {
