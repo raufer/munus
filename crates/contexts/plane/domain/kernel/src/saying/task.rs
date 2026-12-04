@@ -18,7 +18,8 @@ pub const fn of(fact: &Fact) -> Option<&Task> {
         | Fact::Message(_)
         | Fact::Gated(_)
         | Fact::Offer(_)
-        | Fact::Set(_) => None,
+        | Fact::Set(_)
+        | Fact::Clause(_) => None,
     }
 }
 

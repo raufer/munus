@@ -276,7 +276,7 @@ fn time(mut space: Space, input: &Map<String, Value>) -> Built<(Space, Observati
     ))
 }
 
-/// The lines that stand in the vector's space: each line a send or an ask meets that the kit's
+/// The lines that stand in the vector's space: each line admission reads that the kit's
 /// settings leave, at its bound, as the replayer's driver gives the kernel its clauses, so that
 /// the kit's values have one spelling.
 fn standing(folded: &Kernel) -> Vec<Standing> {

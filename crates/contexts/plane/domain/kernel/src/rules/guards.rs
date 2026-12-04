@@ -4,11 +4,12 @@
 //! on a selection's size.
 //!
 //! A guard in force is a clause of the grammar named for it, which reads a line on its measure and
-//! has the grammar's effect; a guard whose line is set to none is no clause at all, and holds
-//! nothing. Of the guards a send meets at its admission, hops and repeats are built here: every
-//! other one with a line stops the send as not built. A send to a selection meets each guard once
-//! for each address, and the line on its size, which the kernel holds at the grammar's default as
-//! its own.
+//! has the grammar's effect, or the clause of the charter that the owner's limit put for it, which
+//! replaces the grammar's (§6.7: "sets another value"); a guard whose line is set to none is no
+//! clause at all, and holds nothing. Of the guards a send meets at its admission, hops and repeats
+//! are built here, and the rate, the burst and the limit for a pair in `rules::messages`: the caps
+//! with a line stop the send as not built. A send to a selection meets each guard once for each
+//! address, and the line on its size, a line like any other.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -124,6 +125,27 @@ impl Guard {
     }
 }
 
+/// Returns the name of each line of §6.7, in §6.7's order: the names an owner's limit may set.
+pub fn names() -> impl Iterator<Item = &'static str> {
+    NAMES.iter().map(|(_, name)| *name)
+}
+
+/// Returns each guard whose line an admission reads, in §6.7's order: those with a [`shape`], the
+/// lines a send, an ask or a selection meets. A line by the clock and the spend on wakes are left
+/// out. The machine reads an owner's clause for each, and the replayer starts a space with each
+/// line its settings give.
+pub fn read() -> impl Iterator<Item = Guard> {
+    NAMES
+        .iter()
+        .map(|(guard, _)| *guard)
+        .filter(|guard| shaped(*guard).is_some())
+}
+
+/// The most seats of a selection whose own reads a send names before it knows the rules: the
+/// grammar's line on a selection's size (§6.7, `selections`). A larger selection waits for the
+/// rules, so that one its line refuses costs no read for each of its seats.
+pub const READ_AHEAD: usize = 10_000;
+
 /// Returns the guards in force among `clauses` that a send to one seat meets, in admission's
 /// order; a guard it never meets at its admission, such as the line on a selection's size, or
 /// one that bounds wakes, is left out, and so is a clause that gates the act on an approval,
@@ -197,7 +219,8 @@ const fn shaped(guard: Guard) -> Option<(Shape, Effect)> {
 }
 
 /// Returns the shape of `bound`.
-const fn shape_of(bound: &Bound) -> Shape {
+#[must_use]
+pub const fn shape_of(bound: &Bound) -> Shape {
     match bound {
         Bound::Count(_) => Shape::Count,
         Bound::PerWindow {
@@ -209,65 +232,80 @@ const fn shape_of(bound: &Bound) -> Shape {
     }
 }
 
-/// Returns the line of `guard` in force among `clauses`: none where no clause names it, and else
-/// the line of the one clause of the grammar that does. A clause that gates the act on an
-/// approval is no line, whatever its name, as [`met`] leaves it out: `rules::gate` reads it (§5).
+/// Returns the line of `guard` in force among `clauses`: none where no clause names it; the line of
+/// the charter's clause where the owner set one, which replaces the grammar's (§6.7: "sets another
+/// value"), whichever comes first; and else the line of the grammar's clause. A clause that gates
+/// the act on an approval is no line, whatever its name, as [`met`] leaves it out: `rules::gate`
+/// reads it (§5).
+///
+/// Each clause named for the guard is read by its layer first, then by what it reads and its
+/// effect: a clause of the conventions or the commitments is not built, whatever it holds; an
+/// owner's clause that reads no line, or whose effect is not the grammar's, is an owner's statement
+/// of another kind than a line (§6.2), not built; a clause of the grammar so made, and a line of
+/// either layer whose bound has another shape than the guard's, are faults: the grammar's clauses
+/// are the text's, and an owner's line has its guard's shape when the act that sets it is admitted.
 ///
 /// # Errors
 ///
-/// [`Stop::Fault`] for a clause named for the guard that reads no line, whose bound has another
-/// shape than the guard's, or whose effect is not the grammar's (§6.7), and for a guard that no
-/// admission reads; [`Stop::NotBuilt`] for two clauses of one layer for the guard, and for a clause
-/// of a layer other than the grammar's, an owner's line among them.
+/// [`Stop::Fault`] for a clause of the grammar that reads no line or whose effect is not the
+/// grammar's (§6.7), for a line of another shape than the guard's, and for a guard that no admission
+/// reads; [`Stop::NotBuilt`] for a clause of the conventions or the commitments, for an owner's
+/// clause that reads no line or has another effect, and for two clauses of one layer for the guard.
 pub fn line(clauses: &[Clause], guard: Guard) -> Result<Option<&Line>, Stop> {
     let Some((held, effect)) = shaped(guard) else {
         return Err(Stop::Fault(Fault("a line no admission reads")));
     };
-    let mut found = None;
+    let (mut grammar, mut charter) = (None, None);
     for clause in clauses
         .iter()
         .filter(|clause| Guard::of(clause) == Some(guard))
-        .filter(|clause| !matches!(clause.effect, Effect::Gate(Gate::Approval(_))))
     {
-        let Reads::Line(line) = &clause.reads else {
-            return Err(Stop::Fault(Fault("a guard's clause that reads no line")));
+        match &clause.effect {
+            Effect::Gate(Gate::Approval(_)) => continue,
+            Effect::Gate(Gate::Cap) | Effect::Refuse => {}
+        }
+        let found = match clause.layer {
+            Layer::Grammar => &mut grammar,
+            Layer::Charter => &mut charter,
+            Layer::Conventions | Layer::Commitments => {
+                return Err(Stop::NotBuilt(NotBuilt(
+                    "a clause for a guard of §6.7 in the conventions or the commitments",
+                )));
+            }
         };
+        let owner = clause.layer == Layer::Charter;
+        let read = match &clause.reads {
+            Reads::Line(line) if clause.effect == effect => Ok(line),
+            Reads::Line(_) | Reads::Nothing if owner => Err(Stop::NotBuilt(NotBuilt(
+                "an owner's clause for a guard of §6.7 that is no line at the grammar's effect",
+            ))),
+            Reads::Nothing => Err(Stop::Fault(Fault("a guard's clause that reads no line"))),
+            Reads::Line(_) => Err(Stop::Fault(Fault(
+                "a guard's clause whose effect is not the grammar's",
+            ))),
+        };
+        let line = read?;
         if shape_of(&line.bound) != held {
             return Err(Stop::Fault(Fault(
                 "a guard's line of another shape than its own",
             )));
         }
-        if clause.effect != effect {
-            return Err(Stop::Fault(Fault(
-                "a guard's clause whose effect is not the grammar's",
-            )));
-        }
-        match clause.layer {
-            Layer::Grammar => {}
-            Layer::Charter | Layer::Conventions | Layer::Commitments => {
-                return Err(Stop::NotBuilt(NotBuilt(
-                    "an owner's line for a guard of §6.7",
-                )));
-            }
-        }
-        if found.is_some() {
+        if found.replace(line).is_some() {
             return Err(Stop::NotBuilt(NotBuilt(
                 "two lines of one layer for one guard",
             )));
         }
-        found = Some(line);
     }
-    Ok(found)
+    Ok(charter.or(grammar))
 }
 
-/// Returns the line of the guard on hops in force among `clauses`, as a count; none where it has
-/// no line.
+/// Returns the line of `guard` in force among `clauses`, as a count; none where it has no line.
 ///
 /// # Errors
 ///
-/// As [`line()`].
-pub fn hops(clauses: &[Clause]) -> Result<Option<u32>, Stop> {
-    match line(clauses, Guard::Hops)?.map(|line| &line.bound) {
+/// As [`line()`], and [`Stop::Fault`] for a bound that is no count.
+fn count(clauses: &[Clause], guard: Guard) -> Result<Option<u32>, Stop> {
+    match line(clauses, guard)?.map(|line| &line.bound) {
         None => Ok(None),
         Some(Bound::Count(count)) => Ok(Some(*count)),
         Some(
@@ -283,6 +321,26 @@ pub fn hops(clauses: &[Clause]) -> Result<Option<u32>, Stop> {
     }
 }
 
+/// Returns the line of the guard on hops in force among `clauses`, as a count; none where it has
+/// no line.
+///
+/// # Errors
+///
+/// As [`line()`].
+pub fn hops(clauses: &[Clause]) -> Result<Option<u32>, Stop> {
+    count(clauses, Guard::Hops)
+}
+
+/// Returns the line on a selection's size in force among `clauses`, as a count of seats; none
+/// where it has no line.
+///
+/// # Errors
+///
+/// As [`line()`].
+pub fn selections(clauses: &[Clause]) -> Result<Option<u32>, Stop> {
+    count(clauses, Guard::Selections)
+}
+
 /// Returns whether a task opened under `parent` is past the guard on hops at `line` (§6.7, §10): its
 /// depth, one more than its parent's, is more than the line. A task with no parent is never past
 /// it, whatever the line.
@@ -292,14 +350,12 @@ pub fn past_hops(parent: Option<&Task>, line: u32) -> bool {
 }
 
 /// Returns why a guard in force with a line stops a send to one seat as not built, or none for
-/// the guard on hops and the repeats guard, which are built.
+/// the guard on hops, the repeats guard and the guards on messages that count what is said, which
+/// are built.
 #[must_use]
 pub const fn not_built(guard: Guard) -> Option<NotBuilt> {
     match guard {
-        Guard::Hops | Guard::Repeats => None,
-        Guard::Rate => Some(NotBuilt("the rate, with a line")),
-        Guard::Burst => Some(NotBuilt("the burst, with a line")),
-        Guard::Pair => Some(NotBuilt("the limit for a pair, with a line")),
+        Guard::Hops | Guard::Repeats | Guard::Rate | Guard::Burst | Guard::Pair => None,
         Guard::Unattended | Guard::Gated | Guard::Share => {
             Some(NotBuilt("the caps on open tasks, with a line"))
         }
@@ -321,8 +377,9 @@ pub fn repeats() -> Measure {
     measure(Guard::Repeats)
 }
 
-/// The measure over live facts a guard counts in, by its name (§1.4, §6.7).
-fn measure(guard: Guard) -> Measure {
+/// The measure a guard counts in, by its name (§1.4, §6.7): over live facts for repeats and the
+/// caps, over a window for the guards on messages that count what is said.
+pub(crate) fn measure(guard: Guard) -> Measure {
     Measure {
         name: Name(guard.name().into()),
     }
@@ -403,13 +460,9 @@ pub const fn past(counted: i64) -> bool {
     counted > 0
 }
 
-/// How many seats one selection may name: the grammar's default line, which the kernel holds as
-/// its own (§6.7).
-pub const SELECTIONS: usize = 10_000;
-
-/// Returns whether a selection of `seats` is past the line on a selection's size, and so refused
-/// whole (§6.7).
+/// Returns whether a selection of `seats` is past the line on a selection's size at `line`, and so
+/// refused whole (§6.7).
 #[must_use]
-pub const fn past_selections(seats: usize) -> bool {
-    seats > SELECTIONS
+pub fn past_selections(seats: usize, line: u32) -> bool {
+    u32::try_from(seats).map_or(true, |seats| seats > line)
 }

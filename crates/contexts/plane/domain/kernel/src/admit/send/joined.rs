@@ -6,12 +6,12 @@
 //! task. A message that does not join opens a task of its own, as a send to one seat does.
 //!
 //! A joined message opens no task, so it reads no turn and no parent, and meets neither the
-//! repeats guard, nor the caps, nor the guard on hops; it counts against the rate, the burst and
-//! the limit for a pair, which stop it as not built where they have a line, as they stop every
-//! send. A budget on it is refused, since nothing carries one (§1.5). Its entry states `about`
-//! and names the task alone, as the table of entry forms has it, though it makes the message too
-//! (§1.1); it is made in no capacity, as it names none, and the take it lands first is made in
-//! the capacity of the task's seat. Its receipt refers to its message.
+//! repeats guard, nor the caps, nor the guard on hops; it counts once against the rate, the burst
+//! and the limit for a pair of the seat it is said as and its address, as any message does, and
+//! refuses as they refuse. A budget on it is refused, since nothing carries one (§1.5). Its entry
+//! states `about` and names the task alone, as the table of entry forms has it, though it makes
+//! the message too (§1.1); it is made in no capacity, as it names none, and the take it lands
+//! first is made in the capacity of the task's seat. Its receipt refers to its message.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -22,7 +22,8 @@ use crate::admit::entry::{missed, refused, stating};
 use crate::admit::nearest::nearest;
 use crate::admit::task::{self, On, Order};
 use crate::rules::gate;
-use crate::rules::guards::{self, Guard};
+use crate::rules::guards;
+use crate::rules::messages::{self, Sent};
 use crate::saying::{
     joined::{self, Side},
     on::Stands,
@@ -116,9 +117,15 @@ pub fn checks(
         )));
     }
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send))?;
+    let counting = Sent {
+        principal,
+        from: on.seat,
+        to: core::slice::from_ref(to),
+        reach: 1,
+    };
     for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
-        if let Some(why) = met(guard) {
-            return Err(Stop::NotBuilt(why));
+        if let Some(refusal) = super::on_messages(&counting, guard, rules, now, round)? {
+            return Ok(Some(on.fallen.carried(refusal)));
         }
     }
     if gate::waits(rules).map_err(Stop::NotBuilt)?.is_some() {
@@ -134,10 +141,14 @@ pub fn checks(
     let fallen = on.fallen.clone();
     let mut order = Order(on.fallen.after(*round.need::<kind::Revision>(())?));
     let joining = Joining { made, send, about };
-    let verdict = match side {
+    let counted = messages::counted(&counting);
+    let mut verdict = match side {
         Side::Sender => by_sender(&joining, on, &mut order, now, round)?,
         Side::Addressed => by_address(&joining, on, &mut order, now, round)?,
     };
+    if verdict.act.is_ok() {
+        verdict.measures = counted;
+    }
     Ok(Some(fallen.carried(verdict)))
 }
 
@@ -149,30 +160,6 @@ struct Joining<'a> {
     send: &'a Send,
     /// The task it is about.
     about: &'a Id,
-}
-
-/// Returns why a guard in force with a line stops a joined message as not built, or none where it
-/// does not meet it: a joined message opens no task, so neither the guard on hops, nor the repeats
-/// guard, nor the caps count or gate it; it counts against the rate, the burst and the limit for a
-/// pair as any message does (§4.3, §6.7).
-const fn met(guard: Guard) -> Option<NotBuilt> {
-    match guard {
-        Guard::Rate | Guard::Burst | Guard::Pair => guards::not_built(guard),
-        Guard::Hops
-        | Guard::Repeats
-        | Guard::Unattended
-        | Guard::Gated
-        | Guard::Share
-        | Guard::Selections
-        | Guard::Showings
-        | Guard::Releases
-        | Guard::Turns
-        | Guard::Unfetched
-        | Guard::Wakes
-        | Guard::Fold
-        | Guard::WakesShare
-        | Guard::SpendOnWakes => None,
-    }
 }
 
 /// Returns the verdict of a send to `to` about `about` where no task has that id, or none where it

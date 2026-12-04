@@ -15,6 +15,7 @@ use munus_kernel::shape::parties::Author;
 use munus_kernel::shape::rules::RolloutState;
 use munus_kernel::time::expiry;
 
+use crate::send::messages::said;
 use crate::talk::{converse, gated, kinds, line, name, principal, refusal, seat, sending};
 use crate::time::waits::{gated_world, gating, send};
 
@@ -32,7 +33,9 @@ use crate::time::waits::{gated_world, gating, send};
 /// - its verdict is whole: its entry at revision 6, `gated`, stating its address and
 ///   `[waits, approval]` and naming `gated-1`; the gated act waiting from 0, expiring 24 hours
 ///   after its admission and opening at its pass a task whose deadline is fourteen days from it;
-///   no message, no task, no head and no budget; the receipt `gated-1`, `gated`.
+///   no message, no task, no head and no budget; the receipt `gated-1`, `gated`;
+/// - it appends 1 to ana's group of the rate and of the burst, and 1 to the pair of `agent/ana`
+///   and `agent/bo`: a message counts when its act is admitted, gated or not (§6.7).
 #[test]
 fn a_send_that_a_charter_s_clause_gates_waits_as_a_gated_act_and_nothing_of_it_is_in_effect() {
     let world = gated_world(vec![line("repeats"), gating(&[])]);
@@ -77,7 +80,7 @@ fn a_send_that_a_charter_s_clause_gates_waits_as_a_gated_act_and_nothing_of_it_i
             act: Ok(entry),
             follows: Vec::new(),
             facts: vec![Fact::Gated(gated("gated-1"))],
-            measures: Vec::new(),
+            measures: said("ana", 1, &[("agent/ana", "agent/bo")]),
             budgets: Vec::new(),
             heads: Vec::new(),
             turns: Vec::new(),

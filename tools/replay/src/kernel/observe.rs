@@ -150,6 +150,7 @@ fn said(said: &Said) -> Value {
         Said::Digest(digest) => json!(digest.0),
         Said::Number(number) => json!(number),
         Said::Waits(waits) => gated::waits(waits),
+        Said::Lines(lines) => lines::written(lines),
     }
 }
 
@@ -187,7 +188,8 @@ fn kind_of(fact: &Fact, id: &kernel::shape::ledger::Id) -> Option<&'static str> 
         | Fact::Role(_)
         | Fact::Gated(_)
         | Fact::Offer(_)
-        | Fact::Set(_) => None,
+        | Fact::Set(_)
+        | Fact::Clause(_) => None,
     }
 }
 
@@ -382,6 +384,7 @@ const fn item(item: Item) -> &'static str {
 }
 
 mod gated;
+mod lines;
 pub mod reads;
 #[cfg(test)]
 mod tests;

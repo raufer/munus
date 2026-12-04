@@ -55,7 +55,8 @@ fn task(verdict: &Verdict) -> Task {
             | Fact::Message(_)
             | Fact::Gated(_)
             | Fact::Offer(_)
-            | Fact::Set(_) => None,
+            | Fact::Set(_)
+            | Fact::Clause(_) => None,
         })
         .unwrap()
 }

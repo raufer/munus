@@ -26,11 +26,11 @@ use munus_kernel::shape::turn::{Item, Served};
 
 use crate::saying::acts::{AGENTS, by, refusal};
 use crate::saying::world::{World, digest};
-use crate::talk::{kinds, made, name, scope, seat};
+use crate::talk::{kinds, line, made, name, scope, seat};
 
 /// A send of `x` to the selection of `seats`, under `line` where it states one, giving each task
 /// `budget` on `money` where it is above 0, under `turn`.
-fn selected(
+pub(crate) fn selected(
     seats: &[Seat],
     line: Option<ClosingRule>,
     budget: i64,
@@ -60,7 +60,7 @@ fn selected(
 }
 
 /// The agents' seats of `points`, in order.
-fn seats(points: &[&str]) -> Vec<Seat> {
+pub(crate) fn seats(points: &[&str]) -> Vec<Seat> {
     points.iter().map(|point| seat("agent", point)).collect()
 }
 
@@ -70,7 +70,7 @@ fn id(text: &str) -> Id {
 }
 
 /// The refusal of `code` under the guard `rule`, with no values.
-fn ruled(code: &str, rule: &str) -> Refusal {
+pub(crate) fn ruled(code: &str, rule: &str) -> Refusal {
     Refusal {
         code: name(code),
         rule: Some(name(rule)),
@@ -218,6 +218,37 @@ fn a_selection_its_shape_refuses_names_no_address_s_own_reads() {
     );
 }
 
+/// A selection of more seats than the grammar's line on its size names no address's own reads,
+/// while the rules are not known nor after: its rounds read no seat of it.
+///
+/// Scenario: in a space of the agents ana, bo, cy and di, under the grammar's line on a
+/// selection's size, the rounds of ana's send of `x` to a selection of 10,001 agents' seats,
+/// refused for its size (§4.7, §6.7; `guards::READ_AHEAD`).
+///
+/// Expected behavior:
+/// - its rounds are, by kind, `Principal`, then `Entry`, then `Chain`, `Role`, `Rules`,
+///   `Revision`, `Made` and `Made`, after which it is decided: no `Measure`, `Holders`, `Door` or
+///   `Digest` is named.
+#[test]
+fn a_selection_past_the_grammar_s_line_names_no_address_s_own_reads() {
+    let mut world = World::new(&AGENTS, &[]);
+    world.lines = vec![line("selections")];
+    let many: Vec<Seat> = (0..=10_000)
+        .map(|n| seat("agent", &format!("s{n}")))
+        .collect();
+
+    let rounds = world.rounds(
+        "ana",
+        Some(seat("agent", "ana")),
+        selected(&many, None, 0, None),
+    );
+
+    assert_eq!(
+        kinds(&rounds),
+        ["Principal", "Entry", "Chain Role Rules Revision Made Made"]
+    );
+}
+
 /// A selection of one seat opens one task, and what it opened records no outcome.
 ///
 /// Scenario: in a space of the agents ana, bo, cy and di, ana sends `x` to the selection of
@@ -289,10 +320,11 @@ fn a_selection_is_refused_at_the_first_address_whose_role_is_not_declared_before
 /// A selection's repeated seats come before its size, and its size before its line; the line on its
 /// size holds ten thousand seats and refuses one more.
 ///
-/// Scenario: in a space of the agents ana, bo, cy and di, ana sends `x` under the line `k_of_n(0)`
-/// to the selection of `agent/bo` twice; and to a selection of 10,001 agents' seats under the same
-/// line; apart, the line on a selection's size read at 10,000 and at 10,001 seats (§4.7; §6.7;
-/// §8.1, "a selection's repeated seats, then its size; ... then its line").
+/// Scenario: in a space of the agents ana, bo, cy and di, under the grammar's line on a selection's
+/// size, ana sends `x` under the line `k_of_n(0)` to the selection of `agent/bo` twice; and to a
+/// selection of 10,001 agents' seats under the same line; apart, the line on a selection's size
+/// read at 10,000 and at 10,001 seats (§4.7; §6.7; §8.1, "a selection's repeated seats, then its
+/// size; ... then its line").
 ///
 /// Expected behavior:
 /// - the seat named twice is refused `selection_repeats`, under no guard;
@@ -301,6 +333,7 @@ fn a_selection_is_refused_at_the_first_address_whose_role_is_not_declared_before
 #[test]
 fn a_selection_s_repeated_seats_come_before_its_size_and_its_size_before_its_line() {
     let mut world = World::new(&AGENTS, &[]);
+    world.lines = vec![line("selections")];
     let below = Some(ClosingRule::KOfN(0));
     let many: Vec<Seat> = (0..=10_000)
         .map(|n| seat("agent", &format!("s{n}")))
@@ -317,10 +350,47 @@ fn a_selection_s_repeated_seats_come_before_its_size_and_its_size_before_its_lin
     assert_eq!(past, Ok(Err(ruled("selection_cap", "selections"))));
     assert_eq!(
         (
-            guards::past_selections(10_000),
-            guards::past_selections(10_001)
+            guards::past_selections(10_000, 10_000),
+            guards::past_selections(10_001, 10_000)
         ),
         (false, true)
+    );
+}
+
+/// The line on a selection's size is the count of the rules' clause on `selections`: none with no
+/// such clause, and a selection is past it only by more seats than it counts.
+///
+/// Scenario: the line on a selection's size read from the grammar's clause, from a clause of the
+/// charter at 1 beside it, and from no clause; and seats against lines at their edges: 10,000 and
+/// 10,001 seats against 10,000, and the most seats a `usize` holds against the most a line counts
+/// (§4.7, §6.7).
+///
+/// Expected behavior:
+/// - the grammar's clause gives 10,000, the charter's beside it 1, and no clause none;
+/// - 10,000 seats are within a line of 10,000, 10,001 past it, and the most seats past the most a
+///   line counts.
+#[test]
+fn the_line_on_a_selection_s_size_is_the_count_of_the_rules_clause_on_selections() {
+    let charter = Clause {
+        layer: Layer::Charter,
+        ..crate::talk::lined("selections", rules::Bound::Count(1))
+    };
+
+    assert_eq!(
+        (
+            guards::selections(&[line("selections")]),
+            guards::selections(&[line("selections"), charter]),
+            guards::selections(&[line("hops")])
+        ),
+        (Ok(Some(10_000)), Ok(Some(1)), Ok(None))
+    );
+    assert_eq!(
+        (
+            guards::past_selections(10_000, 10_000),
+            guards::past_selections(10_001, 10_000),
+            guards::past_selections(usize::MAX, u32::MAX)
+        ),
+        (false, true, true)
     );
 }
 

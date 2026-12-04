@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The state of a space, folded from its verdicts and its signals: the ledger, each fact at its
 //! last value, the roles declared, what each seat's head has been served, each budget's numbers,
-//! what each measure over a window was appended, each signal's last value, and each turn.
+//! what each measure over a window was appended, each signal's last value, each turn, and each
+//! clause an act put.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
@@ -11,8 +12,9 @@ use crate::saying::task;
 use crate::shape::ask::{Heard, Verdict};
 use crate::shape::ledger::{
     Carried, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name, Signal, Signalled,
-    Time,
+    Time, Window,
 };
+use crate::shape::rules::{Clause, Scope};
 use crate::shape::seats::{Hold, Offer, Role, Seat};
 use crate::shape::turn::{Head, Served, Turn};
 
@@ -48,6 +50,8 @@ pub struct State {
     pub worked: BTreeMap<Id, Time>,
     /// Each offer that stands, its own key: whom it is to and what it is of (§3.3, rule 1).
     pub offers: BTreeSet<Offer>,
+    /// Each clause an act put, by its scope and its name: an owner's lines (§6.7).
+    pub clauses: BTreeMap<(Scope, Name), Clause>,
 }
 
 /// Returns `state` with `verdict` applied: every entry it appends, in the order of their
@@ -145,7 +149,8 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
 }
 
 /// Returns `state` with `fact` put at its value: a role by its name, a gated act by the id the
-/// plane made for it, an offer by whom it is to and what it is of, any other fact by its id.
+/// plane made for it, an offer by whom it is to and what it is of, a clause by its scope and its
+/// name, any other fact by its id.
 fn put(mut state: State, fact: &Fact) -> State {
     match fact {
         Fact::Role(role) => {
@@ -173,8 +178,34 @@ fn put(mut state: State, fact: &Fact) -> State {
                 .facts
                 .insert(crate::saying::set::id(set).clone(), fact.clone());
         }
+        Fact::Clause(clause) => {
+            state
+                .clauses
+                .insert((clause.scope.clone(), clause.name.clone()), clause.clone());
+        }
     }
     state
+}
+
+/// Returns the clauses that acts put in `scope`, in the order of their names (§6.1).
+pub fn clauses<'s>(state: &'s State, scope: &'s Scope) -> impl Iterator<Item = &'s Clause> {
+    state
+        .clauses
+        .iter()
+        .filter(move |((of, _), _)| of == scope)
+        .map(|(_, clause)| clause)
+}
+
+/// Returns one group of a measure over a window, read at a time, off what the state's verdicts
+/// appended to it: the sum of what the window holds (§1.4).
+#[must_use]
+pub fn summed(state: &State, key: &(Measure, Vec<Grouped>, Window, Time)) -> i64 {
+    let (measure, group, window, now) = key;
+    let rows = state
+        .measures
+        .get(&(measure.clone(), group.clone()))
+        .map_or(&[][..], Vec::as_slice);
+    crate::ledger::measure::summed(rows, *window, *now)
 }
 
 /// Returns a hold's id.

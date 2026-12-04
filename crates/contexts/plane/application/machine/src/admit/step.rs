@@ -125,12 +125,15 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     message,
                 })
             }
-            Fact::Role(_) | Fact::Message(_) | Fact::Gated(_) | Fact::Offer(_) | Fact::Set(_) => {
-                Ok(Alongside {
-                    role: None,
-                    message: None,
-                })
-            }
+            Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Gated(_)
+            | Fact::Offer(_)
+            | Fact::Set(_)
+            | Fact::Clause(_) => Ok(Alongside {
+                role: None,
+                message: None,
+            }),
         }
     }
 
