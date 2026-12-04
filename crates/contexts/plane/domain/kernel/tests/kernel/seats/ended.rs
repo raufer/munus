@@ -26,7 +26,7 @@ fn team() -> Role {
     declare::role(
         name("team"),
         &Declaration {
-            keys: false,
+            keys: Some(false),
             ..declaration()
         },
         principal("owner"),

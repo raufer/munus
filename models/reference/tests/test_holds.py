@@ -789,3 +789,46 @@ def test_a_plan_and_an_apply_are_refused_once_the_registration_they_are_made_und
     acts = {"plan": lambda: S.send(late, "p1", K1, [K2], "late", plan=True),
             "apply": lambda: S.apply(late, "p1", K1, plan["plan"])}
     assert refused_late(acts[act], registration) == ("not_holder", "lapsed", 30)
+
+
+# ---- a role declared again with keys is held in its principal's own name, its places as they were (§3.1, §3.2) ----
+def locks_declared_again_with_keys(delay):
+    w = S.space()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "lock", eligible="any", places=2, term=100, delay=delay)
+    for p in ("cy", "di"):
+        w, _ = S.take(w, p, "agent", p)
+    w, _ = S.take(w, "cy", "lock", "x", as_seat=("agent", "cy"))
+    w, _ = S.take(S.tick(w, 60), "di", "lock", "x", as_seat=("agent", "di"))
+    w = S.rule(w, "owner", "role", "lock", scope="key")
+    return S.tick(w, 60)
+
+
+def test_a_role_declared_again_with_keys_is_taken_in_its_principals_own_name():
+    """A role declared again with `scope="key"` has its seats as keys from then on: a principal takes one in its own
+    name, and every field the declaration leaves out stays as it was.
+
+    Scenario: `lock` declared with no keys, two places, a term of 100 and no delay; cy and di attend `agent/cy` and
+    `agent/di`, and bind `lock/x` as them at 0 and at 60. The owner then declares `lock` again with `scope="key"` and
+    nothing else, and at 120, when cy's binding has expired, cy takes `lock/x` in its own name (§3.1, §3.2, §3.3).
+
+    Expected behavior:
+    - the take is admitted: `lock`'s seats are keys now, and its two places stand, one free.
+    """
+    w, hold = S.take(locks_declared_again_with_keys(0), "cy", "lock", "x")
+    assert S.read(w, {"hold": hold})["live"]
+
+
+def test_a_role_declared_again_with_keys_keeps_the_delay_that_holds_a_place():
+    """A role declared again with `scope="key"` keeps the delay it was declared with, so a place that ended stays
+    unavailable through it.
+
+    Scenario: as the test above, with a delay of 50: at 120 cy's binding has expired at 100, and its place is kept
+    until 150, and di's binding holds the other place (§3.1, §3.2, §3.3).
+
+    Expected behavior:
+    - cy's take in its own name is refused `full`, and not `not_eligible`: its seats are keys, and both places are held.
+    """
+    with pytest.raises(Refused) as r:
+        S.take(locks_declared_again_with_keys(50), "cy", "lock", "x")
+    assert r.value.code == "full"

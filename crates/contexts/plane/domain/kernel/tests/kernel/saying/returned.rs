@@ -25,7 +25,7 @@ use crate::talk::{declaration, name, seat};
 fn held(term: Option<Time>) -> (World, Id) {
     let mut world = World::default();
     let mut review = declaration();
-    review.keys = false;
+    review.keys = Some(false);
     review.eligible = Some(Eligible::Any);
     review.term = term;
     for (role, declared) in [("agent", declaration()), ("review", review)] {
