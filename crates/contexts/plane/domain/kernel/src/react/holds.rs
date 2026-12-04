@@ -40,11 +40,16 @@ pub fn stops(lives: &[&Live]) -> Result<(), Stop> {
 }
 
 /// Returns what fell due after `fallen` on the live holds `lives`, each by `due::fallen` in the
-/// order of the takes that began them, its entries taking the places after `at` (§8.2).
+/// order of the takes that began them, its entries taking the places after `at` (§8.2). A take's
+/// revision alone orders them as its bookmark would: a space's revisions rise across its
+/// generations, each entry of its ledger keyed by its revision alone, and a later generation
+/// begins past the revisions the ledger holds, so of two holds of one ledger the one taken at the
+/// lesser revision was taken first, whatever their generations.
 ///
 /// # Errors
 ///
-/// As `due::fallen`; and [`Stop::Fault`] for a hold whose role is not declared.
+/// As `due::fallen`; and [`Stop::Fault`] for a hold whose role is not declared, and for one whose
+/// role has neither a lease nor a term, which falls due at no time.
 pub fn ended(
     mut lives: Vec<&Live>,
     mut fallen: Fallen,
@@ -55,6 +60,9 @@ pub fn ended(
     lives.sort_by_key(|live| live.taken);
     for live in lives {
         let role = due::declared(live, "a hold whose role is not declared", round)?;
+        if crate::seats::read::due(role, live).is_none() {
+            return Err(super::no_time());
+        }
         let held = [Hold::Live(live.clone())];
         fallen = due::fallen(role, &held, fallen, at, now, round)?;
     }

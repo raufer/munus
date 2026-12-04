@@ -69,20 +69,17 @@ impl Decider for React {
         for fact in due {
             match fact {
                 Fact::Hold(Hold::Live(live)) => lives.push(live),
-                Fact::Task(found) => owed.push(found),
-                Fact::Gated(Gated::Waiting(_)) => return Err(tasks::not_built(tasks::EXPIRY)),
-                Fact::Set(Set::Open(_)) => return Err(tasks::not_built(tasks::SETS)),
-                Fact::Hold(Hold::Ended(_))
+                Fact::Task(crate::shape::task::Task::Closed(_))
+                | Fact::Hold(Hold::Ended(_))
                 | Fact::Gated(Gated::Passed(_) | Gated::Ended(_))
                 | Fact::Set(Set::Closed(_))
                 | Fact::Role(_)
                 | Fact::Message(_)
                 | Fact::Offer(_)
-                | Fact::Clause(_) => {
-                    return Err(Stop::Fault(Fault(
-                        "a fact answered as due that falls due at no time",
-                    )));
-                }
+                | Fact::Clause(_) => return Err(no_time()),
+                Fact::Task(found) => owed.push(found),
+                Fact::Gated(Gated::Waiting(_)) => return Err(tasks::not_built(tasks::EXPIRY)),
+                Fact::Set(Set::Open(_)) => return Err(tasks::not_built(tasks::SETS)),
             }
         }
         holds::stops(&lives)?;
@@ -91,4 +88,10 @@ impl Decider for React {
         let fallen = tasks::expired(&owed, fallen, at, now, round)?;
         Ok(fallen.reacted())
     }
+}
+
+/// The fault of a fact answered as due that falls due at no time: a closed task, an ended hold, a
+/// live hold whose role has neither a lease nor a term, and any fact of a kind that is never due.
+pub(crate) const fn no_time() -> Stop {
+    Stop::Fault(Fault("a fact answered as due that falls due at no time"))
 }

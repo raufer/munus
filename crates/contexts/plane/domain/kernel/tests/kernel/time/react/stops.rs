@@ -24,7 +24,8 @@ fn sent(change: fn(Task) -> Task) -> World {
     stated.deadline = Some(Time(5));
     world.must("ana", Some(seat("agent", "ana")), Stated::Send(stated));
     let found = world.task(&one()).cloned().expect("task-1");
-    world.state.facts.insert(one(), Fact::Task(change(found)));
+    let facts = [Fact::Task(change(found))];
+    world.state = munus_kernel::ledger::state::stated(std::mem::take(&mut world.state), &facts);
     world
 }
 
@@ -137,32 +138,59 @@ fn a_pass_with_nothing_due_asks_what_is_due_and_records_nothing() {
     assert_eq!(world.state.entries.len(), before);
 }
 
-/// A fact answered as due that falls due at no time is a fault of the answers, not a reaction.
+/// A fact answered as due that falls due at no time is a fault of the answers, not a reaction:
+/// a fact of a kind that is never due, a closed task, and a live hold whose role has neither a
+/// lease nor a term.
 ///
-/// Scenario: the pass is decided at 5 on answers that give the revision and, as due, the role
-/// `agent`, which falls due at no time (§8.2).
+/// Scenario: the pass is decided at 5 on answers that give the revision, the role `agent`, which
+/// has neither a lease nor a term, and, as due, in turn: the role itself; `task-1`, which ana sent
+/// bo and then canceled; and ana's live registration of `agent/ana` (§8.2).
 ///
 /// Expected behavior:
-/// - the decision is a fault, in words that say the fact falls due at no time.
+/// - each decision is a fault, in words that say the fact falls due at no time.
 #[test]
 fn a_fact_answered_as_due_that_falls_due_at_no_time_is_a_fault() {
+    use munus_kernel::acts::Canceling;
     use munus_kernel::react::React;
     use munus_kernel::shape::ask::{Answers, decide, kind};
     use munus_kernel::shape::ledger::{Bookmark, Generation, Revision};
-    let mut known = Answers::default();
-    known.put::<kind::Revision>(
-        (),
-        Bookmark {
-            generation: Generation(1),
-            revision: Revision(1),
-        },
+    let mut canceled = sent(kept);
+    canceled.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Cancel(Canceling::Task(one())),
     );
-    known.put::<kind::Due>(Time(5), vec![Fact::Role(crate::talk::agent())]);
+    let closed = canceled.task(&one()).cloned().expect("task-1");
+    let live = crate::talk::registration("ana", &seat("agent", "ana"), 1);
+    let agent = crate::talk::agent();
+    assert!(matches!(closed, Task::Closed(_)), "{closed:?}");
+    assert_eq!(munus_kernel::seats::read::due(&agent, &live), None);
 
-    let decided = decide::<React>(&crate::talk::space(), Time(5), &known);
+    let decided: Vec<_> = [
+        Fact::Role(agent.clone()),
+        Fact::Task(closed),
+        Fact::Hold(Hold::Live(live)),
+    ]
+    .into_iter()
+    .map(|due| {
+        let mut known = Answers::default();
+        known.put::<kind::Revision>(
+            (),
+            Bookmark {
+                generation: Generation(1),
+                revision: Revision(1),
+            },
+        );
+        known.put::<kind::Role>(crate::talk::name("agent"), Some(agent.clone()));
+        known.put::<kind::Due>(Time(5), vec![due]);
+        decide::<React>(&crate::talk::space(), Time(5), &known)
+    })
+    .collect();
 
     assert!(
-        matches!(&decided, Err(fault) if fault.0 == "a fact answered as due that falls due at no time"),
+        decided.iter().all(
+            |decided| matches!(decided, Err(fault) if fault.0 == "a fact answered as due that falls due at no time")
+        ),
         "{decided:?}"
     );
 }

@@ -187,6 +187,61 @@ def test_a_principals_take_of_its_seat_with_no_incarnation_is_still_a_new_start(
     assert w.bindings[reg]["gen"] == gen + 1
 
 
+# ---- a change to a role moves when its live holds fall due, so the courier ends them by the role as it now stands (§3.3, §8.2) ----
+def test_a_lease_shortened_by_an_amendment_ends_a_live_hold_at_the_courier_by_the_new_lease():
+    """A lease shortened by an amendment ends a live hold at the courier by the new lease, not the old one.
+
+    Scenario: `edit` is declared with two places and a lease of 20 that a heartbeat keeps; p1 and p2 each take `edit/a`
+    as their seats at 0; at 1 the owner amends `edit` to a lease of 5; at 4 p2's heartbeat names its hold; the courier
+    passes at 7, and again at once.
+
+    Expected behavior:
+    - after the first pass p1's hold has ended, lapsed, at 5, and p2's, whose heartbeat broke its silence, is live;
+    - the second pass changes nothing.
+    """
+    w = fleet()
+    w = S.rule(w, "owner", "role", "edit", eligible="any", places=2, lease=20, keepalive=True)
+    w, c1 = S.take(w, "p1", "edit", "a", as_seat=K1)
+    w, c2 = S.take(w, "p2", "edit", "a", as_seat=K2)
+    w = S.tick(w, 1)
+    w = S.rule(w, "owner", "role", "edit", lease=5)
+    w = S.tick(w, 3)
+    w = S.heartbeat(w, "p2", c2)
+    w = S.tick(w, 3)
+    w = S.courier(w)
+    after = w.clone()
+    w = S.courier(w)
+    assert (w.bindings[c1]["live"], w.bindings[c1]["how"], w.bindings[c1]["ended_at"]) == (False, "lapsed", 5)
+    assert w.bindings[c2]["live"]
+    assert w.bindings == after.bindings and check(w) == []
+
+
+def test_a_term_added_by_an_amendment_ends_a_live_hold_at_the_courier():
+    """A term added by an amendment to a role with none ends a live hold at the courier once it has run.
+
+    Scenario: `edit` is declared with two places and neither a lease nor a term; p1 takes `edit/a` as its seat at 0; at
+    1 the owner amends `edit` to a term of 5; at 3 p2 takes `edit/a` as its seat; the courier passes at 7, and again at
+    once.
+
+    Expected behavior:
+    - after the first pass p1's hold has ended at its term, at 5, and p2's, whose term runs to 8, is live;
+    - the second pass changes nothing.
+    """
+    w = fleet()
+    w = S.rule(w, "owner", "role", "edit", eligible="any", places=2, lease=None)
+    w, c1 = S.take(w, "p1", "edit", "a", as_seat=K1)
+    w = S.tick(w, 1)
+    w = S.rule(w, "owner", "role", "edit", term=5)
+    w = S.tick(w, 2)
+    w, c2 = S.take(w, "p2", "edit", "a", as_seat=K2)
+    w = S.tick(w, 4)
+    w = S.courier(w)
+    after = w.clone()
+    w = S.courier(w)
+    assert (w.bindings[c1]["live"], w.bindings[c1]["ended_at"]) == (False, 5)
+    assert w.bindings[c2]["live"]
+    assert w.bindings == after.bindings and check(w) == []
+
 # ---- a change to a role revokes nobody; where `places` shrinks, takes are refused until the count is within it (§3.3) ----
 def test_a_role_whose_places_shrink_keeps_its_holders_and_refuses_takes_until_the_count_is_within_it():
     w = fleet()

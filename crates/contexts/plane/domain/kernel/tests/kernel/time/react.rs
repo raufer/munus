@@ -122,3 +122,68 @@ fn what_falls_due_by_a_time_is_each_fact_whose_due_time_has_come_by_it() {
 
     assert_eq!(due, [vec![], held, sent.clone(), sent]);
 }
+
+/// What falls due by a time is each fact by the due time the step that last put it keyed, as a
+/// store keeps it: a role changed by a step that puts none of its holds leaves each due when it
+/// was, and an amendment of the role, which puts each live hold again, moves it.
+///
+/// Scenario: under a lease of 10, ana and bo registered at 0. In one copy of the state, a step
+/// puts `agent` with a lease of 3 and nothing else; in another, the owner amends `agent` to a
+/// lease of 3 (§3.3; §8.2).
+///
+/// Expected behavior:
+/// - after the step that puts the role alone, nothing falls due by 5;
+/// - after the amendment, both registrations fall due by 5.
+#[test]
+fn what_falls_due_is_what_the_step_that_last_put_each_fact_keyed() {
+    use munus_kernel::ledger::state::{due, stated};
+    use munus_kernel::shape::ledger::Fact;
+    let world = leased(10, None, &["ana", "bo"]);
+    let mut shorter = world
+        .state
+        .roles
+        .get(&name("agent"))
+        .cloned()
+        .expect("agent");
+    shorter.lease = Some(Lease {
+        silence: Time(3),
+        breaks: Breaks::Work,
+    });
+    let role_alone = stated(world.state.clone(), &[Fact::Role(shorter)]);
+    let mut amended = world;
+    let mut agent = declaration();
+    agent.lease = Some(Lease {
+        silence: Time(3),
+        breaks: Breaks::Work,
+    });
+    agent.keepalive = Some(false);
+    amended.must(
+        "owner",
+        None,
+        Stated::Rule(Rule::Role {
+            name: name("agent"),
+            declaration: agent,
+        }),
+    );
+    let held: Vec<Id> = ["ana", "bo"]
+        .iter()
+        .map(|who| registration(&amended, who))
+        .collect();
+
+    let ids = |facts: Vec<Fact>| -> Vec<Id> {
+        let mut ids: Vec<Id> = (facts.iter())
+            .filter_map(crate::saying::world::facts::as_hold)
+            .map(|hold| match hold {
+                Hold::Live(live) => live.id.clone(),
+                Hold::Ended(ended) => ended.id.clone(),
+            })
+            .collect();
+        ids.sort();
+        ids
+    };
+    let mut sorted = held;
+    sorted.sort();
+
+    assert_eq!(due(&role_alone, Time(5)), Vec::<Fact>::new());
+    assert_eq!(ids(due(&amended.state, Time(5))), sorted);
+}
