@@ -12,7 +12,7 @@ use crate::saying::task;
 use crate::shape::ask::{Heard, Verdict};
 use crate::shape::ledger::{
     Carried, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name, Signal, Signalled,
-    Time,
+    Time, Window,
 };
 use crate::shape::rules::{Clause, Scope};
 use crate::shape::seats::{Hold, Offer, Role, Seat};
@@ -194,6 +194,18 @@ pub fn clauses<'s>(state: &'s State, scope: &'s Scope) -> impl Iterator<Item = &
         .iter()
         .filter(move |((of, _), _)| of == scope)
         .map(|(_, clause)| clause)
+}
+
+/// Returns one group of a measure over a window, read at a time, off what the state's verdicts
+/// appended to it: the sum of what the window holds (§1.4).
+#[must_use]
+pub fn summed(state: &State, key: &(Measure, Vec<Grouped>, Window, Time)) -> i64 {
+    let (measure, group, window, now) = key;
+    let rows = state
+        .measures
+        .get(&(measure.clone(), group.clone()))
+        .map_or(&[][..], Vec::as_slice);
+    crate::ledger::measure::summed(rows, *window, *now)
 }
 
 /// Returns a hold's id.

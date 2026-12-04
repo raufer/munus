@@ -12,7 +12,8 @@ use crate::admit::due;
 use crate::admit::entry::{refused, stating};
 use crate::admit::task::{self, Order, fallen};
 use crate::parties::acting::Attending;
-use crate::rules::guards::{self, Guard};
+use crate::rules::guards;
+use crate::rules::messages::{self, Sent};
 use crate::saying::amend::{self, Amend, Amended};
 use crate::saying::custody;
 use crate::saying::send::{self, Saying};
@@ -262,13 +263,13 @@ pub fn cancel(
 
 /// Makes an `amend` of a task's deadline by its sender and returns its verdict (§4.2, §7): the
 /// same deadline changes nothing and is refused `no_change`; it leaves a message about the task
-/// to its address; a later deadline holds at once under a new generation, and an earlier one is
-/// an offer to its custodian.
+/// to its address, which meets the rate, the burst and the limit for a pair of its sender's seat
+/// and that address, and counts once against each (§6.7); a later deadline holds at once under a
+/// new generation, and an earlier one is an offer to its custodian.
 ///
 /// # Errors
 ///
-/// As [`cancel`]; and [`Stop::NotBuilt`] for a guard on messages in force, which the message it
-/// leaves would meet.
+/// As [`cancel`]; and as the guards on messages for their lines and their sums.
 pub fn amend(
     made: &Made,
     amend: &Amend,
@@ -285,13 +286,19 @@ pub fn amend(
         return Ok(refused("no_change", None));
     };
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send))?;
+    let counting = Sent {
+        principal,
+        from: found.seat,
+        to: core::slice::from_ref(read::to(&found.task)),
+        reach: 1,
+    };
     for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
-        if matches!(guard, Guard::Rate | Guard::Burst | Guard::Pair) {
-            return Err(Stop::NotBuilt(NotBuilt(
-                "the guards on messages, which the message an amendment leaves meets",
-            )));
+        if let Some(refusal) = crate::admit::send::on_messages(&counting, guard, rules, now, round)?
+        {
+            return Ok(refusal);
         }
     }
+    let counted = messages::counted(&counting);
     let message_id = round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone();
     let mut order = Order(*round.need::<kind::Revision>(())?);
     let entry = stating(
@@ -314,12 +321,14 @@ pub fn amend(
         Amended::AtOnce => amend::holding(found.task.clone(), amend.deadline),
         Amended::Offer => amend::offered(found.task.clone(), amend.deadline),
     };
-    Ok(crate::admit::entry::admitted(
+    let mut verdict = crate::admit::entry::admitted(
         entry,
         vec![Fact::Task(amended), Fact::Message(message)],
         Vec::new(),
         None,
-    ))
+    );
+    verdict.measures = counted;
+    Ok(verdict)
 }
 
 /// Names every read a redrive needs once its id is looked up: the chain at the seat it is made

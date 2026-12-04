@@ -26,6 +26,7 @@ use crate::parties::acting::Attending;
 use crate::parties::capacity::InCapacity;
 use crate::rules::gate;
 use crate::rules::guards::{self, Guard};
+use crate::rules::messages::{self, Sent};
 use crate::saying::ask::{self, Ask, Member, Opening};
 use crate::saying::send::{self, Saying};
 use crate::saying::{selection, task};
@@ -87,9 +88,8 @@ fn looked_up(to: &Seat, members: &[Member], round: &mut Round<'_>) {
 /// # Errors
 ///
 /// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for an ask in a
-/// capacity it names, for each guard in force with a line, for a rule that may match it or gates
-/// it, and for what falls due on its way that is not built; [`Stop::Fault`] for a parent its turn
-/// fetched that the store does not hold.
+/// capacity it names, for a rule that may match it or gates it, and for what falls due on its way
+/// that is not built; [`Stop::Fault`] for a parent its turn fetched that the store does not hold.
 pub fn checks(
     made: &Made,
     ask: &Ask,
@@ -129,15 +129,22 @@ pub fn checks(
         Err(refusal) => return Ok(fallen.carried(refusal)),
     };
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Ask))?;
-    if let Some(refusal) = guarded(rules, parent)? {
+    let counting = Sent {
+        principal: attending.principal(),
+        from: attending.seat(),
+        to: core::slice::from_ref(&ask.to),
+        reach: u32::try_from(expected.len()).unwrap_or(u32::MAX),
+    };
+    if let Some(refusal) = guarded(rules, parent, &counting, now, round)? {
         return Ok(fallen.carried(refusal));
     }
+    let counted = messages::counted(&counting);
     let parent = parent.map(|parent| task::id(parent).clone());
     if !ask.budget.is_empty() {
         return Ok(fallen.carried(refused("budget_without_task", None)));
     }
     let members = (expected, escalation, parent);
-    let verdict = opened(
+    let mut verdict = opened(
         made,
         ask,
         &attending,
@@ -146,6 +153,7 @@ pub fn checks(
         now,
         round,
     )?;
+    verdict.measures = counted;
     Ok(fallen.carried(verdict))
 }
 
@@ -213,28 +221,32 @@ fn opened(
 /// The guards an ask meets (§6.7): the guard on hops, and the guards on messages but repeats.
 const MET: [Guard; 4] = [Guard::Hops, Guard::Rate, Guard::Burst, Guard::Pair];
 
-/// Holds an ask under `parent` to the rules in force (§6.7, §8.1): it meets the guard on hops,
-/// refused `hops` where the task it would open under its parent is past the line, then the rate,
-/// the burst and the limit for a pair, none of them built with a line; neither repeats nor a cap,
-/// since it opens no task. Returns its refusal, or none.
+/// Holds an ask under `parent`, or an addition to one, said as `sent`, to the rules in force at
+/// `now` (§6.7, §8.1): it meets the guard on hops, refused `hops` where the task it would open
+/// under its parent is past the line, then the rate, the burst and the limit for a pair; neither
+/// repeats nor a cap, since it opens no task. Returns its refusal, or none.
 ///
 /// # Errors
 ///
-/// [`Stop::NotBuilt`] for a guard on messages it meets with a line, a rule that may match it, and a
-/// rule that gates it; as `guards::line` for the line on hops.
-pub fn guarded(rules: &[Clause], parent: Option<&Task>) -> Result<Option<Verdict>, Stop> {
+/// [`Stop::NotBuilt`] for a rule that may match it, and a rule that gates it; as `guards::line` for
+/// a guard's line; [`Stop::Ask`] where a sum it rests on is not known.
+pub fn guarded(
+    rules: &[Clause],
+    parent: Option<&Task>,
+    counting: &Sent<'_>,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Option<Verdict>, Stop> {
     for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
         if guard == Guard::Hops
             && let Some(refusal) = super::hops(rules, parent)?
         {
             return Ok(Some(refusal));
         }
-        if let Some(why) = MET
-            .contains(&guard)
-            .then(|| guards::not_built(guard))
-            .flatten()
+        if MET.contains(&guard)
+            && let Some(refusal) = super::on_messages(counting, guard, rules, now, round)?
         {
-            return Err(Stop::NotBuilt(why));
+            return Ok(Some(refusal));
         }
     }
     if gate::waits(rules).map_err(Stop::NotBuilt)?.is_some() {

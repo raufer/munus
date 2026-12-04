@@ -6,7 +6,7 @@
 
 use kernel::shape::act::{Act, Gated};
 use kernel::shape::ask::{Answers, kind};
-use kernel::shape::ledger::{ Id};
+use kernel::shape::ledger::Id;
 use kernel::shape::rules::{Gate, Scope};
 
 use crate::kernel::Kernel;

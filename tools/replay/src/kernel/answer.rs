@@ -22,7 +22,7 @@ use kernel::seats::region::{covers, overlaps};
 use kernel::shape::act::Act;
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{
-    Bookmark, Entry, Generation, Grouped, Id, Measure, Name, Revision, Time, Window,
+    Bookmark, Entry, Generation, Grouped, Id, Measure, Name, Revision, Time,
 };
 use kernel::shape::parties::{Attributes, Author, Capacity, Chain, Principal};
 use kernel::shape::rules::Scope;
@@ -143,7 +143,9 @@ fn answered(
         Question::Measure(key) => measured(space, question, key, into)?,
         Question::Without(key) => without(space, question, key, into)?,
         Question::Gated(id) => into.put::<kind::Gated>(id.clone(), gated::found(space, id)),
-        Question::Sum(key) => into.put::<kind::Sum>(key.clone(), summed(space, key)),
+        Question::Sum(key) => {
+            into.put::<kind::Sum>(key.clone(), ledger::state::summed(&space.state, key));
+        }
         Question::Budget(key) => {
             into.put::<kind::Budget>(key.clone(), state.budgets.get(key).cloned());
         }
@@ -234,18 +236,6 @@ fn recorded(
 /// The principal that holds a scope's `owner` seat: the space's owner, named when it was made.
 fn owner(space: &Kernel, scope: &Scope) -> Option<Principal> {
     (*scope == Scope::Space(space.start.space.clone())).then(|| space.start.owner.clone())
-}
-
-/// One group of a measure over a window, read at a time: the sum the kernel reads off what the
-/// state's verdicts appended to it.
-fn summed(space: &Kernel, key: &(Measure, Vec<Grouped>, Window, Time)) -> i64 {
-    let (measure, group, window, now) = key;
-    let rows = space
-        .state
-        .measures
-        .get(&(measure.clone(), group.clone()))
-        .map_or(&[][..], Vec::as_slice);
-    ledger::measure::summed(rows, *window, *now)
 }
 
 /// The chain of holds `principal` acts under as `seat`, in `capacity`: its registration of the
