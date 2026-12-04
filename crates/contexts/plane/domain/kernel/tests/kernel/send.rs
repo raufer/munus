@@ -26,6 +26,7 @@ use crate::talk::{
 mod ask;
 mod budget;
 mod copies;
+mod hops;
 mod selection;
 
 /// ana's send to bo, under the id `s1`.

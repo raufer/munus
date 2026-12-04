@@ -9,6 +9,9 @@ use kernel::shape::ledger::{Bookmark, Measure, Name, Space, Window};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::{Bound, Clause, Effect, Layer, Line, Modal, Reads, RolloutState, Scope};
 
+#[cfg(test)]
+mod tests;
+
 /// The machine: it admits an act through a store ([`Machine::admit`]) and reads as a reader
 /// ([`Machine::read`]), and decides nothing of its own. It holds no clock: its time is the
 /// store's (`store::Ledger::time`; §1.1).
