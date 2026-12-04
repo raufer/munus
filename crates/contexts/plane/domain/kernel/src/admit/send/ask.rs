@@ -225,9 +225,9 @@ const MET: [Guard; 4] = [Guard::Hops, Guard::Rate, Guard::Burst, Guard::Pair];
 pub fn guarded(rules: &[Clause], parent: Option<&Task>) -> Result<Option<Verdict>, Stop> {
     for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
         if guard == Guard::Hops
-            && guards::hops(rules)?.is_some_and(|line| guards::past_hops(parent, line))
+            && let Some(refusal) = super::hops(rules, parent)?
         {
-            return Ok(Some(refused("hops", Some(Guard::Hops.name()))));
+            return Ok(Some(refusal));
         }
         if let Some(why) = MET
             .contains(&guard)

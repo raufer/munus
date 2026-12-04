@@ -263,7 +263,7 @@ pub fn line(clauses: &[Clause], guard: Guard) -> Result<Option<&Line>, Stop> {
 ///
 /// # Errors
 ///
-/// As [`line`].
+/// As [`line()`].
 pub fn hops(clauses: &[Clause]) -> Result<Option<u32>, Stop> {
     match line(clauses, Guard::Hops)?.map(|line| &line.bound) {
         None => Ok(None),

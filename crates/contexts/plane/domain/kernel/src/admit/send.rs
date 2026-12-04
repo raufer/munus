@@ -321,15 +321,28 @@ fn guarded(
             return Err(Stop::NotBuilt(why));
         }
         if guard == Guard::Hops
-            && guards::hops(rules)?.is_some_and(|line| guards::past_hops(parent, line))
+            && let Some(refusal) = hops(rules, parent)?
         {
-            return Ok(Some(refused("hops", Some(Guard::Hops.name()))));
+            return Ok(Some(refusal));
         }
         if guard == Guard::Repeats && repeated(seat, send, now, round)? {
             return Ok(Some(refused("repeat", Some(Guard::Repeats.name()))));
         }
     }
     Ok(None)
+}
+
+/// Returns the refusal `hops`, under the guard `hops`, of a send or an ask whose task, opened under
+/// `parent`, is past the line on hops among `rules` (§6.7, §10); none where it is not, or where hops
+/// has no line.
+///
+/// # Errors
+///
+/// As `guards::line` for the line on hops.
+fn hops(rules: &[Clause], parent: Option<&Task>) -> Result<Option<Verdict>, Stop> {
+    Ok(guards::hops(rules)?
+        .is_some_and(|line| guards::past_hops(parent, line))
+        .then(|| refused("hops", Some(Guard::Hops.name()))))
 }
 
 /// Returns the refusal of a send to an address whose role is not declared, with the nearest
