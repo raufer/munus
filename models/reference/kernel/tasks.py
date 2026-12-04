@@ -1047,15 +1047,15 @@ def tasks_due(w, names=None):
     if names is None and hasattr(w, "judged"):         # §8.2 step 2: a judged clause's on_silence
         from .judged import on_silence_due
         on_silence_due(w)
-    for t in w.tasks.values():
-        if not seen(t["id"]):
-            continue
-        if t["open"] and t["paused"] and w.now >= t["paused"]["until"]:
+    for t in w.tasks.values():                         # §8.2 step 3: every question's clock, before any deadline
+        if seen(t["id"]) and t["open"] and t["paused"] and w.now >= t["paused"]["until"]:
             at = t["paused"]["until"]
             _resume(w, t, at=at)                       # the question's own deadline passed: the clock runs again
             w.entry(PLANE, ("question", t["id"], "unanswered"), due=at)
             w.serve(t["to"], "unanswered", t["id"])    # §5: the custodian is told
-        if t["open"] and not t["paused"] and t["deadline"] is not None and w.now >= t["deadline"] and not t["parent"]:
+    for t in w.tasks.values():                         # §8.2 step 4: then the deadlines of tasks
+        if (seen(t["id"]) and t["open"] and not t["paused"] and t["deadline"] is not None and w.now >= t["deadline"]
+                and not t["parent"]):
             _end(w, t, "expired", None, PLANE, due=t["deadline"])
     for s in list(w.sets.values()):
         if seen(s["id"]) and s["open"] and s["deadline"] is not None and w.now >= s["deadline"]:

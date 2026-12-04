@@ -78,6 +78,27 @@ def test_a_questions_time_to_reply_running_out_tells_the_custodian():
     assert ("unanswered", t) in w.heads[BO] and brief(w.entries[-1]) == ("unanswered", t, "unanswered")
 
 
+def test_a_courier_records_every_question_whose_time_ran_out_before_any_task_s_deadline():
+    """One pass of the courier records the clock of every question whose time to reply ran out before the deadline of
+    any task, whichever task was opened first.
+
+    Scenario: ana sends bo a first task with a deadline at 100, and a second with a deadline at 1,000, which bo takes
+    and asks about with a time to reply by of 100. The courier passes at 100 (§8.2: the clock of a question, step 3,
+    before the deadlines of tasks, step 4).
+
+    Expected behavior:
+    - the pass records the second task's question as unanswered, then the first task's end, `expired`.
+    """
+    w = space()
+    w, first = T.send(w, "ana", ANA, BO, "first", deadline=100)
+    w, second = T.send(w, "ana", ANA, BO, "second", deadline=1000)
+    w = T.take_task(w, "bo", second, via="agent")
+    w, _ = T.send(w, "bo", BO, ANA, "which one?", about=second, reply_by=100)
+    before = len(w.entries)
+    w = H.courier(H.tick(w, 100))
+    assert [brief(e) for e in w.entries[before:]] == [("unanswered", second, "unanswered"), ("end", first, "expired")]
+
+
 # ---- §4.7: an escalated ask is put to its new party ----
 def test_an_escalated_ask_is_served_to_its_next_party():
     w = space()

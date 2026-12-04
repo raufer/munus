@@ -5578,6 +5578,13 @@
   ]
  },
  {
+  "test": "tests/test_small_rules.py::test_a_courier_records_every_question_whose_time_ran_out_before_any_task_s_deadline",
+  "status": "recorded",
+  "vectors": {
+   "test_small_rules__test_a_courier_records_every_question_whose_time_ran_out_before_any_task_s_deadline": 14
+  }
+ },
+ {
   "test": "tests/test_small_rules.py::test_a_grant_revoked_by_another_than_its_grantor_is_refused",
   "status": "recorded",
   "vectors": {
