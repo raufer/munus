@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The space's setting as the kernel's `Rules` question takes it: each line that stands is one
-//! clause of the grammar, reading the line at its bound; and the window a count is read over.
+//! clause of the grammar, reading the line at its bound; and the window a count is read over, the
+//! line in force of the repeats guard.
 
-use kernel::shape::ledger::{Measure, Name, Space, Time, Window};
+use kernel::shape::ledger::{Name, Space, Time, Window};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::{Bound, Clause, Effect, Layer, Line, Modal, Reads, RolloutState, Scope};
 
-use super::{Setting, Standing};
+use super::{Setting, Standing, window};
 
 /// A line on hops stands as its one clause of the grammar, at the bound it was given.
 ///
@@ -46,18 +47,20 @@ fn a_line_on_hops_stands_as_its_one_clause_at_its_bound() {
     );
 }
 
-/// The repeats guard's line is the one window a count is read over; the rate's line, a count over
-/// a window of its own, gives none until the rate is built.
+/// The repeats guard's line in force is the window a count is read over: the owner's where one is
+/// set, else the setting's; none where the guard has no line.
 ///
 /// Scenario: a space `work`, owned by `owner`, whose setting holds the repeats guard at a length
-/// of 86,400 seconds and the rate at 30 over 3,600 seconds (§6.2, §6.7); the window of each
-/// measure read.
+/// of 86,400 seconds and the rate at 30 over 3,600 seconds (§6.2, §6.7); the window read from its
+/// clauses; from them and a clause of the charter on repeats at a length of 10; and from the rate's
+/// clause alone.
 ///
 /// Expected behavior:
-/// - `repeats` is read over a rolling window of 86,400 seconds;
-/// - `rate` is read over no window.
+/// - the setting's clauses give a rolling window of 86,400 seconds;
+/// - with the charter's clause, a rolling window of 10 seconds;
+/// - the rate's clause alone gives none.
 #[test]
-fn the_repeats_line_alone_gives_a_count_its_window() {
+fn the_repeats_line_in_force_gives_a_count_its_window() {
     let name = |text: &str| Name(text.to_owned());
     let setting = Setting {
         space: Space(name("work")),
@@ -80,14 +83,27 @@ fn the_repeats_line_alone_gives_a_count_its_window() {
             },
         ],
     };
-    let window = |measure: &str| {
-        setting.window(&Measure {
-            name: name(measure),
-        })
+    let clauses = setting.clauses();
+    let owners = Clause {
+        layer: Layer::Charter,
+        reads: Reads::Line(Line {
+            bound: Bound::Length(Time(10)),
+        }),
+        ..clauses[0].clone()
     };
+    let mut limited = clauses.clone();
+    limited.push(owners);
 
     assert_eq!(
-        (window("repeats"), window("rate")),
-        (Some(Window::Rolling(Time(86_400))), None)
+        (
+            window(&clauses),
+            window(&limited),
+            window(clauses.get(1..).unwrap_or_default())
+        ),
+        (
+            Ok(Some(Window::Rolling(Time(86_400)))),
+            Ok(Some(Window::Rolling(Time(10)))),
+            Ok(None)
+        )
     );
 }

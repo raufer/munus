@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A store that lets another writer in at a point armed: before the next commit, or before a
-//! read after some reads (a read by an index, of a seat's head, of the holds begun, of a hold's
-//! work, or of a count), it runs what is armed (another machine's act on the same store), and
+//! A store that lets another writer in at a point armed: before the next commit, before the next
+//! sum, or before a read after some reads (a read by an index, of a seat's head, of the holds
+//! begun, of a hold's work, or of a count), it runs what is armed (another machine's act on the same store), and
 //! then passes the call through. Every other call passes through as it is; and an anchor two
 //! machines share, which lets another writer in before an advance the same way, or refuses the
-//! next advance with an error armed.
+//! next advance with an error armed. It keeps the id of each fact read by its id, so that a test
+//! can say how often a fact was read.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -24,13 +25,17 @@ pub enum Point {
     Commit,
     /// Before the read that follows this many reads.
     Read(usize),
+    /// Before the next read of a sum over a window, which counts as no read above.
+    Sum,
 }
 
-/// A call the wrapper is reached by: a read or a commit.
+/// A call the wrapper is reached by: a read, a sum or a commit.
 #[derive(Clone, Copy, Debug)]
 enum Call {
     /// A read made at a head.
     Read,
+    /// A read of a sum over a window.
+    Sum,
     /// A commit.
     Commit,
 }
@@ -44,6 +49,8 @@ pub struct Moving<S> {
     store: S,
     /// The point armed and its writer, and the reads made since.
     armed: Mutex<Option<(Point, Writer, usize)>>,
+    /// The id of each fact read by its id, in the order read.
+    facts: Mutex<Vec<Id>>,
 }
 
 impl<S> Moving<S> {
@@ -52,7 +59,14 @@ impl<S> Moving<S> {
         Self {
             store,
             armed: Mutex::new(None),
+            facts: Mutex::new(Vec::new()),
         }
+    }
+
+    /// Returns the id of each fact read by its id since the last call, in the order read, and
+    /// forgets them.
+    pub fn facts_read(&self) -> Vec<Id> {
+        std::mem::take(&mut *self.facts.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// Returns the store it wraps.
@@ -70,13 +84,16 @@ impl<S> Moving<S> {
     fn reach(&self, call: Call) {
         let mut armed = self.armed.lock().unwrap_or_else(PoisonError::into_inner);
         let due = match (armed.as_mut(), call) {
-            (Some((Point::Commit, _, _)), Call::Commit) => true,
+            (Some((Point::Commit, _, _)), Call::Commit) | (Some((Point::Sum, _, _)), Call::Sum) => {
+                true
+            }
             (Some((Point::Read(after), _, made)), Call::Read) => {
                 *made += 1;
                 *made > *after
             }
-            (Some((Point::Commit, _, _)), Call::Read)
-            | (Some((Point::Read(_), _, _)), Call::Commit)
+            (Some((Point::Commit, _, _)), Call::Read | Call::Sum)
+            | (Some((Point::Read(_), _, _)), Call::Commit | Call::Sum)
+            | (Some((Point::Sum, _, _)), Call::Read | Call::Commit)
             | (None, _) => false,
         };
         if due && let Some((_, writer, _)) = armed.take() {
@@ -89,6 +106,9 @@ impl<S> Moving<S> {
 impl<S: Ledger + Sync> Ledger for Moving<S> {
     fn read(&self, space: &Space, by: By) -> impl Future<Output = Result<Read, Error>> + Send {
         self.reach(Call::Read);
+        if let By::Fact(id) = &by {
+            (self.facts.lock().unwrap_or_else(PoisonError::into_inner)).push(id.clone());
+        }
         self.store.read(space, by)
     }
 
@@ -100,6 +120,7 @@ impl<S: Ledger + Sync> Ledger for Moving<S> {
         window: Window,
         now: Time,
     ) -> impl Future<Output = Result<Summed, Error>> + Send {
+        self.reach(Call::Sum);
         self.store.sum(space, measure, group, window, now)
     }
 

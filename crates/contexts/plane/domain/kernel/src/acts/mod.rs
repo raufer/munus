@@ -213,10 +213,12 @@ impl Stated {
     }
 
     /// Returns what the act's entry records of what it stated alone (§1.1): a role's name for a
-    /// `rule` that declares it, a seat's role and point for a `take` of a seat, the address and
-    /// what it said of its turn for a `send`, the seat it is to and its turn for an `ask` and
-    /// `add` for an addition to one, the deadline for an `amend`, the turn for an
-    /// `attend`, and how a hold ended for a `release` and a `revoke` of one (§1.1's table). What
+    /// `rule` that declares it, and `limit` with, as its field `lines`, each line it sets for one
+    /// that sets lines (a name read as no line is refused before any entry is made); a seat's role
+    /// and point for a `take` of a seat, the address and what it said of its turn for a `send`,
+    /// the seat it is to and its turn for an `ask` and `add` for an addition to one, the deadline
+    /// for an `amend`, the turn for an `attend`, and how a hold ended for a `release` and a
+    /// `revoke` of one (§1.1's table). What
     /// the plane decides of an act on a task, its taker, its ending or who recorded a cost, the
     /// act's own decider adds where it records it.
     #[must_use]
@@ -227,6 +229,17 @@ impl Stated {
                 name,
                 declaration: _,
             }) => vec![Said::Name(name.clone())],
+            Self::Rule(rule::Rule::Limit { lines }) => {
+                let set = lines
+                    .iter()
+                    .filter_map(|limited| match limited {
+                        rule::Limited::Line { name, line } => Some((name.clone(), line.clone())),
+                        rule::Limited::Unread(_) => None,
+                    })
+                    .collect();
+                fields.push((Name("lines".into()), Said::Lines(set)));
+                vec![Said::Name(Name("limit".into()))]
+            }
             Self::Take(Taking::Seat(take)) => vec![
                 Said::Name(take.seat.role.clone()),
                 Said::Name(take.seat.point.clone()),

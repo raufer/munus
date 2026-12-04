@@ -152,7 +152,7 @@ pub fn item_of(kept: &str) -> Result<Item, Error> {
 }
 
 /// Returns the form a measure's group is kept in: its values, in their order, each a party, a
-/// content's digest, or what a message is about, or none.
+/// content's digest, what a message is about, or none, or a principal.
 #[must_use]
 pub fn group(values: &[Grouped]) -> String {
     let mut kept = format!("{}*", values.len());
@@ -169,6 +169,7 @@ fn grouped(value: &Grouped) -> String {
         Grouped::Digest(digest) => format!("digest({})", text(&digest.0)),
         Grouped::About(Some(about)) => format!("about({})", text(&about.0)),
         Grouped::About(None) => "about()".to_owned(),
+        Grouped::Principal(principal) => format!("principal({})", text(&principal.0.0)),
     }
 }
 

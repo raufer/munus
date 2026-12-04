@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use munus_kernel::acts::{Made, Stated, Taking};
 use munus_kernel::admit::Admit;
+use munus_kernel::ledger::state::summed;
 use munus_kernel::ledger::{State, apply};
 use munus_kernel::saying::{task, turn};
 use munus_kernel::seats::offer;
@@ -335,11 +336,12 @@ impl World {
             Question::Rules(key) => {
                 let mut lines = vec![line("repeats")];
                 lines.extend(self.lines.iter().cloned());
+                lines.extend(munus_kernel::ledger::state::clauses(state, &key.0).cloned());
                 lines.extend(self.charter.iter().cloned());
                 known.put::<kind::Rules>(key.clone(), lines);
             }
             Question::Measure(key) => known.put::<kind::Measure>(key.clone(), self.counted(&key.1)),
-            Question::Sum(key) => known.put::<kind::Sum>(key.clone(), 0),
+            Question::Sum(key) => known.put::<kind::Sum>(key.clone(), summed(state, key)),
             Question::Budget(key) => {
                 known.put::<kind::Budget>(key.clone(), state.budgets.get(key).cloned());
             }

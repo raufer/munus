@@ -6,7 +6,7 @@
 
 use kernel::shape::act::{Act, Gated};
 use kernel::shape::ask::{Answers, kind};
-use kernel::shape::ledger::{Fact, Id};
+use kernel::shape::ledger::Id;
 use kernel::shape::rules::{Gate, Scope};
 
 use crate::kernel::Kernel;
@@ -20,7 +20,7 @@ pub fn ruled(space: &Kernel, gate: Option<Gate>) -> Answers {
     if let Some(gate) = gate {
         known.put::<kind::Rules>(
             (Scope::Space(space.start.space.clone()), Act::Send),
-            space.start.gating(gate),
+            space.gating(gate),
         );
     }
     known
@@ -29,18 +29,12 @@ pub fn ruled(space: &Kernel, gate: Option<Gate>) -> Answers {
 /// Returns the gated act the plane made under `id`, where the state holds one.
 #[must_use]
 pub fn found(space: &Kernel, id: &Id) -> Option<Gated> {
-    match space.state.facts.get(id) {
-        Some(Fact::Gated(gated)) => Some(gated.clone()),
-        Some(
-            Fact::Role(_)
-            | Fact::Hold(_)
-            | Fact::Message(_)
-            | Fact::Task(_)
-            | Fact::Offer(_)
-            | Fact::Set(_),
-        )
-        | None => None,
-    }
+    space
+        .state
+        .facts
+        .get(id)
+        .and_then(super::facts::as_gated)
+        .cloned()
 }
 
 #[cfg(test)]

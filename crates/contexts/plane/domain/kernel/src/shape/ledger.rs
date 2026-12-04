@@ -5,7 +5,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::shape::act::{Act, Gated};
-use crate::shape::parties::{Author, Party};
+use crate::shape::parties::{Author, Party, Principal};
 use crate::shape::saying::{Message, Set};
 use crate::shape::seats::{Hold, Offer, Region, Role};
 use crate::shape::task::Task;
@@ -243,6 +243,9 @@ pub enum Fact {
     Offer(Offer),
     /// A set: the one more task the plane holds for copies under a line (§4.7).
     Set(Set),
+    /// A clause in force put by an act, by its scope and its name: an owner's line of §6.7, a
+    /// clause of its scope's charter (§6.1, §6.7).
+    Clause(crate::shape::rules::Clause),
 }
 
 /// A value a measure groups or selects by, as a guard's sentence names it (§1.4, §6.7).
@@ -257,6 +260,8 @@ pub enum Grouped {
     /// What a message is about: the same thing when "they are `about` the same fact, or both
     /// about none" (§6.7).
     About(Option<Id>),
+    /// A principal: the rate and the burst count "the messages one principal says" (§6.7).
+    Principal(Principal),
 }
 
 /// A number the plane keeps about the record, a declared name of a closed list, taken over live

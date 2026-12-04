@@ -10,7 +10,7 @@ use munus_kernel::seats::take::Take;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Name, Outcome};
-use munus_kernel::shape::machine::{Receipt, Referred};
+use munus_kernel::shape::machine::{Receipt, Referred, Refusal, Values};
 use munus_kernel::shape::parties::{Author, Capacity};
 use munus_kernel::shape::rules::{Clause, Effect, Gate, Layer, Modal, Reads, RolloutState};
 use munus_kernel::shape::saying::Message;
@@ -20,7 +20,7 @@ use munus_kernel::shape::turn::{Item, Served};
 
 use crate::saying::acts::{AGENTS, bare, by, one, refusal, send, sent, words};
 use crate::saying::world::{Came, World};
-use crate::talk::{line, name, scope, seat};
+use crate::talk::{line, lined, name, per, scope, seat};
 
 /// A message of `x` to `to` about the fact `about`.
 pub fn about(to: &Seat, about: &str) -> Send {
@@ -188,19 +188,21 @@ fn a_message_about_a_task_that_neither_of_its_seats_says_to_the_other_opens_a_ta
 }
 
 /// A joined message needs no turn, meets neither the repeats guard nor the caps nor the guard on
-/// hops, and carries no budget; the rate, and a rule that gates it, stop it as not built.
+/// hops, and carries no budget; it counts against the rate, and a rule that gates it stops it as
+/// not built.
 ///
 /// Scenario: ana sends `x` to bo, who takes it and pulls a turn that fetches it (§4.3, §6.7, §10,
 /// §1.5, §5). With lines on the guard on hops and the caps beside the repeats guard, bo says the
 /// same words about the task to `agent/ana` twice, naming no turn, and then once with a budget of
-/// 1 on `money`. With a line on the rate, bo says about it again; and with no line but a charter's
-/// clause in force that gates a send on an approval, again.
+/// 1 on `money`. With the rate's line at 2 an hour, bo says about it again; and with no line but a
+/// charter's clause in force that gates a send on an approval, again.
 ///
 /// Expected behavior:
 /// - both messages are admitted, each joining the task;
 /// - the one with a budget is refused `budget_without_task`;
-/// - under the rate's line the message stops as not built;
-/// - under the clause that gates it, it stops as not built too.
+/// - under the rate's line of 2 the third message is refused `rate`, under the guard `rate`: the
+///   two joined messages counted, and the refused one did not;
+/// - under the clause that gates it, it stops as not built.
 #[test]
 fn a_joined_message_needs_no_turn_meets_no_repeats_cap_or_hops_and_carries_no_budget() {
     let mut world = sent(&seat("agent", "bo"));
@@ -227,7 +229,7 @@ fn a_joined_message_needs_no_turn_meets_no_repeats_cap_or_hops_and_carries_no_bu
         ..about(&seat("agent", "ana"), "task-1")
     };
     let with_budget = by(&mut world, "bo", Stated::Send(budgeted));
-    world.lines = vec![line("rate")];
+    world.lines = vec![lined("rate", per(2, 3_600))];
     let rated = by(
         &mut world,
         "bo",
@@ -253,7 +255,12 @@ fn a_joined_message_needs_no_turn_meets_no_repeats_cap_or_hops_and_carries_no_bu
         assert_eq!(words(came), [(Act::Send, vec![bare("about")])]);
     }
     assert_eq!(with_budget, Ok(Err(refusal("budget_without_task"))));
-    assert_eq!(rated, Err(NotBuilt("the rate, with a line")));
+    let past = Refusal {
+        code: name("rate"),
+        rule: Some(name("rate")),
+        values: Values::None,
+    };
+    assert_eq!(rated, Ok(Err(past)));
     assert_eq!(gated, Err(NotBuilt("a joined message that a rule gates")));
 }
 

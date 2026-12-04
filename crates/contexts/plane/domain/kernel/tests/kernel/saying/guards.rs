@@ -21,7 +21,7 @@ use munus_kernel::shape::task::{Gated, Task, Waiting};
 
 use crate::saying::acts::{AGENTS, bare, by, one, refusal, send, sent, words};
 use crate::saying::world::World;
-use crate::talk::{line, name, seat, space};
+use crate::talk::{name, seat, space};
 
 /// Returns `world` with `task-1` put back as `change` makes it of the task waiting there.
 fn changed(world: &mut World, change: impl FnOnce(Waiting) -> Task) {
@@ -343,18 +343,15 @@ fn an_attend_completes_only_what_was_shown_and_never_taken_on_and_is_refused_pas
     );
 }
 
-/// A sender's act made as a seat other than the one it sent as stops as not built, and an
-/// amendment under a guard on messages stops as not built.
+/// A sender's act made as a seat other than the one it sent as stops as not built.
 ///
 /// Scenario: ana registers a second seat, `agent/ana2`; she sends `x` to bo as `agent/ana`, then
-/// cancels it as `agent/ana2` (§7). Apart, the space's rules hold the rate's line, and ana amends
-/// her task (§6.7).
+/// cancels it as `agent/ana2` (§7).
 ///
 /// Expected behavior:
-/// - the cancel as another seat stops as not built;
-/// - the amendment stops as not built, under the guards on messages.
+/// - the cancel as another seat stops as not built.
 #[test]
-fn a_sender_s_act_as_another_seat_or_under_a_guard_on_messages_is_not_built() {
+fn a_sender_s_act_as_another_seat_is_not_built() {
     let mut world = sent(&seat("agent", "bo"));
     let take = munus_kernel::seats::take::Take {
         seat: seat("agent", "ana2"),
@@ -369,17 +366,6 @@ fn a_sender_s_act_as_another_seat_or_under_a_guard_on_messages_is_not_built() {
         ),
         Err(NotBuilt(
             "an act on a task made as a seat other than the one it was sent as"
-        ))
-    );
-    world.lines.push(line("rate"));
-    let amend = Stated::Amend(Amend {
-        task: one(),
-        deadline: Time(9_999_999),
-    });
-    assert_eq!(
-        by(&mut world, "ana", amend),
-        Err(NotBuilt(
-            "the guards on messages, which the message an amendment leaves meets"
         ))
     );
 }

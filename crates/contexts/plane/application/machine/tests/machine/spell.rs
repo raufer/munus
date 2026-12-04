@@ -10,6 +10,7 @@ use kernel::shape::saying::{ClosingRule, Of, Open, Rest, Set, SetDefault, Tally}
 use kernel::shape::task::Stamp;
 use munus_machine::spell::{self, NotSpelled, SPELLING, Unread};
 
+mod clause;
 mod values;
 
 use values::{ana, entries, holds, id, keys, message, principal, role, seat, tasks};
