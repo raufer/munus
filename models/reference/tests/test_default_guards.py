@@ -318,6 +318,23 @@ def test_the_same_words_after_the_first_was_attended_or_from_another_seat_are_no
     assert check(w) == []
 
 
+def test_a_repeat_at_the_instant_of_the_first_is_refused_after_the_window_has_moved_as_at_its_start():
+    """The window counts from the instant a message was sent, wherever the clock stands: the same words at the same
+    instant are a repeat at time 0 and again once the clock has moved past the first window. A space's setting, not
+    an owner's limit, gives the window, so that the scenario reads no `limit`."""
+    w = World()
+    w.counts["repeats"] = 1
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    for p in ("ana", "bo"):
+        w, _ = H.take(w, p, "agent", p)
+    w, _ = T.send(w, "ana", ANA, BO, "the same")
+    assert code(T.send, w, "ana", ANA, BO, "the same") == "repeat"
+    w = H.tick(w, 1)                                                   # the first is a window behind
+    w, _ = T.send(w, "ana", ANA, BO, "the same")
+    assert code(T.send, w, "ana", ANA, BO, "the same") == "repeat"
+    assert check(w) == []
+
+
 def test_a_selection_is_held_to_the_repeats_guard_and_copies_do_not_make_another_message():
     w = space_of_four()
     w, _ = T.send(w, "ana", ANA, BO, "the same words")
@@ -334,3 +351,20 @@ def test_the_defaults_hold_with_nothing_declared():
     G.default_guards(w)
     assert (w.counts["rate"], w.counts["burst"], w.counts["pair"]) == ((30, 3600), (10, 60), (20, 86400))
     assert (w.counts["unattended_cap"], w.counts["gated_cap"], w.counts["share"], w.counts["pair_unit"]) == (20, 100, 0.5, "seats")
+
+
+# ---- an owner's limit names a line of §6.7, and no other: a task's deadline is its kind's (§4.2) ----
+@pytest.mark.parametrize("name", ["task deadline", "task deadlin"])
+def test_an_owners_limit_on_a_tasks_deadline_is_no_line_of_the_guards(name):
+    """An owner's limit sets the lines of §6.7 by the names it gives them; a task's deadline is not one of them, since
+    it is its sender's, or its kind's, or fourteen days (§4.2), so a limit that names it names no line.
+
+    Scenario: the owner sets a limit of 100 under `name`: `task deadline`, or the same with its last letter dropped.
+
+    Expected behavior:
+    - the limit is refused `undeclared`, naming what it was given;
+    - no line is offered as the nearest: `task deadline` is no line to be near.
+    """
+    with pytest.raises(Refused) as r:
+        S.rule(space(), "owner", "limit", **{name: 100})
+    assert r.value.code == "undeclared" and r.value.details["name"] == name and r.value.details["candidates"] == []

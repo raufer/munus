@@ -144,7 +144,7 @@ pub fn made(who: &str, seat: Option<Seat>, id: &str, stated: Stated) -> Made {
 /// A role's declaration of an agent: its seats are its keys, any principal eligible.
 pub fn declaration() -> Declaration {
     Declaration {
-        keys: true,
+        keys: Some(true),
         eligible: Some(Eligible::Any),
         places: None,
         carries: Vec::new(),

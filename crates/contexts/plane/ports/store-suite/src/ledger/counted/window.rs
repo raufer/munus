@@ -14,7 +14,7 @@ use crate::{Broken, Factory, Ran, judge};
 const PAST: u64 = 1 << 63;
 
 /// Holds that a fact counts where the window given holds, read at a time, when it began to count,
-/// as the reference model holds it (`store::kept::count::within`), one that began after the time
+/// as the reference model holds it (`kernel::ledger::measure::within`), one that began after the time
 /// read included, and always where none is given (§1.4, §6.7).
 ///
 /// A fact began to count at 10. Read at 20, a rolling window of 11 holds it and one of 10 does not;

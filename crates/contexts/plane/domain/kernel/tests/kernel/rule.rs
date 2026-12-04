@@ -248,6 +248,40 @@ fn a_role_declared_again_is_amended_by_its_declarer_or_the_owner_and_refused_to_
     assert_eq!(refusal(&ana.unwrap()), Some(("no_power", None)));
 }
 
+/// A role declared again with a scope takes the scope it states, and declared again with none
+/// keeps its own, as it keeps every other field the declaration leaves out.
+///
+/// Scenario: `lock` is declared by the owner with no keys, and `agent` with its seats as keys;
+/// each is declared again, once with `scope: key`, once with `scope: path`, and once naming no
+/// scope (§3.1, a principal holds the seats of a role whose seats are its keys; §3.2; §3.3, a
+/// change to a role revokes nobody).
+///
+/// Expected behavior:
+/// - with `scope: key` each role's seats are its keys;
+/// - with `scope: path` neither role's seats are;
+/// - naming no scope, each keeps what it was, and every other field of each is unchanged.
+#[test]
+fn a_role_declared_again_takes_the_scope_it_states_and_keeps_its_own_where_it_states_none() {
+    use munus_kernel::seats::declare::{Declaration, amended};
+    let keyless = Declaration {
+        keys: Some(false),
+        ..declaration()
+    };
+    let lock = munus_kernel::seats::declare::role(name("lock"), &keyless, principal("owner"));
+    let only = |keys: Option<bool>| Declaration {
+        keys,
+        eligible: None,
+        ..declaration()
+    };
+    for role in [lock, agent()] {
+        for (stated, keys) in [(Some(true), true), (Some(false), false), (None, role.keys)] {
+            let mut want = role.clone();
+            want.keys = keys;
+            assert_eq!(amended(&role, &only(stated)), want, "{stated:?}");
+        }
+    }
+}
+
 /// A refused rule's verdict carries nothing of its own.
 ///
 /// Scenario: ana, who is not the owner, declares `agent` naming no seat, which admission
