@@ -97,6 +97,9 @@ def witness(w, principal, as_seat, tid, capacity=None):
     from .holds import acts_as
     if not acts_as(w, principal, as_seat):
         w.refuse("not_holder", seat=as_seat)
+    apply_due(w, {("principal", principal), tid} | ({capacity} if capacity else set()))   # §8.1 step 4, as any act
+    if not acts_as(w, principal, as_seat):             # and the seat again, once what fell due is recorded
+        w.refuse("not_holder", seat=as_seat)
     if not _carries(w, as_seat, "witness", capacity):
         w.refuse("no_power", power="witness")        # §8.1 step 5: a power must exist for an act that needs one
     if w.sw["distinct_by_principal"]:                   # §6.3: over the thing and whatever was opened under it
