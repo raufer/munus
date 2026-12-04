@@ -76,7 +76,8 @@ pub fn set(world: &World, id: &Id) -> Option<Set> {
             | Fact::Message(_)
             | Fact::Task(_)
             | Fact::Gated(_)
-            | Fact::Offer(_),
+            | Fact::Offer(_)
+            | Fact::Clause(_),
         )
         | None => None,
     }

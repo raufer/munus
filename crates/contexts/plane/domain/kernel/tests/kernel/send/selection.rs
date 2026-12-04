@@ -317,8 +317,8 @@ fn a_selection_s_repeated_seats_come_before_its_size_and_its_size_before_its_lin
     assert_eq!(past, Ok(Err(ruled("selection_cap", "selections"))));
     assert_eq!(
         (
-            guards::past_selections(10_000),
-            guards::past_selections(10_001)
+            guards::past_selections(10_000, 10_000),
+            guards::past_selections(10_001, 10_000)
         ),
         (false, true)
     );

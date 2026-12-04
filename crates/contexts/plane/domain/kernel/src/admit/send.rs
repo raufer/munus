@@ -61,10 +61,11 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     if let (Some(Some(chain)), Some(Some(held))) = (chain, held) {
         due::reads(held, &[Hold::Live(chain.registration.clone())], round);
     }
-    ahead(send, round);
+    let opens = roles(send, round);
     let rules = round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
+    opened(send, rules, opens, round);
     gated::reads(rules, round);
-    for to in apart(&send.to) {
+    for to in apart(&send.to, rules) {
         round.read::<kind::Measure>(repeats(seat, to, send, now));
     }
     for (named, _) in send
@@ -74,7 +75,7 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     {
         round.read::<kind::Meter>(named.clone());
     }
-    let holders: Vec<_> = apart(&send.to)
+    let holders: Vec<_> = apart(&send.to, rules)
         .iter()
         .map(|to| round.read::<kind::Holders>(to.clone()))
         .collect();
@@ -96,25 +97,29 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
 }
 
 /// Returns the addresses whose own reads a send names in its first half: its one seat, or each
-/// seat of a selection that names none twice and is within the line on its size; none of a
-/// selection that is refused, or stops, before any address's own check (§4.7, §8.1).
-fn apart(to: &Addressed) -> &[Seat] {
+/// seat of a selection that names none twice and is not past the line on its size among `rules`;
+/// none of a selection that is refused, or stops, before any address's own check (§4.7, §8.1).
+/// While the rules are not known, a selection that names no seat twice names every seat, so that
+/// the round that names the rules names the addresses' own reads beside them: waiting for the
+/// rules would add a round to every send to a selection, where reading ahead costs only a
+/// selection the line refuses, in that one round.
+fn apart<'s>(to: &'s Addressed, rules: Option<&Vec<Clause>>) -> &'s [Seat] {
     match to {
         Addressed::Seat(seat) => core::slice::from_ref(seat),
-        Addressed::Selection(seats)
-            if selection::repeated(seats) || guards::past_selections(seats.len()) =>
-        {
-            &[]
-        }
-        Addressed::Selection(seats) => seats,
+        Addressed::Selection(seats) if selection::repeated(seats) => &[],
+        Addressed::Selection(seats) => match rules.map(|rules| guards::selections(rules)) {
+            None | Some(Ok(None)) => seats,
+            Some(Ok(Some(line))) if !guards::past_selections(seats.len(), line) => seats,
+            Some(Ok(Some(_)) | Err(_)) => &[],
+        },
     }
 }
 
-/// Names the reads of whom a send is to, by its addresses' roles: every role's name where one is
-/// not declared; and, where each is declared and the send's shape lets it open its tasks, the id of
-/// each task past the first, the id of its set where it states a line, and a selection's digest.
-fn ahead(send: &Send, round: &mut Round<'_>) {
-    let mut opens = !apart(&send.to).is_empty();
+/// Names the read of each role whom a send is to, and every role's name where one is not
+/// declared; returns whether each is declared and lets the send open its tasks, its copies within
+/// the places of its address.
+fn roles(send: &Send, round: &mut Round<'_>) -> bool {
+    let mut opens = true;
     for to in said::addresses(&send.to) {
         match round.read::<kind::Role>(to.role.clone()) {
             Some(None) => {
@@ -127,7 +132,14 @@ fn ahead(send: &Send, round: &mut Round<'_>) {
             None => opens = false,
         }
     }
-    if !opens {
+    opens
+}
+
+/// Names, where its roles let a send open its tasks and its shape names an address under `rules`,
+/// the id of each task past the first, the id of its set where it states a line, and a
+/// selection's digest.
+fn opened(send: &Send, rules: Option<&Vec<Clause>>, opens: bool, round: &mut Round<'_>) {
+    if !opens || apart(&send.to, rules).is_empty() {
         return;
     }
     for n in 2..=said::tasks(send) {
@@ -245,14 +257,14 @@ fn decided(
     let Some(lent) = lent else {
         return lent::not_held(made, seat, fallen, round);
     };
-    if let Some(refusal) = opens::shaped(send, round)? {
+    let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send))?;
+    if let Some(refusal) = opens::shaped(send, rules, round)? {
         return Ok(refusal);
     }
     let parent = match under::parent(send, acting, now, round)? {
         Ok(parent) => parent,
         Err(refusal) => return Ok(refusal),
     };
-    let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send))?;
     if let Some(refusal) = guarded(seat, send, parent, rules, now, round)? {
         return Ok(refusal);
     }

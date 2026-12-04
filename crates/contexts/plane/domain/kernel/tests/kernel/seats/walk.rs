@@ -79,7 +79,8 @@ impl Walk {
                 | Fact::Task(_)
                 | Fact::Gated(_)
                 | Fact::Offer(_)
-                | Fact::Set(_) => None,
+                | Fact::Set(_)
+                | Fact::Clause(_) => None,
             })
             .collect()
     }
@@ -169,7 +170,8 @@ impl Walk {
             | Fact::Task(_)
             | Fact::Gated(_)
             | Fact::Offer(_)
-            | Fact::Set(_) => None,
+            | Fact::Set(_)
+            | Fact::Clause(_) => None,
         })
     }
 
@@ -223,7 +225,8 @@ impl Walk {
                 | Fact::Hold(_)
                 | Fact::Gated(_)
                 | Fact::Offer(_)
-                | Fact::Set(_) => None,
+                | Fact::Set(_)
+                | Fact::Clause(_) => None,
             })
             .filter(|found| {
                 munus_kernel::saying::task::custody(found).is_some_and(|held| held.source == *id)
@@ -242,7 +245,8 @@ impl Walk {
                 | Fact::Task(_)
                 | Fact::Gated(_)
                 | Fact::Offer(_)
-                | Fact::Set(_),
+                | Fact::Set(_)
+                | Fact::Clause(_),
             )
             | None => None,
         }

@@ -29,7 +29,8 @@ fn tasks(state: &State) -> Vec<(&Id, &Task, bool, usize)> {
             | Fact::Message(_)
             | Fact::Gated(_)
             | Fact::Offer(_)
-            | Fact::Set(_) => None,
+            | Fact::Set(_)
+            | Fact::Clause(_) => None,
         })
         .map(|(id, found)| {
             let (open, custodians) = match found {
@@ -191,7 +192,8 @@ fn messages(state: &State) -> Vec<(&Id, &Message)> {
             | Fact::Task(_)
             | Fact::Gated(_)
             | Fact::Offer(_)
-            | Fact::Set(_) => None,
+            | Fact::Set(_)
+            | Fact::Clause(_) => None,
         })
         .collect()
 }

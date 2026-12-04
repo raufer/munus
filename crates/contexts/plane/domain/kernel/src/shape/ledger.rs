@@ -243,6 +243,9 @@ pub enum Fact {
     Offer(Offer),
     /// A set: the one more task the plane holds for copies under a line (§4.7).
     Set(Set),
+    /// A clause in force put by an act, by its scope and its name: an owner's line of §6.7, a
+    /// clause of its scope's charter (§6.1, §6.7).
+    Clause(crate::shape::rules::Clause),
 }
 
 /// A value a measure groups or selects by, as a guard's sentence names it (§1.4, §6.7).
