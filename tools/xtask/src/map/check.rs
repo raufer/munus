@@ -235,25 +235,26 @@ fn names<T>(entries: &[T], name: impl Fn(&T) -> &String) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use crate::finding::Finding;
     use crate::map::read::read;
     use crate::map::table::Holds;
 
     /// The tree's own map.
     const MAP: &str = include_str!("../../../../crates/map.toml");
 
+    /// The `[map]` findings of the tree's map with `old` replaced by `new`.
+    pub(super) fn found(old: &str, new: &str) -> Vec<Finding> {
+        assert!(MAP.contains(old), "{old}");
+        read(&MAP.replacen(old, new, 1)).map_or_else(|found| found, |_| Vec::new())
+    }
+
     /// The `[map]` findings of the tree's map with `old` replaced by `new`, as
     /// `line: message`.
     fn faults(old: &str, new: &str) -> Vec<String> {
-        assert!(MAP.contains(old), "{old}");
-        read(&MAP.replacen(old, new, 1)).map_or_else(
-            |found| {
-                found
-                    .into_iter()
-                    .map(|finding| format!("{}: {}", finding.line, finding.message))
-                    .collect()
-            },
-            |_| Vec::new(),
-        )
+        found(old, new)
+            .into_iter()
+            .map(|finding| format!("{}: {}", finding.line, finding.message))
+            .collect()
     }
 
     /// The tree's map, `crates/map.toml`, reads whole.

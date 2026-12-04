@@ -88,26 +88,15 @@ impl Check<'_> {
 
 #[cfg(test)]
 mod tests {
-    use crate::map::read::read;
-
-    /// The tree's own map.
-    const MAP: &str = include_str!("../../../../../crates/map.toml");
+    use crate::map::check::tests::found;
 
     /// The `[map]` findings of the tree's map with `old` replaced by `new`, as
     /// `line: message — fix`.
     fn told(old: &str, new: &str) -> Vec<String> {
-        assert!(MAP.contains(old), "{old}");
-        read(&MAP.replacen(old, new, 1)).map_or_else(
-            |found| {
-                found
-                    .into_iter()
-                    .map(|finding| {
-                        format!("{}: {} — {}", finding.line, finding.message, finding.fix)
-                    })
-                    .collect()
-            },
-            |_| Vec::new(),
-        )
+        found(old, new)
+            .into_iter()
+            .map(|finding| format!("{}: {} — {}", finding.line, finding.message, finding.fix))
+            .collect()
     }
 
     /// A tool that names itself is told so in either list, beside a circle
