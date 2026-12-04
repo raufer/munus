@@ -289,8 +289,8 @@ fn an_ask_its_principals_cannot_meet_is_never_refused_and_expires_at_its_deadlin
     assert_eq!(closed.ending, Ending::Expired(SetDefault::Stop));
 }
 
-/// An answer of a set is refused in §8.1's order: as a seat its author does not attend first, by
-/// what the set holds of that seat, then a set of copies, then a seat that is no member.
+/// An answer of a set is refused in §8.1's order: made as a seat its author does not attend, or as
+/// no seat, by what the set is before the seat; then a set of copies, then a seat that is no member.
 ///
 /// Scenario: in a space of the agents ana, bo, cy and di, where engine attends `agent/k1` and
 /// `agent/k2` and ana has asked `agent/bo`, expecting `agent/k1`, `agent/k2` and `agent/cy`; a
@@ -298,16 +298,18 @@ fn an_ask_its_principals_cannot_meet_is_never_refused_and_expires_at_its_deadlin
 /// `agent/k9`, no member, which it does not attend; di answers stating no seat; di answers as
 /// `agent/di`, which is no member; and, apart, bo answers as `agent/bo`, and di as `agent/bo`,
 /// which it does not attend, the set of copies that ana's send to the selection of `agent/bo` and
-/// `agent/cy` under `all` opened (§8.1, step 3; §4.7; §13, where a sentence reads two ways: "an
-/// answer to an ask made as a member seat its author does not attend", refused `not_asked`).
+/// `agent/cy` under `all` opened (§8.1, "Which refusal": such an answer "checks what the set is,
+/// and whether its author attends a member seat it is made as, before step 3"; §4.7; §13, where a
+/// sentence reads two ways: "an answer to an ask made as a member seat its author does not
+/// attend", refused `not_asked`).
 ///
 /// Expected behavior:
 /// - the answer as a member seat not attended is refused `not_asked`;
 /// - the answer as a seat not attended that is no member, and the one stating no seat, are each
-///   refused `not_holder`;
+///   refused `not_asked`: the set is an ask;
 /// - the answer as a seat that is no member is refused `not_asked`;
 /// - the answer of a set of copies is refused `answer_a_copy`, and as a seat not attended
-///   `not_holder`.
+///   `answer_a_copy` too: the set is one of copies.
 #[test]
 fn an_answer_of_a_set_is_refused_in_the_text_s_order() {
     let mut world = asked(Line::One);
@@ -339,14 +341,11 @@ fn an_answer_of_a_set_is_refused_in_the_text_s_order() {
     let copies_unattended = copies.act("di", Some(seat("agent", "bo")), answer("answer"));
 
     assert_eq!(unattended, Ok(Err(refusal("not_asked"))));
-    // Held as the kernel has it until the specification's seventh version; model: `not_asked`.
-    assert_eq!(outside, Ok(Err(refusal("not_holder"))));
-    // Held as the kernel has it until the specification's seventh version; model: `not_asked`.
-    assert_eq!(seatless, Ok(Err(refusal("not_holder"))));
+    assert_eq!(outside, Ok(Err(refusal("not_asked"))));
+    assert_eq!(seatless, Ok(Err(refusal("not_asked"))));
     assert_eq!(stranger, Ok(Err(refusal("not_asked"))));
     assert_eq!(of_copies, Ok(Err(refusal("answer_a_copy"))));
-    // Held as the kernel has it until the specification's seventh version; model: `answer_a_copy`.
-    assert_eq!(copies_unattended, Ok(Err(refusal("not_holder"))));
+    assert_eq!(copies_unattended, Ok(Err(refusal("answer_a_copy"))));
 }
 
 /// An answer of an ask made as a member seat its author does not attend is refused `not_asked` at
@@ -370,7 +369,7 @@ fn an_answer_as_a_member_seat_its_author_does_not_attend_is_not_asked() {
     let unattended = answered(&mut world, "di", &seat("agent", "k1"), "answer");
 
     assert_eq!(unattended, Ok(Err(refusal("not_asked"))));
-    // Step 3 before step 4, held as the kernel has it until the specification's seventh version.
+    // Step 3 before step 4, as §8.1 and the reference model order them.
     assert_eq!(world.state.entries.len(), before);
     assert!(matches!(set(&world), Set::Open(_)));
 }
@@ -457,16 +456,18 @@ fn an_answer_as_a_seat_of_the_escalation_is_not_asked() {
 }
 
 /// An answer made as a seat of the ask's escalation that its author does not attend, before any
-/// escalation, is no member: it is refused `not_holder`, as any seat that is no member is.
+/// escalation, is no member: it is refused `not_asked`, as any seat of an ask is that its author
+/// does not attend.
 ///
 /// Scenario: in a space of the agents ana, bo, cy and di, ana asks `agent/bo`, expecting `agent/cy`,
 /// with the escalation `agent/di`; bo answers as `agent/di`, which it does not attend (§4.7: the
-/// escalation is put as a whole expected set only when the set's default escalates; §8.1, step 3).
+/// escalation is put as a whole expected set only when the set's default escalates; §8.1, "Which
+/// refusal": what the set is is checked before step 3).
 ///
 /// Expected behavior:
-/// - bo's answer is refused `not_holder`.
+/// - bo's answer is refused `not_asked`.
 #[test]
-fn an_answer_as_a_seat_of_the_escalation_its_author_does_not_attend_is_not_holder() {
+fn an_answer_as_a_seat_of_the_escalation_its_author_does_not_attend_is_not_asked() {
     let mut world = World::new(&AGENTS, &[]);
     let mut ask = asking(&seat("agent", "bo"), &members(&["cy"]), Line::One);
     ask.escalation = members(&["di"]);
@@ -474,6 +475,5 @@ fn an_answer_as_a_seat_of_the_escalation_its_author_does_not_attend_is_not_holde
 
     let escalated = answered(&mut world, "bo", &seat("agent", "di"), "answer");
 
-    // Held as the kernel has it until the specification's seventh version; model: `not_asked`.
-    assert_eq!(escalated, Ok(Err(refusal("not_holder"))));
+    assert_eq!(escalated, Ok(Err(refusal("not_asked"))));
 }

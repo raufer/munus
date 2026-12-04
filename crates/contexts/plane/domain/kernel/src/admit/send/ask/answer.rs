@@ -30,10 +30,11 @@ pub fn reads(made: &Made, answer: &Answer, principal: &Principal, round: &mut Ro
 }
 
 /// Makes an answer of an ask and returns its verdict (§4.7, §8.1): the seat it is made as, attended
-/// (step 3; `not_asked` where it is a member of an ask's expected set, as §13's table of the
-/// sentences that read two ways has it, and else `not_holder`), nothing brought up to date first;
-/// what falls due on its registration, and the set's close at its deadline where that has come
-/// (step 4), an author whose registration ended on the way refused the same way; a set of copies,
+/// (step 3), and where it is not, what the set is decides, nothing brought up to date first:
+/// `answer_a_copy` for a set of copies, and `not_asked` for an ask, made as a member of its
+/// expected set (as §13's table of the sentences that read two ways has it), as no member or as no
+/// seat; what falls due on its registration, and the set's close at its deadline where that has
+/// come (step 4), an author whose registration ended on the way refused the same way; a set of copies,
 /// answered on a copy (`answer_a_copy`); a seat that is no member of the expected set
 /// (`not_asked`); after the close, its entry stating `late`, its principal kept in the set's tally
 /// as late; and else its entry stating its kind, by the member seat, naming the set, its
@@ -60,7 +61,7 @@ pub fn checks(
         made,
         principal,
         &answer.set,
-        NotAttending::Member,
+        NotAttending::Answer,
         now,
         round,
     )? {

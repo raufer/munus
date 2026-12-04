@@ -373,26 +373,25 @@ fn an_act_on_a_task_at_a_seat_its_principal_does_not_attend_is_refused_and_not_s
     assert_eq!(refused, Some("not_custodian".to_owned()));
 }
 
-/// An answer naming an ask's set, made as a seat its author does not attend that is no member,
-/// stops the vector in words that name §8.1's step 3; one as a member, attended or not, before its
-/// deadline or at it, is decided.
+/// An answer of a set made as a seat its author does not attend is decided, and refused for what
+/// the set is: the kernel checks it before the seat, as the text and the model do.
 ///
 /// Scenario: ana attends `agent/ana`, bo `agent/bo` and cy `agent/cy`; bo asks `agent/cy`,
 /// expecting `agent/cy`, under `one`, its deadline at 100; cy answers the ask's set as
 /// `agent/ana`, which it does not attend; cy answers it as `agent/cy`; bo answers it as
 /// `agent/cy`, a member it does not attend; and, with the space's time at 100, bo answers it as
-/// `agent/cy` again (§4.7; §8.1, step 3; §13, where a sentence reads two ways: "an answer to
-/// an ask made as a member seat its author does not attend", refused `not_asked`).
+/// `agent/cy` again (§4.7; §8.1, "Which refusal": what the set is is checked before step 3; §13,
+/// where a sentence reads two ways: "an answer to an ask made as a member seat its author does
+/// not attend", refused `not_asked`).
 ///
 /// Expected behavior:
-/// - the answer as `agent/ana` is not built, in words that say the kernel refuses it at step 3
-///   before anything is brought up to date, and what the text and the model check first;
+/// - the answer as `agent/ana` is decided, and refused `not_asked`, not stopped;
 /// - cy's answer as `agent/cy` is decided, and not stopped;
 /// - bo's answer as `agent/cy` is decided, and refused `not_asked`;
 /// - bo's answer at the deadline is decided, and refused `not_asked` with nothing recorded: the
 ///   ask's close is not brought up to date for it.
 #[test]
-fn an_answer_of_a_set_as_a_seat_not_attended_stops_the_vector() {
+fn an_answer_of_a_set_as_a_seat_not_attended_is_decided_for_the_set() {
     let space = after(
         &unlined(),
         &[
@@ -411,30 +410,18 @@ fn an_answer_of_a_set_as_a_seat_not_attended_stops_the_vector() {
             .cloned()
             .unwrap_or_default()
     };
-    let stopped = |built: Result<Built<_>, _>| {
-        built.map(|built| match built {
-            Built::NotBuilt(what) => what,
-            Built::Answered(_) => String::new(),
-        })
-    };
-    let words = "act answer: an answer naming a set, made as a seat of which its author holds no \
-                 live registration, of copies or as no member of an ask, which the kernel refuses \
-                 `not_holder` at §8.1's step 3 before anything is brought up to date, where the \
-                 text and the model check what the set is first and refuse `answer_a_copy` or \
-                 `not_asked`";
-
     let elsewhere = verdict::<Admit>(&space, &answer("cy", "agent/ana"));
     let member = verdict::<Admit>(&space, &answer("cy", "agent/cy"));
     let unattended = verdict::<Admit>(&space, &answer("bo", "agent/cy"));
     let at_deadline = verdict::<Admit>(&late, &answer("bo", "agent/cy"));
 
-    assert_eq!(stopped(elsewhere), Ok(words.to_owned()));
-    assert!(matches!(member, Ok(Built::Answered(_))), "{member:?}");
-    let refused = match unattended {
+    let refused = |built: Result<Built<(kernel::shape::ask::Verdict, _)>, _>| match built {
         Ok(Built::Answered((decided, _))) => decided.act.err().map(|refusal| refusal.code.0),
         Ok(Built::NotBuilt(_)) | Err(_) => None,
     };
-    assert_eq!(refused, Some("not_asked".to_owned()));
+    assert_eq!(refused(elsewhere), Some("not_asked".to_owned()));
+    assert!(matches!(member, Ok(Built::Answered(_))), "{member:?}");
+    assert_eq!(refused(unattended), Some("not_asked".to_owned()));
     let late_refused = match at_deadline {
         Ok(Built::Answered((decided, _))) => decided
             .act
