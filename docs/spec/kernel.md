@@ -932,7 +932,7 @@ Each word has one meaning in this text. Words that a section defines where it fi
 | an ask whose line is above its expected set | §4.7 | refused `line_past_copies` |
 | a take that presents a later incarnation than the live one | §3.3 | admitted |
 | a revoke of a hold that states no ground | §3.3 | admitted |
-| the scope's owner's `cancel` of a task | §4.5 | refused `not_owed` |
+| the scope's owner's `cancel` of a task another principal sent | §4.5 | refused `not_owed` |
 | a send that says it has no turn and names a parent; a send that names a parent and no turn | §10 | refused `parent_without_turn`; refused `parent_without_turn` |
 | a send that names a turn an earlier incarnation of its registration pulled | §4.6 | refused `no_such_turn` |
 | a gated task that starts: its entry | §6.7, §8.2 | `pass` naming the task |
