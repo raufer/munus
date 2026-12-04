@@ -207,11 +207,13 @@ fn a_pass_whose_head_an_act_moved_before_its_commit_decides_again_and_lands_afte
     assert_eq!(ends, 1);
 }
 
-/// A pass whose head another writer's pass moved between its reads and its commit decides again,
-/// finds what the other recorded, and records nothing twice.
+/// A pass whose head another writer's pass moved after its first read commits against the head
+/// it read at, not the one the other left: it decides again, finds what the other recorded, and
+/// records nothing twice.
 ///
-/// Scenario: ana sent bo `status?` at 0 with a deadline of 5; just before the pass's commit at 6,
-/// another machine on the same store passes over the space (§8.2; §9, clause 3).
+/// Scenario: ana sent bo `status?` at 0 with a deadline of 5; at 6, just after the pass's first
+/// read, which fixes the head its reads are made at, another machine on the same store passes
+/// over the space (§8.2; §9, clause 3).
 ///
 /// Expected behavior:
 /// - the pass is quiet;
@@ -220,7 +222,7 @@ fn a_pass_whose_head_an_act_moved_before_its_commit_decides_again_and_lands_afte
 fn a_pass_another_writer_s_pass_beat_decides_again_and_records_nothing_twice() {
     let world = sent("pass-beaten", declare());
     let other = world.another();
-    world.machine.store().arm(Point::Commit, move || {
+    world.machine.store().arm(Point::Read(1), move || {
         assert!(matches!(answered(other.react()), Ok(Pass::Landed { .. })));
     });
     world.at(6);
