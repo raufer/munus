@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Code of a unit test in `src/`: any item under a `cfg` that compiles it for the
+# tests alone (`cfg-test`), however that attribute is written, a module with a
+# body, a function, a `const`, an `impl`, a `type` or a `use`, wherever it
+# stands, or what lies inside one; or what lies inside a test function
+# (`test-attribute`) wherever it stands. A test module of its own file has no
+# such attribute in it, and its rules know it by its file's name.
+# `TEST-028-unit` and `TEST-002` know a unit test by it.
+id: in-a-unit-test
+language: Rust
+utils:
+  after-a-test-cfg:
+    follows:
+      matches: cfg-test
+      stopBy: { not: { any: [ { kind: attribute_item }, { kind: line_comment }, { kind: block_comment } ] } }
+rule:
+  any:
+    - matches: after-a-test-cfg
+    - inside: { stopBy: end, matches: after-a-test-cfg }
+    - inside:
+        stopBy: end
+        kind: function_item
+        follows:
+          matches: test-attribute
+          stopBy: { not: { any: [ { kind: attribute_item }, { kind: line_comment }, { kind: block_comment } ] } }

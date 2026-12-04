@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # TEST-028, in a unit test in `src/`: no read in a form the scan cannot see
-# (`read-unseen`): an include whose path is not written as the scan reads it,
-# a join to the crate's folder by anything but such a path, or a climb by a
-# path's `parent` or `ancestors`. A unit test is code in a module with a body
-# under a `cfg` that compiles it for the tests alone (`cfg-test`), however that
-# attribute is written, or a test function (`test-attribute`) wherever it
-# stands; a test module of its own file is `test-028-unit-files.yml`'s, known by
-# its file's name, so such a module takes no `#[path]` that would name another
-# file. A climbing string may stand in a unit test as the data a path function
-# is tested with; a read by one through the file system is `TEST-002`'s. ast-grep
-# holds one rule to one id, so this rule's id is its own and its findings carry
-# the lint its `metadata` names.
+# (`read-unseen`): an include whose path is not written as the scan reads it, a
+# join to the crate's folder by anything but such a path, or a climb by a path's
+# `parent` or `ancestors`. A unit test is `in-a-unit-test`: any item under a
+# `cfg` that compiles it for the tests alone, however that attribute is written,
+# or a test function, wherever either stands. A test module of its own file is
+# `test-028-unit-files.yml`'s, known by its file's name, so such a module takes
+# no `#[path]` that would name another file. A climbing string may stand in a
+# unit test as the data a path function is tested with; a read by one through
+# the file system is `TEST-002`'s, which knows a unit test as this rule does,
+# except in `kills.rs` and `scratch.rs`, a store's tests on a real file, which
+# reach the machine by design and which neither rule holds to a climbing
+# string. ast-grep holds one rule to one id, so this rule's id is its own and
+# its findings carry the lint its `metadata` names.
 id: TEST-028-unit
 language: Rust
 severity: error
@@ -25,21 +27,9 @@ ignores:
   - "**/src/**/scratch.rs"
 rule:
   any:
-    - matches: read-unseen
-      inside:
-        stopBy: end
-        kind: mod_item
-        has: { kind: declaration_list }
-        follows:
-          matches: cfg-test
-          stopBy: { not: { any: [ { kind: attribute_item }, { kind: line_comment }, { kind: block_comment } ] } }
-    - matches: read-unseen
-      inside:
-        stopBy: end
-        kind: function_item
-        follows:
-          matches: test-attribute
-          stopBy: { not: { any: [ { kind: attribute_item }, { kind: line_comment }, { kind: block_comment } ] } }
+    - all:
+        - matches: read-unseen
+        - matches: in-a-unit-test
     - kind: attribute_item
       has: { kind: attribute, has: { kind: identifier, regex: ^path$ } }
       precedes:

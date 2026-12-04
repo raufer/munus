@@ -4,6 +4,12 @@ id: TEST-028
 valid:
   - |
     fn floor() -> PathBuf {
+        Path::new(std::env!("CARGO_MANIFEST_DIR")).join("../../spec/passed.txt")
+    }
+  - |
+    const WORDS: &str = ::std::include_str!("../../src/words.rs");
+  - |
+    fn floor() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/passed.txt")
     }
   - |
@@ -50,6 +56,20 @@ valid:
         Run `cargo run --example schemas`: // a comment of the code \
         /// and a doc";
 invalid:
+  - |
+    fn spec() -> PathBuf {
+        PathBuf::from(std::concat!(".", "./spec"))
+    }
+  - |
+    fn spec() -> PathBuf {
+        PathBuf::from("..\
+    /spec")
+    }
+  - |
+    fn spec() -> PathBuf {
+        PathBuf::from("\
+            ../spec")
+    }
   - |
     fn root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

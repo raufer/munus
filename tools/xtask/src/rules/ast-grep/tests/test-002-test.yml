@@ -3,6 +3,14 @@
 id: TEST-002
 valid:
   - |
+    #[cfg(not(any(test, miri)))]
+    mod real {
+        fn page() -> String { std::fs::read_to_string("page.md").unwrap() }
+    }
+  - |
+    #[cfg(feature = "test-utils")]
+    fn page() -> String { std::fs::read_to_string("page.md").unwrap() }
+  - |
     fn read(path: &std::path::Path) -> std::io::Result<String> {
         std::fs::read_to_string(path)
     }
@@ -17,6 +25,27 @@ valid:
         }
     }
 invalid:
+  - |
+    #[cfg(all(test, unix))]
+    mod tests {
+        #[test]
+        fn reads_a_page() {
+            assert!(std::fs::read_to_string("../../docs/AGENTS.md").is_ok());
+        }
+    }
+  - |
+    #[test]
+    fn reads_a_page() {
+        assert!(std::fs::read_to_string("../../docs/AGENTS.md").is_ok());
+    }
+  - |
+    #[cfg(test)]
+    fn page() -> String {
+        std::fs::read_to_string("../../docs/AGENTS.md").unwrap()
+    }
+  - |
+    #[cfg(test)]
+    use std::{fs, path::Path};
   - |
     #[cfg(test)]
     mod tests {
