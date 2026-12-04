@@ -2,6 +2,7 @@
 //! What an act records first of what fell due on the facts it names (§8.1, step 4), in the order
 //! §8.2 gives, and what it, a signal and a read take as it stands.
 
+use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Answering, Assigned, Canceling, Stated, Taking, Witnessed};
 use munus_kernel::admit::pull::Fetch;
 use munus_kernel::saying::amend::Amend;
@@ -21,7 +22,7 @@ use munus_kernel::shape::turn::Item;
 
 use crate::saying::acts::{AGENTS, bare, one, send};
 use crate::saying::world::{Came, World};
-use crate::talk::{name, seat};
+use crate::talk::{declaration, name, seat};
 
 /// Returns a space in which ana sent bo `task-1`, with a deadline of 5 and a budget of 10 on
 /// `money`, and `task-2` with a deadline of 5.
@@ -241,8 +242,9 @@ fn revisions(world: &World) -> Vec<u64> {
 /// fact, recorded, and not the end of a task it names, which is what it acts on.
 ///
 /// Scenario: `agent` states a lease of 3 that work breaks; ana sent bo `task-1` and `task-2`,
-/// each with a deadline of 5, and bo took `task-1`; at 6 ana cancels `task-2`, sends bo `z`, and
-/// bo records a cost of 3 on `task-1` (§8.1, steps 3 and 4; §8.2). What varies is the act.
+/// each with a deadline of 5, and bo took `task-1` and pulled it in turn `u`; at 6 ana cancels
+/// `task-2`, sends bo `z`, or declares the role `desk`, and bo records a cost of 3 on `task-1`, or
+/// attends turn `u` (§8.1, steps 3 and 4: every act, whatever it is; §8.2). What varies is the act.
 ///
 /// Expected behavior:
 /// - each is refused `not_holder`;
@@ -259,14 +261,21 @@ fn an_act_whose_author_s_registration_lapsed_is_refused_after_the_lapse() {
         meter: money(),
         amount: Amount(3),
     }));
+    let declare = Stated::Rule(Rule::Role {
+        name: name("desk"),
+        declaration: declaration(),
+    });
     let cases = [
         ("ana", cancel, vec![bare("lapsed")]),
         ("ana", Stated::Send(sent), vec![bare("lapsed")]),
+        ("ana", declare, vec![bare("lapsed")]),
         ("bo", cost, vec![bare("lapsed")]),
+        ("bo", Stated::Attend(name("u")), vec![bare("lapsed")]),
     ];
 
     for (who, stated, recorded) in cases {
         let mut world = taken(due_at_five());
+        world.pull("bo", &seat("agent", "bo"), "u", &[&one()]);
         if let Some(role) = world.state.roles.get_mut(&name("agent")) {
             role.lease = Some(Lease {
                 silence: Time(3),
@@ -295,6 +304,93 @@ fn an_act_whose_author_s_registration_lapsed_is_refused_after_the_lapse() {
             (1..=revisions(&world).len() as u64).collect::<Vec<_>>(),
             "{stated:?}"
         );
+    }
+}
+
+/// An act on a task whose binding's lease ran out by its time, at that instant or after, is no
+/// custodian's: the binding it is made under is a link of its chain, so its end is recorded first,
+/// its author's own fact, and the act is refused.
+///
+/// Scenario: `review` states a lease of 100 that work breaks, and bo's seat binds `review/space` at
+/// 0; ana sends `x` there, which bo takes as `agent/bo` at 0, and she amends it to a deadline of
+/// 900, an offer. At 100, then at 150, with nothing brought up to date since, bo answers it,
+/// reports its completion, refuses it, releases it, and takes the amendment, each as `agent/bo`
+/// (§2: each link must be live when the act is admitted; §3.2; §8.1, step 4). What varies is the
+/// act and its time.
+///
+/// Expected behavior:
+/// - the take of the amendment is refused `no_offer`, and every other act `not_custodian`;
+/// - each records the end of bo's binding, `lapsed`, alone.
+#[test]
+fn an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_after_the_lapse() {
+    let acts = [
+        (Stated::Answer(Answering::Task(one())), "not_custodian"),
+        (
+            Stated::Report(Report {
+                task: one(),
+                completion: true,
+            }),
+            "not_custodian",
+        ),
+        (
+            Stated::Refuse(Refuse {
+                task: one(),
+                reason: None,
+            }),
+            "not_custodian",
+        ),
+        (
+            Stated::Release(munus_kernel::acts::Releasing::Task(one())),
+            "not_custodian",
+        ),
+        (Stated::Take(Taking::Amendment(one())), "no_offer"),
+    ];
+
+    for at in [100, 150] {
+        for (stated, code) in acts.clone() {
+            let mut world = World::new(&AGENTS, &["bo"]);
+            if let Some(role) = world.state.roles.get_mut(&name("review")) {
+                role.lease = Some(Lease {
+                    silence: Time(100),
+                    breaks: Breaks::Work,
+                });
+            }
+            world.must(
+                "ana",
+                Some(seat("agent", "ana")),
+                Stated::Send(send(&seat("review", "space"), Vec::new())),
+            );
+            world.must(
+                "bo",
+                Some(seat("agent", "bo")),
+                Stated::Take(Taking::Task(one())),
+            );
+            world.must(
+                "ana",
+                Some(seat("agent", "ana")),
+                Stated::Amend(Amend {
+                    task: one(),
+                    deadline: Time(900),
+                }),
+            );
+            world.now = Time(at);
+            let before = world.state.entries.len();
+
+            let came = world.act("bo", Some(seat("agent", "bo")), stated.clone());
+
+            assert!(
+                matches!(&came, Ok(Err(refusal)) if refusal.code == name(code)),
+                "{at} {stated:?}: {came:?}"
+            );
+            assert_eq!(
+                world.state.entries[before..]
+                    .iter()
+                    .map(|entry| entry.declared.said[0].clone())
+                    .collect::<Vec<_>>(),
+                vec![bare("lapsed")],
+                "{at} {stated:?}"
+            );
+        }
     }
 }
 

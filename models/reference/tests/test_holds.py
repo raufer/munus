@@ -7,6 +7,7 @@ crossing told to its two holders (§3.3, rule 6), and what renews a lease: a hea
 import pytest
 
 from kernel import holds as H, surface as S
+from kernel.entry import brief
 from kernel.props import check
 from kernel.world import Refused, World
 from record.driver import NO_LINES
@@ -651,61 +652,56 @@ def under_review():
     return S.amend(S.tick(w, 50), "ana", t, 900, as_seat=ANA), b, t
 
 
-def on_the_task(w, act, t):
-    """bo's act on task `t` as `agent/bo`, through the surface: the space it leaves, or, refused, the space it was
-    handed."""
-    try:
-        if act == "answer":
-            return S.answer(w, "bo", t, as_seat=BO)
-        if act == "completion report":
-            return S.report(w, "bo", t, completion=True, as_seat=BO)
-        if act == "refuse":
-            return S.refuse(w, "bo", t, as_seat=BO)
-        if act == "release":
-            return S.release(w, "bo", t, as_seat=BO)
-        return S.take(w, "bo", t, as_seat=BO, amend=True)[0]
-    except Refused:
-        return w
+def acted(w, act, t):
+    """bo's act on task `t` as `agent/bo`, through the surface: the space it leaves."""
+    if act == "answer":
+        return S.answer(w, "bo", t, as_seat=BO)
+    if act == "completion report":
+        return S.report(w, "bo", t, completion=True, as_seat=BO)
+    if act == "refuse":
+        return S.refuse(w, "bo", t, as_seat=BO)
+    if act == "release":
+        return S.release(w, "bo", t, as_seat=BO)
+    if act == "report":
+        return S.report(w, "bo", t, as_seat=BO)
+    if act == "transfer":
+        return S.transfer(w, "bo", t, "cy", as_seat=BO)
+    return S.take(w, "bo", t, as_seat=BO, amend=True)[0]
 
 
-@pytest.mark.parametrize("act", ["answer", "completion report", "refuse", "release", "take of the amendment"])
-def test_an_act_on_a_task_after_the_lease_of_its_binding_ran_out_renews_nothing(act):
-    """An act on a task made after the lease of the binding it is made under has run out is no work: the binding has
-    ended at its time, though its end is not yet recorded.
-
-    Scenario: ana and bo attend their agents' seats, and `review` is declared with a lease of 100 seconds that work
-    breaks; bo's seat binds `review/space` at 0. ana sends a task there, which bo takes as `agent/bo` at once, and at
-    50 seconds she offers an earlier deadline for it. At 150 seconds, with no courier since, bo makes one act on the
-    task as `agent/bo`, admitted or refused, and the courier passes at 160 seconds (§3.2, §5). What varies is the act:
-    an answer, a completion report, a refuse, a release, or a take of the amendment offered.
-
-    Expected behavior:
-    - the binding has ended `lapsed` at 100 seconds, whichever the act.
-    """
-    w, b, t = under_review()
-    w = S.courier(S.tick(on_the_task(S.tick(w, 100), act, t), 10))
-    read = S.read(w, {"hold": b})
-    assert (read["live"], read["ended"], read["ended_at"]) == (False, "lapsed", 100)
+ON_A_TASK = ["answer", "completion report", "refuse", "release", "take of the amendment", "report", "transfer"]
 
 
-@pytest.mark.parametrize("act", ["answer", "completion report", "refuse", "release", "take of the amendment"])
-def test_an_act_on_a_task_at_the_instant_the_lease_of_its_binding_runs_out_renews_nothing(act):
-    """An act on a task made at the very instant the lease of the binding it is made under runs out is no work: the
-    lease has run out at that instant, and the binding has ended then.
+@pytest.mark.parametrize("at", [100, 150])
+@pytest.mark.parametrize("act", ON_A_TASK)
+def test_an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_with_that_end_recorded_first(act, at):
+    """An act on a task records what is due on the facts it names before it is judged, the binding it is made under
+    among them: one whose lease ran out has ended, so the act is no custodian's, and the binding's end is recorded
+    first, the act's author's own fact.
 
-    Scenario: ana and bo attend their agents' seats, and `review` is declared with a lease of 100 seconds that work
-    breaks; bo's seat binds `review/space` at 0. ana sends a task there, which bo takes as `agent/bo` at once, and at
-    50 seconds she offers an earlier deadline for it. At 100 seconds, with no courier since, bo makes one act on the
-    task as `agent/bo`, admitted or refused, and the courier passes at 160 seconds (§3.2, §5). What varies is the act:
-    an answer, a completion report, a refuse, a release, or a take of the amendment offered.
+    Scenario: as `under_review`. At 100 seconds, the instant the lease runs out, or at 150, with no courier since, bo
+    makes one act on the task as `agent/bo` (§2: each link must be live when the act is admitted; §8.1, step 4: what is
+    due on the facts an act names is recorded first). What varies is the act: an answer, a completion report, a
+    refuse, a release, a take of the amendment offered, a report that takes the task on, or a transfer to cy.
 
     Expected behavior:
-    - the binding has ended `lapsed` at 100 seconds, whichever the act.
+    - the act is refused: `no_offer` for the take of the amendment, `cannot_hand` for the transfer, `not_custodian`
+      for every other;
+    - its refusal records the binding's end, `lapsed` at 100 seconds, and nothing else;
+    - the act renewed nothing: when the courier passes at 160 seconds, from the space the refusal left, the binding
+      has ended `lapsed` at 100 seconds and the courier records no end of it again.
     """
     w, b, t = under_review()
-    w = S.courier(S.tick(on_the_task(S.tick(w, 50), act, t), 60))
-    read = S.read(w, {"hold": b})
+    w = S.tick(w, at - 50)
+    with pytest.raises(Refused) as refused:
+        acted(w, act, t)
+    kept = refused.value.world.entries[len(w.entries):]
+    assert refused.value.code == {"take of the amendment": "no_offer", "transfer": "cannot_hand"}.get(act, "not_custodian")
+    assert [(brief(e), e.get("due")) for e in kept] == [(("end", b, "lapsed"), 100)]
+    after = S.courier(S.tick(refused.value.world, 160 - at))
+    read = S.read(after, {"hold": b})
     assert (read["live"], read["ended"], read["ended_at"]) == (False, "lapsed", 100)
+    assert [e for e in after.entries if brief(e)[:2] == ("end", b)] == kept
 
 
 def test_a_refused_act_on_a_task_renews_nothing():
@@ -789,6 +785,190 @@ def test_a_plan_and_an_apply_are_refused_once_the_registration_they_are_made_und
     acts = {"plan": lambda: S.send(late, "p1", K1, [K2], "late", plan=True),
             "apply": lambda: S.apply(late, "p1", K1, plan["plan"])}
     assert refused_late(acts[act], registration) == ("not_holder", "lapsed", 30)
+
+
+# ---- every act records what is due on the facts it names before it is judged (§8.1, step 4) ----
+def acts_late(grant=False):
+    """Under the settings of `NO_LINES`, `agent` declared with a lease of 30 and the power to witness; p1, p2 and p3
+    attend `agent/k1`, `agent/k2` and `agent/k3`. As `agent/k1`, p1 declares `lock` and binds `lock/x`, sends a task
+    to `agent/k2` and asks it, both with a deadline at 1,000 seconds, takes and pulls in turn `u` a task p2 sent it,
+    and, where `grant`, grants p2 `send`. Returns the space 100 seconds later, with no heartbeat, p1's registration,
+    and the facts made by name."""
+    w = S.space(**NO_LINES)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", lease=30, carries=("witness",))
+    w, registration = S.take(w, "p1", "agent", "k1")
+    for p, k in (("p2", "k2"), ("p3", "k3")):
+        w, _ = S.take(w, p, "agent", k)
+    w = S.rule(w, "p1", "role", "lock", as_seat=K1, eligible="any")
+    w, lock = S.take(w, "p1", "lock", "x", as_seat=K1)
+    w, task = S.send(w, "p1", K1, K2, "do this", deadline=1000)
+    w, ask = S.ask(w, "p1", K1, K2, "agree?", expected=[K2], line={"n": "all"}, deadline=1000)
+    w, mine = S.send(w, "p2", K2, K1, "for you", deadline=1000)
+    w, _ = S.take(w, "p1", mine, as_seat=K1)
+    w = S.pull(w, "p1", K1, "u", fetch=[mine], as_seat=K1)
+    w, made = (S.grant(w, "p1", "p2", {"send"}, as_seat=K1)) if grant else (w, None)
+    return S.tick(w, 100), registration, dict(task=task, ask=ask, lock=lock, grant=made)
+
+
+LATE_ACTS = {
+    "amend": lambda w, x: S.amend(w, "p1", x["task"], 900, as_seat=K1),
+    "cancel": lambda w, x: S.cancel(w, "p1", x["task"], as_seat=K1),
+    "add to an ask": lambda w, x: S.ask(w, "p1", K1, add_to=x["ask"], members=[K3]),
+    "witness over a task": lambda w, x: S.witness(w, "p1", K1, x["task"]),
+    "cost": lambda w, x: S.witness(S.rule(w, "owner", "meter", "minutes", recorders=("p1",)), "p1", K1, x["task"],
+                                   meter="minutes", amount=3),
+    "attend": lambda w, x: S.attend(w, "p1", K1, "u"),
+    "release of a hold": lambda w, x: S.release(w, "p1", x["lock"], as_seat=K1),
+    "revoke of a grant": lambda w, x: S.revoke(w, "p1", x["grant"], as_seat=K1),
+    "grant": lambda w, x: S.grant(w, "p1", "p3", {"send"}, as_seat=K1),
+    "assign": lambda w, x: S.assign(w, "p1", "lock", "y", "p3", as_seat=K1),
+    "rule": lambda w, x: S.rule(w, "p1", "role", "lock", as_seat=K1, places=2),
+}
+
+
+@pytest.mark.parametrize("act", list(LATE_ACTS))
+def test_every_act_is_refused_once_the_registration_it_is_made_under_has_ended_with_that_end_recorded_first(act):
+    """Every act, whatever it is, records what is due on its author's own chain before it is judged, and is refused
+    once the registration by which its author attends the seat it is made as has ended.
+
+    Scenario: as `acts_late`. At 100 seconds, past the lease of p1's registration, with no heartbeat, p1 makes one act
+    as `agent/k1` (§2: each link of the chain must be live when the act is admitted; §8.1, step 4: every act, whatever
+    it is, in this one step). What varies is the act: an amend of its task, a cancel of it, an add to its ask, a record
+    over the task, a cost on it on a meter `minutes` the owner then declares with p1 its recorder, the attend of turn
+    `u`, a release of `lock/x`, a revoke of a grant p1 made p2 of `send` before, a grant to p3, an assign of `lock/y`,
+    or a `rule` that declares `lock` again.
+
+    Expected behavior:
+    - the act is refused `not_holder`;
+    - the space it leaves holds p1's registration ended `lapsed`, at 30, the end its way recorded.
+    """
+    late, registration, made = acts_late(grant=act == "revoke of a grant")
+    assert refused_late(lambda: LATE_ACTS[act](late, made), registration) == ("not_holder", "lapsed", 30)
+
+
+def past_their_deadlines(copies=False):
+    """Under the settings of `NO_LINES`, `agent` declared with the power to witness; p1, p2 and p3 attend `agent/k1`,
+    `agent/k2` and `agent/k3`. As `agent/k1`, p1 sends a task to `agent/k2` and asks it, and, where `copies`, with
+    `desk` declared with two places, sends `desk/d` two copies of one message with no line, each with a deadline at
+    120 seconds. Returns the space at 150 seconds, with no courier since,
+    and the task, the ask and the message by name."""
+    w = S.space(**NO_LINES)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", carries=("witness",))
+    for p, k in (("p1", "k1"), ("p2", "k2"), ("p3", "k3")):
+        w, _ = S.take(w, p, "agent", k)
+    w, task = S.send(w, "p1", K1, K2, "do this", deadline=120)
+    w, ask = S.ask(w, "p1", K1, K2, "agree?", expected=[K2], line={"n": "all"}, deadline=120)
+    message = None
+    if copies:
+        w = S.rule(w, "owner", "role", "desk", eligible="any", places=2)
+        w, sent = S.send(w, "p1", K1, ("desk", "d"), "twice", copies=2, deadline=120)
+        message = w.tasks[sent[0]]["message"]
+    return S.tick(w, 150), dict(task=task, ask=ask, message=message)
+
+
+PAST = {
+    "a later deadline": lambda w, x: S.amend(w, "p1", x["task"], 500, as_seat=K1),
+    "an earlier deadline": lambda w, x: S.amend(w, "p1", x["task"], 130, as_seat=K1),
+    "a cancel of the task": lambda w, x: S.cancel(w, "p1", x["task"], as_seat=K1),
+    "an add to the ask": lambda w, x: S.ask(w, "p1", K1, add_to=x["ask"], members=[K3]),
+    "a cancel of the ask": lambda w, x: S.cancel(w, "p1", x["ask"], as_seat=K1),
+    "a cancel of the message of the copies": lambda w, x: S.cancel(w, "p1", x["message"], as_seat=K1),
+}
+
+
+@pytest.mark.parametrize("act", list(PAST))
+def test_an_act_on_what_it_sent_past_its_deadline_is_refused_closed_and_records_nothing_of_it(act):
+    """An act by the party a task or an ask is owed to records what is due on what it names first: past its deadline
+    it has ended, so the act is refused `closed`; and since that end is no fact of its author's own, the refusal
+    records nothing.
+
+    Scenario: as `past_their_deadlines`. At 150 seconds, with no courier since, p1 makes one act as `agent/k1` (§8.1,
+    step 4: every act, whatever it is; "What a refused act commits": not a task's end past its deadline, not a set's
+    close). What varies is the act: an amend of the task to a later deadline, or to an earlier one, a cancel of it, an
+    add of `agent/k3` to the ask, a cancel of the ask, or a cancel naming the message of the two copies.
+
+    Expected behavior:
+    - the act is refused `closed`;
+    - its refusal records nothing.
+    """
+    w, made = past_their_deadlines(copies=act == "a cancel of the message of the copies")
+    with pytest.raises(Refused) as refused:
+        PAST[act](w, made)
+    assert refused.value.code == "closed"
+    assert refused.value.world is None
+
+
+def test_a_record_over_a_task_past_its_deadline_records_the_tasks_end_first():
+    """A record over a task records what is due on the task first: past its deadline it has ended, and that end is
+    recorded before the record.
+
+    Scenario: as `past_their_deadlines`. At 150 seconds, with no courier since, p3 witnesses the task as `agent/k3`,
+    whose role carries the power to witness (§6.3; §8.1, step 4).
+
+    Expected behavior:
+    - the act is admitted, and its step records the task's end `expired`, due at 120 seconds, then p3's record.
+    """
+    w, made = past_their_deadlines()
+    task = made["task"]
+    after = S.witness(w, "p3", K3, task)
+    assert [(brief(e)[:3], e.get("due")) for e in after.entries[len(w.entries):]] == [
+        (("end", task, "expired"), 120), (("witness", task, brief(after.entries[-1])[2]), None)]
+
+
+PAST_DEADLINE = ["refuse", "release", "report", "take of the amendment", "transfer"]
+
+
+@pytest.mark.parametrize("act", PAST_DEADLINE)
+def test_an_act_on_a_task_past_its_deadline_by_its_custodian_is_refused_and_records_nothing(act):
+    """An act on a task records what is due on the task first, its binding live: past its deadline the task has ended,
+    so the act is no custodian's; and since that end is no fact of its author's own, the refusal records nothing.
+
+    Scenario: under the settings of `NO_LINES`, ana, bo and cy attend their agents' seats, and `review` is declared
+    with no lease; bo's seat binds `review/space`. ana sends a task there with a deadline at 100 seconds, which bo
+    takes as `agent/bo`, and at 50 seconds she offers an earlier deadline, 90. At 150 seconds, with no courier since,
+    bo makes one act on the task as `agent/bo` (§8.1, step 4; "What a refused act commits"). What varies is the act: a
+    refuse, a release, a report that takes the task on, a take of the amendment offered, or a transfer to cy.
+
+    Expected behavior:
+    - the act is refused: `no_offer` for the take of the amendment, `cannot_hand` for the transfer, `not_custodian`
+      for every other;
+    - its refusal records nothing, and bo's binding is live.
+    """
+    w = S.space(**NO_LINES)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "review", eligible="any")
+    for p in ("ana", "bo", "cy"):
+        w, _ = S.take(w, p, "agent", p)
+    w, b = S.take(w, "bo", "review", "space", as_seat=BO)
+    w, t = S.send(w, "ana", ANA, ("review", "space"), "review this", deadline=100)
+    w, _ = S.take(w, "bo", t, as_seat=BO)
+    w = S.tick(S.amend(S.tick(w, 50), "ana", t, 90, as_seat=ANA), 100)
+    with pytest.raises(Refused) as refused:
+        acted(w, act, t)
+    assert refused.value.code == {"take of the amendment": "no_offer", "transfer": "cannot_hand"}.get(act, "not_custodian")
+    assert refused.value.world is None
+    assert S.read(w, {"hold": b})["live"]
+
+
+def test_what_an_acts_step_kept_for_a_refusal_is_gone_once_the_act_is_returned():
+    """What an act's step kept, were the act refused, is that act's alone: once the act is returned admitted, a later
+    act refused before anything is brought up to date carries none of it.
+
+    Scenario: as `registered`. At 100 seconds, past the lease of p1's registration, a step made as `agent/k1` records
+    its end and keeps that state for a refusal, and its act returns admitted with no entry of its own (§1.1). p2 then
+    makes an amend as `agent/k1`, a seat it does not attend (§8.1, step 3, before anything is brought up to date).
+
+    Expected behavior:
+    - the amend is refused `not_holder`, and its refusal records nothing.
+    """
+    late, _, _ = registered()
+    step = S._as(late, "p1", K1)
+    H.apply_due(step, {("principal", "p1")})
+    assert step.__dict__.get("after_due") is not None    # the step kept a state for a refusal
+    returned = S._done(step)
+    with pytest.raises(Refused) as refused:
+        S.amend(returned, "p2", "t1", 500, as_seat=K1)
+    assert (refused.value.code, refused.value.world) == ("not_holder", None)
 
 
 # ---- a role declared again with keys is held in its principal's own name, its places as they were (§3.1, §3.2) ----
