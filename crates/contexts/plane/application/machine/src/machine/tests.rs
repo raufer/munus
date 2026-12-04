@@ -80,7 +80,11 @@ fn the_repeats_line_alone_gives_a_count_its_window() {
             },
         ],
     };
-    let window = |measure: &str| setting.window(&Measure { name: name(measure) });
+    let window = |measure: &str| {
+        setting.window(&Measure {
+            name: name(measure),
+        })
+    };
 
     assert_eq!(
         (window("repeats"), window("rate")),
