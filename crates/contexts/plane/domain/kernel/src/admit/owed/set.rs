@@ -5,6 +5,8 @@
 //! entry, which states `canceled` and names the set (§1.1), and the plane ends each copy still
 //! open, `canceled` at the close, right after it; the sender is told the set's one ending.
 
+use alloc::vec::Vec;
+
 use crate::acts::Made;
 use crate::admit::custody;
 use crate::admit::due;
@@ -14,11 +16,13 @@ use crate::admit::task::Order;
 use crate::admit::task::set::{self, Recorded};
 use crate::parties::acting::Attending;
 use crate::parties::capacity::InCapacity;
+use crate::saying::ask;
 use crate::saying::set as owing;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Bookmark, Id, Name, Time};
 use crate::shape::parties::Principal;
 use crate::shape::saying::{Ending, Set};
+use crate::shape::seats::{Hold, Holder, Seat};
 
 /// Names every read an act that names the set `id` needs once its id is looked up, a cancel of it,
 /// an addition to an ask or an answer of one: the chain at the seat it is made as, its role and what
@@ -50,33 +54,10 @@ pub struct Named<'a> {
     pub found: Set,
 }
 
-/// What an act that names a set is refused where its author does not attend the seat it is made
-/// as (§12, **attends**), at step 3 or once its registration has ended on the way.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NotAttending {
-    /// `not_holder`, whatever the set (§2; §8.1, step 3): a cancel and an addition.
-    Holder,
-    /// What the set is decides, before the seat (§8.1): `answer_a_copy` for a set of copies, and
-    /// `not_asked` for an ask, made as a member of its expected set, as no member or as no seat,
-    /// as §13's table of the sentences that read two ways has it for a member: an answer.
-    Answer,
-}
-
-/// Returns the code of an act which its author does not attend the seat of, on `found`, as
-/// `not_attending` says.
-fn refused_as(not_attending: NotAttending, found: &Set) -> &'static str {
-    match not_attending {
-        NotAttending::Answer if crate::saying::ask::asked(found).is_none() => "answer_a_copy",
-        NotAttending::Answer => "not_asked",
-        NotAttending::Holder => "not_holder",
-    }
-}
-
 /// Returns what an act that names the set `id` finds, in §8.1's order, or its refusal: the seat it
-/// is made as, attended (step 3; refused as `not_attending` says, the set looked up only for its
-/// code); what falls due on its registration, and the set's close at its deadline where that has
-/// come (step 4), an author whose registration ended on the way refused as `not_attending` says, with
-/// what fell due.
+/// is made as, attended (step 3, `not_holder`, whatever the set); what falls due on its
+/// registration, and the set's close at its deadline where that has come (step 4), an author whose
+/// registration ended on the way refused `not_holder`, with what fell due.
 ///
 /// # Errors
 ///
@@ -87,7 +68,6 @@ pub fn named<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
     id: &Id,
-    not_attending: NotAttending,
     now: Time,
     round: &mut Round<'r>,
 ) -> Result<Result<Named<'a>, Verdict>, Stop> {
@@ -97,13 +77,7 @@ pub fn named<'a, 'r: 'a>(
         fallen,
     } = match rooting(made, principal, now, round)? {
         Ok(rooting) => rooting,
-        Err(refusal) => {
-            let Some(found) = round.need::<kind::Set>(id.clone())? else {
-                return Ok(Err(refusal));
-            };
-            let code = refused_as(not_attending, found);
-            return Ok(Err(refused(code, None)));
-        }
+        Err(refusal) => return Ok(Err(refusal)),
     };
     if round.need::<kind::Set>(id.clone())?.is_none() {
         return Err(Stop::NotBuilt(NotBuilt(
@@ -113,8 +87,7 @@ pub fn named<'a, 'r: 'a>(
     let returned = fallen.returned.clone();
     let (found, fallen) = set::expired(id, &returned, fallen, at, now, round)?;
     if fallen.ended(&attending.registration().id) {
-        let code = refused_as(not_attending, &found);
-        return Ok(Err(fallen.carried(refused(code, None))));
+        return Ok(Err(fallen.carried(refused("not_holder", None))));
     }
     Ok(Ok(Named {
         attending,
@@ -150,7 +123,7 @@ pub fn cancel(
         at,
         fallen,
         found,
-    } = match named(made, principal, id, NotAttending::Holder, now, round)? {
+    } = match named(made, principal, id, now, round)? {
         Ok(found) => found,
         Err(refusal) => return Ok(refusal),
     };
@@ -187,4 +160,38 @@ pub fn cancel(
         round,
     )?;
     Ok(fallen.carried(closes.after(entry)))
+}
+
+/// Returns whether `seat` sees the set `found` (§4.7, §8.3): it is the seat the set was sent as, a
+/// member seat of an ask's expected set, or the seat a copy of it is at or a seat that holds that
+/// seat.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the copies, or the holders of a copy's seat, are not known.
+pub fn sees(found: &Set, seat: &Seat, round: &mut Round<'_>) -> Result<bool, Stop> {
+    if owing::sender(found).0 == seat || ask::member(found, seat) {
+        return Ok(true);
+    }
+    if ask::asked(found).is_some() {
+        return Ok(false);
+    }
+    let at: Vec<Seat> = round
+        .need::<kind::Copies>(owing::root(found).clone())?
+        .iter()
+        .map(|copy| crate::saying::task::to(copy).clone())
+        .collect();
+    for to in &at {
+        if to == seat {
+            return Ok(true);
+        }
+        let holders = round.need::<kind::Holders>(to.clone())?;
+        if holders.iter().any(|hold| match hold {
+            Hold::Live(live) => live.holder == Holder::Seat(seat.clone()),
+            Hold::Ended(_) => false,
+        }) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }

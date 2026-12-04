@@ -134,39 +134,36 @@ fn a_message_about_a_task_said_by_one_of_its_two_seats_to_the_other_joins_it() {
     );
 }
 
-/// A message about a task that neither of its two seats says to the other opens a task of its
-/// own, never by principal: the sender's principal at another of its seats is a third party.
+/// A message about a task from one of its two seats to a third party opens a task of its own; one
+/// from a seat that does not see the task is refused as about no fact, never by principal: the
+/// sender's principal at another of its seats sees nothing of it.
 ///
-/// Scenario: ana, who also attends `agent/ana2`, sends `x` to bo (§4.3, §2). Four messages about
-/// the task: ana as `agent/ana2` to `agent/bo`, cy to `agent/bo`, cy to `agent/ana`, and ana as
-/// `agent/ana` to `agent/cy`.
+/// Scenario: ana, who also attends `agent/ana2`, sends `x` to bo (§4.3, §2, §8.1). Four messages
+/// about the task: ana as `agent/ana` to `agent/cy`, bo to `agent/cy`, ana as `agent/ana2` to
+/// `agent/bo`, and cy to `agent/bo`.
 ///
 /// Expected behavior:
-/// - each opens a task of its own, four new tasks, admitted, each message about the task and in
-///   its thread;
+/// - the first two each open a task of their own, admitted, each message about the task and in its
+///   thread;
+/// - the last two are refused `no_such_fact`;
 /// - the task holds no message joined.
 #[test]
-fn a_message_about_a_task_that_neither_of_its_seats_says_to_the_other_opens_a_task_of_its_own() {
+fn a_message_about_a_task_to_a_third_party_opens_a_task_of_its_own_and_one_from_a_seat_that_does_not_see_it_is_refused()
+ {
     let mut world = two_seats();
-
-    let neither: Vec<Came> = [
-        ("ana", "ana2", "bo"),
-        ("cy", "cy", "bo"),
-        ("cy", "cy", "ana"),
-        ("ana", "ana", "cy"),
-    ]
-    .into_iter()
-    .map(|(who, at, to)| {
+    let mut said = |who: &str, at: &str, to: &str| {
         world.act(
             who,
             Some(seat("agent", at)),
             Stated::Send(about(&seat("agent", to), "task-1")),
         )
-    })
-    .collect();
+    };
+
+    let seen: Vec<Came> = vec![said("ana", "ana", "cy"), said("bo", "bo", "cy")];
+    let unseen: Vec<Came> = vec![said("ana", "ana2", "bo"), said("cy", "cy", "bo")];
 
     let mut opened = Vec::new();
-    for came in &neither {
+    for came in &seen {
         let (receipt, _) = landed(came);
         let receipt = receipt.expect("a receipt");
         assert_eq!(receipt.outcome, Some(Outcome::Admitted));
@@ -181,8 +178,11 @@ fn a_message_about_a_task_that_neither_of_its_seats_says_to_the_other_opens_a_ta
     }
     opened.sort();
     opened.dedup();
-    assert_eq!(opened.len(), 4);
+    assert_eq!(opened.len(), 2);
     assert!(!opened.contains(&one()));
+    for came in &unseen {
+        assert_eq!(came, &Ok(Err(refusal("no_such_fact"))));
+    }
     let found = world.task(&one()).expect("the task");
     assert_eq!(task::history(found).joined, Vec::<Id>::new());
 }
@@ -259,25 +259,25 @@ fn a_joined_message_needs_no_turn_meets_no_repeats_cap_or_hops_and_carries_no_bu
 
 /// A message about a fact is no repeat of the same words about nothing, nor about another fact.
 ///
-/// Scenario: ana sends `x` to bo; cy sends `x` to bo; then cy says `x` to bo about ana's task, a
-/// task of which cy is neither party (§4.3, §6.7).
+/// Scenario: ana sends `x` to bo; bo sends `x` to cy; then bo says `x` to cy about ana's task, a
+/// third party of which cy is (§4.3, §6.7).
 ///
 /// Expected behavior:
-/// - cy's message about the task opens a task of its own, though cy's `x` to bo is still
+/// - bo's message about the task opens a task of its own, though bo's `x` to cy is still
 ///   unattended.
 #[test]
 fn a_message_about_a_fact_is_no_repeat_of_the_same_words_about_nothing() {
     let mut world = sent(&seat("agent", "bo"));
     world.must(
-        "cy",
-        Some(seat("agent", "cy")),
-        Stated::Send(send(&seat("agent", "bo"), Vec::new())),
+        "bo",
+        Some(seat("agent", "bo")),
+        Stated::Send(send(&seat("agent", "cy"), Vec::new())),
     );
 
     let came = by(
         &mut world,
-        "cy",
-        Stated::Send(about(&seat("agent", "bo"), "task-1")),
+        "bo",
+        Stated::Send(about(&seat("agent", "cy"), "task-1")),
     );
 
     assert_eq!(

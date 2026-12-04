@@ -9,10 +9,11 @@ mod under;
 
 use munus_kernel::acts::{Asking, Stated};
 use munus_kernel::saying::ask::{Ask, Member};
+use munus_kernel::saying::send::Send;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::envelope::{Label, Said};
-use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Time};
+use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Outcome, Time};
 use munus_kernel::shape::machine::{Receipt, Referred, Refusal, Values};
 use munus_kernel::shape::parties::{Capacity, Party};
 use munus_kernel::shape::rules::{Clause, Effect, Gate, Layer, Modal, Reads, RolloutState};
@@ -20,7 +21,7 @@ use munus_kernel::shape::saying::{Asked, ClosingRule, Counted, Of, Rest, Set, Se
 use munus_kernel::shape::seats::Seat;
 use munus_kernel::shape::turn::{Item, Served};
 
-use crate::saying::acts::{AGENTS, by, refusal};
+use crate::saying::acts::{AGENTS, by, refusal, send};
 use crate::saying::world::World;
 use crate::talk::{kinds, line, made, name, principal, scope, seat};
 
@@ -396,4 +397,48 @@ fn an_ask_that_a_guard_a_gate_or_a_capacity_would_decide_stops_as_not_built() {
             "an act in a capacity it names, on a task or a turn"
         ))
     );
+}
+
+/// A message about an ask, or about its message, from a seat that does not see it is refused as
+/// one about no fact; from a seat that sees it, it opens a task of its own.
+///
+/// Scenario: in a space of the agents ana, bo, cy and di, ana asks `agent/bo`, expecting `agent/cy`,
+/// with the escalation `agent/di` (§4.3, §4.7, §8.1, "Whose before what"). cy and di each say about
+/// `set-1` to `agent/ana`; bo and di each say about `message-1`, the ask's message, to `agent/ana`.
+///
+/// Expected behavior:
+/// - cy's, as a member seat of the expected set, and bo's, as the seat the message is to, are
+///   admitted, each opening a task of its own;
+/// - di's two, from a seat of the escalation, which is put to nobody yet, are refused
+///   `no_such_fact`.
+#[test]
+fn a_message_about_an_ask_or_its_message_from_a_seat_that_does_not_see_it_is_refused_as_about_no_fact()
+ {
+    let mut world = World::new(&AGENTS, &[]);
+    let mut ask = asking(&seat("agent", "bo"), &members(&["cy"]), ClosingRule::One);
+    ask.escalation = members(&["di"]);
+    world.must("ana", Some(seat("agent", "ana")), stated(ask));
+    let mut about = |who: &str, fact: &str| {
+        let send = Send {
+            about: Some(id(fact)),
+            ..send(&seat("agent", "ana"), Vec::new())
+        };
+        by(&mut world, who, Stated::Send(send))
+    };
+
+    let seen = [about("cy", "set-1"), about("bo", "message-1")];
+    let unseen = [about("di", "set-1"), about("di", "message-1")];
+
+    for came in &seen {
+        let Ok(Ok(verdict)) = came else {
+            panic!("not admitted: {came:?}");
+        };
+        assert_eq!(
+            verdict.receipt.as_ref().and_then(|receipt| receipt.outcome),
+            Some(Outcome::Admitted)
+        );
+    }
+    for came in unseen {
+        assert_eq!(came, Ok(Err(refusal("no_such_fact"))));
+    }
 }

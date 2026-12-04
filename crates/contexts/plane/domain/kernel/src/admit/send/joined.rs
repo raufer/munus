@@ -20,6 +20,7 @@ use crate::acts::Made;
 use crate::admit::custody::{self, Lands};
 use crate::admit::entry::{missed, refused, stating};
 use crate::admit::nearest::nearest;
+use crate::admit::owed::set;
 use crate::admit::task::{self, On, Order};
 use crate::rules::gate;
 use crate::rules::guards::{self, Guard};
@@ -31,6 +32,7 @@ use crate::saying::{
 };
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
+use crate::shape::envelope::Envelope;
 use crate::shape::ledger::{Entry, Fact, Id, Name, Time};
 use crate::shape::machine::{Receipt, Referred};
 use crate::shape::parties::{Author, Party, Principal};
@@ -63,7 +65,8 @@ pub fn reads(made: &Made, about: &Id, principal: &Principal, round: &mut Round<'
 /// none where it opens a task of its own, as any send to one seat does (§4.3; §8.1): the seat it is
 /// made as, attended
 /// (`not_holder`); what falls due on its chain and on the task, recorded first (step 4); the
-/// address's role (`undeclared`); the fact (`no_such_fact`); then, where it joins, its own checks.
+/// address's role (`undeclared`); the fact, and a task its author does not see as that seat, as no
+/// fact (`no_such_fact`); then, where it joins, its own checks.
 ///
 /// # Errors
 ///
@@ -96,6 +99,9 @@ pub fn checks(
         let roles = round.need::<kind::Roles>(())?;
         let refusal = missed("undeclared", nearest(&to.role, roles));
         return Ok(Some(on.fallen.carried(refusal)));
+    }
+    if !sees(&on) {
+        return Ok(Some(on.fallen.carried(refused("no_such_fact", None))));
     }
     let Some(side) = joined::side(&on.task, on.seat, on.hold, to) else {
         if on.fallen.task(about).is_some() {
@@ -178,8 +184,9 @@ const fn met(guard: Guard) -> Option<NotBuilt> {
 /// Returns the verdict of a send to `to` about `about` where no task has that id, or none where it
 /// opens a task of its own (§4.3): the seat it is made as, attended, and what falls due on its
 /// chain, recorded first, an author whose registration ended on the way refused `not_holder`; the
-/// address's role (`undeclared`); a message or a set it is about opens a task of its own; a fact
-/// of another kind stops as not built; and no fact at all is `no_such_fact`.
+/// address's role (`undeclared`); a message or a set it is about opens a task of its own where
+/// its author sees it as that seat, and is refused as no fact where it does not; a fact of another
+/// kind stops as not built; and no fact at all is `no_such_fact`.
 ///
 /// # Errors
 ///
@@ -207,10 +214,18 @@ fn other(
         let refusal = missed("undeclared", nearest(&to.role, roles));
         return Ok(Some(fallen.carried(refusal)));
     }
-    if round.need::<kind::Message>(about.clone())?.is_some()
-        || round.need::<kind::Set>(about.clone())?.is_some()
-    {
-        return Ok(None);
+    let seat = attending.seat();
+    if let Some(message) = round.need::<kind::Message>(about.clone())? {
+        if sees_message(&message.envelope, seat) {
+            return Ok(None);
+        }
+        return Ok(Some(fallen.carried(refused("no_such_fact", None))));
+    }
+    if let Some(found) = round.need::<kind::Set>(about.clone())? {
+        if set::sees(found, seat, round)? {
+            return Ok(None);
+        }
+        return Ok(Some(fallen.carried(refused("no_such_fact", None))));
     }
     if round.need::<kind::Hold>(about.clone())?.is_some()
         || round.need::<kind::Gated>(about.clone())?.is_some()
@@ -220,6 +235,32 @@ fn other(
         )));
     }
     Ok(Some(fallen.carried(refused("no_such_fact", None))))
+}
+
+/// Returns whether the author of a send about a task sees it, as the seat the send is made as
+/// (§4.3, §8.3): that seat is the task's sender's, the task's own, or one that holds it, or the
+/// seat the author held the task's custody as, now or before.
+fn sees(on: &On<'_>) -> bool {
+    let found = &on.task;
+    let sender =
+        matches!(read::sender(read::envelope(found)), Some(Party::Seat(seat)) if seat == on.seat);
+    let held = read::custody(found)
+        .into_iter()
+        .chain(
+            read::history(found)
+                .formers
+                .iter()
+                .map(|former| &former.custody),
+        )
+        .any(|custody| crate::saying::on::is(&custody.custodian, on.principal, on.seat));
+    sender || read::to(found) == on.seat || on.hold.is_some() || held
+}
+
+/// Returns whether `seat` sees the message whose envelope is `envelope` (§4.3, §8.3): it is a party
+/// the envelope names, the seat it was said as or the seat it is to, or one of its audience.
+fn sees_message(envelope: &Envelope, seat: &Seat) -> bool {
+    let is = |party: &Party| matches!(party, Party::Seat(named) if named == seat);
+    envelope.parties.iter().any(|(_, party)| is(party)) || envelope.audience.parties.iter().any(is)
 }
 
 /// Returns the verdict of a joined message by the task's sender, to its address (§4.3): its entry,
