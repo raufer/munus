@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The guards of the acts on a task that the walk and the acts' own tests reach seldom or never:
 //! a task that waits at a cap or was set aside, an act in a capacity, a late answer by a holder of
-//! the task's seat, a parent not held where a budget is stated, a draw on a budget overrun, the
+//! the task's seat, a late act decided by the seat its author held the task as, a parent not held where a budget is stated, a draw on a budget overrun, the
 //! conditions under which an attend completes, a sender's act as another seat or under a guard on
 //! messages, and the owner's redrive (§1.5, §4.4 to §4.6, §7, §10).
 
@@ -11,11 +11,12 @@ use munus_kernel::saying::cost::Cost;
 use munus_kernel::saying::on::Report;
 use munus_kernel::saying::parent::Said;
 use munus_kernel::saying::task;
+use munus_kernel::seats::take::Take;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Time};
 use munus_kernel::shape::machine::Reaction;
-use munus_kernel::shape::parties::{Capacity, Credential};
+use munus_kernel::shape::parties::{Author, Capacity, Credential};
 use munus_kernel::shape::task::{Gated, Task, Waiting};
 
 use crate::saying::acts::{AGENTS, bare, by, one, refusal, send, sent, words};
@@ -154,6 +155,73 @@ fn a_late_answer_by_a_holder_of_the_task_s_seat_is_recorded() {
         )),
         [(Act::Answer, vec![bare("late")])]
     );
+}
+
+/// A late answer or completion report by a former custodian is decided by the seat it held the
+/// task as, as every act on a custody is: made as another of its principal's seats it is refused
+/// `not_custodian`, and made as that seat it is recorded as that seat.
+///
+/// Scenario: bo attends `agent/bo` and `agent/bo-2`; ana sends `x` to `agent/bo`, which bo takes
+/// as `agent/bo` and reports on, and ana cancels it; bo then answers it, and reports its
+/// completion, as `agent/bo-2`, then as `agent/bo` (§4.5: an act after the end is late; §8.1: of a
+/// task its author held, as the seat it held it as; §2, §4.4).
+///
+/// Expected behavior:
+/// - each act as `agent/bo-2` is refused `not_custodian`;
+/// - each act as `agent/bo` is recorded `late`, by bo as `agent/bo`.
+#[test]
+fn a_late_act_is_decided_by_the_seat_its_author_held_the_task_as() {
+    let mut world = World::new(&AGENTS, &[]);
+    world.must(
+        "bo",
+        None,
+        Stated::Take(Taking::Seat(Take {
+            seat: seat("agent", "bo-2"),
+            incarnation: None,
+        })),
+    );
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Send(send(&seat("agent", "bo"), Vec::new())),
+    );
+    for stated in [
+        Stated::Take(Taking::Task(one())),
+        Stated::Report(Report {
+            task: one(),
+            completion: false,
+        }),
+    ] {
+        world.must("bo", Some(seat("agent", "bo")), stated);
+    }
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Cancel(Canceling::Task(one())),
+    );
+    let late = [
+        Stated::Answer(Answering::Task(one())),
+        Stated::Report(Report {
+            task: one(),
+            completion: true,
+        }),
+    ];
+
+    for stated in late {
+        let other = world.act("bo", Some(seat("agent", "bo-2")), stated.clone());
+        let own = world.act("bo", Some(seat("agent", "bo")), stated.clone());
+
+        assert_eq!(other, Ok(Err(refusal("not_custodian"))), "{stated:?}");
+        assert!(matches!(own, Ok(Ok(_))), "{stated:?}: {own:?}");
+        let entry = world.state.entries.last().expect("the late act's entry");
+        assert_eq!(entry.declared.said, vec![bare("late")], "{stated:?}");
+        assert!(
+            matches!(&entry.author, Author::Principal { principal, seat: at, .. }
+                if principal.0 == name("bo") && *at == seat("agent", "bo")),
+            "{stated:?}: {:?}",
+            entry.author
+        );
+    }
 }
 
 /// A send that states a budget under a parent its author does not hold is refused

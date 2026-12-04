@@ -31,9 +31,10 @@ pub fn answer_reads(made: &Made, principal: &Principal, id: &Id, round: &mut Rou
 
 /// Makes an `answer` of a task and returns its verdict (§4.3, §4.5): a joined message that also
 /// discharges, served to the sender as `joined`, which completes the task by `answer`, and the
-/// plane's `end` follows; an answer after the task ended, by a party that held it or holds its
-/// seat, is recorded as late and counts for nothing, and, for a copy under a line, its principal is
-/// kept in its set's tally as late, whether the set is open or closed (§4.7).
+/// plane's `end` follows; an answer after the task ended, made as the seat its author held it as,
+/// or as a seat that holds the task's seat, is recorded as late, as that seat, and counts for
+/// nothing, and, for a copy under a line, its principal is kept in its set's tally as late, whether
+/// the set is open or closed (§4.7).
 ///
 /// # Errors
 ///
@@ -47,10 +48,11 @@ pub fn answer(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    // A late answer is recorded of a party that held the task, or holds its seat (§8.1).
+    // A late answer is recorded as the seat its author held the task as, or as one that holds its
+    // seat (§8.1).
     let after = match on.hold {
         Some(_) => After::Late,
-        None if on::ever_held(&on.task, on.principal) => After::Late,
+        None if on::ever_held_as(&on.task, on.principal, on.seat) => After::Late,
         None => After::Refused,
     };
     let lined = read::history(&on.task).set.as_ref().map(|set| {

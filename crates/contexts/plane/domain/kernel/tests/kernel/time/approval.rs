@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An approval of a gated act (§5, §8.1): who may give it, in §8.1's order of an approval's checks,
-//! and what it records where the act expired on its way.
+//! and that it records nothing of the act where it expired on its way, refused.
 
 use munus_kernel::admit::Admit;
-use munus_kernel::shape::act::{Act, Ended, Ending, Gated, Waits};
+use munus_kernel::shape::act::{Ended, Ending, Gated, Waits};
 use munus_kernel::shape::ask::kind;
-use munus_kernel::shape::envelope::{Declared, Said};
-use munus_kernel::shape::ledger::{Digest, Entry, Fact, Generation, Id, Outcome, Revision, Time};
-use munus_kernel::shape::machine::Reaction;
-use munus_kernel::shape::parties::{Author, Plane};
-use munus_kernel::shape::turn::{Item, Served};
+use munus_kernel::shape::ledger::{Id, Outcome, Time};
+use munus_kernel::shape::parties::Author;
 
 use crate::talk::{converse, name, principal, refused_whole, seat};
 use crate::time::waits::{approval, approving, converse_at, waiting};
@@ -96,7 +93,7 @@ fn an_approval_is_refused_not_distinct_then_no_power_then_closed() {
 /// - of the act that has ended, ana's approval is refused `not_distinct`, bo's `no_power` and the
 ///   owner's `closed`, each whole;
 /// - of the act that expires on the way, bo's is refused `no_power` and the owner's `closed`, each
-///   after the act's end.
+///   recording nothing: the act's end is the plane's own step (§8.1, "Whose before what").
 #[test]
 fn an_approval_of_an_act_that_has_ended_tells_whose_before_closed() {
     let expiring = || {
@@ -145,9 +142,9 @@ fn an_approval_of_an_act_that_has_ended_tells_whose_before_closed() {
     );
     assert_eq!(
         code("bo", Some(seat("agent", "bo"))),
-        Ok((1, Err(name("no_power"))))
+        Ok((0, Err(name("no_power"))))
     );
-    assert_eq!(code("owner", None), Ok((1, Err(name("closed")))));
+    assert_eq!(code("owner", None), Ok((0, Err(name("closed")))));
 }
 
 /// The scope's owner never approves an act the scope's owner authored: its witness is the act's
@@ -184,17 +181,16 @@ fn the_owner_never_approves_an_act_the_owner_authored() {
     );
 }
 
-/// An approval at the instant its act expires finds it expired: the act's end is recorded first,
-/// and the approval is refused `closed`.
+/// An approval at the instant its act expires finds it expired, and is refused `closed`, recording
+/// nothing: the act's end is the plane's own step.
 ///
 /// Scenario: the gated act `gated-1` waits on an approval that names no witness and expires at 0,
 /// the time the scope's owner approves it (§5: an expiry is reached at its instant; §6.2; §8.1,
-/// step 4: an approval names the gated act it approves).
+/// step 4: an approval names the gated act it approves; "Whose before what": a refused act commits
+/// only what fell due on its author's own facts).
 ///
 /// Expected behavior:
-/// - its verdict is whole: the plane's `end`, `expired`, at revision 6, due at 0, naming
-///   `gated-1`; the act ended at 0, expired; an `ending` served to ana's seat; and the refusal
-///   `closed`, with no entry of its own.
+/// - its verdict is the refusal `closed` alone: no entry, no fact, nothing served.
 #[test]
 fn an_approval_at_the_instant_its_act_expires_finds_it_expired() {
     let mut expiring = waiting();
@@ -205,56 +201,21 @@ fn an_approval_at_the_instant_its_act_expires_finds_it_expired() {
         &approving(Gated::Waiting(expiring.clone()), 0),
     );
 
-    let end = Entry {
-        generation: Generation(1),
-        revision: Revision(6),
-        time: Time(0),
-        author: Author::Plane(Plane),
-        act: Act::Reaction(Reaction::End),
-        declared: Declared {
-            said: vec![Said::Name(name("expired"))],
-            ..Declared::default()
-        },
-        id: Id("end:gated-1/expired:1:1".to_owned()),
-        digest: Digest("end:gated-1/expired:1:1".to_owned()),
-        outcome: Outcome::Applied { due: Time(0) },
-        effects: vec![Id("gated-1".to_owned()).into()],
-    };
-    let ended = Ended {
-        id: expiring.id,
-        act: expiring.act,
-        author: expiring.author,
-        digest: expiring.digest,
-        waits: expiring.waits,
-        expires: expiring.expires,
-        admitted: expiring.admitted,
-        opens: expiring.opens,
-        ended: Time(0),
-        ending: Ending::Expired,
-    };
-    let mut whole = refused_whole("closed", None);
-    whole.due = vec![end];
-    whole.facts = vec![Fact::Gated(Gated::Ended(ended))];
-    whole.heads = vec![Served {
-        seat: seat("agent", "ana"),
-        word: Item::Ending,
-        fact: Id("gated-1".to_owned()),
-    }];
-    assert_eq!(decided, Ok(whole));
+    assert_eq!(decided, Ok(refused_whole("closed", None)));
 }
 
-/// An approval after its act expired records the act's end as due at the expiry, the act ended
-/// then, at the approval's own time.
+/// An approval after its act expired is refused `closed`, and records nothing: the act's end, due
+/// at its expiry, is the plane's own step to record.
 ///
 /// Scenario: the gated act `gated-1` waits on an approval that names no witness and expires at 10;
-/// the scope's owner approves it at 20 (§5; §8.2: each reaction records when it was due).
+/// the scope's owner approves it at 20 (§5; §8.1, "Whose before what": a refused act commits only
+/// what fell due on its author's own facts; §8.2: the plane records each reaction with when it was
+/// due).
 ///
 /// Expected behavior:
-/// - the plane's `end`, `expired`, is recorded at 20 and due at 10;
-/// - the act ended at 10;
-/// - the approval is refused `closed`.
+/// - the approval is refused `closed`, with no entry and no fact.
 #[test]
-fn an_approval_after_its_act_expired_records_the_end_as_due_at_the_expiry() {
+fn an_approval_after_its_act_expired_is_refused_closed_and_records_nothing() {
     let mut expiring = waiting();
     expiring.expires = Time(10);
 
@@ -262,27 +223,9 @@ fn an_approval_after_its_act_expired_records_the_end_as_due_at_the_expiry() {
         &approval("owner", None),
         Time(20),
         &approving(Gated::Waiting(expiring), 0),
-    )
-    .unwrap();
+    );
 
-    let [end] = decided.due.as_slice() else {
-        panic!("not one end on its way: {:?}", decided.due);
-    };
-    assert_eq!(
-        (end.time, end.outcome),
-        (Time(20), Outcome::Applied { due: Time(10) })
-    );
-    let [Fact::Gated(Gated::Ended(ended))] = decided.facts.as_slice() else {
-        panic!("no act ended: {:?}", decided.facts);
-    };
-    assert_eq!(
-        (ended.ended, ended.ending.clone()),
-        (Time(10), Ending::Expired)
-    );
-    assert_eq!(
-        decided.act.map_err(|refused| refused.code.0),
-        Err("closed".to_owned())
-    );
+    assert_eq!(decided, Ok(refused_whole("closed", None)));
 }
 
 /// An approval whose author's registration ended on its way is refused `not_holder`, with that end

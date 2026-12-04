@@ -14,7 +14,7 @@ use munus_kernel::shape::ledger::{Amount, Digest, Effect, Fact, Id, Meter, Outco
 use munus_kernel::shape::machine::Reaction;
 use munus_kernel::shape::parties::Principal;
 use munus_kernel::shape::seats::{Hold, Holder, Region, Seat};
-use munus_kernel::shape::task::{Changed, Ending, Task};
+use munus_kernel::shape::task::{Changed, Task};
 
 use crate::saying::acts::{AGENTS, bare, one, send};
 use crate::saying::world::World;
@@ -92,25 +92,26 @@ fn ends_from(world: &World, from: usize) -> Vec<(Said, Outcome, Vec<Effect>)> {
         .collect()
 }
 
-/// An act on a task whose hold ends on its way records the task's end at its deadline on the task
-/// as that hold's end gave it back.
+/// An act on a task whose hold ends on its way, refused, records the hold's end, its author's own
+/// fact, which gives the task back, and not the task's end at its deadline, which is what it acts
+/// on.
 ///
 /// Scenario: bo took `task-1` at `review/space` under his binding, and `task-2` at `agent/bo` under
 /// his registration, both at 0, each task with a deadline of 5; a role then states a term of 5. At
 /// 5 bo acts on a task whose hold is of that role: a report on `task-2` and a cost of 1 on
 /// `money` on it, where `agent` states the term; a report on `task-1`, where `review` does (§3.3,
 /// rule 5; §5; §8.1, step 4; §8.2: a hold's end comes before a task's deadline). What varies is the
-/// act and the role.
+/// act and the role. A refused act commits only what fell due on its author's own facts (§8.1,
+/// "Whose before what").
 ///
 /// Expected behavior:
 /// - the reports and the cost on `task-2` are refused `not_holder`, the report on `task-1`
 ///   `not_custodian`;
-/// - the plane records the end of the hold by its term, then the task's end at its deadline, each
-///   `expired` and due at 5;
-/// - the task is closed `expired` at 5, and its last custody ended as returned at 5, when the hold's
-///   end gave it back.
+/// - the plane records the end of the hold by its term alone, `expired` and due at 5;
+/// - the task has not closed, and its last custody ended as returned at 5, when the hold's end
+///   gave it back.
 #[test]
-fn an_act_on_a_task_whose_hold_ends_on_its_way_expires_it_as_the_hold_s_end_gave_it_back() {
+fn a_refused_act_on_a_task_whose_hold_ends_on_its_way_records_the_return_and_not_the_expiry() {
     let bo = || Holder::Principal(Principal(name("bo")));
     let report = |task| {
         Stated::Report(Report {
@@ -165,10 +166,7 @@ fn an_act_on_a_task_whose_hold_ends_on_its_way_expires_it_as_the_hold_s_end_gave
         let due = Outcome::Applied { due: Time(5) };
         assert_eq!(
             ends_from(&world, before),
-            vec![
-                (bare("expired"), due, vec![Effect::from(hold)]),
-                (bare("expired"), due, vec![Effect::from(named.clone())]),
-            ],
+            vec![(bare("expired"), due, vec![Effect::from(hold)])],
             "{stated:?}"
         );
         let standing = world.task(&named).map(|found| {
@@ -181,10 +179,7 @@ fn an_act_on_a_task_whose_hold_ends_on_its_way_expires_it_as_the_hold_s_end_gave
         });
         assert_eq!(
             standing,
-            Some((
-                Some((Ending::Expired, Time(5))),
-                Some((Changed::Returned, Time(5)))
-            )),
+            Some((None, Some((Changed::Returned, Time(5))))),
             "{stated:?}"
         );
     }

@@ -192,27 +192,27 @@ fn an_addition_is_refused_in_the_text_s_order() {
     assert_eq!(after, Ok(Err(refusal("closed"))));
 }
 
-/// An addition at the ask's deadline records its close first, and is refused `closed`.
+/// An addition at the ask's deadline is refused `closed`, and records nothing: the set's close is
+/// what it acts on, the plane's own step to record.
 ///
 /// Scenario: ana asks `agent/bo`, expecting `agent/cy`, under `one`, its deadline at 100; at 100,
-/// before any courier, ana adds `agent/di` (§8.1, step 4: the set is a fact the addition names).
+/// before any courier, ana adds `agent/di` (§8.1, step 4: the set is a fact the addition names;
+/// "Whose before what": a refused act commits only what fell due on its author's own facts).
 ///
 /// Expected behavior:
-/// - the addition is refused `closed`;
-/// - the set is closed `expired` with its default, `stop`, and its expected set is `agent/cy`
-///   alone.
+/// - the addition is refused `closed`, and the ledger is as it was;
+/// - the set still stands open, its expected set `agent/cy` alone.
 #[test]
-fn an_addition_at_the_deadline_records_the_close_first_and_is_refused_closed() {
+fn an_addition_at_the_deadline_is_refused_closed_and_leaves_the_close_to_the_plane() {
     let mut world = asked(Line::One);
     world.now = Time(100);
+    let before = world.state.entries.len();
 
     let came = by(&mut world, "ana", adding(members(&["di"])));
 
     assert_eq!(came, Ok(Err(refusal("closed"))));
-    let Set::Closed(closed) = set(&world) else {
-        panic!("an open set");
-    };
-    assert_eq!(closed.ending, Ending::Expired(SetDefault::Stop));
+    assert_eq!(world.state.entries.len(), before);
+    assert!(!matches!(set(&world), Set::Closed(_)));
     assert_eq!(expected(&world), vec![seat("agent", "cy")]);
 }
 

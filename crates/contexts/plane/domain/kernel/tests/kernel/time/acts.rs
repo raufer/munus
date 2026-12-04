@@ -88,23 +88,24 @@ fn expired_at_six() -> (Said, Outcome, Time, Vec<Effect>) {
     )
 }
 
-/// Each act on a task records first the end of the task it names past its deadline, whatever it
-/// comes to.
+/// Each act on a task admitted past its deadline records first the end of the task it names, and
+/// each refused records nothing: a refused act commits only what fell due on its author's own
+/// facts, and the task's end is the plane's own step.
 ///
-/// Scenario: ana sent bo `task-1` with a deadline of 5; at 6 one act names it (§5; §8.1, step 4):
-/// bo's take of it; and, bo having taken it at 0, his answer, his completion report, his report on
-/// work, his release, his refuse and his cost of 3 on `money`; ana's cancel and her amend to 100;
-/// the owner's redrive. What varies is the act.
+/// Scenario: ana sent bo `task-1` with a deadline of 5; at 6 one act names it (§5; §8.1, step 4;
+/// "Whose before what"): bo's take of it; and, bo having taken it at 0, his answer, his completion
+/// report, his report on work, his release, his refuse and his cost of 3 on `money`; ana's cancel
+/// and her amend to 100; the owner's redrive. What varies is the act.
 ///
 /// Expected behavior:
 /// - each is decided, and none stops as not built;
-/// - the plane's one `end` is of `task-1`, `expired`, due at 5 and recorded at 6, before the act's
-///   own entry where it has one;
-/// - `task-1` is closed `expired` at 5, and its ending is the last thing served to ana's head;
-/// - its budget is no longer open;
-/// - the ledger's revisions run on one by one.
+/// - the answer, the completion report and the cost are admitted, and each records first the
+///   plane's one `end`, of `task-1`, `expired`, due at 5 and recorded at 6, before the act's own
+///   entry; `task-1` is closed `expired` at 5, its ending the last thing served to ana's head, its
+///   budget no longer open; and the ledger's revisions run on one by one;
+/// - every other act is refused, and records nothing: `task-1` has not closed.
 #[test]
-fn each_act_on_a_task_records_first_its_end_at_its_deadline() {
+fn each_act_on_a_task_admitted_past_its_deadline_records_first_its_end_and_one_refused_nothing() {
     let bo = || Some(seat("agent", "bo"));
     let ana = || Some(seat("agent", "ana"));
     let report = |completion| {
@@ -163,8 +164,26 @@ fn each_act_on_a_task_records_first_its_end_at_its_deadline() {
         let before = world.state.entries.len();
         let came = world.act(who, at, stated.clone());
 
-        assert!(came.is_ok(), "{stated:?}: {came:?}");
-        expired_first(&world, before, &stated);
+        let admits = matches!(
+            stated,
+            Stated::Answer(_)
+                | Stated::Witness(_)
+                | Stated::Report(Report {
+                    completion: true,
+                    ..
+                })
+        );
+        assert_eq!(matches!(came, Ok(Ok(_))), admits, "{stated:?}: {came:?}");
+        if admits {
+            expired_first(&world, before, &stated);
+        } else {
+            assert!(matches!(came, Ok(Err(_))), "{stated:?}: {came:?}");
+            assert_eq!(world.state.entries.len(), before, "{stated:?}");
+            assert!(
+                !matches!(world.task(&one()), Some(Task::Closed(_))),
+                "{stated:?}"
+            );
+        }
     }
 }
 
@@ -218,8 +237,8 @@ fn revisions(world: &World) -> Vec<u64> {
         .collect()
 }
 
-/// An act whose author's registration has lapsed by its time is refused, with that lapse recorded
-/// first, and the end of a task it names after it.
+/// An act whose author's registration has lapsed by its time is refused, with that lapse, its own
+/// fact, recorded, and not the end of a task it names, which is what it acts on.
 ///
 /// Scenario: `agent` states a lease of 3 that work breaks; ana sent bo `task-1` and `task-2`,
 /// each with a deadline of 5, and bo took `task-1`; at 6 ana cancels `task-2`, sends bo `z`, and
@@ -227,8 +246,8 @@ fn revisions(world: &World) -> Vec<u64> {
 ///
 /// Expected behavior:
 /// - each is refused `not_holder`;
-/// - the cancel and the cost record first the end of their author's registration, `lapsed`, then
-///   that of the task they name, `expired`; the send records the lapse alone;
+/// - each records the end of its author's registration, `lapsed`, alone: the cancel and the cost
+///   record nothing of the task they name, past its deadline (§8.1, "Whose before what");
 /// - the ledger's revisions run on one by one.
 #[test]
 fn an_act_whose_author_s_registration_lapsed_is_refused_after_the_lapse() {
@@ -241,9 +260,9 @@ fn an_act_whose_author_s_registration_lapsed_is_refused_after_the_lapse() {
         amount: Amount(3),
     }));
     let cases = [
-        ("ana", cancel, vec![bare("lapsed"), bare("expired")]),
+        ("ana", cancel, vec![bare("lapsed")]),
         ("ana", Stated::Send(sent), vec![bare("lapsed")]),
-        ("bo", cost, vec![bare("lapsed"), bare("expired")]),
+        ("bo", cost, vec![bare("lapsed")]),
     ];
 
     for (who, stated, recorded) in cases {
@@ -282,11 +301,12 @@ fn an_act_whose_author_s_registration_lapsed_is_refused_after_the_lapse() {
 /// An act brings up to date what it names and nothing else: a task it does not name is read as it
 /// stands, past its deadline.
 ///
-/// Scenario: ana sent bo `task-1` and `task-2`, each with a deadline of 5; at 6 bo takes `task-2`
-/// (§8.1, step 4: what falls due elsewhere is the courier's).
+/// Scenario: ana sent bo `task-1` and `task-2`, each with a deadline of 5; at 6 bo answers
+/// `task-2`, which he never took, as the seat it is at (§4.5: an answer after the end by a party
+/// that holds its seat is late; §8.1, step 4: what falls due elsewhere is the courier's).
 ///
 /// Expected behavior:
-/// - the take is refused `closed`, after the plane's one `end`, of `task-2`;
+/// - the answer is admitted, late, after the plane's one `end`, of `task-2`;
 /// - `task-1` still waits with the plane.
 #[test]
 fn an_act_brings_up_to_date_what_it_names_and_nothing_else() {
@@ -297,13 +317,10 @@ fn an_act_brings_up_to_date_what_it_names_and_nothing_else() {
     let came = world.act(
         "bo",
         Some(seat("agent", "bo")),
-        Stated::Take(Taking::Task(two.clone())),
+        Stated::Answer(Answering::Task(two.clone())),
     );
 
-    assert!(
-        matches!(&came, Ok(Err(refusal)) if refusal.code == name("closed")),
-        "{came:?}"
-    );
+    assert!(matches!(&came, Ok(Ok(_))), "{came:?}");
     assert_eq!(
         ends(&world)
             .into_iter()
@@ -317,21 +334,21 @@ fn an_act_brings_up_to_date_what_it_names_and_nothing_else() {
     );
 }
 
-/// At one instant the lapse of the author's registration comes before its task's deadline, and
-/// the act is refused with both recorded.
+/// At one instant the lapse of the author's registration and its task's deadline both come, and
+/// the act, refused, records the lapse alone: the task comes back with the plane, its deadline
+/// left to the plane's own step.
 ///
 /// Scenario: `agent` states a lease of 5 that work breaks; bo took `task-1`, whose deadline is 5,
-/// at 0; at 5, when both have come, he reports on it (§8.1, step 4; §8.2: the ends of holds, then
-/// the deadlines of tasks; §3.3, rule 5).
+/// at 0; at 5, when both have come, he reports on it (§8.1, step 4, and "Whose before what": a
+/// refused act commits only what fell due on its author's own facts; §3.3, rule 5).
 ///
 /// Expected behavior:
 /// - the report is refused `not_holder`;
-/// - the plane's `end` of bo's registration, `lapsed`, comes first, then that of `task-1`,
-///   `expired`, each due at 5;
-/// - `task-1`, back with the plane at its seat, is closed `expired`;
+/// - the plane's one `end` is of bo's registration, `lapsed`, due at 5;
+/// - `task-1` is back with the plane at its seat, and has not closed;
 /// - the ledger's revisions run on one by one.
 #[test]
-fn the_lapse_of_the_author_s_registration_comes_before_the_task_s_deadline() {
+fn a_refused_act_records_its_author_s_lapse_and_not_its_task_s_deadline_at_the_same_instant() {
     let mut world = taken(due_at_five());
     if let Some(role) = world.state.roles.get_mut(&name("agent")) {
         role.lease = Some(Lease {
@@ -359,13 +376,11 @@ fn the_lapse_of_the_author_s_registration_comes_before_the_task_s_deadline() {
             .into_iter()
             .map(|(said, outcome, _, _)| (said, outcome))
             .collect::<Vec<_>>(),
-        vec![
-            (bare("lapsed"), Outcome::Applied { due: Time(5) }),
-            (bare("expired"), Outcome::Applied { due: Time(5) }),
-        ]
+        vec![(bare("lapsed"), Outcome::Applied { due: Time(5) })]
     );
-    assert!(
-        matches!(world.task(&one()), Some(Task::Closed(closed)) if closed.ending == Ending::Expired)
+    assert_eq!(
+        world.task(&one()).map(task::position),
+        Some(Position::Waiting)
     );
     assert_eq!(
         revisions(&world),

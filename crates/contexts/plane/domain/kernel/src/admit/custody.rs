@@ -355,8 +355,8 @@ pub fn amendment(made: &Made, id: &Id, on: &On<'_>, mut order: Order, now: Time)
 
 /// Makes a `report` on a task and returns its verdict (§4.4, §4.5): a report on work takes the
 /// task on; a completion report completes it, by `report`, and the plane's `end` follows; a
-/// completion of a task that has ended, by a party that held it, is recorded as late and counts
-/// for nothing.
+/// completion of a task that has ended, made as the seat its author held it as, is recorded as
+/// late, as that seat, and counts for nothing.
 ///
 /// # Errors
 ///
@@ -369,7 +369,7 @@ pub fn report(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    let after = if report.completion && on::ever_held(&on.task, on.principal) {
+    let after = if report.completion && on::ever_held_as(&on.task, on.principal, on.seat) {
         After::Late
     } else {
         After::Refused
@@ -414,8 +414,8 @@ pub fn report(
     )
 }
 
-/// The verdict of a completion or an answer after the task ended, by a party that held it: its
-/// entry states `late`, and changes nothing (§4.5).
+/// The verdict of a completion or an answer after the task ended, made as the seat its author
+/// held it as: its entry states `late`, and changes nothing (§4.5).
 pub fn late(made: &Made, on: &On<'_>, order: &mut Order, now: Time) -> Verdict {
     let entry = stating(
         made,

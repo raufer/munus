@@ -341,8 +341,8 @@ fn an_act_on_a_task_made_as_its_own_seat_is_admitted() {
     assert!(admitted);
 }
 
-/// An act on a task at another agent's seat its principal does not attend is not stopped: the
-/// kernel refuses it.
+/// An act on a task at another agent's seat its principal does not attend goes to admission,
+/// which refuses it.
 ///
 /// Scenario: cy attends only `agent/cy`; bo sent `x` to `agent/an2`; cy refuses the task as
 /// `agent/cy` (§2, §4.5).
