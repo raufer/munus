@@ -5,12 +5,12 @@
 use munus_kernel::acts::{Answering, Asking, Stated, Taking};
 use munus_kernel::saying::ask::{Addition, Answer};
 use munus_kernel::saying::parent::Said as Turned;
-use munus_kernel::saying::send::{Addressed, Send};
+use munus_kernel::saying::send::{Addressed, Closing, Send};
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{Digest, Time};
 use munus_kernel::shape::machine::Reaction;
-use munus_kernel::shape::saying::{Line, Of, Set};
+use munus_kernel::shape::saying::{Line, Of, Rest, Set, SetDefault};
 use munus_kernel::shape::seats::{Breaks, Lease};
 
 use super::{asking, id, members, set, stated};
@@ -131,6 +131,78 @@ fn a_cancel_of_an_ask_after_its_author_s_registration_lapsed_is_refused_not_hold
         ))
     );
     assert!(matches!(set(&world), Set::Open(_)));
+}
+
+/// An answer naming a set, made as a seat whose registration ends on its way, is refused for what
+/// the set is, after the end is recorded: `answer_a_copy` for a set of copies, and `not_asked` for
+/// an ask, made as no member of its expected set.
+///
+/// Scenario: `agent` states a lease of 3 that work breaks; a table of cases, each in a space of its
+/// own: ana sends to the selection of `agent/bo` and `agent/di` under `all`, which opens the set of
+/// copies `set-1`; and ana asks `agent/bo`, expecting `agent/di`. At 6 cy answers `set-1` as
+/// `agent/cy`, whose registration lapsed at 3 (§8.1, "Which refusal": one whose author's
+/// registration ends on its way "is refused the same way, with what fell due recorded").
+///
+/// Expected behavior:
+/// - the answer of the set of copies is refused `answer_a_copy`, and that of the ask `not_asked`;
+/// - in each, the plane's `end`, `lapsed`, is the last entry recorded, and the set stays open.
+#[test]
+fn an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refused_for_the_set() {
+    let copies = Stated::Send(Send {
+        to: Addressed::Selection(vec![seat("agent", "bo"), seat("agent", "di")]),
+        content: Digest("x".to_owned()),
+        deadline: None,
+        expires: None,
+        budget: Vec::new(),
+        turn: None,
+        parent: None,
+        about: None,
+        reply_by: None,
+        copies: 1,
+        set: Some(Closing {
+            line: Line::All,
+            rest: Rest::Cancel,
+            default: SetDefault::Stop,
+        }),
+    });
+    let ask = stated(asking(&seat("agent", "bo"), &members(&["di"]), Line::One));
+    for (opens, code) in [(copies, "answer_a_copy"), (ask, "not_asked")] {
+        let mut world = World::new(&AGENTS, &[]);
+        let said = format!("{opens:?}");
+        by(&mut world, "ana", opens).unwrap().unwrap();
+        if let Some(role) = world.state.roles.get_mut(&name("agent")) {
+            role.lease = Some(Lease {
+                silence: Time(3),
+                breaks: Breaks::Work,
+            });
+        }
+        world.now = Time(6);
+
+        let came = by(
+            &mut world,
+            "cy",
+            Stated::Answer(Answering::Set(Answer {
+                set: id("set-1"),
+                kind: name("answer"),
+            })),
+        );
+
+        assert_eq!(came, Ok(Err(refusal(code))), "{said}");
+        let last = world
+            .state
+            .entries
+            .last()
+            .map(|entry| (entry.act, entry.declared.said.clone()));
+        assert_eq!(
+            last,
+            Some((
+                Act::Reaction(Reaction::End),
+                vec![Said::Name(name("lapsed"))]
+            )),
+            "{said}"
+        );
+        assert!(matches!(set(&world), Set::Open(_)), "{said}");
+    }
 }
 
 /// An ask made in a turn has the task its turn fetched as its parent, and its entry states the turn.

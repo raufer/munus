@@ -11,7 +11,7 @@
 //! replayer's:
 //! - a setting of the vector that the replayer does not build;
 //! - a step of any kind but `act` and `time`, every signal among them;
-//! - an act that the replayer does not spell or aim, or that a clause of `differs` stops;
+//! - an act that the replayer does not spell or aim;
 //! - an act with a gate, which the machine does not rule, or one the replayer does not spell;
 //! - a `time` whose advance is no whole number of seconds;
 //! - a read of a thing that is no `<role>/<point>` or id, or that no party attends to read;
@@ -136,9 +136,6 @@ impl Driver for MachineDriver {
             }
             Built::NotBuilt(what) => return Ok(Built::NotBuilt(what)),
         };
-        if let Some(what) = replay::kernel::differs::clause(&space.folded, &made) {
-            return Ok(Built::NotBuilt(format!("{}: {what}", words(input))));
-        }
         match spell::gate(input) {
             Ok(None) => {}
             Ok(Some(_)) => {
