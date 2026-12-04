@@ -18,6 +18,7 @@ use kernel::seats::declare::Declaration;
 use kernel::seats::take::Take;
 use kernel::shape::ledger::{Bookmark, Digest, Entry, Generation, Id, Name, Revision, Space, Time};
 use kernel::shape::parties::{Credential, Principal};
+use kernel::shape::rules::{Bound, Line};
 use kernel::shape::seats::{Eligible, Seat};
 use munus_machine::{Admission, Failed, Machine, Setting, Standing, spell};
 use store::{Advance, Anchor, Era, Error, Fed, Feed, Followers, Operator, Sink, Supply};
@@ -232,23 +233,15 @@ pub fn answered<T>(future: impl Future<Output = T>) -> T {
     }
 }
 
-/// The lines of the journey's space: those the kit's defaults set, `repeats` among them, whose
-/// window is a day; the kernel meets none of the others on the journey's way.
+/// The lines of the journey's space: `repeats`, whose window is a day, the one line of the kit's
+/// defaults that a send meets and that its way through the machine reads.
 pub fn lines() -> Vec<Standing> {
-    let line = |guard: &str, window: Option<u64>| Standing {
-        guard: name(guard),
-        window: window.map(Time),
-    };
-    vec![
-        line("showings", None),
-        line("releases", None),
-        line("turns", None),
-        line("taken, not fetched", None),
-        line("wakes", None),
-        line("fold", None),
-        line("wakes share", None),
-        line("repeats", Some(DAY)),
-    ]
+    vec![Standing {
+        guard: name("repeats"),
+        line: Line {
+            bound: Bound::Length(Time(DAY)),
+        },
+    }]
 }
 
 /// A name.

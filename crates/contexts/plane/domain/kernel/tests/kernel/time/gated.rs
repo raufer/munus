@@ -269,7 +269,7 @@ fn a_charter_s_clause_in_force_makes_a_send_wait_for_its_witnesses_and_no_other_
     let mut logged = two_eyes.clone();
     logged.rollout = RolloutState::Log;
     let mut lined = line("repeats");
-    lined.gate = gating(&[]).gate;
+    lined.effect = gating(&[]).effect;
 
     assert_eq!(gate::waits(&[line("repeats")]), Ok(None));
     assert_eq!(guards::met(&[line("repeats")]), Ok(vec![Guard::Repeats]));

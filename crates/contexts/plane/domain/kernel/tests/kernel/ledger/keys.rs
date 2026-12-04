@@ -15,7 +15,7 @@ use munus_kernel::seats::region;
 use munus_kernel::shape::act;
 use munus_kernel::shape::ledger::{Counts, Digest, Fact, Grouped, Id, Keys, Measure, Name, Time};
 use munus_kernel::shape::parties::Party;
-use munus_kernel::shape::saying::{self, Line, Rest};
+use munus_kernel::shape::saying::{self, ClosingRule, Rest};
 use munus_kernel::shape::seats::{
     Ended, Ending, Hold, Holder, Lapse, Offer, Offeree, Offering, Region, Seat,
 };
@@ -307,7 +307,7 @@ fn a_hold_is_due_while_live_and_keeps_its_region_after_every_lapse_and_no_other_
 /// - closed, by cy's seat alone, due at no time.
 #[test]
 fn a_copy_under_a_set_is_due_at_no_time_and_its_set_at_its_deadline() {
-    let world = under(Line::One, Rest::Cancel);
+    let world = under(ClosingRule::One, Rest::Cancel);
     let review = Party::Seat(seat("review", "space"));
 
     let copy = keyed(&world, "task-1");

@@ -6,7 +6,7 @@
 
 use kernel::shape::act::Waits;
 use kernel::shape::ledger::{Digest, Entry, Fact, Id, Time};
-use kernel::shape::saying::{Line, Of, Open, Rest, Set, SetDefault, Tally};
+use kernel::shape::saying::{ClosingRule, Of, Open, Rest, Set, SetDefault, Tally};
 use kernel::shape::task::Stamp;
 use munus_machine::spell::{self, NotSpelled, SPELLING, Unread};
 
@@ -87,7 +87,7 @@ fn a_gated_act_an_offer_and_a_set_are_not_spelled_and_each_is_named() {
         root: id("m1"),
         sender: seat("agent", "ana"),
         principal: principal("ana"),
-        line: Line::One,
+        line: ClosingRule::One,
         rest: Rest::Cancel,
         default: SetDefault::Stop,
         deadline: Time(3),

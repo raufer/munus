@@ -12,7 +12,7 @@ use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Name, Outcome};
 use munus_kernel::shape::machine::{Receipt, Referred};
 use munus_kernel::shape::parties::{Author, Capacity};
-use munus_kernel::shape::rules::{Clause, Gate, Layer, Modal, RolloutState};
+use munus_kernel::shape::rules::{Clause, Effect, Gate, Layer, Modal, Reads, RolloutState};
 use munus_kernel::shape::saying::Message;
 use munus_kernel::shape::seats::Seat;
 use munus_kernel::shape::task::{Custodian, Task};
@@ -20,7 +20,7 @@ use munus_kernel::shape::turn::{Item, Served};
 
 use crate::saying::acts::{AGENTS, bare, by, one, refusal, send, sent, words};
 use crate::saying::world::{Came, World};
-use crate::talk::{name, scope, seat};
+use crate::talk::{line, name, scope, seat};
 
 /// A message of `x` to `to` about the fact `about`.
 pub fn about(to: &Seat, about: &str) -> Send {
@@ -210,7 +210,7 @@ fn a_joined_message_needs_no_turn_meets_no_repeats_cap_or_hops_and_carries_no_bu
         Stated::Take(Taking::Task(one())),
     );
     world.pull("bo", &seat("agent", "bo"), "u", &[&one()]);
-    world.lines = ["hops", "unattended", "gated", "share"].map(name).to_vec();
+    world.lines = ["hops", "unattended", "gated", "share"].map(line).to_vec();
 
     let first = by(
         &mut world,
@@ -227,7 +227,7 @@ fn a_joined_message_needs_no_turn_meets_no_repeats_cap_or_hops_and_carries_no_bu
         ..about(&seat("agent", "ana"), "task-1")
     };
     let with_budget = by(&mut world, "bo", Stated::Send(budgeted));
-    world.lines = vec![name("rate")];
+    world.lines = vec![line("rate")];
     let rated = by(
         &mut world,
         "bo",
@@ -240,7 +240,8 @@ fn a_joined_message_needs_no_turn_meets_no_repeats_cap_or_hops_and_carries_no_bu
         layer: Layer::Charter,
         modal: Modal::Must,
         rollout: RolloutState::Enforce,
-        gate: Some(Gate::Approval(Vec::new())),
+        reads: Reads::Nothing,
+        effect: Effect::Gate(Gate::Approval(Vec::new())),
     }];
     let gated = by(
         &mut world,

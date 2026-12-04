@@ -4,6 +4,7 @@
 //! keys.
 
 use munus_kernel::acts::{Made, Stated};
+use munus_kernel::rules::guards::{self, Guard};
 use munus_kernel::seats::declare::{self, Declaration};
 use munus_kernel::shape::act::{self, Act};
 use munus_kernel::shape::ask::{
@@ -13,7 +14,9 @@ use munus_kernel::shape::ledger::{
     Bookmark, Digest, Generation, Grouped, Id, Measure, Name, Revision, Space, Time,
 };
 use munus_kernel::shape::parties::{Attributes, Author, Chain, Credential, Party, Principal};
-use munus_kernel::shape::rules::{Clause, Layer, Modal, RolloutState, Scope};
+use munus_kernel::shape::rules::{
+    Bound, Clause, Layer, Line, Modal, Reads, RolloutState, Scope, Share,
+};
 use munus_kernel::shape::seats::{Eligible, Hold, Holder, Live, Region, Role, Seat, Token};
 use munus_kernel::shape::task::Stamp;
 
@@ -186,15 +189,45 @@ pub fn at(revision: u64) -> Bookmark {
     }
 }
 
-/// A clause of the grammar, the line of the guard named `guard`.
+/// A clause of the grammar, the line of the guard named `guard` at §6.7's default, with the
+/// grammar's effect.
 pub fn line(guard: &str) -> Clause {
+    let bound = match guard {
+        "hops" => Bound::Count(4),
+        "unattended" => Bound::Count(20),
+        "gated" => Bound::Count(100),
+        "selections" => Bound::Count(10_000),
+        "rate" => per(30, 3_600),
+        "burst" => per(10, 60),
+        "limit for a pair" => per(20, 86_400),
+        "share" => Bound::Share(Share::new(1, 2).unwrap()),
+        _ => Bound::Length(Time(86_400)),
+    };
+    lined(guard, bound)
+}
+
+/// A clause of the grammar, the line of the guard named `guard` at `bound`, with the grammar's
+/// effect for that guard, or a refusal where it has none at admission.
+pub fn lined(guard: &str, bound: Bound) -> Clause {
+    let effect = Guard::named(guard)
+        .and_then(guards::effect)
+        .unwrap_or(munus_kernel::shape::rules::Effect::Refuse);
     Clause {
         name: name(guard),
         scope: scope(),
         layer: Layer::Grammar,
         modal: Modal::MustNot,
         rollout: RolloutState::Enforce,
-        gate: None,
+        reads: Reads::Line(Line { bound }),
+        effect,
+    }
+}
+
+/// A count over a window of `seconds`.
+const fn per(count: u32, seconds: u64) -> Bound {
+    Bound::PerWindow {
+        count,
+        window: Time(seconds),
     }
 }
 

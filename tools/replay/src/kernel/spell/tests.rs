@@ -153,7 +153,7 @@ fn an_assign_of_a_seat_is_the_kernel_s_and_one_with_a_key_beyond_its_own_is_not_
 fn a_send_s_line_rest_and_default_are_the_kernel_s_and_a_cancel_of_a_set_names_it() {
     use kernel::acts::Canceling;
     use kernel::saying::send::Closing;
-    use kernel::shape::saying::{Line, Rest, SetDefault};
+    use kernel::shape::saying::{ClosingRule, Rest, SetDefault};
     let send = |more: Value| {
         let mut step = json!({"do": "act", "act": "send", "by": "cy", "as": "agent/cy",
                               "to": "review/space", "content": "x", "copies": 2});
@@ -179,18 +179,18 @@ fn a_send_s_line_rest_and_default_are_the_kernel_s_and_a_cancel_of_a_set_names_i
 
     assert_eq!(
         closing(&send(json!({"line": {"k_of_n": 2}}))),
-        under(Line::KOfN(2), Rest::Cancel, SetDefault::Stop)
+        under(ClosingRule::KOfN(2), Rest::Cancel, SetDefault::Stop)
     );
     assert_eq!(
         closing(&send(
             json!({"line": "all", "rest": "detach", "default": "proceed"})
         )),
-        under(Line::All, Rest::Detach, SetDefault::Proceed)
+        under(ClosingRule::All, Rest::Detach, SetDefault::Proceed)
     );
     for (word, line) in [
-        ("majority", Line::Majority),
-        ("none", Line::None),
-        ("one", Line::One),
+        ("majority", ClosingRule::Majority),
+        ("none", ClosingRule::None),
+        ("one", ClosingRule::One),
     ] {
         assert_eq!(
             closing(&send(json!({"line": word, "default": "escalate"}))),

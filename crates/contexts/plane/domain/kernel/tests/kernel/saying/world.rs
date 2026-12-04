@@ -43,8 +43,8 @@ pub struct World {
     pub now: Time,
     /// The cursors reported, shown through, by registration and seat.
     pub shown: BTreeMap<(Id, Seat), u64>,
-    /// The lines of the grammar in force beside the repeats guard, by their names.
-    pub lines: Vec<munus_kernel::shape::ledger::Name>,
+    /// The lines of the grammar in force beside the repeats guard, each a clause.
+    pub lines: Vec<munus_kernel::shape::rules::Clause>,
     /// The clauses of the charter in force after the grammar's lines, those that gate a send.
     pub charter: Vec<munus_kernel::shape::rules::Clause>,
     /// The registrations that have a door, by their ids; every other has none.
@@ -330,7 +330,7 @@ impl World {
             }
             Question::Rules(key) => {
                 let mut lines = vec![line("repeats")];
-                lines.extend(self.lines.iter().map(|named| line(&named.0)));
+                lines.extend(self.lines.iter().cloned());
                 lines.extend(self.charter.iter().cloned());
                 known.put::<kind::Rules>(key.clone(), lines);
             }

@@ -44,7 +44,7 @@ pub struct Synopsis {
 
 /// How a set of copies closes: one of five named closing rules (§4.7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Line {
+pub enum ClosingRule {
     /// One.
     One,
     /// `k` of the copies.
@@ -113,7 +113,7 @@ pub struct Open {
     /// The principal that sent it, to whom it is owed: only it cancels the set.
     pub principal: Principal,
     /// How it closes.
-    pub line: Line,
+    pub line: ClosingRule,
     /// What its close does to the copies still open.
     pub rest: Rest,
     /// What follows for an act gated after its close, where it ends `refused` or `expired`.
@@ -138,7 +138,7 @@ pub struct Closed {
     /// The principal that sent it.
     pub principal: Principal,
     /// How it closed.
-    pub line: Line,
+    pub line: ClosingRule,
     /// What its close did to the copies still open.
     pub rest: Rest,
     /// Its default.
