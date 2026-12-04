@@ -165,7 +165,7 @@ fn a_cancel_of_the_set_ends_every_copy_whatever_its_rest_once_by_its_sender() {
 /// - `set-1` stays open.
 #[test]
 fn a_cancel_of_a_set_of_copies_by_one_not_attending_its_seat_is_refused_not_holder() {
-    let mut world = under(Line::One, Rest::Cancel);
+    let mut world = under(ClosingRule::One, Rest::Cancel);
     let cancel = || Stated::Cancel(Canceling::Set(id("set-1")));
 
     let not_attended = world.act("di", Some(seat("agent", "cy")), cancel());

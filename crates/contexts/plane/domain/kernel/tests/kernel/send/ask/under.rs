@@ -172,12 +172,16 @@ fn an_answer_naming_a_set_as_a_seat_whose_registration_ends_on_its_way_is_refuse
         reply_by: None,
         copies: 1,
         set: Some(Closing {
-            line: Line::All,
+            line: ClosingRule::All,
             rest: Rest::Cancel,
             default: SetDefault::Stop,
         }),
     });
-    let ask = stated(asking(&seat("agent", "bo"), &members(&["di"]), Line::One));
+    let ask = stated(asking(
+        &seat("agent", "bo"),
+        &members(&["di"]),
+        ClosingRule::One,
+    ));
     for (opens, code) in [(copies, "answer_a_copy"), (ask, "not_asked")] {
         let mut world = World::new(&AGENTS, &[]);
         let said = format!("{opens:?}");
