@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# A path written as the scan of `change::reads` reads one (its `literal()` and
+# `joined()`): a plain string, `"…"`, of plain characters and no escape, which
+# climbs, if at all, only by a leading run of `../`, then names a file or a
+# folder by names that are neither empty, `.` nor `..`. `TEST-028` accepts a
+# path in one of the scan's forms only so written.
+id: written
+language: Rust
+rule:
+  kind: string_literal
+  regex: '^"((\.\./)*([^/."\\]|\.[^/."\\]|\.\.[^/"\\])[^/"\\]*(/([^/."\\]|\.[^/."\\]|\.\.[^/"\\])[^/"\\]*)*/?)?"$'

@@ -176,7 +176,9 @@ fn map_002_the_tools_import_only_what_the_map_lists_and_no_crate_of_the_rows_imp
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1;
-/// - it gives three `MAP-002` findings, in order: at `replay-machine`'s library's and build
+/// - it first gives two map findings at `[tool.replay-machine]`, `crates/map.toml:126`, for
+///   `machine` and `store`, names its list holds that the planted workspace has no member for;
+/// - then three `MAP-002` findings, in order: at `replay-machine`'s library's and build
 ///   script's dependencies, `tools/replay-machine/Cargo.toml:13` and `:21`, none at its tests';
 ///   and at `replay`'s tests' dependency on the tool, `tools/replay/Cargo.toml:16`.
 #[test]
@@ -184,6 +186,8 @@ fn map_002_what_a_tool_s_map_lists_for_its_tests_its_tests_alone_import() {
     assert_eq!(
         replayed(include_str!("cases/map/map-002-tests-alone.txt")),
         [
+            "[map] crates/map.toml:126",
+            "[map] crates/map.toml:126",
             "[MAP-002] tools/replay-machine/Cargo.toml:13",
             "[MAP-002] tools/replay-machine/Cargo.toml:21",
             "[MAP-002] tools/replay/Cargo.toml:16",
@@ -199,12 +203,17 @@ fn map_002_what_a_tool_s_map_lists_for_its_tests_its_tests_alone_import() {
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1;
-/// - it gives one `MAP-002` finding, at the tool's manifest, `tools/replay-machine/Cargo.toml:1`.
+/// - it gives the case of a tool's tests' two map findings at `crates/map.toml:126`, then one
+///   `MAP-002` finding, at the tool's manifest, `tools/replay-machine/Cargo.toml:1`.
 #[test]
 fn map_002_a_tool_with_a_tests_only_list_has_no_example() {
     assert_eq!(
         replayed(include_str!("cases/map/map-002-tests-alone-example.txt")),
-        ["[MAP-002] tools/replay-machine/Cargo.toml:1"]
+        [
+            "[map] crates/map.toml:126",
+            "[map] crates/map.toml:126",
+            "[MAP-002] tools/replay-machine/Cargo.toml:1",
+        ]
     );
 }
 
@@ -215,12 +224,66 @@ fn map_002_a_tool_with_a_tests_only_list_has_no_example() {
 ///
 /// Expected behavior:
 /// - the replay prints what the real run printed, and exits 1;
-/// - it gives one `MAP-002` finding, at the tool's manifest, `tools/replay-machine/Cargo.toml:1`.
+/// - it gives the case of a tool's tests' two map findings at `crates/map.toml:126`, then one
+///   `MAP-002` finding, at the tool's manifest, `tools/replay-machine/Cargo.toml:1`.
 #[test]
 fn map_002_a_tool_with_a_tests_only_list_has_no_bench() {
     assert_eq!(
         replayed(include_str!("cases/map/map-002-tests-alone-bench.txt")),
-        ["[MAP-002] tools/replay-machine/Cargo.toml:1"]
+        [
+            "[map] crates/map.toml:126",
+            "[map] crates/map.toml:126",
+            "[MAP-002] tools/replay-machine/Cargo.toml:1",
+        ]
+    );
+}
+
+/// `MAP-002`: a tool imports another tool in its tests alone, and no crate of a context's layer
+/// imports a tool.
+///
+/// Scenario: a planted workspace made from the case of a tool's tests, in which `replay-machine`
+/// depends on the tool `replay` in its library, its tests and its build script, and the embedded
+/// store, a crate of a context's layer, depends on `replay` in its tests.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives three `MAP-002` findings: at the store's tests' dependency,
+///   `crates/contexts/plane/infrastructure/store-embedded/Cargo.toml:13`, and at
+///   `replay-machine`'s library's and build script's, `tools/replay-machine/Cargo.toml:13` and
+///   `:21`; none at its tests';
+/// - between them, in the order of their paths, the case of a tool's tests' two map findings at
+///   `crates/map.toml:126`.
+#[test]
+fn map_002_a_tool_imports_a_tool_in_its_tests_alone_and_no_layer_imports_one() {
+    assert_eq!(
+        replayed(include_str!("cases/map/map-002-tool-imports.txt")),
+        [
+            "[MAP-002] crates/contexts/plane/infrastructure/store-embedded/Cargo.toml:13",
+            "[map] crates/map.toml:126",
+            "[map] crates/map.toml:126",
+            "[MAP-002] tools/replay-machine/Cargo.toml:13",
+            "[MAP-002] tools/replay-machine/Cargo.toml:21",
+        ]
+    );
+}
+
+/// `MAP-002`: a tool misnamed and with an example is told both in one run.
+///
+/// Scenario: the workspace of the example's case, with the package of `replay-machine` named
+/// `replay-machines`.
+///
+/// Expected behavior:
+/// - the replay prints what the real run printed, and exits 1;
+/// - it gives two `MAP-002` findings at `tools/replay-machine/Cargo.toml:1`: the package's name,
+///   then the example beside the list for its tests alone.
+#[test]
+fn map_002_a_misnamed_tool_with_an_example_is_told_both_at_once() {
+    assert_eq!(
+        replayed(include_str!("cases/map/map-002-tests-alone-misnamed.txt")),
+        [
+            "[MAP-002] tools/replay-machine/Cargo.toml:1",
+            "[MAP-002] tools/replay-machine/Cargo.toml:1",
+        ]
     );
 }
 

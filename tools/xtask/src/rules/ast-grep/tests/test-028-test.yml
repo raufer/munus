@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match TEST-028, and each of `invalid` must.
+id: TEST-028
+valid:
+  - |
+    fn floor() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/passed.txt")
+    }
+  - |
+    fn vector(name: &str) -> PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors").join(format!("{name}.jsonl"))
+    }
+  - |
+    fn rules() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.perch")
+    }
+  - |
+    fn own(file: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots").join(file)
+    }
+  - |
+    const WORDS: &str = include_str!("../../src/words.rs");
+  - |
+    fn replayed() { assert_eq!(read(include_str!("../cases/kept/named.txt")), 0); }
+  - |
+    #[path = "../../../../cli/cli/tests/cli/spec.rs"]
+    mod spec;
+  - |
+    const NAME: &str = concat!("munus-", "kernel");
+  - |
+    const NORMAL: &str = "spec/x/../vectors/a.jsonl";
+  - |
+    const TEXT: &str = "a\\x2e and \u{1b}[2J, wait...";
+  - |
+    fn up(folder: &Path) -> PathBuf {
+        folder.join("x/..")
+    }
+invalid:
+  - |
+    fn root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+  - |
+    fn up(folder: &Path) -> PathBuf {
+        folder.join("..")
+    }
+  - |
+    fn page() -> PathBuf {
+        let tool = Path::new(env!("CARGO_MANIFEST_DIR"));
+        tool.join("../../docs/review.md")
+    }
+  - |
+    fn root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(r"../..")
+    }
+  - |
+    fn root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(Path::new("../.."))
+    }
+  - |
+    fn docs() -> PathBuf {
+        let climb = "../..";
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(climb).join("docs")
+    }
+  - |
+    fn root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/../")
+    }
+  - |
+    fn root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("spec/../../x")
+    }
+  - |
+    fn own() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(r"tests/snapshots")
+    }
+  - |
+    fn root(perch: &Path) -> Option<&Path> {
+        perch.parent()
+    }
+  - |
+    fn root() -> Option<PathBuf> {
+        Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(Path::to_path_buf)
+    }
+  - |
+    fn root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap().to_path_buf()
+    }
+  - |
+    const WORDS: &str = include_str!(r"../../src/words.rs");
+  - |
+    const FLOOR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/passed.txt");
+  - |
+    fn page() -> String {
+        std::fs::read_to_string("tests/../../../docs/AGENTS.md").unwrap()
+    }
+  - |
+    fn page() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("..\x2f..\x2fdocs/AGENTS.md")
+    }
+  - |
+    fn root() -> PathBuf {
+        PathBuf::from(".//../..")
+    }
+  - |
+    fn root() -> PathBuf {
+        PathBuf::from("\x2e\x2e/")
+    }
+  - |
+    fn root() -> PathBuf {
+        PathBuf::from("\u{2e}\u{0_2E}\u{2f}docs")
+    }
+  - |
+    fn root() -> &'static OsStr {
+        OsStr::from_bytes(b"../..")
+    }
+  - |
+    fn root() -> &'static CStr {
+        c"../.."
+    }
+  - |
+    const WORDS: &str = include_str!("../../src/../words.rs");
+  - |
+    mod inner {
+        #[path = "../../../../cli/cli/tests/cli/spec.rs"]
+        mod spec;
+    }
+  - |
+    #[path = "walk"]
+    mod outer {
+        mod laws;
+    }
+  - |
+    fn root(perch: &Path) -> Option<&Path> {
+        Path::parent(perch)
+    }
+  - |
+    fn root(perch: Option<&Path>) -> Option<&Path> {
+        perch.and_then(std::path::Path::parent)
+    }
+  - |
+    fn floor() -> PathBuf {
+        Path::new(env!("OUT_DIR")).join("../../spec/passed.txt")
+    }
+  - |
+    fn floor() {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).push("../../spec/passed.txt");
+    }
+  - |
+    fn page() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/\u{41}GENTS.md")
+    }
+  - |
+    const PAGE: &str = include_str!("../../docs/\u{41}GENTS.md");
+  - |
+    fn root() -> PathBuf {
+        PathBuf::from("./../x")
+    }
+  - |
+    fn floor() {
+        assert!(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/passed.txt").exists());
+    }

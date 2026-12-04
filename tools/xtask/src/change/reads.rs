@@ -5,11 +5,20 @@
 //!
 //! They are read from the source with ast-grep, the tree's one reader of
 //! syntax, by the rules of [`RULES`]: an `include_str!`, `include_bytes!` or
-//! `include!` of a path, from the folder of the file that holds it; and a
-//! path joined to `env!("CARGO_MANIFEST_DIR")`, from the crate's folder. A
-//! path that is built otherwise, from a variable or with `concat!`, is not
-//! seen. When the source cannot be read, which crate reads a file is
-//! unknown, and a change affects every crate: more than it needs, never less.
+//! `include!` of a path, standing alone or inside another macro's arguments,
+//! or a module's `#[path]`, from the folder of the file that holds it; and a
+//! path joined to the crate's folder in one call,
+//! `Path::new(env!("CARGO_MANIFEST_DIR")).join("…")`, from the crate's folder,
+//! which may name a folder, such as the kit's vectors, and then reads every
+//! file under it. A path that is built otherwise, as a folder bound to a
+//! variable and joined later, is not seen. In a crate's tests `TEST-028`
+//! accepts a path in these forms only as these rules read one, a plain
+//! string with no escape that climbs only by a leading run of `../`
+//! (`utils/written.yml`), and refuses every other way of naming a path
+//! outside the crate written as a literal; a path built at run time it does
+//! not see.
+//! When the source cannot be read, which crate reads a file is unknown, and a
+//! change affects every crate: more than it needs, never less.
 
 use serde_json::Value;
 
@@ -17,27 +26,21 @@ use crate::affected::owner;
 use crate::context::{Context, Read, Reads};
 use crate::system::{Invocation, Parser, System};
 
-/// The rules that find a path that a crate's source reads.
+/// The rules that find a path that a crate's source reads, each a plain
+/// string in one of the forms of the parser's `utils/`, which `TEST-028`
+/// reads too: what a test may climb out of its crate by, written as a
+/// literal, is what these see.
 pub const RULES: &str = r"id: reads-include
 language: Rust
-rule:
-  kind: macro_invocation
-  all:
-    - has: { field: macro, regex: ^(include_str|include_bytes|include)$ }
-    - has: { kind: token_tree, has: { kind: string_literal, pattern: $PATH } }
+rule: { kind: string_literal, matches: included, pattern: $PATH }
+---
+id: reads-module
+language: Rust
+rule: { kind: string_literal, matches: a-module-s-path, pattern: $PATH }
 ---
 id: reads-folder
 language: Rust
-rule:
-  kind: call_expression
-  all:
-    - has:
-        field: function
-        kind: field_expression
-        all:
-          - has: { field: field, regex: ^join$ }
-          - has: { field: value, stopBy: end, kind: macro_invocation, regex: CARGO_MANIFEST_DIR }
-    - has: { field: arguments, has: { kind: string_literal, pattern: $PATH } }
+rule: { kind: string_literal, matches: joined-to-the-crate, pattern: $PATH }
 ";
 
 /// Reads, from every crate's source, the files that it reads from outside
@@ -88,7 +91,9 @@ pub fn reads(context: &Context, stdout: &str) -> Vec<Read> {
                 .strip_suffix("Cargo.toml")?
                 .trim_end_matches('/');
             let from = match text("/ruleId")? {
-                "reads-include" => file.rsplit_once('/').map_or("", |(folder, _)| folder),
+                "reads-include" | "reads-module" => {
+                    file.rsplit_once('/').map_or("", |(folder, _)| folder)
+                }
                 _ => folder,
             };
             if named.starts_with('/') {
@@ -164,6 +169,7 @@ mod tests {
 {"file":"crates/kernel/tests/spec.rs","metaVariables":{"single":{"PATH":{"text":"r#\"../../docs/spec/kernel.md\"#"}}},"ruleId":"reads-folder"}
 {"file":"crates/kernel/src/lib.rs","metaVariables":{"single":{"PATH":{"text":"\"../../../../../etc/passwd\""}}},"ruleId":"reads-include"}
 {"file":"crates/kernel/src/x.rs","metaVariables":{"single":{"PATH":{"text":"\"a\\\"b\""}}},"ruleId":"reads-include"}
+{"file":"crates/kernel/tests/walk/laws.rs","metaVariables":{"single":{"PATH":{"text":"\"../../../../tools/xtask/tests/verify/fake.rs\""}}},"ruleId":"reads-module"}
 "##;
 
     /// A file that a crate's source reads from outside its folder is the
@@ -174,13 +180,15 @@ mod tests {
     /// `crates/map.toml`, of a source file of `kernel` and of a recorded case
     /// inside its own folder; a path that `kernel` joins to its folder,
     /// `docs/spec/kernel.md`; an include by `kernel` that climbs out of the
-    /// root; and an include by `kernel` of a literal that holds an escape.
+    /// root; an include by `kernel` of a literal that holds an escape; and a
+    /// module of `kernel`'s tests whose `#[path]` names a file of the tool.
     ///
     /// Expected behavior:
     /// - the reads are, sorted by path, `crates/kernel/src/lib.rs` and
-    ///   `crates/map.toml` by `xtask`, and `docs/spec/kernel.md` by `kernel`,
-    ///   and no other: not the case inside the tool's folder, the path out of
-    ///   the root or the literal with an escape.
+    ///   `crates/map.toml` by `xtask`, and `docs/spec/kernel.md` and the
+    ///   tool's file by `kernel`, and no other: not the case inside the
+    ///   tool's folder, the path out of the root or the literal with an
+    ///   escape.
     #[test]
     fn a_file_outside_the_crate_s_folder_is_the_crate_s_and_one_inside_is_not() {
         assert_eq!(
@@ -196,6 +204,10 @@ mod tests {
                 },
                 Read {
                     path: "docs/spec/kernel.md".to_owned(),
+                    package: "kernel".to_owned()
+                },
+                Read {
+                    path: "tools/xtask/tests/verify/fake.rs".to_owned(),
                     package: "kernel".to_owned()
                 },
             ]

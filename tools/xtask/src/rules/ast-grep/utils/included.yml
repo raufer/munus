@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# What lies in the arguments of an `include_str!`, `include_bytes!` or
+# `include!`, whether the macro stands alone or inside another macro's
+# arguments, as in `assert_eq!(read(include_str!("a.txt")), …)`, where the
+# syntax holds it as tokens. `change::reads` reads such a path from the folder
+# of the file that holds it, and `TEST-028` lets a test climb out of its crate
+# by it.
+id: included
+language: Rust
+rule:
+  inside:
+    kind: token_tree
+    any:
+      - inside:
+          kind: macro_invocation
+          has: { field: macro, regex: ^(include_str|include_bytes|include)$ }
+      - follows:
+          regex: ^!$
+          follows: { kind: identifier, regex: ^(include_str|include_bytes|include)$ }
