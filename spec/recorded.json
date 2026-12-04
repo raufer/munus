@@ -8496,7 +8496,7 @@
   "test": "tests/test_what_the_text_says_plainly.py::test_a_record_by_a_party_without_the_power_to_witness_is_refused",
   "status": "recorded",
   "vectors": {
-   "test_what_the_text_says_plainly__test_a_record_by_a_party_without_the_power_to_witness_is_refused": 6
+   "test_what_the_text_says_plainly__test_a_record_by_a_party_without_the_power_to_witness_is_refused": 7
   }
  },
  {
@@ -9567,5 +9567,96 @@
   "vectors": {
    "test_which_refusal__test_the_turn_comes_before_the_guards_on_messages": 10
   }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_copys_stakeholders_see_its_message",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_copys_stakeholders_see_its_message.1": 13,
+   "test_who_sees_a_thread__test_a_copys_stakeholders_see_its_message.2": 11,
+   "test_who_sees_a_thread__test_a_copys_stakeholders_see_its_message.3": 9
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_fact_that_is_no_thread_is_seen_as_the_seat_that_may_act_on_it",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_fact_that_is_no_thread_is_seen_as_the_seat_that_may_act_on_it": 12
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_former_custodian_sees_the_task_and_the_holders_of_a_copys_seat_see_its_set",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_former_custodian_sees_the_task_and_the_holders_of_a_copys_seat_see_its_set.1": 11,
+   "test_who_sees_a_thread__test_a_former_custodian_sees_the_task_and_the_holders_of_a_copys_seat_see_its_set.2": 12,
+   "test_who_sees_a_thread__test_a_former_custodian_sees_the_task_and_the_holders_of_a_copys_seat_see_its_set.3": 12
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_past_its_term_is_ended_before_sight_rests_on_it",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_past_its_term_is_ended_before_sight_rests_on_it": 12
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_hold_that_covers_a_tasks_seat_sees_the_task_as_it_may_take_it",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_hold_that_covers_a_tasks_seat_sees_the_task_as_it_may_take_it.1": 10,
+   "test_who_sees_a_thread__test_a_hold_that_covers_a_tasks_seat_sees_the_task_as_it_may_take_it.2": 9
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_posts_audience_sees_the_post",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_posts_audience_sees_the_post": 9
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_selections_addressee_sees_its_message",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_selections_addressee_sees_its_message": 9
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_selections_addressee_sees_its_message_once_its_copy_has_left_storage",
+  "status": "unrecordable",
+  "reason": "calls `tasks.retire`: retires a task from storage, which the model does by a call with no act"
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_send_about_a_task_its_author_does_not_see_looks_its_address_up_first",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_send_about_a_task_its_author_does_not_see_looks_its_address_up_first": 9
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_witness_of_a_task_it_may_not_see_is_refused_as_of_no_task_and_records_nothing",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_witness_of_a_task_it_may_not_see_is_refused_as_of_no_task_and_records_nothing": 13
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_the_seat_an_ask_is_served_at_and_a_holder_of_a_member_seat_see_the_ask[a holder of a member seat]",
+  "status": "unrecordable",
+  "reason": "an input names `m1`, which no observation showed before",
+  "left_out": [
+   "path 1 of 1: an input names `m1`, which no observation showed before"
+  ]
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_the_seat_an_ask_is_served_at_and_a_holder_of_a_member_seat_see_the_ask[the seat it is served at]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_the_seat_an_ask_is_served_at_and_a_holder_of_a_member_seat_see_the_ask_the_seat_it_is_served_at_": 10
+  },
+  "left_out": [
+   "path 2 of 2: an input names `m1`, which no observation showed before"
+  ]
  }
 ]
