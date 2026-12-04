@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The courier's pass through the machine (§8.2): what the kernel's `React` records of what has
-//! fallen due, committed as one step; nothing, where nothing has; and nothing, where it stops.
+//! fallen due, committed as one step; nothing, where nothing has; nothing, where it stops; a pass
+//! whose head moved before its commit, decided again; and a hold whose role an amendment changed,
+//! due by the role as amended.
 
 use kernel::acts::Stated;
+use kernel::acts::rule::Rule;
 use kernel::shape::ledger::{Id, Outcome, Time};
+use kernel::shape::seats::{Breaks, Lease};
 use munus_machine::{Admission, Failed, Pass};
 
-use crate::space::{World, agent, declare, declare_for, lines, register, send};
+use crate::moving::Point;
+use crate::space::{
+    World, agent, answered, declare, declare_for, lines, made, principal, register, send,
+};
 
 /// A space where the owner declared `agent` as `declared` and `bo` and `ana` each took a seat of
 /// it, and ana sent bo `status?` at 0, with a deadline of 5.
@@ -42,7 +49,7 @@ fn sent(name: &str, declared: Stated) -> World {
 /// - the second is quiet, and the ledger reads as after the first.
 #[test]
 fn a_pass_commits_what_fell_due_as_one_step_and_one_after_it_writes_nothing() {
-    let world = sent("passed", declare());
+    let world = sent("pass-lands", declare());
     let before = world.ledger();
     world.at(6);
 
@@ -111,4 +118,118 @@ fn a_pass_whose_hold_has_ended_stops_as_not_built_and_writes_nothing() {
         ))
     );
     assert_eq!(world.ledger(), before);
+}
+
+/// The owner's declaration of the role `agent`, each hold of which lapses after `silence` seconds
+/// that no work breaks.
+fn leased(silence: u64) -> Stated {
+    let mut stated = declare();
+    if let Stated::Rule(Rule::Role { declaration, .. }) = &mut stated {
+        declaration.lease = Some(Lease {
+            silence: Time(silence),
+            breaks: Breaks::Work,
+        });
+    }
+    stated
+}
+
+/// A hold whose role's lease an amendment shortened falls due by the lease as amended: the pass
+/// meets its end, and not the end of the lease it was taken under.
+///
+/// Scenario: the owner declared `agent` with a lease of 20 and bo took a seat of it at 0; at 1
+/// the owner amended `agent` to a lease of 5; the courier passes at 10, when bo's registration
+/// has lapsed by the amended lease and not by the lease it was taken under (§3.3; §8.2, step 1).
+///
+/// Expected behavior:
+/// - the amendment lands;
+/// - the pass meets the registration's end, which the machine does not commit, and stops as not
+///   built, naming `Sourced`, where a pass that read the old due time would be quiet;
+/// - the ledger reads as before the pass.
+#[test]
+fn a_hold_whose_role_s_lease_an_amendment_shortened_falls_due_by_the_amended_lease() {
+    let mut world = World::new("amended", lines());
+    for (who, stated) in [("owner", leased(20)), ("bo", register("bo"))] {
+        assert!(matches!(
+            world.act(who, None, stated),
+            Ok(Admission::Landed { .. })
+        ));
+    }
+    world.at(1);
+    let amended = world.act("owner", None, leased(5));
+    let before = world.ledger();
+    world.at(10);
+
+    let came = world.react();
+
+    assert!(
+        matches!(amended, Ok(Admission::Landed { .. })),
+        "{amended:?}"
+    );
+    assert_eq!(
+        came,
+        Err(Failed::NotBuilt(
+            "the machine answers no question `Sourced`".to_owned()
+        ))
+    );
+    assert_eq!(world.ledger(), before);
+}
+
+/// A pass whose head an act moved between its reads and its commit decides again at the head the
+/// act left, and lands what is still due there, after the act.
+///
+/// Scenario: ana sent bo `status?` at 0 with a deadline of 5; just before the pass's commit at 6,
+/// cy takes his agent's seat through another machine on the same store (§8.2; §9, clause 3).
+///
+/// Expected behavior:
+/// - the pass lands;
+/// - the ledger ends with cy's take and then the plane's `end` of `task-1`, each once.
+#[test]
+fn a_pass_whose_head_an_act_moved_before_its_commit_decides_again_and_lands_after_it() {
+    let world = sent("pass-moved", declare());
+    let other = world.another();
+    world.machine.store().arm(Point::Commit, move || {
+        let taking = made("cy", None, "act-cy", register("cy"));
+        let came = answered(other.admit(&principal("cy"), &taking, b"content"));
+        assert!(matches!(came, Ok(Admission::Landed { .. })), "{came:?}");
+    });
+    world.at(6);
+
+    let came = world.react();
+
+    assert!(matches!(came, Ok(Pass::Landed { .. })), "{came:?}");
+    let last: Vec<String> = (world.ledger().iter().rev().take(2))
+        .map(|entry| entry.id.0.clone())
+        .collect();
+    assert_eq!(last, ["end:task-1/expired:1:1", "act-cy"]);
+    let ends = (world.ledger().iter())
+        .filter(|entry| entry.id.0.starts_with("end:task-1"))
+        .count();
+    assert_eq!(ends, 1);
+}
+
+/// A pass whose head another writer's pass moved between its reads and its commit decides again,
+/// finds what the other recorded, and records nothing twice.
+///
+/// Scenario: ana sent bo `status?` at 0 with a deadline of 5; just before the pass's commit at 6,
+/// another machine on the same store passes over the space (§8.2; §9, clause 3).
+///
+/// Expected behavior:
+/// - the pass is quiet;
+/// - the ledger holds the `end` of `task-1` once, the other's.
+#[test]
+fn a_pass_another_writer_s_pass_beat_decides_again_and_records_nothing_twice() {
+    let world = sent("pass-beaten", declare());
+    let other = world.another();
+    world.machine.store().arm(Point::Commit, move || {
+        assert!(matches!(answered(other.react()), Ok(Pass::Landed { .. })));
+    });
+    world.at(6);
+
+    let came = world.react();
+
+    assert_eq!(came, Ok(Pass::Quiet));
+    let ends = (world.ledger().iter())
+        .filter(|entry| entry.id.0.starts_with("end:task-1"))
+        .count();
+    assert_eq!(ends, 1);
 }
