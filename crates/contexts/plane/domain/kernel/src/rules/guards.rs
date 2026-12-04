@@ -401,15 +401,7 @@ pub fn counts(task: &Task, message: Option<&Message>) -> Vec<Counts> {
     let envelope = task::envelope(task);
     let to = task::to(task);
     let since = envelope.lifetime.started;
-    let principal = match &envelope.source.author {
-        Author::Principal {
-            principal,
-            seat: _,
-            capacity: _,
-            chain: _,
-        } => Some(principal),
-        Author::Owner(_) | Author::Plane(_) => None,
-    };
+    let principal = crate::parties::principal(&envelope.source.author);
     let at = |guard: Guard| {
         let once = task::id(task);
         let mut groups = vec![caps::at(to)];

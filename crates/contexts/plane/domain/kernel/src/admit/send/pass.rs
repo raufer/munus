@@ -30,7 +30,7 @@ use crate::shape::ask::{Fault, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Carried, Entry, Fact, Id, Meter, Name, Outcome, Space, Time};
 use crate::shape::machine::Reaction;
-use crate::shape::parties::{Author, Capacity, Principal};
+use crate::shape::parties::{Author, Capacity};
 use crate::shape::rules::Scope;
 use crate::shape::seats::{Hold, Live, Role, Seat, Worked};
 use crate::shape::turn::{Item, Served};
@@ -78,7 +78,7 @@ pub fn reads(waiting: &Waiting, space: &Space, now: Time, round: &mut Round<'_>)
     }
     if let (Some(Ok(lines)), Some(principal)) = (
         rules.map(|rules| caps::lines(rules)),
-        principal(&waiting.author),
+        crate::parties::principal(&waiting.author),
     ) {
         let to = core::slice::from_ref(&opened.to);
         caps::reads(&lines, principal, to, now, round);
@@ -153,7 +153,7 @@ pub fn pass(
         );
     }
     unbuilt(&waiting, round)?;
-    let principal = principal(&waiting.author).ok_or(Stop::Fault(Fault(
+    let principal = crate::parties::principal(&waiting.author).ok_or(Stop::Fault(Fault(
         "a gated act whose author is no principal",
     )))?;
     let to = [&opened(&waiting.opens).to];
@@ -423,19 +423,6 @@ const fn capacity(author: &Author) -> Option<&Capacity> {
             capacity,
             chain: _,
         } => capacity.as_ref(),
-        Author::Owner(_) | Author::Plane(_) => None,
-    }
-}
-
-/// Returns the principal a gated act's author is, where it is one.
-const fn principal(author: &Author) -> Option<&Principal> {
-    match author {
-        Author::Principal {
-            principal,
-            seat: _,
-            capacity: _,
-            chain: _,
-        } => Some(principal),
         Author::Owner(_) | Author::Plane(_) => None,
     }
 }

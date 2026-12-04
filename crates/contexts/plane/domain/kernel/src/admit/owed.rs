@@ -29,6 +29,7 @@ use crate::shape::task::{Canceled, Ending, Task};
 /// The word of a message, the kind of fact whose id the plane makes for an amendment's message.
 const MESSAGE: &str = "message";
 
+mod owner;
 pub mod root;
 pub mod set;
 
@@ -130,7 +131,7 @@ struct Owed<'a> {
 /// attended (`not_holder`); what falls due on its registration and on the task (step 4), an author
 /// whose registration ended on the way refused `not_holder`; and then as `checked` says. So what it
 /// finds has had nothing fall due on the way: an end there refuses the act. An act made as no seat
-/// is decided by `unowed`: only the scope's owner acts so (§1.1).
+/// is decided by `owner::unowed`: only the scope's owner acts so (§1.1).
 fn owed<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
@@ -140,7 +141,7 @@ fn owed<'a, 'r: 'a>(
     round: &mut Round<'r>,
 ) -> Result<Result<Owed<'a>, Verdict>, Stop> {
     if made.seat.is_none() {
-        return unowed(made, principal, id, round).map(Err);
+        return owner::unowed(made, principal, id, round).map(Err);
     }
     let attending = match task::acting(made, principal, round)? {
         Ok(attending) => attending,
@@ -162,63 +163,6 @@ fn owed<'a, 'r: 'a>(
             seat,
             task: found,
         })),
-    }
-}
-
-/// Returns whether `principal` is the scope's owner of the space `made` is in, who alone acts as
-/// no seat (§1.1).
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where the owner is not known.
-fn owns(made: &Made, principal: &Principal, round: &mut Round<'_>) -> Result<bool, Stop> {
-    let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
-    Ok(owner.as_ref() == Some(principal))
-}
-
-/// Returns the refusal of an act of the party a task is owed to made as no seat: `not_holder` by
-/// any but the scope's owner; by the owner, on a task another principal sent, `not_owed`, as the
-/// text's table of the places that read two ways states, which no chain of its own brings anything
-/// due to and which commits nothing of the task (§1.1, §4.5; §8.1, step 4).
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for an act in a
-/// capacity it names, on a task that does not exist, and by the owner on a task it sent itself, as
-/// one of its seats, which the reference model decides as that sender's act.
-fn unowed(
-    made: &Made,
-    principal: &Principal,
-    id: &Id,
-    round: &mut Round<'_>,
-) -> Result<Verdict, Stop> {
-    if !owns(made, principal, round)? {
-        return Ok(refused("not_holder", None));
-    }
-    if made.capacity.is_some() {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "an act in a capacity it names, on a task or a turn",
-        )));
-    }
-    let found = fallen::named(id, &due::Fallen::default(), round)?;
-    if sender(&found) == Some(principal) {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "an act on a task made as no seat by the scope's owner, who sent it as a seat",
-        )));
-    }
-    Ok(refused("not_owed", None))
-}
-
-/// Returns the principal that sent `found`, where a principal did.
-fn sender(found: &Task) -> Option<&Principal> {
-    match &read::envelope(found).source.author {
-        Author::Principal {
-            principal,
-            seat: _,
-            capacity: _,
-            chain: _,
-        } => Some(principal),
-        Author::Owner(_) | Author::Plane(_) => None,
     }
 }
 
@@ -262,7 +206,7 @@ fn checked(
 ///
 /// [`Stop::NotBuilt`] for an act made as a seat other than the one the task was sent as.
 fn sent(principal: &Principal, seat: &Seat, found: &Task) -> Result<Option<Verdict>, Stop> {
-    if sender(found) != Some(principal) {
+    if crate::parties::principal(&read::envelope(found).source.author) != Some(principal) {
         return Ok(Some(refused("not_owed", None)));
     }
     if read::sender(read::envelope(found))
@@ -418,7 +362,7 @@ pub fn assign(
 ) -> Result<Verdict, Stop> {
     let attending = match &made.seat {
         None => {
-            if !owns(made, principal, round)? {
+            if !owner::owns(made, principal, round)? {
                 return Ok(refused("not_holder", None));
             }
             None
