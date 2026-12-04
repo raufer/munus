@@ -310,6 +310,127 @@ fn an_ask_counts_each_expected_member_against_the_rate_and_once_against_its_pair
     assert_eq!(sent, Ok(Err(past("limit for a pair"))));
 }
 
+/// An addition counts once against the pair of the asker's seat with itself, and an ask meets the
+/// limit for a pair as a send does; an addition admitted appends each member it adds to the rate
+/// and the burst, and one to that pair.
+///
+/// Scenario: under a pair's line of 1 a day alone, ana asks bo expecting cy, sends `a` to her own
+/// seat, then adds di to her ask. Apart, under the same line, ana sends `a` to bo, then asks bo
+/// expecting cy. Apart, with no line, ana asks bo expecting cy and adds di (§4.7, §6.7; the
+/// reference model's `add_to_ask`, which counts the pair of the asker's seat and itself).
+///
+/// Expected behavior:
+/// - the first ask and the send to her own seat are admitted, and the addition is refused `pair`;
+/// - the ask after the send to bo is refused `pair`;
+/// - with no line, the addition appends 1 to ana's rate and burst and 1 to the pair of `agent/ana`
+///   and itself, grouped by that one seat.
+#[test]
+fn an_addition_counts_the_asker_s_seat_paired_with_itself_and_an_ask_meets_its_pair() {
+    let pair = || world(vec![lined("limit for a pair", per(1, 86_400))]);
+    let ask = || {
+        stated(asking(
+            &seat("agent", "bo"),
+            &members(&["cy"]),
+            ClosingRule::One,
+        ))
+    };
+    let add = || {
+        Stated::Ask(Asking::Addition(Addition {
+            set: Id("set-1".to_owned()),
+            members: vec![Member::Seat(seat("agent", "di"))],
+        }))
+    };
+    let mut adding = pair();
+    let mut asking_after = pair();
+    let mut unlined = world(Vec::new());
+
+    let asked = by(&mut adding, "ana", ask());
+    let to_herself = by(&mut adding, "ana", to("ana", "a"));
+    let added = by(&mut adding, "ana", add());
+    asking_after.must("ana", Some(seat("agent", "ana")), to("bo", "a"));
+    let after = by(&mut asking_after, "ana", ask());
+    unlined.must("ana", Some(seat("agent", "ana")), ask());
+    let appended = by(&mut unlined, "ana", add());
+
+    assert!(admitted(&asked), "{asked:?}");
+    assert!(admitted(&to_herself), "{to_herself:?}");
+    assert_eq!(added, Ok(Err(past("limit for a pair"))));
+    assert_eq!(after, Ok(Err(past("limit for a pair"))));
+    let mut herself = said("ana", 1, &[]);
+    herself.push(Appended {
+        measure: Measure {
+            name: name("limit for a pair"),
+        },
+        group: vec![Grouped::Party(Party::Seat(seat("agent", "ana")))],
+        amount: 1,
+    });
+    match &appended {
+        Ok(Ok(verdict)) => assert_eq!(verdict.measures, herself),
+        other => panic!("not admitted: {other:?}"),
+    }
+}
+
+/// An ask counts its expected members against the rate, and not its escalation.
+///
+/// Scenario: under the rate's line of 2 an hour alone, ana asks bo expecting cy and di, with the
+/// escalation `agent/ana` (§4.7, §6.7: "each member of an ask's expected set").
+///
+/// Expected behavior:
+/// - the ask is admitted, appending 2 to ana's rate and burst and 1 to the pair of `agent/ana` and
+///   `agent/bo`: had its escalation counted, it would be past the line.
+#[test]
+fn an_ask_counts_its_expected_members_and_not_its_escalation() {
+    let mut world = world(vec![lined("rate", per(2, 3_600))]);
+    let mut ask = asking(
+        &seat("agent", "bo"),
+        &members(&["cy", "di"]),
+        ClosingRule::One,
+    );
+    ask.escalation = members(&["ana"]);
+
+    let asked = by(&mut world, "ana", stated(ask));
+
+    match &asked {
+        Ok(Ok(verdict)) => assert_eq!(
+            verdict.measures,
+            said("ana", 2, &[("agent/ana", "agent/bo")])
+        ),
+        other => panic!("not admitted: {other:?}"),
+    }
+}
+
+/// An amendment admitted appends what its message says: one to its sender's rate and burst, and
+/// one to the pair of its seat and the task's address.
+///
+/// Scenario: with no line, ana sends `x` to bo, opening `task-1`, then amends its deadline to a
+/// later one (§6.7; §7: an amendment leaves a message).
+///
+/// Expected behavior:
+/// - the amendment is admitted, appending 1 to ana's rate and burst and 1 to the pair of
+///   `agent/ana` and `agent/bo`.
+#[test]
+fn an_amendment_admitted_appends_what_its_message_says() {
+    let mut world = world(Vec::new());
+    world.must("ana", Some(seat("agent", "ana")), to("bo", "x"));
+
+    let amended = by(
+        &mut world,
+        "ana",
+        Stated::Amend(Amend {
+            task: Id("task-1".to_owned()),
+            deadline: Time(9_999_999),
+        }),
+    );
+
+    match &amended {
+        Ok(Ok(verdict)) => assert_eq!(
+            verdict.measures,
+            said("ana", 1, &[("agent/ana", "agent/bo")])
+        ),
+        other => panic!("not admitted: {other:?}"),
+    }
+}
+
 /// An answer counts against none of the guards on messages.
 ///
 /// Scenario: under the rate's line of 1 an hour alone, ana asks bo expecting cy; cy answers; then

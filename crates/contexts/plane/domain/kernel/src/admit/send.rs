@@ -337,7 +337,7 @@ fn decided(
     Ok(verdict)
 }
 
-/// Returns the refusal of a send, said as `sent`, under `parent` by the guards in force among
+/// Returns the refusal of a send, said as `counting`, under `parent` by the guards in force among
 /// `rules`, in admission's order (§6.7, §8.1): `hops` where the task it would open is past the
 /// line, then `repeat`, then the rate, the burst and the limit for a pair; none where it meets
 /// none of them.
@@ -374,7 +374,7 @@ fn guarded(
     Ok(None)
 }
 
-/// Returns the refusal of a message, said as `sent`, past `guard` among `rules` at `now`, where
+/// Returns the refusal of a message, said as `counting`, past `guard` among `rules` at `now`, where
 /// `guard` is one of the guards on messages that count what is said: `rate`, `burst` or `pair`,
 /// under the guard by its name (§6.7, §8.1); none where it is not past it, and for any other guard.
 ///

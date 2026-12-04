@@ -8,10 +8,10 @@
 //! A joined message opens no task, so it reads no turn and no parent, and meets neither the
 //! repeats guard, nor the caps, nor the guard on hops; it counts once against the rate, the burst
 //! and the limit for a pair of the seat it is said as and its address, as any message does, and
-//! refuses as they refuse. A budget on it is refused, since nothing carries one (§1.5). Its entry states `about`
-//! and names the task alone, as the table of entry forms has it, though it makes the message too
-//! (§1.1); it is made in no capacity, as it names none, and the take it lands first is made in
-//! the capacity of the task's seat. Its receipt refers to its message.
+//! refuses as they refuse. A budget on it is refused, since nothing carries one (§1.5). Its entry
+//! states `about` and names the task alone, as the table of entry forms has it, though it makes
+//! the message too (§1.1); it is made in no capacity, as it names none, and the take it lands
+//! first is made in the capacity of the task's seat. Its receipt refers to its message.
 
 use alloc::vec;
 use alloc::vec::Vec;

@@ -221,7 +221,7 @@ fn opened(
 /// The guards an ask meets (§6.7): the guard on hops, and the guards on messages but repeats.
 const MET: [Guard; 4] = [Guard::Hops, Guard::Rate, Guard::Burst, Guard::Pair];
 
-/// Holds an ask under `parent`, or an addition to one, said as `sent`, to the rules in force at
+/// Holds an ask under `parent`, or an addition to one, said as `counting`, to the rules in force at
 /// `now` (§6.7, §8.1): it meets the guard on hops, refused `hops` where the task it would open
 /// under its parent is past the line, then the rate, the burst and the limit for a pair; neither
 /// repeats nor a cap, since it opens no task. Returns its refusal, or none.
