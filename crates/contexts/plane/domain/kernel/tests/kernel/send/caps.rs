@@ -66,6 +66,17 @@ fn open_tasks(code: &str) -> Refusal {
     ruled(code, "open tasks")
 }
 
+/// The id of each fact served to the head of the agent `to`, in order.
+fn served(world: &World, to: &str) -> Vec<Id> {
+    world
+        .state
+        .heads
+        .get(&seat("agent", to))
+        .map_or_else(Vec::new, |heads| {
+            heads.iter().map(|head| head.fact.clone()).collect()
+        })
+}
+
 /// Where each of the tasks `task-1` to `task-<n>` stands.
 fn positions(world: &World, n: usize) -> Vec<Option<Position>> {
     (1..=n)
@@ -83,7 +94,8 @@ fn positions(world: &World, n: usize) -> Vec<Option<Position>> {
 /// Expected behavior:
 /// - `a` and `b` open waiting tasks, each verdict one entry;
 /// - `c` is admitted, its task gated, and its verdict's second entry the plane's `gate`, `cap`;
-/// - `d` is refused `cap`, under the rule `open tasks`, and opens nothing.
+/// - `d` is refused `cap`, under the rule `open tasks`, and opens nothing;
+/// - bo's head is served `task-1` and `task-2` alone: a gated task is served to nobody (§4.5).
 #[test]
 fn a_task_past_the_unattended_cap_opens_gated_and_a_send_past_the_gated_cap_is_refused() {
     let mut world = world(caps(2, Some(1), None));
@@ -110,6 +122,10 @@ fn a_task_past_the_unattended_cap_opens_gated_and_a_send_past_the_gated_cap_is_r
             Some(Position::Gated),
             None
         ]
+    );
+    assert_eq!(
+        served(&world, "bo"),
+        [Id("task-1".to_owned()), Id("task-2".to_owned())]
     );
 }
 
@@ -151,6 +167,49 @@ fn a_principal_s_share_of_each_cap_counts_its_own_tasks_compared_exactly() {
             Some(Position::Waiting)
         ]
     );
+}
+
+/// At one address the cap comes before its share: a task past both is gated stating `cap`.
+///
+/// Scenario: the cap of unattended tasks at 2, each principal's share one half, with no other
+/// line; ana sends `a` to bo and cy sends `c` to bo, each waiting; then ana sends `d` to bo, past
+/// the cap, with bo's two unattended tasks, and past her share, with her own (§6.7: "each cap
+/// before its share").
+///
+/// Expected behavior:
+/// - `d` is admitted, its task gated, the plane's `gate` stating `cap`, not `share`.
+#[test]
+fn at_one_address_the_cap_comes_before_its_share() {
+    let mut world = world(caps(2, None, half()));
+    by(&mut world, "ana", to("bo", "a")).unwrap().unwrap();
+    by(&mut world, "cy", to("bo", "c")).unwrap().unwrap();
+
+    let d = by(&mut world, "ana", to("bo", "d"));
+
+    assert_eq!(after_the_first(&d), [gate("cap")]);
+}
+
+/// A send's gated tasks at one address are counted with each other against the cap of gated
+/// tasks: a send whose second task would be the second gated there is refused whole.
+///
+/// Scenario: the cap of unattended tasks at 0 and of gated tasks at 1, with no share; ana sends
+/// `x` to `review/space` in two copies, its places (§4.7, §6.7: a send's tasks counted one by one).
+///
+/// Expected behavior:
+/// - the send is refused `cap`, under the rule `open tasks`, and opens nothing: its first copy is
+///   within the gated cap, and its second, with the first, is past it.
+#[test]
+fn a_send_s_gated_tasks_at_one_address_are_counted_with_each_other() {
+    let mut world = world(caps(0, Some(1), None));
+    let copied = Stated::Send(Send {
+        copies: 2,
+        ..send(&seat("review", "space"), Vec::new())
+    });
+
+    let came = by(&mut world, "ana", copied);
+
+    assert_eq!(came, Ok(Err(open_tasks("cap"))));
+    assert_eq!(positions(&world, 1), [None]);
 }
 
 /// A send's copies are counted one by one, each with the tasks before it: only a copy past the
@@ -279,7 +338,8 @@ fn the_caps_come_after_the_guards_on_messages_and_before_the_budget() {
 ///   gated;
 /// - that of `gated act-3` records the `pass` and the plane's `end` stating `cap`, opening nothing;
 /// - `d` is refused `cap` at its admission, under the rule `open tasks`;
-/// - two tasks are open, the first waiting and the second gated.
+/// - two tasks are open, the first waiting and the second gated, and bo's head is served the
+///   first alone.
 #[test]
 fn a_gated_act_meets_the_caps_at_its_admission_and_again_at_its_pass() {
     let mut world = world(caps(1, Some(1), None));
@@ -315,12 +375,14 @@ fn a_gated_act_meets_the_caps_at_its_admission_and_again_at_its_pass() {
         ]
     );
     assert_eq!(d, Ok(Err(open_tasks("cap"))));
+    let open: Vec<(Id, Position)> = world
+        .tasks()
+        .into_iter()
+        .map(|found| (task::id(found).clone(), task::position(found)))
+        .collect();
     assert_eq!(
-        world
-            .tasks()
-            .into_iter()
-            .map(task::position)
-            .collect::<Vec<_>>(),
+        open.iter().map(|(_, at)| *at).collect::<Vec<_>>(),
         [Position::Waiting, Position::Gated]
     );
+    assert_eq!(served(&world, "bo"), [open[0].0.clone()]);
 }
