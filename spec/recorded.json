@@ -8273,6 +8273,13 @@
   }
  },
  {
+  "test": "tests/test_what_the_text_says_plainly.py::test_a_refused_take_numbers_the_end_it_keeps_next_where_another_holders_end_fell_due_before_it",
+  "status": "recorded",
+  "vectors": {
+   "test_what_the_text_says_plainly__test_a_refused_take_numbers_the_end_it_keeps_next_where_another_holders_end_fell_due_before_it": 14
+  }
+ },
+ {
   "test": "tests/test_what_the_text_says_plainly.py::test_a_reply_that_is_none_of_the_three_leaves_the_hand_waiting",
   "status": "recorded",
   "vectors": {
@@ -8305,6 +8312,13 @@
   "status": "recorded",
   "vectors": {
    "test_what_the_text_says_plainly__test_a_take_at_an_agents_own_seat_takes_nothing_on_and_attention_completes_it": 11
+  }
+ },
+ {
+  "test": "tests/test_what_the_text_says_plainly.py::test_a_take_refused_as_a_second_seat_numbers_its_end_next_where_the_first_seats_end_fell_due_before_it",
+  "status": "recorded",
+  "vectors": {
+   "test_what_the_text_says_plainly__test_a_take_refused_as_a_second_seat_numbers_its_end_next_where_the_first_seats_end_fell_due_before_it": 14
   }
  },
  {
