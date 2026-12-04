@@ -39,7 +39,7 @@ fn window(space: &Kernel, measure: &Measure) -> Option<Window> {
 }
 
 /// The count of one group of `measure` at `now`, as a store keeps it: the ids the space's facts
-/// count once in the group by their keys, within the measure's [`window`], what the fact `besides`
+/// count once in the group by their keys, within the measure's window, what the fact `besides`
 /// counts left out. None for a count past what an `i64` holds.
 #[must_use]
 pub fn counted(
