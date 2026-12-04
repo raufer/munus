@@ -111,7 +111,7 @@ fn judging(
     (named, base): (&[String], &Base),
     gating: &[&str],
 ) {
-    let tree = rules::read(&context.root, system, gating);
+    let tree = rules::read(&context.root.join(rules::FOLDER), system, gating);
     judged.outcome.findings.clone_from(&tree.findings);
     if tree.blocked {
         return;

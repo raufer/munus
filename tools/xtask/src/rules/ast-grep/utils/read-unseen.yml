@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+# A read of a file that `verify` cannot follow, in any test, unit or
+# integration (`TEST-028`):
+# - a path in one of the scan's forms (`included`, `a-module-s-path`,
+#   `joined-to-the-crate`) not `written` as the scan reads it, raw strings,
+#   escapes and a `..` after a name among them;
+# - a module's `#[path]` inside a module with a body, or on one, which rustc
+#   reads from the module's own folder and the scan from the file's;
+# - a join to the crate's folder whose argument is anything but a `written`
+#   string, such as a variable, a `Path`, or a `format!`;
+# - any `parent` or `ancestors` called on a path, or a path's own
+#   (`Path::parent`) called or named as a function, and a `concat!` that
+#   builds on the crate's folder.
+id: read-unseen
+language: Rust
+utils:
+  text:
+    any:
+      - kind: string_literal
+      - kind: raw_string_literal
+rule:
+  any:
+    - matches: text
+      all:
+        - any:
+            - matches: included
+            - matches: a-module-s-path
+        - not: { matches: written }
+    - matches: text
+      all:
+        - matches: a-module-s-path
+        - inside:
+            stopBy: end
+            kind: attribute_item
+            any:
+              - inside: { kind: declaration_list, stopBy: end, inside: { kind: mod_item } }
+              - precedes:
+                  kind: mod_item
+                  has: { kind: declaration_list }
+                  stopBy: { not: { kind: attribute_item } }
+    - matches: a-join-to-the-crate
+      not:
+        has:
+          field: arguments
+          has: { matches: written }
+    - kind: call_expression
+      has:
+        field: function
+        kind: field_expression
+        has: { field: field, regex: ^(parent|ancestors)$ }
+    - kind: scoped_identifier
+      all:
+        - has: { field: path, regex: '(^|::)(Path|PathBuf)$' }
+        - has: { field: name, regex: ^(parent|ancestors)$ }
+    - kind: macro_invocation
+      all:
+        - has: { field: macro, regex: ^concat$ }
+        - has: { stopBy: end, kind: token_tree, regex: CARGO_MANIFEST_DIR }

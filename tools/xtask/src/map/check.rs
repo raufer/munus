@@ -2,7 +2,11 @@
 //! Checks that the map read whole holds together: every listed row, context
 //! and layer has its section and no section is unlisted, every name a rule
 //! uses is known, imports run downward, and no row may import what it never
-//! imports. A map that fails one of these is not judged by.
+//! imports; a tool names another only for its tests, and no tools list each
+//! other for their tests, around a circle of any length. A map that fails one
+//! of these is not judged by.
+
+mod tools;
 
 use crate::finding::Finding;
 use crate::map::table::{Holds, Lines, Listed, Table, fault, quoted};
@@ -20,6 +24,7 @@ pub fn consistent(table: &Table, listed: &Listed, text: &str, lines: &Lines) -> 
     check.contexts(table);
     check.layers(table);
     check.crates(table);
+    check.tools(table);
     check.faults
 }
 
@@ -230,25 +235,26 @@ fn names<T>(entries: &[T], name: impl Fn(&T) -> &String) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use crate::finding::Finding;
     use crate::map::read::read;
     use crate::map::table::Holds;
 
     /// The tree's own map.
     const MAP: &str = include_str!("../../../../crates/map.toml");
 
+    /// The `[map]` findings of the tree's map with `old` replaced by `new`.
+    pub(super) fn found(old: &str, new: &str) -> Vec<Finding> {
+        assert!(MAP.contains(old), "{old}");
+        read(&MAP.replacen(old, new, 1)).map_or_else(|found| found, |_| Vec::new())
+    }
+
     /// The `[map]` findings of the tree's map with `old` replaced by `new`, as
     /// `line: message`.
     fn faults(old: &str, new: &str) -> Vec<String> {
-        assert!(MAP.contains(old), "{old}");
-        read(&MAP.replacen(old, new, 1)).map_or_else(
-            |found| {
-                found
-                    .into_iter()
-                    .map(|finding| format!("{}: {}", finding.line, finding.message))
-                    .collect()
-            },
-            |_| Vec::new(),
-        )
+        found(old, new)
+            .into_iter()
+            .map(|finding| format!("{}: {}", finding.line, finding.message))
+            .collect()
     }
 
     /// The tree's map, `crates/map.toml`, reads whole.
@@ -302,8 +308,13 @@ mod tests {
     /// is not a kind; `hosts` added to what the layer `infrastructure` may
     /// import; `contexts` added to what `cli` may import, which it never
     /// imports; a row `extra` that the list of rows does not name; a context
-    /// that may import a layer of its own; and a crate's tests that name a
-    /// context misspelt.
+    /// that may import a layer of its own; a crate's tests that name a
+    /// context misspelt; the tool `xtask` in what `replay` may import; and
+    /// `replay-machine` in what `replay`'s tests may import, which closes a
+    /// circle with `replay` in those of `replay-machine`; a circle of three,
+    /// `replay`'s tests taking `xtask` and `xtask`'s taking `replay-machine`,
+    /// which no step of one tool alone closes; and `xtask` in what its own
+    /// tests may import.
     ///
     /// Expected behavior:
     /// - each change gives one finding, and no other, its message asserted
@@ -315,7 +326,12 @@ mod tests {
     ///   `[row.extra]` is not named in `rows`, at line 60; `search` may import
     ///   `search.domain`, which is no layer of another context, at line 64; and
     ///   `tests_of` of `store-embedded` names `serch`, which is no context or
-    ///   layer of one, at line 109.
+    ///   layer of one, at line 109; `replay` names the tool `xtask` in
+    ///   `may_import`, at line 123; and `replay` and `replay-machine` list
+    ///   each other, one finding, at line 123, the section of the first by
+    ///   name; the three tools likewise, one finding at line 124, where `replay`'s
+    ///   section starts once `xtask`'s holds one more line; and `xtask`
+    ///   names itself, at line 120.
     #[test]
     fn each_fault_of_a_map_that_reads_is_one_finding_at_its_section() {
         let cases = [
@@ -353,6 +369,26 @@ mod tests {
                 "\"plane.api\", \"search\"]",
                 "\"plane.api\", \"serch\"]",
                 "109: `tests_of` of `store-embedded` names `serch`, which is no context or layer of one.",
+            ),
+            (
+                "may_import = [\"kernel\", \"cel\", \"wire\"]",
+                "may_import = [\"kernel\", \"cel\", \"wire\", \"xtask\"]",
+                "123: `may_import` of `[tool.replay]` names the tool `xtask`, and a tool imports another in its tests alone.",
+            ),
+            (
+                "may_import = [\"kernel\", \"cel\", \"wire\"]",
+                "may_import = [\"kernel\", \"cel\", \"wire\"]\ntests_may_import = [\"replay-machine\"]",
+                "123: The tools `replay` and `replay-machine` list each other in `tests_may_import`, around a circle, so that no one of them is tested without the libraries of the others.",
+            ),
+            (
+                "[tool.xtask]\nmay_import = []\n\n[tool.replay]\nmay_import = [\"kernel\", \"cel\", \"wire\"]",
+                "[tool.xtask]\nmay_import = []\ntests_may_import = [\"replay-machine\"]\n\n[tool.replay]\nmay_import = [\"kernel\", \"cel\", \"wire\"]\ntests_may_import = [\"xtask\"]",
+                "124: The tools `replay`, `replay-machine` and `xtask` list each other in `tests_may_import`, around a circle, so that no one of them is tested without the libraries of the others.",
+            ),
+            (
+                "[tool.xtask]\nmay_import = []",
+                "[tool.xtask]\nmay_import = []\ntests_may_import = [\"xtask\"]",
+                "120: `tests_may_import` of `[tool.xtask]` names `xtask` itself, and a tool's tests take its own library without naming it.",
             ),
         ];
         for (old, new, expected) in cases {

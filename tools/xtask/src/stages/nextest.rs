@@ -393,6 +393,7 @@ mod tests {
                 name: "a".to_owned(),
                 manifest: "crates/a/Cargo.toml".to_owned(),
                 published: None,
+                tests_take: Vec::new(),
             }],
             models: Vec::new(),
             pins: Vec::new(),

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# What lies in the arguments of a join to the crate's folder
+# (`a-join-to-the-crate`). `change::reads` reads such a path from the crate's
+# folder, and `TEST-028` lets a test climb out of its crate by it, written as
+# the scan reads it (`written`).
+id: joined-to-the-crate
+language: Rust
+rule:
+  inside:
+    kind: arguments
+    inside: { matches: a-join-to-the-crate }

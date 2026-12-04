@@ -11,7 +11,7 @@
 //! its send to its ending must pass.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use replay::driver::{Built, Fault};
 use replay::floor;
@@ -63,19 +63,32 @@ const KNOWN: [(&str, usize, &str); 3] = [
     ),
 ];
 
-/// The text of a file of the workspace, from its root.
-fn file(path: &str) -> String {
-    std::fs::read_to_string(root().join(path)).unwrap_or_default()
+/// The text of the file at `path`; none where it cannot be read.
+fn text(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_default()
 }
 
-/// The workspace's root.
-fn root() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+/// The floor's file. Each file these tests read is joined to the crate's folder by a written
+/// path, of the file or of the folder that holds it, so that `verify` sees that they read it, and
+/// a change to it alone runs them; in a test, `TEST-028` refuses every other way, written as a
+/// literal, that climbs out of the crate.
+fn floor_file() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/passed.txt")
+}
+
+/// [`MACHINE`]'s file, joined as [`floor_file`] says.
+fn machine_file() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/machine-passed.txt")
+}
+
+/// The folder of the kit's vectors, joined as [`floor_file`] says.
+fn vectors() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors")
 }
 
 /// The names the floor holds, in its order.
 fn floor() -> Vec<String> {
-    floor::names(&file("spec/passed.txt"))
+    floor::names(&text(&floor_file()))
         .into_iter()
         .map(|(_, name)| name)
         .collect()
@@ -83,7 +96,7 @@ fn floor() -> Vec<String> {
 
 /// The names [`MACHINE`] holds.
 fn listed() -> BTreeSet<String> {
-    floor::names(&file(MACHINE))
+    floor::names(&text(&machine_file()))
         .into_iter()
         .map(|(_, name)| name)
         .collect()
@@ -96,7 +109,7 @@ fn overwrite() -> bool {
 
 /// The vector `name` of the kit.
 fn kit(name: &str) -> Vector {
-    form::read(&file(&format!("spec/vectors/{name}.jsonl"))).unwrap()
+    form::read(&text(&vectors().join(format!("{name}.jsonl")))).unwrap()
 }
 
 /// The names of the floor's part `part`, but those [`KNOWN`] names.
@@ -297,7 +310,8 @@ fn the_journey_of_one_message_passes_through_the_machine() {
 /// Expected behavior:
 /// - the file opens with its header, and then names, one a line: no blank line, comment or
 ///   second word among them;
-/// - its names are in order, none twice, each a vector of the floor that [`KNOWN`] does not name.
+/// - its names are in order, none twice, each a vector of the floor that [`KNOWN`] does not name;
+/// - the file read and written is [`MACHINE`].
 #[test]
 fn the_machine_s_file_names_vectors_of_the_floor_in_order_under_its_header() {
     let names = floor();
@@ -312,10 +326,15 @@ fn the_machine_s_file_names_vectors_of_the_floor_in_order_under_its_header() {
             written.push_str(name);
             written.push('\n');
         }
-        std::fs::write(root().join(MACHINE), written).unwrap();
+        std::fs::write(machine_file(), written).unwrap();
     }
-    let text = file(MACHINE);
-    let held: Vec<String> = text
+    assert!(
+        machine_file().ends_with(MACHINE),
+        "{}",
+        machine_file().display()
+    );
+    let contents = text(&machine_file());
+    let held: Vec<String> = contents
         .strip_prefix(HEADER)
         .unwrap_or_default()
         .lines()
@@ -325,7 +344,7 @@ fn the_machine_s_file_names_vectors_of_the_floor_in_order_under_its_header() {
     let mut ordered = held.clone();
     ordered.sort();
     ordered.dedup();
-    assert!(text.starts_with(HEADER), "{MACHINE} opens otherwise");
+    assert!(contents.starts_with(HEADER), "{MACHINE} opens otherwise");
     let unlike: Vec<&String> = held
         .iter()
         .filter(|line| {

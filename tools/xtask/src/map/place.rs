@@ -56,18 +56,23 @@ impl Place {
 
 /// Returns where the map puts a member, or the finding that says it is
 /// nowhere. A folder that names a place but not its crate is a finding too,
-/// and the crate keeps the place, so that its imports are still judged.
+/// and the crate keeps the place, so that its imports are still judged; a
+/// tool so named is also judged for an example or a bench beside a list for
+/// its tests alone, so that both findings come in one run.
 #[must_use]
-pub fn locate(table: &Table, member: &Member) -> (Option<Place>, Option<Finding>) {
+pub fn locate(table: &Table, member: &Member) -> (Option<Place>, Vec<Finding>) {
     let parts: Vec<&str> = member.folder.split('/').collect();
     let place = match parts.as_slice() {
         ["tools", tool] => {
             return match table.tools.iter().find(|known| known.name == *tool) {
                 Some(known) => (
                     Some(Place::Tool((*tool).to_owned())),
-                    named(member, tool, tool).or_else(|| programs_beside(member, known)),
+                    named(member, tool, tool)
+                        .into_iter()
+                        .chain(programs_beside(member, known))
+                        .collect(),
                 ),
-                None => (None, Some(unlisted_tool(member, tool))),
+                None => (None, vec![unlisted_tool(member, tool)]),
             };
         }
         ["crates", row] => table
@@ -93,8 +98,11 @@ pub fn locate(table: &Table, member: &Member) -> (Option<Place>, Option<Finding>
         _ => None,
     };
     match place {
-        Some((place, leaf)) => (Some(place), named(member, leaf, &published(leaf))),
-        None => (None, Some(nowhere(table, member))),
+        Some((place, leaf)) => (
+            Some(place),
+            named(member, leaf, &published(leaf)).into_iter().collect(),
+        ),
+        None => (None, vec![nowhere(table, member)]),
     }
 }
 

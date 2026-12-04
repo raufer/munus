@@ -5,9 +5,29 @@
 //! `verify` reads. Before, a change to `crates/map.toml` alone ran no test,
 //! though the tool's tests read the map; a real run now runs them.
 
+use xtask::change::reads;
+use xtask::context::{Context, Reads};
 use xtask::finding::Exit;
+use xtask::system::{Invocation, OsSystem, Parser, System};
 
 use crate::fake::{Fake, exits, metadata, run};
+
+/// The rule of `TEST-028` for a unit test module of its own file, which knows
+/// such a file by its name.
+const UNIT_FILES: &str = include_str!("../../../src/rules/ast-grep/rules/test-028-unit-files.yml");
+
+/// What finds each module that `#[cfg(test)]` declares with no body, whose
+/// source is a file of its own.
+const OWN_FILE_TEST_MODULES: &str = r"id: own-file-test-module
+language: Rust
+rule:
+  kind: mod_item
+  not: { has: { kind: declaration_list } }
+  follows:
+    kind: attribute_item
+    regex: '^#\[cfg\(test\)\]$'
+    stopBy: { not: { kind: attribute_item } }
+";
 
 /// What ast-grep printed for the tree's crates.
 const SCANNED: &str = include_str!("../cases/selection/reads-scan.txt");
@@ -143,4 +163,148 @@ fn when_the_sources_cannot_be_read_a_change_affects_every_crate() {
     run("verify --tests --base main", &fake);
 
     assert_eq!(fake.lines("nextest run"), [nextest("--workspace")]);
+}
+
+/// Each read of the tree's crates outside their folders, by crate and path,
+/// sorted by path: a new one is added here as it is written.
+const TREE_READS: [(&str, &str); 41] = [
+    ("xtask", ".cargo/config.toml"),
+    ("xtask", ".claude/settings.json"),
+    ("xtask", ".env"),
+    ("xtask", ".github/CODEOWNERS"),
+    ("xtask", ".github/actions/release-tool/action.yml"),
+    ("xtask", ".github/workflows/ci.yml"),
+    ("xtask", ".github/workflows/release.yml"),
+    ("xtask", ".github/workflows/semantic.yml"),
+    ("xtask", ".perch"),
+    ("xtask", "AGENTS.md"),
+    ("xtask", "CONTRIBUTING.md"),
+    ("xtask", "Cargo.lock"),
+    ("xtask", "Cargo.toml"),
+    ("xtask", "GOVERNANCE.md"),
+    ("xtask", "clippy.toml"),
+    ("munus-kernel", "crates/cli/cli/tests/cli/spec.rs"),
+    ("xtask", "crates/contexts/plane/domain/kernel/src/lib.rs"),
+    (
+        "replay",
+        "crates/contexts/plane/domain/kernel/tests/kernel/ledger/properties.rs",
+    ),
+    ("xtask", "crates/map.toml"),
+    ("xtask", "deny.toml"),
+    ("xtask", "docs/review.md"),
+    ("munus-cli", "docs/spec/kernel.md"),
+    ("munus-kernel", "docs/spec/kernel.md"),
+    ("xtask", "known.toml"),
+    ("xtask", "packaging/musl/uv.txt"),
+    ("xtask", "packaging/npm/munus.js"),
+    ("xtask", "packaging/package.py"),
+    ("xtask", "packaging/published.py"),
+    ("xtask", "packaging/release.toml"),
+    ("xtask", "packaging/wheel/build.txt"),
+    ("xtask", "perch.yaml"),
+    ("xtask", "rust-toolchain.toml"),
+    ("xtask", "site/package.json"),
+    ("replay-machine", "spec/machine-passed.txt"),
+    ("replay", "spec/passed.txt"),
+    ("replay-machine", "spec/passed.txt"),
+    ("replay", "spec/vectors"),
+    ("replay-machine", "spec/vectors"),
+    (
+        "replay",
+        "spec/vectors/test_budgets__test_a_budget_on_a_joined_message_is_refused.jsonl",
+    ),
+    (
+        "replay",
+        "spec/vectors/test_budgets__test_a_cost_on_a_task_with_no_budgeted_task_above_counts_against_no_budget.jsonl",
+    ),
+    (
+        "replay",
+        "spec/vectors/test_rules_held_by_one_test_each__test_taking_on_or_completing_a_task_one_does_not_hold_is_refused.jsonl",
+    ),
+];
+
+/// The rules that find what a crate's source reads find each read of the
+/// tree's own crates outside their folders.
+///
+/// Scenario: the workspace as `cargo metadata` describes it, and its sources
+/// as the tree holds them, scanned by ast-grep with the rules of
+/// `change::reads`: every form a test may climb out of its crate by, an
+/// include alone or inside another macro, a module's `#[path]` and a path
+/// joined to the crate's folder in one call.
+///
+/// Expected behavior:
+/// - the sources can be read;
+/// - the reads are, by crate and path, exactly the tree's: each file or
+///   folder outside its crate that a test or a source of it names.
+#[test]
+fn the_rules_find_each_read_of_the_tree_s_crates_outside_their_folders() {
+    let context = Context::load(&OsSystem).unwrap_or_else(|failure| panic!("{failure:?}"));
+
+    let found = reads::read(&context, &OsSystem);
+
+    let Reads::Known(found) = found else {
+        panic!("the sources could not be read: {found:?}");
+    };
+    let found: Vec<(&str, &str)> = found
+        .iter()
+        .map(|read| (read.package.as_str(), read.path.as_str()))
+        .collect();
+    assert_eq!(found, TREE_READS);
+}
+
+/// Each unit test module of its own file in the tree is one whose file the
+/// rule of `TEST-028` for such files reads, by its name.
+///
+/// Scenario: the sources of the tree's crates, as the tree holds them,
+/// scanned by ast-grep for each module that `#[cfg(test)]` declares in `src/`
+/// with no body; and the files that `test-028-unit-files.yml` names.
+///
+/// Expected behavior:
+/// - the sources can be read, and some such modules are found;
+/// - each module's name is one of those files' names, `tests`, `kills` or
+///   `scratch`, and the rule names a file of each.
+#[test]
+fn each_unit_test_module_of_its_own_file_is_one_that_test_028_reads() {
+    let context = Context::load(&OsSystem).unwrap_or_else(|failure| panic!("{failure:?}"));
+    let args = [
+        "--inline-rules",
+        OWN_FILE_TEST_MODULES,
+        "--json=stream",
+        "crates",
+        "tools",
+    ];
+    let invocation = Invocation::parser(Parser::Scan, &context.home, &args, &context.root);
+
+    let output = OsSystem
+        .run(&invocation)
+        .unwrap_or_else(|failure| panic!("{failure:?}"));
+
+    assert!(output.succeeded(), "{}", output.last_words());
+    let names: Vec<String> = output
+        .stdout
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|found| {
+            found
+                .pointer("/file")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|file| file.contains("/src/"))
+        })
+        .filter_map(|found| {
+            let text = found.pointer("/text")?.as_str()?;
+            let name = text.trim_end_matches(';').split_whitespace().last()?;
+            Some(name.to_owned())
+        })
+        .collect();
+    assert_ne!(names, Vec::<String>::new());
+    for name in &names {
+        assert!(
+            ["tests", "kills", "scratch"].contains(&name.as_str()),
+            "{name}"
+        );
+        assert!(
+            UNIT_FILES.contains(&format!("\"**/src/**/{name}.rs\"")),
+            "{name}"
+        );
+    }
 }

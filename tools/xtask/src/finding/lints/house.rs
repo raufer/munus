@@ -90,7 +90,7 @@ registered! {
         /// `MAP-002`.
         Map002 => Entry {
             id: "MAP-002",
-            rule: "Every crate sits in its row's folder, a context's crate in a layer and a tool in `tools/` as the map lists it, its package is `munus-` and its folder's name, the program's `munus` and a tool's its folder's name, and `members` of the root `Cargo.toml` names each once, by its folder; a tool imports only what the map lists for it, and its tests alone what the map lists for them, and a tool with such a list has no example and no bench; no crate of the rows imports a tool.",
+            rule: "Every crate sits in its row's folder, a context's crate in a layer and a tool in `tools/` as the map lists it, its package is `munus-` and its folder's name, the program's `munus` and a tool's its folder's name, and `members` of the root `Cargo.toml` names each once, by its folder; a tool imports only what the map lists for it, and its tests alone what the map lists for them, another tool only there, and a tool with such a list has no example and no bench; no crate of the rows imports a tool.",
             reason: "so that a path says where a crate stands",
             fix: Fix::Said("Move the crate into the folder of its row, context and layer, name its package for that folder, and name the folder once in `members`."),
             held: &[
@@ -323,6 +323,23 @@ registered! {
             fix: Fix::Said("Make the test faster: pass the clock in as a parameter, wait on no real time, and do the work it repeats once."),
             held: &["tools/xtask/src/rules/time.rs"],
             case: "tools/xtask/tests/verify/rules.rs::a_test_past_4_seconds_alone_too_is_found_at_its_function",
+            shown: None,
+        },
+        /// `TEST-028`.
+        Test028 => Entry {
+            id: "TEST-028",
+            rule: "A test names a path outside its crate, as a literal, only in a form `verify` sees: an include, a module's `#[path]` outside any module with a body, or a path joined to its crate's folder in one call, each a plain string with no escape that climbs only by a leading run of `../`; in an integration test no other string climbs out of where it starts or spells `.` or `/` by an escape, and in any test no `parent` or `ancestors` climbs and no `concat!` builds on the crate's folder.",
+            reason: "so that a change to a file a test reads runs that test",
+            fix: Fix::Said("Join the file, or the folder that holds it, to the crate's folder by one plain written path, `Path::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"../../spec/vectors\")`, or include it; climb by no variable, escape, `parent` or `ancestors`."),
+            held: &[
+                rule!("test-028"),
+                rule!("test-028-unit"),
+                rule!("test-028-unit-files"),
+                "tools/xtask/src/rules/ast-grep/utils/read-unseen.yml",
+                "tools/xtask/src/rules/ast-grep/utils/written.yml",
+                "tools/xtask/src/change/reads.rs",
+            ],
+            case: rule_cases!("test-028"),
             shown: None,
         },
     }

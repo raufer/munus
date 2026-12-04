@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# A join to the crate's folder in one call:
+# `Path::new(env!("CARGO_MANIFEST_DIR")).join(<path>)`, or the same through any
+# function that takes the folder, as `PathBuf::from`; only `join`, and only the
+# folder that `env!("CARGO_MANIFEST_DIR")` names.
+id: a-join-to-the-crate
+language: Rust
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: field_expression
+    all:
+      - has: { field: field, regex: ^join$ }
+      - has:
+          field: value
+          kind: call_expression
+          has:
+            field: arguments
+            has: { kind: macro_invocation, regex: '^env!\(\s*"CARGO_MANIFEST_DIR"\s*\)$' }
