@@ -5,6 +5,7 @@ A wake is the door's own call: it starts whatever attends an address, so that it
 default. A wake is owed only when a send asks for one, or the receiver's card declares that arrivals wake it,
 and only if the card says that it may be woken. The plane owns the budget and the fold; the card prices.
 """
+from .guards import portion
 from .tasks import counted_as, send as _send
 from .world import OWNER
 
@@ -49,7 +50,7 @@ def decide(w, seat, sender, estimate=None):
         return dict(decision="deferred", why="spend", estimate=dict(estimate), source="card")
     if len(today) >= per_day:
         return dict(decision="deferred", why="guard")
-    if sum(1 for _, s in today if s == sender) >= per_day * share:
+    if sum(1 for _, s in today if s == sender) >= portion(per_day, share):   # §6.2: exactly, with no rounding
         return dict(decision="deferred", why="share")
     return dict(decision="granted", why=None)
 

@@ -11,6 +11,8 @@ order of its opening when its address and its share have room. An answer counts 
 None of these lines holds until it is set: `default_guards` sets the grammar's defaults. A model test sets what it
 needs, so that the rest of the suite keeps the behaviour it was written for.
 """
+from fractions import Fraction
+
 from .world import PLANE, OWNER
 
 HOUR, DAY = 3600, 86400
@@ -74,6 +76,13 @@ def count(w, record):
 
 
 # ---- the cap on open tasks, and each principal's share of it ----
+def portion(cap, share):
+    """A principal's part of a cap: the cap times its share, exactly (§6.2, "Which side of a line": with no rounding).
+    A share is read as the decimal it is written as, so 0.29 of 100 is 29, where a float's product is just below it."""
+    return cap * Fraction(str(share))
+
+
+
 def unattended(w, to, unit=None):
     """Open, not gated, no turn has shown it and run to its end, and the seat has not taken it on."""
     return sum(1 for t in w.tasks.values() if t["open"] and t["to"] == to and not t.get("gated") and not t["attended"]
@@ -97,7 +106,7 @@ def place(w, unit, addresses):
         why = None
         if ucap is not None and u + 1 > ucap:
             why = "cap"
-        elif ucap is not None and share and mine + 1 > ucap * share:
+        elif ucap is not None and share and mine + 1 > portion(ucap, share):
             why = "share"
         if why is None:
             added[("u", to)] = added.get(("u", to), 0) + 1
@@ -108,7 +117,7 @@ def place(w, unit, addresses):
         gmine = gated(w, to, unit) + added.get(("g", to, unit), 0)
         if gcap is not None and g + 1 > gcap:
             return None, "cap"
-        if gcap is not None and share and gmine + 1 > gcap * share:
+        if gcap is not None and share and gmine + 1 > portion(gcap, share):
             return None, "share"
         added[("g", to)] = added.get(("g", to), 0) + 1
         added[("g", to, unit)] = added.get(("g", to, unit), 0) + 1
@@ -125,7 +134,7 @@ def start_gated(w):
         t = w.tasks[tid]
         if ucap is not None and unattended(w, t["to"]) + 1 > ucap:
             continue
-        if ucap is not None and share and unattended(w, t["to"], t["sender_key"]) + 1 > ucap * share:
+        if ucap is not None and share and unattended(w, t["to"], t["sender_key"]) + 1 > portion(ucap, share):
             continue
         t["gated"] = None
         w.entry(PLANE, ("pass", tid))
