@@ -298,6 +298,93 @@ fn an_act_whose_author_s_registration_lapsed_is_refused_after_the_lapse() {
     }
 }
 
+/// An act on a task whose binding's lease ran out by its time, at that instant or after, is no
+/// custodian's: the binding it is made under is a link of its chain, so its end is recorded first,
+/// its author's own fact, and the act is refused.
+///
+/// Scenario: `review` states a lease of 100 that work breaks, and bo's seat binds `review/space` at
+/// 0; ana sends `x` there, which bo takes as `agent/bo` at 0, and she amends it to a deadline of
+/// 900, an offer. At 100, then at 150, with nothing brought up to date since, bo answers it,
+/// reports its completion, refuses it, releases it, and takes the amendment, each as `agent/bo`
+/// (§2: each link must be live when the act is admitted; §3.2; §8.1, step 4). What varies is the
+/// act and its time.
+///
+/// Expected behavior:
+/// - the take of the amendment is refused `no_offer`, and every other act `not_custodian`;
+/// - each records the end of bo's binding, `lapsed`, alone.
+#[test]
+fn an_act_on_a_task_whose_binding_lapsed_on_its_way_is_refused_after_the_lapse() {
+    let acts = [
+        (Stated::Answer(Answering::Task(one())), "not_custodian"),
+        (
+            Stated::Report(Report {
+                task: one(),
+                completion: true,
+            }),
+            "not_custodian",
+        ),
+        (
+            Stated::Refuse(Refuse {
+                task: one(),
+                reason: None,
+            }),
+            "not_custodian",
+        ),
+        (
+            Stated::Release(munus_kernel::acts::Releasing::Task(one())),
+            "not_custodian",
+        ),
+        (Stated::Take(Taking::Amendment(one())), "no_offer"),
+    ];
+
+    for at in [100, 150] {
+        for (stated, code) in acts.clone() {
+            let mut world = World::new(&AGENTS, &["bo"]);
+            if let Some(role) = world.state.roles.get_mut(&name("review")) {
+                role.lease = Some(Lease {
+                    silence: Time(100),
+                    breaks: Breaks::Work,
+                });
+            }
+            world.must(
+                "ana",
+                Some(seat("agent", "ana")),
+                Stated::Send(send(&seat("review", "space"), Vec::new())),
+            );
+            world.must(
+                "bo",
+                Some(seat("agent", "bo")),
+                Stated::Take(Taking::Task(one())),
+            );
+            world.must(
+                "ana",
+                Some(seat("agent", "ana")),
+                Stated::Amend(Amend {
+                    task: one(),
+                    deadline: Time(900),
+                }),
+            );
+            world.now = Time(at);
+            let before = world.state.entries.len();
+
+            let came = world.act("bo", Some(seat("agent", "bo")), stated.clone());
+
+            assert!(
+                matches!(&came, Ok(Err(refusal)) if refusal.code == name(code)),
+                "{at} {stated:?}: {came:?}"
+            );
+            assert_eq!(
+                world.state.entries[before..]
+                    .iter()
+                    .map(|entry| entry.declared.said[0].clone())
+                    .collect::<Vec<_>>(),
+                vec![bare("lapsed")],
+                "{at} {stated:?}"
+            );
+        }
+    }
+}
+
 /// An act brings up to date what it names and nothing else: a task it does not name is read as it
 /// stands, past its deadline.
 ///
