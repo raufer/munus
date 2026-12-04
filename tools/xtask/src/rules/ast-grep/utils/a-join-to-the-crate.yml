@@ -2,7 +2,8 @@
 # A join to the crate's folder in one call:
 # `Path::new(env!("CARGO_MANIFEST_DIR")).join(<path>)`, or the same through any
 # function that takes the folder, as `PathBuf::from`; only `join`, and only the
-# folder that `env!("CARGO_MANIFEST_DIR")` names.
+# folder that `env!("CARGO_MANIFEST_DIR")` names, the macro named alone or by a
+# path (`std::env!`), the name a plain or a raw string (`r"…"`).
 id: a-join-to-the-crate
 language: Rust
 rule:
@@ -17,4 +18,4 @@ rule:
           kind: call_expression
           has:
             field: arguments
-            has: { kind: macro_invocation, regex: '^env!\(\s*"CARGO_MANIFEST_DIR"\s*\)$' }
+            has: { kind: macro_invocation, regex: '^(::)?(\w+\s*::\s*)*env!\(\s*r?#*"CARGO_MANIFEST_DIR"#*\s*\)$' }

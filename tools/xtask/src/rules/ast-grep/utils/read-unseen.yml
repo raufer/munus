@@ -4,13 +4,25 @@
 # - a path in one of the scan's forms (`included`, `a-module-s-path`,
 #   `joined-to-the-crate`) not `written` as the scan reads it, raw strings,
 #   escapes and a `..` after a name among them;
+# - an include whose path is built by a macro, as `concat!`, whose parts the
+#   scan does not read as one path;
 # - a module's `#[path]` inside a module with a body, or on one, which rustc
 #   reads from the module's own folder and the scan from the file's;
 # - a join to the crate's folder whose argument is anything but a `written`
 #   string, such as a variable, a `Path`, or a `format!`;
-# - any `parent` or `ancestors` called on a path, or a path's own
-#   (`Path::parent`) called or named as a function, and a `concat!` that
-#   builds on the crate's folder.
+# - the crate's folder, `CARGO_MANIFEST_DIR`, named inside another macro's
+#   arguments, where the scan reads no join: in `concat!`, in an include's
+#   path, in an assertion; the one join it reads is a call;
+# - any `parent` or `ancestors` called as a method, or a path's own named as a
+#   function (`Path::parent`, `<Path>::parent`), in code or inside a macro's
+#   arguments (`assert!(root.ancestors().nth(5)…)`), where they are tokens and
+#   read as in code: a `::parent` there is a path's where the token before
+#   `::` is `Path` or `PathBuf`, or a `<…>` that names one, so another
+#   module's `parent` (`super::parent(…)`) is no read, nor is a field named
+#   `parent`; and `Path` or `PathBuf` given another name (`use … as`, `type`),
+#   by which its `parent` is not seen;
+# - a module's `path` that a `cfg_attr` gives (`#[cfg_attr(test, path = "…")]`),
+#   which the scan does not read.
 id: read-unseen
 language: Rust
 utils:
@@ -26,6 +38,8 @@ rule:
             - matches: included
             - matches: a-module-s-path
         - not: { matches: written }
+    - kind: identifier
+      matches: included
     - matches: text
       all:
         - matches: a-module-s-path
@@ -43,6 +57,9 @@ rule:
         has:
           field: arguments
           has: { matches: written }
+    - matches: text
+      regex: '^r?#*"CARGO_MANIFEST_DIR"#*$'
+      inside: { kind: token_tree, inside: { kind: token_tree } }
     - kind: call_expression
       has:
         field: function
@@ -50,9 +67,32 @@ rule:
         has: { field: field, regex: ^(parent|ancestors)$ }
     - kind: scoped_identifier
       all:
-        - has: { field: path, regex: '(^|::)(Path|PathBuf)$' }
+        - has: { field: path, regex: '(^|::|<\s*)(Path|PathBuf)(\s*>|\s+as\b.*>|$)' }
         - has: { field: name, regex: ^(parent|ancestors)$ }
-    - kind: macro_invocation
-      all:
-        - has: { field: macro, regex: ^concat$ }
-        - has: { stopBy: end, kind: token_tree, regex: CARGO_MANIFEST_DIR }
+    - kind: identifier
+      regex: ^(parent|ancestors)$
+      inside: { kind: token_tree }
+      any:
+        - follows: { regex: '^\.$' }
+          precedes: { kind: token_tree, regex: '^\(' }
+        - follows:
+            regex: '^::$'
+            follows:
+              any:
+                - { kind: identifier, regex: ^(Path|PathBuf)$ }
+                - regex: '^>+$'
+                  follows:
+                    stopBy: { regex: '^[,;]$' }
+                    kind: identifier
+                    regex: ^(Path|PathBuf)$
+    - matches: text
+      follows: { regex: '^=$', follows: { kind: identifier, regex: ^path$ } }
+      inside:
+        kind: token_tree
+        stopBy: end
+        inside: { kind: attribute, has: { kind: identifier, regex: ^cfg_attr$ } }
+    - kind: use_as_clause
+      has: { field: path, regex: '(^|::)(Path|PathBuf)$' }
+    - kind: type_item
+      has: { field: type, regex: '^(\w+::)*(Path|PathBuf)$' }
+      not: { inside: { kind: declaration_list, inside: { kind: impl_item } } }

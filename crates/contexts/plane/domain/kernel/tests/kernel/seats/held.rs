@@ -53,7 +53,7 @@ fn drawn(seeded: &mut Seeded) -> Role {
         breaks: Breaks::Work,
     });
     let declaration = Declaration {
-        keys: true,
+        keys: Some(true),
         eligible: Some(eligible),
         places: Some(Places {
             lower: 1,
@@ -286,7 +286,7 @@ fn of_two_takes_of_the_last_place_in_either_order_the_first_lands_and_the_second
         let mut walk = Walk::new(declare::role(
             agent(),
             &Declaration {
-                keys: true,
+                keys: Some(true),
                 eligible: Some(Eligible::Any),
                 places: Some(Places {
                     lower: 1,

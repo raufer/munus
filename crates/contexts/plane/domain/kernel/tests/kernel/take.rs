@@ -188,7 +188,7 @@ fn a_principal_that_may_not_take_a_seat_is_refused_revoked_or_not_eligible() {
         (
             taking(
                 Some(declared(&Declaration {
-                    keys: false,
+                    keys: Some(false),
                     ..declaration()
                 })),
                 Vec::new(),

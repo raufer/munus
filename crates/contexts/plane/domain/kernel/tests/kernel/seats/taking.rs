@@ -218,7 +218,7 @@ fn the_first_register_declares_its_role_and_another_take_of_no_role_is_undeclare
     let declared = declare::role(
         name("agent"),
         &Declaration {
-            keys: true,
+            keys: Some(true),
             ..Declaration::default()
         },
         principal("ana"),
@@ -415,7 +415,7 @@ fn a_take_as_a_seat_not_attended_is_refused_not_holder_before_it_is_superseded()
     use munus_kernel::acts::{Releasing, rule::Rule};
     let mut world = crate::saying::world::World::default();
     let mut desk = crate::talk::declaration();
-    desk.keys = false;
+    desk.keys = Some(false);
     desk.places = Some(munus_kernel::shape::seats::Places {
         lower: 1,
         upper: Some(2),
@@ -491,7 +491,7 @@ fn lapsing() -> (crate::saying::world::World, Id) {
     });
     runner.keepalive = Some(false);
     let mut lock = crate::talk::declaration();
-    lock.keys = false;
+    lock.keys = Some(false);
     for (named, declaration) in [("runner", runner), ("lock", lock)] {
         let name = name(named);
         world.must(

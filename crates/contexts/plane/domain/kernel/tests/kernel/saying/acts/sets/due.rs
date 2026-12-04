@@ -100,7 +100,7 @@ fn a_set_whose_deadline_came_closes_expired_on_an_act_s_way_and_ends_its_copies(
 fn a_copy_returned_on_a_refused_act_s_way_stays_with_its_seat_as_its_return_left_it() {
     let mut world = World::new(&AGENTS, &[]);
     let mut team = crate::talk::declaration();
-    team.keys = false;
+    team.keys = Some(false);
     team.places = Some(munus_kernel::shape::seats::Places {
         lower: 1,
         upper: Some(2),

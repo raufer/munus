@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match TEST-002-files, and each of `invalid` must.
+id: TEST-002-files
+valid:
+  - |
+    fn spec() -> PathBuf {
+        Path::new(std::env!("CARGO_MANIFEST_DIR")).join("../../spec")
+    }
+  - |
+    use std::path::Path;
+
+    #[test]
+    fn a_path_is_no_input() {
+        assert_eq!(Path::new("/r").join("a"), Path::new("/r/a"));
+    }
+invalid:
+  - |
+    use super::*;
+
+    #[test]
+    fn writes_a_page() {
+        fs::write("page.md", "x").unwrap();
+    }
+  - |
+    #[test]
+    fn reads_a_page() {
+        assert!(std::fs::read_to_string("../../docs/AGENTS.md").is_ok());
+    }
+  - |
+    fn home() -> Option<std::ffi::OsString> {
+        std::env::var_os("HOME")
+    }
+  - |
+    use std::{fs, path::Path};

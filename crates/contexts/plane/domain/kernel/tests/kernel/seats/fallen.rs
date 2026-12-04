@@ -408,7 +408,7 @@ fn seat_take(role: &str, point: &str) -> Stated {
 fn desk_bound() -> (crate::saying::world::World, Id) {
     let mut world = crate::saying::world::World::default();
     let mut desk = crate::talk::declaration();
-    desk.keys = false;
+    desk.keys = Some(false);
     desk.lease = Some(Lease {
         silence: Time(100),
         breaks: Breaks::Work,
@@ -501,5 +501,104 @@ fn a_take_as_a_seat_its_taker_no_longer_attends_is_refused_before_anything_is_br
             ),
             (Act::Take, Outcome::Admitted),
         ]
+    );
+}
+
+/// Returns the id of the hold a take's verdict made.
+fn made_hold(verdict: &Verdict) -> Id {
+    verdict
+        .facts
+        .iter()
+        .find_map(|fact| match fact {
+            Fact::Hold(Hold::Live(live)) => Some(live.id.clone()),
+            Fact::Hold(Hold::Ended(_))
+            | Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Task(_)
+            | Fact::Gated(_)
+            | Fact::Offer(_)
+            | Fact::Set(_) => None,
+        })
+        .unwrap()
+}
+
+/// A refused take keeps the end of its own hold at the revision after the space's last, though
+/// another holder's end at its place fell due before it and is left to the plane: the ends a
+/// refusal keeps are numbered on their own, from where the first end on its way would have been,
+/// so that what it commits leaves no revision out (§1.1; §8.1, "Whose before what"; §9, clause 2).
+///
+/// Scenario: `lock`, of three places, with a term of 100 and a delay of 50; bo, cy and di
+/// register `agent/bo`, `agent/cy` and `agent/di`, and bind `lock/x` as them at 0, at 10 and at
+/// 60. At 120, when bo's binding ran out at 100 and cy's at 110, their delays keeping both places,
+/// cy takes `lock/x` as `agent/cy` again.
+///
+/// Expected behavior:
+/// - the take is refused `full`;
+/// - it records one entry, the plane's end of cy's binding, `expired` and due at 110, at the
+///   revision after the space's last, and nothing of bo's binding.
+#[test]
+fn a_refused_take_numbers_the_end_it_keeps_next_where_another_holders_end_fell_due_before_it() {
+    use munus_kernel::shape::seats::Places;
+    let mut world = crate::saying::world::World::default();
+    let mut lock = crate::talk::declaration();
+    lock.keys = Some(false);
+    lock.places = Some(Places {
+        lower: 1,
+        upper: Some(3),
+    });
+    lock.term = Some(Time(100));
+    lock.delay = Some(Time(50));
+    for (named, declaration) in [("agent", crate::talk::declaration()), ("lock", lock)] {
+        let rule = munus_kernel::acts::rule::Rule::Role {
+            name: name(named),
+            declaration,
+        };
+        world.must("owner", None, Stated::Rule(rule));
+    }
+    for who in ["bo", "cy", "di"] {
+        world.must(who, None, seat_take("agent", who));
+    }
+    let mut bindings = Vec::new();
+    for (who, at) in [("bo", 0), ("cy", 10), ("di", 60)] {
+        world.now = Time(at);
+        let bound = world.must(who, Some(seat("agent", who)), seat_take("lock", "x"));
+        bindings.push(made_hold(&bound));
+    }
+    world.now = Time(120);
+    let head = world
+        .state
+        .entries
+        .last()
+        .map(|entry| entry.revision)
+        .unwrap();
+    let before = world.state.entries.len();
+
+    let came = world.act("cy", Some(seat("agent", "cy")), seat_take("lock", "x"));
+
+    let code = came.map(|came| came.err().map(|refusal| refusal.code));
+    let recorded: Vec<_> = world.state.entries[before..]
+        .iter()
+        .map(|entry| {
+            (
+                entry.revision,
+                entry.act,
+                entry.declared.said.clone(),
+                entry.outcome,
+                entry.effects.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        (code, recorded),
+        (
+            Ok(Some(name("full"))),
+            vec![(
+                Revision(head.0 + 1),
+                Act::Reaction(Reaction::End),
+                vec![munus_kernel::shape::envelope::Said::Name(name("expired"))],
+                Outcome::Applied { due: Time(110) },
+                vec![Effect::from(bindings[1].clone())],
+            )]
+        )
     );
 }

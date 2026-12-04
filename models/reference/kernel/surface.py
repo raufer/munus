@@ -16,8 +16,7 @@ from .world import Refused, World  # noqa: F401  (a driver catches Refused, and 
 LINES = {"rate": "rate", "burst": "burst", "limit for a pair": "pair", "hops": "hops", "unattended": "unattended_cap",
          "gated": "gated_cap", "share": "share", "selections": "selection_cap", "showings": "showings",
          "releases": "releases", "turns": "turn_line", "taken, not fetched": "unfetched_line", "wakes": "wakes",
-         "fold": "fold", "wakes share": "wake_share", "repeats": "repeats", "task deadline": "task_deadline",
-         "spend on wakes": "spend"}
+         "fold": "fold", "wakes share": "wake_share", "repeats": "repeats", "spend on wakes": "spend"}
 
 
 def _as(w, principal, seat=None, capacity=None, agent_seat=None):

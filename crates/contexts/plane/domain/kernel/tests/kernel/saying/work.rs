@@ -23,7 +23,7 @@ use crate::talk::{declaration, name, seat};
 /// Returns the owner's declaration of `review` under `lease`, no heartbeat keeping it alive.
 fn review(lease: Option<Lease>) -> Stated {
     let mut review = declaration();
-    review.keys = false;
+    review.keys = Some(false);
     review.eligible = Some(Eligible::Any);
     review.lease = lease;
     review.keepalive = Some(false);

@@ -194,7 +194,7 @@ fn declaration(fields: &Map<String, Value>) -> Result<Declaration, String> {
     for (field, value) in fields {
         let unread = || format!("the role's field `{field}` as `{value}`");
         match field.as_str() {
-            "scope" => declaration.keys = value.as_str() == Some("key"),
+            "scope" => declaration.keys = Some(value.as_str() == Some("key")),
             "eligible" => {
                 declaration.eligible = Some(match value {
                     Value::String(word) if word == "any" => Eligible::Any,
