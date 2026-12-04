@@ -6,9 +6,11 @@
 //! revision of the step's last entry; a step that states the same due time again moves the fact
 //! all the same. A signal kept with a due time moves a due time that stands, by [`MOVES`], in the
 //! keep's own transaction (`beside`). What falls due is read by the seventh migration's two
-//! indexes, which hold only the facts that have a due time: [`DUE`] in every space, the earliest
-//! first, against the time asked and never the store's clock; [`DUE_IN_SPACE`] in one space, for
-//! the read by due time, in the store's own order, the earliest first. `src/courier/tests.rs`
+//! indexes, which hold only the facts that have a due time: [`DUE`] and [`DUE_AFTER`] in every
+//! space, against the time asked and never the store's clock, in the order of `fact_due`, which is
+//! of the due time and then of the table's key, the space and the id, as an index of a table
+//! without row ids is; [`DUE_IN_SPACE`] in one space, for the read by due time, in the store's own
+//! order, the earliest first. `src/courier/tests.rs`
 //! holds each statement to its plan. Nothing reserves an item and nothing expires one: the step
 //! that does an item moves or removes its fact's due time.
 
@@ -17,12 +19,18 @@ use rusqlite::{Connection, params};
 use store::{Courier, Due, Error};
 
 use crate::fault::fault;
-use crate::keys::{natural, number};
+use crate::keys::{self, natural, number};
 use crate::{Clock, Embedded};
 
-/// What falls due by a time in every space, the earliest first, at most a limit.
+/// What falls due by a time in every space, in the order of due time, space and id, at most a
+/// limit.
 pub(crate) const DUE: &str =
-    "SELECT space, id, due FROM fact WHERE due <= ?1 ORDER BY due LIMIT ?2";
+    "SELECT space, id, due FROM fact WHERE due <= ?1 ORDER BY due, space, id LIMIT ?2";
+
+/// What falls due by a time in every space after an item, its due time, space and id, in that
+/// order, at most a limit.
+pub(crate) const DUE_AFTER: &str = "SELECT space, id, due FROM fact
+     WHERE due <= ?1 AND (due, space, id) > (?3, ?4, ?5) ORDER BY due, space, id LIMIT ?2";
 
 /// The facts of one space whose due time has come by a time, the earliest first.
 pub(crate) const DUE_IN_SPACE: &str =
@@ -41,24 +49,45 @@ pub(crate) const MOVES: &str = "UPDATE fact SET due = ?3
          AND EXISTS (SELECT 1 FROM entry WHERE entry.space = ?1 AND entry.revision = ?5
              AND entry.generation = ?4)";
 
-/// Returns what falls due at or before `by` in every space, the earliest first, at most `limit`
-/// items; a limit past what SQLite's integer holds reads every item.
-fn due(connection: &Connection, by: Time, limit: usize) -> Result<Vec<Due>, Error> {
+/// Returns what falls due at or before `by` in every space, after `after` where one is given, in
+/// the order of due time, space and id, at most `limit` items; a limit past what SQLite's integer
+/// holds reads every item.
+fn due(
+    connection: &Connection,
+    by: Time,
+    after: Option<&Due>,
+    limit: usize,
+) -> Result<Vec<Due>, Error> {
     let by = number(by.0)?;
     let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-    let mut statement = connection.prepare(DUE).map_err(fault)?;
-    let found = statement
-        .query_map(params![by, limit], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, i64>(2)?,
-            ))
-        })
-        .map_err(fault)?;
+    let row = |row: &rusqlite::Row<'_>| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, i64>(2)?,
+        ))
+    };
+    let found: Vec<(String, String, i64)> = match after {
+        None => {
+            let mut statement = connection.prepare(DUE).map_err(fault)?;
+            let rows = statement
+                .query_map(params![by, limit], row)
+                .map_err(fault)?;
+            rows.collect::<Result<_, _>>().map_err(fault)?
+        }
+        Some(item) => {
+            let at = number(item.at.0)?;
+            let (space, about) = (keys::space(&item.space), &item.about.0);
+            let mut statement = connection.prepare(DUE_AFTER).map_err(fault)?;
+            let rows = statement
+                .query_map(params![by, limit, at, space, about], row)
+                .map_err(fault)?;
+            rows.collect::<Result<_, _>>().map_err(fault)?
+        }
+    };
     found
-        .map(|row| {
-            let (space, id, at) = row.map_err(fault)?;
+        .into_iter()
+        .map(|(space, id, at)| {
             Ok(Due {
                 space: Space(Name(space)),
                 about: Id(id),
@@ -73,8 +102,8 @@ fn due(connection: &Connection, by: Time, limit: usize) -> Result<Vec<Due>, Erro
     reason = "the statements run at the first poll and not at the call, so each body is async with nothing to await"
 )]
 impl<C: Clock> Courier for Embedded<C> {
-    async fn due(&self, by: Time, limit: usize) -> Result<Vec<Due>, Error> {
-        due(&self.connection(), by, limit)
+    async fn due(&self, by: Time, after: Option<&Due>, limit: usize) -> Result<Vec<Due>, Error> {
+        due(&self.connection(), by, after, limit)
     }
 }
 

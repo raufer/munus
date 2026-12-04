@@ -234,7 +234,7 @@ fn a_limit_past_a_bigint_gives_every_item_due_and_every_entry_fed() {
         written.facts = vec![fact("f", "f", due(Some(3))), fact("g", "g", due(Some(3)))];
         store.commit(written).await.unwrap();
 
-        let mut found = store.due(Time(5), usize::MAX).await.unwrap();
+        let mut found = store.due(Time(5), None, usize::MAX).await.unwrap();
         found.sort_by(|one, other| one.about.0.cmp(&other.about.0));
         let fed = store.feed(&home(), head(0), usize::MAX).await.unwrap();
 

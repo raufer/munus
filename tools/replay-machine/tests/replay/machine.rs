@@ -38,7 +38,7 @@ use kernel::shape::ask::Reacted;
 use kernel::shape::ledger::{Generation, Id, Meter, Name, Time};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::Reads;
-use machine::{Admission, Failed, Machine, Pass, Setting, Standing};
+use machine::{Admission, Failed, Machine, Pass, Setting, Standing, courier};
 use replay::driver::{Built, Driver, Fault, Observation};
 use replay::form::Query;
 use replay::kernel::abstraction::Abstraction;
@@ -279,8 +279,12 @@ fn time(mut space: Space, input: &Map<String, Value>) -> Built<(Space, Observati
     ))
 }
 
-/// The kit's step `courier`: the machine's pass, whose recorded entries the replayer's own
-/// `observe` spells, and which the kernel's `reacted` folds into the driver's state.
+/// The most spaces one call of the courier's loop passes: the vector's one space.
+const SPACES: usize = 1;
+
+/// The kit's step `courier`: one pass of the machine's courier's loop over the vector's one space,
+/// whose recorded entries the replayer's own `observe` spells, and which the kernel's `reacted`
+/// folds into the driver's state; a pass that finds nothing due is `ok` and records nothing.
 fn courier(
     mut space: Space,
     input: &Map<String, Value>,
@@ -288,10 +292,19 @@ fn courier(
     if let Some(field) = input.keys().find(|key| key.as_str() != "do") {
         return Ok(Built::NotBuilt(format!("courier: the field `{field}`")));
     }
-    let reacted = match answered(space.machine.react()) {
-        Ok(Pass::Landed { reacted, .. }) => *reacted,
-        Ok(Pass::Quiet) => Reacted::default(),
+    let passes = match answered(courier::pass(
+        space.machine.store(),
+        &[&space.machine],
+        None,
+        SPACES,
+    )) {
+        Ok(passes) => passes,
         Err(failed) => return stopped("courier", failed),
+    };
+    let reacted = match passes.spaces.into_iter().next().map(|passed| passed.pass) {
+        Some(Ok(Pass::Landed { reacted, .. })) => *reacted,
+        Some(Ok(Pass::Quiet)) | None => Reacted::default(),
+        Some(Err(failed)) => return stopped("courier", failed),
     };
     let observed = observe::reacted(&reacted)?;
     space.folded.state = ledger::reacted(space.folded.state, &reacted);

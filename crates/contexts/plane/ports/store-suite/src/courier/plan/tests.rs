@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 use kernel::shape::ledger::{Bookmark, Signal, Time};
 use store::Due;
 
-use super::{Stage, after, answer, asked, kept_alone, kinds, moved, moves, spread};
+use super::{
+    Ask, Stage, after, answer, asked, judged, kept_alone, kinds, moved, moves, read_on, spread,
+};
 use crate::fixture::{EMPTY, at, id, space};
 use crate::judge;
 
@@ -42,10 +44,16 @@ enum Rule {
     EverySpace,
     /// What is due by a time leaves out what falls due at it.
     BeforeTime,
+    /// What is read on after an item holds the item.
+    AfterHolds,
+    /// What is read on after an item is what falls due after its time alone.
+    AfterItsTime,
+    /// Those due at one time come in the order of id, then space.
+    IdBeforeSpace,
 }
 
 /// Every wrong rule.
-const WRONG: [Rule; 12] = [
+const WRONG: [Rule; 15] = [
     Rule::EachKind,
     Rule::Later,
     Rule::Makes,
@@ -58,13 +66,17 @@ const WRONG: [Rule; 12] = [
     Rule::SameIsNoMove,
     Rule::EverySpace,
     Rule::BeforeTime,
+    Rule::AfterHolds,
+    Rule::AfterItsTime,
+    Rule::IdBeforeSpace,
 ];
 
 /// Returns every plan of the courier's clauses, by name, with the far time of the first.
-fn plans() -> [(&'static str, Vec<Stage>); 6] {
+fn plans() -> [(&'static str, Vec<Stage>); 7] {
     [
         ("asked", asked(1_000_007)),
         ("spread", spread()),
+        ("read_on", read_on()),
         ("moved", moved()),
         ("moves", moves()),
         ("kept_alone", kept_alone()),
@@ -149,7 +161,10 @@ impl Kept {
                     | Rule::StepNoneKeeps
                     | Rule::SameIsNoMove
                     | Rule::EverySpace
-                    | Rule::BeforeTime => moved <= decided,
+                    | Rule::BeforeTime
+                    | Rule::AfterHolds
+                    | Rule::AfterItsTime
+                    | Rule::IdBeforeSpace => moved <= decided,
                 };
                 let stands = due.is_some() || rule == Rule::Makes;
                 let new = match signal.due {
@@ -164,8 +179,10 @@ impl Kept {
         }
     }
 
-    /// Returns what falls due by a time under a rule, the earliest first, at most a limit.
-    fn due(&self, by: u64, limit: usize, rule: Rule) -> Vec<(u64, &'static str, &'static str)> {
+    /// Returns what falls due by a time under a rule, after the item a question names where it
+    /// names one, in the order of due time, space and id, at most its limit.
+    fn due(&self, ask: &Ask, limit: usize, rule: Rule) -> Vec<(u64, &'static str, &'static str)> {
+        let by = ask.by;
         let facts = self
             .facts
             .iter()
@@ -201,7 +218,10 @@ impl Kept {
             | Rule::StepNoneKeeps
             | Rule::SameIsNoMove
             | Rule::EverySpace
-            | Rule::BeforeTime => facts.map(|((s, about), due)| (due, s, about)).collect(),
+            | Rule::BeforeTime
+            | Rule::AfterHolds
+            | Rule::AfterItsTime
+            | Rule::IdBeforeSpace => facts.map(|((s, about), due)| (due, s, about)).collect(),
         };
         items.retain(|(due, _, _)| {
             if rule == Rule::BeforeTime {
@@ -210,14 +230,32 @@ impl Kept {
                 *due <= by
             }
         });
-        items.sort_unstable();
+        if rule == Rule::IdBeforeSpace {
+            items.sort_unstable_by_key(|(due, s, about)| (*due, *about, *s));
+        } else {
+            items.sort_unstable();
+        }
+        if let Some((s, about, at)) = ask.after {
+            let item = (at, s, about);
+            items.retain(|one| {
+                if rule == Rule::AfterHolds {
+                    *one >= item
+                } else if rule == Rule::AfterItsTime {
+                    one.0 > at
+                } else if rule == Rule::IdBeforeSpace {
+                    (one.0, one.2, one.1) > (at, about, s)
+                } else {
+                    *one > item
+                }
+            });
+        }
         items.truncate(limit);
         items
     }
 }
 
 /// Returns, for each stage of a plan replayed under a rule, what is due for each question, and
-/// whether a limit cuts between two items due at one time.
+/// whether a limit of a question from the start cuts between two items due at one time.
 fn replayed(plan: &[Stage], rule: Rule) -> Vec<(Vec<Vec<Due>>, bool)> {
     let mut kept = Kept::default();
     let mut stages = Vec::new();
@@ -227,13 +265,15 @@ fn replayed(plan: &[Stage], rule: Rule) -> Vec<(Vec<Vec<Due>>, bool)> {
         let mut answers = Vec::new();
         let mut cut = false;
         for ask in &stage.asks {
-            let whole = kept.due(ask.by, usize::MAX, rule);
-            if let (Some(last), Some(next)) =
-                (whole.get(ask.limit.wrapping_sub(1)), whole.get(ask.limit))
-            {
+            let whole = kept.due(ask, usize::MAX, rule);
+            if let (None, Some(last), Some(next)) = (
+                ask.after,
+                whole.get(ask.limit.wrapping_sub(1)),
+                whole.get(ask.limit),
+            ) {
                 cut |= last.0 == next.0;
             }
-            let due = kept.due(ask.by, ask.limit, rule);
+            let due = kept.due(ask, ask.limit, rule);
             answers.push(
                 due.into_iter()
                     .map(|(time, s, about)| Due {
@@ -251,15 +291,16 @@ fn replayed(plan: &[Stage], rule: Rule) -> Vec<(Vec<Vec<Due>>, bool)> {
 
 /// What each plan asks is what a right store answers from what it wrote.
 ///
-/// Scenario: the six plans of the courier's clauses, each replayed as a right store keeps it:
+/// Scenario: the seven plans of the courier's clauses, each replayed as a right store keeps it:
 /// each fact's one due time, which the landed steps make, move or remove, and which a signal with
 /// a due time moves where it stands and the fact's last step is at or before the bookmark the
-/// signal was decided at; and what falls due at or before each time asked, the earliest first, at
-/// most its limit.
+/// signal was decided at; and what falls due at or before each time asked, after the item it
+/// names where it names one, in the order of due time, space and id, at most its limit.
 ///
 /// Expected behavior:
-/// - the judgment of what is due holds each answer the plan states against the replayed one;
-/// - no limit asked cuts between two items due at one time.
+/// - the judgment of each answer the plan states holds it against the replayed one, in its order
+///   exactly where the question reads on after an item;
+/// - no limit asked from the start cuts between two items due at one time.
 #[test]
 fn what_each_plan_asks_is_what_a_right_store_answers_from_what_it_wrote() {
     for (name, plan) in plans() {
@@ -268,7 +309,7 @@ fn what_each_plan_asks_is_what_a_right_store_answers_from_what_it_wrote() {
         for (n, (stage, (answers, cut))) in plan.iter().zip(&replayed).enumerate() {
             for (ask, right) in stage.asks.iter().zip(answers) {
                 let what = format!("plan `{name}`, stage {n}, by {}", ask.by);
-                assert_eq!(judge::due(&what, right, &answer(ask)), Ok(()));
+                assert_eq!(judged(&what, right, ask), Ok(()));
             }
             assert!(!cut, "plan `{name}` cuts a tie at stage {n}");
         }
@@ -277,32 +318,32 @@ fn what_each_plan_asks_is_what_a_right_store_answers_from_what_it_wrote() {
 
 /// Each wrong rule of the due list gives an answer that some plan finds.
 ///
-/// Scenario: the six plans of the courier's clauses replayed under each wrong rule: an item for
+/// Scenario: the seven plans of the courier's clauses replayed under each wrong rule: an item for
 /// each kind of signal beside the fact's; the later of the fact's and the signals' times; a signal
 /// making a due time where none stands; the last move compared strictly, by the space's head, by
 /// the revision alone, or by the revision first; a value stating none clearing the due time; a
 /// step stating none keeping the old one; a step stating the same time being no move; a signal
-/// moving the fact of its id in every space; and what is due by a time leaving out that time.
+/// moving the fact of its id in every space; what is due by a time leaving out that time; what is
+/// read on after an item holding it, or reading on after its time alone; and those due at one
+/// time ordered by id before space.
 ///
 /// Expected behavior:
-/// - for each wrong rule, the judgment of what is due finds at least one answer.
+/// - for each wrong rule, the judgment of the plans finds at least one answer.
 #[test]
 fn each_wrong_rule_of_the_due_list_gives_an_answer_that_some_plan_finds() {
-    let unseen: Vec<Rule> =
-        WRONG
-            .into_iter()
-            .filter(|rule| {
-                plans().iter().all(|(_, plan)| {
-                    plan.iter()
-                        .zip(replayed(plan, *rule))
-                        .all(|(stage, (answers, _))| {
-                            stage.asks.iter().zip(&answers).all(|(ask, wrong)| {
-                                judge::due("wrong", wrong, &answer(ask)).is_ok()
-                            })
-                        })
-                })
+    let unseen: Vec<Rule> = WRONG
+        .into_iter()
+        .filter(|rule| {
+            plans().iter().all(|(_, plan)| {
+                plan.iter()
+                    .zip(replayed(plan, *rule))
+                    .all(|(stage, (answers, _))| {
+                        (stage.asks.iter().zip(&answers))
+                            .all(|(ask, wrong)| judged("wrong", wrong, ask).is_ok())
+                    })
             })
-            .collect();
+        })
+        .collect();
 
     assert_eq!(unseen, Vec::<Rule>::new());
 }
@@ -317,7 +358,7 @@ fn each_wrong_rule_of_the_due_list_gives_an_answer_that_some_plan_finds() {
 #[test]
 fn an_answer_by_the_store_s_own_clock_is_found() {
     let plan = asked(1_000_007);
-    let by_its_clock = |ask: &super::Ask| -> Vec<Due> {
+    let by_its_clock = |ask: &Ask| -> Vec<Due> {
         let mut own = ask.clone();
         own.due = [("a", "d1", 1), ("a", "d2", 2), ("a", "d3", 3)].to_vec();
         answer(&own)

@@ -311,7 +311,7 @@ where
                         at(2, 4),
                     )?;
                 }
-                let listed = answered("due", store.due(Time(1000), 10).await)?;
+                let listed = answered("due", store.due(Time(1000), None, 10).await)?;
                 judge::equal(
                     &format!("what is due after {what}"),
                     &listed,
