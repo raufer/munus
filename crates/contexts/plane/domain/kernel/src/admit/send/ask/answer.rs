@@ -61,7 +61,7 @@ pub fn checks(
         made,
         principal,
         &answer.set,
-        NotAttending::Member,
+        NotAttending::Answer,
         now,
         round,
     )? {

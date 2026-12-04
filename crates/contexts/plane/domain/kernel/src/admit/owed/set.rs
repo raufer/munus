@@ -59,15 +59,15 @@ pub enum NotAttending {
     /// What the set is decides, before the seat (§8.1): `answer_a_copy` for a set of copies, and
     /// `not_asked` for an ask, made as a member of its expected set, as no member or as no seat,
     /// as §13's table of the sentences that read two ways has it for a member: an answer.
-    Member,
+    Answer,
 }
 
 /// Returns the code of an act which its author does not attend the seat of, on `found`, as
 /// `not_attending` says.
 fn refused_as(not_attending: NotAttending, found: &Set) -> &'static str {
     match not_attending {
-        NotAttending::Member if crate::saying::ask::asked(found).is_none() => "answer_a_copy",
-        NotAttending::Member => "not_asked",
+        NotAttending::Answer if crate::saying::ask::asked(found).is_none() => "answer_a_copy",
+        NotAttending::Answer => "not_asked",
         NotAttending::Holder => "not_holder",
     }
 }

@@ -76,15 +76,16 @@ pub fn chain(
 /// stated them: on each, the chain the ending reaches, read as `moved` leaves it (§1.5).
 ///
 /// The overruns come in §1.5's order: by budget in the order the budgets were given, oldest first,
-/// and each budget's in the order its send stated its meters. Every budget a chain reaches is at
-/// or above `own`, on the one line of its parents, so the older budget is the shallower task's, and
-/// `own`'s comes last. A meter is never the outer order: two budgets passed on two meters each give
-/// the first budget's both, then the second's.
+/// and each budget's in the order its own send stated its meters. Every overrun an ending records is
+/// at a budget above `own`, on the one line of its parents, so the older budget is the shallower
+/// task's: `own`'s budget, which its ending leaves as used and allotted as it was, records its
+/// overrun at the cost that passes it. A meter is never the outer order: two budgets passed on two
+/// meters each give the first budget's both, then the second's.
 ///
 /// # Errors
 ///
-/// As [`chain`]; and [`Stop::Ask`] where the task of a budget above `own` that records an overrun
-/// is not known, or [`Stop::Fault`] where the store does not keep it.
+/// As [`chain`]; and [`Stop::Ask`] where the task of a budget that records an overrun is not known,
+/// or [`Stop::Fault`] where the store does not keep it.
 pub fn ending(
     own: &Id,
     meters: &[Meter],
@@ -99,15 +100,11 @@ pub fn ending(
     }
     let mut placed = Vec::with_capacity(step.overruns.len());
     for carried in step.overruns {
-        let (depth, stated) = if carried.carrier == *own {
-            (u32::MAX, meters.to_vec())
-        } else {
-            let Some(found) = round.need::<kind::Task>(carried.carrier.clone())? else {
-                return Err(Stop::Fault(Fault("a budget whose task is not kept")));
-            };
-            (task::history(found).stamp.depth, ending::budgeted(found))
+        let Some(found) = round.need::<kind::Task>(carried.carrier.clone())? else {
+            return Err(Stop::Fault(Fault("a budget whose task is not kept")));
         };
-        let place = stated
+        let depth = task::history(found).stamp.depth;
+        let place = ending::budgeted(found)
             .iter()
             .position(|meter| *meter == carried.budget.meter)
             .unwrap_or(usize::MAX);

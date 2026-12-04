@@ -369,7 +369,7 @@ fn an_answer_as_a_member_seat_its_author_does_not_attend_is_not_asked() {
     let unattended = answered(&mut world, "di", &seat("agent", "k1"), "answer");
 
     assert_eq!(unattended, Ok(Err(refusal("not_asked"))));
-    // Step 3 before step 4, held as the kernel has it until the specification's seventh version.
+    // Step 3 before step 4, as §8.1 and the reference model order them.
     assert_eq!(world.state.entries.len(), before);
     assert!(matches!(set(&world), Set::Open(_)));
 }
