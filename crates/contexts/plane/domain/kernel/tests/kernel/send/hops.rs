@@ -2,9 +2,11 @@
 //! The guard on hops (§6.7, §8.1, §10): a send or an ask whose task, one deeper than its parent's,
 //! is past the line is refused `hops`, after its parent's hold and before every other guard; a task
 //! with no parent is never past it, and a joined message reads no parent. The line read from the
-//! rules, and the share's exact form, in `line`.
+//! rules, and the share's exact form, in `line`; hops against a gate's clause and a budget's draw,
+//! in `order`.
 
 mod line;
+mod order;
 
 use munus_kernel::acts::{Asking, Releasing, Stated, Taking};
 use munus_kernel::saying::ask::{Ask, Member};
@@ -45,11 +47,16 @@ fn under(k: usize, to: &str, content: &str) -> Send {
 /// no turn, opening `task-1`; the holder of each task takes it, pulls it in its turn `u<k>`, and,
 /// but the last, sends `k<k+1>` to the next agent under that turn, opening the next task.
 fn chain(depth: usize, lines: Vec<Clause>) -> World {
+    budgeted_chain(depth, lines, Vec::new())
+}
+
+/// The chain of [`chain`], whose first send, and so `task-1`, carries `budget`.
+fn budgeted_chain(depth: usize, lines: Vec<Clause>, budget: Vec<(Meter, Amount)>) -> World {
     let mut world = World::new(&AGENTS, &[]);
     world.lines = lines;
     let first = Send {
         content: Digest("k1".to_owned()),
-        ..send(&seat("agent", holder(1)), Vec::new())
+        ..send(&seat("agent", holder(1)), budget)
     };
     world.must("ana", Some(seat("agent", "ana")), Stated::Send(first));
     for k in 1..=depth {
