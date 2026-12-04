@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The refusals of a line and of what is owed under one (§4.7, §8.1): a line over a single copy,
-//! past the copies or below one; a cancel of the set by its sender, and of a copy under a line; an
-//! amend of a copy, and a cancel naming the message of copies under a line, which stop.
+//! past the copies or below one; a cancel of the set by its sender, by one not attending its seat,
+//! and of a copy under a line; an amend of a copy, and a cancel naming the message of copies under
+//! a line, which stop.
 
 use munus_kernel::acts::{Canceling, Stated};
 use munus_kernel::saying::amend::Amend;
@@ -151,6 +152,28 @@ fn a_cancel_of_the_set_ends_every_copy_whatever_its_rest_once_by_its_sender() {
         }]
     );
     assert_eq!(again, Ok(Err(refusal("closed"))));
+}
+
+/// A cancel of a set of copies made as a seat its author does not attend, or as no seat, is refused
+/// `not_holder`: what the set is decides an answer's refusal, never a cancel's.
+///
+/// Scenario: cy sent two copies to `review/space` under `one`; di cancels `set-1` as `agent/cy`,
+/// which di does not attend, and cy cancels it as no seat (§2; §8.1, step 3).
+///
+/// Expected behavior:
+/// - each is refused `not_holder`, not `answer_a_copy`;
+/// - `set-1` stays open.
+#[test]
+fn a_cancel_of_a_set_of_copies_by_one_not_attending_its_seat_is_refused_not_holder() {
+    let mut world = under(Line::One, Rest::Cancel);
+    let cancel = || Stated::Cancel(Canceling::Set(id("set-1")));
+
+    let not_attended = world.act("di", Some(seat("agent", "cy")), cancel());
+    let no_seat = world.act("cy", None, cancel());
+
+    assert_eq!(not_attended, Ok(Err(refusal("not_holder"))));
+    assert_eq!(no_seat, Ok(Err(refusal("not_holder"))));
+    assert!(matches!(set(&world, &id("set-1")), Some(Set::Open(_))));
 }
 
 /// A cancel of a copy under a line is refused `cancel_the_root` after `not_owed` and before

@@ -16,18 +16,10 @@ use crate::kernel::Kernel;
 /// searching for it, and records the attend as admitted. And an act on a task at an agent's seat
 /// other than the one it is made as, which its principal also attends: the act is made as the seat
 /// it names (§2), which neither holds the task nor binds its seat, and is refused; the model makes
-/// it as the task's own seat, and records it admitted there. And an answer naming a set, made as a
-/// seat of which its principal holds no live registration, of a set of copies or of an ask as a
-/// seat that is no member of its expected set: the text checks what the set is before §8.1's
-/// step 3, and the model refuses the first `answer_a_copy` and the second `not_asked`, where the
-/// kernel refuses both `not_holder` at step 3, before anything is brought up to date.
+/// it as the task's own seat, and records it admitted there.
 ///
-/// It stops nothing else of an answer of a set, and two differences still open are left to fail
-/// where a vector holds them: an answer that states no seat, which the kernel refuses
-/// `not_holder` and the model `not_asked`; and an answer made as a seat whose registration ends on
-/// the way, of copies or as a seat that is no member, which the kernel refuses `not_holder` once
-/// the end is recorded, where the model refuses `answer_a_copy` or `not_asked`. A member there is
-/// refused `not_asked` by both, after the ask's close where it has come.
+/// It stops nothing of an answer naming a set: the kernel checks what the set is before the seat,
+/// as the text and the model do.
 #[must_use]
 pub fn clause(space: &Kernel, made: &Made) -> Option<&'static str> {
     let seat = made.seat.as_ref()?;
@@ -39,25 +31,6 @@ pub fn clause(space: &Kernel, made: &Made) -> Option<&'static str> {
                  model makes it as the agent's seat whose turn it is (§2)",
             );
         }
-        Stated::Answer(Answering::Set(answer)) => {
-            let principal = kernel::shape::parties::Principal(Name(made.credential.0.clone()));
-            if crate::kernel::answer::registration(space, &principal, seat).is_some() {
-                return None;
-            }
-            let asked = space
-                .state
-                .facts
-                .get(&answer.set)
-                .and_then(kernel::saying::set::of)
-                .is_some_and(|found| kernel::saying::ask::member(found, seat));
-            return (!asked).then_some(
-                "an answer naming a set, made as a seat of which its author holds no live \
-                 registration, of copies or as no member of an ask, which the kernel refuses \
-                 `not_holder` at §8.1's step 3 before anything is brought up to date, where the \
-                 text and the model check what the set is first and refuse `answer_a_copy` or \
-                 `not_asked`",
-            );
-        }
         Stated::Take(Taking::Task(task) | Taking::Amendment(task))
         | Stated::Answer(Answering::Task(task))
         | Stated::Release(Releasing::Task(task))
@@ -67,6 +40,7 @@ pub fn clause(space: &Kernel, made: &Made) -> Option<&'static str> {
         })
         | Stated::Refuse(kernel::saying::on::Refuse { task, reason: _ }) => task,
         Stated::Rule(_)
+        | Stated::Answer(Answering::Set(_))
         | Stated::Take(Taking::Seat(_))
         | Stated::Send(_)
         | Stated::Ask(_)
