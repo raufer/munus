@@ -146,3 +146,17 @@ invalid:
     fn floor() {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).push("../../spec/passed.txt");
     }
+  - |
+    fn page() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/\u{41}GENTS.md")
+    }
+  - |
+    const PAGE: &str = include_str!("../../docs/\u{41}GENTS.md");
+  - |
+    fn root() -> PathBuf {
+        PathBuf::from("./../x")
+    }
+  - |
+    fn floor() {
+        assert!(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/passed.txt").exists());
+    }
