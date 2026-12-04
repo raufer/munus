@@ -15,6 +15,14 @@ valid:
     mod tests {
         const MAP: &str = include_str!("../../../../crates/map.toml");
     }
+  - |
+    #[cfg(not(test))]
+    mod real {
+        fn up(path: &Path) -> Option<&Path> { path.parent() }
+    }
+  - |
+    #[path = "sys/unix.rs"]
+    mod unix;
 invalid:
   - |
     #[cfg(test)]
@@ -32,3 +40,23 @@ invalid:
     mod tests {
         const MAP: &str = include_str!("../../a/../crates/map.toml");
     }
+  - |
+    #[cfg(all(test, feature = "x"))]
+    mod tests {
+        fn root() -> Option<&'static Path> { Path::new(env!("CARGO_MANIFEST_DIR")).parent() }
+    }
+  - |
+    #[cfg( test )]
+    mod tests {
+        fn root() -> Option<&'static Path> { Path::new(env!("CARGO_MANIFEST_DIR")).parent() }
+    }
+  - |
+    #[test]
+    fn root() { assert!(Path::new(env!("CARGO_MANIFEST_DIR")).parent().is_some()); }
+  - |
+    #[tokio::test(flavor = "current_thread")]
+    async fn root() { let _ = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors(); }
+  - |
+    #[cfg(test)]
+    #[path = "checks.rs"]
+    mod tests;

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# An attribute that makes a function a test: `#[test]`, or a runtime's own, as
+# `#[tokio::test]` or `#[tokio::test(flavor = "current_thread")]`.
+# `TEST-028-unit` knows a test function in `src/` by it, inside a test module
+# or not.
+id: test-attribute
+language: Rust
+rule:
+  kind: attribute_item
+  regex: '^#\[\s*(\w+\s*::\s*)*test\s*(\(.*\))?\s*\]$'

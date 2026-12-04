@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# An attribute that compiles what it stands on for the tests alone, in any of
+# the ways it may be written: `#[cfg(test)]`, spaced as `#[cfg( test )]`, or
+# within a condition, as `#[cfg(all(test, feature = "x"))]`; not one that names
+# `test` only to leave it out, `#[cfg(not(test))]`. `TEST-028-unit` and the
+# tree's pin of unit test modules know a unit test module by it.
+id: cfg-test
+language: Rust
+rule:
+  kind: attribute_item
+  regex: '^#\[\s*cfg\s*\(.*\btest\b.*\)\s*\]$'
+  not: { regex: 'not\s*\(\s*test\b' }

@@ -35,6 +35,20 @@ valid:
     fn up(folder: &Path) -> PathBuf {
         folder.join("x/..")
     }
+  - |
+    const VERSION: &str = concat!("munus-", env!("CARGO_PKG_VERSION"));
+  - |
+    impl Placed for Folder {
+        type Place = PathBuf;
+    }
+  - |
+    fn own() -> bool {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots").exists()
+    }
+  - |
+    const SAID: &str = "the schema is not the one its type derives. \
+        Run `cargo run --example schemas`: // a comment of the code \
+        /// and a doc";
 invalid:
   - |
     fn root() -> PathBuf {
@@ -160,3 +174,36 @@ invalid:
     fn floor() {
         assert!(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/passed.txt").exists());
     }
+  - |
+    const PAGE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/AGENTS.md"));
+  - |
+    const PAGE: &str = include_str!(page!());
+  - |
+    fn own() {
+        assert!(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots").exists());
+    }
+  - |
+    fn page() -> String {
+        std::fs::read_to_string(concat!(".", "./docs/AGENTS.md")).unwrap()
+    }
+  - |
+    fn page() {
+        assert!(std::fs::read_to_string(concat!(".", "./docs/AGENTS.md")).is_ok());
+    }
+  - |
+    fn root() -> PathBuf {
+        PathBuf::from(".\
+            ./docs")
+    }
+  - |
+    fn root(perch: &Path) -> Option<&Path> {
+        <Path>::parent(perch)
+    }
+  - |
+    fn root(perch: &Path) -> Option<&Path> {
+        <std::path::Path as std::fmt::Debug>::parent(perch)
+    }
+  - |
+    use std::path::Path as Folder;
+  - |
+    type Folder = std::path::PathBuf;

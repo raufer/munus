@@ -16,16 +16,16 @@ use crate::fake::{Fake, exits, metadata, run};
 /// such a file by its name.
 const UNIT_FILES: &str = include_str!("../../../src/rules/ast-grep/rules/test-028-unit-files.yml");
 
-/// What finds each module that `#[cfg(test)]` declares with no body, whose
-/// source is a file of its own.
+/// What finds each module that a `cfg` for the tests alone declares with no
+/// body, however the attribute is written (`cfg-test`), whose source is a file
+/// of its own.
 const OWN_FILE_TEST_MODULES: &str = r"id: own-file-test-module
 language: Rust
 rule:
   kind: mod_item
   not: { has: { kind: declaration_list } }
   follows:
-    kind: attribute_item
-    regex: '^#\[cfg\(test\)\]$'
+    matches: cfg-test
     stopBy: { not: { kind: attribute_item } }
 ";
 
@@ -256,8 +256,8 @@ fn the_rules_find_each_read_of_the_tree_s_crates_outside_their_folders() {
 /// rule of `TEST-028` for such files reads, by its name.
 ///
 /// Scenario: the sources of the tree's crates, as the tree holds them,
-/// scanned by ast-grep for each module that `#[cfg(test)]` declares in `src/`
-/// with no body; and the files that `test-028-unit-files.yml` names.
+/// scanned by ast-grep for each module that a `cfg` for the tests alone
+/// declares in `src/` with no body; and the files that `test-028-unit-files.yml` names.
 ///
 /// Expected behavior:
 /// - the sources can be read, and some such modules are found;
