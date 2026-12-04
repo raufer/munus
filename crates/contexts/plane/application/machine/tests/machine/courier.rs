@@ -268,3 +268,35 @@ fn a_space_no_machine_given_serves_is_a_fault_of_its_own() {
     assert_eq!(passes.spaces[1].pass, Err(unserved));
     assert_eq!(world.ledger_in(PLAY), play_before);
 }
+
+/// A pass whose head an act moved before its commit decides again from the store, and lands what
+/// is still due.
+///
+/// Scenario: as in the first test; just before `work`'s commit, cy takes his agent's seat in
+/// `work` through another machine on the same store; the loop passes at 10 (§8.2).
+///
+/// Expected behavior:
+/// - the loop lands `work` and `play`;
+/// - `work`'s ledger holds cy's take and then the `end` of `task-1`.
+#[test]
+fn a_pass_whose_head_an_act_moved_decides_again_and_lands() {
+    let (world, play) = two("moved", None);
+    let other = world.another();
+    world.machine.store().arm(Point::Commit, move || {
+        let made = crate::space::made("cy", None, "act-cy", take(agent("cy")));
+        let came = answered(other.admit(&crate::space::principal("cy"), &made, b"content"));
+        assert!(matches!(came, Ok(Admission::Landed { .. })), "{came:?}");
+    });
+    world.at(10);
+
+    let passes = world.courier(&[&world.machine, &play], 100).unwrap();
+
+    assert_eq!(
+        told(&passes),
+        [pair("work", "landed"), pair(PLAY, "landed")]
+    );
+    let last: Vec<String> = (world.ledger().iter().rev().take(2))
+        .map(|entry| entry.id.0.clone())
+        .collect();
+    assert_eq!(last, ["end:task-1/expired:1:1", "act-cy"]);
+}
