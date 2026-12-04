@@ -5,9 +5,16 @@
 //! value of another shape than its line's, and a line no admission reads (one by the clock, or the
 //! spend on wakes), stop the act as not built: the text has no code for the first, and the
 //! second's reaction is not built.
+//!
+//! The model's list of lines holds one name §6.7 does not, `task deadline`. A limit whose first
+//! name of no line is `task deadline`, or is nearest to it in the model's list, would be admitted,
+//! or refused with other nearest names, by the model, where the kernel refuses it `undeclared`
+//! with §6.7's names alone; it stops as not built until the two lists agree, so that no vector
+//! reads as a wrong answer.
 
 use kernel::acts::Stated;
 use kernel::acts::rule::{Limited, Rule};
+use kernel::admit::nearest::nearest;
 use kernel::rules::guards::{self, Guard};
 use kernel::shape::ledger::Name;
 use kernel::shape::rules::Line;
@@ -22,7 +29,8 @@ use crate::driver::Built;
 /// # Errors
 ///
 /// The words of what is not built: a field past `declares` and `lines`; `lines` that is no
-/// object; a line no admission reads; a value of another shape than its line's.
+/// object; a line no admission reads; a value of another shape than its line's; a first name of
+/// no line of §6.7 that is the model's `task deadline` or nearest to it.
 pub fn limit(step: &Map<String, Value>) -> Result<Stated, String> {
     beyond(step, &["declares", "lines"])?;
     let lines = step
@@ -32,6 +40,14 @@ pub fn limit(step: &Map<String, Value>) -> Result<Stated, String> {
     let mut limited = Vec::new();
     for (name, value) in lines {
         let Some(guard) = Guard::named(name) else {
+            let first = !limited
+                .iter()
+                .any(|line| matches!(line, Limited::Unread(_)));
+            if first && the_model_s_own(name) {
+                return Err(format!(
+                    "the line `{name}`, which the model's list holds as `{DEADLINE}` and §6.7 does not"
+                ));
+            }
             limited.push(Limited::Unread(Name(name.clone())));
             continue;
         };
@@ -47,6 +63,22 @@ pub fn limit(step: &Map<String, Value>) -> Result<Stated, String> {
         }
     }
     Ok(Stated::Rule(Rule::Limit { lines: limited }))
+}
+
+/// The line the model's list holds that §6.7 does not.
+const DEADLINE: &str = "task deadline";
+
+/// Returns whether `name`, no line of §6.7, is the model's `task deadline` or among its nearest
+/// names in the model's list, §6.7's lines and `task deadline`.
+fn the_model_s_own(name: &str) -> bool {
+    let listed: Vec<Name> = guards::names()
+        .chain([DEADLINE])
+        .map(|line| Name(line.to_owned()))
+        .collect();
+    name == DEADLINE
+        || nearest(&Name(name.to_owned()), &listed)
+            .iter()
+            .any(|near| near.0 == DEADLINE)
 }
 
 #[cfg(test)]

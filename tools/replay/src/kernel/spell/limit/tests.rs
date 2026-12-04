@@ -88,3 +88,39 @@ fn a_limit_of_a_line_no_admission_reads_or_of_another_shape_is_not_built() {
         )
     );
 }
+
+/// A limit whose first name of no line is the model's `task deadline`, or nearest to it in the
+/// model's list, is not built, where the model and the kernel would answer apart; an unknown name
+/// before it is given unread, as the kernel and the model refuse the first alike.
+///
+/// Scenario: the owner sets `task deadline` to 100; `task deadlin` to 100; and `hopz` to 1, then
+/// `task deadline` to 100 (§6.7 lists no `task deadline`; the model's list does).
+///
+/// Expected behavior:
+/// - the first two are not built, naming the line and the model's `task deadline`;
+/// - the third is the kernel's limit of `hopz` then `task deadline`, both unread.
+#[test]
+fn a_limit_first_naming_the_model_s_task_deadline_or_a_name_near_it_is_not_built() {
+    let said = |name: &str| {
+        format!(
+            "act rule: the line `{name}`, which the model's list holds as `task deadline` and §6.7 does not"
+        )
+    };
+
+    assert_eq!(
+        (
+            stated(&limit(&json!({"task deadline": 100}))),
+            stated(&limit(&json!({"task deadlin": 100})))
+        ),
+        (Err(said("task deadline")), Err(said("task deadlin")))
+    );
+    assert_eq!(
+        stated(&limit(&json!({"hopz": 1, "task deadline": 100}))),
+        Ok(Stated::Rule(Rule::Limit {
+            lines: vec![
+                Limited::Unread(Name("hopz".to_owned())),
+                Limited::Unread(Name("task deadline".to_owned()))
+            ]
+        }))
+    );
+}
