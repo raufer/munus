@@ -7,6 +7,7 @@ from kernel import door as D, holds as H, surface as S, tasks as T, wakes as W
 from kernel.entry import brief
 from kernel.props import check
 from kernel.world import World
+from seats import set_lines
 
 SENDER, OTHER, RUN = ("agent", "ana"), ("agent", "bo"), ("agent", "run")
 MIN = 60
@@ -98,6 +99,25 @@ def test_each_sender_has_a_half_share_of_the_day_and_the_seat_twelve():
     w, _ = H.take(w, "cy", "agent", "cy")
     w, r = asked(H.tick(w, 16 * MIN), "cy", ("agent", "cy"), "c")
     assert r == dict(decision="deferred", why="guard") and check(w) == []
+
+
+def test_a_senders_share_of_the_wakes_of_a_day_is_compared_exactly_with_no_rounding():
+    """A sender's share of a seat's wakes in a day is the day's wakes times the share, compared exactly: at a share of
+    0.07 of 100 wakes, its 7th wake is granted and its 8th deferred.
+
+    Scenario: the guard on wakes allows 100 a day at a seat, and a sender's share is 0.07; ana asks the woken seat
+    something eight times, 16 minutes apart, each past the fold (§6.2, "Which side of a line": with no rounding).
+
+    Expected behavior:
+    - the first seven are granted, and the eighth is deferred by its share.
+    """
+    w, _ = space(wakeable=True)
+    w = set_lines(w, {"wakes": 100, "wake_share": 0.07})
+    out = []
+    for i in range(8):
+        w, r = asked(H.tick(w, 16 * MIN), "ana", SENDER, "a%d" % i)
+        out.append(r["decision"])
+    assert out == ["granted"] * 7 + ["deferred"] and w.receipts[max(w.tasks)]["wake"]["why"] == "share"
 
 
 def test_a_card_that_may_not_be_woken_is_reported_as_deferred_by_the_card():

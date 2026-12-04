@@ -882,6 +882,13 @@
   "reason": "sets `rate_selection` to `once`, a form the text does not take"
  },
  {
+  "test": "tests/test_default_guards.py::test_a_share_of_a_cap_is_compared_exactly_with_no_rounding",
+  "status": "recorded",
+  "vectors": {
+   "test_default_guards__test_a_share_of_a_cap_is_compared_exactly_with_no_rounding": 68
+  }
+ },
+ {
   "test": "tests/test_default_guards.py::test_a_task_held_at_a_full_share_holds_back_no_later_task_of_another_principal",
   "status": "recorded",
   "vectors": {
@@ -7843,6 +7850,13 @@
   "status": "recorded",
   "vectors": {
    "test_wakes__test_a_send_that_asks_owes_one_wake": 6
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_senders_share_of_the_wakes_of_a_day_is_compared_exactly_with_no_rounding",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_senders_share_of_the_wakes_of_a_day_is_compared_exactly_with_no_rounding": 22
   }
  },
  {
