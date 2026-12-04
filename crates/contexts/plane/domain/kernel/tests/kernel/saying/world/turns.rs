@@ -59,7 +59,6 @@ impl World {
             name: name(named),
             registration: registration.id.clone(),
             incarnation: registration.generation,
-            seat: at.clone(),
             opened: self.now,
             fetched,
         });

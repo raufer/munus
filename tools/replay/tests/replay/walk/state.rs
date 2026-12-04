@@ -7,7 +7,6 @@
 use kernel::ledger::State;
 use kernel::shape::ledger::Kept;
 use kernel::shape::ledger::{Fact, Generation, Id, Name, Signal, Time};
-use kernel::shape::seats::Seat;
 use kernel::shape::turn::{Open, Turn};
 use replay::driver::{Built, Driver, Fault, Observation};
 use replay::form::Query;
@@ -55,17 +54,12 @@ fn a_fault_planted_before_the_steps_read_is_found_by_the_fold_from_the_start() {
     );
 }
 
-/// Keeps a turn that no verdict opened: `u1`, pulled by the first hold at `agent/k4`.
+/// Keeps a turn that no verdict opened: `u1`, pulled by the first hold.
 fn stray_turn(space: &mut Kernel) {
     let turn = Turn::Open(Open {
         name: Name("u1".to_owned()),
         registration: Id("hold-1".to_owned()),
         incarnation: Generation(1),
-        seat: Seat {
-            space: space.start.space.clone(),
-            role: Name("agent".to_owned()),
-            point: Name("k4".to_owned()),
-        },
         opened: Time(0),
         fetched: Vec::new(),
     });

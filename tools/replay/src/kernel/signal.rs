@@ -84,13 +84,19 @@ fn beyond(step: &Map<String, Value>, allowed: &[&str]) -> Result<(), String> {
         .map_or(Ok(()), |key| Err(format!("the field `{key}`")))
 }
 
-/// A pull, `{"signal": "pull", "by", "as", "turn", "fetch"}`, in the kernel's words.
+/// A pull, `{"signal": "pull", "by", "as", "seat", "turn", "fetch"}`, in the kernel's words: made
+/// as the agent's seat `as` names, at the seat `seat` names, which is `as` where it names none.
 fn pull(space: &Kernel, step: &Map<String, Value>) -> Result<Pull, String> {
-    beyond(step, &["turn", "fetch"])?;
+    beyond(step, &["seat", "turn", "fetch"])?;
     let seat = step
         .get("as")
         .and_then(|seat| spell::seat(seat, &space.start.space))
-        .ok_or_else(|| "a pull at no seat".to_owned())?;
+        .ok_or_else(|| "a pull made as no seat".to_owned())?;
+    let at = match step.get("seat") {
+        Some(at) => spell::seat(at, &space.start.space)
+            .ok_or_else(|| "a pull at what is no seat".to_owned())?,
+        None => seat.clone(),
+    };
     let turn = step
         .get("turn")
         .and_then(Value::as_str)
@@ -106,6 +112,7 @@ fn pull(space: &Kernel, step: &Map<String, Value>) -> Result<Pull, String> {
     Ok(Pull {
         credential: by(step),
         seat,
+        at,
         turn: Name(turn.to_owned()),
         fetch,
     })

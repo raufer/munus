@@ -25,7 +25,6 @@ SWITCHES = {
     "distinct_by_principal": True, # C8: distinct_from compares principals over the whole custody
     "reread_hits": True,           # C9: a search hit is read again through the projection
     "message_kind": True,          # H2: a send records a message and a task that refers to it
-    "own_act_only": True,          # at a seat with several places, only a holder's own act takes a task
     # rules that version 3 of the specification added
     "detach_deadline": True,       # a detached copy keeps the set's deadline, so it ends
     "unmet_ends_refused": True,    # every copy ended, the line unmet: the set ends `refused`, never `expired` early

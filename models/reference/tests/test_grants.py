@@ -55,6 +55,30 @@ def test_a_gate_that_asks_for_the_grantor_takes_her_yes_and_nobody_elses():
     assert w.gated[gid]["state"] == "passed"
 
 
+def test_an_approval_of_an_act_under_a_grant_tells_whose_before_what_state():
+    """An approval of an act made under a grant tells one that may not approve it so, whether the act waits or has
+    passed; only one that may is told the act has closed.
+
+    Scenario: ana granted eli `send`; eli, under the grant, sends `agent/run` a message gated on bo's approval, and a
+    second one gated on the grantor's. bo approves the first and ana the second, so each passes. Before and after the
+    passes: runtime, no witness, approves the first; eli and ana approve it; bo asks the grantor's yes of the second
+    (§5: until it passes, only its author and its witnesses can see a gated act; §6.3; §8.1: whose before what).
+
+    Expected behavior:
+    - runtime is told `no_power`, eli and ana `not_distinct`, and bo `not_the_grantor`, before and after the passes;
+    - after the passes, bo's approval of the first and ana's yes to the second are each refused `closed`.
+    """
+    w, g = space()
+    w, first = S.send(w, "eli", ELI, RUN, "to many, for Ana", grant=g, gate=("approval", {"bo"}))
+    w, second = S.send(w, "eli", ELI, RUN, "again, for Ana", grant=g, gate="approval")
+    passed = G.approve(S.witness(w, "bo", ("agent", "bo"), first), "ana", second, witness="grantor")
+    for at in (w, passed):
+        assert [code(G.approve, at, p, first) for p in ("runtime", "eli", "ana")] == ["no_power"] + ["not_distinct"] * 2
+        assert code(G.approve, at, "bo", second, witness="grantor") == "not_the_grantor"
+    assert [code(G.approve, passed, "bo", first), code(G.approve, passed, "ana", second, witness="grantor")] == \
+        ["closed"] * 2
+
+
 # ---- a plan under a grant, and for whom an entry is made (§1.1, §5, §10) ----
 def test_a_plan_under_a_grant_is_read_again_at_its_pass_and_applied_in_the_grant():
     """A plan of a send under a grant keeps its grant: the grant is read again at its pass, and one revoked by then ends

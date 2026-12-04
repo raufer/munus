@@ -23,8 +23,11 @@ def _doors(w):
 def open_door(w, principal, bid, push=False, wait=None, at_once=1, order="head"):
     """A registration's door. A push carries the task's content with the hand; otherwise the hand is a bell (§8.4)."""
     w = w.clone()
-    b = w.bindings[bid]
-    assert b["principal"] == principal
+    b = w.bindings.get(bid)
+    if b is None or b["principal"] != principal:
+        w.refuse("not_holder", hold=bid)               # §3.4: one answer, whether or not the id names a hold
+    if not isinstance(b["holder"], str):
+        w.refuse("not_a_registration", hold=bid)       # §3.4: only a registration has a door
     wait = wait if wait is not None else b.get("card", {}).get("wait") or 30   # §8.4 rule 2: the card's, 30 s by default
     wait = min(wait, w.counts.get("wait_ceiling", WAIT_CEILING))   # under the ceiling the grammar publishes (§6.7)
     _doors(w)[bid] = dict(principal=principal, role=b["role"], region=b["region"], push=push, wait=wait,
@@ -83,10 +86,12 @@ def _akey(d, t):
 
 
 def turn_ended(w, principal, seat, turn):
-    """`attend`, naming the turn: the act a runtime makes at the end of a turn (§7). It ends the turn for the count
-    of showings, and completes `by: attention` each task the turn fetched that the seat has not taken on."""
+    """`attend`, naming the turn: the act a runtime makes at the end of a turn (§7), as an agent's seat that its author
+    attends (§2). It ends the turn for the count of showings, and completes `by: attention` each task the turn fetched
+    that the seat has not taken on."""
     from .tasks import _binding, _end
     w = w.clone()
+    attends(w, principal, seat)                        # §2: a seat that parties hold is never acted as, nor searched for
     from .tasks import _registration
     reg = _registration(w, principal, seat)
     key = ((reg["id"], reg["gen"]), turn) if reg else None   # §4.6: the registration at its incarnation
@@ -368,37 +373,46 @@ def _set_aside(w, t):
     w.serve("owner", "aside", t["id"])
 
 
-def pull(w, principal, seat, turn, fetch=None):
+def pull(w, principal, seat, turn, fetch=None, as_seat=None):
     """A runtime fetches what it will show, as a turn opens, and names the turn and the tasks it fetches; a pull that
-    names none is refused (§4.6). A pull is a signal: it takes no revision, lands no take, and is not the milestone
-    `shown`. The plane keeps, beside the ledger, one showing for each turn of each task it fetches (§1.3)."""
+    names none is refused (§4.6). A pull is made as the agent's seat it names, as every act is (§2): its turn is that
+    seat's registration's, and each task it fetches must be held at `seat` as a seat that registration covers, or the
+    pull is refused whole. Nothing is derived from the tasks named. A pull is a signal: it takes no revision, lands no
+    take, and is not the milestone `shown`. The plane keeps, beside the ledger, one showing for each turn of each task
+    it fetches (§1.3), in the order of the seat's head (§4.6), whatever the order named."""
     w = w.clone()
+    as_seat = seat if as_seat is None else as_seat
     if not fetch:
         w.refuse("fetch_unnamed")                      # a pull that names no task, an empty list included
-    from .tasks import _registration
-    reg = _registration(w, principal, seat)               # §4.6: the registration that pulls, at a seat parties hold too
-    if reg is None:
-        w.refuse("not_holder", seat=seat)
+    from .tasks import _binding, custody_seat
+    from .holds import _covers_seat
+    reg = _binding(w, principal, as_seat)
+    if reg is None or reg["holder"] != principal:
+        w.refuse("not_holder", seat=as_seat)           # the seat it is made as is a registration of its own
     key = ((reg["id"], reg["gen"]), turn)            # a turn's name is its registration's, at its incarnation (§4.6)
     turns = w.__dict__.setdefault("turns", {})
     if key in turns and turns[key]["open"] and w.now >= turns[key]["opened"] + w.counts.get("turn_line", TURN_LINE):
         turns[key] = dict(open=False, end=None, opened=turns[key]["opened"])   # not attended in time: ends unfinished
     if key in turns and not turns[key]["open"]:
         w.refuse("turn_ended", turn=turn)               # a turn that has ended fetches nothing more
-    turns.setdefault(key, dict(open=True, end=None, opened=w.now, seat=(reg["role"], reg["region"])
-                               if isinstance(reg["region"], str) and reg["region"] == seat[1] else seat))
-    if any(x not in w.tasks or _custodian(w.tasks[x]) is None or _custodian(w.tasks[x])["principal"] != principal
-           or w.tasks[x]["to"] != seat for x in fetch):
+
+    def held(x):                                       # per fact: held by the puller at the seat, as a seat reg covers
+        t = w.tasks.get(x)
+        c = _custodian(t) if t is not None else None
+        return (c is not None and c["principal"] == principal and t["to"] == seat
+                and _covers_seat(w, reg, custody_seat(w, t, c)))
+    if not all(held(x) for x in fetch):
         w.refuse("not_held", fetch=list(fetch))        # §4.6: refused whole, so no turn fetches nothing
+    turns.setdefault(key, dict(open=True, end=None, opened=w.now))
     at = w.rev                                         # a signal: it takes no revision, and its place is the revision it saw
     shown = w.__dict__.setdefault("pulls", {}).setdefault(turn, [])
-    for tid in sorted(w.tasks):
+    head = [ref for kind, ref in w.heads.get(seat, [])]
+    place = {ref: i for i, ref in reversed(list(enumerate(head)))}
+    for tid in sorted(set(fetch), key=lambda x: (place.get(x, len(head)), x)):   # §4.6: the head's order
         t = w.tasks[tid]
         c = _custodian(t)
-        if not t["open"] or t.get("aside") or t["to"] != seat or c is None or c["principal"] != principal:
+        if not t["open"] or t.get("aside"):
             continue
-        if tid not in fetch:
-            continue                                   # held and not fetched: not shown, not counted
         records = t.setdefault("shown_turns", [])
         if any((r.get("reg"), r.get("turn")) == key for r in records):
             shown.append(tid)                          # the same turn fetched it again: counted once

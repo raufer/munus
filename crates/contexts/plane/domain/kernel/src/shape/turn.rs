@@ -17,7 +17,8 @@ pub enum Turn {
     Ended(Ended),
 }
 
-/// A turn that is open (§4.6).
+/// A turn that is open (§4.6). It keeps no seat: it is open at every seat its registration covers,
+/// wherever it was pulled.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Open {
     /// The turn's name.
@@ -26,11 +27,10 @@ pub struct Open {
     pub registration: Id,
     /// That registration's incarnation.
     pub incarnation: Generation,
-    /// The seat it was pulled at.
-    pub seat: Seat,
     /// When it opened.
     pub opened: Time,
-    /// The tasks it fetched, each held in custody at the seat when fetched, in the order fetched.
+    /// The tasks it fetched, each held in custody when fetched, each pull's in the order of the
+    /// seat's head.
     pub fetched: Vec<Fetched>,
 }
 
@@ -53,8 +53,6 @@ pub struct Ended {
     pub registration: Id,
     /// That registration's incarnation.
     pub incarnation: Generation,
-    /// The seat it was pulled at.
-    pub seat: Seat,
     /// When it opened.
     pub opened: Time,
     /// The tasks it fetched, which stay its own.

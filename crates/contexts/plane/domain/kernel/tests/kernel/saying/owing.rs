@@ -11,9 +11,11 @@ use munus_kernel::saying::cost::Cost;
 use munus_kernel::saying::on::Report;
 use munus_kernel::saying::parent::Said;
 use munus_kernel::saying::task;
+use munus_kernel::seats::take::Take;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ledger::{Amount, Digest, Effect, Fact, Id, Meter, Time};
 use munus_kernel::shape::machine::Reaction;
+use munus_kernel::shape::parties::Party;
 use munus_kernel::shape::task::{Canceled, Ending, Task};
 
 use crate::saying::acts::{AGENTS, bare, by, one, refusal, send, sent, words};
@@ -146,8 +148,9 @@ fn a_redrive_is_refused_of_a_task_not_set_aside_and_by_a_party_without_the_power
 /// does not exist; cy records one, never having held it; then bo records 7.
 ///
 /// Expected behavior:
-/// - -5 is refused `negative_cost`, `apples` `undeclared_meter`, `task-9` `no_such_fact`, and cy's
-///   `no_power`;
+/// - -5 is refused `negative_cost`, `apples` `undeclared_meter`, and `task-9` `no_power`, since bo
+///   has no power over the meter but on a task it held, whose before what is there (§8.1); cy's
+///   is refused `no_power`;
 /// - bo's 4 records a `witness` stating `cost`, by `custodian`, and the budget has used 4;
 /// - bo's 7 passes it: the plane's `overrun` stating `money` follows, and the budget has used 11
 ///   and records its overrun.
@@ -180,7 +183,7 @@ fn a_cost_is_recorded_by_a_custodian_and_counts_against_its_task_s_budget() {
     );
     assert_eq!(
         by(&mut world, "bo", cost("task-9", "money", 1)),
-        Ok(Err(refusal("no_such_fact")))
+        Ok(Err(refusal("no_power")))
     );
     assert_eq!(
         by(&mut world, "cy", cost("task-1", "money", 1)),
@@ -214,6 +217,100 @@ fn a_cost_is_recorded_by_a_custodian_and_counts_against_its_task_s_budget() {
         ]
     );
     assert_eq!(kept(&world), Some((11, true)));
+}
+
+/// A cost on an id that names nothing tells only a party with power over the meter that nothing
+/// is there: whose before what is there.
+///
+/// Scenario: the space declares the meter `minutes`, which `agent/cy` may record usage against
+/// (§1.5, §8.1). di and cy each record a cost of 1 on `minutes` on `task-9`, which does not
+/// exist.
+///
+/// Expected behavior:
+/// - di's is refused `no_power`, and cy's `no_such_fact`.
+#[test]
+fn a_cost_on_an_id_that_names_nothing_is_no_such_fact_only_for_a_recorder() {
+    let mut world = World::new(&AGENTS, &[]);
+    let minutes = Meter(name("minutes"));
+    world
+        .meters
+        .insert(minutes.clone(), vec![Party::Seat(seat("agent", "cy"))]);
+    let cost = Stated::Witness(Witnessed::Cost(Cost {
+        task: Id("task-9".to_owned()),
+        meter: minutes,
+        amount: Amount(1),
+    }));
+
+    let stranger = by(&mut world, "di", cost.clone());
+    let recorder = by(&mut world, "cy", cost);
+
+    assert_eq!(stranger, Ok(Err(refusal("no_power"))));
+    assert_eq!(recorder, Ok(Err(refusal("no_such_fact"))));
+}
+
+/// A custodian records a cost only as the seat it holds the task as: a cost made as another seat
+/// its principal attends counts no custody, at an agent's seat or at a seat that parties hold.
+///
+/// Scenario: bo registers `agent/bo` and `agent/bo-2`, and `agent/bo` binds `review/space`. ana
+/// sends `x` to `agent/bo` and `y` to `review/space`, and bo takes each as `agent/bo`. bo records
+/// a cost of 2 on `money` on each, as `agent/bo-2` and then as `agent/bo` (§1.5: a cost is recorded
+/// acting as the seat its author held the task as; §4.4).
+///
+/// Expected behavior:
+/// - each cost made as `agent/bo-2` is refused `no_power`;
+/// - each cost made as `agent/bo` is admitted.
+#[test]
+fn a_cost_counts_only_the_custody_held_as_the_seat_it_is_made_as() {
+    let mut world = World::new(&["ana", "bo"], &["bo"]);
+    world.must(
+        "bo",
+        None,
+        Stated::Take(Taking::Seat(Take {
+            seat: seat("agent", "bo-2"),
+            incarnation: None,
+        })),
+    );
+    for to in [seat("agent", "bo"), seat("review", "space")] {
+        world.must(
+            "ana",
+            Some(seat("agent", "ana")),
+            Stated::Send(send(&to, Vec::new())),
+        );
+    }
+    let tasks = [one(), Id("task-2".to_owned())];
+    for task in &tasks {
+        world.must(
+            "bo",
+            Some(seat("agent", "bo")),
+            Stated::Take(Taking::Task(task.clone())),
+        );
+    }
+    let cost = |task: &Id| {
+        Stated::Witness(Witnessed::Cost(Cost {
+            task: task.clone(),
+            meter: Meter(name("money")),
+            amount: Amount(2),
+        }))
+    };
+
+    let other: Vec<_> = tasks
+        .iter()
+        .map(|task| world.act("bo", Some(seat("agent", "bo-2")), cost(task)))
+        .collect();
+    let own: Vec<_> = tasks
+        .iter()
+        .map(|task| {
+            world
+                .act("bo", Some(seat("agent", "bo")), cost(task))
+                .map(|came| came.is_ok())
+        })
+        .collect();
+
+    assert_eq!(
+        other,
+        [Ok(Err(refusal("no_power"))), Ok(Err(refusal("no_power")))]
+    );
+    assert_eq!(own, [Ok(true), Ok(true)]);
 }
 
 /// A cost that passes a budget above its task carries that task in the verdict, whose overrun

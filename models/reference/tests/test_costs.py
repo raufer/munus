@@ -106,3 +106,35 @@ def test_a_former_custodian_records_its_cost_only_while_it_attends_that_seat():
     reg = next(i for i, b in w.bindings.items() if b["holder"] == "bo")
     w = (lambda _w: S.release(_w, "bo", reg, as_seat=hold_seat(_w, reg)))(w)
     assert code(S.witness, w, "bo", seat_of(w, "bo", t), t, meter="tokens", amount=3) == "not_holder"   # §8.1: the seat acted as is decided first
+
+
+# ---- a custodian records a cost only as the seat it held the custody as (§1.5, §4.4) ----
+def test_a_custodian_records_a_cost_as_the_seat_it_held_the_task_as_and_not_as_its_other_seat():
+    """A principal that holds a task as one of its agent's seats records a cost on it as that seat; made as another
+    seat it attends, the cost is no custodian's, and the principal has no power over the meter.
+
+    Scenario: lu registers `agent/lu` and `agent/lu-2`, and binds `desk/front`, a seat that parties hold, as
+    `agent/lu`. ana sends one task to `agent/lu`, which lu's runtime takes, and one to `desk/front`, which lu takes as
+    `agent/lu`. lu records a cost of 2 on `money` on each task, as `agent/lu-2` and then as `agent/lu` (§1.5: a cost is
+    recorded acting as the seat its author held the task as; §4.4: the custody is held as the seat the take was made
+    as).
+
+    Expected behavior:
+    - each cost made as `agent/lu-2` is refused `no_power`;
+    - each cost made as `agent/lu` is admitted, by its custodian.
+    """
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w = S.rule(w, "owner", "role", "desk", eligible="any")
+    LU, LU2 = ("agent", "lu"), ("agent", "lu-2")
+    for p, k in (("ana", "ana"), ("lu", "lu"), ("lu", "lu-2")):
+        w, _ = H.take(w, p, "agent", k)
+    w, _ = S.take(w, "lu", "desk", "front", as_seat=LU)
+    w, own = T.send(w, "ana", ANA, LU, "at its own seat")
+    w, front = T.send(w, "ana", ANA, ("desk", "front"), "at the desk")
+    w, _ = S.take(T.take_task(w, "lu", own, via="agent"), "lu", front, as_seat=LU)
+    assert [code(S.witness, w, "lu", LU2, t, meter="money", amount=2) for t in (own, front)] == ["no_power"] * 2
+    for t in (own, front):
+        w = S.witness(w, "lu", LU, t, meter="money", amount=2)
+        assert stated(w.entries[-1])["by"] == "custodian"
+    assert check(w) == []
