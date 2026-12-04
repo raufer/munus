@@ -13,7 +13,7 @@ use munus_kernel::shape::ledger::{Fact, Time};
 use munus_kernel::shape::machine::{Refusal, Values};
 use munus_kernel::shape::parties::Author;
 use munus_kernel::shape::rules::{
-    Bound, Clause, Effect, Gate, Layer, Line, Modal, Reads, RolloutState,
+    Bound, Clause, Effect, Gate, Installation, Layer, Line, Modal, Reads, RolloutState, Scope,
 };
 
 use crate::saying::acts::{AGENTS, by, refusal};
@@ -74,7 +74,8 @@ fn clauses(world: &World) -> Vec<Clause> {
 /// - it is admitted; its entry is by the owner with no seat, says `limit` and, as `lines`, the two
 ///   lines in the order named, and names no fact;
 /// - its facts are two clauses of the charter, `unattended` gating on the cap and `gated`
-///   refusing, each reading a count of 1, and the space holds both.
+///   refusing, each reading a count of 1, and the space holds both;
+/// - the installation's scope holds none of them: a clause is found by its scope and its name.
 #[test]
 fn the_owner_s_limit_puts_one_clause_of_the_charter_for_each_line_and_names_no_fact() {
     let mut world = World::new(&AGENTS, &[]);
@@ -130,6 +131,11 @@ fn the_owner_s_limit_puts_one_clause_of_the_charter_for_each_line_and_names_no_f
         ]
     );
     assert_eq!(clauses(&world), [gated, unattended]);
+    let installation = Scope::Installation(Installation(name("plane")));
+    assert_eq!(
+        munus_kernel::ledger::state::clauses(&world.state, &installation).count(),
+        0
+    );
 }
 
 /// An owner's line replaces the grammar's for the acts after it, and may widen it.
