@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # An attribute that compiles what it stands on for the tests alone, in any of
 # the ways it may be written: `#[cfg(test)]`, spaced as `#[cfg( test )]`, or
-# within a condition, as `#[cfg(all(test, feature = "x"))]`. It reads the name
-# `test` itself, not a string that holds it (`feature = "test-utils"`), and not
-# one under a `not`, which leaves the tests out (`#[cfg(not(any(test, miri)))]`).
-# `TEST-028-unit`, `TEST-002` and the tree's pin of unit test modules know a
-# unit test by it.
+# within a condition, as `#[cfg(all(test, feature = "x"))]`; or the same as an
+# inner attribute, `#![cfg(test)]`, which compiles the file or the module that
+# holds it for the tests alone. It reads the name `test` itself, not a string
+# that holds it (`feature = "test-utils"`), and not one under a `not`, which
+# leaves the tests out (`#[cfg(not(any(test, miri)))]`). `in-a-unit-test` and
+# the tree's pin of unit test modules know a unit test by it.
 id: cfg-test
 language: Rust
 rule:
-  kind: attribute_item
+  any:
+    - kind: attribute_item
+    - kind: inner_attribute_item
   has:
     kind: attribute
     all:

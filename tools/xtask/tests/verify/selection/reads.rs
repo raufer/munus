@@ -253,7 +253,9 @@ fn the_rules_find_each_read_of_the_tree_s_crates_outside_their_folders() {
 }
 
 /// Each unit test module of its own file in the tree is one whose file the
-/// rule of `TEST-028` for such files reads, by its name.
+/// rule of `TEST-028` for such files reads, by its name. A file that marks
+/// itself `#![cfg(test)]` needs no such name: `in-a-unit-test` holds all of
+/// it, whatever its name.
 ///
 /// Scenario: the sources of the tree's crates, as the tree holds them,
 /// scanned by ast-grep for each module that a `cfg` for the tests alone

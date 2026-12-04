@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# A name of the file system, the network, another process or the environment,
+# by which `TEST-002` knows a unit test that does input or output: a path into
+# `std` or `tokio`'s `fs`, `net`, `process` or `env`, in code, in a `use` that
+# lists them, or among a macro's arguments, where it is tokens; and such a
+# module named bare, as a unit test names one that `use super::*` or
+# `use super::fs` brings from the module above it. The macro `env!`, named so or
+# as `std::env!`, reads the build's environment, not the machine's, and is no
+# such name. It reads names, not what they resolve to: a function brought in
+# bare (`use std::fs::read_to_string`) is not seen.
+id: names-the-machine
+language: Rust
+rule:
+  any:
+    - kind: scoped_identifier
+      regex: ^(::)?(std|tokio)::(fs|net|process|env)\b
+      not: { precedes: { regex: '^!$' } }
+    - kind: scoped_identifier
+      regex: '^(fs|net|process|env)::'
+    - kind: use_declaration
+      regex: \b(std|tokio)::\{[^}]*\b(fs|net|process|env)\b
+    - kind: use_declaration
+      regex: \bsuper::(\{[^}]*\b)?(fs|net|process|env)\b
+    - kind: macro_invocation
+      regex: '\b(std|tokio)::((fs|net|process)\b|env\b\s*[^!\s])|(^|[^:\w])(fs|net|process|env)::'

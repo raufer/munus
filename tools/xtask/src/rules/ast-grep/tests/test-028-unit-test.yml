@@ -3,6 +3,16 @@
 id: TEST-028-unit
 valid:
   - |
+    #[cfg_attr(unix, path = "sys/unix.rs")]
+    mod sys;
+  - |
+    #[cfg_attr(test, allow(dead_code))]
+    fn up(path: &Path) -> Option<&Path> { path.parent() }
+  - |
+    #![cfg(not(test))]
+
+    fn up(path: &Path) -> Option<&Path> { path.parent() }
+  - |
     #[cfg(test)]
     const MAP: &str = std::include_str!("../../../../crates/map.toml");
   - |
@@ -37,6 +47,22 @@ valid:
     #[path = "sys/unix.rs"]
     mod unix;
 invalid:
+  - |
+    #![cfg(test)]
+
+    const HUB: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../models/AGENTS.md"));
+  - |
+    #[cfg_attr(test, path = "../../../../docs/x.rs")]
+    mod x;
+  - |
+    #[cfg_attr(not(miri), test)]
+    fn root() { assert!(Path::new(env!("CARGO_MANIFEST_DIR")).parent().is_some()); }
+  - |
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn root() { assert!(here().ancestors().nth(5).is_some()); }
+    }
   - |
     #[cfg(test)]
     const HUB: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../models/AGENTS.md"));

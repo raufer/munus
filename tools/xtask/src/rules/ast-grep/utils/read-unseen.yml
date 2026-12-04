@@ -14,9 +14,12 @@
 #   arguments, where the scan reads no join: in `concat!`, in an include's
 #   path, in an assertion; the one join it reads is a call;
 # - any `parent` or `ancestors` called on a path, or a path's own called or
-#   named as a function (`Path::parent`, `<Path>::parent`), and `Path` or
-#   `PathBuf` given another name (`use … as`, `type`), by which its `parent`
-#   is not seen.
+#   named as a function (`Path::parent`, `<Path>::parent`), in code or inside a
+#   macro's arguments (`assert!(root.ancestors().nth(5)…)`), where they are
+#   tokens, and a field named `parent` is no call; and `Path` or `PathBuf` given another name (`use … as`, `type`), by
+#   which its `parent` is not seen;
+# - a module's `path` that a `cfg_attr` gives (`#[cfg_attr(test, path = "…")]`),
+#   which the scan does not read.
 id: read-unseen
 language: Rust
 utils:
@@ -63,6 +66,19 @@ rule:
       all:
         - has: { field: path, regex: '(^|::|<\s*)(Path|PathBuf)(\s*>|\s+as\b.*>|$)' }
         - has: { field: name, regex: ^(parent|ancestors)$ }
+    - kind: identifier
+      regex: ^(parent|ancestors)$
+      inside: { kind: token_tree }
+      any:
+        - follows: { regex: '^\.$' }
+          precedes: { kind: token_tree, regex: '^\(' }
+        - follows: { regex: '^::$' }
+    - matches: text
+      follows: { regex: '^=$', follows: { kind: identifier, regex: ^path$ } }
+      inside:
+        kind: token_tree
+        stopBy: end
+        inside: { kind: attribute, has: { kind: identifier, regex: ^cfg_attr$ } }
     - kind: use_as_clause
       has: { field: path, regex: '(^|::)(Path|PathBuf)$' }
     - kind: type_item

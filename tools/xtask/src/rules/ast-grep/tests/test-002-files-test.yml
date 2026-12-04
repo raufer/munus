@@ -3,6 +3,10 @@
 id: TEST-002-files
 valid:
   - |
+    fn spec() -> PathBuf {
+        Path::new(std::env!("CARGO_MANIFEST_DIR")).join("../../spec")
+    }
+  - |
     use std::path::Path;
 
     #[test]
@@ -10,6 +14,13 @@ valid:
         assert_eq!(Path::new("/r").join("a"), Path::new("/r/a"));
     }
 invalid:
+  - |
+    use super::*;
+
+    #[test]
+    fn writes_a_page() {
+        fs::write("page.md", "x").unwrap();
+    }
   - |
     #[test]
     fn reads_a_page() {

@@ -3,6 +3,18 @@
 id: TEST-002
 valid:
   - |
+    #[cfg(test)]
+    mod tests {
+        fn spec() -> PathBuf {
+            Path::new(std::env!("CARGO_MANIFEST_DIR")).join("../../spec")
+        }
+
+        #[test]
+        fn names_its_crate() {
+            assert_eq!(std::env!("CARGO_PKG_NAME"), "x");
+        }
+    }
+  - |
     #[cfg(not(any(test, miri)))]
     mod real {
         fn page() -> String { std::fs::read_to_string("page.md").unwrap() }
@@ -25,6 +37,32 @@ valid:
         }
     }
 invalid:
+  - |
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn reads_a_page() {
+            assert!(fs::read_to_string("page.md").is_ok());
+        }
+    }
+  - |
+    #[cfg(test)]
+    mod tests {
+        use super::fs;
+    }
+  - |
+    #![cfg(test)]
+
+    fn page() -> String {
+        std::fs::read_to_string("page.md").unwrap()
+    }
+  - |
+    #[cfg_attr(not(miri), test)]
+    fn reads_a_page() {
+        assert!(std::fs::read_to_string("page.md").is_ok());
+    }
   - |
     #[cfg(all(test, unix))]
     mod tests {

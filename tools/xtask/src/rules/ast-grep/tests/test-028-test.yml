@@ -3,6 +3,10 @@
 id: TEST-028
 valid:
   - |
+    fn sourced() {
+        assert_eq!(task::envelope(&found).source.parent, Some(id("task-1")));
+    }
+  - |
     fn floor() -> PathBuf {
         Path::new(std::env!("CARGO_MANIFEST_DIR")).join("../../spec/passed.txt")
     }
@@ -60,6 +64,14 @@ valid:
         Run `cargo run --example schemas`: // a comment of the code \
         /// and a doc";
 invalid:
+  - |
+    fn page() {
+        assert!(std::fs::read_to_string(root().ancestors().nth(5).unwrap().join("docs/AGENTS.md")).is_ok());
+    }
+  - |
+    fn up() {
+        assert!(Some(Path::new(env!("CARGO_MANIFEST_DIR"))).and_then(Path::parent).is_some());
+    }
   - |
     fn spec() -> PathBuf {
         PathBuf::from(std::concat!(".", "./spec"))
