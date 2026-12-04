@@ -10,6 +10,7 @@ use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::cost::Cost;
 use munus_kernel::saying::parent::Said;
 use munus_kernel::saying::task;
+use munus_kernel::seats::take::Take;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Time};
 use munus_kernel::shape::machine::Reaction;
@@ -244,6 +245,71 @@ fn a_cost_on_an_id_that_names_nothing_is_no_such_fact_only_for_a_recorder() {
 
     assert_eq!(stranger, Ok(Err(refusal("no_power"))));
     assert_eq!(recorder, Ok(Err(refusal("no_such_fact"))));
+}
+
+/// A custodian records a cost only as the seat it holds the task as: a cost made as another seat
+/// its principal attends counts no custody, at an agent's seat or at a seat that parties hold.
+///
+/// Scenario: bo registers `agent/bo` and `agent/bo-2`, and `agent/bo` binds `review/space`. ana
+/// sends `x` to `agent/bo` and `y` to `review/space`, and bo takes each as `agent/bo`. bo records
+/// a cost of 2 on `money` on each, as `agent/bo-2` and then as `agent/bo` (§1.5: a cost is recorded
+/// acting as the seat its author held the task as; §4.4).
+///
+/// Expected behavior:
+/// - each cost made as `agent/bo-2` is refused `no_power`;
+/// - each cost made as `agent/bo` is admitted.
+#[test]
+fn a_cost_counts_only_the_custody_held_as_the_seat_it_is_made_as() {
+    let mut world = World::new(&["ana", "bo"], &["bo"]);
+    world.must(
+        "bo",
+        None,
+        Stated::Take(Taking::Seat(Take {
+            seat: seat("agent", "bo-2"),
+            incarnation: None,
+        })),
+    );
+    for to in [seat("agent", "bo"), seat("review", "space")] {
+        world.must(
+            "ana",
+            Some(seat("agent", "ana")),
+            Stated::Send(send(&to, Vec::new())),
+        );
+    }
+    let tasks = [one(), Id("task-2".to_owned())];
+    for task in &tasks {
+        world.must(
+            "bo",
+            Some(seat("agent", "bo")),
+            Stated::Take(Taking::Task(task.clone())),
+        );
+    }
+    let cost = |task: &Id| {
+        Stated::Witness(Witnessed::Cost(Cost {
+            task: task.clone(),
+            meter: Meter(name("money")),
+            amount: Amount(2),
+        }))
+    };
+
+    let other: Vec<_> = tasks
+        .iter()
+        .map(|task| world.act("bo", Some(seat("agent", "bo-2")), cost(task)))
+        .collect();
+    let own: Vec<_> = tasks
+        .iter()
+        .map(|task| {
+            world
+                .act("bo", Some(seat("agent", "bo")), cost(task))
+                .map(|came| came.is_ok())
+        })
+        .collect();
+
+    assert_eq!(
+        other,
+        [Ok(Err(refusal("no_power"))), Ok(Err(refusal("no_power")))]
+    );
+    assert_eq!(own, [Ok(true), Ok(true)]);
 }
 
 /// A cost that passes a budget above its task carries that task in the verdict, whose overrun

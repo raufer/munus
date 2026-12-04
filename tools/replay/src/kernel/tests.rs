@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Where the driver stops a vector because the text forbids what the model does, and which acts
-//! apply what falls due on their chain themselves.
+//! Where the driver stops a vector because the kernel has not built the text's order, where it
+//! decides an act the model refuses, and which acts apply what falls due on their chain themselves.
 
 use kernel::admit::Admit;
 use serde_json::{Map, Value, json};
@@ -38,19 +38,18 @@ fn bound() -> Kernel {
     )
 }
 
-/// An `attend` made as a seat that parties hold stops the vector, in words that name the clause,
-/// and one made as an agent's seat goes to admission.
+/// An `attend` made as a seat that parties hold goes to admission, which refuses it, as the model
+/// does; one made as an agent's seat goes there too.
 ///
 /// Scenario: ana, who attends `agent/ana` and through it holds `review/space`, attends her turn
-/// `u` as `review/space`, and then as `agent/ana` (§2, §4.6). The text has a principal act only as
-/// a seat it attends, where the model searches for the agent's seat whose turn it is.
+/// `u` as `review/space`, and then as `agent/ana` (§2, §4.6: a principal acts only as a seat it
+/// attends).
 ///
 /// Expected behavior:
-/// - as `review/space`, the driver gives no verdict and says the act is not built, naming §2:
-///   the text refuses it and the model makes it as her agent's seat;
+/// - as `review/space`, admission refuses it `not_holder`;
 /// - as `agent/ana`, admission refuses it `no_such_turn`, since she pulled no turn `u`.
 #[test]
-fn an_attend_made_as_a_seat_that_parties_hold_stops_the_vector_and_as_an_agent_s_goes_on() {
+fn an_attend_made_as_a_seat_that_parties_hold_is_refused_and_as_an_agent_s_goes_on() {
     let space = bound();
     let attend = |made_as: &str| -> Map<String, Value> {
         json!({"do": "act", "act": "attend", "by": "ana", "as": made_as, "turn": "u"})
@@ -59,25 +58,26 @@ fn an_attend_made_as_a_seat_that_parties_hold_stops_the_vector_and_as_an_agent_s
             .unwrap_or_default()
     };
 
-    let as_review = verdict::<Admit>(&space, &attend("review/space"));
-    let as_agent = verdict::<Admit>(&space, &attend("agent/ana"));
+    let refused: Vec<_> = ["review/space", "agent/ana"]
+        .into_iter()
+        .map(|made_as| code(verdict::<Admit>(&space, &attend(made_as))))
+        .collect();
 
     assert_eq!(
-        as_review.map(|built| match built {
-            Built::NotBuilt(what) => what,
-            Built::Answered(_) => String::new(),
-        }),
-        Ok(
-            "act attend: an `attend` made as a seat that parties hold, where the text refuses it \
-             and the model makes it as the agent's seat whose turn it is (§2)"
-                .to_owned()
-        )
+        refused,
+        [
+            Some("not_holder".to_owned()),
+            Some("no_such_turn".to_owned())
+        ]
     );
-    let refused = match as_agent {
+}
+
+/// The code of the refusal admission gives `decided`, where it gives one.
+fn code<H, F>(decided: Result<Built<(kernel::shape::ask::Verdict, H)>, F>) -> Option<String> {
+    match decided {
         Ok(Built::Answered((decided, _))) => decided.act.err().map(|refusal| refusal.code.0),
         Ok(Built::NotBuilt(_)) | Err(_) => None,
-    };
-    assert_eq!(refused, Some("no_such_turn".to_owned()));
+    }
 }
 
 /// A send's `turn` is spelled as what it said: `none` as `turn: none`, any other name as that
@@ -303,36 +303,25 @@ fn refuse(who: &str, made_as: &str) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
-/// An act on a task at another agent's seat its principal attends, made as the seat it names,
-/// stops the vector, in words that name §2.
+/// An act on a task at another agent's seat its principal attends, made as the seat it names, goes
+/// to admission, which refuses it, as the model does: the seat it is made as neither holds the
+/// task nor binds its seat.
 ///
 /// Scenario: ana attends `agent/ana` and `agent/an2`; bo sent `x` to `agent/an2`; ana refuses the
-/// task as `agent/ana` (§2, §4.5).
+/// task as `agent/ana` (§2, §4.4, §4.5).
 ///
 /// Expected behavior:
-/// - the driver gives no verdict and says the act is not built: the text refuses it, and the model
-///   makes it as the task's seat.
+/// - admission refuses it `not_custodian`.
 #[test]
-fn an_act_on_a_task_at_another_seat_of_its_principal_stops_the_vector() {
+fn an_act_on_a_task_at_another_seat_of_its_principal_is_refused_not_custodian() {
     let space = two_seats();
 
-    let elsewhere = verdict::<Admit>(&space, &refuse("ana", "agent/ana"));
+    let elsewhere = code(verdict::<Admit>(&space, &refuse("ana", "agent/ana")));
 
-    assert_eq!(
-        elsewhere.map(|built| match built {
-            Built::NotBuilt(what) => what,
-            Built::Answered(_) => String::new(),
-        }),
-        Ok(
-            "act refuse: an act on a task at another agent's seat its principal attends, made as \
-             the seat it names, where the text refuses it and the model makes it as the task's \
-             seat (§2)"
-                .to_owned()
-        )
-    );
+    assert_eq!(elsewhere, Some("not_custodian".to_owned()));
 }
 
-/// The same act made as the task's own seat is not stopped: admission admits it.
+/// The same act made as the task's own seat is admitted.
 ///
 /// Scenario: ana attends `agent/ana` and `agent/an2`; bo sent `x` to `agent/an2`; ana refuses the
 /// task as `agent/an2` (§2, §4.5).
@@ -340,7 +329,7 @@ fn an_act_on_a_task_at_another_seat_of_its_principal_stops_the_vector() {
 /// Expected behavior:
 /// - the driver gives a verdict, and the refusal is admitted.
 #[test]
-fn an_act_on_a_task_made_as_its_own_seat_is_not_stopped() {
+fn an_act_on_a_task_made_as_its_own_seat_is_admitted() {
     let space = two_seats();
 
     let own = verdict::<Admit>(&space, &refuse("ana", "agent/an2"));
@@ -361,15 +350,11 @@ fn an_act_on_a_task_made_as_its_own_seat_is_not_stopped() {
 /// Expected behavior:
 /// - the driver gives a verdict, and the act is refused `not_custodian`, as the model refuses it.
 #[test]
-fn an_act_on_a_task_at_a_seat_its_principal_does_not_attend_is_refused_and_not_stopped() {
+fn an_act_on_a_task_at_a_seat_its_principal_does_not_attend_is_refused_not_custodian() {
     let space = two_seats();
 
-    let stranger = verdict::<Admit>(&space, &refuse("cy", "agent/cy"));
+    let refused = code(verdict::<Admit>(&space, &refuse("cy", "agent/cy")));
 
-    let refused = match stranger {
-        Ok(Built::Answered((decided, _))) => decided.act.err().map(|refusal| refusal.code.0),
-        Ok(Built::NotBuilt(_)) | Err(_) => None,
-    };
     assert_eq!(refused, Some("not_custodian".to_owned()));
 }
 

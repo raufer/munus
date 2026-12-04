@@ -84,6 +84,72 @@ fn an_approval_is_refused_not_distinct_then_no_power_then_closed() {
     );
 }
 
+/// An approval of a gated act that has ended tells one that may not see the act only that, and
+/// tells its witness the act has closed, whether it ended before the approval or on its way.
+///
+/// Scenario: the gated act `gated-1`, ana's send to bo, waits on an approval that names no
+/// witness, so the scope's owner stands in; it has ended at its expiry, then it expires at 0, the
+/// instant of the approval. ana, its author, bo and the owner approve it (§5: only the act's author
+/// and its witnesses may see it; §8.1: whose before what state, what falls due on the way first).
+///
+/// Expected behavior:
+/// - of the act that has ended, ana's approval is refused `not_distinct`, bo's `no_power` and the
+///   owner's `closed`, each whole;
+/// - of the act that expires on the way, bo's is refused `no_power` and the owner's `closed`, each
+///   after the act's end.
+#[test]
+fn an_approval_of_an_act_that_has_ended_tells_whose_before_closed() {
+    let expiring = || {
+        let mut expiring = waiting();
+        expiring.expires = Time(0);
+        expiring
+    };
+    let ended = || {
+        let held = expiring();
+        Gated::Ended(Ended {
+            id: held.id,
+            act: held.act,
+            author: held.author,
+            digest: held.digest,
+            waits: held.waits,
+            expires: held.expires,
+            admitted: held.admitted,
+            opens: held.opens,
+            ended: Time(0),
+            ending: Ending::Expired,
+        })
+    };
+    let decide = |who: &str, at: Option<_>, gated: Gated| {
+        converse::<Admit>(&approval(who, at), &approving(gated, 0)).0
+    };
+    let code = |who: &str, at: Option<_>| {
+        decide(who, at, Gated::Waiting(expiring())).map(|verdict| {
+            (
+                verdict.due.len(),
+                verdict.act.map_err(|refusal| refusal.code),
+            )
+        })
+    };
+
+    assert_eq!(
+        decide("ana", Some(seat("agent", "ana")), ended()),
+        Ok(refused_whole("not_distinct", None))
+    );
+    assert_eq!(
+        decide("bo", Some(seat("agent", "bo")), ended()),
+        Ok(refused_whole("no_power", None))
+    );
+    assert_eq!(
+        decide("owner", None, ended()),
+        Ok(refused_whole("closed", None))
+    );
+    assert_eq!(
+        code("bo", Some(seat("agent", "bo"))),
+        Ok((1, Err(name("no_power"))))
+    );
+    assert_eq!(code("owner", None), Ok((1, Err(name("closed")))));
+}
+
 /// The scope's owner never approves an act the scope's owner authored: its witness is the act's
 /// author's principal.
 ///
