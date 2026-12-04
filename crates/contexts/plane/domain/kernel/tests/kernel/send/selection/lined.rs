@@ -5,7 +5,7 @@ use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::saying::on::Report;
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ledger::Fact;
-use munus_kernel::shape::saying::{Counted, Ending, Line, Set};
+use munus_kernel::shape::saying::{ClosingRule, Counted, Ending, Set};
 use munus_kernel::shape::seats::Seat;
 
 use super::{id, seats, selected};
@@ -28,10 +28,18 @@ use crate::talk::{principal, seat};
 #[test]
 fn a_line_over_a_selection_is_held_to_its_size() {
     let cases = [
-        (vec!["bo"], Line::One, Some("line_over_one_copy")),
-        (vec!["bo", "cy"], Line::KOfN(3), Some("line_past_copies")),
-        (vec!["bo", "cy"], Line::KOfN(0), Some("line_below_one")),
-        (vec!["bo", "cy"], Line::KOfN(2), None),
+        (vec!["bo"], ClosingRule::One, Some("line_over_one_copy")),
+        (
+            vec!["bo", "cy"],
+            ClosingRule::KOfN(3),
+            Some("line_past_copies"),
+        ),
+        (
+            vec!["bo", "cy"],
+            ClosingRule::KOfN(0),
+            Some("line_below_one"),
+        ),
+        (vec!["bo", "cy"], ClosingRule::KOfN(2), None),
     ];
     for (points, line, code) in cases {
         let mut world = World::new(&AGENTS, &[]);
@@ -76,7 +84,7 @@ fn a_line_over_a_selection_counts_each_address_apart_so_one_principal_completing
     world.must(
         "ana",
         Some(seat("agent", "ana")),
-        selected(&[k1.clone(), k2.clone()], Some(Line::All), 0, None),
+        selected(&[k1.clone(), k2.clone()], Some(ClosingRule::All), 0, None),
     );
     let opened = set(&world);
     let completes = |world: &mut World, at: &Seat, copy: &str| {
@@ -134,7 +142,7 @@ fn a_set_over_a_selection_counts_an_address_once_however_often_its_copy_s_ending
     world.must(
         "ana",
         Some(seat("agent", "ana")),
-        selected(&seats(&["bo", "cy"]), Some(Line::All), 0, None),
+        selected(&seats(&["bo", "cy"]), Some(ClosingRule::All), 0, None),
     );
     world.must(
         "bo",

@@ -15,7 +15,7 @@ use crate::saying::parent::Said;
 use crate::saying::send::DEADLINE;
 use crate::shape::ledger::{Amount, Digest, Id, Meter, Name, Time};
 use crate::shape::parties::Principal;
-use crate::shape::saying::{Asked, Counted, Line, Of, Open, Rest, Set, SetDefault, Tally};
+use crate::shape::saying::{Asked, ClosingRule, Counted, Of, Open, Rest, Set, SetDefault, Tally};
 use crate::shape::seats::Seat;
 
 /// An `ask` (§4.7, §7): the seat it is `to`, the digest of its content, its expected set and its
@@ -33,7 +33,7 @@ pub struct Ask {
     /// The seats its default `escalate` puts it to, in their order.
     pub escalation: Vec<Member>,
     /// Its line, over the expected set.
-    pub line: Line,
+    pub line: ClosingRule,
     /// The deadline its author stated, where it stated one.
     pub deadline: Option<Time>,
     /// What follows for an act gated after its close, where it expires.
@@ -91,13 +91,17 @@ pub fn seats(members: &[Member]) -> Option<Vec<Seat>> {
 /// below one (`line_below_one`). A line over one member is no line over a single copy: an ask's
 /// line is held to its expected set alone.
 #[must_use]
-pub fn refused(line: Line, members: usize) -> Option<&'static str> {
+pub fn refused(line: ClosingRule, members: usize) -> Option<&'static str> {
     match line {
-        Line::KOfN(k) if usize::try_from(k).unwrap_or(usize::MAX) > members => {
+        ClosingRule::KOfN(k) if usize::try_from(k).unwrap_or(usize::MAX) > members => {
             Some("line_past_copies")
         }
-        Line::KOfN(0) => Some("line_below_one"),
-        Line::KOfN(_) | Line::One | Line::Majority | Line::All | Line::None => None,
+        ClosingRule::KOfN(0) => Some("line_below_one"),
+        ClosingRule::KOfN(_)
+        | ClosingRule::One
+        | ClosingRule::Majority
+        | ClosingRule::All
+        | ClosingRule::None => None,
     }
 }
 

@@ -456,6 +456,7 @@ fn revoke(step: &Map<String, Value>) -> Result<Stated, String> {
 
 mod ask;
 mod gated;
+pub mod line;
 mod send;
 
 pub use gated::gate;

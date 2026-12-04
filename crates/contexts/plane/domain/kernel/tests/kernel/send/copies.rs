@@ -16,7 +16,7 @@ use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{Amount, Digest, Effect, Fact, Id, Meter};
 use munus_kernel::shape::machine::{Receipt, Referred, Refusal, Values};
 use munus_kernel::shape::parties::Capacity;
-use munus_kernel::shape::rules::{Clause, Gate, Layer, Modal, RolloutState};
+use munus_kernel::shape::rules::{self, Clause, Gate, Layer, Modal, Reads, RolloutState};
 use munus_kernel::shape::seats::{Places, Seat};
 use munus_kernel::shape::task::{Stamp, Task};
 use munus_kernel::shape::turn::{Item, Served};
@@ -261,7 +261,8 @@ fn a_send_of_no_copies_a_joined_message_of_copies_and_a_gated_send_of_copies_are
         layer: Layer::Charter,
         modal: Modal::Must,
         rollout: RolloutState::Enforce,
-        gate: Some(Gate::Approval(Vec::new())),
+        reads: Reads::Nothing,
+        effect: rules::Effect::Gate(Gate::Approval(Vec::new())),
     }];
     let gated = by(&mut world, "cy", copied(&review(), 2, 0, None));
 

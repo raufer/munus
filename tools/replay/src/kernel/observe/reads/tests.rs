@@ -22,14 +22,14 @@ fn seat(text: &str) -> Seat {
 /// - its read's `counted` is `[["agent/job/1", "engine"], ["agent/job/2", "engine"]]`.
 #[test]
 fn a_set_over_a_selection_writes_each_address_it_counted_with_its_principal() {
-    use kernel::shape::saying::{Counted, Line, Of, Open, Rest, Set, SetDefault, Tally};
+    use kernel::shape::saying::{ClosingRule, Counted, Of, Open, Rest, Set, SetDefault, Tally};
     let engine = || Principal(Name("engine".to_owned()));
     let set = Set::Open(Open {
         id: Id("set-1".to_owned()),
         root: Id("message-1".to_owned()),
         sender: seat("agent/asker"),
         principal: Principal(Name("asker".to_owned())),
-        line: Line::All,
+        line: ClosingRule::All,
         rest: Rest::Cancel,
         default: SetDefault::Stop,
         deadline: Time(100),
@@ -65,14 +65,16 @@ fn a_set_over_a_selection_writes_each_address_it_counted_with_its_principal() {
 ///   of their names.
 #[test]
 fn an_ask_s_set_writes_its_parent_expected_set_answers_and_count() {
-    use kernel::shape::saying::{Asked, Counted, Line, Of, Open, Rest, Set, SetDefault, Tally};
+    use kernel::shape::saying::{
+        Asked, ClosingRule, Counted, Of, Open, Rest, Set, SetDefault, Tally,
+    };
     let who = |name: &str| Principal(Name(name.to_owned()));
     let set = Set::Open(Open {
         id: Id("set-1".to_owned()),
         root: Id("message-1".to_owned()),
         sender: seat("agent/asker"),
         principal: who("asker"),
-        line: Line::All,
+        line: ClosingRule::All,
         rest: Rest::Cancel,
         default: SetDefault::Stop,
         deadline: Time(100),

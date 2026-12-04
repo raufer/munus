@@ -110,8 +110,8 @@ pub struct Epoch {
     pub number: Generation,
 }
 
-/// A clause: a rule declared at a layer, with its rollout state, and what it makes an act it
-/// matches wait for, where it gates one (§5, §6.1, §6.5).
+/// A clause: a rule declared at a layer, with its rollout state, what it reads of an act it may
+/// match and what it does to one it does match (§5, §6.1, §6.2, §6.5).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Clause {
     /// Its declared name.
@@ -124,17 +124,156 @@ pub struct Clause {
     pub modal: Modal,
     /// Its rollout state in the scope.
     pub rollout: RolloutState,
-    /// What it makes an act it matches wait for, where it gates one (§5, §6.2); none where it
-    /// does not.
-    pub gate: Option<Gate>,
+    /// What it reads of an act it may match.
+    pub reads: Reads,
+    /// What it does to an act it matches, at admission (§6.2).
+    pub effect: Effect,
 }
 
-/// What a clause makes an act it matches wait for (§5, §6.1). Closed.
+/// What a clause reads of an act it may match (§6.2). Closed: the conditions on fields, a claim
+/// of no turn and a count kept for each task join with the pieces that read them.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Reads {
+    /// Nothing: it matches every act it is asked for, as a rule that gates every send of a scope
+    /// does.
+    Nothing,
+    /// A line on the measure its name names.
+    Line(Line),
+}
+
+/// **line**: a threshold on a measure (§6.2), by its bound.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Line {
+    /// Where an act is past it.
+    pub bound: Bound,
+}
+
+/// A line's bound, by the shape of its value (§6.7). Closed.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Bound {
+    /// A count: how deep, how many, how often.
+    Count(u32),
+    /// A count over a rolling window of a length.
+    PerWindow {
+        /// The count.
+        count: u32,
+        /// The window's length.
+        window: Time,
+    },
+    /// A length of time: the window a count reads back over, or a length that ends something
+    /// when the clock reads it.
+    Length(Time),
+    /// A share of a cap.
+    Share(Share),
+}
+
+/// A share of a whole, held exactly as a reduced fraction: `parts` of `of`, `of` never 0 and
+/// `parts` never more than `of` (§6.7). Two shares are equal when their reduced forms are, so 1 of 2
+/// equals 50 of 100.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Share {
+    /// Its parts of the whole, in the reduced form.
+    parts: u64,
+    /// The whole, in the reduced form.
+    of: u64,
+}
+
+/// The most digits a share's decimal spelling may have after its point: ten to that many is
+/// below `u64::MAX`, so the whole it is read as fits.
+pub const SHARE_DIGITS: u32 = 19;
+
+impl Share {
+    /// Returns `parts` of `of`, reduced; none where `of` is 0 or `parts` is more than `of`.
+    #[must_use]
+    pub const fn new(parts: u64, of: u64) -> Option<Self> {
+        if of == 0 || parts > of {
+            return None;
+        }
+        let common = gcd(parts, of);
+        Some(Self {
+            parts: parts / common,
+            of: of / common,
+        })
+    }
+
+    /// Returns the share a decimal spelling states: digits, then a point and at most
+    /// [`SHARE_DIGITS`] digits, or a plain integer; none for any other text and for a value past
+    /// 1. It is read exactly: its digits are the parts, of ten to the number after the point.
+    #[must_use]
+    pub fn decimal(text: &str) -> Option<Self> {
+        let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+        let digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+        if whole.is_empty() || !digits(whole) || !digits(fraction) {
+            return None;
+        }
+        if text.contains('.') && fraction.is_empty() {
+            return None;
+        }
+        let places = u32::try_from(fraction.len()).ok()?;
+        if places > SHARE_DIGITS {
+            return None;
+        }
+        let of = 10_u64.checked_pow(places)?;
+        let whole: u64 = whole.parse().ok()?;
+        let fraction: u64 = if fraction.is_empty() {
+            0
+        } else {
+            fraction.parse().ok()?
+        };
+        let parts = u128::from(whole)
+            .checked_mul(u128::from(of))?
+            .checked_add(u128::from(fraction))?;
+        Self::new(u64::try_from(parts).ok()?, of)
+    }
+
+    /// Returns its parts, in the reduced form.
+    #[must_use]
+    pub const fn parts(self) -> u64 {
+        self.parts
+    }
+
+    /// Returns the whole, in the reduced form.
+    #[must_use]
+    pub const fn of(self) -> u64 {
+        self.of
+    }
+
+    /// Returns whether `count` is more than this share of `cap`: whether `count` × `of` is more
+    /// than `cap` × `parts`, each product made exactly in `u128`, where two `u64`s always fit.
+    #[must_use]
+    pub const fn passed_by(self, count: u64, cap: u64) -> bool {
+        (count as u128) * (self.of as u128) > (cap as u128) * (self.parts as u128)
+    }
+}
+
+/// Returns the greatest common divisor of `a` and `b`, `b` where `a` is 0.
+const fn gcd(mut a: u64, mut b: u64) -> u64 {
+    while a != 0 {
+        let rest = b % a;
+        b = a;
+        a = rest;
+    }
+    b
+}
+
+/// What a clause does to an act it matches, at admission (§6.2). Closed: `log` joins with the first
+/// clause whose effect it is, and a line by the clock has a reaction instead (§8.2).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Effect {
+    /// The act is refused.
+    Refuse,
+    /// The act, or the task it opens, waits.
+    Gate(Gate),
+}
+
+/// What a clause makes an act it matches wait for (§4.5, §5, §6.1). Closed.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Gate {
     /// An approval by any one of the witnesses the clause names, in the order of their names; none
     /// where it names none, and the scope's owner stands in.
     Approval(Vec<Principal>),
+    /// Room under a cap and its principal's share there: the task waits at its address (§4.5).
+    Cap,
 }
 
 /// A clause's rollout state: whether it is off, or in `log`, `warn`, `freeze` or `enforce`,

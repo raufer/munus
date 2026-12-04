@@ -20,7 +20,7 @@ use munus_kernel::shape::task::{Gated, Task, Waiting};
 
 use crate::saying::acts::{AGENTS, bare, by, one, refusal, send, sent, words};
 use crate::saying::world::World;
-use crate::talk::{name, seat, space};
+use crate::talk::{line, name, seat, space};
 
 /// Returns `world` with `task-1` put back as `change` makes it of the task waiting there.
 fn changed(world: &mut World, change: impl FnOnce(Waiting) -> Task) {
@@ -285,7 +285,7 @@ fn a_sender_s_act_as_another_seat_or_under_a_guard_on_messages_is_not_built() {
             "an act on a task made as a seat other than the one it was sent as"
         ))
     );
-    world.lines.push(name("rate"));
+    world.lines.push(line("rate"));
     let amend = Stated::Amend(Amend {
         task: one(),
         deadline: Time(9_999_999),

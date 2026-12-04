@@ -7,7 +7,7 @@ use kernel::acts::Stated;
 use kernel::saying::parent::Said;
 use kernel::saying::send::{Addressed, Closing, Send};
 use kernel::shape::ledger::{Amount, Digest, Meter, Name, Space, Time};
-use kernel::shape::saying::{Line, Rest, SetDefault};
+use kernel::shape::saying::{ClosingRule, Rest, SetDefault};
 use serde_json::{Map, Value};
 
 use super::{beyond, gated, id, seat};
@@ -86,15 +86,15 @@ pub fn closing(step: &Map<String, Value>) -> Result<Option<Closing>, String> {
         };
     };
     let line = match stated {
-        Value::String(word) if word == "one" => Line::One,
-        Value::String(word) if word == "majority" => Line::Majority,
-        Value::String(word) if word == "all" => Line::All,
-        Value::String(word) if word == "none" => Line::None,
+        Value::String(word) if word == "one" => ClosingRule::One,
+        Value::String(word) if word == "majority" => ClosingRule::Majority,
+        Value::String(word) if word == "all" => ClosingRule::All,
+        Value::String(word) if word == "none" => ClosingRule::None,
         Value::Object(form) if form.len() == 1 => form
             .get("k_of_n")
             .and_then(Value::as_u64)
             .and_then(|k| u32::try_from(k).ok())
-            .map(Line::KOfN)
+            .map(ClosingRule::KOfN)
             .ok_or_else(|| format!("the line `{stated}`"))?,
         Value::Null
         | Value::Bool(_)

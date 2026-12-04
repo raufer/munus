@@ -35,6 +35,7 @@ use kernel::ledger;
 use kernel::project::{Read, Seen, Thing};
 use kernel::shape::ledger::{Generation, Id, Meter, Name, Time};
 use kernel::shape::parties::Principal;
+use kernel::shape::rules::Reads;
 use machine::{Admission, Failed, Machine, Setting, Standing};
 use replay::driver::{Built, Driver, Fault, Observation};
 use replay::form::Query;
@@ -278,19 +279,20 @@ fn time(mut space: Space, input: &Map<String, Value>) -> Built<(Space, Observati
     ))
 }
 
-/// The lines that stand in the vector's space: each line the kit's settings leave, and the
-/// window of `repeats`, the one measure the kernel counts over a window, as the replayer's
-/// driver answers it.
+/// The lines that stand in the vector's space: each line a send or an ask meets that the kit's
+/// settings leave, at its bound, as the replayer's driver gives the kernel its clauses, so that
+/// the kit's values have one spelling.
 fn standing(folded: &Kernel) -> Vec<Standing> {
     folded
         .start
-        .lines
-        .iter()
-        .map(|(guard, _)| Standing {
-            guard: Name(guard.clone()),
-            window: (guard == "repeats")
-                .then(|| folded.start.repeats())
-                .flatten(),
+        .clauses()
+        .into_iter()
+        .filter_map(|clause| match clause.reads {
+            Reads::Line(line) => Some(Standing {
+                guard: clause.name,
+                line,
+            }),
+            Reads::Nothing => None,
         })
         .collect()
 }

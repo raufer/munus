@@ -8,7 +8,7 @@ use munus_kernel::shape::act;
 use munus_kernel::shape::ask::{Answers, Asked, Decider, NotBuilt, decide, kind};
 use munus_kernel::shape::ledger::{Digest, Grouped, Id, Measure, Time};
 use munus_kernel::shape::parties::{Attributes, Chain, Credential, Party};
-use munus_kernel::shape::rules::{Clause, Gate, Layer, Modal, RolloutState};
+use munus_kernel::shape::rules::{Clause, Effect, Gate, Layer, Modal, Reads, RolloutState};
 use munus_kernel::shape::seats::{Hold, Seat};
 
 use crate::talk::{line, made, name, principal, registration, scope, seat, sending};
@@ -52,7 +52,8 @@ pub fn gating(witnesses: &[&str]) -> Clause {
         layer: Layer::Charter,
         modal: Modal::Must,
         rollout: RolloutState::Enforce,
-        gate: Some(Gate::Approval(
+        reads: Reads::Nothing,
+        effect: Effect::Gate(Gate::Approval(
             witnesses.iter().map(|who| principal(who)).collect(),
         )),
     }
