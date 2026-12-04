@@ -281,7 +281,7 @@ def witness(w, principal, as_seat, ref=None, meter=None, amount=None, kind=None,
     if meter is not None:                              # §2, §1.5: a cost is recorded acting as a seat attended
         if as_seat is None or not H.acts_as(w, principal, as_seat):
             w.refuse("not_holder", seat=as_seat)
-        return M.record_cost(w, principal, ref, meter, amount)
+        return M.record_cost(w, principal, as_seat, ref, meter, amount)
     if kind is not None and settles is not None:
         return J.override(w, principal, as_seat, kind, digest, settles, reason)
     if kind is not None:

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Waiting, witnessing, serving and reading (specification §5, §6, §8)."""
 from .holds import apply_due
-from .tasks import _binding, _custodian, _open, _void_records, read_again
+from .tasks import _binding, _custodian, _is_custodian, _open, _recorded_as, _void_records, read_again
 from .world import PLANE, Refused
 
 
@@ -69,13 +69,14 @@ def revoke_principal(w, by, principal, since=0):
 
 # ---- custody that moves ----
 def hand_task(w, principal, tid, to_seat, taker):
-    """A custodian hands a task to a successor, which takes it."""
+    """A custodian hands a task to a successor, which takes it. Custody is counted by the seat the transfer is made
+    as, as for any act on the task (§2, §4.4)."""
     w = w.clone()
     t = w.tasks[tid]
     mine = _custodian(t)
-    if not mine or mine["principal"] != principal or to_seat != t["to"] or taker == principal:
+    if not _is_custodian(w, t, mine, principal) or to_seat != t["to"] or taker == principal:
         w.refuse("cannot_hand")
-    w.entry(t["to"], ("transfer", tid, taker))        # §3.3 rule 1: the offer; it moves nothing until it is taken
+    w.entry(_recorded_as(t, principal), ("transfer", tid, taker))        # §3.3 rule 1: the offer; it moves nothing until it is taken
     t.setdefault("offers", set()).add(taker)           # and it makes the one it names eligible to take the task
     return w
 

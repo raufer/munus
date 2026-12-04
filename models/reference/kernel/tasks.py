@@ -102,6 +102,16 @@ def custody_seat(w, t, c):
     return t["to"] if isinstance(holder, str) else holder
 
 
+def _recorded_as(t, principal):
+    """The seat an act of `principal` on the task `t` is recorded as (§2, §4.4): a successor holds the custody as the
+    agent's seat its take named, and acts on the task only as that seat; any other act is recorded at the task's seat,
+    as the agent's seat that holds it where parties hold it (`entry.shape`)."""
+    for x in reversed(t["custody"]):
+        if x["principal"] == principal:
+            return x.get("seat") or t["to"]
+    return t["to"]
+
+
 def _party(w, t, principal, as_seat):
     """§4.3: which of a task's two parties is the seat this act is made as: the sender's seat, or the seat it is
     addressed to (directly, or as an agent's seat that holds it)? By seat, not by principal."""
@@ -759,7 +769,7 @@ def take_task(w, principal, tid, via="door", as_seat=None):
         if b is None:                                  # no place at the task's seat: held as the seat it names,
             seat = as_seat                             # which the surface has checked it attends
             b = _binding(w, principal, as_seat)
-        w.entry(t["to"], ("take", tid, principal))
+        w.entry(seat or t["to"], ("take", tid, principal))   # made as the seat it names, which holds the custody
         t["custody"].append(dict(principal=principal, binding=b["id"], shown=False, taken_on=c["taken_on"], outcome=None,
                                  seat=seat))
         _void_records(w, t, principal)
@@ -832,7 +842,7 @@ def take_on(w, principal, tid):
     if c is None:
         w.refuse("not_custodian", task=tid)           # neither its custodian nor a holder of its seat
     c["taken_on"], t["attended"] = True, True
-    w.entry(t["to"], ("report", tid))
+    w.entry(_recorded_as(t, principal), ("report", tid))
     _acted(w, t, principal)
     work(w, c["binding"])
     return w
@@ -854,18 +864,18 @@ def answer(w, principal, ref, kind="answer", as_seat=None):
     if not t["open"]:                                  # late: recorded as evidence, and counts for nothing
         if principal not in [x["principal"] for x in t["custody"]] and _binding(w, principal, t["to"]) is None:
             w.refuse("not_custodian", task=ref)       # §8.1: of a task its author neither held nor could hold
-        w.entry(t["to"], ("answer", ref, "late"))
+        w.entry(_recorded_as(t, principal), ("answer", ref, "late"))
         (w.sets[t["parent"]]["late"] if t["parent"] else t.setdefault("late", [])).append(principal)
         return w
     c = _custodian(t)
     if not _is_custodian(w, t, c, principal) and (c or _binding(w, principal, t["to"]) is None):
-        w.refuse("not_custodian")                     # §8.1: whose before what state
+        w.refuse("not_custodian", task=ref)           # §8.1: whose before what state, told as of a closed task
     if t.get("gated"):
         w.refuse("gated", line=t["gated"])
     if not _is_custodian(w, t, c, principal):         # an act by a holder on a task handed to it lands the take
         c = _landed(w, t, principal)                  # the take, an entry of its own before the act, as for any act
         c["shown"] = True
-    e = w.entry(t["to"], ("answer", ref, kind))
+    e = w.entry(_recorded_as(t, principal), ("answer", ref, kind))
     _acted(w, t, principal)
     work(w, c["binding"])
     c["outcome"] = "answered"
@@ -910,14 +920,14 @@ def complete(w, principal, tid, as_seat=None):
     if not t["open"]:                                  # the set closed first: recorded, and counts for nothing
         if principal not in [x["principal"] for x in t["custody"]]:
             w.refuse("not_custodian", task=tid)       # §8.1: of a task its author never held
-        w.entry(t["to"], ("complete", tid, "late"))
+        w.entry(_recorded_as(t, principal), ("complete", tid, "late"))
         return w
     c = _landed(w, t, principal)
     if c is None:
         w.refuse("not_custodian", task=tid)           # neither its custodian nor a holder of its seat
     c["outcome"] = "reported"                         # §4.5: a completion report completes, taken on or not
     c["taken_on"] = True
-    w.entry(t["to"], ("complete", tid, "report"))
+    w.entry(_recorded_as(t, principal), ("complete", tid, "report"))
     _acted(w, t, principal)
     work(w, c["binding"])
     _end(w, t, "completed", "report", PLANE)
@@ -933,7 +943,7 @@ def release_task(w, principal, tid):
     t["releases"] = t.get("releases", 0) + 1         # §4.5: counted towards the line of 12, however it is made
     if True:
         c["outcome"] = "released"                      # the task is back at its seat, with the plane
-        w.entry(t["to"], ("release", tid))
+        w.entry(_recorded_as(t, principal), ("release", tid))
         _acted(w, t, principal)
         work(w, c["binding"])
     return w
@@ -956,7 +966,7 @@ def refuse_task(w, principal, tid, reason="declined", via="act"):
             t["custody"].append(dict(principal=principal, binding=b["id"], shown=False, taken_on=False, outcome=None))
         if via == "act":                              # §3.2: an act under the custody is work under its hold
             work(w, (c or t["custody"][-1])["binding"])
-        _end(w, t, "refused", reason, t["to"] if via == "act" else PLANE)   # §8.4: a door's reply is no act
+        _end(w, t, "refused", reason, _recorded_as(t, principal) if via == "act" else PLANE)   # §8.4: a door's reply is no act
     elif via == "act":                                # a door's reply is the plane's; an act that would do nothing is refused
         w.refuse("gated" if whose and t["open"] and t.get("gated") else "not_custodian", task=tid)   # §8.1
     return w

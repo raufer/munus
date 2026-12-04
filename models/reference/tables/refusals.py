@@ -88,8 +88,8 @@ def scan():
 CASE = {                                               # the codes that no sentence ties to a case, and theirs
     "absence_unstated": "no act: a read of a measure grouped by a field that states no `absent`, where an open task "
                         "of the kind lacks the field",
-    "cannot_hand": "a `transfer` by a principal that is not the task's custodian, to another seat, or to its own "
-                   "principal",
+    "cannot_hand": "a `transfer` not made by the task's custodian as the seat it holds the custody as, to another "
+                   "seat, or to its own principal",
     "unknown_effect": "a judged clause whose `reads_for` is none of `gate`, `log` or `objective`",
     "field_required": "a send of a declared kind that leaves out a field the kind requires at its epoch",
 }

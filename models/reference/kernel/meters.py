@@ -182,8 +182,9 @@ def send_under(w, principal, as_seat, to, content, budget, parent=None, clause=N
     return w, ref
 
 
-def record_cost(w, principal, tid, meter, amount):
-    """A cost is a record, by a party that the meter names. It records what happened, so it is never refused for size."""
+def record_cost(w, principal, as_seat, tid, meter, amount):
+    """A cost is a record, by a party that held custody of the task as the seat the cost is made as, or one that the
+    meter names. It records what happened, so it is never refused for size."""
     w = w.clone()
     m = _m(w)
     if meter not in m["declared"]:
@@ -191,13 +192,11 @@ def record_cost(w, principal, tid, meter, amount):
     from .tasks import _custodian
     t = w.tasks.get(tid)
     from .holds import acts_as
-    held = []                                             # §1.5: the party that held custody, acting as the seat it held it at
-    for x in (t["custody"] if t is not None else []):
-        from .tasks import custody_seat
-        seat = custody_seat(w, t, x)
-        if x["principal"] == principal and acts_as(w, principal, seat):
-            held.append(principal)
-    if principal in held:
+    from .tasks import custody_seat
+    held = [x for x in (t["custody"] if t is not None else [])   # §1.5: the party that held custody, acting as the
+            if x["principal"] == principal and custody_seat(w, t, x) == as_seat   # seat it held it as, and no other
+            and acts_as(w, principal, as_seat)]
+    if held:
         by = "custodian"                                  # a party that held custody, for what it spent while it held it
     elif principal in m["declared"][meter]["recorders"]:
         by = "witness"                                    # a party with the power to witness cost in the scope
