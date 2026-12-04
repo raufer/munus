@@ -12,7 +12,9 @@ mod rules;
 use kernel::saying::{set, task};
 use kernel::shape::act::Gated;
 use kernel::shape::ask::{Answers, Kind, Question, kind};
-use kernel::shape::ledger::{Bookmark, Fact, Grouped, Id, Measure, Name, Revision, Space, Time};
+use kernel::shape::ledger::{
+    Bookmark, Fact, Grouped, Id, Measure, Name, Revision, Space, Time, Window,
+};
 use kernel::shape::parties::Attributes;
 use kernel::shape::rules::{Clause, Scope};
 use kernel::shape::saying::Message;
@@ -59,6 +61,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Question::Rules(key) => self.rules(asking, key, known).await?,
             Question::Measure(key) => self.measure(asking, key, known).await?,
             Question::Without(key) => self.without(asking, key, known).await?,
+            Question::Sum(key) => self.summed(asking, key, known).await?,
             Question::Task(id) => {
                 self.by_id::<kind::Task, _>(asking, id, known, |fact| task::of(&fact).cloned())
                     .await?;
@@ -93,7 +96,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             | Question::Authorization(_)
             | Question::Members(_)
             | Question::Grant(_)
-            | Question::Sum(_)
             | Question::Sourced(_)
             | Question::Waiting(_)
             | Question::Budget(_)
@@ -156,6 +158,23 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .counted(asking, measure, group, *now, Some(besides))
             .await?;
         known.put::<kind::Without>(key.clone(), count);
+        Ok(())
+    }
+
+    /// Answers one group of a measure over a window read at a time: the store's sum of what the
+    /// space's steps appended to it in the window (§1.4).
+    async fn summed(
+        &self,
+        asking: &mut Asking<'_>,
+        key: &(Measure, Vec<Grouped>, Window, Time),
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let (measure, group, window, now) = key;
+        let summed = (self.store)
+            .sum(&self.setting.space, measure, group, *window, *now)
+            .await?;
+        asking.pin(summed.era, summed.head)?;
+        known.put::<kind::Sum>(key.clone(), summed.sum);
         Ok(())
     }
 
