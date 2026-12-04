@@ -910,20 +910,6 @@
   }
  },
  {
-  "test": "tests/test_default_guards.py::test_an_owners_limit_on_a_tasks_deadline_is_no_line_of_the_guards[task deadlin]",
-  "status": "recorded",
-  "vectors": {
-   "test_default_guards__test_an_owners_limit_on_a_tasks_deadline_is_no_line_of_the_guards_task_deadlin_": 7
-  }
- },
- {
-  "test": "tests/test_default_guards.py::test_an_owners_limit_on_a_tasks_deadline_is_no_line_of_the_guards[task deadline]",
-  "status": "recorded",
-  "vectors": {
-   "test_default_guards__test_an_owners_limit_on_a_tasks_deadline_is_no_line_of_the_guards_task_deadline_": 7
-  }
- },
- {
   "test": "tests/test_default_guards.py::test_copies_count_once_each_against_the_burst",
   "status": "recorded",
   "vectors": {
