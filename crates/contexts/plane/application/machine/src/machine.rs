@@ -89,16 +89,24 @@ impl Setting {
     }
     // jscpd:ignore-end
 
-    /// The window a measure over live facts is read over: the rolling window of the line of its
-    /// name where that line stands and counts over one, a length or a count over a window, and
-    /// none else.
+    /// The window a measure over live facts is read over: the rolling window of the repeats
+    /// guard's line, a length, where it stands (§6.2: "less than that length before"); none for
+    /// any other measure. A guard that counts over a window of its own adds it with its piece.
     pub(crate) fn window(&self, measure: &Measure) -> Option<Window> {
+        if Guard::named(&measure.name.0) != Some(Guard::Repeats) {
+            return None;
+        }
         self.standing
             .iter()
             .find(|standing| standing.guard == measure.name)
             .and_then(|standing| match standing.line.bound {
-                Bound::Length(window) | Bound::PerWindow { count: _, window } => Some(window),
-                Bound::Count(_) | Bound::Share(_) => None,
+                Bound::Length(window) => Some(window),
+                Bound::PerWindow {
+                    count: _,
+                    window: _,
+                }
+                | Bound::Count(_)
+                | Bound::Share(_) => None,
             })
             .map(Window::Rolling)
     }

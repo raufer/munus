@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The space's setting as the kernel's `Rules` question takes it: each line that stands is one
-//! clause of the grammar, reading the line at its bound.
+//! clause of the grammar, reading the line at its bound; and the window a count is read over.
 
-use kernel::shape::ledger::{Name, Space};
+use kernel::shape::ledger::{Measure, Name, Space, Time, Window};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::{Bound, Clause, Effect, Layer, Line, Modal, Reads, RolloutState, Scope};
 
@@ -43,5 +43,47 @@ fn a_line_on_hops_stands_as_its_one_clause_at_its_bound() {
             reads: Reads::Line(line),
             effect: Effect::Refuse,
         }]
+    );
+}
+
+/// The repeats guard's line is the one window a count is read over; the rate's line, a count over
+/// a window of its own, gives none until the rate is built.
+///
+/// Scenario: a space `work`, owned by `owner`, whose setting holds the repeats guard at a length
+/// of 86,400 seconds and the rate at 30 over 3,600 seconds (§6.2, §6.7); the window of each
+/// measure read.
+///
+/// Expected behavior:
+/// - `repeats` is read over a rolling window of 86,400 seconds;
+/// - `rate` is read over no window.
+#[test]
+fn the_repeats_line_alone_gives_a_count_its_window() {
+    let name = |text: &str| Name(text.to_owned());
+    let setting = Setting {
+        space: Space(name("work")),
+        owner: Principal(name("owner")),
+        standing: vec![
+            Standing {
+                guard: name("repeats"),
+                line: Line {
+                    bound: Bound::Length(Time(86_400)),
+                },
+            },
+            Standing {
+                guard: name("rate"),
+                line: Line {
+                    bound: Bound::PerWindow {
+                        count: 30,
+                        window: Time(3_600),
+                    },
+                },
+            },
+        ],
+    };
+    let window = |measure: &str| setting.window(&Measure { name: name(measure) });
+
+    assert_eq!(
+        (window("repeats"), window("rate")),
+        (Some(Window::Rolling(Time(86_400))), None)
     );
 }
