@@ -90,10 +90,14 @@ registered! {
         /// `MAP-002`.
         Map002 => Entry {
             id: "MAP-002",
-            rule: "Every crate sits in its row's folder, a context's crate in a layer and a tool in `tools/` as the map lists it, its package is `munus-` and its folder's name, the program's `munus` and a tool's its folder's name, and `members` of the root `Cargo.toml` names each once, by its folder.",
+            rule: "Every crate sits in its row's folder, a context's crate in a layer and a tool in `tools/` as the map lists it, its package is `munus-` and its folder's name, the program's `munus` and a tool's its folder's name, and `members` of the root `Cargo.toml` names each once, by its folder; a tool imports only what the map lists for it, and its tests alone what the map lists for them, and a tool with such a list has no example and no bench; no crate of the rows imports a tool.",
             reason: "so that a path says where a crate stands",
             fix: Fix::Said("Move the crate into the folder of its row, context and layer, name its package for that folder, and name the folder once in `members`."),
-            held: &["tools/xtask/src/map/place.rs", "tools/xtask/src/map/judge.rs"],
+            held: &[
+                "tools/xtask/src/map/place.rs",
+                "tools/xtask/src/map/judge.rs",
+                "tools/xtask/src/map/judge/tools.rs",
+            ],
             case: case!("map/map-002-places.txt"),
             shown: None,
         },

@@ -5,7 +5,8 @@
 //! 1. `MAP-004`: a crate that imports nothing has any dependency at all.
 //! 2. `MAP-005`: a crate that imports nothing of the workspace has a
 //!    dependency on a member.
-//! 3. `MAP-002`: a tool imports what the map does not list for it, or a crate
+//! 3. `MAP-002`, in the module `tools`: a tool imports what the map does not list for it, or what it
+//!    lists for the tool's tests alone outside them; or a crate of the rows
 //!    imports a tool.
 //! 4. `MAP-007`: a crate outside a host imports a layer that hosts alone
 //!    import, save the one exception in tests.
@@ -16,19 +17,23 @@
 //!    dependencies too.
 //! 7. `MAP-001`: a crate imports what its row or its layer may not.
 //!
-//! A dependency for tests is judged as a normal one, with two additions: a
-//! context's fakes and suites, and the exception of `MAP-007`. A dependency of
-//! the build script is judged as a normal one. A fake or a suite is a crate of
+//! A dependency for tests is judged as a normal one, with three additions: a
+//! context's fakes and suites, the exception of `MAP-007`, and what a tool's
+//! map lists for its tests alone. A dependency of the build script is judged
+//! as a normal one. A fake or a suite is a crate of
 //! a layer with `test_suffixes`, named with one of them.
 //!
 //! A dependency is matched to a member by its folder, and by its package's
 //! name where its manifest gives a version and no path: to a crate under
 //! `crates/` then, and never to the crate that declares it.
 
+mod tools;
+
 use crate::finding::lints::House;
-use crate::map::place::{self, Place};
+use crate::map::place::Place;
 use crate::map::table::{Imports, Table, joined, quoted};
 use crate::map::workspace::{Dependency, Member, Section, word};
+use tools::tools;
 
 /// The id of an import that the row or the layer does not allow.
 pub const IMPORTS: House = House::Map001;
@@ -104,7 +109,7 @@ pub fn judge(
         });
     }
     for verdict in [
-        tools(table, from, to, verb),
+        tools(table, from, to, dependency.section),
         hosts_alone(table, from, to, dependency),
     ] {
         match verdict {
@@ -202,44 +207,6 @@ const fn verb(section: Section) -> &'static str {
         Section::Tests => "depends in its tests on",
         Section::Build => "depends in its build script on",
     }
-}
-
-/// `MAP-002` for an import of a tool, or a tool's import.
-fn tools(table: &Table, from: &Placed<'_>, to: &Placed<'_>, verb: &str) -> Verdict {
-    let (a, b) = (&from.member.word, &to.member.word);
-    if let Place::Tool(_) = to.place {
-        return Verdict::Breaks(Breach {
-            lint: place::LINT,
-            message: format!(
-                "`{a}` {verb} `{b}`, the tool in `{}`, and nothing imports a tool.",
-                to.member.folder
-            ),
-            fix: format!(
-                "Remove the dependency, and move what both need into a crate that `{a}` may import."
-            ),
-        });
-    }
-    let Place::Tool(tool) = &from.place else {
-        return Verdict::Silent;
-    };
-    let may_import = table
-        .tools
-        .iter()
-        .find(|known| &known.name == tool)
-        .map_or_else(Vec::new, |known| known.may_import.clone());
-    if may_import.contains(b) {
-        return Verdict::Holds;
-    }
-    Verdict::Breaks(Breach {
-        lint: place::LINT,
-        message: format!(
-            "The tool `{a}` {verb} `{b}`, and the tool `{a}` {}.",
-            may(&may_import)
-        ),
-        fix: format!(
-            "Remove the dependency: `[tool.{tool}]` in `crates/map.toml` lists what `{a}` may import."
-        ),
-    })
 }
 
 /// `MAP-007` for an import of a layer that hosts alone import: silent when

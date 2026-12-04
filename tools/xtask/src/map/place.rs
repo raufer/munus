@@ -3,11 +3,13 @@
 //! `crates/<row>` for a row that is one crate, the folder of a layer of a
 //! context, or `tools/<name>` for a tool that the map lists. A folder that is
 //! none of these puts the crate nowhere, and so does a folder whose name is
-//! not its crate's.
+//! not its crate's. A tool whose map lists crates for its tests alone has no
+//! example and no bench: Cargo gives those every dependency of the tests, so
+//! the list would reach them.
 
 use crate::finding::Finding;
 use crate::finding::lints::House;
-use crate::map::table::{Holds, Table, quoted};
+use crate::map::table::{Holds, Table, Tool, quoted};
 use crate::map::workspace::{Member, PUBLISHED, published};
 
 /// The id of a crate that sits in no row, context, layer or tool.
@@ -61,9 +63,9 @@ pub fn locate(table: &Table, member: &Member) -> (Option<Place>, Option<Finding>
     let place = match parts.as_slice() {
         ["tools", tool] => {
             return match table.tools.iter().find(|known| known.name == *tool) {
-                Some(_) => (
+                Some(known) => (
                     Some(Place::Tool((*tool).to_owned())),
-                    named(member, tool, tool),
+                    named(member, tool, tool).or_else(|| programs_beside(member, known)),
                 ),
                 None => (None, Some(unlisted_tool(member, tool))),
             };
@@ -116,6 +118,27 @@ fn named(member: &Member, leaf: &str, wanted: &str) -> Option<Finding> {
             ),
         )
     })
+}
+
+/// The finding when a tool whose map lists crates for its tests alone has an
+/// example or a bench, which Cargo gives those crates too.
+fn programs_beside(member: &Member, tool: &Tool) -> Option<Finding> {
+    let program = member.examples_and_benches.first()?;
+    if tool.tests_may_import.is_empty() {
+        return None;
+    }
+    let (name, tests) = (&tool.name, quoted(&tool.tests_may_import));
+    Some(Finding::new(
+        LINT,
+        &member.manifest,
+        1,
+        &format!(
+            "The tool `{name}` has the {program}, and `[tool.{name}]` in `crates/map.toml` lists {tests} for its tests alone, while Cargo gives an example or a bench every dependency of the tests."
+        ),
+        &format!(
+            "Move the {program} out of `{name}`; or move the tests that need {tests} into a tool of their own with no example and no bench, and take `tests_may_import` out of `[tool.{name}]`."
+        ),
+    ))
 }
 
 fn unlisted_tool(member: &Member, tool: &str) -> Finding {
