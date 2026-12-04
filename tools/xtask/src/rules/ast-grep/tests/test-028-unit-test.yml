@@ -6,6 +6,9 @@ valid:
     #[cfg_attr(unix, path = "sys/unix.rs")]
     mod sys;
   - |
+    #[cfg_attr(not(test), path = "../../../../docs/x.rs")]
+    mod x;
+  - |
     #[cfg_attr(test, allow(dead_code))]
     fn up(path: &Path) -> Option<&Path> { path.parent() }
   - |
@@ -51,6 +54,12 @@ invalid:
     #![cfg(test)]
 
     const HUB: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../models/AGENTS.md"));
+  - |
+    #![cfg(test)]
+
+    use std::path::Path;
+
+    fn root() -> Option<&'static Path> { Path::new(env!("CARGO_MANIFEST_DIR")).parent() }
   - |
     #[cfg_attr(test, path = "../../../../docs/x.rs")]
     mod x;

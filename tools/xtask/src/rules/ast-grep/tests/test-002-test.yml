@@ -55,6 +55,8 @@ invalid:
   - |
     #![cfg(test)]
 
+    use std::path::Path;
+
     fn page() -> String {
         std::fs::read_to_string("page.md").unwrap()
     }

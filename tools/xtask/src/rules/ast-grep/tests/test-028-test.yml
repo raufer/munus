@@ -70,7 +70,7 @@ invalid:
     }
   - |
     fn up() {
-        assert!(Some(Path::new(env!("CARGO_MANIFEST_DIR"))).and_then(Path::parent).is_some());
+        assert!(Some(here()).and_then(Path::parent).is_some());
     }
   - |
     fn spec() -> PathBuf {
