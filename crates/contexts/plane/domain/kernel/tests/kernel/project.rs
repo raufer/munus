@@ -303,7 +303,7 @@ fn lending() -> Answers {
     let team = declare::role(
         name("team"),
         &Declaration {
-            keys: false,
+            keys: Some(false),
             ..declaration()
         },
         principal("owner"),

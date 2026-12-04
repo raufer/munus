@@ -66,7 +66,7 @@ impl World {
     pub fn new(agents: &[&str], reviewers: &[&str]) -> Self {
         let mut world = Self::default();
         let mut review = declaration();
-        review.keys = false;
+        review.keys = Some(false);
         review.places = Some(Places {
             lower: 1,
             upper: Some(2),

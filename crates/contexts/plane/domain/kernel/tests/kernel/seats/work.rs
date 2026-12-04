@@ -139,7 +139,7 @@ fn a_send_names_the_last_work_under_its_capacity_with_its_last_heartbeat() {
 fn bound() -> (World, Id) {
     let mut world = World::default();
     let mut leased = declaration();
-    leased.keys = false;
+    leased.keys = Some(false);
     leased.lease = Some(Lease {
         silence: Time(100),
         breaks: Breaks::Work,

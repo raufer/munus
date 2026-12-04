@@ -159,7 +159,7 @@ fn first_register(take: &Take, principal: &Principal) -> Role {
     declare::role(
         take.seat.role.clone(),
         &Declaration {
-            keys: true,
+            keys: Some(true),
             ..Declaration::default()
         },
         principal.clone(),

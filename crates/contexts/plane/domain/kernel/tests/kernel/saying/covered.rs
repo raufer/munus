@@ -27,7 +27,7 @@ use crate::talk::{declaration, made, name, principal, seat};
 fn prefixed(lease: Option<Lease>) -> (World, Live) {
     let mut world = World::default();
     let mut review = declaration();
-    review.keys = false;
+    review.keys = Some(false);
     review.eligible = Some(Eligible::Any);
     review.matching = Some(Match::Prefix);
     review.lease = lease;

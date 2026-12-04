@@ -12,8 +12,9 @@ use crate::shape::seats::{Eligible, Lands, Lease, Match, OnFull, Places, Role};
 /// a field it leaves to its default.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Declaration {
-    /// Whether its seats are its keys, as `scope: key` says: an agent (§3.1).
-    pub keys: bool,
+    /// Whether its seats are its keys, as `scope: key` says: an agent (§3.1); none where it
+    /// names no scope, which keeps a declared role's as it was.
+    pub keys: Option<bool>,
     /// Who may take it.
     pub eligible: Option<Eligible>,
     /// How many units the holds that cover one seat may take.
@@ -44,7 +45,8 @@ pub const ONE_PLACE: Places = Places {
 /// take refused when no place is free.
 #[must_use]
 pub fn role(name: Name, declaration: &Declaration, declarer: Principal) -> Role {
-    let eligible = declaration.eligible.clone().unwrap_or(if declaration.keys {
+    let keys = declaration.keys.unwrap_or(false);
+    let eligible = declaration.eligible.clone().unwrap_or(if keys {
         Eligible::Declarer
     } else {
         Eligible::Any
@@ -52,7 +54,7 @@ pub fn role(name: Name, declaration: &Declaration, declarer: Principal) -> Role 
     Role {
         name,
         declarer,
-        keys: declaration.keys,
+        keys,
         eligible,
         carries: declaration.carries.clone(),
         places: declaration.places.unwrap_or(ONE_PLACE),
@@ -72,6 +74,9 @@ pub fn role(name: Name, declaration: &Declaration, declarer: Principal) -> Role 
 #[must_use]
 pub fn amended(role: &Role, declaration: &Declaration) -> Role {
     let mut changed = role.clone();
+    if let Some(keys) = declaration.keys {
+        changed.keys = keys;
+    }
     if let Some(eligible) = &declaration.eligible {
         changed.eligible = eligible.clone();
     }
