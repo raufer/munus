@@ -446,6 +446,9 @@ impl Driver for KernelDriver {
         if let Some(moved) = due::time(&space, input) {
             return Ok(moved);
         }
+        if let Some(passed) = due::courier(&space, input) {
+            return passed;
+        }
         if let Some(heard) = signal::step(&space, input) {
             return heard.map(issued);
         }
