@@ -298,18 +298,18 @@ fn an_ask_its_principals_cannot_meet_is_never_refused_and_expires_at_its_deadlin
 /// `agent/k9`, no member, which it does not attend; di answers stating no seat; di answers as
 /// `agent/di`, which is no member; and, apart, bo answers as `agent/bo`, and di as `agent/bo`,
 /// which it does not attend, the set of copies that ana's send to the selection of `agent/bo` and
-/// `agent/cy` under `all` opened (§8.1, "Which refusal": such an answer "checks what the set is,
-/// and whether its author attends a member seat it is made as, before step 3"; §4.7; §13, where a
-/// sentence reads two ways: "an answer to an ask made as a member seat its author does not
-/// attend", refused `not_asked`).
+/// `agent/cy` under `all` opened, and di answers it stating no seat (§8.1, "Which refusal": such an
+/// answer "checks what the set is, and whether its author attends a member seat it is made as,
+/// before step 3"; §4.7; §13, where a sentence reads two ways: "an answer to an ask made as a
+/// member seat its author does not attend", refused `not_asked`).
 ///
 /// Expected behavior:
 /// - the answer as a member seat not attended is refused `not_asked`;
 /// - the answer as a seat not attended that is no member, and the one stating no seat, are each
 ///   refused `not_asked`: the set is an ask;
 /// - the answer as a seat that is no member is refused `not_asked`;
-/// - the answer of a set of copies is refused `answer_a_copy`, and as a seat not attended
-///   `answer_a_copy` too: the set is one of copies.
+/// - the answer of a set of copies is refused `answer_a_copy`, and as a seat not attended or stating
+///   no seat `answer_a_copy` too: the set is one of copies.
 #[test]
 fn an_answer_of_a_set_is_refused_in_the_text_s_order() {
     let mut world = asked(ClosingRule::One);
@@ -339,6 +339,7 @@ fn an_answer_of_a_set_is_refused_in_the_text_s_order() {
     let stranger = answered(&mut world, "di", &seat("agent", "di"), "answer");
     let of_copies = by(&mut copies, "bo", answer("answer"));
     let copies_unattended = copies.act("di", Some(seat("agent", "bo")), answer("answer"));
+    let copies_seatless = copies.act("di", None, answer("answer"));
 
     assert_eq!(unattended, Ok(Err(refusal("not_asked"))));
     assert_eq!(outside, Ok(Err(refusal("not_asked"))));
@@ -346,6 +347,7 @@ fn an_answer_of_a_set_is_refused_in_the_text_s_order() {
     assert_eq!(stranger, Ok(Err(refusal("not_asked"))));
     assert_eq!(of_copies, Ok(Err(refusal("answer_a_copy"))));
     assert_eq!(copies_unattended, Ok(Err(refusal("answer_a_copy"))));
+    assert_eq!(copies_seatless, Ok(Err(refusal("answer_a_copy"))));
 }
 
 /// An answer of an ask made as a member seat its author does not attend is refused `not_asked` at
